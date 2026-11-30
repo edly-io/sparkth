@@ -35,7 +35,7 @@ deriving both the prefix and OpenAPI tags from the plugin instance automatically
 A `Tool` (`sparkth/lib/mcp/hooks.py`) derives its name from the handler method, its
 description from the handler docstring, and its input schema from the signature.
 Consumers iterate the hooks: `sparkth/mcp/main.py` registers `MCP_TOOLS` with the FastMCP
-server, Compose's tool registry converts them to LangChain tools, and `sparkth/main.py`
+server, Compose converts its agents' tools to LangChain tools, and `sparkth/main.py`
 mounts plugin routes.
 
 Every plugin also declares a `PluginConfig` (Pydantic model) that drives per-user configuration stored in the DB. See `sparkth/core/plugins/config_base.py` for the base class.

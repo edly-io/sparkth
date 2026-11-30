@@ -42,7 +42,6 @@ def _build_completion_request(llm_config_id: int, conversation_uuid: str) -> dic
         "messages": [{"role": "user", "content": "Hello"}],
         "conversation_id": conversation_uuid,
         "stream": True,
-        "tools": "none",
     }
 
 

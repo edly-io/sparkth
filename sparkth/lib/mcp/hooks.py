@@ -23,7 +23,7 @@ class Tool:
 
     The handler is wrapped for audit at construction
     (:func:`sparkth.lib.audit.audited_tool`), so every execution path
-    that consumes the hook (the FastMCP server and Compose's tool registry)
+    that consumes the hook (the FastMCP server and Compose's agents)
     records the tool call without instrumenting each consumer. Wrapping
     preserves the handler's name, docstring, and generated input schema.
     """
@@ -47,8 +47,7 @@ class Tool:
         return generate_input_schema(self.handler)
 
 
-# MCP tools contributed by plugins, consumed by the MCP server (sparkth/mcp/main.py)
-# and Compose's tool registry (sparkth/plugins/compose/tools.py).
+# MCP tools contributed by plugins, consumed by the MCP server (sparkth/mcp/main.py).
 MCP_TOOLS: PluginCollectionHook[Tool] = PluginCollectionHook()
 
 

@@ -68,7 +68,6 @@ async def _first_execution(
 
     response = await complete_turn(
         [{"role": "user", "content": "go"}],
-        [],
         provider,
         50,
         planner_setup=handing_off_to(replace(STUB_AGENT, tools=(Tool(handler),))),
@@ -181,7 +180,6 @@ async def _reply_of_a_turn_whose_tool_fails(monkeypatch: pytest.MonkeyPatch) -> 
 
     response = await complete_turn(
         [{"role": "user", "content": "go"}],
-        [],
         provider,
         50,
         planner_setup=handing_off_to(replace(STUB_AGENT, tools=(Tool(rejecting_tool),))),

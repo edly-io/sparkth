@@ -187,7 +187,6 @@ class TestARefusedTurn:
                     "llm_config_id": llm_config_id,
                     "messages": [{"role": "user", "content": "what is 2+2?"}],
                     "stream": False,
-                    "tools": "none",
                 },
             )
 
@@ -223,7 +222,6 @@ class TestARefusedTurn:
                     "messages": [{"role": "user", "content": "what is 2+2?"}],
                     "conversation_id": conversation_uuid,
                     "stream": True,
-                    "tools": "none",
                 },
             )
 

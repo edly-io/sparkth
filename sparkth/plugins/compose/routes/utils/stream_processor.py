@@ -262,7 +262,6 @@ class ComposeStreamProcessor:
         messages: list[dict[str, Any]],
         conversation: Conversation,
         service: ComposeService,
-        tools: list[Any] | None = None,
         user_id: int | None = None,
         analytics: AnalyticsAttribution | None = None,
         turn_id: str | None = None,
@@ -274,7 +273,6 @@ class ComposeStreamProcessor:
         self.planner_setup = planner_setup
         self.messages = messages
         self.service = service
-        self.tools = tools
         self.user_id = user_id
         # Only who acted and through which provider: the model and whether RAG ran are
         # already on self, and taking them again would be two sources of truth. None
@@ -445,7 +443,6 @@ class ComposeStreamProcessor:
         try:
             turn = stream_turn(
                 self.messages,
-                self.tools or [],
                 self.provider,
                 max_tool_executions,
                 planner_setup=self.planner_setup,

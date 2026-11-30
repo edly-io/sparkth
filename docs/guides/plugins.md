@@ -379,13 +379,11 @@ checked. A user who turns your plugin off in their settings can still call its t
 only an administrator disabling the plugin outright stops them.
 
 MCP is not the only tool door. Compose applies both switches for the requesting user on every
-turn: a plugin switched off system-wide or by that user has none of its tools bound, no
-agent offered. Only `/ai/mcp` stays system-wide.
+turn: a plugin switched off system-wide or by that user has no agent offered. Only `/ai/mcp`
+stays system-wide.
 
-Compose also leaves out the tools and the agent of a plugin the requesting user does not hold
-`plugin.use` at (a `global` grant covers every plugin). Your plugin checks nothing for this. A
-request that names a tool of a plugin left out this way records one `permission.denied` audit
-event for that plugin. A request for every tool records none.
+Compose also leaves out the agent of a plugin the requesting user does not hold `plugin.use` at
+(a `global` grant covers every plugin). Your plugin checks nothing for this.
 
 Because `/ai/mcp` has no per-user switch, a tool that must not run for a particular caller
 over MCP has to enforce that inside the tool.

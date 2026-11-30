@@ -114,7 +114,6 @@ class TestTurnNotLeakedWhenStreamNeverStarts:
                         "messages": [{"role": "user", "content": "Hello"}],
                         "conversation_id": conversation_uuid,
                         "stream": True,
-                        "tools": "none",
                         "turn_id": turn_id,
                     },
                 )

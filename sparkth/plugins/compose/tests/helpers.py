@@ -47,7 +47,6 @@ STREAM_TURN = "sparkth.plugins.compose.routes.utils.stream_processor.stream_turn
 async def replay_turn(
     events: list[dict[str, Any]],
     messages: list[dict[str, Any]],
-    tools: Sequence[Any],
     provider: Any,
     max_tool_executions: int,
     *,

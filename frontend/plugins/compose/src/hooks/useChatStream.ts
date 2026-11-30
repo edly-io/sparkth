@@ -355,7 +355,6 @@ export function useChatStream({
           ...(files.length > 0 && { files }),
           stream: true,
           temperature: 0.7,
-          tools: "*",
           turn_id: turnId,
           ...(conversationId && { conversation_id: conversationId }),
           ...(documentIds && documentIds.length > 0 && { document_ids: documentIds }),

@@ -2,7 +2,7 @@
 
 import json
 import uuid
-from collections.abc import AsyncGenerator, Sequence
+from collections.abc import AsyncGenerator
 from datetime import datetime
 from functools import partial
 from typing import Any
@@ -34,7 +34,7 @@ def hello_world_turn(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _failing_turn(
-    messages: list[dict[str, Any]], tools: Sequence[Any], provider: Any, max_tool_executions: int
+    messages: list[dict[str, Any]], provider: Any, max_tool_executions: int
 ) -> AsyncGenerator[dict[str, Any], None]:
     """A streamed turn that fails in a way nothing expects."""
     raise RuntimeError("simulated unexpected failure")

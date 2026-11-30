@@ -7,6 +7,7 @@ Tests for the conversation UUID feature:
   - Reads and turns are checked at the conversation, a first message at the caller's user scope
 """
 
+from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -15,7 +16,6 @@ from uuid import UUID, uuid4
 import httpx
 import pytest
 from langchain_core.messages import AIMessage
-from langchain_core.tools import StructuredTool
 from pydantic import ValidationError
 from sqlalchemy import delete
 from sqlalchemy import select as sa_select
@@ -26,11 +26,9 @@ from uuid6 import uuid7
 
 from sparkth.core.analytics.models import raw_events
 from sparkth.core.permissions.models import RoleAssignment
-from sparkth.lib.audit import audited_tool
-from sparkth.lib.audit.callbacks import AUDIT_AT_HANDLER_TAG
-from sparkth.lib.compose.hooks import Agent
 from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.lib.llm import get_llm_service, get_provider
+from sparkth.lib.mcp.hooks import Tool
 from sparkth.lib.permissions.scopes import GLOBAL, USER, PermissionScope
 from sparkth.lib.testing import AuditEventsFetcher, ScriptedChatModel, grant_permission_at_scope
 from sparkth.main import app
@@ -49,6 +47,7 @@ from sparkth.plugins.compose.schemas import (
     ConversationResponse,
 )
 from sparkth.plugins.compose.service import ComposeService, get_compose_service
+from sparkth.plugins.compose.tests.conftest import STUB_AGENT, registered_agent
 from sparkth.plugins.compose.tests.helpers import (
     answering_model,
     hand_off,
@@ -289,7 +288,6 @@ class TestConversationUUIDRoutes:
                 json={
                     "llm_config_id": 1,
                     "messages": [{"role": "user", "content": "hi"}],
-                    "tools": "none",
                 },
             )
 
@@ -338,7 +336,6 @@ class TestConversationUUIDRoutes:
                     "llm_config_id": 1,
                     "messages": [{"role": "user", "content": "hello again"}],
                     "conversation_id": str(conv_uuid),
-                    "tools": "none",
                 },
             )
 
@@ -358,7 +355,6 @@ class TestConversationUUIDRoutes:
                 "llm_config_id": 1,
                 "messages": [{"role": "user", "content": "hi"}],
                 "conversation_id": str(uuid4()),
-                "tools": "none",
             },
         )
         assert response.status_code == 404
@@ -582,7 +578,6 @@ def _turn(llm_config_id: int, conversation_uuid: UUID | None = None, stream: boo
         "llm_config_id": llm_config_id,
         "messages": [{"role": "user", "content": "Add a module on consent"}],
         "stream": stream,
-        "tools": "none",
     }
     if conversation_uuid is not None:
         body["conversation_id"] = str(conversation_uuid)
@@ -735,7 +730,6 @@ class TestTurnWriteGate:
         session: AsyncSession,
         analytics_session: SQLAlchemyAsyncSession,
         audit_events: AuditEventsFetcher,
-        stub_agent: Agent,
         scope_id: str | None,
         stream: bool,
     ) -> None:
@@ -744,22 +738,17 @@ class TestTurnWriteGate:
         config_id = await seed_llm_config(session, 1)
         await grant_permission_at_scope(session, 1, WRITE, GLOBAL if scope_id is None else USER, scope_id)
         await session.commit()
-        tool = StructuredTool.from_function(
-            coroutine=audited_tool(lookup_course),
-            name="lookup_course",
-            description="Look up a course.",
-            tags=[AUDIT_AT_HANDLER_TAG],
-        )
+        agent = replace(STUB_AGENT, tools=(Tool(lookup_course),))
         provider = get_provider("openai", api_key="sk-test", model="gpt-4o")
         model = _tool_calling_model()
 
         with (
+            registered_agent("stub", agent),
             patch.object(provider, "_create_llm", lambda streaming=False, callbacks=None: model),
             patch(
                 "sparkth.plugins.compose.routes.completions.get_provider",
-                side_effect=planning(provider, hand_off(stub_agent)),
+                side_effect=planning(provider, hand_off(agent)),
             ),
-            patch("sparkth.plugins.compose.routes.completions.resolve_tools", AsyncMock(return_value=[tool])),
         ):
             response = await client.post(COMPLETIONS_URL, json=_turn(config_id, conv_uuid, stream))
             await response.aread()

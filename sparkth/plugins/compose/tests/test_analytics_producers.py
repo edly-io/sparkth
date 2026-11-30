@@ -9,7 +9,7 @@ emitted from genuinely different seams reading differently shaped execution reco
 so one path passing proves nothing about the other.
 """
 
-from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from dataclasses import replace
 from datetime import datetime, timezone
 from functools import partial
@@ -179,7 +179,6 @@ async def test_new_conversation_emits_conversation_started(
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": "Create a course on data privacy"}],
                 "stream": False,
-                "tools": "none",
             },
         )
 
@@ -215,7 +214,6 @@ async def test_continuing_a_conversation_does_not_re_emit_conversation_started(
                 "conversation_id": conversation_uuid,
                 "messages": [{"role": "user", "content": "Add a module on consent"}],
                 "stream": False,
-                "tools": "none",
             },
         )
 
@@ -242,7 +240,6 @@ async def test_instructor_turn_emits_message_sent(
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": question}],
                 "stream": False,
-                "tools": "none",
             },
         )
 
@@ -285,7 +282,6 @@ async def test_only_the_turn_a_file_is_sent_with_emits_message_sent_with_has_att
                     "messages": [{"role": "user", "content": text}],
                     "files": files,
                     "stream": False,
-                    "tools": "none",
                 },
             )
             assert response.status_code == 200
@@ -315,7 +311,6 @@ async def test_message_sent_payload_carries_no_message_text(
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": question}],
                 "stream": False,
-                "tools": "none",
             },
         )
 
@@ -356,7 +351,6 @@ async def test_assistant_turns_in_the_request_do_not_emit_message_sent(
                     {"role": "user", "content": "Add a consent module"},
                 ],
                 "stream": False,
-                "tools": "none",
             },
         )
 
@@ -403,7 +397,6 @@ async def test_a_completion_records_who_answered(
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": "Create a course on data privacy"}],
                 "stream": stream,
-                "tools": "none",
             },
         )
         await response.aread()
@@ -435,7 +428,6 @@ async def test_non_streaming_completion_emits_completion_served(
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": "Create a course on data privacy"}],
                 "stream": False,
-                "tools": "none",
             },
         )
 
@@ -497,7 +489,6 @@ async def test_non_streaming_tool_executions_emit_tool_invoked(
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": "Create a course on data privacy"}],
                 "stream": False,
-                "tools": "none",
             },
         )
 
@@ -548,7 +539,6 @@ async def test_each_non_streamed_section_selection_emits_a_search_of_the_section
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": "Write a lesson on cells"}],
                 "stream": False,
-                "tools": "none",
             },
         )
 
@@ -600,7 +590,6 @@ async def test_analytics_emission_failure_propagates_from_the_completion(
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": "Create a course on data privacy"}],
                 "stream": False,
-                "tools": "none",
             },
         )
 
@@ -617,7 +606,6 @@ async def _stopping_mid_answer(
     turn_id: str,
     user_id: int,
     messages: list[dict[str, Any]],
-    tools: Sequence[Any],
     provider: Any,
     max_tool_executions: int,
     **planner: Any,
@@ -666,7 +654,6 @@ async def test_streaming_completion_emits_served_and_tool_invoked(
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": "Create a quiz on data privacy"}],
                 "stream": True,
-                "tools": "none",
             },
         )
         # The response is complete once the SSE sentinel is popped, but the analytics writes
@@ -716,7 +703,6 @@ async def test_streaming_completion_without_tools_emits_zero_count(
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": "Create a course on ethics"}],
                 "stream": True,
-                "tools": "none",
             },
         )
         # The streaming emits run after the sentinel, so join the task before asserting.
@@ -755,7 +741,6 @@ async def test_a_turn_stopped_mid_stream_records_where_it_stopped(
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": "Create a course on ethics"}],
                 "stream": True,
-                "tools": "none",
                 "turn_id": turn_id,
             },
         )
@@ -813,7 +798,6 @@ async def test_streaming_analytics_failure_does_not_corrupt_the_conversation(
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": "Create a course on ethics"}],
                 "stream": True,
-                "tools": "none",
             },
         )
         assert response.status_code == 200
@@ -869,7 +853,6 @@ async def test_a_streamed_turn_timestamps_its_events_in_the_order_they_happened(
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": "Create a quiz on data privacy"}],
                 "stream": True,
-                "tools": "none",
             },
         )
         await join_live_tasks()
@@ -909,7 +892,6 @@ async def test_event_times_come_from_the_rows_they_describe(
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": "Create a course on data privacy"}],
                 "stream": False,
-                "tools": "none",
             },
         )
 
@@ -987,7 +969,6 @@ async def test_tool_invoked_records_whether_each_call_succeeded(
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": "Create a page on data privacy"}],
                 "stream": stream,
-                "tools": "none",
             },
         )
         await join_live_tasks()

@@ -96,7 +96,6 @@ class TestAGoogleChatModelFailure:
             "conversation_id": conversation_uuid,
             "messages": [{"role": "user", "content": "Create a course on data privacy"}],
             "stream": False,
-            "tools": "none",
         }
 
         with (

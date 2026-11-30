@@ -498,7 +498,6 @@ async def _turn_events(
 
 async def complete_turn(
     messages: list[dict[str, Any]],
-    tools: Sequence[BaseTool],
     provider: BaseChatProvider,
     max_tool_executions: int,
     *,
@@ -563,7 +562,6 @@ async def complete_turn(
 
 async def stream_turn(
     messages: list[dict[str, Any]],
-    tools: Sequence[BaseTool],
     provider: BaseChatProvider,
     max_tool_executions: int,
     *,

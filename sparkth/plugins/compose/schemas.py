@@ -82,11 +82,6 @@ class ChatCompletionRequest(BaseModel):
     temperature: float = Field(default=0.7, ge=0.0, le=2.0)
     max_tokens: int | None = Field(default=None, gt=0)
     stream: bool = Field(default=False)
-    tools: list[str] | str | None = Field(
-        default="*",
-        description="Includes every tool of the plugins the requesting user has switched on and has permission to use. "
-        "Use 'none' or empty list to disable.",
-    )
     document_ids: list[int] | None = Field(
         default=None,
         max_length=20,
@@ -258,15 +253,4 @@ class UploadedFileResponse(BaseModel):
 
 class ConversationListResponse(BaseModel):
     conversations: list[ConversationResponse]
-    total: int
-
-
-class ToolSchema(BaseModel):
-    name: str
-    description: str
-    parameters: dict[str, Any]
-
-
-class ToolListResponse(BaseModel):
-    tools: list[ToolSchema]
     total: int
