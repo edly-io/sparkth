@@ -25,26 +25,27 @@ _ROLE = "admin"
 _PERMISSIONS = ("group.member.add", "group.member.remove")
 
 
+_role = sa.table("role", sa.column("id"), sa.column("name"))
+_role_permission = sa.table(
+    "role_permission",
+    sa.column("role_id"),
+    sa.column("permission"),
+    sa.column("created_at"),
+    sa.column("updated_at"),
+)
+
+
 def upgrade() -> None:
-    conn = op.get_bind()
     for permission in _PERMISSIONS:
         # INSERT ... SELECT so it is a no-op when the admin role hasn't been seeded.
-        conn.execute(
-            sa.text(
-                "INSERT INTO role_permission (role_id, permission, created_at, updated_at) "
-                "SELECT id, :permission, now(), now() FROM role WHERE name = :role"
-            ),
-            {"permission": permission, "role": _ROLE},
-        )
+        admin = sa.select(_role.c.id, sa.literal(permission), sa.func.now(), sa.func.now()).where(_role.c.name == _ROLE)
+        op.execute(_role_permission.insert().from_select(["role_id", "permission", "created_at", "updated_at"], admin))
 
 
 def downgrade() -> None:
-    conn = op.get_bind()
-    for permission in _PERMISSIONS:
-        conn.execute(
-            sa.text(
-                "DELETE FROM role_permission WHERE permission = :permission "
-                "AND role_id IN (SELECT id FROM role WHERE name = :role)"
-            ),
-            {"permission": permission, "role": _ROLE},
+    admin_ids = sa.select(_role.c.id).where(_role.c.name == _ROLE)
+    op.execute(
+        _role_permission.delete().where(
+            _role_permission.c.permission.in_(_PERMISSIONS), _role_permission.c.role_id.in_(admin_ids)
         )
+    )
