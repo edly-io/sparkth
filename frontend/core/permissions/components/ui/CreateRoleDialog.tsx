@@ -94,22 +94,23 @@ function RoleForm({
     if (permissionSource === "choose") loadPermissionList();
   }, [permissionSource, loadPermissionList]);
 
-  const getPermissionsToGrant = (): string[] | undefined => {
+  // The request fields for the permission source chosen: none, the role to duplicate, or a list.
+  const getPermissionSourceFields = (): Pick<RoleCreate, "permissions" | "duplicate_of"> => {
     switch (permissionSource) {
       case "none":
-        return undefined;
-      case "duplicate": {
-        const duplicateRole = roles.find((role) => role.id === duplicateRoleId);
-        if (!duplicateRole) {
+        return {};
+      case "duplicate":
+        if (!roles.some((role) => role.id === duplicateRoleId)) {
           throw new Error(`The role to duplicate, ${duplicateRoleId}, is not listed`);
         }
-        return duplicateRole.permissions;
-      }
+        return { duplicate_of: duplicateRoleId };
       case "choose":
         if (permissionList.status !== "loaded") throw new Error("The permissions are not loaded");
-        return permissionList.permissions
-          .map((permission) => permission.name)
-          .filter((permission) => chosen.has(permission));
+        return {
+          permissions: permissionList.permissions
+            .map((permission) => permission.name)
+            .filter((permission) => chosen.has(permission)),
+        };
     }
   };
 
@@ -119,11 +120,10 @@ function RoleForm({
     setNameError(undefined);
     setCreateFailed(false);
     try {
-      const permissions = getPermissionsToGrant();
       await onCreate({
         name: name.trim(),
         description: description.trim() || null,
-        ...(permissions && { permissions }),
+        ...getPermissionSourceFields(),
       });
       onClose();
     } catch (error) {
