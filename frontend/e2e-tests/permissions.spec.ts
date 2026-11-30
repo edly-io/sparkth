@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import type { RoleResponse } from "@/core/permissions/types";
 import {
   stubGroups,
@@ -141,7 +141,7 @@ test.describe("access & permissions", () => {
     await expect(page.getByText("Course editor")).toBeVisible();
   });
 
-  test("the comparison fills the page and scrolls sideways only when the roles do not fit", async ({
+  test("fills the page with the comparison and scrolls it sideways only when the roles do not fit", async ({
     page,
   }) => {
     await stubPermissions(page, SECTION_PERMISSIONS);
@@ -156,13 +156,23 @@ test.describe("access & permissions", () => {
       },
     ]);
     const table = page.getByRole("table", { name: "Users & access" });
-    const scrollArea = table.locator("xpath=..");
-    const getWidth = async (locator: Locator) => (await locator.boundingBox())?.width ?? 0;
+    const scrollArea = table.locator("..");
+    const getScrollAreaWidths = () =>
+      scrollArea.evaluate((area) => ({
+        outer: area.getBoundingClientRect().width,
+        visible: area.clientWidth,
+        content: area.scrollWidth,
+      }));
 
     await page.goto("/dashboard/permissions/roles/compare");
     await expect(table).toBeVisible();
-    const pageWidth = await getWidth(page.getByRole("navigation", { name: "Access sections" }));
-    expect(await getWidth(table)).toBeCloseTo(pageWidth, -1);
+    const pageWidth = await page
+      .getByRole("navigation", { name: "Access sections" })
+      .evaluate((nav) => nav.getBoundingClientRect().width);
+    const withOneRole = await getScrollAreaWidths();
+    expect(withOneRole.outer).toBe(pageWidth);
+    expect(await table.evaluate((element) => element.clientWidth)).toBe(withOneRole.visible);
+    expect(withOneRole.content).toBe(withOneRole.visible);
 
     await stubRoles(
       page,
@@ -174,8 +184,8 @@ test.describe("access & permissions", () => {
     );
     await page.reload();
     await expect(page.getByRole("columnheader", { name: /Role 30/ })).toBeAttached();
-    expect(await getWidth(scrollArea)).toBeCloseTo(pageWidth, -1);
-    expect(await getWidth(table)).toBeGreaterThan(pageWidth);
+    const withThirtyRoles = await getScrollAreaWidths();
+    expect(withThirtyRoles.content).toBeGreaterThan(withThirtyRoles.visible);
   });
 
   test("opens a role's page from its card", async ({ page }) => {
