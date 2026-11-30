@@ -17,7 +17,7 @@ async def get_usernames(session: AsyncSession, user_ids: Collection[int]) -> dic
     return {user_id: username for user_id, username in rows if user_id is not None}
 
 
-async def list_users(identifier: str | None, limit: int, offset: int, session: AsyncSession) -> list[User]:
+async def list_users(identifier: str | None, session: AsyncSession, *, limit: int, offset: int) -> list[User]:
     """Return a page of active users ordered by username.
 
     ``identifier`` keeps the users whose name, username or email contains it, ignoring case and
