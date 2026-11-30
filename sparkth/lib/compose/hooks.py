@@ -53,6 +53,9 @@ class Agent:
     translation, and ``tools`` are the tools the agent runs. A tool given only to the agent
     is seen by no MCP client; one the plugin also gives the MCP server is seen by both. An agent
     with a ``structured_reply`` replies with data for later steps, which the author never reads.
+    An agent that ``runs_lms_operations`` creates, retrieves or manages courses on an LMS. Its reply is
+    for the planner, its step never waits for the author, and only the author's message or the plan
+    they were shown can start it.
 
     A frozen dataclass, so the copies registered by repeated plugin constructions compare equal.
     Tools take no part in the comparison, so a plugin may build them on each construction.
@@ -65,6 +68,7 @@ class Agent:
     status: str
     tools: tuple[Tool, ...] = field(default=(), compare=False)
     structured_reply: AgentStructuredReply | None = None
+    runs_lms_operations: bool = False
 
 
 # One agent per plugin, consumed by the compose plugin. Keyed by plugin instance, so constructing

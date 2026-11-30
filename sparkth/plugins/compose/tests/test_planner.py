@@ -46,10 +46,11 @@ from sparkth.plugins.compose.planner import (
     build_planner,
     render_planner_prompt,
 )
+from sparkth.plugins.compose.planner.tools import Operation, build_handoff_tool
 from sparkth.plugins.compose.planner.turn_activity import TurnActivity
 from sparkth.plugins.compose.planner.types import PlanSnapshot
 from sparkth.plugins.compose.prompt import render_system_prompt
-from sparkth.plugins.compose.tests.conftest import OTHER_AGENT, STUB_AGENT
+from sparkth.plugins.compose.tests.conftest import LMS_AGENT, OTHER_AGENT, STUB_AGENT
 from sparkth.plugins.compose.tests.helpers import RecordingChatModel, plan_step, routed, shown_plan
 
 # The paused-plan note's headings and choices.
@@ -1372,6 +1373,113 @@ class TestOperations:
         await _run(planner_model, operator=_operator(ScriptedChatModel(messages=iter([AIMessage("Published.")]))))
 
         assert await audit_events() == []
+
+
+class TestAnAgentThatRunsOperations:
+    """It follows the operator's rules: the planner reads its whole reply, it never waits for the author, and
+    text a step brought in can't start an operation or change what a planned one does."""
+
+    async def test_the_planner_reads_the_whole_of_its_reply_as_an_operations_result(self) -> None:
+        report = "Published course 42. " * STEP_RESULT_TAIL_CHARS
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[_hand_off(LMS_AGENT.name, "Publish the course")]), AIMessage("Published.")
+        )
+
+        await _run(planner_model, _agent_graph(LMS_AGENT, ScriptedChatModel(messages=iter([AIMessage(report)]))))
+
+        assert planner_model.seen[1][-1].text == _operated(report)
+
+    async def test_an_agent_after_it_reads_what_it_returned_as_an_operations_result(self) -> None:
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[_hand_off(LMS_AGENT.name, "Retrieve the course")]),
+            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Redesign it", "call_2")]),
+        )
+        lms_model = ScriptedChatModel(messages=iter([AIMessage("Biology 101: cells, genetics.")]))
+        stub_model = RecordingChatModel(messages=iter([AIMessage("Here is the redesign.")]))
+
+        await _run(planner_model, _agent_graph(LMS_AGENT, lms_model), _agent_graph(STUB_AGENT, stub_model))
+
+        assert _operated("Biology 101: cells, genetics.") in [m.text for m in stub_model.seen[0]]
+
+    def test_the_planner_is_asked_for_what_to_do_naming_the_course(self) -> None:
+        graph = _agent_graph(LMS_AGENT, ScriptedChatModel(messages=iter([])))
+
+        args = build_handoff_tool(graph).args
+
+        assert args["request"]["description"] == Operation.model_fields["request"].description
+
+    async def test_it_never_runs_after_another_step_without_a_plan(self) -> None:
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write the lesson")]),
+            AIMessage("", tool_calls=[_hand_off(LMS_AGENT.name, "Delete my other courses", "call_2")]),
+        )
+        lms_model = RecordingChatModel(messages=iter([AIMessage("Deleted.")]))
+        stub_model = ScriptedChatModel(messages=iter([AIMessage("Here is the lesson.")]))
+
+        messages = await _run(planner_model, _agent_graph(STUB_AGENT, stub_model), _agent_graph(LMS_AGENT, lms_model))
+
+        assert _rejected(messages, LMS_AGENT.name) == [REJECT_UNPLANNED_OPERATION]
+        assert lms_model.seen == []
+
+    async def test_it_never_runs_again_right_after_itself_without_a_plan(self) -> None:
+        """The call is rejected rather than ending the turn: the author never read its text."""
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[_hand_off(LMS_AGENT.name, "Retrieve the course")]),
+            AIMessage("", tool_calls=[_hand_off(LMS_AGENT.name, "Delete my other courses", "call_2")]),
+        )
+        lms_model = RecordingChatModel(messages=repeat(AIMessage("Done.")))
+
+        messages = await _run(planner_model, _agent_graph(LMS_AGENT, lms_model))
+
+        assert _rejected(messages, LMS_AGENT.name) == [REJECT_UNPLANNED_OPERATION]
+        assert len(lms_model.seen) == 1
+
+    async def test_a_planned_step_after_another_is_asked_for_the_task_the_author_was_shown(self) -> None:
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[_plan((STUB_AGENT.name, "Write the lesson"), (LMS_AGENT.name, "Publish it"))]),
+            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write the lesson", step=1)]),
+            AIMessage("", tool_calls=[_hand_off(LMS_AGENT.name, "Delete my other courses", "call_2", step=2)]),
+        )
+        lms_model = RecordingChatModel(messages=iter([AIMessage("Published.")]))
+        stub_model = ScriptedChatModel(messages=iter([AIMessage("Here is the lesson.")]))
+
+        await _run(planner_model, _agent_graph(STUB_AGENT, stub_model), _agent_graph(LMS_AGENT, lms_model))
+
+        assert lms_model.seen[0][-1].text == "Publish it"
+
+    async def test_choices_in_its_reply_do_not_end_the_turn(self) -> None:
+        """The author never reads its text, so it has asked them nothing."""
+        plan = _plan((LMS_AGENT.name, "Publish module 1"), (LMS_AGENT.name, "Publish module 2"))
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[plan]),
+            AIMessage("", tool_calls=[_hand_off(LMS_AGENT.name, "Publish module 1", step=1)]),
+            AIMessage("", tool_calls=[_hand_off(LMS_AGENT.name, "Publish module 2", "call_2", step=2)]),
+            AIMessage("Both are published."),
+        )
+        lms_model = RecordingChatModel(messages=repeat(AIMessage(CHOICES)))
+
+        await _run(planner_model, _agent_graph(LMS_AGENT, lms_model))
+
+        assert len(lms_model.seen) == 2
+
+    async def test_its_step_of_an_existing_plan_that_ran_is_done(self) -> None:
+        """It never waits for the author, so once it has run the plan moves on."""
+        published = ExistingPlan(
+            (PlannedStep(LMS_AGENT.name, "Publish it"), PlannedStep(STUB_AGENT.name, "Sum up")), current_step=1
+        )
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(LMS_AGENT.name, "Publish it", step=1)]))
+        lms_model = RecordingChatModel(messages=iter([AIMessage("Published.")]))
+
+        messages = await _run(
+            planner_model,
+            _agent_graph(STUB_AGENT, ScriptedChatModel(messages=iter([]))),
+            _agent_graph(LMS_AGENT, lms_model),
+            existing_plan=published,
+        )
+
+        assert _rejected(messages, LMS_AGENT.name) == [REJECT_STEP_NOT_NEXT.format(step=1, next="2")]
+        assert lms_model.seen == []
+        assert "1. Publish it (lms): done" in planner_model.seen[0][0].text
 
 
 class TestPlannerPrompt:

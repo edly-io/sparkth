@@ -34,7 +34,7 @@ from sparkth.plugins.compose.constants import (
 )
 from sparkth.plugins.compose.llm import complete_turn, stream_turn
 from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep, PlannerSetup, TurnRouting
-from sparkth.plugins.compose.tests.conftest import OTHER_AGENT, STUB_AGENT
+from sparkth.plugins.compose.tests.conftest import LMS_AGENT, OTHER_AGENT, STUB_AGENT
 from sparkth.plugins.compose.tests.helpers import RecordingChatModel, handing_off_to, planner_answering
 
 TURN = [{"role": "user", "content": "Record the steps."}]
@@ -782,6 +782,57 @@ async def test_the_planner_tells_the_author_about_an_operation_that_was_rejected
     reply = await _reply(planner, provider, stream, [_record_tool(runs)])
 
     assert (reply, runs) == ("Here is the lesson.\n\nI can record step 1 next. Just ask.", [])
+
+
+def _with_lms_agent(*replies: AIMessage) -> PlannerSetup:
+    """A turn with the stub agent and an agent that runs operations, whose planner replies with ``replies`` in
+    turn, then with nothing, which ends the turn."""
+    planner = ScriptedChatModel(messages=iter([*replies, AIMessage("")]), disable_streaming=True)
+    return PlannerSetup([STUB_AGENT, LMS_AGENT], planner, None)
+
+
+@pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
+async def test_the_text_of_an_agent_that_runs_operations_never_shows(
+    stream: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider = _provider(ScriptedChatModel(messages=iter([AIMessage("Published course 42.")])), monkeypatch)
+    planner = _with_lms_agent(_calling(LMS_AGENT.name, {"request": "Publish it"}), AIMessage("It is published."))
+
+    assert await _reply(planner, provider, stream) == "It is published."
+
+
+@pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
+async def test_the_planner_tells_the_author_what_an_agent_that_runs_operations_did_before_the_next_step(
+    stream: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """What the planner says about an operation shows though the same reply calls the next step."""
+    provider = _provider(
+        ScriptedChatModel(messages=iter([AIMessage("Published."), AIMessage("Here is the lesson.")])), monkeypatch
+    )
+    planner = _with_lms_agent(
+        _calling(SHOW_PLAN_TOOL_NAME, {"steps": [_step(LMS_AGENT.name, "Publish"), _step(STUB_AGENT.name, "Write")]}),
+        _calling(LMS_AGENT.name, {"request": "Publish it", "step": 1}, "op"),
+        AIMessage(
+            "It is published.",
+            tool_calls=[{"name": STUB_AGENT.name, "args": {"request": "Write the lesson", "step": 2}, "id": "c2"}],
+        ),
+    )
+
+    assert await _reply(planner, provider, stream) == "It is published.\n\nHere is the lesson."
+
+
+@pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
+async def test_the_planner_tells_the_author_an_agent_that_runs_operations_was_rejected_after_an_agent_wrote(
+    stream: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider = _provider(ScriptedChatModel(messages=iter([AIMessage("Here is the lesson.")])), monkeypatch)
+    planner = _with_lms_agent(
+        _calling(STUB_AGENT.name, {"request": "Write the lesson"}),
+        _calling(LMS_AGENT.name, {"request": "Publish it"}, "op"),
+        AIMessage("I can publish it next. Just ask."),
+    )
+
+    assert await _reply(planner, provider, stream) == "Here is the lesson.\n\nI can publish it next. Just ask."
 
 
 @pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])

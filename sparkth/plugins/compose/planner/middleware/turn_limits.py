@@ -9,12 +9,12 @@ from langchain_core.messages import AIMessage, AnyMessage, ToolMessage
 from langgraph.runtime import Runtime
 
 from sparkth.lib.audit.events import AuditModelInfo
-from sparkth.lib.compose.constants import OPERATOR_AGENT_NAME
 from sparkth.lib.i18n import gettext
 from sparkth.lib.log import get_logger
 from sparkth.plugins.compose.constants import (
     MAX_REJECTED_PLANNER_CALLS,
     MAX_STEPS_PER_TURN,
+    OPERATION_RESULT_HEADING,
     STOPPED_EARLY_NOTICE,
 )
 from sparkth.plugins.compose.enums import TurnEventType
@@ -136,12 +136,15 @@ def enforce_rejected_call_limit(existing_plan: ExistingPlan | None) -> AgentMidd
     return enforce_rejected_call_limit
 
 
-def end_at_repeat_hand_off(existing_plan: ExistingPlan | None) -> AgentMiddleware[Any, Any, Any]:
+def end_at_repeat_hand_off(
+    existing_plan: ExistingPlan | None, lms_agent_names: frozenset[str]
+) -> AgentMiddleware[Any, Any, Any]:
     """Middleware that ends the turn as it stands when the planner hands off again to the agent that
-    has just answered. ``existing_plan`` is a plan from an earlier message that isn't finished.
+    has just answered. ``existing_plan`` is a plan from an earlier message that isn't finished, and
+    ``lms_agent_names`` are the names of the agents that run LMS operations.
 
-    The author has just read that agent's reply, often a question for them. The operator may run
-    twice in a row: the author never reads its text. A turn that follows a plan is left alone: there
+    The author has just read that agent's reply, often a question for them. An agent that runs LMS operations may
+    run twice in a row: the author never reads its text. A turn that follows a plan is left alone: there
     the same agent may do two steps in a row.
     """
 
@@ -156,7 +159,7 @@ def end_at_repeat_hand_off(existing_plan: ExistingPlan | None) -> AgentMiddlewar
             return None
         step_results = get_step_results(messages)
         next_agent = call["name"]
-        if next_agent != OPERATOR_AGENT_NAME and step_results and step_results[-1].name == next_agent:
+        if next_agent not in lms_agent_names and step_results and step_results[-1].name == next_agent:
             logger.warning("Planner handed off to '%s' again right after its reply; the turn ends there", next_agent)
             return {"messages": [with_calls(reply, [])]}
         return None
@@ -184,11 +187,11 @@ def end_turn_after_agent_offers_choices(
     choices for the author.
 
     The author answers them before anything else runs. An operation's result never ends the turn:
-    the author never reads the operator's text.
+    the author never reads its text.
     """
     # The result of a step that has just run, when the last message is one.
     just_ran = get_step_results(state["messages"][-1:])
-    if not just_ran or just_ran[0].name == OPERATOR_AGENT_NAME:
+    if not just_ran or just_ran[0].text.startswith(OPERATION_RESULT_HEADING):
         return None
     if _agent_reply_ends_with_choices(just_ran[0].artifact or ""):
         logger.info("Agent '%s' offered the author choices; the turn ends there", just_ran[0].name)

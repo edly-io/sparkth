@@ -42,11 +42,11 @@ class HandOff(BaseModel):
 
 
 class Operation(BaseModel):
-    """What the planner gives its operator.
+    """What the planner gives its operator or an agent that runs LMS operations.
 
-    The operator is Compose's own agent for LMS operations, such as publishing, retrieving or
-    managing a course. It runs the tools of plugins that register no agent, and what it returns goes
-    back to the planner rather than to the author.
+    An operation is LMS work, such as publishing, retrieving or managing a course. The operator is
+    Compose's own agent for it, running the tools of plugins that register no agent. What an
+    operation returns goes back to the planner rather than to the author.
     """
 
     request: str = Field(description="What to do on the author's LMS, naming the course it is about.")
@@ -60,10 +60,10 @@ class _StepOfAPlan(Protocol):
     task: str
 
 
-def _format_agent_reply_as_data(step: str | None, reply: str) -> str:
-    """``reply`` of the step ``step`` under the heading that marks it as data, since it can carry text from an
-    uploaded document or an LMS."""
-    heading = OPERATION_RESULT_HEADING if step == OPERATOR_AGENT_NAME else STEP_RESULT_HEADING
+def _format_agent_reply_as_data(reply: str, *, is_lms_operation: bool) -> str:
+    """``reply`` of a step, an operation or not, under the heading that marks it as data, since it can carry
+    text from an uploaded document or an LMS."""
+    heading = OPERATION_RESULT_HEADING if is_lms_operation else STEP_RESULT_HEADING
     return f"{heading}\n{reply}"
 
 
@@ -80,7 +80,8 @@ def agent_input(messages: Sequence[AnyMessage], request: str) -> list[AnyMessage
     for message in messages:
         if isinstance(message, ToolMessage):
             if message.status != "error" and message.name != SHOW_PLAN_TOOL_NAME and message.artifact:
-                replies.append(_format_agent_reply_as_data(message.name, message.artifact))
+                is_lms_operation = message.text.startswith(OPERATION_RESULT_HEADING)
+                replies.append(_format_agent_reply_as_data(message.artifact, is_lms_operation=is_lms_operation))
             continue
         if isinstance(message, AIMessage) and message.tool_calls:
             continue
@@ -99,12 +100,14 @@ def _graph_runner(
     status: str,
     *,
     tail_chars: int | None,
+    is_lms_operation: bool = False,
     build_context: Callable[[Any], Awaitable[str]] | None = None,
 ) -> Callable[[str, ToolRuntime[AuditModelInfo, AgentState[Any]], int | None], Awaitable[tuple[str, str]]]:
     """A tool coroutine that runs ``graph`` as the step ``name`` on the planner's conversation.
 
-    It returns what the planner reads, the reply marked as data and cut to its last ``tail_chars``
-    characters when there is a limit, and the whole reply, which later steps read. With ``build_context``,
+    It returns what the planner reads, the reply marked as data, or as an operation's result when
+    ``is_lms_operation``, and cut to its last ``tail_chars`` characters when there is a limit, and the
+    whole reply, which later steps read. With ``build_context``,
     the reply is the context it builds from the graph's structured response, which it reports as a
     ``structured_reply`` event, and nothing when there is none. It reports
     ``name`` as answering the turn before the graph runs, so a turn stopped mid-reply still records
@@ -137,8 +140,8 @@ def _graph_runner(
         if not reply:
             return "", ""
         if tail_chars is not None and len(reply) > tail_chars:
-            return _format_agent_reply_as_data(name, f"…{reply[-tail_chars:]}"), reply
-        return _format_agent_reply_as_data(name, reply), reply
+            return _format_agent_reply_as_data(f"…{reply[-tail_chars:]}", is_lms_operation=is_lms_operation), reply
+        return _format_agent_reply_as_data(reply, is_lms_operation=is_lms_operation), reply
 
     return run
 
@@ -146,19 +149,23 @@ def _graph_runner(
 def build_handoff_tool(agent: AgentGraph) -> BaseTool:
     """The planner's tool for ``agent``: it runs the agent, whose reply the author reads as it is written, and
     returns the end of that reply to the planner. The reply of an agent with a ``structured_reply`` is
-    the context built from its structured response, which the author never reads."""
+    the context built from its structured response, which the author never reads. An agent that
+    ``runs_lms_operations`` is asked for an operation and returns all of its reply, which the author never
+    reads."""
     structured_reply = agent.spec.structured_reply
+    runs_lms_operations = agent.spec.runs_lms_operations
     return StructuredTool.from_function(
         coroutine=_graph_runner(
             agent.graph,
             agent.spec.name,
             agent.spec.status,
-            tail_chars=STEP_RESULT_TAIL_CHARS,
+            tail_chars=None if runs_lms_operations else STEP_RESULT_TAIL_CHARS,
+            is_lms_operation=runs_lms_operations,
             build_context=structured_reply.build_context if structured_reply else None,
         ),
         name=agent.spec.name,
         description=agent.spec.description,
-        args_schema=HandOff,
+        args_schema=Operation if runs_lms_operations else HandOff,
         response_format="content_and_artifact",
         tags=[AUDIT_SKIP_TAG],
     )
@@ -169,7 +176,7 @@ def build_operator_tool(operator: CompiledStateGraph[Any, AuditModelInfo, Any, A
     operation and returns all of what it did to the planner, which tells the author or hands the rest
     to an agent. The author never reads the operator's own text."""
     return StructuredTool.from_function(
-        coroutine=_graph_runner(operator, OPERATOR_AGENT_NAME, OPERATOR_STATUS, tail_chars=None),
+        coroutine=_graph_runner(operator, OPERATOR_AGENT_NAME, OPERATOR_STATUS, tail_chars=None, is_lms_operation=True),
         name=OPERATOR_AGENT_NAME,
         description=(
             "Publish, retrieve or manage courses on the author's LMS. Show a plan first when the message asks "

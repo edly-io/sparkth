@@ -45,6 +45,7 @@ from sparkth.plugins.compose.planner import (
     TurnRouting,
     build_planner,
 )
+from sparkth.plugins.compose.planner.graph import get_lms_agent_names
 from sparkth.plugins.compose.planner.turn_activity import TurnActivity
 from sparkth.plugins.compose.prompt import render_system_prompt
 from sparkth.plugins.compose.tools import convert_mcp_to_langchain_tool, get_tool_registry
@@ -250,10 +251,11 @@ class _TurnText:
     wrote last: when no step ran, the last agent wrote nothing, or an operation the planner asked
     for was rejected. So an agent's reply, a question or choices included, is the last thing the
     author reads, and the planner never repeats it. Held text of a planner message that calls a tool
-    never shows.
+    never shows. ``lms_agent_names`` are the names of agents that run LMS operations.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, lms_agent_names: frozenset[str]) -> None:
+        self._lms_agents = lms_agent_names
         self._held: dict[str | None, list[str]] = {}
         self._calling: set[str | None] = set()
         self._last_shown_message: str | None = None
@@ -265,7 +267,7 @@ class _TurnText:
 
     def note_step_started(self, agent: str | None) -> None:
         """Note that ``agent`` starts a new step, which has written nothing yet and had no tool fail."""
-        self._has_operation_run_last = agent == OPERATOR_AGENT_NAME
+        self._has_operation_run_last = agent in self._lms_agents
         self._agent_wrote_last = False
         self._tool_failed = False
         self._held_agent_text = []
@@ -448,13 +450,14 @@ async def _turn_events(
     starts, once it has run, or when the plan waits at it.
     """
     planner = _planner_for_turn(planner_setup, tools, provider, max_tool_executions)
-    # A structured reply is data for later steps, so the author never sees it.
+    lms_agent_names = get_lms_agent_names(planner_setup.agents)
+    # An LMS operation's result and a structured reply are data for later steps, so the author never sees them.
     agents_with_hidden_output = {
-        OPERATOR_AGENT_NAME,
+        *lms_agent_names,
         *(agent.name for agent in planner_setup.agents if agent.structured_reply),
     }
     stream = _stream_planner(planner, messages, provider)
-    turn_text = _TurnText()
+    turn_text = _TurnText(lms_agent_names)
     async with aclosing(stream):
         async for namespace, mode, chunk in stream:
             if mode == "custom":
@@ -481,7 +484,7 @@ async def _turn_events(
             else:
                 message, metadata = chunk
                 if namespace:
-                    # The operator's text never shows, nor a structured reply, only their tool calls.
+                    # An operation's text never shows, nor a structured reply, only their tool calls.
                     if metadata.get("lc_agent_name") in agents_with_hidden_output:
                         continue
                     for token in turn_text.agent_text(message):
@@ -495,7 +498,7 @@ async def _turn_events(
                         yield {"type": TurnEventType.ROUTED, "routing": TurnRouting(refused=True)}
                         for token in turn_text.notice_text(message):
                             yield {"type": TurnEventType.TOKEN, "content": token}
-                    elif message.name == OPERATOR_AGENT_NAME and message.status == "error":
+                    elif message.name in lms_agent_names and message.status == "error":
                         turn_text._agent_wrote_last = False
                 elif metadata.get("langgraph_node") == "model":
                     for token in turn_text.get_planner_text_to_show(message):

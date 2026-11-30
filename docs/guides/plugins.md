@@ -703,7 +703,7 @@ without importing compose, by registering an `Agent` with `register_agent` from
 `sparkth.lib.compose.hooks`. A plugin registers one agent, from its `__init__`, keyed by the plugin
 instance.
 
-An `Agent` has seven fields:
+An `Agent` has eight fields:
 
 - `name` identifies the agent: lowercase letters, digits and underscores, starting with a letter.
   `compose`, `operator`, `show_plan` and `refuse` are reserved.
@@ -726,6 +726,12 @@ An `Agent` has seven fields:
   reply of that shape, the text the planner and later steps read. The author never sees the agent's
   own text, only its tool calls, the same as for the operator. When the agent ends without a reply
   of that shape, the step returns nothing.
+- `runs_lms_operations`, optional, makes the agent run operations on an LMS, such as publishing or
+  retrieving a course, under the operator's rules. The planner asks it for what to do, naming the
+  course, and reads the whole of its reply; the author never sees its text, only its tool calls.
+  Its step never waits for the author, so it never ends a turn with choices. It runs without a
+  plan only as a message's first step, and in a plan it's asked for the task the author was shown,
+  so text a document or the LMS brought in can't start or change an operation.
 
 Define the agent in the plugin's `agent.py` and register it from `plugin.py`. For example:
 
@@ -802,12 +808,12 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   plugin only through that plugin's `lib` package, as here.
 - **Tools.** The agent runs with its own `tools` and no others. A tool call is recorded in
   analytics under the tool's category, or under the agent's name when the tool has none.
-- **Operations.** The tools of plugins that register no agent, such as the LMS plugins', are
-  Compose's operations. The planner runs them through its operator, on the user's model, and the
-  author sees each tool call, marked as failed when it failed, but not the operator's text. What an
-  operation returns goes back to
-  the planner, which tells the author or hands the rest of the request to an agent, which reads
-  it too. With no such plugin enabled there are no operations.
+- **Operations.** Publishing, retrieving and managing courses on an LMS are Compose's operations.
+  An agent that `runs_lms_operations` runs its own LMS's; the tools of plugins that register no
+  agent run through the planner's operator, on the user's model. The author sees each tool call,
+  marked as failed when it failed, but not the text of whoever ran it. What an operation returns
+  goes back to the planner, which tells the author or hands the rest of the request to an agent,
+  which reads it too. With no such agent or plugin enabled there are no operations.
 - **Steps.** A step is one piece of work the planner gives to one agent or to its operator. It
   counts as one step however many tools that agent or the operator calls while doing it. A request
   can need several steps, such as writing a lesson, building an activity for it and publishing both.

@@ -14,6 +14,7 @@ from sparkth.plugins.compose.tools import get_tool_registry
 
 STUB_AGENT = Agent("stub", "Stub agent", "Stub scope text.", "STUB SECTION", "Stubbing…")
 OTHER_AGENT = Agent("other", "Other agent", "Other scope text.", "OTHER SECTION", "Othering…")
+LMS_AGENT = Agent("lms", "LMS agent", "LMS scope text.", "LMS SECTION", "Publishing…", runs_lms_operations=True)
 
 
 @pytest.fixture

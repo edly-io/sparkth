@@ -7,7 +7,7 @@ from langchain.agents.middleware import AgentMiddleware, ToolCallRequest, wrap_t
 from langchain_core.messages import AIMessage, AnyMessage, ToolMessage
 from langgraph.types import Command
 
-from sparkth.lib.compose.constants import OPERATOR_AGENT_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
+from sparkth.lib.compose.constants import REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.lib.log import get_logger
 from sparkth.plugins.compose.constants import (
     PLANNER_STEP_REQUEST,
@@ -77,10 +77,6 @@ def get_plan(messages: list[AnyMessage], existing_plan: ExistingPlan | None, pen
     if not existing_plan.has_current_step_run:
         return Plan(existing_plan.steps, (current_step,), from_earlier_message=True)
 
-    # An operation that ran is finished: it never waits for the author.
-    if existing_plan.steps[current_step - 1].agent == OPERATOR_AGENT_NAME:
-        return Plan(existing_plan.steps, (current_step + 1,), from_earlier_message=True)
-
     # An agent's step that ran may be finished or waiting for the author's answer, and only the planner
     # can tell, so that step or the one after it may run first.
     return Plan(existing_plan.steps, (current_step, current_step + 1), from_earlier_message=True)
@@ -113,10 +109,11 @@ async def _run_and_report_step(
     return result
 
 
-def enforce_plan(existing_plan: ExistingPlan | None) -> AgentMiddleware[Any, Any, Any]:
+def enforce_plan(existing_plan: ExistingPlan | None, lms_agent_names: frozenset[str]) -> AgentMiddleware[Any, Any, Any]:
     """Middleware that holds the planner to the plan shown to the author. Each of its calls is checked
     before it runs: one that fits the plan runs, and one that doesn't is rejected. ``existing_plan``
-    is a plan from an earlier message that isn't finished.
+    is a plan from an earlier message that isn't finished, and ``lms_agent_names`` are the names of
+    the agents that run LMS operations.
 
     - A turn shows at most one plan, before its first step.
     - A turn continues the existing plan when its first step names one of that plan's steps. A first
@@ -158,8 +155,9 @@ def enforce_plan(existing_plan: ExistingPlan | None) -> AgentMiddleware[Any, Any
         # Without a plan every call runs, except an operation that follows another step.
         step_number = get_step_number(call)
         plan = get_plan(messages, existing_plan, step_number)
+        is_lms_operation = tool_name in lms_agent_names
         if plan is None:
-            if tool_name == OPERATOR_AGENT_NAME and step_results:
+            if is_lms_operation and step_results:
                 return _rejected_call(request, REJECT_UNPLANNED_OPERATION)
             return await handler(request)
 
@@ -172,7 +170,7 @@ def enforce_plan(existing_plan: ExistingPlan | None) -> AgentMiddleware[Any, Any
             return _rejected_call(request, reason)
 
         # An operation does what the plan said originally, not what the planner wrote after reading other steps.
-        if tool_name == OPERATOR_AGENT_NAME and (plan.from_earlier_message or step_results):
+        if is_lms_operation and (plan.from_earlier_message or step_results):
             logger.info(
                 "The operation for step %d is asked for the plan's task, not the planner's request", step_number
             )
@@ -180,7 +178,7 @@ def enforce_plan(existing_plan: ExistingPlan | None) -> AgentMiddleware[Any, Any
             request = request.override(tool_call={**call, "args": {**call["args"], "request": task}})
 
         # An agent is told which step of the plan it is doing, so it leaves the other steps to their agents.
-        elif tool_name != OPERATOR_AGENT_NAME:
+        elif not is_lms_operation:
             framed = PLANNER_STEP_REQUEST.format(
                 number=step_number,
                 total=len(plan.steps),
