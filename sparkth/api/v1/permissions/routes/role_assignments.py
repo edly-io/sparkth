@@ -18,9 +18,7 @@ from sparkth.api.v1.permissions.schemas import (
     UserRoleAssignmentResponse,
     UserRoleAssignmentsCreate,
 )
-from sparkth.core.models.user import User
 from sparkth.core.permissions.grants import get_role_assignment, get_user_assignments_of_role
-from sparkth.core.permissions.models import RoleAssignment
 from sparkth.core.permissions.roles import get_role
 from sparkth.lib.db import get_async_session
 from sparkth.lib.permissions import (
@@ -53,25 +51,6 @@ def _resolve_grant_scope(scope: str, scope_object_id: str | None) -> PermissionS
     return permission_scope
 
 
-def _build_user_assignment_response(
-    assignment: RoleAssignment, user: User, role_name: str
-) -> UserRoleAssignmentResponse:
-    """Assemble the response for a user's role assignment, guarding the persisted-id invariant."""
-    if assignment.id is None:
-        raise RuntimeError(f"Role assignment has no id: {assignment!r}")
-    return UserRoleAssignmentResponse(
-        id=assignment.id,
-        user_id=assignment.user_id,
-        name=user.name,
-        username=user.username,
-        role_id=assignment.role_id,
-        role_name=role_name,
-        scope=assignment.scope,
-        scope_object_id=assignment.scope_object_id,
-        assigned_at=assignment.created_at,
-    )
-
-
 @router.get(
     "/{role_id}/assignments/users",
     response_model=list[UserRoleAssignmentResponse],
@@ -86,7 +65,7 @@ async def list_user_role_assignments(
     """List a page of the users holding a role, by assignment id. Returns each user's scope and grant time."""
     role = await get_role(role_id, session)
     rows = await get_user_assignments_of_role(role_id, session, limit=limit, offset=offset)
-    return [_build_user_assignment_response(assignment, user, role.name) for assignment, user in rows]
+    return [UserRoleAssignmentResponse.from_assignment(assignment, user, role.name) for assignment, user in rows]
 
 
 @router.post(
@@ -115,7 +94,8 @@ async def assign_role_to_users(
         for user_id in user_ids
     ]
     response = [
-        _build_user_assignment_response(assignment, user, role.name) for assignment, user in zip(assignments, users)
+        UserRoleAssignmentResponse.from_assignment(assignment, user, role.name)
+        for assignment, user in zip(assignments, users)
     ]
     await session.commit()
     return response
