@@ -12,6 +12,7 @@ from sparkth.lib.testing import AuditEventsFetcher
 from sparkth.plugins.pxc.activities import activity_dir
 from sparkth.plugins.pxc.config import get_pxc_settings
 from sparkth.plugins.pxc.constants import PXC_LMS_USERNAME
+from sparkth.plugins.pxc.enums import PreviewLevel
 from sparkth.plugins.pxc.models import PxcActivity
 from sparkth.plugins.pxc.revisions import publish_revision
 from sparkth.plugins.pxc.store import insert_activity
@@ -310,8 +311,12 @@ async def test_a_preview_token_is_checked_for_its_user(
     assert owner.id is not None and other.id is not None
     path = "/api/v1/pxc/assets/ui.js"
 
-    refused = await client.get(path, params={"token": mint_preview_token(authored_activity.id, other.id, "play")})
-    allowed = await client.get(path, params={"token": mint_preview_token(authored_activity.id, owner.id, "play")})
+    refused = await client.get(
+        path, params={"token": mint_preview_token(authored_activity.id, other.id, PreviewLevel.PLAY)}
+    )
+    allowed = await client.get(
+        path, params={"token": mint_preview_token(authored_activity.id, owner.id, PreviewLevel.PLAY)}
+    )
 
     assert (refused.status_code, allowed.status_code) == (403, 200)
 
