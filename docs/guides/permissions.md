@@ -267,7 +267,7 @@ A group's roles are managed through the REST API as well as the CLI, with three 
 
 | Route | Does | Needs |
 |---|---|---|
-| `GET /api/v1/permissions/roles/{role_id}/assignments/groups` | Lists the active group assignments of the role by assignment id, as `id`, `group_id`, `group_name`, `role_id`, `role_name`, `scope`, `scope_object_id` and `assigned_at`; the list is not paged | `role.read` |
+| `GET /api/v1/permissions/roles/{role_id}/assignments/groups?limit=&offset=` | Lists the active group assignments of the role by assignment id, 50 a page (1 to 200), as `id`, `group_id`, `group_name`, `role_id`, `role_name`, `scope`, `scope_object_id` and `assigned_at` | `role.read` |
 | `POST /api/v1/permissions/roles/{role_id}/assignments/groups` with `{"group_ids": [3, 5], "scope": "global"}` | Gives the role to every member of 1 to 100 groups at one scope and answers 201 with one assignment per distinct group, in request order; a grant that already exists is returned unchanged | `role.assign` |
 | `DELETE /api/v1/permissions/roles/{role_id}/assignments/groups` with `{"assignment_ids": [4, 6]}` | Takes the role away by 1 to 100 group assignment ids and answers 204 | `role.revoke` |
 

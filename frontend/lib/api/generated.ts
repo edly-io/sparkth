@@ -1232,7 +1232,7 @@ export interface paths {
         };
         /**
          * List Group Role Assignments
-         * @description List the groups holding a role, by assignment id. Returns each group's scope and grant time.
+         * @description List a page of the groups holding a role, by assignment id. Returns each group's scope and grant time.
          */
         get: operations["list_group_role_assignments_api_v1_permissions_roles__role_id__assignments_groups_get"];
         put?: never;
@@ -5942,7 +5942,10 @@ export interface operations {
     };
     list_group_role_assignments_api_v1_permissions_roles__role_id__assignments_groups_get: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
             header?: never;
             path: {
                 role_id: number;
