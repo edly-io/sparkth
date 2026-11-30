@@ -51,3 +51,11 @@ class RoleGrant:
     scope: str
     scope_object_id: str | None
     assigned_at: datetime
+
+
+@dataclass(frozen=True)
+class RoleGrantPage:
+    """One page of role grants, with how many grants there are across all pages."""
+
+    grants: list[RoleGrant]
+    total: int

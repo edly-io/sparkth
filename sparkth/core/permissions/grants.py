@@ -7,7 +7,7 @@ Each active grant removed is recorded as a ``role.unassigned`` or ``group.role_r
 
 from typing import Any
 
-from sqlalchemy import ColumnElement, Subquery, and_, delete, func, literal, union_all
+from sqlalchemy import ColumnElement, and_, delete, func, literal, union_all
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -19,7 +19,7 @@ from sparkth.core.permissions.enums import AssigneeType
 from sparkth.core.permissions.exceptions import RoleAssignmentNotFound, RoleNotFound
 from sparkth.core.permissions.models import Group, GroupRoleAssignment, Role, RoleAssignment
 from sparkth.core.permissions.scopes import GLOBAL, PLUGIN, USER, PermissionScope
-from sparkth.core.permissions.types import RoleAssignmentWithUser, RoleGrant
+from sparkth.core.permissions.types import RoleAssignmentWithUser, RoleGrant, RoleGrantPage
 from sparkth.core.plugins import get_plugin_loader
 from sparkth.core.plugins.exceptions import PluginNotLoaded
 from sparkth.lib.audit import record_event
@@ -328,25 +328,10 @@ def _select_active_group_grants() -> Select[Any]:
     )
 
 
-def _select_active_grants(role_ids: set[int] | None) -> Subquery:
-    """Select the active role grants of users and groups together.
-
-    Args:
-        role_ids: The roles whose grants to keep, or ``None`` for every role.
-
-    Returns:
-        A subquery with one row per grant.
-    """
-    grants = union_all(_select_active_user_grants(), _select_active_group_grants()).subquery()
-    if role_ids is None:
-        return grants
-    return Select(grants).where(grants.c.role_id.in_(role_ids)).subquery()
-
-
-async def get_role_grants(
+async def get_role_grant_page(
     role_ids: set[int] | None, session: AsyncSession, *, limit: int, offset: int
-) -> list[RoleGrant]:
-    """List a page of the active role grants of users and groups together.
+) -> RoleGrantPage:
+    """Read a page of the active role grants of users and groups together, and their total, in one query.
 
     Args:
         role_ids: The roles whose grants to list, or ``None`` for every role.
@@ -355,42 +340,31 @@ async def get_role_grants(
         offset: How many grants to skip.
 
     Returns:
-        The grants, newest first, leaving out those of deleted users.
+        The grants, newest first, leaving out those of deleted users, with the total across all
+        pages. A page past the last one is empty and reports a total of zero.
     """
-    grants = _select_active_grants(role_ids)
-    statement: Select[Any] = (
-        Select(grants, col(Role.name).label("role_name"))
-        .join(Role, col(Role.id) == grants.c.role_id)
-        .order_by(grants.c.assigned_at.desc(), grants.c.assignee_type, grants.c.id.desc())
-        .limit(limit)
-        .offset(offset)
+    grants = union_all(_select_active_user_grants(), _select_active_group_grants()).subquery()
+    statement: Select[Any] = Select(grants, col(Role.name).label("role_name"), func.count().over().label("total")).join(
+        Role, col(Role.id) == grants.c.role_id
     )
-    rows = (await session.exec(statement)).all()
-    return [
-        RoleGrant(
-            id=row.id,
-            assignee_type=AssigneeType(row.assignee_type),
-            assignee_id=row.assignee_id,
-            assignee_name=row.assignee_name,
-            role_id=row.role_id,
-            role_name=row.role_name,
-            scope=row.scope,
-            scope_object_id=row.scope_object_id,
-            assigned_at=row.assigned_at,
-        )
-        for row in rows
-    ]
-
-
-async def count_role_grants(role_ids: set[int] | None, session: AsyncSession) -> int:
-    """Count the active role grants of users and groups together.
-
-    Args:
-        role_ids: The roles whose grants to count, or ``None`` for every role.
-        session: The database session to read with.
-
-    Returns:
-        How many grants there are, leaving out those of deleted users.
-    """
-    grants = _select_active_grants(role_ids)
-    return (await session.exec(select(func.count()).select_from(grants))).one()
+    if role_ids is not None:
+        statement = statement.where(grants.c.role_id.in_(role_ids))
+    newest_first = (grants.c.assigned_at.desc(), grants.c.assignee_type, grants.c.id.desc())
+    rows = (await session.exec(statement.order_by(*newest_first).limit(limit).offset(offset))).all()
+    return RoleGrantPage(
+        grants=[
+            RoleGrant(
+                id=row.id,
+                assignee_type=AssigneeType(row.assignee_type),
+                assignee_id=row.assignee_id,
+                assignee_name=row.assignee_name,
+                role_id=row.role_id,
+                role_name=row.role_name,
+                scope=row.scope,
+                scope_object_id=row.scope_object_id,
+                assigned_at=row.assigned_at,
+            )
+            for row in rows
+        ],
+        total=rows[0].total if rows else 0,
+    )

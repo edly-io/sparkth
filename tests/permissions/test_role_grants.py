@@ -5,8 +5,8 @@ from datetime import datetime, timedelta, timezone
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.permissions.enums import AssigneeType
-from sparkth.core.permissions.grants import count_role_grants, get_role_grants
-from sparkth.core.permissions.types import RoleGrant
+from sparkth.core.permissions.grants import get_role_grant_page
+from sparkth.core.permissions.types import RoleGrant, RoleGrantPage
 from sparkth.lib.testing import add_group_role_assignment, add_role_assignment, make_role, make_user
 
 FIRST_DAY = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -23,7 +23,7 @@ async def test_lists_user_and_group_grants_newest_first(session: AsyncSession) -
     await session.refresh(user_assignment)
     await session.refresh(group_assignment)
 
-    grants = await get_role_grants(None, session, limit=10, offset=0)
+    grants = (await get_role_grant_page(None, session, limit=10, offset=0)).grants
 
     assert group_assignment.id is not None and user_assignment.id is not None
     assert sara.id is not None and grader.id is not None
@@ -62,7 +62,7 @@ async def test_keeps_only_the_grants_of_the_roles_asked_for(session: AsyncSessio
     await add_group_role_assignment(session, "cs-staff", editor, "global", None)
     assert grader.id is not None
 
-    grants = await get_role_grants({grader.id}, session, limit=10, offset=0)
+    grants = (await get_role_grant_page({grader.id}, session, limit=10, offset=0)).grants
 
     assert [(grant.assignee_type, grant.role_name) for grant in grants] == [(AssigneeType.USER, "grader")]
 
@@ -79,10 +79,10 @@ async def test_leaves_out_revoked_grants_and_grants_to_deleted_users(session: As
     revoked_from_group.is_deleted = True
     await session.flush()
 
-    assert await get_role_grants(None, session, limit=10, offset=0) == []
+    assert await get_role_grant_page(None, session, limit=10, offset=0) == RoleGrantPage(grants=[], total=0)
 
 
-async def test_returns_one_page(session: AsyncSession) -> None:
+async def test_returns_one_page_with_the_total_of_all_pages(session: AsyncSession) -> None:
     grader = await make_role(session, "grader", [])
     assignments = []
     for day, username in enumerate(["first", "second", "third"]):
@@ -91,9 +91,10 @@ async def test_returns_one_page(session: AsyncSession) -> None:
         assignments.append(assignment)
     await session.flush()
 
-    grants = await get_role_grants(None, session, limit=1, offset=1)
+    page = await get_role_grant_page(None, session, limit=1, offset=1)
 
-    assert [grant.id for grant in grants] == [assignments[1].id]
+    assert [grant.id for grant in page.grants] == [assignments[1].id]
+    assert page.total == 3
 
 
 async def test_orders_grants_given_at_the_same_time_by_assignee_type_then_newest_id(session: AsyncSession) -> None:
@@ -105,7 +106,7 @@ async def test_orders_grants_given_at_the_same_time_by_assignee_type_then_newest
         assignment.created_at = FIRST_DAY
     await session.flush()
 
-    grants = await get_role_grants(None, session, limit=10, offset=0)
+    grants = (await get_role_grant_page(None, session, limit=10, offset=0)).grants
 
     assert [(grant.assignee_type, grant.id) for grant in grants] == [
         (AssigneeType.GROUP, group.id),
@@ -114,7 +115,7 @@ async def test_orders_grants_given_at_the_same_time_by_assignee_type_then_newest
     ]
 
 
-async def test_counts_the_active_grants_of_the_roles_asked_for(session: AsyncSession) -> None:
+async def test_totals_only_the_active_grants_of_the_roles_asked_for(session: AsyncSession) -> None:
     grader = await make_role(session, "grader", [])
     editor = await make_role(session, "editor", [])
     sara = await make_user(session, "sara")
@@ -126,5 +127,12 @@ async def test_counts_the_active_grants_of_the_roles_asked_for(session: AsyncSes
     await session.flush()
     assert grader.id is not None
 
-    assert await count_role_grants(None, session) == 3
-    assert await count_role_grants({grader.id}, session) == 2
+    assert (await get_role_grant_page(None, session, limit=1, offset=0)).total == 3
+    assert (await get_role_grant_page({grader.id}, session, limit=1, offset=0)).total == 2
+
+
+async def test_a_page_past_the_last_one_is_empty_with_a_total_of_zero(session: AsyncSession) -> None:
+    grader = await make_role(session, "grader", [])
+    await add_role_assignment(session, await make_user(session, "sara"), grader, "global", None)
+
+    assert await get_role_grant_page(None, session, limit=10, offset=5) == RoleGrantPage(grants=[], total=0)
