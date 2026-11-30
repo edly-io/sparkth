@@ -8,6 +8,7 @@ from pydantic import TypeAdapter, ValidationError
 from sparkth.lib.log import get_logger
 from sparkth.lib.permissions import PLUGIN_USE
 from sparkth.lib.permissions.scopes import PLUGIN, build_scope_path
+from sparkth.lib.rag import DocumentSections
 from sparkth.plugins.compose.models import Message
 from sparkth.plugins.compose.planner import ExistingPlan
 from sparkth.plugins.compose.schemas import ChatCompletionRequest
@@ -99,6 +100,34 @@ def get_existing_plan_or_none(conversation_messages: Sequence[Message]) -> Exist
             exc.errors(include_url=False, include_input=False),
         )
         return None
+
+
+def get_recent_carried_document_sections(
+    conversation_messages: Sequence[Message], turns: int
+) -> list[DocumentSections]:
+    """The document sections the latest ``turns`` replies drew on, newest reply first, for the next message to
+    carry. Error messages and replies whose saved sections can't be read are skipped."""
+    carried: list[DocumentSections] = []
+    for message in reversed(conversation_messages):
+        if turns == 0:
+            break
+        if message.role != "assistant" or message.is_error:
+            continue
+        stored = parse_metadata_list(message.model_metadata, "loaded_sections")
+        if not stored:
+            continue
+        try:
+            carried.extend(TypeAdapter(list[DocumentSections]).validate_python(stored))
+        except ValidationError as exc:
+            logger.error(
+                "The sections saved with message %s (conversation %s) can't be read; they are not carried: %s",
+                message.id,
+                message.conversation_id,
+                exc.errors(include_url=False, include_input=False),
+            )
+            continue
+        turns -= 1
+    return carried
 
 
 def parse_metadata_value(model_metadata: str | None, key: str) -> Any:

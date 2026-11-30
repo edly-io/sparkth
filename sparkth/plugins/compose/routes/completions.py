@@ -27,7 +27,10 @@ from sparkth.lib.models import User
 from sparkth.lib.permissions import PLUGIN_USE, get_accessible_scope_object_ids
 from sparkth.lib.permissions.scopes import PLUGIN
 from sparkth.lib.plugins import get_disabled_plugins
-from sparkth.lib.rag import bind_readable_document_ids
+from sparkth.lib.rag import (
+    bind_readable_document_ids,
+    format_document_sections_as_llm_context,
+)
 from sparkth.plugins.compose.analytics import (
     ComposeAttachmentAnalytics,
     ComposeTurnAnalytics,
@@ -47,6 +50,7 @@ from sparkth.plugins.compose.planner import PlannerSetup
 from sparkth.plugins.compose.routes.dependencies import get_attachable_document_ids, get_turn_conversation
 from sparkth.plugins.compose.routes.utils import (
     get_existing_plan_or_none,
+    get_recent_carried_document_sections,
     record_named_tool_denials,
     resolve_tools,
 )
@@ -287,10 +291,27 @@ async def compose_completion(
         planner_model = small_model_for(provider_name) if config.planner_model == PlannerModel.SMALL else model
         planner_llm = get_provider(provider_name, api_key, planner_model, temperature=0).create_llm()
 
-        messages = assemble_provider_messages(request, conversation_messages, uploaded_files, attached_documents)
+        # The planner and its steps read the carried sections' headings; an agent's step fetches their text.
+        ready_document_ids = {document.id for document in conversation_documents.ready}
+        carried_sections = [
+            document_sections
+            for document_sections in get_recent_carried_document_sections(
+                conversation_messages, config.rag_carryover_turns
+            )
+            if document_sections.document_id in ready_document_ids
+        ]
+        messages = assemble_provider_messages(
+            request,
+            conversation_messages,
+            uploaded_files,
+            attached_documents,
+            format_document_sections_as_llm_context(carried_sections),
+        )
 
         tools = await resolve_tools(request, tool_registry, disabled_plugins, allowed_plugins)
-        planner_setup = PlannerSetup(agents, planner_llm, get_existing_plan_or_none(conversation_messages))
+        planner_setup = PlannerSetup(
+            agents, planner_llm, get_existing_plan_or_none(conversation_messages), carried_sections
+        )
 
         if request.stream:
             # A turn is stoppable only if the caller named it; scripts and the MCP surface do not.

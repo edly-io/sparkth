@@ -30,13 +30,20 @@ The stored reply keeps the sections `rag` picked from the documents the turn cou
 `rag_sections`, the names the author sees under the reply, and `loaded_sections`, each document's id with the
 chapter, section and subsection of every picked section, so the sections can be fetched again by key.
 
+## What later messages carry
+
+Every message carries the sections the latest replies drew on, so a follow-up such as "make it shorter" still
+knows what the reply it follows was based on. The route reads `loaded_sections` from the latest
+`COMPOSE_RAG_CARRYOVER_TURNS` replies that have any, newest first, and lists their headings as one turn after the
+attached documents. Sections of a document that has since been removed, or isn't ready, are left out.
+
 ## Where the text is read
 
-The sections a message has loaded are those its `rag` steps pick, newest first. Before any other agent's step,
-Compose fetches their text from the document's chunks by document id and headings, and adds it before the step's
-request. The text stops at `COMPOSE_RAG_CARRYOVER_TOKEN_BUDGET` tokens: each section is read whole or not at all, a
-section loaded more than once counts once, and the oldest sections drop out first. A document the turn can't read
-gives no text.
+The sections a message has loaded are those it carries and those its `rag` steps pick, newest first. Before any
+other agent's step, Compose fetches their text from the document's chunks by document id and headings, and adds it
+before the step's request. The text stops at `COMPOSE_RAG_CARRYOVER_TOKEN_BUDGET` tokens: each section is read whole
+or not at all, a section loaded more than once counts once, and the oldest sections drop out first. A document the
+turn can't read gives no text.
 
 ## What `rag` may read
 

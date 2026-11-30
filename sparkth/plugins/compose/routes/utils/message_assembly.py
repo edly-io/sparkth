@@ -1,16 +1,17 @@
 """Building the message list a completion request sends to the provider.
 
-Four sources feed it: the conversation's stored history, the files uploaded from the computer, the
-documents attached to the conversation, and the turns the request itself carried. The request's turns
-replace their stored copies because storage flattens content blocks to text. The files and the attached
-documents are never stored with the history, so they are added every turn.
+Five sources feed it: the conversation's stored history, the files uploaded from the computer, the
+documents attached to the conversation, the sections earlier replies drew on, and the turns the request
+itself carried. The request's turns replace their stored copies because storage flattens content blocks
+to text. The files, the attached documents and the sections are never stored with the history, so they
+are added every turn.
 """
 
 from collections.abc import Sequence
 from typing import Any
 
 from sparkth.lib.documents import Document
-from sparkth.plugins.compose.constants import ATTACHED_DOCUMENTS_HEADING
+from sparkth.plugins.compose.constants import ATTACHED_DOCUMENTS_HEADING, LOADED_SECTIONS_HEADING
 from sparkth.plugins.compose.models import Message
 from sparkth.plugins.compose.schemas import ChatCompletionRequest, UploadedFile
 
@@ -26,11 +27,13 @@ def assemble_provider_messages(
     db_messages: list[Message],
     uploaded_files: list[UploadedFile],
     listed_documents: Sequence[Document],
+    loaded_sections: str,
 ) -> list[dict[str, Any]]:
     """Return the provider's messages.
 
     ``listed_documents`` are the documents attached to the conversation, ready or not but not deleted,
-    listed by id and name before the request's turns when there are any.
+    listed by id and name before the request's turns when there are any. ``loaded_sections`` lists the
+    headings of the sections earlier replies drew on, which follow the listing when there are any.
     """
     current_count = len(request.messages)
     history: list[dict[str, Any]] = (
@@ -43,4 +46,7 @@ def assemble_provider_messages(
         {"role": "user", "content": f"[File: {file.name}]\n\n{file.text}"} for file in uploaded_files
     ]
     listing = [_build_attached_documents_turn(listed_documents)] if listed_documents else []
-    return history + uploaded_file_messages + listing + current
+    loaded_sections_turn = (
+        [{"role": "user", "content": f"{LOADED_SECTIONS_HEADING}\n\n{loaded_sections}"}] if loaded_sections else []
+    )
+    return history + uploaded_file_messages + listing + loaded_sections_turn + current

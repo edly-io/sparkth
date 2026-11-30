@@ -19,7 +19,7 @@ from sparkth.lib.encryption import get_encryption_service
 from sparkth.lib.models import LLMConfig, User
 from sparkth.lib.settings import get_settings
 from sparkth.lib.testing import ScriptedChatModel
-from sparkth.plugins.compose.models import Conversation, ConversationAttachment
+from sparkth.plugins.compose.models import Conversation, ConversationAttachment, Message
 from sparkth.plugins.compose.tests.helpers import answering_model, planning, stored_messages
 from sparkth.plugins.compose.types import ConversationDocuments
 from sparkth.rag.models import DocumentChunk, DocumentChunkLink
@@ -169,6 +169,77 @@ class TestARagStep:
         events = {row["event_type"]: row["payload"] for row in rows}
         assert events["compose.rag_search_completed"]["chunks_found"] == 1
         assert events["compose.completion_served"]["rag_used"] is True
+
+
+async def _seed_carried_section(session: AsyncSession, user_id: int) -> _SeededData:
+    """A conversation whose last reply drew on the Cells chapter of an attached Biology.pdf."""
+    seeded = await _seed(session, user_id)
+    document = Document(user_id=user_id, name="Biology.pdf", status=DocumentStatus.READY)
+    session.add(document)
+    await session.flush()
+    document_id = document.id or 0
+    session.add(DocumentChunk(id=1, source_name="Biology.pdf", chapter="Cells", content="DNA lives here."))
+    session.add(DocumentChunkLink(document_id=document_id, chunk_id=1))
+    session.add(ConversationAttachment(conversation_id=seeded.conv_id, document_id=document_id))
+    loaded = [{"document_id": document_id, "sections": [{"chapter": "Cells"}]}]
+    session.add(Message(conversation_id=seeded.conv_id, role="user", content="Summarise cells."))
+    session.add(
+        Message(
+            conversation_id=seeded.conv_id,
+            role="assistant",
+            content="Cells hold DNA.",
+            model_metadata=json.dumps({"loaded_sections": loaded}),
+        )
+    )
+    await session.commit()
+    return seeded
+
+
+def _follow_up(seeded: _SeededData, content: str) -> dict[str, Any]:
+    return {
+        "llm_config_id": seeded.llm_config_id,
+        "conversation_id": seeded.conv_uuid,
+        "messages": [{"role": "user", "content": content}],
+        "stream": True,
+        "tools": "none",
+    }
+
+
+class TestCarriedSections:
+    async def test_the_planner_reads_the_headings_of_the_sections_the_previous_reply_drew_on(
+        self, client: AsyncClient, current_user: User, session: AsyncSession
+    ) -> None:
+        seeded = await _seed_carried_section(session, current_user.id or 1)
+        model = answering_model("Shorter: cells hold DNA.")
+        provider = MagicMock(model="gpt-4o")
+        provider.create_llm.return_value = model
+
+        with patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=provider):
+            response = await client.post("/api/v1/compose/completions", json=_follow_up(seeded, "Make it shorter."))
+
+        assert response.status_code == 200
+        seen = "\n".join(message.text for message in model.seen[0])
+        assert ": Cells" in seen
+        assert "DNA lives here." not in seen
+
+    async def test_an_agents_step_reads_the_text_of_the_sections_the_previous_reply_drew_on(
+        self, client: AsyncClient, current_user: User, session: AsyncSession
+    ) -> None:
+        seeded = await _seed_carried_section(session, current_user.id or 1)
+        agent_model = answering_model("Shorter: cells hold DNA.")
+        provider = MagicMock(model="gpt-4o")
+        provider.create_llm.return_value = agent_model
+        to_writer = AIMessage(
+            "", tool_calls=[{"name": "course_design", "args": {"request": "Make it shorter."}, "id": "cd"}]
+        )
+
+        with patch(
+            "sparkth.plugins.compose.routes.completions.get_provider", side_effect=planning(provider, to_writer)
+        ):
+            response = await client.post("/api/v1/compose/completions", json=_follow_up(seeded, "Make it shorter."))
+
+        assert response.status_code == 200
+        assert any("DNA lives here." in message.text for message in agent_model.seen[0])
 
 
 class TestDocumentIdsOwnershipCheck:
