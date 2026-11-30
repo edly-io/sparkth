@@ -61,3 +61,14 @@ class PluginConfigUnavailable(PluginError):
 
 class PluginDisabledError(PluginError):
     """Raised when a user changes the config of a plugin they have switched off."""
+
+
+class PluginNotLoaded(PluginError):
+    """Raised when a name is given for a plugin that is not loaded."""
+
+    def __init__(self, name: str) -> None:
+        # Imported here because the translation module imports the plugin package back.
+        from sparkth.lib.i18n import _
+
+        super().__init__(_("Plugin is not loaded: {name}").format(name=name))
+        self.name = name

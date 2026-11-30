@@ -28,8 +28,9 @@ def test_validate_scope_object_exits_for_a_plugin_that_is_not_loaded(capsys: pyt
         validate_scope_object(PLUGIN, "compoze")
     assert excinfo.value.exit_code == 1
     out = capsys.readouterr().out
-    assert "Unknown plugin: 'compoze'" in out
-    assert "compose" in out
+    assert "Plugin is not loaded: compoze" in out
+    assert "Loaded plugins:" in out
+    assert "compose" in out.split("Loaded plugins:")[1]
 
 
 def test_validate_scope_object_does_not_check_other_scope_kinds() -> None:
