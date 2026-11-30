@@ -15,8 +15,12 @@
     },
     "nav": {
       "label": "Access sections",
+      "people": "People & access",
       "roles": "Roles",
       "groups": "Groups"
+    },
+    "people": {
+      "notShownYet": "Who has which role, and where, will be listed here."
     },
     "roles": {
       "label": "Roles",

@@ -15,8 +15,12 @@
     },
     "nav": {
       "label": "Sections d'accès",
+      "people": "Personnes et accès",
       "roles": "Rôles",
       "groups": "Groupes"
+    },
+    "people": {
+      "notShownYet": "Vous verrez ici qui a quel rôle, et où."
     },
     "roles": {
       "label": "Rôles",

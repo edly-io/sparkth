@@ -40,13 +40,25 @@ test.describe("access & permissions", () => {
     await stubGroups(page, [{ id: 2, name: "Science faculty", description: null }]);
   });
 
-  test("opens on Roles from the sidebar and switches to Groups", async ({ page }) => {
+  test("opens on People & access from the sidebar and switches to Roles and Groups", async ({
+    page,
+  }) => {
     await stubPermissions(page, SECTION_PERMISSIONS);
     await openDashboard(page);
 
     await page.getByRole("link", { name: "Access & permissions" }).first().click();
-    await expect(page).toHaveURL(/\/dashboard\/permissions\/roles\/?$/);
+    await expect(page).toHaveURL(/\/dashboard\/permissions\/people\/?$/);
     await expect(page.getByRole("heading", { name: "Access & permissions" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "People & access", exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(
+      page.getByText("Who has which role, and where, will be listed here."),
+    ).toBeVisible();
+
+    await page.getByRole("link", { name: "Roles", exact: true }).click();
+    await expect(page).toHaveURL(/\/dashboard\/permissions\/roles\/?$/);
     await expect(page.getByRole("link", { name: "Roles", exact: true })).toHaveAttribute(
       "aria-current",
       "page",
