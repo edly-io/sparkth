@@ -26,7 +26,7 @@ async def test_get_group_members_returns_each_membership_with_its_user(session: 
     await groups.add_group_member(alice.id, group.id, session)
     await groups.add_group_member(bob.id, group.id, session)
     pairs = await get_group_members(group.id, session, limit=50, offset=0)
-    assert [(membership.user_id, user.username) for membership, user in pairs] == [
+    assert [(pair.membership.user_id, pair.user.username) for pair in pairs] == [
         (alice.id, "alice"),
         (bob.id, "bob"),
     ]
@@ -66,7 +66,7 @@ async def test_get_user_assignments_of_role_lists_active_rows_with_users(session
     await session.flush()
     assert role.id is not None
     pairs = await get_user_assignments_of_role(role.id, session, limit=50, offset=0)
-    assert [(assignment.role_id, user.username) for assignment, user in pairs] == [(role.id, "alice")]
+    assert [(pair.assignment.role_id, pair.user.username) for pair in pairs] == [(role.id, "alice")]
 
 
 async def test_get_user_assignments_of_role_leaves_out_a_soft_deleted_user(session: AsyncSession) -> None:
@@ -154,7 +154,7 @@ async def test_get_group_assignments_of_role_lists_active_rows_with_groups(sessi
     _, assignment = await assign_through_group(session, user, role, "global", None)
     assert role.id is not None
     pairs = await get_group_assignments_of_role(role.id, session, limit=50, offset=0)
-    assert [(found.id, group.name) for found, group in pairs] == [
+    assert [(pair.assignment.id, pair.group.name) for pair in pairs] == [
         (assignment.id, "grp-ada-grader-global-None"),
     ]
 
