@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
@@ -79,12 +79,19 @@ export function RoleAssignees({ roleId }: { roleId: number }) {
   const groups = usePagedList(token, loadGroups, ASSIGNEES_PAGE_SIZE);
   const people = usePagedList(token, loadPeople, ASSIGNEES_PAGE_SIZE);
   const lists = [groups.list, people.list];
-  // The first row a "show more" added, which takes the focus its button may be about to lose.
-  const [addedKey, setAddedKey] = useState<string | null>(null);
+  const rows = useRef(new Map<string, HTMLLIElement>());
+  // The row to move focus to once it is shown, such as the first one a "show more" added.
+  const [focusKey, setFocusKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (focusKey === null) return;
+    rows.current.get(focusKey)?.focus();
+    setFocusKey(null);
+  }, [focusKey]);
 
   const showMore = async ({ loadMore }: typeof groups) => {
     const firstAdded = await loadMore();
-    if (firstAdded) setAddedKey(firstAdded.key);
+    if (firstAdded) setFocusKey(firstAdded.key);
   };
 
   const formatPlugin = (pluginName: string) => {
@@ -140,7 +147,10 @@ export function RoleAssignees({ roleId }: { roleId: number }) {
           {assignees.map((assignee) => (
             <li
               key={assignee.key}
-              ref={assignee.key === addedKey ? (row) => row?.focus() : undefined}
+              ref={(row) => {
+                if (row) rows.current.set(assignee.key, row);
+                else rows.current.delete(assignee.key);
+              }}
               tabIndex={-1}
               className="grid gap-x-6 gap-y-1 px-4 py-3 text-sm sm:grid-cols-[2fr_1.5fr_1fr] sm:items-center"
             >

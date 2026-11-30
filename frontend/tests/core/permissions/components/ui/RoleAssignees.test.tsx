@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import userEvent from "@testing-library/user-event";
 import en from "@/core/i18n/catalogs/en";
@@ -183,6 +183,26 @@ describe("RoleAssignees", () => {
       offset: ASSIGNEES_PAGE_SIZE,
     });
     expect(screen.queryByRole("button", { name: "Show more people" })).not.toBeInTheDocument();
+  });
+
+  it("moves focus to the first row added only once, leaving it where the user puts it next", async () => {
+    listRoleUserAssignments
+      .mockResolvedValueOnce(MORE_THAN_A_PAGE)
+      .mockResolvedValueOnce([...MORE_THAN_A_PAGE.slice(ASSIGNEES_PAGE_SIZE), ...MORE_THAN_A_PAGE]);
+    const { rerender } = renderWithIntl(<RoleAssignees roleId={7} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Show more people" }));
+    await waitFor(() => expect(screen.getAllByRole("listitem")[ASSIGNEES_PAGE_SIZE]).toHaveFocus());
+
+    const more = screen.getByRole("button", { name: "Show more people" });
+    more.focus();
+    // A bare provider, as renderWithIntl renders, so the list stays mounted and renders again.
+    rerender(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>
+        <RoleAssignees roleId={7} />
+      </NextIntlClientProvider>,
+    );
+
+    expect(more).toHaveFocus();
   });
 
   it("offers no more when everyone fits on one page", async () => {
