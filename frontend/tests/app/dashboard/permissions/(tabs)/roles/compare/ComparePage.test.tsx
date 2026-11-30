@@ -79,6 +79,33 @@ describe("ComparePage", () => {
     expect(screen.queryByRole("table", { name: "Users & access" })).not.toBeInTheDocument();
   });
 
+  it("shows a permission's details when it is clicked, switching to another clicked", async () => {
+    renderWithIntl(<ComparePage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "See roles" }));
+    expect(screen.getByRole("dialog", { name: "See roles" })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("dialog")).getByRole("link", { name: "Admin" }),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Edit roles" }));
+    expect(screen.getByRole("dialog", { name: "Edit roles" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Close details" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("forgets the permission chosen once another category is chosen", async () => {
+    renderWithIntl(<ComparePage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "See roles" }));
+    const categories = screen.getByLabelText("Show permissions for");
+    await userEvent.selectOptions(categories, "Compose");
+    await userEvent.selectOptions(categories, "Users & access");
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("explains the marks and that roles are changed on their own pages", async () => {
     renderWithIntl(<ComparePage />);
 

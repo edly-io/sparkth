@@ -12,6 +12,7 @@ import { Select } from "@/core/components/ui/Select";
 import { Spinner } from "@/core/components/ui/Spinner";
 import { Badge } from "@/core/permissions/components/ui/Badge";
 import { GrantStatusIcon } from "@/core/permissions/components/ui/GrantStatusIcon";
+import { PermissionDetails } from "@/core/permissions/components/ui/PermissionDetails";
 import { RoleComparisonGrid } from "@/core/permissions/components/ui/RoleComparisonGrid";
 import { RolesViewSwitch } from "@/core/permissions/components/ui/RolesViewSwitch";
 import { groupByCategory } from "@/core/permissions/permissionList";
@@ -86,16 +87,21 @@ function ComparisonByCategory({
   const permissionsByCategory = groupByCategory(permissions);
   const [firstCategory] = permissionsByCategory.keys();
   const [selectedCategory, setSelectedCategory] = useState(firstCategory);
+  const [selectedPermission, setSelectedPermission] = useState<string | null>(null);
   const shownPermissions = permissionsByCategory.get(selectedCategory);
   if (!shownPermissions)
     throw new Error(`The chosen category ${selectedCategory} is not among the options`);
+  const detailedPermission = shownPermissions.find(({ name }) => name === selectedPermission);
   return (
     <div className="space-y-4">
       <div className="max-w-sm">
         <Select
           label={t("showFor")}
           value={selectedCategory}
-          onChange={(event) => setSelectedCategory(event.target.value)}
+          onChange={(event) => {
+            setSelectedCategory(event.target.value);
+            setSelectedPermission(null);
+          }}
           options={[...permissionsByCategory].map(([category, categoryPermissions]) => ({
             value: category,
             label: t("categoryOption", { category, count: categoryPermissions.length }),
@@ -103,8 +109,21 @@ function ComparisonByCategory({
           className="border py-1.5 pl-3 text-sm"
         />
       </div>
-      <RoleComparisonGrid caption={selectedCategory} permissions={shownPermissions} roles={roles} />
+      <RoleComparisonGrid
+        caption={selectedCategory}
+        permissions={shownPermissions}
+        roles={roles}
+        selectedPermission={selectedPermission}
+        onSelectPermission={setSelectedPermission}
+      />
       <p className="text-sm text-muted-foreground">{t("note")}</p>
+      {detailedPermission && (
+        <PermissionDetails
+          permission={detailedPermission}
+          grantedRoles={roles.filter((role) => role.permissions.includes(detailedPermission.name))}
+          onClose={() => setSelectedPermission(null)}
+        />
+      )}
     </div>
   );
 }

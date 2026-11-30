@@ -123,6 +123,14 @@ test.describe("access & permissions", () => {
     await expect(page.getByLabel("Show permissions for")).toHaveValue("Users & access");
     await expect(page.getByRole("row", { name: /See roles/ })).toContainText("Not granted");
     await expect(page.getByText("No role has this yet")).toBeVisible();
+
+    await page.getByRole("button", { name: "See roles" }).click();
+    const details = page.getByRole("dialog", { name: "See roles" });
+    await expect(
+      details.getByText("None yet. Nobody can do this until a role includes it."),
+    ).toBeVisible();
+    await details.getByRole("button", { name: "Close details" }).click();
+    await expect(details).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Roles", exact: true })).toHaveAttribute(
       "aria-current",
       "page",

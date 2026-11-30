@@ -11,7 +11,12 @@
       "label": "Risques",
       "delegates_access": "Peut donner des accès à d'autres",
       "private_data": "Voit des données privées",
-      "deletes": "Peut supprimer"
+      "deletes": "Peut supprimer",
+      "explanations": {
+        "delegates_access": "Toute personne qui a cette autorisation peut se donner, ou donner à d'autres, plus d'accès. Ne l'accordez qu'à des personnes à qui vous confiez des décisions de niveau Admin.",
+        "private_data": "Toute personne qui a cette autorisation au-delà de ses propres données peut lire les informations privées d'autres personnes.",
+        "deletes": "Toute personne qui a cette autorisation peut supprimer définitivement des données."
+      }
     },
     "nav": {
       "label": "Sections d'accès",
@@ -55,7 +60,12 @@
         "notGranted": "Non accordée",
         "permission": "Autorisation",
         "noRole": "Aucun rôle ne l'a pour l'instant",
-        "note": "Cette page sert uniquement à comparer. Pour modifier ce qu'un rôle permet, cliquez sur son nom pour l'ouvrir."
+        "note": "Cette page sert uniquement à comparer. Pour modifier ce qu'un rôle permet, cliquez sur son nom pour l'ouvrir.",
+        "details": {
+          "close": "Fermer les détails",
+          "grantedRoles": "Rôles qui l'ont",
+          "noGrantedRoles": "Aucun pour l'instant. Personne ne peut faire cela tant qu'aucun rôle ne l'inclut."
+        }
       },
       "create": {
         "button": "Créer un rôle",
