@@ -1,4 +1,4 @@
-"""RAG cleanup: remove chunks orphaned by soft-deleted Documents."""
+"""RAG cleanup: remove what soft-deleted Documents leave behind: orphaned chunks and stored sections."""
 
 import asyncio
 from collections.abc import Collection
@@ -13,7 +13,7 @@ from sparkth.lib.audit.events import AuditChange, AuditOutcome, AuditTarget, RAG
 from sparkth.lib.db import session_scope
 from sparkth.lib.documents import Document
 from sparkth.lib.log import configure_logging, get_logger
-from sparkth.rag.models import DocumentChunk, DocumentChunkLink
+from sparkth.rag.models import DocumentChunk, DocumentChunkLink, StoredDocumentSection
 
 logger = get_logger(__name__)
 
@@ -23,7 +23,7 @@ def _create_audit_snapshot(document_ids: Collection[int], purged_chunk_ids: Coll
 
 
 async def cleanup_deleted_documents() -> None:
-    """Delete chunks orphaned by soft-deleted Documents.
+    """Delete chunks orphaned by soft-deleted Documents, and those Documents' stored sections.
 
     A chunk is only deleted when every Document that references it
     has been soft-deleted (i.e. shared chunks are preserved).
@@ -50,6 +50,10 @@ async def cleanup_deleted_documents() -> None:
             return
 
         logger.info("Found %d deleted Documents to process.", len(deleted_doc_ids))
+
+        await session.exec(
+            delete(StoredDocumentSection).where(col(StoredDocumentSection.document_id).in_(deleted_doc_ids))
+        )
 
         candidate_result = await session.exec(
             select(DocumentChunkLink.chunk_id).where(col(DocumentChunkLink.document_id).in_(deleted_doc_ids))

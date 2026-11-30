@@ -41,3 +41,17 @@ class DocumentChunk(TimestampedModel, table=True):
 
     # Token count for the chunk
     token_count: int | None = Field(default=None)
+
+
+class StoredDocumentSection(SQLModel, table=True):
+    """A section heading of a ready document, read from its chunks once and kept."""
+
+    __tablename__ = "rag_document_structures"
+
+    document_id: int = Field(foreign_key="documents.id", primary_key=True)
+    # The section's place in the document, from 0.
+    position_index: int = Field(primary_key=True)
+    chapter: str | None = Field(default=None, max_length=500)
+    section: str | None = Field(default=None, max_length=500)
+    subsection: str | None = Field(default=None, max_length=500)
+    chunk_count: int

@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.lib.documents import Document
+from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.rag.models import DocumentChunk, DocumentChunkLink
 from sparkth.rag.utils import get_rag_ingested_document_structure
 
@@ -15,8 +15,14 @@ from sparkth.rag.utils import get_rag_ingested_document_structure
 Group = tuple[str | None, str | None, str | None, list[int]]
 
 
-async def _seed(session: AsyncSession, document_id: int, name: str, groups: list[Group]) -> None:
-    session.add(Document(id=document_id, user_id=1, name=name))
+async def _seed(
+    session: AsyncSession,
+    document_id: int,
+    name: str,
+    groups: list[Group],
+    status: DocumentStatus = DocumentStatus.QUEUED,
+) -> None:
+    session.add(Document(id=document_id, user_id=1, name=name, status=status))
     for chapter, section, subsection, chunk_ids in groups:
         for chunk_id in chunk_ids:
             session.add(
@@ -81,3 +87,23 @@ class TestGetRagIngestedDocumentStructure:
         ):
             with pytest.raises(SQLAlchemyError):
                 await get_rag_ingested_document_structure(1)
+
+    async def test_ready_document_keeps_the_headings_of_its_first_read(self, session: AsyncSession) -> None:
+        await _seed(session, 10, "test.pdf", [("Ch1", None, None, [1])], status=DocumentStatus.READY)
+        first = await get_rag_ingested_document_structure(10)
+        session.add(DocumentChunk(id=2, source_name="test.pdf", content="body", chapter="Ch2"))
+        session.add(DocumentChunkLink(document_id=10, chunk_id=2))
+        await session.commit()
+
+        assert await get_rag_ingested_document_structure(10) == first
+
+    async def test_document_still_processing_reads_its_current_headings(self, session: AsyncSession) -> None:
+        await _seed(session, 10, "test.pdf", [("Ch1", None, None, [1])], status=DocumentStatus.PROCESSING)
+        await get_rag_ingested_document_structure(10)
+        session.add(DocumentChunk(id=2, source_name="test.pdf", content="body", chapter="Ch2"))
+        session.add(DocumentChunkLink(document_id=10, chunk_id=2))
+        await session.commit()
+
+        result = await get_rag_ingested_document_structure(10)
+
+        assert [section.chapter for section in result] == ["Ch1", "Ch2"]

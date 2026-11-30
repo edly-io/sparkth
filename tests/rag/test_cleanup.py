@@ -6,7 +6,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.lib.documents import Document
 from sparkth.lib.testing import AuditEventsFetcher
 from sparkth.rag.cleanup import cleanup_deleted_documents
-from sparkth.rag.models import DocumentChunk, DocumentChunkLink
+from sparkth.rag.models import DocumentChunk, DocumentChunkLink, StoredDocumentSection
 
 
 def _document(doc_id: int, *, is_deleted: bool) -> Document:
@@ -85,6 +85,21 @@ class TestCleanupDeletedDocuments:
 
         assert await _chunk_ids(session) == {10, 11}
         assert await _link_keys(session) == {(2, 10), (2, 11)}
+
+    async def test_deleted_documents_lose_their_stored_headings(self, session: AsyncSession) -> None:
+        await _seed(
+            session,
+            _document(1, is_deleted=True),
+            _document(2, is_deleted=False),
+            StoredDocumentSection(document_id=1, position_index=0, chapter="Ch1", chunk_count=1),
+            StoredDocumentSection(document_id=2, position_index=0, chapter="Ch1", chunk_count=1),
+        )
+
+        await cleanup_deleted_documents()
+
+        session.expire_all()
+        remaining = (await session.exec(select(StoredDocumentSection.document_id))).all()
+        assert remaining == [2]
 
     async def test_orphaned_chunks_are_deleted(self, session: AsyncSession) -> None:
         """A chunk linked only to deleted documents is removed; a shared one is kept."""
