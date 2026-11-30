@@ -1,3 +1,5 @@
+"""User lookup domain exceptions (HTTP-agnostic)."""
+
 from sparkth.lib.i18n import _
 
 
