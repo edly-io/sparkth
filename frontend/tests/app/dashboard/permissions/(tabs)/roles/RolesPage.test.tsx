@@ -14,7 +14,7 @@ const client = vi.hoisted(() => ({
 vi.mock("@/core/permissions/client", () => client);
 const { listRoles, createRole, deleteRole, checkPermissions } = client;
 
-import RolesPage from "@/app/dashboard/permissions/roles/RolesPage";
+import RolesPage from "@/app/dashboard/permissions/(tabs)/roles/RolesPage";
 
 function role(id: number, name: string, overrides: Partial<RoleResponse> = {}): RoleResponse {
   return {
@@ -34,12 +34,12 @@ function role(id: number, name: string, overrides: Partial<RoleResponse> = {}): 
 const ROLES = [
   role(1, "admin", { is_builtin: true }),
   role(2, "sparkth_user", { is_builtin: true, is_default: true }),
-  role(3, "Course author", { user_count: 2, group_count: 1 }),
+  role(3, "Course author", { user_count: 2, group_count: 1, permissions: ["role.read"] }),
 ];
 
 beforeEach(() => {
   vi.clearAllMocks();
-  checkPermissions.mockResolvedValue([true, true]);
+  checkPermissions.mockResolvedValue([true, true, true]);
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -102,12 +102,16 @@ describe("RolesPage", () => {
     expect(await screen.findByRole("button", { name: "Create role" })).toBeInTheDocument();
     expect(checkPermissions).toHaveBeenCalledWith("test-token", [
       { permission: "role.create", scope: "global" },
+      { permission: "role.update", scope: "global" },
       { permission: "role.delete", scope: "role" },
     ]);
   });
 
-  it("hides Create role from someone who may not create roles", async () => {
-    checkPermissions.mockResolvedValue([false, true]);
+  it.each([
+    ["create", [false, true, true]],
+    ["update", [true, false, true]],
+  ])("hides Create role from someone who may not %s roles everywhere", async (_, answers) => {
+    checkPermissions.mockResolvedValue(answers);
     listRoles.mockResolvedValue(ROLES);
     renderWithIntl(<RolesPage />);
     await findCardNames();
@@ -129,6 +133,25 @@ describe("RolesPage", () => {
     expect(await findCardNames()).toContain("Grader");
   });
 
+  it("creates a role as a duplicate of one listed", async () => {
+    listRoles.mockResolvedValue(ROLES);
+    createRole.mockResolvedValue(role(4, "Grader"));
+    renderWithIntl(<RolesPage />);
+    await findCardNames();
+
+    await userEvent.click(screen.getByRole("button", { name: "Create role" }));
+    await userEvent.type(screen.getByLabelText("Name"), "Grader");
+    await userEvent.click(screen.getByRole("radio", { name: "A duplicate of another role" }));
+    await userEvent.selectOptions(screen.getByLabelText("Role to duplicate"), "Course author");
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+
+    expect(createRole).toHaveBeenCalledWith("test-token", {
+      name: "Grader",
+      description: null,
+      permissions: ["role.read"],
+    });
+  });
+
   it("offers Delete on custom roles only, to someone who may delete roles", async () => {
     listRoles.mockResolvedValue(ROLES);
     renderWithIntl(<RolesPage />);
@@ -143,7 +166,7 @@ describe("RolesPage", () => {
   });
 
   it("offers no Delete to someone who may not delete roles", async () => {
-    checkPermissions.mockResolvedValue([true, false]);
+    checkPermissions.mockResolvedValue([true, true, false]);
     listRoles.mockResolvedValue(ROLES);
     renderWithIntl(<RolesPage />);
     await findCardNames();

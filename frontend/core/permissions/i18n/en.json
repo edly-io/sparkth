@@ -2,6 +2,17 @@
   "permissions": {
     "title": "Access & permissions",
     "subtitle": "See and manage who can do what in Sparkth.",
+    "picker": {
+      "search": "Search permissions",
+      "chosen": "{count} chosen",
+      "noMatches": "No permissions match."
+    },
+    "risks": {
+      "label": "Risks",
+      "delegates_access": "Can give others access",
+      "private_data": "Sees private data",
+      "deletes": "Can delete"
+    },
     "nav": {
       "label": "Access sections",
       "roles": "Roles",
@@ -27,16 +38,31 @@
         "list": "List",
         "compare": "Compare permissions"
       },
+      "form": {
+        "name": "Name",
+        "description": "Description",
+        "nameTaken": "A role with this name already exists."
+      },
       "create": {
         "button": "Create role",
         "title": "Create role",
         "intro": "Name it after the job people do.",
-        "name": "Name",
-        "description": "Description",
-        "cancel": "Cancel",
         "submit": "Create",
-        "nameTaken": "A role with this name already exists.",
-        "failed": "Couldn't create the role. Try again."
+        "failed": "Couldn't create the role. Try again.",
+        "startFrom": {
+          "label": "Start from",
+          "none": "No permissions",
+          "duplicate": "A duplicate of another role",
+          "duplicateSource": "Role to duplicate",
+          "choose": "Choose permissions"
+        },
+        "permissionsLoading": "Loading the permissions…",
+        "permissionsFailed": "Couldn't load the permissions. Try again."
+      },
+      "edit": {
+        "title": "Edit role",
+        "save": "Save",
+        "failed": "Couldn't save the role. Try again."
       },
       "menu": {
         "label": "More actions for {name}",
@@ -48,15 +74,29 @@
         "nobody": "No one holds this role. This can't be undone.",
         "confirm": "Delete",
         "pending": "Deleting…",
-        "cancel": "Cancel",
         "failed": "Couldn't delete the role. Try again."
       },
-      "risks": {
-        "label": "Risks",
-        "delegates_access": "Can give others access",
-        "private_data": "Sees private data",
-        "deletes": "Can delete"
-      }
+      "detail": {
+        "breadcrumb": "Breadcrumb",
+        "notFound": "This role doesn't exist.",
+        "loadFailed": "Couldn't load the role. Try again later.",
+        "permissionsLoading": "Loading the permissions…",
+        "permissionsFailed": "Couldn't load the permissions. Try again later.",
+        "edit": "Edit",
+        "duplicate": "Duplicate",
+        "delete": "Delete",
+        "save": "Save changes",
+        "saveFailed": "Couldn't save the permissions. Try again.",
+        "saved": "Saved",
+        "list": {
+          "label": "Permissions",
+          "filter": "Filter permissions",
+          "granted": "<strong>{granted}</strong> of {total} permissions granted",
+          "groupCount": "{granted} of {total}",
+          "allInCategory": "All permissions in {category}"
+        }
+      },
+      "cancel": "Cancel"
     },
     "groups": {
       "label": "Groups",
