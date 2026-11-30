@@ -14,6 +14,7 @@ from sparkth.core.permissions.constants import PLUGIN_USER_ROLE, SPARKTH_USER_RO
 from sparkth.core.permissions.exceptions import RoleAssignmentNotFound, RoleNotFound
 from sparkth.core.permissions.models import GroupRoleAssignment, Role, RoleAssignment
 from sparkth.core.permissions.scopes import GLOBAL, USER, PermissionScope
+from sparkth.core.permissions.types import RoleAssignmentWithUser
 from sparkth.lib.audit import record_event
 from sparkth.lib.audit.events import (
     AuditChange,
@@ -167,7 +168,7 @@ async def revoke_role(
 
 async def get_user_assignments_of_role(
     role_id: int, session: AsyncSession, *, limit: int, offset: int
-) -> list[tuple[RoleAssignment, User]]:
+) -> list[RoleAssignmentWithUser]:
     """Return a page of the role's active user assignments, each with its user, ordered by assignment id.
 
     Raises when the role does not exist. An assignment whose user account is soft-deleted or no
@@ -183,7 +184,7 @@ async def get_user_assignments_of_role(
         .limit(limit)
         .offset(offset)
     )
-    return list(result.all())
+    return [RoleAssignmentWithUser(assignment, user) for assignment, user in result.all()]
 
 
 async def get_role_assignment(assignment_id: int, role_id: int, session: AsyncSession) -> RoleAssignment:
