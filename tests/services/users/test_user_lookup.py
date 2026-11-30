@@ -25,7 +25,10 @@ async def test_list_users_treats_wildcards_literally(session: AsyncSession) -> N
     assert [user.username for user in await list_users("_", session, limit=50, offset=0)] == ["a_b"]
 
 
-async def test_list_users_matches_name_username_or_email_ignoring_case(session: AsyncSession) -> None:
+@pytest.mark.parametrize(("term", "username"), [("HOPPER", "gh"), ("LIN", "linus"), ("lovelace", "other")])
+async def test_list_users_matches_name_username_or_email_ignoring_case(
+    term: str, username: str, session: AsyncSession
+) -> None:
     session.add_all(
         [
             User(name="Grace Hopper", username="gh", email="gh@example.com", hashed_password="x"),
@@ -35,8 +38,7 @@ async def test_list_users_matches_name_username_or_email_ignoring_case(session: 
     )
     await session.flush()
 
-    for term, username in [("HOPPER", "gh"), ("LIN", "linus"), ("lovelace", "other")]:
-        assert [user.username for user in await list_users(term, session, limit=50, offset=0)] == [username]
+    assert [user.username for user in await list_users(term, session, limit=50, offset=0)] == [username]
 
 
 async def test_list_users_pages(session: AsyncSession) -> None:
