@@ -372,8 +372,8 @@ msgid "See roles"
 msgstr "Ver roles"
 
 #: sparkth/core/permissions/__init__.py
-msgid "Open the list of roles and what each one allows."
-msgstr "Abrir la lista de roles y lo que permite cada uno."
+msgid "Open the list of roles, what each one allows and who holds it."
+msgstr "Abrir la lista de roles, lo que permite cada uno y quién lo tiene."
 
 #: sparkth/core/permissions/__init__.py
 msgid "Edit roles"
@@ -452,8 +452,8 @@ msgid "See information about users"
 msgstr "Ver información sobre los usuarios"
 
 #: sparkth/core/permissions/__init__.py
-msgid "See who the people in Sparkth are, such as who did what in analytics."
-msgstr "Ver quiénes son las personas en Sparkth, por ejemplo quién hizo qué en la analítica."
+msgid "List the users in Sparkth with their information."
+msgstr "Listar los usuarios de Sparkth con su información."
 
 #: sparkth/core/permissions/__init__.py
 msgid "Add AI keys"
@@ -514,3 +514,50 @@ msgstr "Subir archivos"
 #: sparkth/core/permissions/__init__.py
 msgid "Upload files to read in conversations."
 msgstr "Subir archivos para leerlos en las conversaciones."
+
+#: sparkth/services/users/exceptions.py:10
+#, python-brace-format
+msgid "User not found: {user_id}"
+msgstr "Usuario no encontrado: {user_id}"
+
+#: sparkth/core/permissions/exceptions.py:66
+#, python-brace-format
+msgid "Role assignment not found: {assignment_id}"
+msgstr "Asignación de rol no encontrada: {assignment_id}"
+
+#: sparkth/core/permissions/__init__.py:328
+msgid "Add group members"
+msgstr "Añadir miembros a grupos"
+
+#: sparkth/core/permissions/__init__.py:329
+msgid "Add people to groups, giving them the group's roles."
+msgstr "Añadir personas a grupos, dándoles los roles del grupo."
+
+#: sparkth/core/permissions/__init__.py:335
+msgid "Remove group members"
+msgstr "Quitar miembros de grupos"
+
+#: sparkth/core/permissions/__init__.py:336
+msgid "Take people out of groups, and the group's roles with them."
+msgstr "Sacar personas de los grupos, y con ellas los roles del grupo."
+
+#: sparkth/core/permissions/__init__.py:299
+msgid "Give roles"
+msgstr "Dar roles"
+
+#: sparkth/core/permissions/__init__.py:300
+msgid "Give a role to people or groups."
+msgstr "Dar un rol a personas o grupos."
+
+#: sparkth/core/permissions/__init__.py:306
+msgid "Take roles away"
+msgstr "Quitar roles"
+
+#: sparkth/core/permissions/__init__.py:307
+msgid "Take a role away from people or groups."
+msgstr "Quitar un rol a personas o grupos."
+
+#: sparkth/core/plugins/exceptions.py:73
+#, python-brace-format
+msgid "Plugin is not loaded: {name}"
+msgstr "El plugin no está cargado: {name}"
