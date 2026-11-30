@@ -1117,7 +1117,7 @@ export interface paths {
         put?: never;
         /**
          * Add Group Members
-         * @description Add up to 100 users to a group in one request, all or nothing.
+         * @description Add users to a group in one request, up to the request limit, all or nothing.
          *
          *     Every user must exist and not be deleted, else the request answers 404 and changes nothing. A user who is
          *     already a member is returned unchanged, and an id repeated in the request counts once. Returns one
@@ -1126,7 +1126,7 @@ export interface paths {
         post: operations["add_group_members_api_v1_permissions_groups__group_id__members_post"];
         /**
          * Remove Group Members
-         * @description Take up to 100 users, given as ``user_ids`` in the request body, out of a group.
+         * @description Take users, given as ``user_ids`` in the request body, out of a group, up to the request limit.
          *
          *     A user who is not a member is skipped. Returns 204 No Content, or 404 for an unknown group.
          */
@@ -1274,7 +1274,7 @@ export interface paths {
         put?: never;
         /**
          * Assign Role To Users
-         * @description Give a role to up to 100 users at one scope, all or nothing.
+         * @description Give a role to users at one scope, up to the request limit, all or nothing.
          *
          *     Every user must exist and not be deleted, else the request answers 404 and changes nothing; an unknown
          *     or invalid scope answers 422 likewise. A user who already holds the role at that scope is returned
@@ -1284,7 +1284,7 @@ export interface paths {
         post: operations["assign_role_to_users_api_v1_permissions_roles__role_id__assignments_users_post"];
         /**
          * Revoke User Role Assignments
-         * @description Take a role away from up to 100 users, given as ``assignment_ids`` in the request body.
+         * @description Take a role away from users, given as ``assignment_ids`` in the request body, up to the request limit.
          *
          *     All or nothing: an id that is unknown, already revoked or of another role answers 404, and an assignment
          *     whose stored scope is no longer registered, or whose stored scope and object pairing is no longer valid,
