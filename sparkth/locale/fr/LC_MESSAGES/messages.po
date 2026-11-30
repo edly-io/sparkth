@@ -519,7 +519,7 @@ msgstr "Téléverser des fichiers"
 msgid "Upload files to read in conversations."
 msgstr "Téléverser des fichiers à lire dans les conversations."
 
-#: sparkth/services/users/exceptions.py:8
+#: sparkth/services/users/exceptions.py:10
 #, python-brace-format
 msgid "User not found: {user_id}"
 msgstr "Utilisateur introuvable : {user_id}"
