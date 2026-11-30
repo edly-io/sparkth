@@ -55,7 +55,8 @@ class Agent:
     with a ``structured_reply`` replies with data for later steps, which the author never reads.
     An agent that ``runs_lms_operations`` creates, retrieves or manages courses on an LMS. Its reply is
     for the planner, its step never waits for the author, and only the author's message or the plan
-    they were shown can start it.
+    they were shown can start it. Its ``prompt`` goes after the rules Compose gives every LMS, and its
+    ``title`` is the name the author is offered for its LMS.
 
     A frozen dataclass, so the copies registered by repeated plugin constructions compare equal.
     Tools take no part in the comparison, so a plugin may build them on each construction.

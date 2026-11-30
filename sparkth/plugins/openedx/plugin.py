@@ -1,6 +1,8 @@
 from collections.abc import Callable
 from typing import Any
 
+from sparkth.lib.assets import read_asset
+from sparkth.lib.compose.hooks import Agent, register_agent
 from sparkth.lib.config.hooks import CONFIG_SCHEMAS
 from sparkth.lib.frontend.hooks import DISPLAY_INFO, DisplayInfo
 from sparkth.lib.i18n import gettext_noop
@@ -24,7 +26,8 @@ class OpenEdxPlugin(SparkthPlugin):
     - Releasing authored content to learners
 
     Tools are contributed to the MCP_TOOLS hook in ``__init__``; each tool's
-    description comes from its handler docstring.
+    description comes from its handler docstring. Compose gets an agent that runs all of them but
+    the about tool, whose text is the agent's prompt.
     """
 
     def __init__(self) -> None:
@@ -38,7 +41,6 @@ class OpenEdxPlugin(SparkthPlugin):
             ),
         )
         tools_per_category: list[tuple[str, list[Callable[..., Any]]]] = [
-            ("openedx-about", [openedx_tools.openedx_about]),
             (
                 "openedx-settings",
                 [
@@ -66,5 +68,22 @@ class OpenEdxPlugin(SparkthPlugin):
                 ],
             ),
         ]
-        for category, handlers in tools_per_category:
-            MCP_TOOLS.add_items(self, [Tool(handler, category=category) for handler in handlers])
+        about = Tool(openedx_tools.openedx_about, category="openedx-about")
+        tools = [Tool(handler, category=category) for category, handlers in tools_per_category for handler in handlers]
+        MCP_TOOLS.add_items(self, [about, *tools])
+        register_agent(
+            self,
+            Agent(
+                OPENEDX_PLUGIN_NAME,
+                title="Open edX",
+                description=(
+                    "Creates, retrieves, lists and changes courses on the author's Open edX: course runs and "
+                    "their sections, subsections, units and components, adds activities other plugins built, "
+                    "and releases them to learners. It can't delete a course or anything in it."
+                ),
+                prompt=read_asset(__file__, "about.txt"),
+                status=gettext_noop("Working on Open edX…"),
+                tools=tuple(tools),
+                runs_lms_operations=True,
+            ),
+        )

@@ -69,9 +69,9 @@ class ComposeCompletionServed(AnalyticsEventSchema):
 class ComposeCompletionServedV2(ComposeCompletionServed):
     """``compose.completion_served`` with the agent that answered the turn and every step it ran.
 
-    ``agent`` is the registered name of the agent that answered last, ``operator`` when Compose only
-    ran operations, and ``None`` when no agent did. ``refused`` is true for a refusal. ``agents`` are
-    the registered names of the agents that ran, and ``operator`` for an operation, in order.
+    ``agent`` is the registered name of the agent that answered last, ``operator`` when only the
+    operator ran, and ``None`` when no agent did. ``refused`` is true for a refusal. ``agents`` are
+    the registered names of the agents that ran, and ``operator`` for a step the operator ran, in order.
     """
 
     version = 2

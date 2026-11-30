@@ -53,8 +53,8 @@ An LMS tool reads the caller's saved settings itself with `load_plugin_config`, 
 An LMS plugin ships a zero-argument `<prefix>check_settings` tool (e.g. `mylms_check_settings`) that
 calls the LMS with the stored settings. Its docstring is the tool description the model reads, so it
 carries the LMS's rules: call the tool to learn whether the LMS is set up, and never ask the user for
-credentials or accept them in the chat. The chat system prompt holds no LMS rules, so the model reads
-them only while that LMS's tools are bound. When there are no settings, the `PluginNotConfiguredError`
+credentials or accept them in the chat. Compose holds no LMS's rules, so the model reads them only
+while it works with that LMS's tools. When there are no settings, the `PluginNotConfiguredError`
 message tells the model to send the user to the Settings page.
 
 An LMS plugin should also ship a zero-argument `<prefix>about` tool (e.g. `mylms_about`) returning
@@ -62,7 +62,11 @@ An LMS plugin should also ship a zero-argument `<prefix>about` tool (e.g. `mylms
 with the text kept in the plugin's `assets/about.txt` and read with `read_asset(__file__, "about.txt")` from
 `sparkth.lib.assets`, which reads any file in a plugin's `assets/` as UTF-8 text stripped of surrounding
 whitespace. LMSs use the same words for different things (Canvas "publish" makes content visible; Moodle has
-no publish step), so the chat LLM reads this before acting. See `canvas_about`, `openedx_about` and `moodle_about`.
+no publish step). See `canvas_about`, `openedx_about` and `moodle_about`.
+
+An LMS plugin gives Compose an [agent](#compose-agents) with `runs_lms_operations=True` that runs its
+other tools, with the about text as its `prompt`, so Compose's chat works on that LMS. The about tool
+stays for MCP clients.
 
 ### Secret fields
 
@@ -736,7 +740,8 @@ An `Agent` has eight fields:
   only needs what is specific to its LMS. Its `title` is also the name the planner offers the author
   for its LMS, such as "Canvas", so name the LMS rather than the work.
 
-Define the agent in the plugin's `agent.py` and register it from `plugin.py`. For example:
+Define the agent in the plugin's `agent.py`, or in `plugin.py` when it's as short as an LMS agent, and
+register it from `plugin.py`. For example:
 
 ```python
 # sparkth/plugins/myappplugin/agent.py
