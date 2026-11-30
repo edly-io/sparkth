@@ -7,6 +7,7 @@ import {
   type PermissionCheckQuery,
 } from "@/core/permissions/client";
 import {
+  usePagedList,
   usePermissionCheck,
   usePermissionChecks,
   usePermissionList,
@@ -275,5 +276,102 @@ describe("useRoleAccess", () => {
     const { result } = renderHook(() => useRoleAccess("tok", 7));
 
     expect(result.current).toEqual({ canCreate: false, canChange: false, canDelete: false });
+  });
+});
+
+describe("usePagedList", () => {
+  const PAGE_SIZE = 2;
+  const renderPagedList = (load: (token: string) => Promise<string[]>, token: string | null) =>
+    renderHook(({ loader }) => usePagedList(token, loader, PAGE_SIZE), {
+      initialProps: { loader: load },
+    });
+
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  it("shows one page and knows there is more when an entry beyond it comes back", async () => {
+    const load = vi.fn().mockResolvedValue(["a", "b", "c"]);
+    const { result } = renderPagedList(load, "test-token");
+
+    await waitFor(() => expect(result.current.list.status).toBe("loaded"));
+
+    expect(result.current.list).toMatchObject({ entries: ["a", "b"], hasMore: true });
+    expect(load).toHaveBeenCalledWith("test-token", { limit: PAGE_SIZE + 1, offset: 0 });
+  });
+
+  it("has no more to load when exactly one page comes back", async () => {
+    const load = vi.fn().mockResolvedValue(["a", "b"]);
+    const { result } = renderPagedList(load, "test-token");
+
+    await waitFor(() => expect(result.current.list.status).toBe("loaded"));
+
+    expect(result.current.list).toMatchObject({ entries: ["a", "b"], hasMore: false });
+  });
+
+  it("adds the next page from where the list ends", async () => {
+    const load = vi.fn().mockResolvedValueOnce(["a", "b", "c"]).mockResolvedValueOnce(["c"]);
+    const { result } = renderPagedList(load, "test-token");
+
+    await waitFor(() => expect(result.current.list.status).toBe("loaded"));
+    await act(() => result.current.loadMore());
+
+    expect(result.current.list).toMatchObject({ entries: ["a", "b", "c"], hasMore: false });
+    expect(load).toHaveBeenLastCalledWith("test-token", { limit: PAGE_SIZE + 1, offset: 2 });
+  });
+
+  it("fails when the first page can't be loaded", async () => {
+    const load = vi.fn().mockRejectedValue(new Error("down"));
+    const { result } = renderPagedList(load, "test-token");
+
+    await waitFor(() => expect(result.current.list.status).toBe("failed"));
+  });
+
+  it("keeps the entries and reports it when the next page can't be loaded", async () => {
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce(["a", "b", "c"])
+      .mockRejectedValueOnce(new Error("down"));
+    const { result } = renderPagedList(load, "test-token");
+
+    await waitFor(() => expect(result.current.list.status).toBe("loaded"));
+    await act(() => result.current.loadMore());
+
+    expect(result.current.list).toMatchObject({
+      entries: ["a", "b"],
+      hasMore: true,
+      more: "failed",
+    });
+  });
+
+  it("starts again when the loader changes, ignoring a next page still on its way", async () => {
+    let finishNextPage: (page: string[]) => void = () => {};
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce(["a", "b", "c"])
+      .mockReturnValueOnce(new Promise<string[]>((resolve) => (finishNextPage = resolve)));
+    const { result, rerender } = renderPagedList(load, "test-token");
+    await waitFor(() => expect(result.current.list.status).toBe("loaded"));
+    let nextPage = Promise.resolve();
+    act(() => {
+      nextPage = result.current.loadMore();
+    });
+
+    rerender({ loader: vi.fn().mockResolvedValue(["x"]) });
+    await waitFor(() => expect(result.current.list).toMatchObject({ entries: ["x"] }));
+    await act(async () => {
+      finishNextPage(["c"]);
+      await nextPage;
+    });
+
+    expect(result.current.list).toMatchObject({ entries: ["x"], hasMore: false });
+  });
+
+  it("waits for a token before loading", () => {
+    const load = vi.fn();
+    const { result } = renderPagedList(load, null);
+
+    expect(result.current.list.status).toBe("loading");
+    expect(load).not.toHaveBeenCalled();
   });
 });
