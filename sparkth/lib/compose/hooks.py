@@ -36,7 +36,7 @@ class AgentStructuredReply:
 
     ``schema`` is the shape of the reply. ``build_context`` is an async function that takes a reply of
     that shape and builds the context the planner and later steps read from it, as text, such as the
-    passages a reply points to. The author never reads it.
+    headings of the sections a reply points to. The author never reads it.
     """
 
     schema: type[BaseModel]

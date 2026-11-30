@@ -20,7 +20,7 @@ from sparkth.lib.models import LLMConfig, User
 from sparkth.lib.settings import get_settings
 from sparkth.lib.testing import ScriptedChatModel
 from sparkth.plugins.compose.models import Conversation, ConversationAttachment, Message
-from sparkth.plugins.compose.tests.helpers import answering_model, planning, stored_messages
+from sparkth.plugins.compose.tests.helpers import RecordingChatModel, answering_model, planning, stored_messages
 from sparkth.plugins.compose.types import ConversationDocuments
 from sparkth.rag.models import DocumentChunk, DocumentChunkLink
 
@@ -240,6 +240,27 @@ class TestCarriedSections:
 
         assert response.status_code == 200
         assert any("DNA lives here." in message.text for message in agent_model.seen[0])
+
+    async def test_a_rag_step_reads_the_headings_of_the_sections_already_loaded(
+        self, client: AsyncClient, current_user: User, session: AsyncSession
+    ) -> None:
+        """So it can pick only the sections that aren't loaded yet."""
+        seeded = await _seed_carried_section(session, current_user.id or 1)
+        rag_model = RecordingChatModel(
+            messages=iter([AIMessage("", tool_calls=[{"name": "SectionSelection", "args": {}, "id": "s"}])]),
+            disable_streaming=True,
+        )
+        provider = MagicMock(model="gpt-4o")
+        provider.create_llm.return_value = rag_model
+        to_rag = AIMessage("", tool_calls=[{"name": "rag", "args": {"request": "Find genes."}, "id": "rag"}])
+
+        with patch("sparkth.plugins.compose.routes.completions.get_provider", side_effect=planning(provider, to_rag)):
+            response = await client.post("/api/v1/compose/completions", json=_follow_up(seeded, "Now genes."))
+
+        assert response.status_code == 200
+        seen = "\n".join(message.text for message in rag_model.seen[0])
+        assert ": Cells" in seen
+        assert "DNA lives here." not in seen
 
 
 class TestDocumentIdsOwnershipCheck:

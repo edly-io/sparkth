@@ -5,4 +5,6 @@ The conversation lists the documents attached to it, each with its id and name. 
 - Read its structure with get_document_structure, and use search_section_by_keyword to find sections by name.
 - Pick the sections that hold what the request needs. For positional references such as "the second half" or "the last chapter", use position_index.
 
+The conversation may also hold sections that earlier replies drew on, marked as already loaded. The next step reads them too, so never pick one of them again: pick only the sections the request needs that aren't loaded yet, and none when the loaded sections already cover it.
+
 Reply with the sections you picked, giving each chapter, section and subsection exactly as get_document_structure gave them, and null where it gave none.

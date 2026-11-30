@@ -14,14 +14,15 @@ be read: still being ingested or failed. A deleted document is not listed.
 
 The planner decides from the `rag` agent's description, as it does for every other agent. It gives `rag` a step
 before any step that draws on what the attached documents say: a question about them, a summary, or a course,
-lesson or assessment built from them. It never gives `rag` a step when no documents are attached, or for chit-chat,
-confirmations, phrasing tweaks or anything unrelated to the documents.
+lesson or assessment built from them, unless the sections that step needs are already loaded (see below). It never
+gives `rag` a step when no documents are attached, or for chit-chat, confirmations, phrasing tweaks or anything
+unrelated to the documents.
 
 ## What `rag` returns
 
 `rag` checks each document the request draws on, reads its structure and picks the sections the request needs. Its
-reply is data for the next step, never shown to the author: the text of the picked sections, followed by why any
-document couldn't be read. A document that is still being ingested, failed, or is missing is explained in the
+reply is data for the planner and later steps, never shown to the author: the picked sections by document id and
+headings, without their text, followed by why any document couldn't be read. A document that is still being ingested, failed, or is missing is explained in the
 conversation, not turned into an error.
 
 ## What the reply keeps
@@ -37,13 +38,16 @@ knows what the reply it follows was based on. The route reads `loaded_sections` 
 `COMPOSE_RAG_CARRYOVER_TURNS` replies that have any, newest first, and lists their headings as one turn after the
 attached documents. Sections of a document that has since been removed, or isn't ready, are left out.
 
+`rag` reads the loaded sections too and picks only the sections a request needs that aren't loaded yet, so the
+sections listed under a reply are the ones it found new.
+
 ## Where the text is read
 
-The sections a message has loaded are those it carries and those its `rag` steps pick, newest first. Before any
-other agent's step, Compose fetches their text from the document's chunks by document id and headings, and adds it
-before the step's request. The text stops at `COMPOSE_RAG_CARRYOVER_TOKEN_BUDGET` tokens: each section is read whole
-or not at all, a section loaded more than once counts once, and the oldest sections drop out first. A document the
-turn can't read gives no text.
+The planner and `rag` work from headings only. The sections a message has loaded are those it carries and those its
+`rag` steps pick, newest first. Before any other agent's step, Compose fetches their text from the document's chunks
+by document id and headings, and adds it before the step's request. The text stops at
+`COMPOSE_RAG_CARRYOVER_TOKEN_BUDGET` tokens: each section is read whole or not at all, a section loaded more than
+once counts once, and the oldest sections drop out first. A document the turn can't read gives no text.
 
 ## What `rag` may read
 
