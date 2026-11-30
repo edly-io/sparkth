@@ -1,6 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-import { createRole, deleteRole, listGroups, listRoles } from "@/core/permissions/client";
+import {
+  createRole,
+  deleteRole,
+  getRole,
+  listGroups,
+  listPermissions,
+  listRoles,
+  setRolePermissions,
+  updateRoleDetails,
+} from "@/core/permissions/client";
 
 import { mockFetch, sentRequest } from "@/tests/lib/utils";
 
@@ -26,6 +35,21 @@ describe("listRoles", () => {
     expect(new URL(request.url).pathname).toBe("/api/v1/permissions/roles");
     expect(request.headers.get("authorization")).toBe("Bearer test-token");
     expect(result).toEqual(roles);
+  });
+});
+
+describe("getRole", () => {
+  it("GETs /api/v1/permissions/roles/{id} and returns the role", async () => {
+    const role = { id: 7, name: "grader", description: null, permissions: ["role.read"] };
+    const spy = mockFetch(role);
+
+    const result = await getRole("test-token", 7);
+
+    const request = sentRequest(spy);
+    expect(request.method).toBe("GET");
+    expect(new URL(request.url).pathname).toBe("/api/v1/permissions/roles/7");
+    expect(request.headers.get("authorization")).toBe("Bearer test-token");
+    expect(result).toEqual(role);
   });
 });
 
@@ -57,6 +81,78 @@ describe("createRole", () => {
     expect(await request.json()).toEqual({ name: "Grader", description: "Marks work." });
     expect(request.headers.get("authorization")).toBe("Bearer test-token");
     expect(result).toEqual(created);
+  });
+
+  it("sends the permissions the new role starts with", async () => {
+    const spy = mockFetch({ id: 9, name: "Grader" }, 201);
+
+    await createRole("test-token", {
+      name: "Grader",
+      description: null,
+      permissions: ["role.read", "group.read"],
+    });
+
+    expect(await sentRequest(spy).json()).toEqual({
+      name: "Grader",
+      description: null,
+      permissions: ["role.read", "group.read"],
+    });
+  });
+});
+
+describe("listPermissions", () => {
+  it("GETs /api/v1/permissions and returns every permission with what it is for", async () => {
+    const permissions = [
+      {
+        name: "role.update",
+        label: "Change roles",
+        description: "Choose what a role allows.",
+        category: "Users & access",
+        risks: ["delegates_access"],
+        requires: [],
+      },
+    ];
+    const spy = mockFetch(permissions);
+
+    const result = await listPermissions("test-token");
+
+    const request = sentRequest(spy);
+    expect(request.method).toBe("GET");
+    expect(new URL(request.url).pathname).toBe("/api/v1/permissions");
+    expect(request.headers.get("authorization")).toBe("Bearer test-token");
+    expect(result).toEqual(permissions);
+  });
+});
+
+describe("setRolePermissions", () => {
+  it("PUTs the full list to /api/v1/permissions/roles/{id}/permissions and returns the role", async () => {
+    const saved = { id: 7, name: "grader", permissions: ["role.read", "group.read"] };
+    const spy = mockFetch(saved);
+
+    const result = await setRolePermissions("test-token", 7, ["role.read", "group.read"]);
+
+    const request = sentRequest(spy);
+    expect(request.method).toBe("PUT");
+    expect(new URL(request.url).pathname).toBe("/api/v1/permissions/roles/7/permissions");
+    expect(await request.json()).toEqual({ permissions: ["role.read", "group.read"] });
+    expect(request.headers.get("authorization")).toBe("Bearer test-token");
+    expect(result).toEqual(saved);
+  });
+});
+
+describe("updateRoleDetails", () => {
+  it("PATCHes the changed details to /api/v1/permissions/roles/{id} and returns the role", async () => {
+    const updated = { id: 7, name: "Reviewer", description: "Reviews work." };
+    const spy = mockFetch(updated);
+
+    const result = await updateRoleDetails("test-token", 7, { name: "Reviewer" });
+
+    const request = sentRequest(spy);
+    expect(request.method).toBe("PATCH");
+    expect(new URL(request.url).pathname).toBe("/api/v1/permissions/roles/7");
+    expect(await request.json()).toEqual({ name: "Reviewer" });
+    expect(request.headers.get("authorization")).toBe("Bearer test-token");
+    expect(result).toEqual(updated);
   });
 });
 
