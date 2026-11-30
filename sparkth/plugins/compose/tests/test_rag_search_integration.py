@@ -162,6 +162,9 @@ class TestARagStep:
         assert json.loads(reply.model_metadata or "{}")["rag_sections"] == [
             {"type": "section", "name": "Cells / Nucleus", "source": "Biology.pdf"}
         ]
+        assert json.loads(reply.model_metadata or "{}")["loaded_sections"] == [
+            {"document_id": document_id, "sections": [{"chapter": "Cells", "section": "Nucleus", "subsection": None}]}
+        ]
         rows = (await analytics_session.execute(sa_select(raw_events))).mappings().all()
         events = {row["event_type"]: row["payload"] for row in rows}
         assert events["compose.rag_search_completed"]["chunks_found"] == 1

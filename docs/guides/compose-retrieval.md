@@ -24,6 +24,12 @@ reply is data for the next step, never shown to the author: the text of the pick
 document couldn't be read. A document that is still being ingested, failed, or is missing is explained in the
 conversation, not turned into an error.
 
+## What the reply keeps
+
+The stored reply keeps the sections `rag` picked from the documents the turn could read, in two forms:
+`rag_sections`, the names the author sees under the reply, and `loaded_sections`, each document's id with the
+chapter, section and subsection of every picked section, so the sections can be fetched again by key.
+
 ## What `rag` may read
 
 Only documents that are attached to the conversation the turn belongs to and that the requesting user owns. The route

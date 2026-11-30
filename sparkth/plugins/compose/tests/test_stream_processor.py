@@ -650,7 +650,7 @@ class TestASteppedTurn:
         monkeypatch.setattr(STREAM_TURN, _failing_after_a_selection)
         processor = _make_processor()
 
-        with patch.object(processor, "_get_selected_rag_sections", AsyncMock(return_value=sections)):
+        with patch.object(processor, "_get_selected_rag_sections", AsyncMock(return_value=(sections, []))):
             await processor._run_llm_phase(MagicMock())
 
         written = _stored_replies(processor)[0]
@@ -773,7 +773,7 @@ class TestPersistAndEmitDone:
     async def test_calls_add_message_with_rag_sections_in_metadata(self) -> None:
         processor = _make_processor()
         sections: list[dict[str, str | None]] = [{"type": "section", "name": "Intro", "source": "doc.pdf"}]
-        await processor._persist_and_emit_done("response", sections, [], MagicMock(), plan=None)
+        await processor._persist_and_emit_done("response", sections, [], [], MagicMock(), plan=None)
         call_kwargs = processor.service.add_message.call_args.kwargs  # type: ignore[attr-defined]
         assert call_kwargs["metadata"]["rag_sections"] == sections
 
@@ -781,14 +781,14 @@ class TestPersistAndEmitDone:
     async def test_calls_add_message_with_tool_calls_in_metadata(self) -> None:
         processor = _make_processor()
         tool_calls = [{"name": "search_web"}]
-        await processor._persist_and_emit_done("response", [], tool_calls, MagicMock(), plan=None)
+        await processor._persist_and_emit_done("response", [], [], tool_calls, MagicMock(), plan=None)
         call_kwargs = processor.service.add_message.call_args.kwargs  # type: ignore[attr-defined]
         assert call_kwargs["metadata"]["tool_calls"] == [{"name": "search_web", "status": "done"}]
 
     @pytest.mark.asyncio
     async def test_calls_add_message_without_metadata_when_none(self) -> None:
         processor = _make_processor()
-        await processor._persist_and_emit_done("response", [], [], MagicMock(), plan=None)
+        await processor._persist_and_emit_done("response", [], [], [], MagicMock(), plan=None)
         call_kwargs = processor.service.add_message.call_args.kwargs  # type: ignore[attr-defined]
         assert call_kwargs.get("metadata") is None
 
@@ -797,7 +797,7 @@ class TestPersistAndEmitDone:
         import json
 
         processor = _make_processor()
-        await processor._persist_and_emit_done("Hello", [], [], MagicMock(), plan=None)
+        await processor._persist_and_emit_done("Hello", [], [], [], MagicMock(), plan=None)
         payload = await processor.queue.get()
         assert payload is not None
         data = json.loads(payload)

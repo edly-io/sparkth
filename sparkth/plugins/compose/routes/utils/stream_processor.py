@@ -22,7 +22,7 @@ from sparkth.lib.documents import DocumentStatus
 from sparkth.lib.i18n import _, gettext
 from sparkth.lib.llm import BaseChatProvider
 from sparkth.lib.log import get_logger
-from sparkth.lib.rag import SectionSelection, get_readable_document
+from sparkth.lib.rag import DocumentSections, SectionSelection, get_readable_document
 from sparkth.plugins.compose.analytics import (
     AnalyticsAttribution,
     ComposeRagSearchCompleted,
@@ -84,6 +84,7 @@ class StreamedCompletion:
 
 def _agent_reply_metadata(
     rag_sections: list[dict[str, str | None]],
+    loaded_sections: list[DocumentSections],
     tool_calls: list[dict[str, str]],
     agents: Sequence[str],
     plan: ExistingPlan | None,
@@ -93,11 +94,14 @@ def _agent_reply_metadata(
     interrupted: bool,
 ) -> dict[str, Any]:
     """What an agent's stored reply notes besides its text, leaving out what it doesn't have: the sections
-    it drew on, its tool calls, the agents its steps went to, the plan still in progress, the plan it showed,
-    and whether the author stopped it or a failure cut it off."""
+    it drew on, as the author reads them and by document id and headings, its tool calls, the agents its
+    steps went to, the plan still in progress, the plan it showed, and whether the author stopped it or a
+    failure cut it off."""
     metadata: dict[str, Any] = {}
     if rag_sections:
         metadata["rag_sections"] = rag_sections
+    if loaded_sections:
+        metadata["loaded_sections"] = [document.model_dump() for document in loaded_sections]
     if tool_calls:
         metadata["tool_calls"] = tool_calls
     if agents:
@@ -126,13 +130,15 @@ def _get_stored_tool_calls(tool_calls: list[dict[str, Any]]) -> list[dict[str, s
 
 @dataclass(frozen=True)
 class CollectedReply:
-    """What a turn streamed: its text, its tool calls, the document sections it drew on, whether the author
+    """What a turn streamed: its text, its tool calls, the document sections it drew on, as the author reads
+    them and by document id and headings, whether the author
     stopped it, who answered last, the agents and operator that ran its steps, in order, the plan still in
     progress, if any, and the plan it showed, if any."""
 
     text: str
     tool_calls: list[dict[str, Any]]
     rag_sections: list[dict[str, str | None]]
+    loaded_sections: list[DocumentSections]
     stopped: bool
     routing: TurnRouting
     agents: list[str]
@@ -297,19 +303,22 @@ class ComposeStreamProcessor:
 
     async def _get_selected_rag_sections(
         self, section_selection: SectionSelection, bg_session: AsyncSession
-    ) -> list[dict[str, str | None]]:
-        """The sections a step selected, once each, from the ready documents the turn may read, those the
-        author owns and attached to the conversation: the only ones whose text the step passed on."""
+    ) -> tuple[list[dict[str, str | None]], list[DocumentSections]]:
+        """The sections a step selected from the ready documents the turn may read, those the author owns
+        and attached to the conversation: the only ones whose text later steps read. They come as the
+        author reads them, once each, and by document id and headings, one entry per document."""
         rag_sections: list[dict[str, str | None]] = []
+        loaded_sections: list[DocumentSections] = []
         for document_sections in section_selection.documents:
             document = await get_readable_document(bg_session, document_sections.document_id)
             if document is None or document.status != DocumentStatus.READY:
                 continue
+            loaded_sections.append(document_sections)
             for section in document_sections.sections:
                 rag_section = _build_rag_section(section.chapter, section.section, section.subsection, document.name)
                 if rag_section not in rag_sections:
                     rag_sections.append(rag_section)
-        return rag_sections
+        return rag_sections, loaded_sections
 
     def _record_document_search(self, chunks_found: int, document_count: int) -> None:
         """Record a document search that returned, for its analytics to be emitted once the stream closes."""
@@ -436,6 +445,7 @@ class ComposeStreamProcessor:
         full_response = ""
         completed_tool_calls: list[dict[str, Any]] = []
         rag_sections: list[dict[str, str | None]] = []
+        loaded_sections: list[DocumentSections] = []
         stopped = False
         tool_running = False
         turn_activity = TurnActivity(self.planner_setup.existing_plan)
@@ -493,8 +503,9 @@ class ComposeStreamProcessor:
                             sum(len(document.sections) for document in section_selection.documents),
                             len(section_selection.documents),
                         )
-                        selected = await self._get_selected_rag_sections(section_selection, bg_session)
+                        selected, loaded = await self._get_selected_rag_sections(section_selection, bg_session)
                         rag_sections.extend(section for section in selected if section not in rag_sections)
+                        loaded_sections.extend(loaded)
                         await self._emit_rag_section_events(selected)
                     if self._stop_is_requested():
                         stopped = True
@@ -505,6 +516,7 @@ class ComposeStreamProcessor:
                 text=full_response,
                 tool_calls=completed_tool_calls,
                 rag_sections=rag_sections,
+                loaded_sections=loaded_sections,
                 stopped=stopped,
                 routing=turn_activity.routing,
                 agents=turn_activity.agents,
@@ -518,6 +530,7 @@ class ComposeStreamProcessor:
             await self._persist_partial_reply(
                 full_response,
                 rag_sections,
+                loaded_sections,
                 completed_tool_calls,
                 turn_activity.agents,
                 turn_activity.get_plan_left_when_cut_short(),
@@ -533,6 +546,7 @@ class ComposeStreamProcessor:
             await self._persist_partial_reply(
                 full_response,
                 rag_sections,
+                loaded_sections,
                 completed_tool_calls,
                 turn_activity.agents,
                 turn_activity.get_plan_left_when_cut_short(),
@@ -548,6 +562,7 @@ class ComposeStreamProcessor:
         self,
         text: str,
         rag_sections: list[dict[str, str | None]],
+        loaded_sections: list[DocumentSections],
         tool_calls: list[dict[str, Any]],
         agents: list[str],
         plan: ExistingPlan | None,
@@ -566,6 +581,7 @@ class ComposeStreamProcessor:
             content=text,
             metadata=_agent_reply_metadata(
                 rag_sections,
+                loaded_sections,
                 _get_stored_tool_calls(tool_calls),
                 agents,
                 plan,
@@ -579,6 +595,7 @@ class ComposeStreamProcessor:
         self,
         full_response: str,
         rag_sections: list[dict[str, str | None]],
+        loaded_sections: list[DocumentSections],
         completed_tool_calls: list[dict[str, Any]],
         bg_session: AsyncSession,
         plan: ExistingPlan | None,
@@ -607,6 +624,7 @@ class ComposeStreamProcessor:
         stopped = stopped_at is not None
         metadata = _agent_reply_metadata(
             rag_sections,
+            loaded_sections,
             tool_calls,
             agents,
             plan,
@@ -666,6 +684,7 @@ class ComposeStreamProcessor:
         return await self._persist_and_emit_done(
             reply.text,
             reply.rag_sections,
+            reply.loaded_sections,
             reply.tool_calls,
             bg_session,
             reply.plan,
@@ -683,7 +702,7 @@ class ComposeStreamProcessor:
         """
         if self._stop_is_requested():
             return await self._persist_and_emit_done(
-                "", [], [], bg_session, self.planner_setup.existing_plan, StopPoint.BEFORE_MODEL
+                "", [], [], [], bg_session, self.planner_setup.existing_plan, StopPoint.BEFORE_MODEL
             )
         return await self._run_llm_phase(bg_session)
 
