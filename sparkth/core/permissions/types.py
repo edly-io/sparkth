@@ -1,9 +1,11 @@
 """Value objects of the permissions package."""
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import NamedTuple
 
 from sparkth.core.models.user import User
+from sparkth.core.permissions.enums import AssigneeType
 from sparkth.core.permissions.models import Group, GroupMembership, GroupRoleAssignment, RoleAssignment
 
 
@@ -34,3 +36,18 @@ class GroupRoleAssignmentWithGroup(NamedTuple):
 
     assignment: GroupRoleAssignment
     group: Group
+
+
+@dataclass(frozen=True)
+class RoleGrant:
+    """An active assignment of a role to a user or a group, at one scope."""
+
+    id: int
+    assignee_type: AssigneeType
+    assignee_id: int
+    assignee_name: str
+    role_id: int
+    role_name: str
+    scope: str
+    scope_object_id: str | None
+    assigned_at: datetime

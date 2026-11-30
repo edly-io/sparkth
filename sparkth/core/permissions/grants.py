@@ -5,17 +5,21 @@ A grant at the ``plugin`` scope can be checked against the loaded plugins before
 Each active grant removed is recorded as a ``role.unassigned`` or ``group.role_revoked`` audit event.
 """
 
-from sqlalchemy import ColumnElement, and_, delete
+from typing import Any
+
+from sqlalchemy import ColumnElement, and_, delete, literal, union_all
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
+from sqlmodel.sql.expression import Select
 
 from sparkth.core.models.user import User
 from sparkth.core.permissions.constants import PLUGIN_USER_ROLE, SPARKTH_USER_ROLE
+from sparkth.core.permissions.enums import AssigneeType
 from sparkth.core.permissions.exceptions import RoleAssignmentNotFound, RoleNotFound
-from sparkth.core.permissions.models import GroupRoleAssignment, Role, RoleAssignment
+from sparkth.core.permissions.models import Group, GroupRoleAssignment, Role, RoleAssignment
 from sparkth.core.permissions.scopes import GLOBAL, PLUGIN, USER, PermissionScope
-from sparkth.core.permissions.types import RoleAssignmentWithUser
+from sparkth.core.permissions.types import RoleAssignmentWithUser, RoleGrant
 from sparkth.core.plugins import get_plugin_loader
 from sparkth.core.plugins.exceptions import PluginNotLoaded
 from sparkth.lib.audit import record_event
@@ -278,3 +282,85 @@ async def delete_grants_at_object(
     await session.exec(delete(RoleAssignment).where(user_match))
     await session.exec(delete(GroupRoleAssignment).where(group_match))
     await session.flush()
+
+
+def _select_active_user_grants() -> Select[Any]:
+    """Select the active role assignments of users who are not deleted.
+
+    Returns:
+        A select with one row per grant.
+    """
+    return (
+        Select(
+            col(RoleAssignment.id),
+            literal(AssigneeType.USER.value).label("assignee_type"),
+            col(RoleAssignment.user_id).label("assignee_id"),
+            col(User.name).label("assignee_name"),
+            col(RoleAssignment.role_id),
+            col(RoleAssignment.scope),
+            col(RoleAssignment.scope_object_id),
+            col(RoleAssignment.created_at).label("assigned_at"),
+        )
+        .join(User, col(User.id) == col(RoleAssignment.user_id))
+        .where(col(RoleAssignment.is_deleted) == False, col(User.is_deleted) == False)
+    )
+
+
+def _select_active_group_grants() -> Select[Any]:
+    """Select the active role assignments of groups.
+
+    Returns:
+        A select with one row per grant, in the same columns as the users' grants.
+    """
+    return (
+        Select(
+            col(GroupRoleAssignment.id),
+            literal(AssigneeType.GROUP.value),
+            col(GroupRoleAssignment.group_id),
+            col(Group.name),
+            col(GroupRoleAssignment.role_id),
+            col(GroupRoleAssignment.scope),
+            col(GroupRoleAssignment.scope_object_id),
+            col(GroupRoleAssignment.created_at),
+        )
+        .join(Group, col(Group.id) == col(GroupRoleAssignment.group_id))
+        .where(col(GroupRoleAssignment.is_deleted) == False)
+    )
+
+
+async def get_role_grants(
+    role_ids: set[int] | None, session: AsyncSession, *, limit: int, offset: int
+) -> list[RoleGrant]:
+    """List a page of the active role grants of users and groups together.
+
+    Args:
+        role_ids: The roles whose grants to list, or ``None`` for every role.
+        session: The database session to read with.
+        limit: The most grants to return.
+        offset: How many grants to skip.
+
+    Returns:
+        The grants, newest first, leaving out those of deleted users.
+    """
+    grants = union_all(_select_active_user_grants(), _select_active_group_grants()).subquery()
+    statement: Select[Any] = Select(grants, col(Role.name).label("role_name")).join(
+        Role, col(Role.id) == grants.c.role_id
+    )
+    if role_ids is not None:
+        statement = statement.where(grants.c.role_id.in_(role_ids))
+    newest_first = (grants.c.assigned_at.desc(), grants.c.assignee_type, grants.c.id.desc())
+    rows = (await session.exec(statement.order_by(*newest_first).limit(limit).offset(offset))).all()
+    return [
+        RoleGrant(
+            id=row.id,
+            assignee_type=AssigneeType(row.assignee_type),
+            assignee_id=row.assignee_id,
+            assignee_name=row.assignee_name,
+            role_id=row.role_id,
+            role_name=row.role_name,
+            scope=row.scope,
+            scope_object_id=row.scope_object_id,
+            assigned_at=row.assigned_at,
+        )
+        for row in rows
+    ]
