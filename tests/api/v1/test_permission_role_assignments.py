@@ -539,6 +539,28 @@ async def test_list_group_assignments_returns_active_rows(client: AsyncClient, s
     )
 
 
+async def test_list_group_assignments_pages(client: AsyncClient, session: AsyncSession) -> None:
+    caller = await make_user_with_permissions(session, ["role.read"])
+    role = await make_role(session, _uniq("role"), [])
+    rows = [await _add_group_assignment(await _make_group(session), role, session) for _ in range(3)]
+    await session.commit()
+    login_as(client, caller)
+
+    response = await client.get(_build_group_assignments_url(role), params={"limit": 1, "offset": 1})
+
+    assert response.status_code == 200
+    assert [row["id"] for row in response.json()] == [rows[1].id]
+
+
+async def test_list_group_assignments_rejects_a_limit_above_200(client: AsyncClient, session: AsyncSession) -> None:
+    caller = await make_user_with_permissions(session, ["role.read"])
+    role = await make_role(session, _uniq("role"), [])
+    await session.commit()
+    login_as(client, caller)
+
+    assert (await client.get(_build_group_assignments_url(role), params={"limit": 201})).status_code == 422
+
+
 async def test_assign_to_group_records_the_audit_event_for_the_caller(
     client: AsyncClient, session: AsyncSession, audit_events: AuditEventsFetcher
 ) -> None:
