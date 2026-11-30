@@ -298,8 +298,61 @@ async def test_list_group_members_leaves_out_a_soft_deleted_user(client: AsyncCl
     assert [row["user_id"] for row in response.json()] == [kept.id]
 
 
+async def test_list_group_members_pages(client: AsyncClient, session: AsyncSession) -> None:
+    caller = await make_user_with_permissions(session, ["group.read"])
+    group = await _create_target_group(session)
+    assert group.id is not None
+    members = [await make_user(session, _uniq(name)) for name in ("first", "second", "third")]
+    for member in members:
+        assert member.id is not None
+        await group_engine.add_group_member(member.id, group.id, session)
+    await session.commit()
+    login_as(client, caller)
+
+    response = await client.get(_build_members_url(group.id), params={"limit": 1, "offset": 1})
+
+    assert response.status_code == 200
+    assert [row["user_id"] for row in response.json()] == [members[1].id]
+
+
+async def test_list_group_members_rejects_a_limit_above_200(client: AsyncClient, session: AsyncSession) -> None:
+    caller = await make_user_with_permissions(session, ["group.read"])
+    group = await _create_target_group(session)
+    assert group.id is not None
+    await session.commit()
+    login_as(client, caller)
+
+    assert (await client.get(_build_members_url(group.id), params={"limit": 201})).status_code == 422
+
+
 def _build_group_roles_url(group_id: int) -> str:
     return f"/api/v1/permissions/groups/{group_id}/roles"
+
+
+async def test_list_group_roles_pages(client: AsyncClient, session: AsyncSession) -> None:
+    caller = await make_user_with_permissions(session, ["group.read"])
+    group = await _create_target_group(session)
+    assert group.id is not None
+    roles = [await make_role(session, _uniq(name), ["audit.read"]) for name in ("first", "second", "third")]
+    for role in roles:
+        await group_engine.assign_role_to_group(group.id, role.name, GLOBAL, None, session)
+    await session.commit()
+    login_as(client, caller)
+
+    response = await client.get(_build_group_roles_url(group.id), params={"limit": 1, "offset": 1})
+
+    assert response.status_code == 200
+    assert [row["role_id"] for row in response.json()] == [roles[1].id]
+
+
+async def test_list_group_roles_rejects_a_limit_above_200(client: AsyncClient, session: AsyncSession) -> None:
+    caller = await make_user_with_permissions(session, ["group.read"])
+    group = await _create_target_group(session)
+    assert group.id is not None
+    await session.commit()
+    login_as(client, caller)
+
+    assert (await client.get(_build_group_roles_url(group.id), params={"limit": 201})).status_code == 422
 
 
 async def test_list_group_roles_returns_active_assignments(client: AsyncClient, session: AsyncSession) -> None:
@@ -385,7 +438,7 @@ async def test_add_existing_member_returns_201_and_records_nothing_new(
     second = await client.post(_build_members_url(group.id), json={"user_ids": [member.id]})
 
     assert (first.status_code, second.status_code) == (201, 201)
-    members = await group_engine.get_group_members(group.id, session)
+    members = await group_engine.get_group_members(group.id, session, limit=50, offset=0)
     assert [membership.user_id for membership, _ in members].count(member.id) == 1
     assert [e.action for e in await audit_events() if e.category == "group"].count("member_added") == 1
 
@@ -400,7 +453,7 @@ async def test_add_unknown_user_returns_404(client: AsyncClient, session: AsyncS
 
     assert response.status_code == 404
     assert response.json()["detail"] == "User not found: 999999"
-    members = await group_engine.get_group_members(group.id, session)
+    members = await group_engine.get_group_members(group.id, session, limit=50, offset=0)
     assert [membership.user_id for membership, _ in members].count(999999) == 0
 
 
@@ -414,7 +467,7 @@ async def test_add_soft_deleted_user_returns_404(client: AsyncClient, session: A
     await session.commit()
 
     assert (await client.post(_build_members_url(group.id), json={"user_ids": [gone.id]})).status_code == 404
-    members = await group_engine.get_group_members(group.id, session)
+    members = await group_engine.get_group_members(group.id, session, limit=50, offset=0)
     assert [membership.user_id for membership, _ in members].count(gone.id) == 0
 
 
@@ -523,7 +576,7 @@ async def test_add_several_members_in_one_request(client: AsyncClient, session: 
 
     assert response.status_code == 201
     assert [row["user_id"] for row in response.json()] == ids
-    members = await group_engine.get_group_members(group.id, session)
+    members = await group_engine.get_group_members(group.id, session, limit=50, offset=0)
     assert {membership.user_id for membership, _ in members} == set(ids)
 
 
@@ -540,7 +593,7 @@ async def test_add_members_is_all_or_nothing(
     response = await client.post(_build_members_url(group.id), json={"user_ids": [first.id, second.id, 999999]})
 
     assert response.status_code == 404
-    assert await group_engine.get_group_members(group.id, session) == []
+    assert await group_engine.get_group_members(group.id, session, limit=50, offset=0) == []
     assert "member_added" not in [e.action for e in await audit_events()]
 
 
@@ -556,7 +609,7 @@ async def test_add_members_counts_a_repeated_user_once(client: AsyncClient, sess
 
     assert response.status_code == 201
     assert [row["user_id"] for row in response.json()] == [first.id, second.id]
-    assert len(await group_engine.get_group_members(group.id, session)) == 2
+    assert len(await group_engine.get_group_members(group.id, session, limit=50, offset=0)) == 2
 
 
 async def test_add_members_rejects_an_empty_list(client: AsyncClient, session: AsyncSession) -> None:
@@ -581,7 +634,7 @@ async def test_add_members_rejects_more_than_the_limit(
     response = await client.post(_build_members_url(group.id), json={"user_ids": [member.id, *range(1, 101)]})
 
     assert response.status_code == 422
-    assert await group_engine.get_group_members(group.id, session) == []
+    assert await group_engine.get_group_members(group.id, session, limit=50, offset=0) == []
     assert "member_added" not in [e.action for e in await audit_events()]
 
 
@@ -601,7 +654,7 @@ async def test_remove_several_members_in_one_request(
     response = await client.request("DELETE", _build_members_url(group.id), json={"user_ids": [first.id, second.id]})
 
     assert response.status_code == 204
-    assert await group_engine.get_group_members(group.id, session) == []
+    assert await group_engine.get_group_members(group.id, session, limit=50, offset=0) == []
     assert [e.action for e in await audit_events()].count("member_removed") == 2
 
 
@@ -620,7 +673,7 @@ async def test_remove_members_skips_users_who_are_not_members(
     response = await client.request("DELETE", _build_members_url(group.id), json={"user_ids": [member.id, stranger.id]})
 
     assert response.status_code == 204
-    assert await group_engine.get_group_members(group.id, session) == []
+    assert await group_engine.get_group_members(group.id, session, limit=50, offset=0) == []
     assert [e.action for e in await audit_events()].count("member_removed") == 1
 
 

@@ -247,7 +247,7 @@ managed through the REST API as well as the CLI, with three routes under
 
 | Route | Does | Needs |
 |---|---|---|
-| `GET /api/v1/permissions/groups/{group_id}/members` | Lists the active members, oldest first, as `user_id`, `name`, `username` and `added_at` | `group.read` |
+| `GET /api/v1/permissions/groups/{group_id}/members` | Lists a page of the active members, oldest first, as `user_id`, `name`, `username` and `added_at` | `group.read` |
 | `POST /api/v1/permissions/groups/{group_id}/members` with `{"user_ids": [7, 9]}` | Adds 1 to 100 users and answers 201 with one member per distinct user, in request order; a user already in the group is returned unchanged | `group.member.add` |
 | `DELETE /api/v1/permissions/groups/{group_id}/members` with `{"user_ids": [7, 9]}` | Takes 1 to 100 users out and answers 204; a user who was not a member is skipped | `group.member.remove` |
 
@@ -256,9 +256,10 @@ nothing: if any listed user is unknown or deleted, no one is added and nothing i
 users, or with more than 100, is 422. Each route checks its permission at the `group` scope, so a grant at one
 group reaches that group's members only.
 `GET /api/v1/permissions/groups/{group_id}/roles` lists the roles a group holds, with `group.read` checked at
-that group's `group` scope. It returns the active assignments, oldest first, each as `id`, `group_id`,
+that group's `group` scope. It returns a page of the active assignments, oldest first, each as `id`, `group_id`,
 `group_name`, `role_id`, `role_name`, `scope`, `scope_object_id` and `assigned_at`; revoked ones are left out,
 and an unknown group is 404.
+Both listings are paged with the `limit` (1 to 200, default 50) and `offset` (default 0) query parameters.
 A holder of `group.member.add` at a group can add any user, themselves included, and the added user then holds
 every role the group holds.
 
@@ -266,7 +267,7 @@ A group's roles are managed through the REST API as well as the CLI, with three 
 
 | Route | Does | Needs |
 |---|---|---|
-| `GET /api/v1/permissions/roles/{role_id}/assignments/groups` | Lists the active group assignments of the role by assignment id, as `id`, `group_id`, `group_name`, `role_id`, `role_name`, `scope`, `scope_object_id` and `assigned_at`; the list is not paged | `role.read` |
+| `GET /api/v1/permissions/roles/{role_id}/assignments/groups?limit=&offset=` | Lists the active group assignments of the role by assignment id, 50 a page (1 to 200), as `id`, `group_id`, `group_name`, `role_id`, `role_name`, `scope`, `scope_object_id` and `assigned_at` | `role.read` |
 | `POST /api/v1/permissions/roles/{role_id}/assignments/groups` with `{"group_ids": [3, 5], "scope": "global"}` | Gives the role to every member of 1 to 100 groups at one scope and answers 201 with one assignment per distinct group, in request order; a grant that already exists is returned unchanged | `role.assign` |
 | `DELETE /api/v1/permissions/roles/{role_id}/assignments/groups` with `{"assignment_ids": [4, 6]}` | Takes the role away by 1 to 100 group assignment ids and answers 204 | `role.revoke` |
 
