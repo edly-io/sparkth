@@ -240,7 +240,7 @@ async def test_remove_member_soft_deletes(session: AsyncSession) -> None:
     assert user.id is not None and group.id is not None
     await groups.add_group_member(user.id, group.id, session)
     await groups.remove_group_member(user.id, group.id, session)
-    assert await groups.get_group_members(group.id, session) == []
+    assert await groups.get_group_members(group.id, session, limit=50, offset=0) == []
     # History is retained, not hard-deleted.
     rows = (await session.exec(select(GroupMembership).where(GroupMembership.group_id == group.id))).all()
     assert len(rows) == 1 and rows[0].is_deleted is True
@@ -260,7 +260,8 @@ async def test_get_group_members_lists_active(session: AsyncSession) -> None:
     assert alice.id is not None and bob.id is not None and group.id is not None
     await groups.add_group_member(alice.id, group.id, session)
     await groups.add_group_member(bob.id, group.id, session)
-    assert sorted(await groups.get_group_members(group.id, session)) == sorted([alice.id, bob.id])
+    members = await groups.get_group_members(group.id, session, limit=50, offset=0)
+    assert sorted(membership.user_id for membership, _ in members) == sorted([alice.id, bob.id])
 
 
 async def test_assign_role_to_group_grants_members_access(session: AsyncSession) -> None:
@@ -319,7 +320,7 @@ async def test_get_group_roles_lists_active(session: AsyncSession) -> None:
     await make_role(session, "grader", [])
     assert group.id is not None
     await groups.assign_role_to_group(group.id, "grader", GLOBAL, None, session)
-    role_assignments = await groups.get_group_roles(group.id, session)
+    role_assignments = await groups.get_group_roles(group.id, session, limit=50, offset=0)
     assert len(role_assignments) == 1
     assert role_assignments[0].scope == GLOBAL.name
 
