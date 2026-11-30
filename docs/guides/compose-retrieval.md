@@ -30,6 +30,14 @@ The stored reply keeps the sections `rag` picked from the documents the turn cou
 `rag_sections`, the names the author sees under the reply, and `loaded_sections`, each document's id with the
 chapter, section and subsection of every picked section, so the sections can be fetched again by key.
 
+## Where the text is read
+
+The sections a message has loaded are those its `rag` steps pick, newest first. Before any other agent's step,
+Compose fetches their text from the document's chunks by document id and headings, and adds it before the step's
+request. The text stops at `COMPOSE_RAG_CARRYOVER_TOKEN_BUDGET` tokens: each section is read whole or not at all, a
+section loaded more than once counts once, and the oldest sections drop out first. A document the turn can't read
+gives no text.
+
 ## What `rag` may read
 
 Only documents that are attached to the conversation the turn belongs to and that the requesting user owns. The route

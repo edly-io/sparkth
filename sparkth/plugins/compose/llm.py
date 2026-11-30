@@ -394,6 +394,7 @@ def _planner_for_turn(
             else None
         ),
         existing_plan=planner_setup.existing_plan,
+        loaded_sections=planner_setup.loaded_sections,
     )
 
 

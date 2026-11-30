@@ -17,6 +17,8 @@ class ComposeSettings(BaseSettings):
     )
 
     max_tool_executions: int = 50
+    # The most tokens of loaded sections' text an agent's step reads; the oldest sections drop out first.
+    rag_carryover_token_budget: int = 16000
     # The model the planner runs on: the provider's small model, or the same model as the reply.
     planner_model: PlannerModel = PlannerModel.SMALL
     # How long a streamed turn may stay silent before a keep-alive comment is sent, in seconds.

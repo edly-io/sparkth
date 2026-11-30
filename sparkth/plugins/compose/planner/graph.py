@@ -12,6 +12,7 @@ from sparkth.lib.audit.events import AuditModelInfo
 from sparkth.lib.compose.constants import OPERATOR_AGENT_NAME, PLANNER_AGENT_NAME
 from sparkth.lib.compose.hooks import Agent
 from sparkth.lib.log import get_logger
+from sparkth.lib.rag import DocumentSections
 from sparkth.plugins.compose.constants import (
     MAX_PLAN_STEPS,
     MAX_STEPS_PER_TURN,
@@ -92,10 +93,13 @@ def build_planner(
     *,
     operator: CompiledStateGraph[Any, AuditModelInfo, Any, Any] | None,
     existing_plan: ExistingPlan | None,
+    loaded_sections: list[DocumentSections],
 ) -> CompiledStateGraph[Any, AuditModelInfo, Any, Any]:
     """Build the planner on ``llm``. It gives steps to ``agents``, and to ``operator`` when there is one.
 
     ``existing_plan`` is a plan from an earlier message that isn't finished, which the turn may carry on.
+    ``loaded_sections`` are the document sections already loaded, newest first; the sections a step selects
+    are added to them, and an agent's step reads their text.
 
     Stream it with ``stream_mode`` including ``"custom"`` and ``subgraphs=True``. Each step and tool
     call waits until the reader sets the ``go`` of its ``routed`` or ``tool_start`` event.
@@ -105,7 +109,12 @@ def build_planner(
     # Nobody to give a step to means nothing to plan.
     plan_tools = [show_plan_tool(agent_names)] if agent_names else []
     existing_plan = _get_plan_or_none(existing_plan, agent_names)
-    tools = [*(build_handoff_tool(agent) for agent in agents), *operator_tools, *plan_tools, REFUSAL_TOOL]
+    tools = [
+        *(build_handoff_tool(agent, loaded_sections) for agent in agents),
+        *operator_tools,
+        *plan_tools,
+        REFUSAL_TOOL,
+    ]
     # After-model hooks run in reverse order: a reply is trimmed to one call, checked against each limit,
     # then checked for a repeat hand-off. The before-model hook runs each time before the planner is asked.
     middleware: list[AgentMiddleware[Any, Any, Any]] = [

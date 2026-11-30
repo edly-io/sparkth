@@ -16,12 +16,15 @@ from langchain_core.messages import AIMessage, AIMessageChunk
 from langchain_core.outputs import ChatGenerationChunk
 from langchain_core.tools import BaseTool, StructuredTool
 from pydantic import BaseModel, Field
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.i18n import locale_context
 from sparkth.lib.audit import ToolFailureKind
 from sparkth.lib.audit.callbacks import AUDIT_AT_HANDLER_TAG
+from sparkth.lib.auth import bind_current_user_id
 from sparkth.lib.compose.constants import OPERATOR_AGENT_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.lib.compose.hooks import AgentStructuredReply
+from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.lib.llm import BaseChatProvider, get_provider
 from sparkth.lib.mcp.hooks import Tool
 from sparkth.lib.rag import DocumentSections, SectionRef, SectionSelection
@@ -36,6 +39,7 @@ from sparkth.plugins.compose.llm import complete_turn, stream_turn
 from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep, PlannerSetup, TurnRouting
 from sparkth.plugins.compose.tests.conftest import OTHER_AGENT, STUB_AGENT
 from sparkth.plugins.compose.tests.helpers import RecordingChatModel, handing_off_to, planner_answering
+from sparkth.rag.models import DocumentChunk, DocumentChunkLink
 
 TURN = [{"role": "user", "content": "Record the steps."}]
 LIMIT_NOTICE = "I've done as much as I can in one go. Send another message and I'll carry on from here."
@@ -603,6 +607,73 @@ async def test_a_structured_agent_that_answers_in_text_returns_nothing(monkeypat
 
     assert response["content"] == ""
     assert planner_model.seen[1][-1].text == ""
+
+
+async def _list_headings(section_selection: SectionSelection) -> str:
+    return "Cells"
+
+
+LISTING_AGENT = replace(STUB_AGENT, structured_reply=AgentStructuredReply(SectionSelection, _list_headings))
+CELLS = DocumentSections(document_id=10, sections=[SectionRef(chapter="Cells")])
+
+
+async def _seed_cells(session: AsyncSession) -> None:
+    """Document 10, Biology.pdf, owned by user 1, whose Cells chapter is one chunk."""
+    bind_current_user_id(1)
+    session.add(Document(id=10, user_id=1, name="Biology.pdf", status=DocumentStatus.READY))
+    session.add(DocumentChunk(id=1, source_name="Biology.pdf", chapter="Cells", content="DNA lives here."))
+    session.add(DocumentChunkLink(document_id=10, chunk_id=1))
+    await session.commit()
+
+
+def _seen_text(messages: Sequence[Any]) -> str:
+    return "\n".join(message.text for message in messages)
+
+
+async def test_a_later_step_reads_the_text_of_the_sections_an_earlier_step_selected(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _seed_cells(session)
+    selecting = AIMessage(
+        "",
+        tool_calls=[{"name": "SectionSelection", "args": SectionSelection(documents=[CELLS]).model_dump(), "id": "s"}],
+    )
+    agent_model = RecordingChatModel(messages=iter([selecting, AIMessage("A lesson on cells.")]))
+    provider = _provider(agent_model, monkeypatch)
+    plan = {"steps": [{"agent": "stub", "task": "Find cells"}, {"agent": "other", "task": "Write a lesson"}]}
+    planner_model = RecordingChatModel(
+        messages=iter(
+            [
+                _calling(SHOW_PLAN_TOOL_NAME, plan, "plan"),
+                _calling("stub", {"request": "Find cells", "step": 1}, "c1"),
+                _calling("other", {"request": "Write a lesson", "step": 2}, "c2"),
+                AIMessage(""),
+            ]
+        ),
+        disable_streaming=True,
+    )
+
+    await complete_turn(
+        TURN, [], provider, 50, planner_setup=PlannerSetup([LISTING_AGENT, OTHER_AGENT], planner_model, None)
+    )
+
+    assert "DNA lives here." in _seen_text(agent_model.seen[-1])
+    assert all("DNA lives here." not in _seen_text(seen) for seen in planner_model.seen)
+
+
+async def test_a_step_reads_the_text_of_the_sections_already_loaded(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _seed_cells(session)
+    agent_model = RecordingChatModel(messages=iter([AIMessage("Shorter.")]))
+    provider = _provider(agent_model, monkeypatch)
+    planner_model = ScriptedChatModel(
+        messages=iter([_calling("stub", {"request": "Make it shorter"}), AIMessage("")]), disable_streaming=True
+    )
+
+    await complete_turn(TURN, [], provider, 50, planner_setup=PlannerSetup([STUB_AGENT], planner_model, None, [CELLS]))
+
+    assert "DNA lives here." in _seen_text(agent_model.seen[0])
 
 
 async def test_an_agent_gets_none_of_the_tools_the_turn_enables(monkeypatch: pytest.MonkeyPatch) -> None:

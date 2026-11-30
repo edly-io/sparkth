@@ -139,7 +139,9 @@ async def _run(
 ) -> list[AnyMessage]:
     """Stream the planner the way a turn does, starting each step and tool call it reports, and return its
     messages. What it reports on the way is added to ``reported``."""
-    planner = build_planner(planner_model, list(agents), operator=operator, existing_plan=existing_plan)
+    planner = build_planner(
+        planner_model, list(agents), operator=operator, existing_plan=existing_plan, loaded_sections=[]
+    )
     messages: list[AnyMessage] = []
     stream = planner.astream(
         {"messages": [HumanMessage("Design a course on photosynthesis.")]},
@@ -1570,6 +1572,7 @@ class TestARunThatGoesWrong:
             [_agent_graph(STUB_AGENT, ScriptedChatModel(messages=iter([])))],
             operator=None,
             existing_plan=None,
+            loaded_sections=[],
         )
 
         result = await planner.ainvoke({"messages": [HumanMessage("Hello")]}, context=CONTEXT)
@@ -1597,6 +1600,7 @@ class TestAStreamedHandOff:
             [AgentGraph(STUB_AGENT, build_turn_agent(agent_model, [tool], "Agent prompt.", 50, name=STUB_AGENT.name))],
             operator=None,
             existing_plan=None,
+            loaded_sections=[],
         )
 
         stream = planner.astream(

@@ -1,7 +1,7 @@
 """Types the planner builds on."""
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from langchain_core.language_models import BaseChatModel
@@ -9,6 +9,7 @@ from langgraph.graph.state import CompiledStateGraph
 
 from sparkth.lib.audit.events import AuditModelInfo
 from sparkth.lib.compose.hooks import Agent
+from sparkth.lib.rag import DocumentSections
 from sparkth.plugins.compose.constants import MAX_PLAN_STEPS
 
 
@@ -72,8 +73,11 @@ class PlannerSetup:
         agents: Agents the planner can hand the message to.
         planner_llm: Model the planner runs on.
         existing_plan: The plan saved with the latest reply, for this turn to carry on, or None.
+        loaded_sections: The document sections already loaded, newest first: those earlier replies drew on, and
+            those this turn's steps select as they run.
     """
 
     agents: Sequence[Agent]
     planner_llm: BaseChatModel
     existing_plan: ExistingPlan | None
+    loaded_sections: list[DocumentSections] = field(default_factory=list)
