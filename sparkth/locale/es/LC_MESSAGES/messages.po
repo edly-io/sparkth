@@ -515,7 +515,7 @@ msgstr "Subir archivos"
 msgid "Upload files to read in conversations."
 msgstr "Subir archivos para leerlos en las conversaciones."
 
-#: sparkth/services/users/exceptions.py:8
+#: sparkth/services/users/exceptions.py:10
 #, python-brace-format
 msgid "User not found: {user_id}"
 msgstr "Usuario no encontrado: {user_id}"
