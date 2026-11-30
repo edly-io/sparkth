@@ -1,6 +1,11 @@
 import type { Page } from "@playwright/test";
 
-import type { GroupResponse, PermissionResponse, RoleResponse } from "@/core/permissions/types";
+import type {
+  GroupResponse,
+  PermissionResponse,
+  RoleAssignmentResponse,
+  RoleResponse,
+} from "@/core/permissions/types";
 
 /** One permission check as `POST /api/v1/permissions/can/batch` sends it. */
 type SentCheck = { permission: string; scope: string; scope_object_id?: string | null };
@@ -45,4 +50,14 @@ export async function stubPermissionList(
 /** Stubs `GET /api/v1/permissions/groups` with `groups`. */
 export async function stubGroups(page: Page, groups: GroupResponse[]): Promise<void> {
   await page.route("**/api/v1/permissions/groups", (route) => route.fulfill({ json: groups }));
+}
+
+/** Stubs `GET /api/v1/permissions/assignments` with `assignments` as its only page. */
+export async function stubRoleAssignments(
+  page: Page,
+  assignments: RoleAssignmentResponse[],
+): Promise<void> {
+  await page.route("**/api/v1/permissions/assignments", (route) =>
+    route.fulfill({ json: { assignments, total: assignments.length } }),
+  );
 }

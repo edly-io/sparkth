@@ -25,7 +25,23 @@
       "groups": "Groups"
     },
     "people": {
-      "notShownYet": "People and their roles will be listed here once available."
+      "loading": "Loading who has access…",
+      "loadFailed": "Couldn't load who has access. Try again later.",
+      "empty": "No roles have been given to anyone yet.",
+      "caption": "Who has access",
+      "who": "Who",
+      "role": "Role",
+      "where": "Where it applies",
+      "since": "Since",
+      "group": "Group",
+      "scopes": {
+        "global": "Whole platform",
+        "plugin": "Plugin",
+        "group": "Group",
+        "user": "User",
+        "role": "Role",
+        "whitelist": "Registration whitelist"
+      }
     },
     "roles": {
       "label": "Roles",

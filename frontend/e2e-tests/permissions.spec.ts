@@ -5,6 +5,7 @@ import {
   stubPermissionList,
   stubPermissions,
   stubRole,
+  stubRoleAssignments,
   stubRoles,
 } from "./utils/permissions";
 
@@ -38,6 +39,19 @@ test.describe("access & permissions", () => {
   test.beforeEach(async ({ page }) => {
     await stubRoles(page, [{ ...COURSE_EDITOR, permissions: [], risks: ["delegates_access"] }]);
     await stubGroups(page, [{ id: 2, name: "Science faculty", description: null }]);
+    await stubRoleAssignments(page, [
+      {
+        id: 1,
+        assignee_type: "user",
+        assignee_id: 17,
+        assignee_name: "Sara Ahmed",
+        role_id: COURSE_EDITOR.id,
+        role_name: COURSE_EDITOR.name,
+        scope: "global",
+        scope_object_id: null,
+        assigned_at: "2026-10-02T09:00:00Z",
+      },
+    ]);
   });
 
   test("opens on People & access from the sidebar and switches to Roles and Groups", async ({
@@ -53,9 +67,11 @@ test.describe("access & permissions", () => {
       "aria-current",
       "page",
     );
-    await expect(
-      page.getByText("People and their roles will be listed here once available."),
-    ).toBeVisible();
+    const sara = page
+      .getByRole("table", { name: "Who has access" })
+      .getByRole("row", { name: /Sara Ahmed/ });
+    await expect(sara.getByRole("link", { name: "Course editor" })).toBeVisible();
+    await expect(sara).toContainText("Whole platform");
 
     await page.getByRole("link", { name: "Roles", exact: true }).click();
     await expect(page).toHaveURL(/\/dashboard\/permissions\/roles\/?$/);
