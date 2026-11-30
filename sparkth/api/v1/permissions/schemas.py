@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field, model_validator
 from sparkth.api.v1.permissions.constants import MAX_GROUP_MEMBER_CHANGES, MAX_ROLE_ASSIGNMENT_CHANGES
 from sparkth.core.models.user import User
 from sparkth.core.permissions.enums import PermissionRisk
-from sparkth.core.permissions.models import Group, GroupMembership, GroupRoleAssignment
+from sparkth.core.permissions.models import Group, GroupMembership, GroupRoleAssignment, RoleAssignment
 
 
 class PermissionCheck(BaseModel):
@@ -200,3 +200,20 @@ class UserRoleAssignmentResponse(BaseModel):
     scope: str
     scope_object_id: str | None
     assigned_at: datetime
+
+    @classmethod
+    def from_assignment(cls, assignment: RoleAssignment, user: User, role_name: str) -> Self:
+        """Build the response for a user's role assignment. Raises when the assignment has no id."""
+        if assignment.id is None:
+            raise RuntimeError(f"Role assignment has no id: {assignment!r}")
+        return cls(
+            id=assignment.id,
+            user_id=assignment.user_id,
+            name=user.name,
+            username=user.username,
+            role_id=assignment.role_id,
+            role_name=role_name,
+            scope=assignment.scope,
+            scope_object_id=assignment.scope_object_id,
+            assigned_at=assignment.created_at,
+        )
