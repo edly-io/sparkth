@@ -324,6 +324,7 @@ async def _record(session: AsyncSession, failure: PxcActionFailure, keep: int) -
     RECORDED.append(failure)
 
 
+@pytest.mark.usefixtures("default_user_roles")
 def test_a_preview_socket_action_that_fails_is_recorded_with_its_revision(
     ws_client: TestClient,
     configured_secret: str,
