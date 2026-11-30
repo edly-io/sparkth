@@ -7,8 +7,8 @@ import { useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
 import { Button } from "@/core/components/ui/Button";
 import { createRole, deleteRole, listRoles } from "@/core/permissions/client";
-import { usePermissionChecks } from "@/core/permissions/hooks";
-import type { PermissionCheckQuery } from "@/core/permissions/client";
+import { useRoleAccess } from "@/core/permissions/hooks";
+import { ROLES_PATH } from "@/core/permissions/paths";
 import { CreateRoleDialog } from "@/core/permissions/components/ui/CreateRoleDialog";
 import { DeleteRoleDialog } from "@/core/permissions/components/ui/DeleteRoleDialog";
 import type { RoleCreate, RoleResponse } from "@/core/permissions/types";
@@ -17,23 +17,17 @@ import { RoleCard } from "@/core/permissions/components/ui/RoleCard";
 
 /**
  * The Roles tab: a card for each role the signed-in user may read, under a switch between the list
- * and a permission comparison that is not available yet. Those who may create roles get a Create
- * role button, and those who may delete them a Delete action on each custom role.
+ * and a permission comparison that is not available yet. Those who may create and change roles get a
+ * Create role button, which can start the new role as a duplicate of a listed one, and those who may
+ * delete roles a Delete action on each custom role.
  */
-/** What the page asks before showing its actions, read by position as create, delete. */
-const ROLE_ACTION_CHECKS: PermissionCheckQuery[] = [
-  { permission: "role.create", scope: "global" },
-  { permission: "role.delete", scope: "role" },
-];
-
 export default function RolesPage() {
   const t = useTranslations("permissions.roles");
   const { token } = useAuth();
-  const [createAccess, deleteAccess] = usePermissionChecks(token, ROLE_ACTION_CHECKS);
-  const mayCreate = createAccess === "allowed";
-  const mayDelete = deleteAccess === "allowed";
+  const { canCreate, canDelete } = useRoleAccess(token);
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<RoleResponse | null>(null);
+  const [loadedRoles, setLoadedRoles] = useState<RoleResponse[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
 
   const create = async (role: RoleCreate) => {
@@ -58,7 +52,7 @@ export default function RolesPage() {
           className="inline-flex rounded-[10px] bg-surface-variant p-1"
         >
           <Link
-            href="/dashboard/permissions/roles"
+            href={ROLES_PATH}
             aria-current="page"
             className="rounded-lg bg-card px-3.5 py-2 text-sm font-semibold text-foreground shadow-sm"
           >
@@ -72,14 +66,19 @@ export default function RolesPage() {
             {t("view.compare")}
           </button>
         </div>
-        {mayCreate && (
+        {canCreate && (
           <Button variant="outline" size="sm" className="py-2" onClick={() => setCreating(true)}>
             <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />
             {t("create.button")}
           </Button>
         )}
       </div>
-      <CreateRoleDialog open={creating} onCreate={create} onClose={() => setCreating(false)} />
+      <CreateRoleDialog
+        open={creating}
+        roles={loadedRoles}
+        onCreate={create}
+        onClose={() => setCreating(false)}
+      />
       {deleting && (
         <DeleteRoleDialog
           role={deleting}
@@ -92,6 +91,7 @@ export default function RolesPage() {
         empty={t("empty")}
         loadFailed={t("loadFailed")}
         reloadKey={reloadKey}
+        onLoaded={setLoadedRoles}
       >
         {(roles) => (
           <>
@@ -101,7 +101,7 @@ export default function RolesPage() {
                 <li key={role.id}>
                   <RoleCard
                     role={role}
-                    onDelete={mayDelete && !role.is_builtin ? () => setDeleting(role) : undefined}
+                    onDelete={canDelete && !role.is_builtin ? () => setDeleting(role) : undefined}
                   />
                 </li>
               ))}
