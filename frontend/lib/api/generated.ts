@@ -1109,7 +1109,9 @@ export interface paths {
         };
         /**
          * List Group Members
-         * @description List a group's active members, oldest first. Returns each member's id, name, username and join time.
+         * @description List a page of a group's active members, oldest first.
+         *
+         *     Returns each member's id, name, username and join time.
          */
         get: operations["list_group_members_api_v1_permissions_groups__group_id__members_get"];
         put?: never;
@@ -1143,7 +1145,9 @@ export interface paths {
         };
         /**
          * List Group Roles
-         * @description List the roles a group holds, oldest first. Returns each assignment's role, scope and grant time.
+         * @description List a page of the roles a group holds, oldest first.
+         *
+         *     Returns each assignment's role, scope and grant time.
          */
         get: operations["list_group_roles_api_v1_permissions_groups__group_id__roles_get"];
         put?: never;
@@ -5654,7 +5658,10 @@ export interface operations {
     };
     list_group_members_api_v1_permissions_groups__group_id__members_get: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
             header?: never;
             path: {
                 group_id: number;
@@ -5753,7 +5760,10 @@ export interface operations {
     };
     list_group_roles_api_v1_permissions_groups__group_id__roles_get: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
             header?: never;
             path: {
                 group_id: number;
