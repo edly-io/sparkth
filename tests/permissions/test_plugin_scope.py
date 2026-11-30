@@ -4,11 +4,14 @@ Authored with LLM (Claude) assistance."""
 from collections.abc import Callable
 from typing import cast
 
+import pytest
 from httpx import AsyncClient
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from sparkth.core.permissions.grants import validate_plugin_scope_object
+from sparkth.core.plugins.exceptions import PluginNotLoaded
 from sparkth.lib.permissions import PLUGIN_USE, can, get_permission
-from sparkth.lib.permissions.scopes import PLUGIN, build_scope_path
+from sparkth.lib.permissions.scopes import GLOBAL, PLUGIN, ROLE, build_scope_path
 from sparkth.lib.testing import grant_global_permission, grant_permission_at_scope, make_user
 
 
@@ -49,3 +52,22 @@ async def test_fixed_plugin_gate(session: AsyncSession, gated_client: Callable[.
 def test_feature_permissions_are_registered() -> None:
     assert get_permission("plugin.use").name == "plugin.use"
     assert get_permission("file.upload").name == "file.upload"
+
+
+def test_validate_plugin_scope_object_accepts_a_loaded_plugin() -> None:
+    validate_plugin_scope_object(PLUGIN, "compose")
+
+
+def test_validate_plugin_scope_object_refuses_a_plugin_that_is_not_loaded() -> None:
+    with pytest.raises(PluginNotLoaded) as excinfo:
+        validate_plugin_scope_object(PLUGIN, "compoze")
+    assert excinfo.value.name == "compoze"
+
+
+def test_validate_plugin_scope_object_does_not_check_other_scope_kinds() -> None:
+    validate_plugin_scope_object(ROLE, "999")
+    validate_plugin_scope_object(GLOBAL, None)
+
+
+def test_validate_plugin_scope_object_accepts_the_plugin_scope_without_an_object() -> None:
+    validate_plugin_scope_object(PLUGIN, None)

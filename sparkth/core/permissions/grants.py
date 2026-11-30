@@ -1,6 +1,7 @@
 """Role grants: assigning, revoking and reading a role's assignments, and removing grants scoped to an object.
 
 Reads return only active assignments. Deleting an object removes every user and group grant scoped to it.
+A grant at the ``plugin`` scope can be checked against the loaded plugins before it is stored.
 Each active grant removed is recorded as a ``role.unassigned`` or ``group.role_revoked`` audit event.
 """
 
@@ -13,8 +14,10 @@ from sparkth.core.models.user import User
 from sparkth.core.permissions.constants import PLUGIN_USER_ROLE, SPARKTH_USER_ROLE
 from sparkth.core.permissions.exceptions import RoleAssignmentNotFound, RoleNotFound
 from sparkth.core.permissions.models import GroupRoleAssignment, Role, RoleAssignment
-from sparkth.core.permissions.scopes import GLOBAL, USER, PermissionScope
+from sparkth.core.permissions.scopes import GLOBAL, PLUGIN, USER, PermissionScope
 from sparkth.core.permissions.types import RoleAssignmentWithUser
+from sparkth.core.plugins import get_plugin_loader
+from sparkth.core.plugins.exceptions import PluginNotLoaded
 from sparkth.lib.audit import record_event
 from sparkth.lib.audit.events import (
     AuditChange,
@@ -24,6 +27,19 @@ from sparkth.lib.audit.events import (
     RoleAssignedAuditEvent,
     RoleUnassignedAuditEvent,
 )
+
+
+def validate_plugin_scope_object(permission_scope: PermissionScope, scope_object_id: str | None) -> None:
+    """Raise when a ``plugin`` scope names a plugin that is not loaded.
+
+    A grant at a plugin that is not loaded would reach no plugin. Only the ``plugin`` scope is checked: any
+    other scope kind passes with the object id as given, and so does a ``plugin`` scope without an object id.
+    """
+    if permission_scope is not PLUGIN or scope_object_id is None:
+        return
+    loaded = [name for name, _ in get_plugin_loader().get_loaded_plugins()]
+    if scope_object_id not in loaded:
+        raise PluginNotLoaded(scope_object_id)
 
 
 def create_grant_audit_snapshot(role_name: str, scope_name: str, scope_object_id: str | None) -> dict[str, str | None]:
