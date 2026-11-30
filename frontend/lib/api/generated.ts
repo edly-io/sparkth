@@ -1174,11 +1174,13 @@ export interface paths {
         put?: never;
         /**
          * Create Role
-         * @description Create a role, granting it the listed permissions in the same transaction.
+         * @description Create a role, granting it its permissions in the same transaction.
          *
-         *     Needs ``role.update`` at global as well as ``role.create``, since the new role can be given
-         *     permissions; an unregistered one is refused with 422 and nothing is created. Returns the created
-         *     RoleResponse, which nobody holds yet.
+         *     The permissions are the ones listed, or those of the role named by ``duplicate_of``. A listed
+         *     permission that is not registered is refused with 422 and nothing is created; a duplicated
+         *     role's permission that is no longer registered is left out. A missing role to duplicate is
+         *     refused with 404. Needs ``role.update`` at global as well as ``role.create``, since the new role
+         *     can be given permissions. Returns the created RoleResponse, which nobody holds yet.
          */
         post: operations["create_role_api_v1_permissions_roles_post"];
         delete?: never;
@@ -3101,10 +3103,17 @@ export interface components {
         /**
          * RoleCreate
          * @description A new role: its name, description and the permissions it starts with (none by default).
+         *
+         *     The permissions are either listed or taken from the role to duplicate, never both.
          */
         RoleCreate: {
             /** Description */
             description?: string | null;
+            /**
+             * Duplicate Of
+             * @description The id of a role whose permissions the new role starts with.
+             */
+            duplicate_of?: number | null;
             /** Name */
             name: string;
             /** Permissions */
@@ -4181,7 +4190,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatCompletionResponse"];
-                    "text/event-stream": string;
+                    "text/event-stream": {
+                        /**
+                         * Done
+                         * @default false
+                         * @constant
+                         */
+                        done: false;
+                        /**
+                         * ResponseGenerationStatus
+                         * @description Where a streamed reply's writing stands.
+                         * @enum {string}
+                         */
+                        status: "generating";
+                    } | {
+                        /**
+                         * Done
+                         * @default false
+                         * @constant
+                         */
+                        done: false;
+                        /** RagSection */
+                        section: {
+                            /** Name */
+                            name: string;
+                            /** Source */
+                            source?: string | null;
+                            /** Type */
+                            type: string;
+                        };
+                        /**
+                         * DocumentSectionProcessingStatus
+                         * @description What a streamed reply does with a document section.
+                         * @enum {string}
+                         */
+                        status: "scanning_section" | "section_confirmed";
+                    } | {
+                        /**
+                         * Done
+                         * @default false
+                         * @constant
+                         */
+                        done: false;
+                        /**
+                         * Status
+                         * @default step
+                         * @constant
+                         */
+                        status: "step";
+                        /** Step Status */
+                        step_status: string;
+                    } | {
+                        /**
+                         * Done
+                         * @default false
+                         * @constant
+                         */
+                        done: false;
+                        /**
+                         * PlanSnapshot
+                         * @description A plan as the author sees it: its tasks, the number of the step it is at (0 before the first starts),
+                         *     and whether that step has run.
+                         */
+                        plan: {
+                            /** Current Step */
+                            current_step: number;
+                            /** Has Current Step Run */
+                            has_current_step_run: boolean;
+                            /** Tasks */
+                            tasks: string[];
+                        };
+                        /**
+                         * Status
+                         * @default plan
+                         * @constant
+                         */
+                        status: "plan";
+                    } | {
+                        /**
+                         * Done
+                         * @default false
+                         * @constant
+                         */
+                        done: false;
+                        /**
+                         * Status
+                         * @default tool_call
+                         * @constant
+                         */
+                        status: "tool_call";
+                        /** Tool Name */
+                        tool_name: string;
+                        /**
+                         * ToolExecutionStatus
+                         * @description Where a tool call stands, as reported on a streamed reply or kept with a stored one.
+                         * @enum {string}
+                         */
+                        tool_status: "running" | "done" | "failed";
+                    };
                 };
             };
             /** @description Validation Error */
