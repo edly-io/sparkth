@@ -1,6 +1,12 @@
 """Unit tests for RAG chunk formatting utilities."""
 
-from sparkth.lib.rag import RetrievedChunk, format_document_chunks_as_llm_context
+from sparkth.lib.rag import (
+    DocumentSections,
+    RetrievedChunk,
+    SectionRef,
+    format_document_chunks_as_llm_context,
+    format_document_sections_as_llm_context,
+)
 
 
 def _chunk(
@@ -73,3 +79,21 @@ class TestFormatDocumentChunksAsLlmContext:
         ]
         result = format_document_chunks_as_llm_context(chunks)
         assert result.index("z.pdf") < result.index("a.pdf") < result.index("m.pdf")
+
+
+class TestFormatDocumentSectionsAsLlmContext:
+    def test_lists_each_section_by_document_id_and_headings(self) -> None:
+        selections = [
+            DocumentSections(
+                document_id=10,
+                sections=[SectionRef(chapter="Cells", section="Nucleus"), SectionRef(chapter="Genes")],
+            ),
+            DocumentSections(document_id=12, sections=[SectionRef()]),
+        ]
+
+        assert format_document_sections_as_llm_context(selections) == (
+            "- Document 10: Cells / Nucleus\n- Document 10: Genes\n- Document 12: General"
+        )
+
+    def test_no_sections_list_nothing(self) -> None:
+        assert format_document_sections_as_llm_context([]) == ""

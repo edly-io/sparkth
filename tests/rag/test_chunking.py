@@ -1,5 +1,5 @@
 from sparkth.rag.enums import DocType
-from sparkth.rag.ingestion.chunking import DocumentChunker
+from sparkth.rag.ingestion.chunking import DocumentChunker, count_tokens
 from sparkth.rag.types import Chunk, ChunkMetadata, ExtractionResult
 
 STRUCTURED_MD = """\
@@ -215,14 +215,14 @@ def _small_chunk() -> Chunk:
 
 class TestCountTokens:
     def test_returns_int(self) -> None:
-        assert isinstance(DocumentChunker._count_tokens("hello"), int)
+        assert isinstance(count_tokens("hello"), int)
 
     def test_empty_string_is_zero(self) -> None:
-        assert DocumentChunker._count_tokens("") == 0
+        assert count_tokens("") == 0
 
     def test_scales_with_length(self) -> None:
-        short = DocumentChunker._count_tokens("hello")
-        long = DocumentChunker._count_tokens("hello " * 100)
+        short = count_tokens("hello")
+        long = count_tokens("hello " * 100)
         assert long > short
 
 
@@ -263,4 +263,4 @@ class TestSecondaryChunking:
 
     def test_split_does_not_split_small_sections(self) -> None:
         chunks = self.chunker._split(STRUCTURED_MD, "test.md")
-        assert all(DocumentChunker._count_tokens(c.content) <= 512 for c in chunks)
+        assert all(count_tokens(c.content) <= 512 for c in chunks)

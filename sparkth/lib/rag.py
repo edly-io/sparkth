@@ -11,7 +11,7 @@ from sparkth.rag.exceptions import (
     ScannedPDFError,
     UnsupportedFileTypeError,
 )
-from sparkth.rag.formatting import format_document_chunks_as_llm_context
+from sparkth.rag.formatting import format_document_chunks_as_llm_context, format_document_sections_as_llm_context
 from sparkth.rag.ingestion import ingest_document
 from sparkth.rag.mcp.tools import (
     get_chunk_stats,
@@ -20,7 +20,7 @@ from sparkth.rag.mcp.tools import (
     list_document_sections,
     search_section_by_keyword,
 )
-from sparkth.rag.retrieval import agentic_retrieve_context, get_section_chunks
+from sparkth.rag.retrieval import agentic_retrieve_context, get_section_chunks, get_section_chunks_within_budget
 from sparkth.rag.schemas import DocumentSections, SectionRef, SectionSelection
 from sparkth.rag.store import copy_document_chunk_links
 from sparkth.rag.types import DocumentSection, RetrievedChunk
@@ -34,9 +34,11 @@ __all__ = [
     "ScannedPDFError",
     "UnsupportedFileTypeError",
     "format_document_chunks_as_llm_context",
+    "format_document_sections_as_llm_context",
     "ingest_document",
     "agentic_retrieve_context",
     "get_section_chunks",
+    "get_section_chunks_within_budget",
     "copy_document_chunk_links",
     "get_chunk_stats",
     "get_document_metadata",

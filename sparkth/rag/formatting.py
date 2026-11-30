@@ -1,5 +1,8 @@
-"""Utilities for formatting RetrievedChunk objects into human-readable context blocks."""
+"""Utilities for formatting retrieved chunks and selected sections into LLM context."""
 
+from collections.abc import Sequence
+
+from sparkth.rag.schemas import DocumentSections
 from sparkth.rag.types import RetrievedChunk
 
 
@@ -41,3 +44,16 @@ def _format_document_block(document_name: str, retrieved_chunks: list[RetrievedC
         lines.append(chunk.content.strip())
         lines.append("")
     return "\n".join(lines)
+
+
+def format_document_sections_as_llm_context(selections: Sequence[DocumentSections]) -> str:
+    """List each section of ``selections`` on its own line, by document id and headings, without its text.
+
+    A section with no headings is listed as ``General``. No sections list as an empty string.
+    """
+    return "\n".join(
+        f"- Document {selection.document_id}: "
+        + (" / ".join(part for part in (section.chapter, section.section, section.subsection) if part) or "General")
+        for selection in selections
+        for section in selection.sections
+    )
