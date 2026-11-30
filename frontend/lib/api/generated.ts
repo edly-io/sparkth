@@ -3432,7 +3432,12 @@ export interface components {
             /** Username */
             username: string;
         };
-        /** UserRoleAssignmentResponse */
+        /**
+         * UserRoleAssignmentResponse
+         * @description A role a user holds: the user, the role, the scope it is held at and when it was given.
+         *
+         *     The user's email address is left out.
+         */
         UserRoleAssignmentResponse: {
             /**
              * Assigned At

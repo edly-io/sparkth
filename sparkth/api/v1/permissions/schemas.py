@@ -163,6 +163,11 @@ class RoleAssignmentsRevoke(BaseModel):
 
 
 class UserRoleAssignmentResponse(BaseModel):
+    """A role a user holds: the user, the role, the scope it is held at and when it was given.
+
+    The user's email address is left out.
+    """
+
     id: int
     user_id: int
     name: str
