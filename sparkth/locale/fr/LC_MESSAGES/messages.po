@@ -561,7 +561,7 @@ msgstr "Retirer des rôles"
 msgid "Take a role away from people or groups."
 msgstr "Retirer un rôle à des personnes ou à des groupes."
 
-#: sparkth/core/permissions/exceptions.py:92
+#: sparkth/core/plugins/exceptions.py:73
 #, python-brace-format
 msgid "Plugin is not loaded: {name}"
 msgstr "Le plugin n'est pas chargé : {name}"
