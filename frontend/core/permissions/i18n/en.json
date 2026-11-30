@@ -145,6 +145,18 @@
             "user": "User · {id}",
             "role": "Role · {id}",
             "other": "{scope} · {id}"
+          },
+          "remove": {
+            "button": "Remove",
+            "label": "Remove role from {name}",
+            "title": "Remove this role from {name}?",
+            "person": "{name} will no longer have this role at: {where}. This takes effect right away.",
+            "group": "Everyone in {name} will no longer have this role through the group at: {where}. This takes effect right away.",
+            "confirm": "Remove",
+            "pending": "Removing…",
+            "failed": "Couldn't remove the role. Try again.",
+            "ownAccess": "This is your own access. You may not be able to manage roles afterwards.",
+            "ownRecords": "{name} may lose access to their own conversations, AI keys and files."
           }
         }
       },

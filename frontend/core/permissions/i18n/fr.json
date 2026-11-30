@@ -145,6 +145,18 @@
             "user": "Utilisateur · {id}",
             "role": "Rôle · {id}",
             "other": "{scope} · {id}"
+          },
+          "remove": {
+            "button": "Retirer",
+            "label": "Retirer le rôle à {name}",
+            "title": "Retirer ce rôle à {name} ?",
+            "person": "{name} n'aura plus ce rôle sur : {where}. L'effet est immédiat.",
+            "group": "Les membres de {name} n'auront plus ce rôle par le groupe sur : {where}. L'effet est immédiat.",
+            "confirm": "Retirer",
+            "pending": "Retrait…",
+            "failed": "Impossible de retirer le rôle. Réessayez.",
+            "ownAccess": "Il s'agit de votre propre accès. Vous ne pourrez peut-être plus gérer les rôles ensuite.",
+            "ownRecords": "{name} risque de perdre l'accès à ses propres conversations, clés d'IA et fichiers."
           }
         }
       },

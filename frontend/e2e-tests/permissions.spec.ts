@@ -197,6 +197,37 @@ test.describe("access & permissions", () => {
     await expect(rows.nth(1)).toContainText("Whole platform");
   });
 
+  test("removes a role from a person on its page", async ({ page }) => {
+    await stubPermissions(page, [...SECTION_PERMISSIONS, "role.revoke"]);
+    await stubRole(page, COURSE_EDITOR);
+    await stubPermissionList(page, []);
+    const sara = {
+      id: 4,
+      user_id: 9,
+      name: "Sara Ahmed",
+      username: "sara",
+      role_id: COURSE_EDITOR.id,
+      role_name: COURSE_EDITOR.name,
+      scope: "global",
+      scope_object_id: null,
+      assigned_at: "2026-10-20T09:00:00Z",
+    };
+    await stubRoleAssignments(page, COURSE_EDITOR.id, [sara], []);
+    let revoked: unknown;
+    await page.route("**/api/v1/permissions/roles/1/assignments/users", (route) => {
+      revoked = route.request().postDataJSON();
+      return route.fulfill({ status: 204 });
+    });
+    await page.goto("/dashboard/permissions/roles/role?id=1");
+    await page.getByRole("tab", { name: "Assignees" }).click();
+
+    await page.getByRole("button", { name: "Remove role from Sara Ahmed" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+
+    await expect(page.getByText("No one has this role yet.")).toBeVisible();
+    expect(revoked).toEqual({ assignment_ids: [sara.id] });
+  });
+
   test("saves the permissions checked on a role's page", async ({ page }) => {
     await stubPermissions(page, [...SECTION_PERMISSIONS, "role.update"]);
     await stubRole(page, COURSE_EDITOR);

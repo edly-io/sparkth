@@ -225,13 +225,18 @@ describe("usePermissionList", () => {
 });
 
 describe("useRoleAccess", () => {
-  it("asks once about creating roles and changing or deleting the role named", async () => {
-    mockChecks.mockResolvedValue([true, true, true, true]);
+  it("asks once about creating roles and changing, deleting or taking away the role named", async () => {
+    mockChecks.mockResolvedValue([true, true, true, true, true]);
 
     const { result } = renderHook(() => useRoleAccess("tok", 7));
 
     await waitFor(() =>
-      expect(result.current).toEqual({ canCreate: true, canChange: true, canDelete: true }),
+      expect(result.current).toEqual({
+        canCreate: true,
+        canChange: true,
+        canDelete: true,
+        canRevoke: true,
+      }),
     );
     expect(mockChecks).toHaveBeenCalledTimes(1);
     expect(mockChecks).toHaveBeenCalledWith("tok", [
@@ -239,6 +244,7 @@ describe("useRoleAccess", () => {
       { permission: "role.update", scope: "global" },
       { permission: "role.delete", scope: "role", scopeObjectId: "7" },
       { permission: "role.update", scope: "role", scopeObjectId: "7" },
+      { permission: "role.revoke", scope: "role", scopeObjectId: "7" },
     ]);
   });
 
@@ -248,7 +254,12 @@ describe("useRoleAccess", () => {
     const { result } = renderHook(() => useRoleAccess("tok"));
 
     await waitFor(() =>
-      expect(result.current).toEqual({ canCreate: true, canChange: false, canDelete: true }),
+      expect(result.current).toEqual({
+        canCreate: true,
+        canChange: false,
+        canDelete: true,
+        canRevoke: false,
+      }),
     );
     expect(mockChecks).toHaveBeenCalledWith("tok", [
       { permission: "role.create", scope: "global" },
@@ -274,6 +285,11 @@ describe("useRoleAccess", () => {
 
     const { result } = renderHook(() => useRoleAccess("tok", 7));
 
-    expect(result.current).toEqual({ canCreate: false, canChange: false, canDelete: false });
+    expect(result.current).toEqual({
+      canCreate: false,
+      canChange: false,
+      canDelete: false,
+      canRevoke: false,
+    });
   });
 });

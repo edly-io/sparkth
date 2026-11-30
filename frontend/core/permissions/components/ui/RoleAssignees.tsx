@@ -2,18 +2,26 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
+import { twMerge } from "tailwind-merge";
 import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
 import { Button } from "@/core/components/ui/Button";
+import { ConfirmDialog } from "@/core/components/ui/ConfirmDialog";
 import { Spinner } from "@/core/components/ui/Spinner";
 import {
   listRoleGroupAssignments,
   listRoleUserAssignments,
+  revokeRoleGroupAssignments,
+  revokeRoleUserAssignments,
   type PageQuery,
 } from "@/core/permissions/client";
+import { ApiRequestError } from "@/lib/api";
 import type { GroupRoleAssignment, UserRoleAssignment } from "@/core/permissions/types";
 import { usePluginContext } from "@/core/plugins/context";
 import { displayNameOf } from "@/core/plugins/metadata";
+
+/** The key the "no one has this role" message takes focus under. */
+const EMPTY_KEY = "empty";
 
 /** How many groups, and how many people, the list shows before offering more. */
 export const ASSIGNEES_PAGE_SIZE = 50;
@@ -22,8 +30,10 @@ export const ASSIGNEES_PAGE_SIZE = 50;
 interface Assignee {
   /** Unique in the list: a group's and a person's assignment can share an id. */
   key: string;
+  assignmentId: number;
   name: string;
-  /** The person's username; a group has none. */
+  /** The person's id and username; a group has neither. */
+  userId: number | null;
   username: string | null;
   scope: string;
   scopeObjectId: string | null;
@@ -35,7 +45,9 @@ interface Assignee {
 function getGroupAssignee(assignment: GroupRoleAssignment): Assignee {
   return {
     key: `group-${assignment.id}`,
+    assignmentId: assignment.id,
     name: assignment.group_name,
+    userId: null,
     username: null,
     scope: assignment.scope,
     scopeObjectId: assignment.scope_object_id,
@@ -47,7 +59,9 @@ function getGroupAssignee(assignment: GroupRoleAssignment): Assignee {
 function getPersonAssignee(assignment: UserRoleAssignment): Assignee {
   return {
     key: `person-${assignment.id}`,
+    assignmentId: assignment.id,
     name: assignment.name,
+    userId: assignment.user_id,
     username: assignment.username,
     scope: assignment.scope,
     scopeObjectId: assignment.scope_object_id,
@@ -59,12 +73,14 @@ function getPersonAssignee(assignment: UserRoleAssignment): Assignee {
 
 /**
  * The groups, then the people, given the role `roleId`, each with where it applies and since when.
- * Each kind loads a page at a time.
+ * Each kind loads a page at a time. With `canRemove`, each row offers to take the role away, after
+ * asking.
  */
-export function RoleAssignees({ roleId }: { roleId: number }) {
+export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove: boolean }) {
   const t = useTranslations("permissions.roles.detail.assignees");
+  const tRoles = useTranslations("permissions.roles");
   const format = useFormatter();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const { plugins } = usePluginContext();
   const loadGroups = useCallback(
     async (activeToken: string, page: PageQuery) =>
@@ -79,8 +95,10 @@ export function RoleAssignees({ roleId }: { roleId: number }) {
   const groups = usePagedList(token, loadGroups, ASSIGNEES_PAGE_SIZE);
   const people = usePagedList(token, loadPeople, ASSIGNEES_PAGE_SIZE);
   const lists = [groups.list, people.list];
-  const rows = useRef(new Map<string, HTMLLIElement>());
-  // The row to move focus to once it is shown, such as the first one a "show more" added.
+  const assignees = lists.flatMap((list) => (list.status === "loaded" ? list.entries : []));
+  const rows = useRef(new Map<string, HTMLElement>());
+  // The row to move focus to once it is shown: the first one a "show more" added, or the one
+  // beside a row just removed.
   const [focusKey, setFocusKey] = useState<string | null>(null);
 
   useEffect(() => {
@@ -88,6 +106,25 @@ export function RoleAssignees({ roleId }: { roleId: number }) {
     rows.current.get(focusKey)?.focus();
     setFocusKey(null);
   }, [focusKey]);
+
+  const [removing, setRemoving] = useState<Assignee | null>(null);
+
+  const confirmRemove = async (assignee: Assignee) => {
+    if (!token) throw new Error("not signed in");
+    const isGroup = assignee.username === null;
+    const revoke = isGroup ? revokeRoleGroupAssignments : revokeRoleUserAssignments;
+    try {
+      await revoke(token, roleId, [assignee.assignmentId]);
+    } catch (error) {
+      // Someone else already took it away: the row goes all the same.
+      if (!(error instanceof ApiRequestError && error.status === 404)) throw error;
+    }
+    const index = assignees.indexOf(assignee);
+    const neighbour = assignees[index + 1] ?? assignees[index - 1];
+    (isGroup ? groups : people).remove(assignee);
+    setRemoving(null);
+    setFocusKey(neighbour ? neighbour.key : EMPTY_KEY);
+  };
 
   const showMore = async ({ loadMore }: typeof groups) => {
     const firstAdded = await loadMore();
@@ -125,17 +162,24 @@ export function RoleAssignees({ roleId }: { roleId: number }) {
     );
   }
 
-  const assignees = lists.flatMap((list) => (list.status === "loaded" ? list.entries : []));
   const failed = lists.some(({ status }) => status === "failed");
   const moreFailed = lists.some((list) => list.status === "loaded" && list.more === "failed");
+  const hasMore = lists.some((list) => list.status === "loaded" && list.hasMore);
 
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">{t("intro")}</p>
       {groups.list.status === "failed" && <Alert severity="error">{t("groupsFailed")}</Alert>}
       {people.list.status === "failed" && <Alert severity="error">{t("peopleFailed")}</Alert>}
-      {!failed && assignees.length === 0 && (
-        <p className="rounded-lg border border-border bg-card p-12 text-center text-muted-foreground">
+      {!failed && !hasMore && assignees.length === 0 && (
+        <p
+          ref={(message) => {
+            if (message) rows.current.set(EMPTY_KEY, message);
+            else rows.current.delete(EMPTY_KEY);
+          }}
+          tabIndex={-1}
+          className="rounded-lg border border-border bg-card p-12 text-center text-muted-foreground"
+        >
           {t("empty")}
         </p>
       )}
@@ -152,7 +196,10 @@ export function RoleAssignees({ roleId }: { roleId: number }) {
                 else rows.current.delete(assignee.key);
               }}
               tabIndex={-1}
-              className="grid gap-x-6 gap-y-1 px-4 py-3 text-sm sm:grid-cols-[2fr_1.5fr_1fr] sm:items-center"
+              className={twMerge(
+                "grid gap-x-6 gap-y-1 px-4 py-3 text-sm sm:items-center",
+                canRemove ? "sm:grid-cols-[2fr_1.5fr_1fr_auto]" : "sm:grid-cols-[2fr_1.5fr_1fr]",
+              )}
             >
               <div className="min-w-0">
                 <p className="text-base font-medium text-foreground">{assignee.name}</p>
@@ -166,6 +213,17 @@ export function RoleAssignees({ roleId }: { roleId: number }) {
                   date: format.dateTime(new Date(assignee.assignedAt), { dateStyle: "medium" }),
                 })}
               </p>
+              {canRemove && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="justify-self-start"
+                  aria-label={t("remove.label", { name: assignee.name })}
+                  onClick={() => setRemoving(assignee)}
+                >
+                  {t("remove.button")}
+                </Button>
+              )}
             </li>
           ))}
         </ul>
@@ -193,6 +251,33 @@ export function RoleAssignees({ roleId }: { roleId: number }) {
           </Button>
         )}
       </div>
+      {removing && (
+        <ConfirmDialog
+          title={t("remove.title", { name: removing.name })}
+          description={
+            <>
+              {t(removing.username === null ? "remove.group" : "remove.person", {
+                name: removing.name,
+                where: formatWhere(removing),
+              })}
+              {removing.userId !== null && removing.userId === user?.id && (
+                <strong className="mt-2 block">{t("remove.ownAccess")}</strong>
+              )}
+              {removing.atOwnRecords && (
+                <strong className="mt-2 block">
+                  {t("remove.ownRecords", { name: removing.name })}
+                </strong>
+              )}
+            </>
+          }
+          confirmLabel={t("remove.confirm")}
+          pendingLabel={t("remove.pending")}
+          cancelLabel={tRoles("cancel")}
+          errorMessage={t("remove.failed")}
+          onConfirm={() => confirmRemove(removing)}
+          onClose={() => setRemoving(null)}
+        />
+      )}
     </div>
   );
 }
@@ -204,14 +289,19 @@ type PagedListState<T> =
 
 /**
  * A list loaded `pageSize` entries at a time: the first page once there is a token, the next on
- * `loadMore`, which resolves to the first entry it added, or null when it added none. Loads again
- * from the start when `load` changes, so pass a stable function.
+ * `loadMore`, which resolves to the first entry it added, or null when it added none. `remove`
+ * takes one entry off the list. Loads again from the start when `load` changes, so pass a stable
+ * function.
  */
 function usePagedList<T>(
   token: string | null,
   load: (token: string, page: PageQuery) => Promise<T[]>,
   pageSize: number,
-): { list: PagedListState<T>; loadMore: () => Promise<T | null> } {
+): {
+  list: PagedListState<T>;
+  loadMore: () => Promise<T | null>;
+  remove: (entry: T) => void;
+} {
   const [list, setList] = useState<PagedListState<T>>({ status: "loading" });
 
   // Asks for one entry more than a page shows: getting it means there is another page.
@@ -264,5 +354,13 @@ function usePagedList<T>(
     }
   };
 
-  return { list, loadMore };
+  // A page still on its way was asked for from the old length, so it is dropped with the entry.
+  const remove = (entry: T) =>
+    setList((current) =>
+      current.status === "loaded"
+        ? { ...current, entries: current.entries.filter((shown) => shown !== entry), more: "idle" }
+        : current,
+    );
+
+  return { list, loadMore, remove };
 }
