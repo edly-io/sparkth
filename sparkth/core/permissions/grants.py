@@ -12,11 +12,12 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.models.user import User
 from sparkth.core.permissions.constants import PLUGIN_USER_ROLE, SPARKTH_USER_ROLE
-from sparkth.core.permissions.exceptions import PluginNotLoaded, RoleAssignmentNotFound, RoleNotFound
+from sparkth.core.permissions.exceptions import RoleAssignmentNotFound, RoleNotFound
 from sparkth.core.permissions.models import GroupRoleAssignment, Role, RoleAssignment
 from sparkth.core.permissions.scopes import GLOBAL, PLUGIN, USER, PermissionScope
 from sparkth.core.permissions.types import RoleAssignmentWithUser
 from sparkth.core.plugins import get_plugin_loader
+from sparkth.core.plugins.exceptions import PluginNotLoaded
 from sparkth.lib.audit import record_event
 from sparkth.lib.audit.events import (
     AuditChange,

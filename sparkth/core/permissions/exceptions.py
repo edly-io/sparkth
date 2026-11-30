@@ -83,11 +83,3 @@ class InvalidScopeObjectId(Exception):
         )
         self.scope = scope
         self.scope_object_id = scope_object_id
-
-
-class PluginNotLoaded(Exception):
-    """Raised when a plugin scope names a plugin that is not loaded."""
-
-    def __init__(self, name: str) -> None:
-        super().__init__(_("Plugin is not loaded: {name}").format(name=name))
-        self.name = name
