@@ -27,22 +27,20 @@ from sparkth.lib.models import User
 from sparkth.lib.permissions import PLUGIN_USE, get_accessible_scope_object_ids
 from sparkth.lib.permissions.scopes import PLUGIN
 from sparkth.lib.plugins import get_disabled_plugins
+from sparkth.lib.rag import bind_readable_document_ids
 from sparkth.plugins.compose.analytics import (
     ComposeAttachmentAnalytics,
-    ComposeClassifierAnalytics,
     ComposeTurnAnalytics,
     TurnFailureCause,
     executed_tools_from,
     record_turn_failed,
 )
-from sparkth.plugins.compose.classifiers import RAGSearchClassifier
 from sparkth.plugins.compose.config import ComposeSettings, get_compose_settings
 from sparkth.plugins.compose.constants import LLM_PROVIDER_API_ERRORS
 from sparkth.plugins.compose.conversation_title import extract_title_from_messages, schedule_title_generation
 from sparkth.plugins.compose.enums import PlannerModel
-from sparkth.plugins.compose.exceptions import ConversationBusy, RAGSearchError
+from sparkth.plugins.compose.exceptions import ConversationBusy
 from sparkth.plugins.compose.llm import complete_turn
-from sparkth.plugins.compose.messages import get_last_user_text
 from sparkth.plugins.compose.models import Conversation
 from sparkth.plugins.compose.permissions import CONVERSATION, CONVERSATION_WRITE
 from sparkth.plugins.compose.planner import PlannerSetup
@@ -62,6 +60,7 @@ from sparkth.plugins.compose.routes.utils.stream_processor import (
     ComposeStreamProcessor,
     streaming_error_message,
 )
+from sparkth.plugins.compose.routes.utils.stream_schema import get_stream_status_schema
 from sparkth.plugins.compose.schemas import (
     ChatCompletionRequest,
     ChatCompletionResponse,
@@ -94,14 +93,16 @@ def _unusable_status(document: Document) -> Literal["queued", "processing", "fai
 
 # The handler returns ChatCompletionResponse (stream=false) or an SSE
 # StreamingResponse (stream=true); response_model alone cannot express that
-# union, so the 200 response declares both content types explicitly.
+# union, so the 200 response declares both content types explicitly. The event
+# stream's schema covers its status events only, not the reply's text, the final event or errors;
+# the frontend's status types are generated from it.
 @router.post(
     "/completions",
     response_model=None,
     responses={
         200: {
             "model": ChatCompletionResponse,
-            "content": {"text/event-stream": {"schema": {"type": "string"}}},
+            "content": {"text/event-stream": {"schema": get_stream_status_schema()}},
         }
     },
     dependencies=[Depends(CONVERSATION_WRITE.require_for_object(CONVERSATION, get_turn_conversation))],
@@ -158,12 +159,6 @@ async def compose_completion(
     provider_name = llm_config.provider
     model = request.model_override or llm_config.model
     conversation_uuid = request.conversation_id
-    query_text = get_last_user_text(request.messages)
-    classifier_analytics = ComposeClassifierAnalytics(
-        background_tasks=background_tasks,
-        provider=provider_name,
-        actor_id=str(user_id),
-    )
     allowed_plugins = await get_accessible_scope_object_ids(current_user, PLUGIN_USE, PLUGIN, session)
     # The tool filter and the agent list share the switched-off plugins and the allowed ones.
     agents = enabled_agents(disabled_plugins, allowed_plugins)
@@ -261,11 +256,16 @@ async def compose_completion(
             session=session, conversation_id=conversation_id
         )
 
-        # The search classifier judges the message against these.
+        # Listed for the planner and its agents, which read the ones a message needs.
         conversation_documents = await service.list_conversation_attachments(
             session=session, conversation_id=conversation_id
         )
-        attached_documents = conversation_documents.ready
+        attached_documents = [
+            *conversation_documents.ready,
+            *(document for document in conversation_documents.unusable if not document.is_deleted),
+        ]
+        # Document retrieval reads only the documents attached to this conversation.
+        bind_readable_document_ids(cast(int, document.id) for document in attached_documents)
         for unusable in conversation_documents.unusable:
             # Attached as far as the instructor is concerned, but not ingestible, so this
             # turn runs as though it were not there. Stamped here: nothing records the
@@ -287,34 +287,12 @@ async def compose_completion(
         planner_model = small_model_for(provider_name) if config.planner_model == PlannerModel.SMALL else model
         planner_llm = get_provider(provider_name, api_key, planner_model, temperature=0).create_llm()
 
-        # Only asked when there is something to search and something to search for.
-        rag_search_required = False
-        if attached_documents and query_text:
-            search_classifier = RAGSearchClassifier(provider_name, api_key, user_id, classifier_analytics)
-            rag_search_required = await search_classifier.requires_search(
-                query_text, attached_documents, conversation.uuid
-            )
-        # A skip is worth telling the client about only when the classifier weighed it.
-        rag_search_declined = bool(attached_documents) and bool(query_text) and not rag_search_required
-
-        messages, unresolved_messages = await assemble_provider_messages(
-            request,
-            conversation_messages,
-            attached_documents,
-            query_text,
-            rag_search_required,
-            provider,
-            uploaded_files=uploaded_files,
-            analytics=turn_analytics,
-        )
+        messages = assemble_provider_messages(request, conversation_messages, uploaded_files, attached_documents)
 
         tools = await resolve_tools(request, tool_registry, disabled_plugins, allowed_plugins)
         planner_setup = PlannerSetup(agents, planner_llm, get_existing_plan_or_none(conversation_messages))
 
         if request.stream:
-            # Gated together so no LLM is built for a turn that will not retrieve.
-            rag_unresolved = unresolved_messages if rag_search_required else None
-            rag_llm = provider.create_llm() if rag_search_required else None
             # A turn is stoppable only if the caller named it; scripts and the MCP surface do not.
             # The stream task registers and releases it, so a request that never gets that far
             # leaves the registry untouched.
@@ -325,11 +303,7 @@ async def compose_completion(
                 conversation,
                 service,
                 tools,
-                rag_unresolved,
-                user_id,
-                rag_llm,
-                rag_search_required,
-                rag_search_declined,
+                user_id=user_id,
                 analytics=turn_analytics.attribution,
                 turn_id=turn_key,
                 max_tool_executions=config.max_tool_executions,
@@ -368,7 +342,7 @@ async def compose_completion(
             response_metadata = response.get("metadata") or {}
             executions = response_metadata.get("tool_executions") or []
             turn_analytics.schedule_completion(
-                rag_used=rag_search_required,
+                rag_used=bool(response.get("section_selections")),
                 streamed=False,
                 executed_tools=executed_tools_from(executions),
                 occurred_at=assistant_message.created_at,
@@ -396,15 +370,10 @@ async def compose_completion(
                 metadata=response.get("metadata", {}),
             )
 
-    except (RAGSearchError, *LLM_PROVIDER_API_ERRORS) as exc:
-        # Each is an upstream service failing the turn: the user is told, and the conversation
-        # keeps the message so a reload still shows what happened.
-        if isinstance(exc, RAGSearchError):
-            detail = _("Failed to determine retrieval intent. Please try again.")
-            cause = TurnFailureCause.RAG_SEARCH_ERROR
-        else:
-            detail = streaming_error_message(exc)
-            cause = TurnFailureCause.PROVIDER_API_ERROR
+    except LLM_PROVIDER_API_ERRORS as exc:
+        # The provider failing the turn: the user is told, and the conversation keeps the message
+        # so a reload still shows what happened.
+        detail = streaming_error_message(exc)
         logger.error("Conversation %s failed on %s: %s", conversation_id, type(exc).__name__, exc)
         await service.add_message(
             session=session,
@@ -417,7 +386,7 @@ async def compose_completion(
             conversation_id=str(conversation.uuid),
             provider=provider_name,
             model=model,
-            cause=cause,
+            cause=TurnFailureCause.PROVIDER_API_ERROR,
             streamed=request.stream,
             actor_id=str(user_id),
         )

@@ -36,8 +36,8 @@ is declared in application code, not kept in a catalogue table.
   for it to be of use (`requires`, as `Permission` objects, never names; none is declared today, as the
   permission system has no hierarchy yet). A plugin's permission uses the plugin's name as its category. The
   risks are:
-  - `delegates_access`: the holder can give others access, by creating roles or changing what a role or group
-    grants;
+  - `delegates_access`: the holder can give others access, by creating roles, changing what a role or group
+    grants, adding people to a group, or giving a role to people;
   - `private_data`: the holder can see information about other people;
   - `deletes`: the holder can delete something for everyone.
 
@@ -116,14 +116,36 @@ assigned at.
 | Kind | Names | Notes |
 |---|---|---|
 | **Scopes** | `global`, `whitelist`, `role`, `group`, `user`, `plugin`, `conversation` | `global` is the objectless root (applies platform-wide). `whitelist` is an objectless singleton nested under `global` for the registration whitelist. `role` is object-bearing (nested under `global`) so role management can be delegated per-role by that role's id. `group` is object-bearing (nested under `global`) so group management can be delegated per-group by that group's id. `user` is object-bearing (nested under `global`) and names one user by id: a user's own records live at their `user` scope, so a grant there reaches that user's records only. `plugin` is object-bearing (nested under `global`) and names one plugin by its name, so a grant there reaches that plugin only (`plugin.use` to use it, `plugin.manage` to switch it on or off for everyone, `analytics.read` to read its analytics). `conversation` is object-bearing, declared by Compose and nested under `user`, and names one conversation by its UUID: a grant at the owner's `user` scope or at `global` cascades to it. A `global` grant cascades down to all six. |
-| **Permissions** | `email.whitelist.{read,create,delete}`; `role.{create,read,update,delete}`; `group.{create,read,update,delete}`; `permission.read`; `analytics.read`; `audit.read`; `user.read`; `llm.config.{create,read,update,delete}`; `plugin.use`; `plugin.manage`; `file.upload`; `compose.conversation.{read,write}`; `googledrive.{read,sync,delete}`; `pxc.activity.{read,update,delete,place,play,edit}` | Gate the registration email-whitelist endpoints, the role-management API, the group-management API, listing the assignable permission vocabulary, the analytics dashboards and their read API, querying and exporting the audit trail, and reading usernames outside user management (Explore's `/analytics/query`, which names each actor, and its saved `/analytics/views`; both also need `analytics.read`) respectively. The `llm.config.*`, `compose.conversation.*` and `googledrive.*` names authorize actions on one user's records. The PXC plugin declares `pxc.activity.read`, `pxc.activity.update`, `pxc.activity.delete` and `pxc.activity.place` for actions on one user's activities, checked at the `user` scope of the activity's owner. It also declares `pxc.activity.play` and `pxc.activity.edit`. `pxc.activity.play` or `pxc.activity.edit` launches a learner preview of an activity and `pxc.activity.edit` an author preview, both at the owner's `user` scope; `pxc.activity.read` and `pxc.activity.update` launch neither. `pxc.activity.read` lists an owner's activities (the `owner_id` query parameter, the caller's own without it) and `pxc.activity.delete` deletes one; the routes answer 404 for an unknown activity and 403 when the caller lacks the permission at the owner's scope. The chat tools check the same scope: `pxc_get_activity_source`, `pxc_get_activity_failures` and `pxc_run_activity` need `pxc.activity.read`, `pxc_update_activity` needs `pxc.activity.update`, and `pxc_list_activities` needs `pxc.activity.read` at the caller's own scope. A refused tool call records `permission.denied`, except one whose id names no activity, which is reported as unknown and records nothing. `pxc.activity.place` gates placing an activity in a course: placing a generated activity needs it at the activity owner's scope. Without it, placing is refused with the same message an unknown id gets, and the refusal records `permission.denied`; an unknown id records nothing. The placement options offer the caller's own activities only when they hold it at their own scope, and record nothing when they do not. `llm.config.*` and `googledrive.*` are checked at the `user` scope of the record's owner; `compose.conversation.*` is checked as described below the table. `compose.conversation.read` lists and reads Compose conversations and their attachments, `compose.conversation.write` sends turns and attaches and detaches documents; `llm.config.create`, `llm.config.read`, `llm.config.update` and `llm.config.delete` to create, list, change (edit, rotate the key, set active) and delete AI keys; `googledrive.read` to list and read Google Drive folders and files and download files, `googledrive.sync` to sync and refresh folders, and `googledrive.delete` to delete files. A plugin's analytics read checks `analytics.read` at that plugin's `plugin:<name>` scope (Compose at `plugin:compose`, Drive at its own `plugin:<name>` scope), so a `global` holder reads every plugin's and a holder at one plugin reads only that plugin's. A plugin-scoped `analytics.read` serves that plugin's read API only; the analytics dashboards need it at `global`. `plugin.use` authorizes using one plugin's routes, at that plugin's `plugin` scope (every Compose route except its analytics read needs it at `plugin:compose`, every Google Drive route except the OAuth callback and its analytics read needs it at its own `plugin:<name>` scope, the PXC authoring routes need it at `plugin:pxc` (the learner routes need no user login), and every Slack route except the OAuth callback and the events webhook needs it at `plugin:slack`), and the `/api/v1/plugins` routes list only the plugins the caller holds it at (an empty list, not 403, when it holds it at none), while reading, configuring, enabling or disabling one plugin needs it at that plugin; a Compose turn is given the tools and the agent of only the plugins its caller holds it at; `plugin.manage` authorizes `PATCH /api/v1/plugins/{plugin_name}/system`, which switches one plugin on or off for every user (one permission covers both directions), checked at that plugin's `plugin` scope, so a `global` holder switches any plugin and a holder at `plugin:<name>` switches only that one; it leaves each user's own preference and configuration untouched, and the change is recorded in the audit trail as `plugin.system_enabled_changed`; `file.upload` authorizes `POST /api/v1/parser/upload`, checked at the uploader's own `user` scope (a `global` holder passes too). |
-| **Roles** | `admin`, `sparkth_user`, `plugin_user`, `pxc_lms_user` (none can be changed or deleted) | `admin` grants the three `email.whitelist.*`, the four `role.*`, the four `group.*`, `permission.read`, `analytics.read`, `audit.read`, `user.read`, and `plugin.manage` (it does not hold the `llm.config.*`, `compose.conversation.*`, `googledrive.*` or `pxc.activity.*` names). A seed migration also assigned it at `global` to every account that was a superuser when the migration ran — a one-time backfill. `sparkth_user` is the default role: every person's account holds it at its own `user` scope (a migration assigned it to every existing account; registration, Google sign-up and `create-user` assign it to each new one), and its default permissions, the `llm.config.*`, `compose.conversation.*`, `googledrive.*`, `file.upload` and `pxc.activity.*` names, are granted by later migrations, one of which also assigns the role to any account that never had it. `plugin_user` holds `plugin.use`; every person's account holds it at `global` (registration, Google sign-up and `create-user` assign it to each new one), so every person can use every plugin. The `pxc_lms` account holds neither default role. `pxc_lms_user` holds `pxc.activity.play` and `pxc.activity.edit`; a seed migration assigns it at `global` to the built-in `pxc_lms` account, which stands for the connected LMS, and to no other account. |
+| **Permissions** | `email.whitelist.{read,create,delete}`; `role.{create,read,update,delete,assign,revoke}`; `group.{create,read,update,delete}`; `group.member.{add,remove}`; `permission.read`; `analytics.read`; `audit.read`; `user.read`; `llm.config.{create,read,update,delete}`; `plugin.use`; `plugin.manage`; `file.upload`; `compose.conversation.{read,write}`; `googledrive.{read,sync,delete}`; `pxc.activity.{read,update,delete,place,play,edit}` | Gate the registration email-whitelist endpoints, the role-management API, the group-management API, listing the assignable permission vocabulary, the analytics dashboards and their read API, querying and exporting the audit trail, and reading user identities (Explore's `/analytics/query`, which names each actor, and its saved `/analytics/views`, both of which also need `analytics.read`; and `user.read` at `global` also lists and reads users, with their email addresses, through `GET /api/v1/users` and `GET /api/v1/users/{user_id}`) respectively. `group.member.add` adds a user to a group and `group.member.remove` takes one out, and `group.read` lists a group's members, all through `/api/v1/permissions/groups/{group_id}/members`, checked at that group's `group` scope; `group.read` also lists the roles a group holds, through `/api/v1/permissions/groups/{group_id}/roles`. `role.assign` gives a role to a user or a group and `role.revoke` takes it away, and `role.read` lists the users or groups holding it, all through `/api/v1/permissions/roles/{role_id}/assignments/users` and `/api/v1/permissions/roles/{role_id}/assignments/groups`, checked at that role's `role` scope. A holder of `role.assign` at one role can give that role at any scope. The `llm.config.*`, `compose.conversation.*` and `googledrive.*` names authorize actions on one user's records. The PXC plugin declares `pxc.activity.read`, `pxc.activity.update`, `pxc.activity.delete` and `pxc.activity.place` for actions on one user's activities, checked at the `user` scope of the activity's owner. It also declares `pxc.activity.play` and `pxc.activity.edit`. `pxc.activity.play` or `pxc.activity.edit` launches a learner preview of an activity and `pxc.activity.edit` an author preview, both at the owner's `user` scope; `pxc.activity.read` and `pxc.activity.update` launch neither. `pxc.activity.read` lists an owner's activities (the `owner_id` query parameter, the caller's own without it) and `pxc.activity.delete` deletes one; the routes answer 404 for an unknown activity and 403 when the caller lacks the permission at the owner's scope. The chat tools check the same scope: `pxc_get_activity_source`, `pxc_get_activity_failures` and `pxc_run_activity` need `pxc.activity.read`, `pxc_update_activity` needs `pxc.activity.update`, and `pxc_list_activities` needs `pxc.activity.read` at the caller's own scope. A refused tool call records `permission.denied`, except one whose id names no activity, which is reported as unknown and records nothing. `pxc.activity.place` gates placing an activity in a course: placing a generated activity needs it at the activity owner's scope. Without it, placing is refused with the same message an unknown id gets, and the refusal records `permission.denied`; an unknown id records nothing. The placement options offer the caller's own activities only when they hold it at their own scope, and record nothing when they do not. `llm.config.*` and `googledrive.*` are checked at the `user` scope of the record's owner; `compose.conversation.*` is checked as described below the table. `compose.conversation.read` lists and reads Compose conversations and their attachments, `compose.conversation.write` sends turns and attaches and detaches documents; `llm.config.create`, `llm.config.read`, `llm.config.update` and `llm.config.delete` to create, list, change (edit, rotate the key, set active) and delete AI keys; `googledrive.read` to list and read Google Drive folders and files and download files, `googledrive.sync` to sync and refresh folders, and `googledrive.delete` to delete files. A plugin's analytics read checks `analytics.read` at that plugin's `plugin:<name>` scope (Compose at `plugin:compose`, Drive at its own `plugin:<name>` scope), so a `global` holder reads every plugin's and a holder at one plugin reads only that plugin's. A plugin-scoped `analytics.read` serves that plugin's read API only; the analytics dashboards need it at `global`. `plugin.use` authorizes using one plugin's routes, at that plugin's `plugin` scope (every Compose route except its analytics read needs it at `plugin:compose`, every Google Drive route except the OAuth callback and its analytics read needs it at its own `plugin:<name>` scope, the PXC authoring routes need it at `plugin:pxc` (the learner routes need no user login), and every Slack route except the OAuth callback and the events webhook needs it at `plugin:slack`), and the `/api/v1/plugins` routes list only the plugins the caller holds it at (an empty list, not 403, when it holds it at none), while reading, configuring, enabling or disabling one plugin needs it at that plugin; a Compose turn is given the tools and the agent of only the plugins its caller holds it at; `plugin.manage` authorizes `PATCH /api/v1/plugins/{plugin_name}/system`, which switches one plugin on or off for every user (one permission covers both directions), checked at that plugin's `plugin` scope, so a `global` holder switches any plugin and a holder at `plugin:<name>` switches only that one; it leaves each user's own preference and configuration untouched, and the change is recorded in the audit trail as `plugin.system_enabled_changed`; `file.upload` authorizes `POST /api/v1/parser/upload`, checked at the uploader's own `user` scope (a `global` holder passes too). |
+| **Roles** | `admin`, `sparkth_user`, `plugin_user`, `pxc_lms_user` (none can be changed or deleted) | `admin` grants the three `email.whitelist.*`, the six `role.{create,read,update,delete,assign,revoke}`, the four `group.{create,read,update,delete}`, `group.member.add`, `group.member.remove`, `permission.read`, `analytics.read`, `audit.read`, `user.read`, and `plugin.manage` (it does not hold the `llm.config.*`, `compose.conversation.*`, `googledrive.*` or `pxc.activity.*` names). A seed migration also assigned it at `global` to every account that was a superuser when the migration ran — a one-time backfill. `sparkth_user` is the default role: every person's account holds it at its own `user` scope (a migration assigned it to every existing account; registration, Google sign-up and `create-user` assign it to each new one), and its default permissions, the `llm.config.*`, `compose.conversation.*`, `googledrive.*`, `file.upload` and `pxc.activity.*` names, are granted by later migrations, one of which also assigns the role to any account that never had it. `plugin_user` holds `plugin.use`; every person's account holds it at `global` (registration, Google sign-up and `create-user` assign it to each new one), so every person can use every plugin. The `pxc_lms` account holds neither default role. `pxc_lms_user` holds `pxc.activity.play` and `pxc.activity.edit`; a seed migration assigns it at `global` to the built-in `pxc_lms` account, which stands for the connected LMS, and to no other account. |
 
 Roles and their permission grants are managed at runtime through the role-management REST API
 under `/api/v1/permissions` (gated by `role.*` / `permission.read`). See the REST API docs
 (`/docs`) for the endpoints. Permissions and scope kinds themselves are **not** editable
 there — they are declared in code. A role can be created with its permissions in one request, as
 when duplicating a role, so creating one needs `role.update` at `global` as well as `role.create`.
+The request either lists the permissions, each of which must be declared, or names the role to
+duplicate with `duplicate_of`; the new role then starts with that role's permissions, leaving out
+any that is no longer declared.
+
+A role can also be given to a user and taken from one through the API, with three routes (for a group, see
+[Groups](#groups)):
+
+| Route | Does | Needs |
+|---|---|---|
+| `GET /api/v1/permissions/roles/{role_id}/assignments/users?limit=&offset=` | Lists the active holders by assignment id, 50 a page (1 to 200), as `id`, `user_id`, `name`, `username`, `role_id`, `role_name`, `scope`, `scope_object_id` and `assigned_at` | `role.read` |
+| `POST /api/v1/permissions/roles/{role_id}/assignments/users` with `{"user_ids": [7, 9], "scope": "global"}` | Gives the role to 1 to 100 users at one scope and answers 201 with one assignment per distinct user, in request order; a grant that already exists is returned unchanged | `role.assign` |
+| `DELETE /api/v1/permissions/roles/{role_id}/assignments/users` with `{"assignment_ids": [3, 4]}` | Takes the role away by 1 to 100 assignment ids and answers 204 | `role.revoke` |
+
+Each route checks its permission at the `role` scope, so a grant at one role reaches that role only. `scope` is
+required, with `scope_object_id` for a scope that names objects, and is checked as the CLI checks it: an unknown
+scope kind, an object id on a scope without objects, a missing object id on one with objects, and, for the
+`plugin` scope, a plugin that is not loaded are all 422. An unknown or deleted user, an unknown role, and an
+assignment that is revoked, unknown or the assignment of another role are 404. Giving and taking away are each all
+or nothing: if any listed user or assignment is refused, nothing is changed and nothing is recorded. A request with
+no ids, or with more than 100, is 422. Because `role.assign` is checked at the role and not at the scope being
+given, a holder at one role can give that role at any scope. Revoking an assignment whose scope kind is no longer
+registered is 422 and leaves it, and every other assignment in the request, in place.
 
 Compose checks a conversation's permissions at the conversation itself where one is named, except that attaching
 documents is checked at the owner's `user` scope. Reading one conversation, its last message and its attachments,
@@ -181,11 +203,11 @@ every plugin; revoke that grant with `groups revoke-role-from-group`.
 Every route of the built-in plugins is gated on `plugin.use` at `plugin:<name>`, except those the table above
 names; a test fails on any plugin route that is neither gated nor listed with a reason.
 
-A Compose turn is given the tools and the agent of only the plugins its caller holds `plugin.use` at. Course
-design is its own plugin, `course-design`, so a user limited to `plugin:compose` can open Compose but is offered
-no agent. Assign `plugin_user` at `course-design` too, and at each plugin whose tools or agent the user should
-get in Compose. A request that names a tool of a plugin left out this way records a `permission.denied` event
-for that plugin; a request for every tool records none.
+A Compose turn is given the tools and the agent of only the plugins its caller holds `plugin.use` at. Course design is
+its own plugin, `course-design`, so a user limited to `plugin:compose` can open Compose but is offered no agent. Assign
+`plugin_user` at `course-design` too, at `rag` so Compose can read the documents they attach, and at each plugin whose
+tools or agent the user should get in Compose. A request that names a tool of a plugin left out this way records a
+`permission.denied` event for that plugin; a request for every tool records none.
 
 An LMS publishing tool lists and places the content of a plugin only for a caller who holds `plugin.use` at that
 plugin. Asking by name for the content of another plugin is refused and records a `permission.denied` event;
@@ -243,9 +265,46 @@ joins or leaves the set) is a membership edit, not a grant edit.
   later own its `"rule"` rows without touching manually managed ones.
 
 Group structure is managed through the REST API under `/api/v1/permissions/groups`
-(CRUD, gated by the `group.*` permissions; deleting a group also deletes its memberships, its
-role assignments and every grant scoped to it). Membership and group-role grants are CLI-managed,
-mirroring how user-role assignment is CLI-only:
+(CRUD, gated by `group.create`, `group.read`, `group.update` and `group.delete`; deleting a group
+also deletes its memberships, its role assignments and every grant scoped to it). Membership is
+managed through the REST API as well as the CLI, with three routes under
+`/api/v1/permissions/groups/{group_id}/members`:
+
+| Route | Does | Needs |
+|---|---|---|
+| `GET /api/v1/permissions/groups/{group_id}/members` | Lists a page of the active members, oldest first, as `user_id`, `name`, `username` and `added_at` | `group.read` |
+| `POST /api/v1/permissions/groups/{group_id}/members` with `{"user_ids": [7, 9]}` | Adds 1 to 100 users and answers 201 with one member per distinct user, in request order; a user already in the group is returned unchanged | `group.member.add` |
+| `DELETE /api/v1/permissions/groups/{group_id}/members` with `{"user_ids": [7, 9]}` | Takes 1 to 100 users out and answers 204; a user who was not a member is skipped | `group.member.remove` |
+
+A request for an unknown group is 404, and so is adding an unknown or deleted user. Adding is all or
+nothing: if any listed user is unknown or deleted, no one is added and nothing is recorded. A request with no
+users, or with more than 100, is 422. Each route checks its permission at the `group` scope, so a grant at one
+group reaches that group's members only.
+`GET /api/v1/permissions/groups/{group_id}/roles` lists the roles a group holds, with `group.read` checked at
+that group's `group` scope. It returns a page of the active assignments, oldest first, each as `id`, `group_id`,
+`group_name`, `role_id`, `role_name`, `scope`, `scope_object_id` and `assigned_at`; revoked ones are left out,
+and an unknown group is 404.
+Both listings are paged with the `limit` (1 to 200, default 50) and `offset` (default 0) query parameters.
+A holder of `group.member.add` at a group can add any user, themselves included, and the added user then holds
+every role the group holds.
+
+A group's roles are managed through the REST API as well as the CLI, with three routes:
+
+| Route | Does | Needs |
+|---|---|---|
+| `GET /api/v1/permissions/roles/{role_id}/assignments/groups?limit=&offset=` | Lists the active group assignments of the role by assignment id, 50 a page (1 to 200), as `id`, `group_id`, `group_name`, `role_id`, `role_name`, `scope`, `scope_object_id` and `assigned_at` | `role.read` |
+| `POST /api/v1/permissions/roles/{role_id}/assignments/groups` with `{"group_ids": [3, 5], "scope": "global"}` | Gives the role to every member of 1 to 100 groups at one scope and answers 201 with one assignment per distinct group, in request order; a grant that already exists is returned unchanged | `role.assign` |
+| `DELETE /api/v1/permissions/roles/{role_id}/assignments/groups` with `{"assignment_ids": [4, 6]}` | Takes the role away by 1 to 100 group assignment ids and answers 204 | `role.revoke` |
+
+These routes check their permission at the `role` scope, not the group's, and `scope` and `scope_object_id` are
+validated as for users. An unknown group, an unknown role, and an assignment that is revoked, unknown or the
+assignment of another role are 404. Giving and taking away are each all or nothing: if any listed group or
+assignment is refused, nothing is changed and nothing is recorded. A request with no ids, or with more than 100, is
+422. A user assignment's id is not found on the groups path, nor a group assignment's on the users path. Revoking
+an assignment whose scope kind is no longer registered is 422 and leaves it, and every other assignment in the
+request, in place. Members gain the role as soon as the assignment is made and lose it when it is revoked.
+
+The CLI manages the same operations:
 
 ```bash
 # add a user (by username or email) to a group, or remove one
@@ -263,9 +322,9 @@ From application code, use the façade (`sparkth.lib.permissions`): `add_group_m
 `get_group_by_name`.
 
 Management of one group can be delegated, like the per-role `role` scope. The endpoints that
-address one group by `{group_id}` (get, update, delete) authorize at the `group` scope, so a
-role assigned at `group` with that group's id covers that group only. A `global` grant still
-satisfies them through the cascade. Listing returns the groups the caller holds `group.read` at
+address one group by `{group_id}` (get, update, delete, the member routes and the roles list) authorize
+at the `group` scope, so a role assigned at `group` with that group's id covers that group only. A `global`
+grant still satisfies them through the cascade. Listing returns the groups the caller holds `group.read` at
 (every group for a `global` grant). A caller who holds `group.read` nowhere gets 403, not an
 empty list. Creating a group stays at `global`. The scope object id is the group's numeric id,
 listed by `GET /api/v1/permissions/groups`:
