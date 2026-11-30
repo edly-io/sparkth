@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import type { RoleResponse } from "@/core/permissions/types";
 import {
   stubGroups,
@@ -139,6 +139,43 @@ test.describe("access & permissions", () => {
     await page.getByRole("link", { name: "List" }).click();
     await expect(page).toHaveURL(/\/dashboard\/permissions\/roles\/?$/);
     await expect(page.getByText("Course editor")).toBeVisible();
+  });
+
+  test("the comparison fills the page and scrolls sideways only when the roles do not fit", async ({
+    page,
+  }) => {
+    await stubPermissions(page, SECTION_PERMISSIONS);
+    await stubPermissionList(page, [
+      {
+        name: "role.read",
+        label: "See roles",
+        description: "See every role and what it allows.",
+        category: "Users & access",
+        risks: [],
+        requires: [],
+      },
+    ]);
+    const table = page.getByRole("table", { name: "Users & access" });
+    const scrollArea = table.locator("xpath=..");
+    const getWidth = async (locator: Locator) => (await locator.boundingBox())?.width ?? 0;
+
+    await page.goto("/dashboard/permissions/roles/compare");
+    await expect(table).toBeVisible();
+    const pageWidth = await getWidth(page.getByRole("navigation", { name: "Access sections" }));
+    expect(await getWidth(table)).toBeCloseTo(pageWidth, -1);
+
+    await stubRoles(
+      page,
+      Array.from({ length: 30 }, (_, index) => ({
+        ...COURSE_EDITOR,
+        id: index + 1,
+        name: `Role ${index + 1}`,
+      })),
+    );
+    await page.reload();
+    await expect(page.getByRole("columnheader", { name: /Role 30/ })).toBeAttached();
+    expect(await getWidth(scrollArea)).toBeCloseTo(pageWidth, -1);
+    expect(await getWidth(table)).toBeGreaterThan(pageWidth);
   });
 
   test("opens a role's page from its card", async ({ page }) => {
