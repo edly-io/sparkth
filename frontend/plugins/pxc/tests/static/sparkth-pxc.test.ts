@@ -57,10 +57,25 @@ interface ActivityElement extends HTMLElement {
   state: Record<string, unknown>;
   sendAction(name: string, value: unknown): Promise<void>;
   onEvent: (name: string, value: unknown) => void;
+  getAssetUrl(path: string): string;
 }
 
 const ACTION_NOTICE =
   "Your last action did not go through. Try again, and tell your instructor if it keeps happening.";
+
+const DISCONNECTED_NOTICE =
+  "Disconnected from Sparkth. Anything changed since may not have been saved. Reload this page to continue.";
+
+// How many connections in a row SparkthPXC lets fail before it stops reconnecting.
+const MAX_RECONNECT_ATTEMPTS = 30;
+
+// Drops the newest socket and waits out the reconnect delay, `times` in a row.
+function failConnections(times: number): void {
+  for (let attempt = 0; attempt < times; attempt += 1) {
+    FakeSocket.instances[FakeSocket.instances.length - 1].closeFromServer(1006);
+    vi.advanceTimersByTime(2_000);
+  }
+}
 
 function serverFrame(socket: FakeSocket, frame: object): void {
   socket.onmessage?.(new MessageEvent("message", { data: JSON.stringify(frame) }));
@@ -236,28 +251,29 @@ describe("SparkthPXC", () => {
     expect(notice()).toBe("Your session has expired. Reload this page to continue.");
   });
 
-  it.each([502, 503])(
-    "keeps a post a proxy answered with %i queued and stops later actions overtaking it",
-    async (status) => {
-      vi.mocked(fetch).mockResolvedValue(new Response(null, { status }));
-      const activity = mountActivity();
-      const socket = FakeSocket.instances[0];
-      socket.open();
+  it.each([
+    ["a proxy answered with 502", () => Promise.resolve(new Response(null, { status: 502 }))],
+    ["a proxy answered with 503", () => Promise.resolve(new Response(null, { status: 503 }))],
+    ["the network dropped", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ])("keeps a post %s queued and stops later actions overtaking it", async (_cause, answerPost) => {
+    vi.mocked(fetch).mockImplementation(answerPost);
+    const activity = mountActivity();
+    const socket = FakeSocket.instances[0];
+    socket.open();
 
-      await activity.sendAction("config.save", OVERSIZED);
-      await activity.sendAction("answer.submit", [0]);
-      // Every microtask of the failed drain has run once a macrotask comes round.
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      expect(fetch).toHaveBeenCalled();
-      expect(socket.sent).toEqual([]);
-      expect(notice()).toBeUndefined();
+    await activity.sendAction("config.save", OVERSIZED);
+    await activity.sendAction("answer.submit", [0]);
+    // Every microtask of the failed drain has run once a macrotask comes round.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(fetch).toHaveBeenCalled();
+    expect(socket.sent).toEqual([]);
+    expect(notice()).toBeUndefined();
 
-      vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 204 }));
-      socket.open();
+    vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 204 }));
+    socket.open();
 
-      await vi.waitFor(() => expect(sentActions(socket)).toEqual(["answer.submit"]));
-    },
-  );
+    await vi.waitFor(() => expect(sentActions(socket)).toEqual(["answer.submit"]));
+  });
 
   it("says the session expired and stops reconnecting when the socket's token is refused", () => {
     vi.useFakeTimers();
@@ -302,6 +318,38 @@ describe("SparkthPXC", () => {
     await vi.waitFor(() =>
       expect(notice()).toBe("Your session has expired. Reload this page to continue."),
     );
+  });
+
+  it("puts the launch token on an asset's URL", () => {
+    const activity = mountActivity();
+
+    expect(activity.getAssetUrl("images/logo.png")).toBe(
+      `${CONFIG.asset_base_url}/images/logo.png?token=tok`,
+    );
+  });
+
+  it("stops reconnecting and says so once too many connections in a row have failed", () => {
+    vi.useFakeTimers();
+    mountActivity();
+    failConnections(MAX_RECONNECT_ATTEMPTS);
+    expect(notice()).toBeUndefined();
+
+    failConnections(1);
+
+    expect(notice()).toBe(DISCONNECTED_NOTICE);
+    expect(FakeSocket.instances).toHaveLength(MAX_RECONNECT_ATTEMPTS + 1);
+  });
+
+  it("counts failed connections afresh once a socket opens", () => {
+    vi.useFakeTimers();
+    mountActivity();
+    failConnections(MAX_RECONNECT_ATTEMPTS);
+    FakeSocket.instances[MAX_RECONNECT_ATTEMPTS].open();
+
+    failConnections(MAX_RECONNECT_ATTEMPTS);
+
+    expect(notice()).toBeUndefined();
+    expect(FakeSocket.instances).toHaveLength(2 * MAX_RECONNECT_ATTEMPTS + 1);
   });
 
   describe("inside another page's iframe", () => {
