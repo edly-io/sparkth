@@ -5,37 +5,11 @@ from datetime import datetime, timedelta, timezone
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.permissions.enums import AssigneeType
-from sparkth.core.permissions.grants import get_role_grants
-from sparkth.core.permissions.models import Group, GroupRoleAssignment, Role
+from sparkth.core.permissions.grants import count_role_grants, get_role_grants
 from sparkth.core.permissions.types import RoleGrant
-from sparkth.lib.testing import add_role_assignment, make_role, make_user
+from sparkth.lib.testing import add_group_role_assignment, add_role_assignment, make_role, make_user
 
 FIRST_DAY = datetime(2026, 1, 1, tzinfo=timezone.utc)
-
-
-async def add_group_role_assignment(
-    session: AsyncSession, group_name: str, role: Role, scope: str, scope_object_id: str | None
-) -> GroupRoleAssignment:
-    """Create a group and assign a role to it.
-
-    Args:
-        session: The database session to write with.
-        group_name: The new group's name.
-        role: The role to assign.
-        scope: The scope kind to assign it at.
-        scope_object_id: The object within that scope, or ``None`` for an objectless scope.
-
-    Returns:
-        The group's new role assignment.
-    """
-    group = Group(name=group_name)
-    session.add(group)
-    await session.flush()
-    assert group.id is not None and role.id is not None
-    assignment = GroupRoleAssignment(group_id=group.id, role_id=role.id, scope=scope, scope_object_id=scope_object_id)
-    session.add(assignment)
-    await session.flush()
-    return assignment
 
 
 async def test_lists_user_and_group_grants_newest_first(session: AsyncSession) -> None:
@@ -138,3 +112,19 @@ async def test_orders_grants_given_at_the_same_time_by_assignee_type_then_newest
         (AssigneeType.USER, second_user.id),
         (AssigneeType.USER, first_user.id),
     ]
+
+
+async def test_counts_the_active_grants_of_the_roles_asked_for(session: AsyncSession) -> None:
+    grader = await make_role(session, "grader", [])
+    editor = await make_role(session, "editor", [])
+    sara = await make_user(session, "sara")
+    await add_role_assignment(session, sara, grader, "global", None)
+    await add_group_role_assignment(session, "cs-staff", grader, "global", None)
+    await add_role_assignment(session, sara, editor, "global", None)
+    revoked = await add_role_assignment(session, await make_user(session, "omar"), grader, "global", None)
+    revoked.is_deleted = True
+    await session.flush()
+    assert grader.id is not None
+
+    assert await count_role_grants(None, session) == 3
+    assert await count_role_grants({grader.id}, session) == 2

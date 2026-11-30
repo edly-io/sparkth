@@ -7,7 +7,7 @@ Each active grant removed is recorded as a ``role.unassigned`` or ``group.role_r
 
 from typing import Any
 
-from sqlalchemy import ColumnElement, and_, delete, literal, union_all
+from sqlalchemy import ColumnElement, Subquery, and_, delete, func, literal, union_all
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -328,6 +328,21 @@ def _select_active_group_grants() -> Select[Any]:
     )
 
 
+def _select_active_grants(role_ids: set[int] | None) -> Subquery:
+    """Select the active role grants of users and groups together.
+
+    Args:
+        role_ids: The roles whose grants to keep, or ``None`` for every role.
+
+    Returns:
+        A subquery with one row per grant.
+    """
+    grants = union_all(_select_active_user_grants(), _select_active_group_grants()).subquery()
+    if role_ids is None:
+        return grants
+    return Select(grants).where(grants.c.role_id.in_(role_ids)).subquery()
+
+
 async def get_role_grants(
     role_ids: set[int] | None, session: AsyncSession, *, limit: int, offset: int
 ) -> list[RoleGrant]:
@@ -342,14 +357,15 @@ async def get_role_grants(
     Returns:
         The grants, newest first, leaving out those of deleted users.
     """
-    grants = union_all(_select_active_user_grants(), _select_active_group_grants()).subquery()
-    statement: Select[Any] = Select(grants, col(Role.name).label("role_name")).join(
-        Role, col(Role.id) == grants.c.role_id
+    grants = _select_active_grants(role_ids)
+    statement: Select[Any] = (
+        Select(grants, col(Role.name).label("role_name"))
+        .join(Role, col(Role.id) == grants.c.role_id)
+        .order_by(grants.c.assigned_at.desc(), grants.c.assignee_type, grants.c.id.desc())
+        .limit(limit)
+        .offset(offset)
     )
-    if role_ids is not None:
-        statement = statement.where(grants.c.role_id.in_(role_ids))
-    newest_first = (grants.c.assigned_at.desc(), grants.c.assignee_type, grants.c.id.desc())
-    rows = (await session.exec(statement.order_by(*newest_first).limit(limit).offset(offset))).all()
+    rows = (await session.exec(statement)).all()
     return [
         RoleGrant(
             id=row.id,
@@ -364,3 +380,17 @@ async def get_role_grants(
         )
         for row in rows
     ]
+
+
+async def count_role_grants(role_ids: set[int] | None, session: AsyncSession) -> int:
+    """Count the active role grants of users and groups together.
+
+    Args:
+        role_ids: The roles whose grants to count, or ``None`` for every role.
+        session: The database session to read with.
+
+    Returns:
+        How many grants there are, leaving out those of deleted users.
+    """
+    grants = _select_active_grants(role_ids)
+    return (await session.exec(select(func.count()).select_from(grants))).one()
