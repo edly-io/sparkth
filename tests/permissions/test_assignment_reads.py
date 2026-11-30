@@ -5,7 +5,7 @@ import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.permissions import groups
-from sparkth.core.permissions.exceptions import RoleAssignmentNotFound
+from sparkth.core.permissions.exceptions import RoleAssignmentNotFound, RoleNotFound
 from sparkth.core.permissions.grants import get_role_assignment, get_user_assignments_of_role
 from sparkth.core.permissions.groups import get_group_assignments_of_role, get_group_members, get_group_role_assignment
 from sparkth.core.permissions.models import GroupMembership, RoleAssignment
@@ -191,3 +191,13 @@ async def test_get_group_role_assignment_refuses_a_revoked_row(session: AsyncSes
     assert assignment.id is not None and role.id is not None
     with pytest.raises(RoleAssignmentNotFound):
         await get_group_role_assignment(assignment.id, role.id, session)
+
+
+async def test_get_user_assignments_of_role_raises_for_an_unknown_role(session: AsyncSession) -> None:
+    with pytest.raises(RoleNotFound):
+        await get_user_assignments_of_role(999999, session, limit=50, offset=0)
+
+
+async def test_get_group_assignments_of_role_raises_for_an_unknown_role(session: AsyncSession) -> None:
+    with pytest.raises(RoleNotFound):
+        await get_group_assignments_of_role(999999, session)
