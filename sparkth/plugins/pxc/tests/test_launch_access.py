@@ -121,6 +121,7 @@ async def test_an_lms_grant_at_the_owners_scope_launches_that_owners_activity(
         await require_launch_access(_lms_claims("mcq"))
 
 
+@pytest.mark.usefixtures("default_user_roles")
 async def test_a_preview_token_is_checked_for_its_user(
     authors: tuple[User, User], authored_activity: PxcActivity, audit_events: AuditEventsFetcher
 ) -> None:
