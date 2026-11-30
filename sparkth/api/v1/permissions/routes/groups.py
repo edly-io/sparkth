@@ -4,10 +4,10 @@ Granting a role to a group is CLI-managed; the roles a group holds can be listed
 address one group by ``{group_id}`` (get/update/delete, the member routes and the roles list) authorize
 at the ``group`` scope, so a grant can be delegated to a single group; a global grant still satisfies
 them via the scope cascade. Listing members or roles needs ``group.read``. Adding members
-(``POST .../members`` with ``user_ids``, 1 to 100) needs ``group.member.add`` and removing them
-(``DELETE .../members`` with ``user_ids``, 1 to 100) needs ``group.member.remove``; each request changes every
-listed user or none. Listing groups returns the groups the caller holds ``group.read`` at (every group for
-a global grant); creating a group stays global.
+(``POST .../members`` with ``user_ids``) needs ``group.member.add`` and removing them
+(``DELETE .../members`` with ``user_ids``) needs ``group.member.remove``; each request names at least one
+user and no more than the request limit, and changes every listed user or none. Listing groups returns the
+groups the caller holds ``group.read`` at (every group for a global grant); creating a group stays global.
 Authored with LLM (Claude) assistance.
 """
 
@@ -159,14 +159,14 @@ async def list_group_members(
 async def add_group_members(
     group_id: int, payload: GroupMembersChange, session: AsyncSession = Depends(get_async_session)
 ) -> list[GroupMemberResponse]:
-    """Add up to 100 users to a group in one request, all or nothing.
+    """Add users to a group in one request, up to the request limit, all or nothing.
 
     Every user must exist and not be deleted, else the request answers 404 and changes nothing. A user who is
     already a member is returned unchanged, and an id repeated in the request counts once. Returns one
     GroupMemberResponse per distinct user, in request order.
     """
     user_ids = list(dict.fromkeys(payload.user_ids))
-    # ponytail: one lookup per user, capped at 100 per request; one batched query if that ceiling rises.
+    # ponytail: one lookup per user, capped by the request limit; one batched query if that ceiling rises.
     users = [await get_user(user_id, session) for user_id in user_ids]
     memberships = [await group_engine.add_group_member(user_id, group_id, session) for user_id in user_ids]
     response = [_build_group_member_response(membership, user) for membership, user in zip(memberships, users)]
@@ -182,12 +182,12 @@ async def add_group_members(
 async def remove_group_members(
     group_id: int, payload: GroupMembersChange, session: AsyncSession = Depends(get_async_session)
 ) -> None:
-    """Take up to 100 users, given as ``user_ids`` in the request body, out of a group.
+    """Take users, given as ``user_ids`` in the request body, out of a group, up to the request limit.
 
     A user who is not a member is skipped. Returns 204 No Content, or 404 for an unknown group.
     """
     await group_engine.get_group(group_id, session)
-    # ponytail: one removal query per user, capped at 100 per request; one batched update if that ceiling rises.
+    # ponytail: one removal query per user, capped by the request limit; one batched update if that ceiling rises.
     for user_id in dict.fromkeys(payload.user_ids):
         await group_engine.remove_group_member(user_id, group_id, session)
     await session.commit()

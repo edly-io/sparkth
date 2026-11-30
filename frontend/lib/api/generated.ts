@@ -1117,7 +1117,7 @@ export interface paths {
         put?: never;
         /**
          * Add Group Members
-         * @description Add up to 100 users to a group in one request, all or nothing.
+         * @description Add users to a group in one request, up to the request limit, all or nothing.
          *
          *     Every user must exist and not be deleted, else the request answers 404 and changes nothing. A user who is
          *     already a member is returned unchanged, and an id repeated in the request counts once. Returns one
@@ -1126,7 +1126,7 @@ export interface paths {
         post: operations["add_group_members_api_v1_permissions_groups__group_id__members_post"];
         /**
          * Remove Group Members
-         * @description Take up to 100 users, given as ``user_ids`` in the request body, out of a group.
+         * @description Take users, given as ``user_ids`` in the request body, out of a group, up to the request limit.
          *
          *     A user who is not a member is skipped. Returns 204 No Content, or 404 for an unknown group.
          */
