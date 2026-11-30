@@ -157,11 +157,14 @@ async def revoke_user_role_assignments(
     dependencies=[Depends(ROLE_READ.require(ROLE, "role_id"))],
 )
 async def list_group_role_assignments(
-    role_id: int, session: AsyncSession = Depends(get_async_session)
+    role_id: int,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    session: AsyncSession = Depends(get_async_session),
 ) -> list[GroupRoleAssignmentResponse]:
-    """List the groups holding a role, by assignment id. Returns each group's scope and grant time."""
+    """List a page of the groups holding a role, by assignment id. Returns each group's scope and grant time."""
     role = await get_role(role_id, session)
-    rows = await group_engine.get_group_assignments_of_role(role_id, session)
+    rows = await group_engine.get_group_assignments_of_role(role_id, session, limit=limit, offset=offset)
     return [build_group_role_response(assignment, group, role.name) for assignment, group in rows]
 
 
