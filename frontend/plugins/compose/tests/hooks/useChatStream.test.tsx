@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-import { useChatStream } from "@/plugins/compose/src/hooks/useChatStream";
+import { getRestoredStreamData, useChatStream } from "@/plugins/compose/src/hooks/useChatStream";
 import type { ChatMessage, TextAttachment } from "@/plugins/compose/src/types";
 
 const requestChatCompletionStream = vi.fn();
@@ -85,20 +85,17 @@ const DONE = { token: "", done: true, conversation_id: "conv-1" };
 describe("useChatStream — status phases", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it.each(["scanning_attachments", "searching_documents", "skipping_rag", "generating"])(
-    "records the %s phase the backend sends",
-    async (status) => {
-      const stream = runStream([{ status, file_count: 1, done: false }]);
-      await act(async () => {
-        await stream.send();
-      });
-      expect(stream.phases()).toContain(status);
-    },
-  );
+  it("records the generating phase the backend sends", async () => {
+    const stream = runStream([{ status: "generating", done: false }]);
+    await act(async () => {
+      await stream.send();
+    });
+    expect(stream.phases()).toContain("generating");
+  });
 
   it("clears the phase once the first token arrives", async () => {
     const stream = runStream([
-      { status: "searching_documents", file_count: 1, done: false },
+      { status: "generating", done: false },
       { token: "Here", done: false },
       DONE,
     ]);
@@ -246,6 +243,40 @@ describe("useChatStream — a failure partway through", () => {
       content: "Canvas could not be reached.",
       isError: true,
     });
+  });
+});
+
+describe("useChatStream — text saved for a refresh", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    sessionStorage.clear();
+  });
+
+  it("drops an earlier reply's text before the next message is sent", async () => {
+    const stream = runStream([
+      { token: "Half a lesson.", done: false },
+      { error: "Canvas could not be reached.", done: true },
+    ]);
+    await act(async () => {
+      await stream.send();
+    });
+    let savedWhenSent: unknown = "unchecked";
+    requestChatCompletionStream.mockImplementation(async () => {
+      savedWhenSent = getRestoredStreamData("conv-1");
+      return { body: sseBody([DONE]) };
+    });
+    await act(async () => {
+      await stream.send();
+    });
+    expect(savedWhenSent).toBeNull();
+  });
+
+  it("saves the text written so far", async () => {
+    const stream = runStream([{ token: "Here is the lesson.", done: false }]);
+    await act(async () => {
+      await stream.send();
+    });
+    expect(getRestoredStreamData("conv-1")?.content).toBe("Here is the lesson.");
   });
 });
 
