@@ -17,7 +17,6 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.models.plugin import Plugin, UserPluginPreference
-from sparkth.lib.compose.constants import OPERATOR_AGENT_NAME
 from sparkth.lib.compose.hooks import Agent
 from sparkth.lib.db import session_scope
 from sparkth.lib.documents import Document, DocumentStatus
@@ -36,6 +35,7 @@ from sparkth.plugins.compose.enums import PlannerModel
 from sparkth.plugins.compose.models import Conversation, ConversationAttachment
 from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep, TurnRouting, render_planner_prompt
 from sparkth.plugins.compose.prompt import render_system_prompt
+from sparkth.plugins.compose.tests.conftest import LMS_AGENT
 from sparkth.plugins.compose.tests.helpers import (
     CANVAS_CONFIG,
     OPENEDX_CONFIG,
@@ -248,7 +248,7 @@ class TestAnUnfinishedPlan:
         config_id = await _seed_llm_config(session, current_user.id or 1)
         conversation_uuid = await _seed_conversation(session, current_user.id or 1)
         plan = ExistingPlan(
-            (PlannedStep(stub_agent.name, "Write the lesson"), PlannedStep(OPERATOR_AGENT_NAME, "Publish it")), 1
+            (PlannedStep(stub_agent.name, "Write the lesson"), PlannedStep(LMS_AGENT.name, "Publish it")), 1
         )
         reply = {"content": "Who are your learners?", "metadata": {"plan": asdict(plan)}, "routing": TurnRouting()}
 
@@ -559,7 +559,7 @@ class TestPluginSwitches:
         call = complete_turn.await_args_list[-1]
         agents = call.kwargs["planner_setup"].agents
         prompts = [
-            render_planner_prompt(agents, operator_lms=("canvas",), existing_plan=None),
+            render_planner_prompt(agents, existing_plan=None),
             *(render_system_prompt(agent) for agent in agents),
         ]
         sent = [str(call.args[0]), *prompts]

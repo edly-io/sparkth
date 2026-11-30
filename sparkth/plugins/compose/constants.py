@@ -49,11 +49,8 @@ ATTACHED_DOCUMENTS_HEADING = (
 # question, without carrying whole lessons through every later planner call.
 STEP_RESULT_TAIL_CHARS = 600
 
-# How many steps, each an agent's or the operator's work, Compose's planner may run in one turn.
+# How many steps, each an agent's work, Compose's planner may run in one turn.
 MAX_STEPS_PER_TURN = 5
-
-# What the author reads while the operator works.
-OPERATOR_STATUS: str = gettext_noop("Working on your request…")
 
 # How many steps a plan may have. Steps past a message's limit run in a later message, once the author asks to continue.
 MAX_PLAN_STEPS = 10
@@ -139,6 +136,6 @@ LLM_PROVIDER_API_ERRORS = (
     aiohttp.ClientError,
 )
 
-# Category reported for a tool the registry never discovered. A missing category
+# Category reported for a tool no agent has. A missing category
 # degrades one analytics dimension; it must never break emission.
 UNKNOWN_TOOL_CATEGORY = "unknown"

@@ -31,13 +31,13 @@ from sparkth.lib.audit import ToolFailureKind, tool_failure
 from sparkth.lib.audit.context import AuditSource, ai_audit_context
 from sparkth.lib.audit.events import AuditModelInfo
 from sparkth.lib.audit.exceptions import AuditCaptureError
-from sparkth.lib.compose.constants import OPERATOR_AGENT_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
+from sparkth.lib.compose.constants import REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.lib.i18n import gettext
 from sparkth.lib.llm import BaseChatProvider, to_langchain_messages
 from sparkth.lib.log import get_logger
 from sparkth.lib.mcp.exceptions import ToolFailure
 from sparkth.lib.plugins import PluginConfigInvalidError, PluginNotConfiguredError
-from sparkth.plugins.compose.constants import OPERATOR_PROMPT, STOPPED_EARLY_NOTICE, TOOL_FAILED_UNEXPECTEDLY
+from sparkth.plugins.compose.constants import STOPPED_EARLY_NOTICE, TOOL_FAILED_UNEXPECTEDLY
 from sparkth.plugins.compose.enums import TurnEventType
 from sparkth.plugins.compose.planner import (
     AgentGraph,
@@ -48,7 +48,7 @@ from sparkth.plugins.compose.planner import (
 from sparkth.plugins.compose.planner.graph import get_lms_agent_names
 from sparkth.plugins.compose.planner.turn_activity import TurnActivity
 from sparkth.plugins.compose.prompt import render_system_prompt
-from sparkth.plugins.compose.tools import convert_mcp_to_langchain_tool, get_tool_registry
+from sparkth.plugins.compose.tools import convert_mcp_to_langchain_tool
 
 logger = get_logger(__name__)
 
@@ -359,25 +359,13 @@ def build_turn_agent(
 
 
 def _planner_for_turn(
-    planner_setup: PlannerSetup,
-    tools: Sequence[BaseTool],
-    provider: BaseChatProvider,
-    max_tool_executions: int,
+    planner_setup: PlannerSetup, provider: BaseChatProvider, max_tool_executions: int
 ) -> CompiledStateGraph[Any, AuditModelInfo, Any, Any]:
     """The turn's planner on ``planner_setup``'s model, handing off to its agents, which each run on the
-    provider's model with their own prompt and their own tools, and carrying on its existing plan.
-
-    Its operator runs on the provider's model with the turn's ``tools`` of plugins that give
-    Compose no agent, and exists only when there are some. The planner offers the author each LMS the
-    operator runs by its plugin's name.
-    """
+    provider's model with their own prompt and their own tools, and carrying on its existing plan."""
     # Made to stream, so a reply reaches the author as it is written: a model made with streaming off
     # writes the whole reply first.
     agent_llm = provider.create_llm(streaming=True)
-    registry = get_tool_registry()
-    operations = registry.operation_tools(tools)
-    # ponytail: the operator's plugins are named here only until each LMS has an agent of its own.
-    operator_lms = sorted({plugin for tool in operations if (plugin := registry.plugin_for(tool.name))})
     return build_planner(
         planner_setup.planner_llm,
         [
@@ -394,12 +382,6 @@ def _planner_for_turn(
             )
             for agent in planner_setup.agents
         ],
-        operator=(
-            build_turn_agent(agent_llm, operations, OPERATOR_PROMPT, max_tool_executions, name=OPERATOR_AGENT_NAME)
-            if operations
-            else None
-        ),
-        operator_lms=operator_lms,
         existing_plan=planner_setup.existing_plan,
     )
 
@@ -429,32 +411,30 @@ def _stream_planner(
 
 async def _turn_events(
     messages: list[dict[str, Any]],
-    tools: Sequence[BaseTool],
     provider: BaseChatProvider,
     max_tool_executions: int,
     planner_setup: PlannerSetup,
 ) -> AsyncGenerator[dict[str, Any], None]:
     """Run one turn on the planner, yielding what happens as it happens.
 
-    The planner hands the message to one of ``planner_setup``'s agents, each running on the provider's model with
-    its own prompt and its own tools, runs operations on the operator with the turn's ``tools``,
-    one step after another when the author asked for several, answers the message itself, or
-    refuses it. Yields ``routed`` with a :class:`TurnRouting` when a step (a hand-off or an
-    operation) starts or the refusal returns (a call its tool rejected never does either),
-    ``token`` for the text the author sees (the agents' replies, what the planner says after an
-    operation, the planner's other text when no agent wrote last, and a notice that ends the turn; the
-    text of the operator and of an agent with a ``structured_reply`` never shows, only their tool
-    calls, and neither does what an agent writes before trying again after a failed tool call),
+    The planner hands the message to one of ``planner_setup``'s agents, each running on the provider's
+    model with its own prompt and its own tools, one step after another when the author asked for
+    several, answers the message itself, or refuses it. Yields ``routed`` with a :class:`TurnRouting`
+    when a step starts or the refusal returns (a call its tool rejected never does either), ``token``
+    for the text the author sees (the agents' replies, what the planner says after an operation, the
+    planner's other text when no agent wrote last, and a notice that ends the turn; the text of an
+    agent that runs LMS operations or has a ``structured_reply`` never shows, only their tool calls,
+    and neither does what an agent writes before trying again after a failed tool call),
     ``tool_start`` and ``tool_end`` for each tool call, ``limit_reached`` when an agent's calls were
-    blocked, ``usage`` with the tokens of each model reply, the planner's, the agents' and the
-    operator's, ``final`` with each closing model reply, and ``structured_reply`` with the reply of an
-    agent with a ``structured_reply``. A step or a call reported as
-    started runs only once this generator is asked for its next event. A refusal arrives as the
+    blocked, ``usage`` with the tokens of each model reply, the planner's and the agents', ``final``
+    with each closing model reply, and ``structured_reply`` with the reply of an agent with a
+    ``structured_reply``. A step or a call reported as started runs only once this generator is asked
+    for its next event. A refusal arrives as the
     refusal sentence. Yields ``plan`` with the steps of a plan the turn makes, and ``plan_step``
     with the number of each step of that plan or of ``planner_setup``'s existing plan, when the step
     starts, once it has run, or when the plan waits at it.
     """
-    planner = _planner_for_turn(planner_setup, tools, provider, max_tool_executions)
+    planner = _planner_for_turn(planner_setup, provider, max_tool_executions)
     lms_agent_names = get_lms_agent_names(planner_setup.agents)
     # An LMS operation's result and a structured reply are data for later steps, so the author never sees them.
     agents_with_hidden_output = {
@@ -538,7 +518,7 @@ async def complete_turn(
     usage: UsageMetadata | None = None
     final: AIMessage | None = None
     turn_activity = TurnActivity(planner_setup.existing_plan)
-    events = _turn_events(messages, tools, provider, max_tool_executions, planner_setup)
+    events = _turn_events(messages, provider, max_tool_executions, planner_setup)
     async with aclosing(events):
         async for event in events:
             turn_activity.record(event)
@@ -593,8 +573,8 @@ async def stream_turn(
 
     Yields:
       {"type": "routed",    "routing": TurnRouting, "status": str}
-                                               — who answers next, when a step (a hand-off or the
-                                                 operator) starts, with what the author reads while
+                                               — who answers next, when a step starts,
+                                                 with what the author reads while
                                                  it works, or the refusal returns, without a
                                                  status; never sent when the planner answers
       {"type": "plan",      "steps": list[PlannedStep]}
@@ -613,7 +593,7 @@ async def stream_turn(
     A call reported by ``tool_start``, or a step reported by ``routed``, runs only once the reader
     asks for the next event, so a reader that stops there keeps it from running.
     """
-    events = _turn_events(messages, tools, provider, max_tool_executions, planner_setup)
+    events = _turn_events(messages, provider, max_tool_executions, planner_setup)
     async with aclosing(events):
         async for event in events:
             match event["type"]:

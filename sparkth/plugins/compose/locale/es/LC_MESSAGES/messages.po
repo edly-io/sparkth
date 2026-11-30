@@ -261,11 +261,6 @@ msgid "An error occurred while generating a response. Please try again."
 msgstr "Ocurrió un error al generar la respuesta. Inténtalo de nuevo."
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/compose/constants.py:45
-msgid "Working on your request…"
-msgstr "Trabajando en tu solicitud…"
-
-# Machine-generated translation (LLM), not yet reviewed by a native speaker.
 #: sparkth/plugins/compose/uploaded_files.py:56
 #, python-brace-format
 msgid "The files in this conversation can total at most {limit_mb} MB."

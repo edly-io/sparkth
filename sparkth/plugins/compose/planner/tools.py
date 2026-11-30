@@ -1,4 +1,4 @@
-"""The planner's tools: one hand-off per agent, the operator, the plan and the refuse tool."""
+"""The planner's tools: one hand-off per agent, the plan and the refuse tool."""
 
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
@@ -13,12 +13,11 @@ from pydantic import BaseModel, Field, create_model
 
 from sparkth.lib.audit.callbacks import AUDIT_SKIP_TAG
 from sparkth.lib.audit.events import AuditModelInfo
-from sparkth.lib.compose.constants import OPERATOR_AGENT_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
+from sparkth.lib.compose.constants import REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.lib.i18n import gettext
 from sparkth.plugins.compose.constants import (
     MAX_PLAN_STEPS,
     OPERATION_RESULT_HEADING,
-    OPERATOR_STATUS,
     PLAN_TASK_MAX_CHARS,
     PLAN_TASK_PATTERN,
     REFUSAL_MESSAGE,
@@ -42,11 +41,10 @@ class HandOff(BaseModel):
 
 
 class Operation(BaseModel):
-    """What the planner gives its operator or an agent that runs LMS operations.
+    """What the planner gives an agent that runs LMS operations.
 
-    An operation is LMS work, such as publishing, retrieving or managing a course. The operator is
-    Compose's own agent for it, running the tools of plugins that register no agent. What an
-    operation returns goes back to the planner rather than to the author.
+    An operation is LMS work, such as publishing, retrieving or managing a course. What it returns
+    goes back to the planner rather than to the author.
     """
 
     request: str = Field(description="What to do on the author's LMS, naming the course it is about.")
@@ -171,23 +169,6 @@ def build_handoff_tool(agent: AgentGraph) -> BaseTool:
     )
 
 
-def build_operator_tool(operator: CompiledStateGraph[Any, AuditModelInfo, Any, Any]) -> BaseTool:
-    """The planner's tool for its ``operator``, Compose's own agent for LMS operations: it runs the
-    operation and returns all of what it did to the planner, which tells the author or hands the rest
-    to an agent. The author never reads the operator's own text."""
-    return StructuredTool.from_function(
-        coroutine=_graph_runner(operator, OPERATOR_AGENT_NAME, OPERATOR_STATUS, tail_chars=None, is_lms_operation=True),
-        name=OPERATOR_AGENT_NAME,
-        description=(
-            "Publish, retrieve or manage courses on the author's LMS. Show a plan first when the message asks "
-            "for anything besides this one operation."
-        ),
-        args_schema=Operation,
-        response_format="content_and_artifact",
-        tags=[AUDIT_SKIP_TAG],
-    )
-
-
 def _get_plan_schema(agents: Sequence[str]) -> type[BaseModel]:
     """What a plan must look like: at least two steps and no more than ``MAX_PLAN_STEPS``. Each
     step names one of ``agents`` and gives its task in one short line."""
@@ -196,7 +177,7 @@ def _get_plan_schema(agents: Sequence[str]) -> type[BaseModel]:
         # A Literal of the turn's names, so the model reads who may do a step in the tool's schema.
         agent=(
             cast(Any, Literal)[tuple(agents)],
-            Field(description="Who does the step: the name of an agent, or the operator."),
+            Field(description="Who does the step: the name of an agent."),
         ),
         task=(
             str,

@@ -15,13 +15,14 @@ from pydantic import Field
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.lib.compose.constants import OPERATOR_AGENT_NAME, REFUSAL_TOOL_NAME
+from sparkth.lib.compose.constants import REFUSAL_TOOL_NAME
 from sparkth.lib.compose.hooks import Agent
 from sparkth.lib.encryption import get_encryption_service
 from sparkth.lib.llm import small_model_for
 from sparkth.lib.models import LLMConfig
 from sparkth.lib.settings import get_settings
 from sparkth.lib.testing import ScriptedChatModel
+from sparkth.plugins.compose.constants import OPERATION_RESULT_HEADING
 from sparkth.plugins.compose.enums import TurnEventType
 from sparkth.plugins.compose.models import Conversation, Message
 from sparkth.plugins.compose.planner import PlannedStep, PlannerSetup, TurnRouting
@@ -93,11 +94,15 @@ def failing_model(failure: Exception) -> ScriptedChatModel:
 
 class _PlannerModel(ScriptedChatModel):
     """A scripted planner's model that answers nothing when asked again after an agent's reply, which ends the
-    turn; after an operation it goes on with its script."""
+    turn; after an LMS operation it goes on with its script."""
 
     def _generate(self, messages: list[BaseMessage], *args: Any, **kwargs: Any) -> Any:
         last = messages[-1]
-        if isinstance(last, ToolMessage) and last.status != "error" and last.name != OPERATOR_AGENT_NAME:
+        if (
+            isinstance(last, ToolMessage)
+            and last.status != "error"
+            and not last.text.startswith(OPERATION_RESULT_HEADING)
+        ):
             self.messages = chain([AIMessage("")], self.messages)
         return super()._generate(messages, *args, **kwargs)
 
@@ -134,9 +139,9 @@ def planning(provider: Any, reply: AIMessage) -> Callable[..., Any]:
     return _planning(provider, repeat(reply))
 
 
-def operating(provider: Any) -> Callable[..., Any]:
-    """:func:`planning` with a planner that runs one operation, then says it is done."""
-    operation = AIMessage("", tool_calls=[{"name": OPERATOR_AGENT_NAME, "args": {"request": "Go"}, "id": "op"}])
+def operating(provider: Any, agent: Agent) -> Callable[..., Any]:
+    """:func:`planning` with a planner that has ``agent`` run one LMS operation, then says it is done."""
+    operation = AIMessage("", tool_calls=[{"name": agent.name, "args": {"request": "Go"}, "id": "op"}])
     return _planning(provider, iter([operation, AIMessage("Done.")]))
 
 

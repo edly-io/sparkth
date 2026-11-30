@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Iterator, Sequence
+from collections.abc import AsyncIterator, Iterator
 from contextlib import aclosing
 from dataclasses import asdict, replace
 from functools import partial
@@ -14,14 +14,14 @@ import httpx
 import pytest
 from langchain_core.messages import AIMessage, AIMessageChunk
 from langchain_core.outputs import ChatGenerationChunk
-from langchain_core.tools import BaseTool, StructuredTool
+from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field
 
 from sparkth.core.i18n import locale_context
 from sparkth.lib.audit import ToolFailureKind
 from sparkth.lib.audit.callbacks import AUDIT_AT_HANDLER_TAG
-from sparkth.lib.compose.constants import OPERATOR_AGENT_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
-from sparkth.lib.compose.hooks import AgentStructuredReply
+from sparkth.lib.compose.constants import REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
+from sparkth.lib.compose.hooks import Agent, AgentStructuredReply
 from sparkth.lib.llm import BaseChatProvider, get_provider
 from sparkth.lib.mcp.hooks import Tool
 from sparkth.lib.rag import DocumentSections, SectionRef, SectionSelection
@@ -65,15 +65,19 @@ def _record_tool(runs: list[str]) -> StructuredTool:
     )
 
 
-def _recording(runs: list[str]) -> PlannerSetup:
-    """A turn whose planner hands every message to an agent with one tool of its own, ``record``, which notes its
-    steps in ``runs``."""
+def _with_record_tool(agent: Agent, runs: list[str]) -> Agent:
+    """``agent`` with one tool of its own, ``record``, which notes its steps in ``runs``."""
 
     async def record(step: int) -> dict[str, int]:
         """Record a step."""
         return await _record(runs, step)
 
-    return handing_off_to(replace(STUB_AGENT, tools=(Tool(record),)))
+    return replace(agent, tools=(Tool(record),))
+
+
+def _recording(runs: list[str]) -> PlannerSetup:
+    """A turn whose planner hands every message to an agent whose ``record`` tool notes its steps in ``runs``."""
+    return handing_off_to(_with_record_tool(STUB_AGENT, runs))
 
 
 def _calls(*steps: int, text: str = "", usage: dict[str, int] | None = None) -> AIMessage:
@@ -219,7 +223,7 @@ async def test_a_turn_counts_the_tokens_of_every_model_reply(monkeypatch: pytest
 
     response = await complete_turn(
         TURN,
-        [_record_tool([])],
+        [],
         _provider(agent_model, monkeypatch),
         50,
         planner_setup=planner_answering(hand_off, STUB_AGENT),
@@ -400,14 +404,12 @@ async def test_a_streamed_turn_names_its_agent_before_the_agent_writes(monkeypat
     assert first == {"type": "routed", "routing": TurnRouting(agent=STUB_AGENT.name), "status": STUB_AGENT.status}
 
 
-async def _reply(
-    planner: PlannerSetup, provider: BaseChatProvider, stream: bool, tools: Sequence[BaseTool] = ()
-) -> str:
-    """The text the author sees for one turn on ``tools``."""
+async def _reply(planner: PlannerSetup, provider: BaseChatProvider, stream: bool) -> str:
+    """The text the author sees for one turn."""
     if not stream:
-        response = await complete_turn(TURN, tools, provider, 50, planner_setup=planner)
+        response = await complete_turn(TURN, [], provider, 50, planner_setup=planner)
         return str(response["content"])
-    turn = stream_turn(TURN, tools, provider, 50, planner_setup=planner)
+    turn = stream_turn(TURN, [], provider, 50, planner_setup=planner)
     return "".join([event["content"] async for event in turn if event["type"] == "token"])
 
 
@@ -444,14 +446,12 @@ async def test_a_refusal_is_the_refusal_sentence(stream: bool, monkeypatch: pyte
     assert reply == REFUSAL_MESSAGE
 
 
-async def _answered_by(
-    planner: PlannerSetup, provider: BaseChatProvider, stream: bool, tools: Sequence[BaseTool] = ()
-) -> TurnRouting:
-    """Who the turn on ``tools`` says answered it; a streamed turn that names nobody leaves the default."""
+async def _answered_by(planner: PlannerSetup, provider: BaseChatProvider, stream: bool) -> TurnRouting:
+    """Who the turn says answered it; a streamed turn that names nobody leaves the default."""
     if not stream:
-        routing: TurnRouting = (await complete_turn(TURN, tools, provider, 50, planner_setup=planner))["routing"]
+        routing: TurnRouting = (await complete_turn(TURN, [], provider, 50, planner_setup=planner))["routing"]
         return routing
-    turn = stream_turn(TURN, tools, provider, 50, planner_setup=planner)
+    turn = stream_turn(TURN, [], provider, 50, planner_setup=planner)
     routed = [event["routing"] async for event in turn if event["type"] == "routed"]
     return cast(TurnRouting, routed[-1]) if routed else TurnRouting()
 
@@ -494,19 +494,25 @@ async def test_the_turn_says_who_answered_it(
     assert await _answered_by(_planner_replying(*replies), provider, stream) == expected
 
 
+def _with_lms_agent(*replies: AIMessage, runs: list[str] | None = None) -> PlannerSetup:
+    """A turn with the stub agent and an agent that runs LMS operations, whose ``record`` tool notes its steps
+    in ``runs``, and whose planner replies with ``replies`` in turn, then with nothing, which ends the turn."""
+    planner = ScriptedChatModel(messages=iter([*replies, AIMessage("")]), disable_streaming=True)
+    return PlannerSetup([STUB_AGENT, _with_record_tool(LMS_AGENT, [] if runs is None else runs)], planner, None)
+
+
 def _operation(request: str = "Record step 1") -> AIMessage:
-    """A planner reply asking the operator to carry out ``request``."""
-    return AIMessage("", tool_calls=[{"name": OPERATOR_AGENT_NAME, "args": {"request": request}, "id": "op_1"}])
+    """A planner reply asking the agent that runs LMS operations to carry out ``request``."""
+    return AIMessage("", tool_calls=[{"name": LMS_AGENT.name, "args": {"request": request}, "id": "op_1"}])
 
 
-@pytest.mark.usefixtures("lms_tools")
-async def test_an_operations_tool_cards_show_and_the_operators_text_does_not(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The author sees each of the operator's tool calls, never its own text, only the planner's answer."""
+async def test_an_operations_tool_cards_show_and_its_agents_text_does_not(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The author sees each of its tool calls, never the agent's own text, only the planner's answer."""
     runs: list[str] = []
     provider = _provider(ScriptedChatModel(messages=iter([_calls(1), AIMessage("Recorded step 1.")])), monkeypatch)
-    planner = _planner_replying(_operation(), AIMessage("Step 1 is recorded."))
+    planner = _with_lms_agent(_operation(), AIMessage("Step 1 is recorded."), runs=runs)
 
-    turn = stream_turn(TURN, [_record_tool(runs)], provider, 50, planner_setup=planner)
+    turn = stream_turn(TURN, [], provider, 50, planner_setup=planner)
     events = [event async for event in turn if event["type"] != "routed"]
 
     assert events == [TOOL_START, TOOL_END, {"type": "token", "content": "Step 1 is recorded."}]
@@ -633,7 +639,7 @@ async def test_an_agents_own_tool_runs_though_the_turn_enables_none(monkeypatch:
 @pytest.mark.parametrize(
     ("then", "expected"),
     [
-        (AIMessage("Step 1 is recorded."), TurnRouting(agent=OPERATOR_AGENT_NAME)),
+        (AIMessage("Step 1 is recorded."), TurnRouting(agent=LMS_AGENT.name)),
         (
             AIMessage("", tool_calls=[{"name": STUB_AGENT.name, "args": {"request": "An outline"}, "id": "c2"}]),
             TurnRouting(agent=STUB_AGENT.name),
@@ -641,16 +647,15 @@ async def test_an_agents_own_tool_runs_though_the_turn_enables_none(monkeypatch:
     ],
     ids=["operation_only", "operation_then_agent"],
 )
-@pytest.mark.usefixtures("lms_tools")
 async def test_a_turn_with_an_operation_says_who_answered_it_last(
     then: AIMessage, expected: TurnRouting, stream: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """An operation then the planner's own answer is recorded as the operator's turn; an operation then a
-    hand-off as the agent's."""
+    """An operation then the planner's own answer is recorded as its agent's turn; an operation then a
+    hand-off as the other agent's."""
     provider = _provider(ScriptedChatModel(messages=repeat(AIMessage("Done."))), monkeypatch)
-    planner = _planner_replying(_operation(), then)
+    planner = _with_lms_agent(_operation(), then)
 
-    assert await _answered_by(planner, provider, stream, [_record_tool([])]) == expected
+    assert await _answered_by(planner, provider, stream) == expected
 
 
 async def test_the_agents_model_is_made_to_stream(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -717,7 +722,6 @@ async def test_a_turn_ends_at_the_choices_an_agent_offered(stream: bool, monkeyp
 
 
 @pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
-@pytest.mark.usefixtures("lms_tools")
 async def test_the_planner_tells_the_author_what_an_operation_after_an_agent_did(
     stream: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -725,22 +729,19 @@ async def test_the_planner_tells_the_author_what_an_operation_after_an_agent_did
         ScriptedChatModel(messages=iter([AIMessage("Here is the lesson."), _calls(1), AIMessage("Recorded.")])),
         monkeypatch,
     )
-    planner = _planner_replying(
-        _calling(
-            SHOW_PLAN_TOOL_NAME, {"steps": [_step(STUB_AGENT.name, "Write"), _step(OPERATOR_AGENT_NAME, "Record")]}
-        ),
+    planner = _with_lms_agent(
+        _calling(SHOW_PLAN_TOOL_NAME, {"steps": [_step(STUB_AGENT.name, "Write"), _step(LMS_AGENT.name, "Record")]}),
         _calling(STUB_AGENT.name, {"request": "Write the lesson", "step": 1}, "c2"),
-        _calling(OPERATOR_AGENT_NAME, {"request": "Record step 1", "step": 2}, "op"),
+        _calling(LMS_AGENT.name, {"request": "Record step 1", "step": 2}, "op"),
         AIMessage("Step 1 is recorded."),
     )
 
-    reply = await _reply(planner, provider, stream, [_record_tool([])])
+    reply = await _reply(planner, provider, stream)
 
     assert reply == "Here is the lesson.\n\nStep 1 is recorded."
 
 
 @pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
-@pytest.mark.usefixtures("lms_tools")
 async def test_the_planner_tells_the_author_what_an_operation_before_an_agent_did(
     stream: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -749,119 +750,63 @@ async def test_the_planner_tells_the_author_what_an_operation_before_an_agent_di
         ScriptedChatModel(messages=iter([_calls(1), AIMessage("Recorded."), AIMessage("Here is the lesson.")])),
         monkeypatch,
     )
-    planner = _planner_replying(
-        _calling(
-            SHOW_PLAN_TOOL_NAME, {"steps": [_step(OPERATOR_AGENT_NAME, "Record"), _step(STUB_AGENT.name, "Write")]}
-        ),
-        _calling(OPERATOR_AGENT_NAME, {"request": "Record step 1", "step": 1}, "op"),
+    planner = _with_lms_agent(
+        _calling(SHOW_PLAN_TOOL_NAME, {"steps": [_step(LMS_AGENT.name, "Record"), _step(STUB_AGENT.name, "Write")]}),
+        _calling(LMS_AGENT.name, {"request": "Record step 1", "step": 1}, "op"),
         AIMessage(
             "Step 1 is recorded.",
             tool_calls=[{"name": STUB_AGENT.name, "args": {"request": "Write the lesson", "step": 2}, "id": "c2"}],
         ),
     )
 
-    reply = await _reply(planner, provider, stream, [_record_tool([])])
+    reply = await _reply(planner, provider, stream)
 
     assert reply == "Step 1 is recorded.\n\nHere is the lesson."
 
 
 @pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
-@pytest.mark.usefixtures("lms_tools")
 async def test_the_planner_tells_the_author_about_an_operation_that_was_rejected_after_an_agent_wrote(
     stream: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """An operation outside a plan never runs after another step, and the author is told it wasn't done."""
     provider = _provider(ScriptedChatModel(messages=iter([AIMessage("Here is the lesson.")])), monkeypatch)
-    planner = _planner_replying(
-        _calling(STUB_AGENT.name, {"request": "Write the lesson"}),
-        _calling(OPERATOR_AGENT_NAME, {"request": "Record step 1"}, "op"),
-        AIMessage("I can record step 1 next. Just ask."),
-    )
     runs: list[str] = []
+    planner = _with_lms_agent(
+        _calling(STUB_AGENT.name, {"request": "Write the lesson"}),
+        _calling(LMS_AGENT.name, {"request": "Record step 1"}, "op"),
+        AIMessage("I can record step 1 next. Just ask."),
+        runs=runs,
+    )
 
-    reply = await _reply(planner, provider, stream, [_record_tool(runs)])
+    reply = await _reply(planner, provider, stream)
 
     assert (reply, runs) == ("Here is the lesson.\n\nI can record step 1 next. Just ask.", [])
 
 
-@pytest.mark.usefixtures("lms_tools")
-async def test_the_planner_is_told_each_lms_it_can_offer(monkeypatch: pytest.MonkeyPatch) -> None:
-    """An LMS agent by its title, and each LMS plugin the operator runs by its name."""
+async def test_the_planner_is_told_each_lms_it_can_offer_by_its_agents_title(monkeypatch: pytest.MonkeyPatch) -> None:
     provider = _provider(ScriptedChatModel(messages=iter([])), monkeypatch)
     planner_model = RecordingChatModel(messages=iter([AIMessage("Which LMS?")]), disable_streaming=True)
     planner = PlannerSetup([LMS_AGENT], planner_model, None)
 
-    await complete_turn(TURN, [_record_tool([])], provider, 50, planner_setup=planner)
+    await complete_turn(TURN, [], provider, 50, planner_setup=planner)
 
-    assert f"The LMSs available are: {LMS_AGENT.title}, lms." in planner_model.seen[0][0].text
-
-
-def _with_lms_agent(*replies: AIMessage) -> PlannerSetup:
-    """A turn with the stub agent and an agent that runs operations, whose planner replies with ``replies`` in
-    turn, then with nothing, which ends the turn."""
-    planner = ScriptedChatModel(messages=iter([*replies, AIMessage("")]), disable_streaming=True)
-    return PlannerSetup([STUB_AGENT, LMS_AGENT], planner, None)
+    assert f"The LMSs available are: {LMS_AGENT.title}." in planner_model.seen[0][0].text
 
 
 @pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
-async def test_the_text_of_an_agent_that_runs_operations_never_shows(
-    stream: bool, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    provider = _provider(ScriptedChatModel(messages=iter([AIMessage("Published course 42.")])), monkeypatch)
-    planner = _with_lms_agent(_calling(LMS_AGENT.name, {"request": "Publish it"}), AIMessage("It is published."))
-
-    assert await _reply(planner, provider, stream) == "It is published."
-
-
-@pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
-async def test_the_planner_tells_the_author_what_an_agent_that_runs_operations_did_before_the_next_step(
-    stream: bool, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """What the planner says about an operation shows though the same reply calls the next step."""
-    provider = _provider(
-        ScriptedChatModel(messages=iter([AIMessage("Published."), AIMessage("Here is the lesson.")])), monkeypatch
-    )
-    planner = _with_lms_agent(
-        _calling(SHOW_PLAN_TOOL_NAME, {"steps": [_step(LMS_AGENT.name, "Publish"), _step(STUB_AGENT.name, "Write")]}),
-        _calling(LMS_AGENT.name, {"request": "Publish it", "step": 1}, "op"),
-        AIMessage(
-            "It is published.",
-            tool_calls=[{"name": STUB_AGENT.name, "args": {"request": "Write the lesson", "step": 2}, "id": "c2"}],
-        ),
-    )
-
-    assert await _reply(planner, provider, stream) == "It is published.\n\nHere is the lesson."
-
-
-@pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
-async def test_the_planner_tells_the_author_an_agent_that_runs_operations_was_rejected_after_an_agent_wrote(
-    stream: bool, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    provider = _provider(ScriptedChatModel(messages=iter([AIMessage("Here is the lesson.")])), monkeypatch)
-    planner = _with_lms_agent(
-        _calling(STUB_AGENT.name, {"request": "Write the lesson"}),
-        _calling(LMS_AGENT.name, {"request": "Publish it"}, "op"),
-        AIMessage("I can publish it next. Just ask."),
-    )
-
-    assert await _reply(planner, provider, stream) == "Here is the lesson.\n\nI can publish it next. Just ask."
-
-
-@pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
-@pytest.mark.usefixtures("lms_tools")
 async def test_the_limit_notice_shows_even_after_an_agent_wrote(stream: bool, monkeypatch: pytest.MonkeyPatch) -> None:
     done = [AIMessage("Done.") for _ in range(MAX_STEPS_PER_TURN - 1)]
     provider = _provider(ScriptedChatModel(messages=iter([*done, AIMessage("Here is the lesson.")])), monkeypatch)
     operations = range(1, MAX_STEPS_PER_TURN)
-    plan = [*(_step(OPERATOR_AGENT_NAME, f"Go {n}") for n in operations), _step(STUB_AGENT.name, "Write the lesson")]
-    planner = _planner_replying(
+    plan = [*(_step(LMS_AGENT.name, f"Go {n}") for n in operations), _step(STUB_AGENT.name, "Write the lesson")]
+    planner = _with_lms_agent(
         _calling(SHOW_PLAN_TOOL_NAME, {"steps": plan}, "plan"),
-        *(_calling(OPERATOR_AGENT_NAME, {"request": "Go", "step": n}, f"op{n}") for n in operations),
+        *(_calling(LMS_AGENT.name, {"request": "Go", "step": n}, f"op{n}") for n in operations),
         _calling(STUB_AGENT.name, {"request": "Write the lesson", "step": MAX_STEPS_PER_TURN}),
-        _calling(OPERATOR_AGENT_NAME, {"request": "Go"}, "over"),
+        _calling(LMS_AGENT.name, {"request": "Go"}, "over"),
     )
 
-    reply = await _reply(planner, provider, stream, [_record_tool([])])
+    reply = await _reply(planner, provider, stream)
 
     assert reply == f"Here is the lesson.\n\n{LIMIT_NOTICE}"
 

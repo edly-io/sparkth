@@ -220,3 +220,8 @@ next `version` and a `V<n>` suffix (for example `ComposeCompletionServedV2` exte
 give each added field a default, so a payload recorded under an earlier version is valid under the new one too. Keep
 every version registered: Explore reads each field from the versions whose schema declares it, so dropping an old
 class would hide the rows recorded under it.
+
+A field can also stop receiving a value without a new version, when the fields stay the same and only what fills them
+changes. Rows recorded before keep the old value, so say what it means in the schema's docstring. For example,
+`compose.completion_served` records the agent that answered last in `agent` and every agent that ran in `agents`; rows
+recorded before each LMS had an agent of its own say `operator` in either field for an LMS operation.

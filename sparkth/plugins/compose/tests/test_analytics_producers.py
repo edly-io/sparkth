@@ -10,6 +10,7 @@ so one path passing proves nothing about the other.
 """
 
 from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
+from dataclasses import replace
 from datetime import datetime, timezone
 from functools import partial
 from typing import Any
@@ -38,7 +39,7 @@ from sparkth.plugins.compose.detached import join_live_tasks
 from sparkth.plugins.compose.models import Conversation, Message
 from sparkth.plugins.compose.planner import TurnRouting
 from sparkth.plugins.compose.routes.utils.live_turns import request_stop
-from sparkth.plugins.compose.tests.conftest import STUB_AGENT
+from sparkth.plugins.compose.tests.conftest import LMS_AGENT, STUB_AGENT, registered_agent
 from sparkth.plugins.compose.tests.helpers import (
     STREAM_TURN,
     answering_model,
@@ -47,7 +48,6 @@ from sparkth.plugins.compose.tests.helpers import (
     planning,
     replay_turn,
 )
-from sparkth.plugins.compose.tools import convert_mcp_to_langchain_tool
 
 COMPLETIONS_URL = "/api/v1/compose/completions"
 
@@ -961,7 +961,6 @@ def _tool_calling_model() -> ScriptedChatModel:
 
 
 @pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
-@pytest.mark.usefixtures("lms_tools")
 async def test_tool_invoked_records_whether_each_call_succeeded(
     stream: bool,
     client: AsyncClient,
@@ -969,17 +968,17 @@ async def test_tool_invoked_records_whether_each_call_succeeded(
     session: AsyncSession,
     analytics_session: SQLAlchemyAsyncSession,
 ) -> None:
-    """Real tools of an LMS plugin through the real provider, run as operations: a success, a
+    """Real tools of an LMS agent through the real provider, run as an operation: a success, a
     returned error, and a raise."""
     config_id = await _seed_llm_config(session, current_user.id or 1)
     provider = get_provider("openai", api_key="sk-test", model="gpt-4o")
     llm = _tool_calling_model()
-    tools = [convert_mcp_to_langchain_tool(Tool(handler)) for handler in (create_page, publish_page, delete_page)]
+    agent = replace(LMS_AGENT, tools=tuple(Tool(handler) for handler in (create_page, publish_page, delete_page)))
 
     with (
+        registered_agent("lms", agent),
         patch.object(provider, "_create_llm", lambda streaming=False, callbacks=None: llm),
-        patch("sparkth.plugins.compose.routes.completions.get_provider", side_effect=operating(provider)),
-        patch("sparkth.plugins.compose.routes.completions.resolve_tools", AsyncMock(return_value=tools)),
+        patch("sparkth.plugins.compose.routes.completions.get_provider", side_effect=operating(provider, agent)),
         patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
     ):
         response = await client.post(

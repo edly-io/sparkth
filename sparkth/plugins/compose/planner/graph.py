@@ -10,7 +10,7 @@ from langchain_core.language_models import BaseChatModel
 from langgraph.graph.state import CompiledStateGraph
 
 from sparkth.lib.audit.events import AuditModelInfo
-from sparkth.lib.compose.constants import OPERATOR_AGENT_NAME, PLANNER_AGENT_NAME
+from sparkth.lib.compose.constants import PLANNER_AGENT_NAME
 from sparkth.lib.compose.hooks import Agent
 from sparkth.lib.log import get_logger
 from sparkth.plugins.compose.constants import (
@@ -33,7 +33,6 @@ from sparkth.plugins.compose.planner.middleware import (
 from sparkth.plugins.compose.planner.tools import (
     REFUSAL_TOOL,
     build_handoff_tool,
-    build_operator_tool,
     show_plan_tool,
 )
 from sparkth.plugins.compose.planner.types import AgentGraph, ExistingPlan
@@ -42,8 +41,8 @@ logger = get_logger(__name__)
 
 
 def get_lms_agent_names(agents: Sequence[Agent]) -> frozenset[str]:
-    """The names of the operator and of ``agents`` that run LMS operations."""
-    return frozenset({OPERATOR_AGENT_NAME, *(agent.name for agent in agents if agent.runs_lms_operations)})
+    """The names of ``agents`` that run LMS operations."""
+    return frozenset(agent.name for agent in agents if agent.runs_lms_operations)
 
 
 def _get_plan_to_carry_on_or_none(
@@ -80,15 +79,12 @@ def _get_step_state(number: int, plan: ExistingPlan) -> str:
     return "in progress" if plan.has_current_step_run else "next"
 
 
-def render_planner_prompt(
-    agents: Sequence[Agent], *, operator_lms: Sequence[str] = (), existing_plan: ExistingPlan | None
-) -> str:
+def render_planner_prompt(agents: Sequence[Agent], *, existing_plan: ExistingPlan | None) -> str:
     """The planner's system prompt. It lists each of ``agents`` by title and description, says how to
-    run LMS operations or what to do without any, gives the step limits for a plan and for a message,
-    and ends with ``existing_plan`` when there is one. It names each LMS available: an agent that runs
-    LMS operations by its title, then each of ``operator_lms``."""
-    lms_names = [agent.title for agent in agents if agent.runs_lms_operations] + list(operator_lms)
+    run LMS operations on the LMSs of the agents that run them, by title, or what to do without any, gives
+    the step limits for a plan and for a message, and ends with ``existing_plan`` when there is one."""
     listed = "\n\n".join(f"## {agent.title}\n{agent.description}" for agent in agents)
+    lms_names = [agent.title for agent in agents if agent.runs_lms_operations]
     prompt = PLANNER_PROMPT.format(
         agents=listed,
         operations=PLANNER_OPERATIONS.format(lms=", ".join(lms_names)) if lms_names else PLANNER_WITHOUT_OPERATIONS,
@@ -110,27 +106,21 @@ def build_planner(
     llm: BaseChatModel,
     agents: Sequence[AgentGraph],
     *,
-    operator: CompiledStateGraph[Any, AuditModelInfo, Any, Any] | None,
-    operator_lms: Sequence[str] = (),
     existing_plan: ExistingPlan | None,
 ) -> CompiledStateGraph[Any, AuditModelInfo, Any, Any]:
-    """Build the planner on ``llm``. It gives steps to ``agents``, and to ``operator`` when there is one.
-
-    ``operator_lms`` are the LMSs the operator runs operations on, which the planner offers the author
-    with those of ``agents`` when a message names none.
+    """Build the planner on ``llm``. It gives steps to ``agents``.
 
     ``existing_plan`` is a plan from an earlier message that isn't finished, which the turn may carry on.
 
     Stream it with ``stream_mode`` including ``"custom"`` and ``subgraphs=True``. Each step and tool
     call waits until the reader sets the ``go`` of its ``routed`` or ``tool_start`` event.
     """
-    operator_tools = [build_operator_tool(operator)] if operator is not None else []
-    agent_names = [agent.spec.name for agent in agents] + ([OPERATOR_AGENT_NAME] if operator is not None else [])
+    agent_names = [agent.spec.name for agent in agents]
     lms_agent_names = get_lms_agent_names([agent.spec for agent in agents])
     # Nobody to give a step to means nothing to plan.
     plan_tools = [show_plan_tool(agent_names)] if agent_names else []
     existing_plan = _get_plan_to_carry_on_or_none(existing_plan, agent_names, lms_agent_names)
-    tools = [*(build_handoff_tool(agent) for agent in agents), *operator_tools, *plan_tools, REFUSAL_TOOL]
+    tools = [*(build_handoff_tool(agent) for agent in agents), *plan_tools, REFUSAL_TOOL]
     # After-model hooks run in reverse order: a reply is trimmed to one call, checked against each limit,
     # then checked for a repeat hand-off. The before-model hook runs each time before the planner is asked.
     middleware: list[AgentMiddleware[Any, Any, Any]] = [
@@ -144,9 +134,7 @@ def build_planner(
     return create_agent(
         llm,
         tools,
-        system_prompt=render_planner_prompt(
-            [agent.spec for agent in agents], operator_lms=operator_lms, existing_plan=existing_plan
-        ),
+        system_prompt=render_planner_prompt([agent.spec for agent in agents], existing_plan=existing_plan),
         middleware=middleware,
         context_schema=AuditModelInfo,
         name=PLANNER_AGENT_NAME,

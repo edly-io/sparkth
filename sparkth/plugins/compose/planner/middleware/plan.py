@@ -84,8 +84,7 @@ def get_plan(messages: list[AnyMessage], existing_plan: ExistingPlan | None, pen
 
 def get_rejection_reason(tool_name: str, number: int, plan: Plan) -> str | None:
     """Why a call to ``tool_name`` for step ``number`` doesn't fit ``plan``, or None when it does:
-    the step must be one that may run next, and the plan must have given it to this agent or the
-    operator."""
+    the step must be one that may run next, and the plan must have given it to this agent."""
     allowed_numbers = [allowed for allowed in plan.allowed_numbers if allowed <= len(plan.steps)]
     if not allowed_numbers:
         return REJECT_STEP_AFTER_PLAN
@@ -162,7 +161,7 @@ def enforce_plan(existing_plan: ExistingPlan | None, lms_agent_names: frozenset[
             return await handler(request)
 
         # With a plan, the call must name a step that may run next, and the plan must have given that
-        # step to this agent or the operator.
+        # step to this agent.
         if step_number is None:
             return _rejected_call(request, REJECT_MISSING_STEP_NUMBER)
         reason = get_rejection_reason(tool_name, step_number, plan)

@@ -268,11 +268,6 @@ msgstr ""
 "réessayer."
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/compose/constants.py:45
-msgid "Working on your request…"
-msgstr "Traitement de votre demande…"
-
-# Machine-generated translation (LLM), not yet reviewed by a native speaker.
 #: sparkth/plugins/compose/uploaded_files.py:56
 #, python-brace-format
 msgid "The files in this conversation can total at most {limit_mb} MB."

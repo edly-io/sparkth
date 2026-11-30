@@ -428,7 +428,7 @@ class TestSchedulingATurnEvent:
                 ],
                 occurred_at=MOMENT,
                 routing=TurnRouting(agent="course_design"),
-                agents=["operator", "course_design"],
+                agents=["canvas", "course_design"],
             )
 
         emit.assert_awaited_once()
@@ -451,7 +451,7 @@ class TestSchedulingATurnEvent:
             "stopped_at": None,
             "agent": "course_design",
             "refused": False,
-            "agents": ["operator", "course_design"],
+            "agents": ["canvas", "course_design"],
         }
         assert [event.payload["tool_name"] for event in landed[1:]] == [
             "openedx_create_xblock",

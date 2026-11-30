@@ -6,14 +6,13 @@ from typing import Any
 
 import pytest
 
-from sparkth.lib.compose.constants import OPERATOR_AGENT_NAME
 from sparkth.plugins.compose.constants import MAX_PLAN_STEPS
 from sparkth.plugins.compose.models import Message
 from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep
 from sparkth.plugins.compose.routes.utils import get_existing_plan_or_none
-from sparkth.plugins.compose.tests.conftest import STUB_AGENT
+from sparkth.plugins.compose.tests.conftest import LMS_AGENT, STUB_AGENT
 
-STEPS = (PlannedStep(STUB_AGENT.name, "Write the lesson"), PlannedStep(OPERATOR_AGENT_NAME, "Publish it"))
+STEPS = (PlannedStep(STUB_AGENT.name, "Write the lesson"), PlannedStep(LMS_AGENT.name, "Publish it"))
 PLAN = ExistingPlan(STEPS, current_step=1)
 
 

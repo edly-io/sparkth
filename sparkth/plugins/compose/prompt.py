@@ -21,8 +21,9 @@ def render_system_prompt(agent: Agent) -> str:
     substitution that varies per request. The refusal sentence is the English source constant,
     which the model is told to send in the conversation's language.
 
-    An agent that runs LMS operations replies to the planner, not the author, so it gets the operator's
-    prompt instead, which holds the rules every LMS shares, with its own prompt under its title.
+    An agent that runs LMS operations replies to the planner, not the author, so it gets Compose's
+    prompt for LMS work instead, which holds the rules every LMS shares, with its own prompt under its
+    title.
     """
     if agent.runs_lms_operations:
         return f"{OPERATOR_PROMPT}\n\n## {agent.title}\n{agent.prompt}"

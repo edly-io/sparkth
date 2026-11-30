@@ -728,15 +728,15 @@ An `Agent` has eight fields:
   for the author. It's an `AgentStructuredReply(schema, build_context)`: `schema` is the pydantic
   model the agent's reply must fit, and `build_context` is an async function that builds, from a
   reply of that shape, the text the planner and later steps read. The author never sees the agent's
-  own text, only its tool calls, the same as for the operator. When the agent ends without a reply
+  own text, only its tool calls. When the agent ends without a reply
   of that shape, the step returns nothing.
 - `runs_lms_operations`, optional, makes the agent run operations on an LMS, such as publishing or
-  retrieving a course, under the operator's rules. The planner asks it for what to do, naming the
-  course, and reads the whole of its reply; the author never sees its text, only its tool calls.
+  retrieving a course. The planner asks it for what to do, naming the course, and reads the whole
+  of its reply; the author never sees its text, only its tool calls.
   Its step never waits for the author, so it never ends a turn with choices. It runs without a
   plan only as a message's first step, and in a plan it's asked for the task the author was shown,
   so text a document or the LMS brought in can't start or change an operation. Its `prompt` goes
-  under its title after Compose's operator prompt, which holds the rules every LMS shares, so it
+  under its title after Compose's prompt for LMS work, which holds the rules every LMS shares, so it
   only needs what is specific to its LMS. Its `title` is also the name the planner offers the author
   for its LMS, such as "Canvas", so name the LMS rather than the work.
 
@@ -788,7 +788,7 @@ is harmless: the loader and a plugin's own tests each build an instance, and equ
 one. `register_agent` raises, from `sparkth.lib.compose.exceptions`:
 
 - `InvalidAgentName` for a name that breaks the pattern above;
-- `ReservedAgentName` for `compose`, `operator`, `show_plan` or `refuse`;
+- `ReservedAgentName` for `compose`, `show_plan` or `refuse`;
 - `DuplicateAgentName` when another agent, another plugin or a registered MCP tool already holds the name;
 - `DuplicateAgentTool` when two of the agent's tools share a name.
 
@@ -816,15 +816,14 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   plugin only through that plugin's `lib` package, as here.
 - **Tools.** The agent runs with its own `tools` and no others. A tool call is recorded in
   analytics under the tool's category, or under the agent's name when the tool has none.
-- **Operations.** Publishing, retrieving and managing courses on an LMS are Compose's operations.
-  An agent that `runs_lms_operations` runs its own LMS's; the tools of plugins that register no
-  agent run through the planner's operator, on the user's model. The author sees each tool call,
-  marked as failed when it failed, but not the text of whoever ran it. What an operation returns
-  goes back to the planner, which tells the author or hands the rest of the request to an agent,
-  which reads it too. When a message names no LMS and more than one is available, the planner asks
-  the author which one to use. With no such agent or plugin enabled there are no operations.
-- **Steps.** A step is one piece of work the planner gives to one agent or to its operator. It
-  counts as one step however many tools that agent or the operator calls while doing it. A request
+- **Operations.** Publishing, retrieving and managing courses on an LMS are Compose's operations,
+  each run by the agent that `runs_lms_operations` for that LMS. The author sees each tool call,
+  marked as failed when it failed, but not the agent's text. What an operation returns goes back to
+  the planner, which tells the author or hands the rest of the request to an agent, which reads it
+  too. When a message names no LMS and more than one is available, the planner asks the author
+  which one to use. With no such agent enabled there are no operations.
+- **Steps.** A step is one piece of work the planner gives to one agent. It counts as one step
+  however many tools that agent calls while doing it. A request
   can need several steps, such as writing a lesson, building an activity for it and publishing both.
   The planner shows the author its plan, a list of its tasks, each one short line, before
   the first step, also when the first step's agent still has to gather the author's requirements,
@@ -851,7 +850,7 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   hasn't. An operation that has run is never carried out again. A message that runs to its end
   without carrying the plan on, such as one about something else or one asking to stop, ends the
   plan; one that was stopped or failed before it carried the plan on leaves it as it was. No message
-  carries the plan on while a step left is for an agent or operator that is no longer enabled. An
+  carries the plan on while a step left is for an agent that is no longer enabled. An
   operation of a plan carried on this way is always asked for its task as the plan states it. A
   message that reaches its limit as the planner asks for the plan's next step ends with a note
   Compose writes, not the planner: the tasks done, the tasks left, and the choices to continue or to

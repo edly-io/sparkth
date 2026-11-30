@@ -22,7 +22,7 @@ class AgentGraph:
 
 @dataclass(frozen=True)
 class TurnRouting:
-    """Who answered a turn: the agent it was handed to or the operator, if any, and whether it was refused."""
+    """Who answered a turn: the agent it was handed to, if any, and whether it was refused."""
 
     agent: str | None = None
     refused: bool = False
@@ -30,7 +30,7 @@ class TurnRouting:
 
 @dataclass(frozen=True)
 class PlannedStep:
-    """One step of the planner's plan: the agent or operator that does it, and the task the author reads."""
+    """One step of the planner's plan: the agent that does it, and the task the author reads."""
 
     agent: str
     task: str

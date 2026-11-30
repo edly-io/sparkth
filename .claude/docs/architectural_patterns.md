@@ -210,8 +210,8 @@ Plugin code raises typed exceptions; FastAPI translates them to `HTTPException` 
 - `compose/llm.py` runs a chat turn against the model. `complete_turn` and `stream_turn` run a turn with tools on a
   LangChain `create_agent` graph, one tool call at a time in the model's order, and stream a turn without tools
   token by token. The shared providers only build the chat model and answer a single message without tools
-- `compose/planner/` decides each turn: it hands each step to the enabled agent suited for it, or to the operator
-  for an operation, reads what the step returns, then runs the next step or ends the turn. It answers small
+- `compose/planner/` decides each turn: it hands each step to the enabled agent suited for it, an LMS's own
+  agent for an operation on that LMS, reads what the step returns, then runs the next step or ends the turn. It answers small
   talk itself and refuses what no agent can do
 - Stored LLM API keys and each user's plugin config are encrypted at rest with Fernet via `EncryptionService`
   (`sparkth/core/encryption.py`, `EncryptedJSON` in `sparkth/core/models/types.py`); key from

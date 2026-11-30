@@ -9,7 +9,7 @@ from sparkth.plugins.compose.planner.types import PlannedStep
 
 
 def get_step_results(messages: list[AnyMessage]) -> list[ToolMessage]:
-    """The results of the steps the turn has run, each an agent's or the operator's work, in order.
+    """The results of the steps the turn has run, each an agent's work, in order.
 
     A call that was rejected ran nothing, and showing the plan or refusing the message is not a step.
     """
