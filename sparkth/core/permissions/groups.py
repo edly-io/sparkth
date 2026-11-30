@@ -14,9 +14,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from sparkth.core.models.user import User
 from sparkth.core.permissions.exceptions import (
     GroupAlreadyExists,
     GroupNotFound,
+    RoleAssignmentNotFound,
     RoleNotFound,
 )
 from sparkth.core.permissions.grants import (
@@ -26,6 +28,7 @@ from sparkth.core.permissions.grants import (
 )
 from sparkth.core.permissions.models import Group, GroupMembership, GroupRoleAssignment, Role
 from sparkth.core.permissions.scopes import GROUP, PermissionScope
+from sparkth.core.permissions.types import GroupMembershipWithUser, GroupRoleAssignmentWithGroup
 from sparkth.lib.audit import record_event
 from sparkth.lib.audit.events import (
     AuditChange,
@@ -283,16 +286,28 @@ async def remove_group_member(user_id: int, group_id: int, session: AsyncSession
         )
 
 
-async def get_group_members(group_id: int, session: AsyncSession) -> list[int]:
-    """Return the user ids of the group's active members. Raises GroupNotFound."""
+async def get_group_members(
+    group_id: int, session: AsyncSession, *, limit: int, offset: int
+) -> list[GroupMembershipWithUser]:
+    """Return a page of the group's active memberships, each with its user, oldest first. Raises GroupNotFound.
+
+    A membership whose user account is soft-deleted or no longer exists is left out, and paging
+    counts only the rows that remain.
+    """
     await get_group(group_id, session)
     result = await session.exec(
-        select(GroupMembership.user_id).where(
+        select(GroupMembership, User)
+        .join(User, col(User.id) == col(GroupMembership.user_id))
+        .where(
             GroupMembership.group_id == group_id,
             GroupMembership.is_deleted == False,
+            User.is_deleted == False,
         )
+        .order_by(col(GroupMembership.created_at), col(GroupMembership.id))
+        .limit(limit)
+        .offset(offset)
     )
-    return list(result.all())
+    return [GroupMembershipWithUser(membership, user) for membership, user in result.all()]
 
 
 async def _find_active_group_assignment(
@@ -405,8 +420,10 @@ async def revoke_role_from_group(
         )
 
 
-async def get_group_roles(group_id: int, session: AsyncSession) -> list[GroupRoleAssignment]:
-    """Return the group's active role assignments, oldest first. Raises GroupNotFound."""
+async def get_group_roles(
+    group_id: int, session: AsyncSession, *, limit: int, offset: int
+) -> list[GroupRoleAssignment]:
+    """Return a page of the group's active role assignments, oldest first. Raises GroupNotFound."""
     await get_group(group_id, session)
     result = await session.exec(
         select(GroupRoleAssignment)
@@ -415,5 +432,40 @@ async def get_group_roles(group_id: int, session: AsyncSession) -> list[GroupRol
             GroupRoleAssignment.is_deleted == False,
         )
         .order_by(col(GroupRoleAssignment.id))
+        .limit(limit)
+        .offset(offset)
     )
     return list(result.all())
+
+
+async def get_group_assignments_of_role(
+    role_id: int, session: AsyncSession, *, limit: int, offset: int
+) -> list[GroupRoleAssignmentWithGroup]:
+    """Return a page of the role's active group assignments, each with its group, ordered by assignment id.
+
+    Raises when the role does not exist.
+    """
+    if await session.get(Role, role_id) is None:
+        raise RoleNotFound(str(role_id))
+    result = await session.exec(
+        select(GroupRoleAssignment, Group)
+        .join(Group, col(Group.id) == col(GroupRoleAssignment.group_id))
+        .where(GroupRoleAssignment.role_id == role_id, GroupRoleAssignment.is_deleted == False)
+        .order_by(col(GroupRoleAssignment.id))
+        .limit(limit)
+        .offset(offset)
+    )
+    return [GroupRoleAssignmentWithGroup(assignment, group) for assignment, group in result.all()]
+
+
+async def get_group_role_assignment(assignment_id: int, role_id: int, session: AsyncSession) -> GroupRoleAssignment:
+    """Return the active group assignment with this id and role, or raise RoleAssignmentNotFound."""
+    statement = select(GroupRoleAssignment).where(
+        GroupRoleAssignment.id == assignment_id,
+        GroupRoleAssignment.role_id == role_id,
+        GroupRoleAssignment.is_deleted == False,
+    )
+    assignment = (await session.exec(statement)).first()
+    if assignment is None:
+        raise RoleAssignmentNotFound(assignment_id)
+    return assignment
