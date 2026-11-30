@@ -170,9 +170,11 @@ async def get_user_assignments_of_role(
 ) -> list[tuple[RoleAssignment, User]]:
     """Return a page of the role's active user assignments, each with its user, ordered by assignment id.
 
-    An unknown role has no assignments and gives an empty list. An assignment whose user account is
-    soft-deleted or no longer exists is left out, and paging counts only the rows that remain.
+    Raises when the role does not exist. An assignment whose user account is soft-deleted or no
+    longer exists is left out, and paging counts only the rows that remain.
     """
+    if await session.get(Role, role_id) is None:
+        raise RoleNotFound(str(role_id))
     result = await session.exec(
         select(RoleAssignment, User)
         .join(User, col(User.id) == col(RoleAssignment.user_id))
