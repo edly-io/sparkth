@@ -2621,7 +2621,10 @@ export interface components {
             /** Name */
             name: string;
         };
-        /** GroupMemberResponse */
+        /**
+         * GroupMemberResponse
+         * @description A member of a group: who they are and when they were added, without their email address.
+         */
         GroupMemberResponse: {
             /**
              * Added At
@@ -2652,7 +2655,10 @@ export interface components {
             /** Name */
             name: string;
         };
-        /** GroupRoleAssignmentResponse */
+        /**
+         * GroupRoleAssignmentResponse
+         * @description A role a group holds: the group, the role, the scope it is held at and when it was given.
+         */
         GroupRoleAssignmentResponse: {
             /**
              * Assigned At
