@@ -14,15 +14,15 @@ async def test_list_users_orders_by_username(session: AsyncSession) -> None:
     await make_user(session, "bo")
     await make_user(session, "ada")
 
-    assert [user.username for user in await list_users(None, 50, 0, session)] == ["ada", "bo"]
+    assert [user.username for user in await list_users(None, session, limit=50, offset=0)] == ["ada", "bo"]
 
 
 async def test_list_users_treats_wildcards_literally(session: AsyncSession) -> None:
     await make_user(session, "axb")
     await make_user(session, "a_b")
 
-    assert await list_users("%", 50, 0, session) == []
-    assert [user.username for user in await list_users("_", 50, 0, session)] == ["a_b"]
+    assert await list_users("%", session, limit=50, offset=0) == []
+    assert [user.username for user in await list_users("_", session, limit=50, offset=0)] == ["a_b"]
 
 
 async def test_list_users_matches_name_username_or_email_ignoring_case(session: AsyncSession) -> None:
@@ -36,14 +36,14 @@ async def test_list_users_matches_name_username_or_email_ignoring_case(session: 
     await session.flush()
 
     for term, username in [("HOPPER", "gh"), ("LIN", "linus"), ("lovelace", "other")]:
-        assert [user.username for user in await list_users(term, 50, 0, session)] == [username]
+        assert [user.username for user in await list_users(term, session, limit=50, offset=0)] == [username]
 
 
 async def test_list_users_pages(session: AsyncSession) -> None:
     for username in ["a", "b", "c"]:
         await make_user(session, username)
 
-    assert [user.username for user in await list_users(None, 1, 1, session)] == ["b"]
+    assert [user.username for user in await list_users(None, session, limit=1, offset=1)] == ["b"]
 
 
 async def test_list_users_skips_soft_deleted(session: AsyncSession) -> None:
@@ -52,7 +52,7 @@ async def test_list_users_skips_soft_deleted(session: AsyncSession) -> None:
     ada.soft_delete()
     await session.flush()
 
-    assert [user.username for user in await list_users(None, 50, 0, session)] == ["bo"]
+    assert [user.username for user in await list_users(None, session, limit=50, offset=0)] == ["bo"]
 
 
 async def test_get_user_returns_the_user(session: AsyncSession) -> None:
