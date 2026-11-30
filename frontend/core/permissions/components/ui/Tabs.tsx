@@ -35,7 +35,7 @@ export function Tabs<Key extends string>({
   const id = useId();
   const buttons = useRef(new Map<Key, HTMLButtonElement>());
 
-  const openNeighbour = (event: KeyboardEvent, index: number) => {
+  const openAdjacentTab = (event: KeyboardEvent, index: number) => {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
     if (step === undefined) return;
     event.preventDefault();
@@ -65,7 +65,7 @@ export function Tabs<Key extends string>({
             aria-controls={`${id}-panel`}
             tabIndex={key === current ? 0 : -1}
             onClick={() => onChange(key)}
-            onKeyDown={(event) => openNeighbour(event, index)}
+            onKeyDown={(event) => openAdjacentTab(event, index)}
             className={getTabClassName(key === current)}
           >
             {tabLabel}
