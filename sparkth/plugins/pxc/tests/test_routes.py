@@ -63,10 +63,6 @@ async def test_the_client_route_serves_the_bundled_pxc_component(client: AsyncCl
     assert "class PXC" in response.text
 
 
-# TODO (#680): the vitest suite for `sparkth-pxc.js` does not yet cover the launch token on
-# every asset URL, or the reconnect ceiling and its notice.
-
-
 async def test_the_client_route_refuses_a_name_it_does_not_own(client: AsyncClient) -> None:
     # A name, not a traversal: httpx and Starlette both normalise "../" out of a URL path
     # before the route ever sees it, so a traversal test would pass without proving anything.
