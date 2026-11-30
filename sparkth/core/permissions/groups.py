@@ -28,6 +28,7 @@ from sparkth.core.permissions.grants import (
 )
 from sparkth.core.permissions.models import Group, GroupMembership, GroupRoleAssignment, Role
 from sparkth.core.permissions.scopes import GROUP, PermissionScope
+from sparkth.core.permissions.types import GroupMembershipWithUser, GroupRoleAssignmentWithGroup
 from sparkth.lib.audit import record_event
 from sparkth.lib.audit.events import (
     AuditChange,
@@ -287,7 +288,7 @@ async def remove_group_member(user_id: int, group_id: int, session: AsyncSession
 
 async def get_group_members(
     group_id: int, session: AsyncSession, *, limit: int, offset: int
-) -> list[tuple[GroupMembership, User]]:
+) -> list[GroupMembershipWithUser]:
     """Return a page of the group's active memberships, each with its user, oldest first. Raises GroupNotFound.
 
     A membership whose user account is soft-deleted or no longer exists is left out, and paging
@@ -306,7 +307,7 @@ async def get_group_members(
         .limit(limit)
         .offset(offset)
     )
-    return list(result.all())
+    return [GroupMembershipWithUser(membership, user) for membership, user in result.all()]
 
 
 async def _find_active_group_assignment(
@@ -439,7 +440,7 @@ async def get_group_roles(
 
 async def get_group_assignments_of_role(
     role_id: int, session: AsyncSession, *, limit: int, offset: int
-) -> list[tuple[GroupRoleAssignment, Group]]:
+) -> list[GroupRoleAssignmentWithGroup]:
     """Return a page of the role's active group assignments, each with its group, ordered by assignment id.
 
     Raises when the role does not exist.
@@ -454,7 +455,7 @@ async def get_group_assignments_of_role(
         .limit(limit)
         .offset(offset)
     )
-    return list(result.all())
+    return [GroupRoleAssignmentWithGroup(assignment, group) for assignment, group in result.all()]
 
 
 async def get_group_role_assignment(assignment_id: int, role_id: int, session: AsyncSession) -> GroupRoleAssignment:
