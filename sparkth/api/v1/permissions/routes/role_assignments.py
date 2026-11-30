@@ -90,7 +90,7 @@ async def list_user_role_assignments(
 ) -> list[UserRoleAssignmentResponse]:
     """List a page of the users holding a role, by assignment id. Returns each user's scope and grant time."""
     role = await get_role(role_id, session)
-    rows = await get_user_assignments_of_role(role_id, limit, offset, session)
+    rows = await get_user_assignments_of_role(role_id, session, limit=limit, offset=offset)
     return [_build_user_assignment_response(assignment, user, role.name) for assignment, user in rows]
 
 
