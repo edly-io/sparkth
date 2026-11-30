@@ -17,9 +17,9 @@ from sparkth.plugins.compose.constants import (
     MAX_PLAN_STEPS,
     MAX_STEPS_PER_TURN,
     PLANNER_EXISTING_PLAN,
-    PLANNER_OPERATIONS,
+    PLANNER_LMS_OPERATIONS,
     PLANNER_PROMPT,
-    PLANNER_WITHOUT_OPERATIONS,
+    PLANNER_WITHOUT_LMS_OPERATIONS,
 )
 from sparkth.plugins.compose.lib.enums import OptionsFence
 from sparkth.plugins.compose.planner.middleware import (
@@ -87,7 +87,9 @@ def render_planner_prompt(agents: Sequence[Agent], *, existing_plan: ExistingPla
     lms_names = [agent.title for agent in agents if agent.runs_lms_operations]
     prompt = PLANNER_PROMPT.format(
         agents=listed,
-        operations=PLANNER_OPERATIONS.format(lms=", ".join(lms_names)) if lms_names else PLANNER_WITHOUT_OPERATIONS,
+        lms_operations=PLANNER_LMS_OPERATIONS.format(lms=", ".join(lms_names))
+        if lms_names
+        else PLANNER_WITHOUT_LMS_OPERATIONS,
         max_steps=MAX_STEPS_PER_TURN,
         max_plan_steps=MAX_PLAN_STEPS,
         options_tag=OptionsFence.MULTIPLE,

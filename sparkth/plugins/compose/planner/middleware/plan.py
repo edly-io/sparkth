@@ -17,7 +17,7 @@ from sparkth.plugins.compose.constants import (
     REJECT_SECOND_PLAN,
     REJECT_STEP_AFTER_PLAN,
     REJECT_STEP_NOT_NEXT,
-    REJECT_UNPLANNED_OPERATION,
+    REJECT_UNPLANNED_LMS_OPERATION,
 )
 from sparkth.plugins.compose.enums import TurnEventType
 from sparkth.plugins.compose.planner.middleware.messages import get_shown_plan, get_step_number, get_step_results
@@ -157,7 +157,7 @@ def enforce_plan(existing_plan: ExistingPlan | None, lms_agent_names: frozenset[
         is_lms_operation = tool_name in lms_agent_names
         if plan is None:
             if is_lms_operation and step_results:
-                return _rejected_call(request, REJECT_UNPLANNED_OPERATION)
+                return _rejected_call(request, REJECT_UNPLANNED_LMS_OPERATION)
             return await handler(request)
 
         # With a plan, the call must name a step that may run next, and the plan must have given that

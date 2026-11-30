@@ -255,7 +255,7 @@ class _TurnText:
     """
 
     def __init__(self, lms_agent_names: frozenset[str]) -> None:
-        self._lms_agents = lms_agent_names
+        self._lms_agent_names = lms_agent_names
         self._held: dict[str | None, list[str]] = {}
         self._calling: set[str | None] = set()
         self._last_shown_message: str | None = None
@@ -263,11 +263,11 @@ class _TurnText:
         self._agent_wrote_last = False
         self._tool_failed = False
         self._held_agent_text: list[str] = []
-        self._has_operation_run_last = False
+        self._has_lms_operation_run_last = False
 
     def note_step_started(self, agent: str | None) -> None:
         """Note that ``agent`` starts a new step, which has written nothing yet and had no tool fail."""
-        self._has_operation_run_last = agent in self._lms_agents
+        self._has_lms_operation_run_last = agent in self._lms_agent_names
         self._agent_wrote_last = False
         self._tool_failed = False
         self._held_agent_text = []
@@ -307,7 +307,7 @@ class _TurnText:
     def get_planner_text_to_show(self, message: BaseMessage) -> list[str]:
         """The text of the planner's ``message`` to show now: all of it after an operation, and otherwise
         none, the text being held with a note of whether the message calls a tool."""
-        if self._has_operation_run_last:
+        if self._has_lms_operation_run_last:
             return self._show(message.id, _text_blocks(message.content))
         if getattr(message, "tool_call_chunks", None) or getattr(message, "tool_calls", None):
             self._calling.add(message.id)

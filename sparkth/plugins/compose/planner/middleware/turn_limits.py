@@ -12,9 +12,9 @@ from sparkth.lib.audit.events import AuditModelInfo
 from sparkth.lib.i18n import gettext
 from sparkth.lib.log import get_logger
 from sparkth.plugins.compose.constants import (
+    LMS_OPERATION_RESULT_HEADING,
     MAX_REJECTED_PLANNER_CALLS,
     MAX_STEPS_PER_TURN,
-    OPERATION_RESULT_HEADING,
     STOPPED_EARLY_NOTICE,
 )
 from sparkth.plugins.compose.enums import TurnEventType
@@ -191,7 +191,7 @@ def end_turn_after_agent_offers_choices(
     """
     # The result of a step that has just run, when the last message is one.
     just_ran = get_step_results(state["messages"][-1:])
-    if not just_ran or just_ran[0].text.startswith(OPERATION_RESULT_HEADING):
+    if not just_ran or just_ran[0].text.startswith(LMS_OPERATION_RESULT_HEADING):
         return None
     if _agent_reply_ends_with_choices(just_ran[0].artifact or ""):
         logger.info("Agent '%s' offered the author choices; the turn ends there", just_ran[0].name)

@@ -14,12 +14,12 @@ from sparkth.lib.compose.constants import REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.lib.compose.hooks import Agent
 from sparkth.lib.testing import AddTranslation, AuditEventsFetcher, ScriptedChatModel
 from sparkth.plugins.compose.constants import (
+    LMS_OPERATION_RESULT_HEADING,
     MAX_PLAN_STEPS,
     MAX_STEPS_PER_TURN,
-    OPERATION_RESULT_HEADING,
     PLAN_TASK_MAX_CHARS,
     PLANNER_STEP_REQUEST,
-    PLANNER_WITHOUT_OPERATIONS,
+    PLANNER_WITHOUT_LMS_OPERATIONS,
     REFUSAL_MESSAGE,
     REJECT_MISSING_STEP_NUMBER,
     REJECT_OTHER_AGENTS_STEP,
@@ -27,7 +27,7 @@ from sparkth.plugins.compose.constants import (
     REJECT_SECOND_PLAN,
     REJECT_STEP_AFTER_PLAN,
     REJECT_STEP_NOT_NEXT,
-    REJECT_UNPLANNED_OPERATION,
+    REJECT_UNPLANNED_LMS_OPERATION,
     STEP_RESULT_HEADING,
     STEP_RESULT_TAIL_CHARS,
     STOPPED_EARLY_NOTICE,
@@ -44,7 +44,7 @@ from sparkth.plugins.compose.planner import (
     build_planner,
     render_planner_prompt,
 )
-from sparkth.plugins.compose.planner.tools import Operation, build_handoff_tool
+from sparkth.plugins.compose.planner.tools import LmsOperation, build_handoff_tool
 from sparkth.plugins.compose.planner.turn_activity import TurnActivity
 from sparkth.plugins.compose.planner.types import PlanSnapshot
 from sparkth.plugins.compose.prompt import render_system_prompt
@@ -112,12 +112,12 @@ def _step(reply: str) -> str:
 
 def _operated(result: str) -> str:
     """An operation's ``result`` as the planner and later steps read it."""
-    return f"{OPERATION_RESULT_HEADING}\n{result}"
+    return f"{LMS_OPERATION_RESULT_HEADING}\n{result}"
 
 
 def _returned(name: str, reply: str, call_id: str) -> ToolMessage:
     """The result of the step ``name`` that replied ``reply``, as the planner's conversation holds it."""
-    heading = OPERATION_RESULT_HEADING if name == LMS_AGENT.name else STEP_RESULT_HEADING
+    heading = LMS_OPERATION_RESULT_HEADING if name == LMS_AGENT.name else STEP_RESULT_HEADING
     return ToolMessage(f"{heading}\n{reply}", artifact=reply, tool_call_id=call_id, name=name)
 
 
@@ -784,7 +784,7 @@ class TestAnOperationAfterAStep:
 
         messages = await _run(planner_model, _agent_graph(STUB_AGENT, stub_model), _lms_agent(lms_model))
 
-        assert _rejected(messages, LMS_AGENT.name) == [REJECT_UNPLANNED_OPERATION]
+        assert _rejected(messages, LMS_AGENT.name) == [REJECT_UNPLANNED_LMS_OPERATION]
         assert lms_model.seen == []
 
     async def test_it_never_runs_after_an_operation_without_a_plan(self) -> None:
@@ -797,7 +797,7 @@ class TestAnOperationAfterAStep:
 
         messages = await _run(planner_model, _lms_agent(lms_model))
 
-        assert _rejected(messages, LMS_AGENT.name) == [REJECT_UNPLANNED_OPERATION]
+        assert _rejected(messages, LMS_AGENT.name) == [REJECT_UNPLANNED_LMS_OPERATION]
         assert len(lms_model.seen) == 1
 
     async def test_it_never_runs_as_a_step_the_plan_gives_an_agent(self) -> None:
@@ -827,7 +827,7 @@ class TestAnOperationAfterAStep:
         messages = await _run(planner_model, _agent_graph(STUB_AGENT, stub_model), _lms_agent(lms_model))
 
         assert _rejected(messages, SHOW_PLAN_TOOL_NAME) == [REJECT_PLAN_AFTER_A_STEP]
-        assert _rejected(messages, LMS_AGENT.name) == [REJECT_UNPLANNED_OPERATION]
+        assert _rejected(messages, LMS_AGENT.name) == [REJECT_UNPLANNED_LMS_OPERATION]
         assert lms_model.seen == []
 
     async def test_an_operation_as_the_first_step_needs_no_plan(self) -> None:
@@ -1083,7 +1083,7 @@ class TestAPlanFromAnEarlierMessage:
             existing_plan=WRITE_THEN_PUBLISH,
         )
 
-        assert _rejected(messages, LMS_AGENT.name) == [REJECT_UNPLANNED_OPERATION]
+        assert _rejected(messages, LMS_AGENT.name) == [REJECT_UNPLANNED_LMS_OPERATION]
         assert lms_model.seen == []
 
     async def test_a_numbered_step_after_one_outside_it_does_not_bring_it_back(self) -> None:
@@ -1113,7 +1113,7 @@ class TestAPlanFromAnEarlierMessage:
             existing_plan=plan,
         )
 
-        assert _rejected(messages, LMS_AGENT.name) == [REJECT_UNPLANNED_OPERATION]
+        assert _rejected(messages, LMS_AGENT.name) == [REJECT_UNPLANNED_LMS_OPERATION]
         assert lms_model.seen == []
 
     async def test_once_a_turn_follows_it_every_call_names_its_step(self) -> None:
@@ -1371,7 +1371,7 @@ class TestOperations:
 
         args = build_handoff_tool(graph).args
 
-        assert args["request"]["description"] == Operation.model_fields["request"].description
+        assert args["request"]["description"] == LmsOperation.model_fields["request"].description
 
 
 class TestPlannerPrompt:
@@ -1410,8 +1410,8 @@ class TestPlannerPrompt:
         without = render_planner_prompt([STUB_AGENT], existing_plan=None)
         with_operations = render_planner_prompt([STUB_AGENT, LMS_AGENT], existing_plan=None)
 
-        assert PLANNER_WITHOUT_OPERATIONS in without
-        assert PLANNER_WITHOUT_OPERATIONS not in with_operations
+        assert PLANNER_WITHOUT_LMS_OPERATIONS in without
+        assert PLANNER_WITHOUT_LMS_OPERATIONS not in with_operations
 
 
 class TestARunThatGoesWrong:

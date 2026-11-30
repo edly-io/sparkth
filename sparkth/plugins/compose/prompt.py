@@ -2,7 +2,7 @@ from datetime import datetime
 
 from sparkth.lib.compose.hooks import Agent
 from sparkth.plugins.compose.constants import (
-    OPERATOR_PROMPT,
+    LMS_AGENT_PROMPT_SKELETON,
     REFUSAL_MESSAGE,
     SYSTEM_PROMPT_SKELETON,
 )
@@ -21,12 +21,11 @@ def render_system_prompt(agent: Agent) -> str:
     substitution that varies per request. The refusal sentence is the English source constant,
     which the model is told to send in the conversation's language.
 
-    An agent that runs LMS operations replies to the planner, not the author, so it gets Compose's
-    prompt for LMS work instead, which holds the rules every LMS shares, with its own prompt under its
-    title.
+    An agent that runs LMS operations replies to the planner, not the author, so it gets the rules
+    every LMS agent shares instead, with its own prompt under its title.
     """
     if agent.runs_lms_operations:
-        return f"{OPERATOR_PROMPT}\n\n## {agent.title}\n{agent.prompt}"
+        return f"{LMS_AGENT_PROMPT_SKELETON}\n\n## {agent.title}\n{agent.prompt}"
     return SYSTEM_PROMPT_SKELETON.format(
         current_datetime=datetime.now(),
         refusal_message=REFUSAL_MESSAGE,

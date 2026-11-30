@@ -16,8 +16,8 @@ from sparkth.lib.audit.events import AuditModelInfo
 from sparkth.lib.compose.constants import REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.lib.i18n import gettext
 from sparkth.plugins.compose.constants import (
+    LMS_OPERATION_RESULT_HEADING,
     MAX_PLAN_STEPS,
-    OPERATION_RESULT_HEADING,
     PLAN_TASK_MAX_CHARS,
     PLAN_TASK_PATTERN,
     REFUSAL_MESSAGE,
@@ -40,7 +40,7 @@ class HandOff(BaseModel):
     step: int | None = Field(default=None, description=_STEP_FIELD_DESCRIPTION)
 
 
-class Operation(BaseModel):
+class LmsOperation(BaseModel):
     """What the planner gives an agent that runs LMS operations.
 
     An operation is LMS work, such as publishing, retrieving or managing a course. What it returns
@@ -61,7 +61,7 @@ class _StepOfAPlan(Protocol):
 def _format_agent_reply_as_data(reply: str, *, is_lms_operation: bool) -> str:
     """``reply`` of a step, an operation or not, under the heading that marks it as data, since it can carry
     text from an uploaded document or an LMS."""
-    heading = OPERATION_RESULT_HEADING if is_lms_operation else STEP_RESULT_HEADING
+    heading = LMS_OPERATION_RESULT_HEADING if is_lms_operation else STEP_RESULT_HEADING
     return f"{heading}\n{reply}"
 
 
@@ -78,7 +78,7 @@ def agent_input(messages: Sequence[AnyMessage], request: str) -> list[AnyMessage
     for message in messages:
         if isinstance(message, ToolMessage):
             if message.status != "error" and message.name != SHOW_PLAN_TOOL_NAME and message.artifact:
-                is_lms_operation = message.text.startswith(OPERATION_RESULT_HEADING)
+                is_lms_operation = message.text.startswith(LMS_OPERATION_RESULT_HEADING)
                 replies.append(_format_agent_reply_as_data(message.artifact, is_lms_operation=is_lms_operation))
             continue
         if isinstance(message, AIMessage) and message.tool_calls:
@@ -163,7 +163,7 @@ def build_handoff_tool(agent: AgentGraph) -> BaseTool:
         ),
         name=agent.spec.name,
         description=agent.spec.description,
-        args_schema=Operation if runs_lms_operations else HandOff,
+        args_schema=LmsOperation if runs_lms_operations else HandOff,
         response_format="content_and_artifact",
         tags=[AUDIT_SKIP_TAG],
     )

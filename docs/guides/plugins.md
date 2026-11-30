@@ -734,8 +734,8 @@ An `Agent` has eight fields:
   Its step never waits for the author, so it never ends a turn with choices. It runs without a
   plan only as a message's first step, and in a plan it's asked for the task the author was shown,
   so text a document or the LMS brought in can't start or change an operation. Its `prompt` goes
-  under its title after Compose's prompt for LMS work, which holds the rules every LMS shares, so it
-  only needs what is specific to its LMS. Its `title` is also the name the planner offers the author
+  under its title after the rules Compose gives every LMS agent, so it only needs what is specific to
+  its LMS. Its `title` is also the name the planner offers the author
   for its LMS, such as "Canvas", so name the LMS rather than the work.
 
 Define the agent in the plugin's `agent.py`, or in `plugin.py` when it's as short as an LMS agent, and

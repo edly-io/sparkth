@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from sparkth.lib.compose.hooks import Agent
-from sparkth.plugins.compose.constants import OPERATOR_PROMPT, REFUSAL_MESSAGE
+from sparkth.plugins.compose.constants import LMS_AGENT_PROMPT_SKELETON, REFUSAL_MESSAGE
 from sparkth.plugins.compose.prompt import render_system_prompt
 from sparkth.plugins.compose.tests.conftest import LMS_AGENT, STUB_AGENT
 
@@ -59,9 +59,9 @@ class TestLmsOperations:
     def test_no_agent_is_told_it_runs_lms_operations(self) -> None:
         assert LMS_HEADING not in render_system_prompt(STUB_AGENT)
 
-    def test_an_agent_that_runs_them_gets_its_prompt_under_its_title_after_the_operators(self) -> None:
+    def test_an_agent_that_runs_them_gets_its_prompt_under_its_title_after_the_shared_lms_rules(self) -> None:
         """The rules every LMS shares live in Compose once; the agent's prompt holds only its LMS's own."""
         prompt = render_system_prompt(LMS_AGENT)
 
-        assert prompt.index(OPERATOR_PROMPT) < prompt.index(f"## {LMS_AGENT.title}\n{LMS_AGENT.prompt}")
+        assert prompt.index(LMS_AGENT_PROMPT_SKELETON) < prompt.index(f"## {LMS_AGENT.title}\n{LMS_AGENT.prompt}")
         assert REFUSAL_MESSAGE not in prompt

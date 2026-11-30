@@ -22,7 +22,7 @@ from sparkth.lib.llm import small_model_for
 from sparkth.lib.models import LLMConfig
 from sparkth.lib.settings import get_settings
 from sparkth.lib.testing import ScriptedChatModel
-from sparkth.plugins.compose.constants import OPERATION_RESULT_HEADING
+from sparkth.plugins.compose.constants import LMS_OPERATION_RESULT_HEADING
 from sparkth.plugins.compose.enums import TurnEventType
 from sparkth.plugins.compose.models import Conversation, Message
 from sparkth.plugins.compose.planner import PlannedStep, PlannerSetup, TurnRouting
@@ -100,7 +100,7 @@ class _PlannerModel(ScriptedChatModel):
         if (
             isinstance(last, ToolMessage)
             and last.status != "error"
-            and not last.text.startswith(OPERATION_RESULT_HEADING)
+            and not last.text.startswith(LMS_OPERATION_RESULT_HEADING)
         ):
             self.messages = chain([AIMessage("")], self.messages)
         return super()._generate(messages, *args, **kwargs)
