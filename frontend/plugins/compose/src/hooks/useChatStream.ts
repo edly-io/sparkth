@@ -3,8 +3,7 @@ import { requestChatCompletionStream, stopChatTurn } from "@/plugins/compose/src
 import {
   ChatMessage,
   PlanSnapshot,
-  STREAM_STATUS_PHASES,
-  StreamStatusPhase,
+  StreamStatusEvent,
   TextAttachment,
   ToolCall,
 } from "@/plugins/compose/src/types";
@@ -25,66 +24,54 @@ interface UseChatStreamOptions {
 }
 
 function applyStatusEvent(
-  parsed: Record<string, unknown>,
+  event: StreamStatusEvent,
   assistantId: string,
   setMessages: UseChatStreamOptions["setMessages"],
 ) {
-  if (parsed.status === "scanning_section" && parsed.section) {
-    const section = parsed.section as {
-      type: string;
-      name: string;
-      source?: string;
-    };
-    setMessages((prev) =>
-      prev.map((msg) =>
-        msg.id === assistantId
-          ? {
-              ...msg,
-              statusPhase: undefined,
-              ragSections: [...(msg.ragSections ?? []), { ...section, state: "scanning" as const }],
-            }
-          : msg,
-      ),
-    );
-  } else if (parsed.status === "section_confirmed" && parsed.section) {
-    const sectionName = (parsed.section as { name: string }).name;
-    setMessages((prev) =>
-      prev.map((msg) =>
-        msg.id === assistantId
-          ? {
-              ...msg,
-              ragSections: msg.ragSections?.map((s) =>
-                s.name === sectionName ? { ...s, state: "confirmed" as const } : s,
-              ),
-            }
-          : msg,
-      ),
-    );
-  } else if (STREAM_STATUS_PHASES.includes(parsed.status as StreamStatusPhase)) {
-    const phase = parsed.status as StreamStatusPhase;
-    setMessages((prev) =>
-      prev.map((msg) => (msg.id === assistantId ? { ...msg, statusPhase: phase } : msg)),
-    );
-  } else if (parsed.status === "step" && typeof parsed.step_status === "string") {
-    const stepLabel = parsed.step_status;
-    setMessages((prev) =>
-      prev.map((msg) => (msg.id === assistantId ? { ...msg, stepLabel } : msg)),
-    );
-  } else if (parsed.status === "plan" && parsed.plan) {
-    const plan = parsed.plan as PlanSnapshot;
-    setMessages((prev) => prev.map((msg) => (msg.id === assistantId ? { ...msg, plan } : msg)));
-  } else if (parsed.status === "tool_call" && parsed.tool_name) {
-    const toolName = parsed.tool_name as string;
-    const toolStatus = parsed.tool_status as ToolCall["status"];
-    setMessages((prev) =>
-      prev.map((msg) => {
-        if (msg.id !== assistantId) return msg;
+  const update = (change: (msg: ChatMessage) => ChatMessage) =>
+    setMessages((prev) => prev.map((msg) => (msg.id === assistantId ? change(msg) : msg)));
+
+  switch (event.status) {
+    case "scanning_section": {
+      const { section } = event;
+      update((msg) => ({
+        ...msg,
+        statusPhase: undefined,
+        ragSections: [...(msg.ragSections ?? []), { ...section, state: "scanning" }],
+      }));
+      break;
+    }
+    case "section_confirmed": {
+      const { name } = event.section;
+      update((msg) => ({
+        ...msg,
+        ragSections: msg.ragSections?.map((s) =>
+          s.name === name ? { ...s, state: "confirmed" } : s,
+        ),
+      }));
+      break;
+    }
+    case "generating": {
+      const { status } = event;
+      update((msg) => ({ ...msg, statusPhase: status }));
+      break;
+    }
+    case "step": {
+      const stepLabel = event.step_status;
+      update((msg) => ({ ...msg, stepLabel }));
+      break;
+    }
+    case "plan": {
+      const { plan } = event;
+      update((msg) => ({ ...msg, plan }));
+      break;
+    }
+    case "tool_call": {
+      const { tool_name: toolName, tool_status: toolStatus } = event;
+      update((msg) => {
         const existing = msg.toolCalls ?? [];
         if (toolStatus === "running") {
-          return {
-            ...msg,
-            toolCalls: [...existing, { name: toolName, status: "running" as const }],
-          };
+          return { ...msg, toolCalls: [...existing, { name: toolName, status: "running" }] };
         }
         // TODO: tool_end events are matched by name alone; if the same tool is
         // called in parallel, the first running entry wins regardless of which
@@ -98,8 +85,12 @@ function applyStatusEvent(
           return t;
         });
         return { ...msg, toolCalls: updated };
-      }),
-    );
+      });
+      break;
+    }
+    default:
+      // A status the API does not declare is ignored; one it declares must be handled above.
+      event satisfies never;
   }
 }
 
@@ -110,14 +101,10 @@ const STREAM_STORAGE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 // responses rather than throwing QuotaExceededError silently.
 const STREAM_STORAGE_MAX_BYTES = 4 * 1024 * 1024;
 
-function saveStreamProgress(
-  conversationId: string | null,
-  content: string,
-  phase?: StreamStatusPhase,
-): void {
+function saveStreamProgress(conversationId: string | null, content: string): void {
   if (!conversationId) return;
   try {
-    const payload = JSON.stringify({ content, phase, timestamp: Date.now() });
+    const payload = JSON.stringify({ content, timestamp: Date.now() });
     if (payload.length > STREAM_STORAGE_MAX_BYTES) return;
     sessionStorage.setItem(STREAM_STORAGE_KEY(conversationId), payload);
   } catch {
@@ -140,22 +127,16 @@ export const RECOVERY_PLACEHOLDER_IDS = new Set(["restored-stream", "pending-res
 
 export interface StreamProgressData {
   content: string;
-  phase?: StreamStatusPhase;
 }
 
 export function getRestoredStreamData(conversationId: string): StreamProgressData | null {
   try {
     const raw = sessionStorage.getItem(STREAM_STORAGE_KEY(conversationId));
     if (!raw) return null;
-    const { content, phase, timestamp } = JSON.parse(raw) as {
-      content: string;
-      phase?: StreamStatusPhase;
-      timestamp: number;
-    };
+    const { content, timestamp } = JSON.parse(raw) as { content: string; timestamp: number };
     if (Date.now() - timestamp > STREAM_STORAGE_TTL_MS) return null;
-    // Return even if content is empty — phase alone (e.g. "scanning") is useful for UX.
-    if (!content && !phase) return null;
-    return { content, phase };
+    if (!content) return null;
+    return { content };
   } catch {
     return null;
   }
@@ -205,12 +186,7 @@ async function readStream(
         }
 
         if (parsed.status) {
-          // Persist the current RAG phase so a mid-stream refresh can show a
-          // meaningful message ("Scanning documents…") rather than a generic one.
-          if (parsed.status === "scanning_attachments" || parsed.status === "searching_documents") {
-            saveStreamProgress(conversationId, assistantText, parsed.status as StreamStatusPhase);
-          }
-          applyStatusEvent(parsed, assistantId, setMessages);
+          applyStatusEvent(parsed as StreamStatusEvent, assistantId, setMessages);
           continue;
         }
 
@@ -263,7 +239,7 @@ async function readStream(
 
   // Final flush: write all accumulated tokens before returning so a refresh in
   // the narrow gap between stream-end and DB commit still recovers the full text.
-  // useConversation's polling clears the key once the DB message lands.
+  // It is cleared once the stored reply lands or the next message is sent.
   saveStreamProgress(conversationId, assistantText);
 
   return {
@@ -341,6 +317,8 @@ export function useChatStream({
       // Strip recovery placeholders before starting a fresh stream — prevents the
       // post-refresh polling from conflicting with a new, live stream.
       setMessages((prev) => prev.filter((m) => !RECOVERY_PLACEHOLDER_IDS.has(m.id)));
+      // An earlier reply's saved text must not come back under this one after a refresh.
+      clearStreamProgress(conversationId);
 
       const userMessage: ChatMessage = {
         id: crypto.randomUUID(),

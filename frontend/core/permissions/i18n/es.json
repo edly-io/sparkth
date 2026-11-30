@@ -2,6 +2,17 @@
   "permissions": {
     "title": "Acceso y permisos",
     "subtitle": "Consulta y gestiona quién puede hacer qué en Sparkth.",
+    "picker": {
+      "search": "Buscar permisos",
+      "chosen": "{count, plural, one {# elegido} other {# elegidos}}",
+      "noMatches": "Ningún permiso coincide."
+    },
+    "risks": {
+      "label": "Riesgos",
+      "delegates_access": "Puede dar acceso a otros",
+      "private_data": "Ve datos privados",
+      "deletes": "Puede eliminar"
+    },
     "nav": {
       "label": "Secciones de acceso",
       "roles": "Roles",
@@ -27,16 +38,31 @@
         "list": "Lista",
         "compare": "Comparar permisos"
       },
+      "form": {
+        "name": "Nombre",
+        "description": "Descripción",
+        "nameTaken": "Ya existe un rol con este nombre."
+      },
       "create": {
         "button": "Crear rol",
         "title": "Crear rol",
         "intro": "Ponle el nombre del trabajo que hace la gente.",
-        "name": "Nombre",
-        "description": "Descripción",
-        "cancel": "Cancelar",
         "submit": "Crear",
-        "nameTaken": "Ya existe un rol con este nombre.",
-        "failed": "No se pudo crear el rol. Inténtalo de nuevo."
+        "failed": "No se pudo crear el rol. Inténtalo de nuevo.",
+        "startFrom": {
+          "label": "Empezar desde",
+          "none": "Sin permisos",
+          "duplicate": "Un duplicado de otro rol",
+          "duplicateSource": "Rol que duplicar",
+          "choose": "Elegir permisos"
+        },
+        "permissionsLoading": "Cargando los permisos…",
+        "permissionsFailed": "No se pudieron cargar los permisos. Inténtalo de nuevo."
+      },
+      "edit": {
+        "title": "Editar rol",
+        "save": "Guardar",
+        "failed": "No se pudo guardar el rol. Inténtalo de nuevo."
       },
       "menu": {
         "label": "Más acciones para {name}",
@@ -48,15 +74,29 @@
         "nobody": "Nadie tiene este rol. No se puede deshacer.",
         "confirm": "Eliminar",
         "pending": "Eliminando…",
-        "cancel": "Cancelar",
         "failed": "No se pudo eliminar el rol. Inténtalo de nuevo."
       },
-      "risks": {
-        "label": "Riesgos",
-        "delegates_access": "Puede dar acceso a otros",
-        "private_data": "Ve datos privados",
-        "deletes": "Puede eliminar"
-      }
+      "detail": {
+        "breadcrumb": "Ruta de navegación",
+        "notFound": "Este rol no existe.",
+        "loadFailed": "No se pudo cargar el rol. Inténtalo de nuevo más tarde.",
+        "permissionsLoading": "Cargando los permisos…",
+        "permissionsFailed": "No se pudieron cargar los permisos. Inténtalo de nuevo más tarde.",
+        "edit": "Editar",
+        "duplicate": "Duplicar",
+        "delete": "Eliminar",
+        "save": "Guardar cambios",
+        "saveFailed": "No se pudieron guardar los permisos. Inténtalo de nuevo.",
+        "saved": "Guardado",
+        "list": {
+          "label": "Permisos",
+          "filter": "Filtrar permisos",
+          "granted": "<strong>{granted}</strong> de {total} permisos concedidos",
+          "groupCount": "{granted} de {total}",
+          "allInCategory": "Todos los permisos en {category}"
+        }
+      },
+      "cancel": "Cancelar"
     },
     "groups": {
       "label": "Grupos",
