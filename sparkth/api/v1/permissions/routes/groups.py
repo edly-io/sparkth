@@ -22,9 +22,8 @@ from sparkth.api.v1.permissions.schemas import (
     GroupRoleAssignmentResponse,
     GroupUpdate,
 )
-from sparkth.core.models.user import User
 from sparkth.core.permissions import groups as group_engine
-from sparkth.core.permissions.models import Group, GroupMembership, GroupRoleAssignment
+from sparkth.core.permissions.models import Group
 from sparkth.core.permissions.roles import list_roles
 from sparkth.lib.db import get_async_session
 from sparkth.lib.permissions import (
@@ -51,31 +50,6 @@ def _group_to_response(group: Group) -> GroupResponse:
     if group.id is None:
         raise RuntimeError(f"Group has no id: {group!r}")
     return GroupResponse(id=group.id, name=group.name, description=group.description)
-
-
-def _build_group_member_response(membership: GroupMembership, user: User) -> GroupMemberResponse:
-    """Assemble the response for a member from their membership and user rows, leaving the email out."""
-    return GroupMemberResponse(
-        user_id=membership.user_id, name=user.name, username=user.username, added_at=membership.created_at
-    )
-
-
-def _build_group_role_response(
-    assignment: GroupRoleAssignment, group: Group, role_name: str
-) -> GroupRoleAssignmentResponse:
-    """Assemble the response for a group's role assignment, guarding the persisted-id invariant."""
-    if assignment.id is None:
-        raise RuntimeError(f"Group role assignment has no id: {assignment!r}")
-    return GroupRoleAssignmentResponse(
-        id=assignment.id,
-        group_id=assignment.group_id,
-        group_name=group.name,
-        role_id=assignment.role_id,
-        role_name=role_name,
-        scope=assignment.scope,
-        scope_object_id=assignment.scope_object_id,
-        assigned_at=assignment.created_at,
-    )
 
 
 @router.get("", response_model=list[GroupResponse])
@@ -147,7 +121,7 @@ async def list_group_members(
     Returns each member's id, name, username and join time.
     """
     members = await group_engine.get_group_members(group_id, session, limit=limit, offset=offset)
-    return [_build_group_member_response(membership, user) for membership, user in members]
+    return [GroupMemberResponse.from_membership(membership, user) for membership, user in members]
 
 
 @router.post(
@@ -169,7 +143,7 @@ async def add_group_members(
     # ponytail: one lookup per user, capped by the request limit; one batched query if that ceiling rises.
     users = [await get_user(user_id, session) for user_id in user_ids]
     memberships = [await group_engine.add_group_member(user_id, group_id, session) for user_id in user_ids]
-    response = [_build_group_member_response(membership, user) for membership, user in zip(memberships, users)]
+    response = [GroupMemberResponse.from_membership(membership, user) for membership, user in zip(memberships, users)]
     await session.commit()
     return response
 
@@ -212,4 +186,7 @@ async def list_group_roles(
     assignments = await group_engine.get_group_roles(group_id, session, limit=limit, offset=offset)
     roles = await list_roles({assignment.role_id for assignment in assignments}, session)
     role_names = {role.id: role.name for role in roles}
-    return [_build_group_role_response(assignment, group, role_names[assignment.role_id]) for assignment in assignments]
+    return [
+        GroupRoleAssignmentResponse.from_assignment(assignment, group, role_names[assignment.role_id])
+        for assignment in assignments
+    ]
