@@ -178,7 +178,7 @@ async def list_group_role_assignments(
 async def assign_role_to_groups(
     role_id: int, payload: GroupRoleAssignmentsCreate, session: AsyncSession = Depends(get_async_session)
 ) -> list[GroupRoleAssignmentResponse]:
-    """Give a role to up to 100 groups at one scope, all or nothing.
+    """Give a role to groups at one scope, up to the request limit, all or nothing.
 
     Every group must exist, else the request answers 404 and changes nothing; an unknown or invalid scope
     answers 422 likewise. A group that already holds the role at that scope is returned unchanged, and an id
@@ -186,7 +186,7 @@ async def assign_role_to_groups(
     """
     role = await get_role(role_id, session)
     group_ids = list(dict.fromkeys(payload.group_ids))
-    # ponytail: one lookup per group, capped at 100 per request; one batched query if that ceiling rises.
+    # ponytail: one lookup per group, capped by the request limit; one batched query if that ceiling rises.
     groups = [await group_engine.get_group(group_id, session) for group_id in group_ids]
     permission_scope = _resolve_grant_scope(payload.scope, payload.scope_object_id)
     assignments = [
@@ -208,14 +208,14 @@ async def assign_role_to_groups(
 async def revoke_group_role_assignments(
     role_id: int, payload: RoleAssignmentsRevoke, session: AsyncSession = Depends(get_async_session)
 ) -> None:
-    """Take a role away from up to 100 groups, given as ``assignment_ids`` in the request body.
+    """Take a role away from groups, given as ``assignment_ids`` in the request body, up to the request limit.
 
     All or nothing: an id that is unknown, already revoked or of another role answers 404, and an assignment
     whose stored scope kind is no longer registered answers 422; either way nothing is revoked. Returns 204
     No Content.
     """
     role = await get_role(role_id, session)
-    # ponytail: one lookup per id, capped at 100 per request; one batched query if that ceiling rises.
+    # ponytail: one lookup per id, capped by the request limit; one batched query if that ceiling rises.
     assignments = [
         await group_engine.get_group_role_assignment(i, role_id, session) for i in dict.fromkeys(payload.assignment_ids)
     ]

@@ -1238,7 +1238,7 @@ export interface paths {
         put?: never;
         /**
          * Assign Role To Groups
-         * @description Give a role to up to 100 groups at one scope, all or nothing.
+         * @description Give a role to groups at one scope, up to the request limit, all or nothing.
          *
          *     Every group must exist, else the request answers 404 and changes nothing; an unknown or invalid scope
          *     answers 422 likewise. A group that already holds the role at that scope is returned unchanged, and an id
@@ -1247,7 +1247,7 @@ export interface paths {
         post: operations["assign_role_to_groups_api_v1_permissions_roles__role_id__assignments_groups_post"];
         /**
          * Revoke Group Role Assignments
-         * @description Take a role away from up to 100 groups, given as ``assignment_ids`` in the request body.
+         * @description Take a role away from groups, given as ``assignment_ids`` in the request body, up to the request limit.
          *
          *     All or nothing: an id that is unknown, already revoked or of another role answers 404, and an assignment
          *     whose stored scope kind is no longer registered answers 422; either way nothing is revoked. Returns 204
