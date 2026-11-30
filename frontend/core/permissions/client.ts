@@ -1,11 +1,13 @@
 import { api, bearer, call } from "@/lib/api";
 import type {
   GroupResponse,
+  GroupRoleAssignment,
   PermissionCheckResult,
   PermissionResponse,
   RoleCreate,
   RoleResponse,
   RoleUpdate,
+  UserRoleAssignment,
 } from "@/core/permissions/types";
 import type { PermissionName } from "@/lib/permissions/names";
 
@@ -110,6 +112,40 @@ export async function deleteRole(token: string, roleId: number): Promise<void> {
   await call(() =>
     api.DELETE("/api/v1/permissions/roles/{role_id}", {
       params: { path: { role_id: roleId } },
+      headers: bearer(token),
+    }),
+  );
+}
+
+/** Which part of a long list to load: at most `limit` entries, skipping the first `offset`. */
+export interface PageQuery {
+  limit: number;
+  offset: number;
+}
+
+/** One page of the users given a role directly, each with where it is held. */
+export async function listRoleUserAssignments(
+  token: string,
+  roleId: number,
+  page: PageQuery,
+): Promise<UserRoleAssignment[]> {
+  return call<UserRoleAssignment[]>(() =>
+    api.GET("/api/v1/permissions/roles/{role_id}/assignments/users", {
+      params: { path: { role_id: roleId }, query: page },
+      headers: bearer(token),
+    }),
+  );
+}
+
+/** One page of the groups given a role, each with where it is held. */
+export async function listRoleGroupAssignments(
+  token: string,
+  roleId: number,
+  page: PageQuery,
+): Promise<GroupRoleAssignment[]> {
+  return call<GroupRoleAssignment[]>(() =>
+    api.GET("/api/v1/permissions/roles/{role_id}/assignments/groups", {
+      params: { path: { role_id: roleId }, query: page },
       headers: bearer(token),
     }),
   );
