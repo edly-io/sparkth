@@ -23,7 +23,7 @@ async def list_user_summaries(
 
     An empty ``identifier`` keeps everyone.
     """
-    users = await list_users(identifier, limit, offset, session)
+    users = await list_users(identifier, session, limit=limit, offset=offset)
     return [UserSummary.model_validate(user) for user in users]
 
 

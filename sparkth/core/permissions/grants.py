@@ -166,7 +166,7 @@ async def revoke_role(
 
 
 async def get_user_assignments_of_role(
-    role_id: int, limit: int, offset: int, session: AsyncSession
+    role_id: int, session: AsyncSession, *, limit: int, offset: int
 ) -> list[tuple[RoleAssignment, User]]:
     """Return a page of the role's active user assignments, each with its user, ordered by assignment id.
 
