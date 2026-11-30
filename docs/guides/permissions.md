@@ -195,6 +195,10 @@ empty and reports a `total` of 0. `role_id`, `scope` (a scope kind) and `search`
 name contains, whatever its case) narrow the list and the total. `search` matches the name only, never the
 email or username, and a `role_id` the caller may not read lists nothing.
 
+Each assignment carries `source`, who gave the role: `user` when someone gave it, or `system` for the two roles
+every account is given when it is created (`sparkth_user` at its own `user` scope and `plugin_user` at `global`).
+The assignments given by the system are listed after all the others.
+
 A user who holds `plugin_user` at `plugin:<name>` instead of at `global` can use only those plugins.
 Every account holds `plugin_user` at `global`, so an assignment at a plugin changes nothing until the `global`
 assignment is revoked. To limit a user to some plugins, assign `plugin_user` at each allowed plugin and revoke

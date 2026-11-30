@@ -5,6 +5,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.api.v1.permissions.constants import MAX_ASSIGNMENT_PAGE_SIZE
 from sparkth.core.models.user import User
+from sparkth.core.permissions.grants import assign_default_roles
 from sparkth.core.permissions.models import Role
 from sparkth.lib.testing import (
     add_group_role_assignment,
@@ -58,6 +59,7 @@ async def test_lists_the_assignments_of_a_role_the_caller_may_read(
         "role_name": "grader",
         "scope": "plugin",
         "scope_object_id": "pxc",
+        "source": "user",
     }
 
 
@@ -179,3 +181,21 @@ async def test_rejects_a_role_id_below_one(client: AsyncClient, session: AsyncSe
     response = await client.get(ASSIGNMENTS_URL, params={"role_id": 0})
 
     assert response.status_code == 422
+
+
+async def test_lists_the_roles_given_at_sign_up_after_the_others(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    await grant_permissions(session, current_user, ["role.read"], "global", None)
+    sara = await make_user(session, "sara")
+    omar = await make_user(session, "omar")
+    assert omar.id is not None
+    await add_role_assignment(session, sara, await make_role(session, "grader", []), "global", None)
+    await assign_default_roles(omar.id, session)
+    await session.commit()
+
+    body = (await client.get(ASSIGNMENTS_URL)).json()
+
+    sources = [assignment["source"] for assignment in body["assignments"]]
+    assert sources[-2:] == ["system", "system"]
+    assert "user" in sources[:-2]

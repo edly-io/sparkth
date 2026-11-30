@@ -7,7 +7,7 @@ Each active grant removed is recorded as a ``role.unassigned`` or ``group.role_r
 
 from typing import Any
 
-from sqlalchemy import ColumnElement, and_, delete, func, literal, union_all
+from sqlalchemy import ColumnElement, String, Subquery, and_, case, cast, delete, func, literal, or_, union_all
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -15,7 +15,7 @@ from sqlmodel.sql.expression import Select
 
 from sparkth.core.models.user import User
 from sparkth.core.permissions.constants import PLUGIN_USER_ROLE, SPARKTH_USER_ROLE
-from sparkth.core.permissions.enums import AssigneeType
+from sparkth.core.permissions.enums import AssigneeType, GrantSource
 from sparkth.core.permissions.exceptions import RoleAssignmentNotFound, RoleNotFound
 from sparkth.core.permissions.models import Group, GroupRoleAssignment, Role, RoleAssignment
 from sparkth.core.permissions.scopes import GLOBAL, PLUGIN, USER, PermissionScope
@@ -328,6 +328,24 @@ def _select_active_group_grants() -> Select[Any]:
     )
 
 
+def _is_granted_by_system(grants: Subquery) -> ColumnElement[bool]:
+    """Say which grants are the ones every account is given when it is created.
+
+    Args:
+        grants: The grants to test, joined to their role.
+
+    Returns:
+        A condition true for the default user role at the account's own scope and the plugin user role at global.
+    """
+    is_own_user_role = and_(
+        col(Role.name) == SPARKTH_USER_ROLE,
+        grants.c.scope == USER.name,
+        grants.c.scope_object_id == cast(grants.c.assignee_id, String),
+    )
+    is_plugin_user_role = and_(col(Role.name) == PLUGIN_USER_ROLE, grants.c.scope == GLOBAL.name)
+    return and_(grants.c.assignee_type == AssigneeType.USER.value, or_(is_own_user_role, is_plugin_user_role))
+
+
 async def get_role_grant_page(
     role_ids: set[int] | None,
     session: AsyncSession,
@@ -348,13 +366,21 @@ async def get_role_grant_page(
         offset: How many grants to skip.
 
     Returns:
-        The grants, newest first, leaving out those of deleted users, with the total across all
-        pages. A page past the last one is empty and reports a total of zero.
+        The grants, newest first with those given by the system after the others, leaving out those of
+        deleted users, with the total across all pages. A page past the last one is empty and reports a
+        total of zero.
     """
     grants = union_all(_select_active_user_grants(), _select_active_group_grants()).subquery()
-    statement: Select[Any] = Select(grants, col(Role.name).label("role_name"), func.count().over().label("total")).join(
-        Role, col(Role.id) == grants.c.role_id
-    )
+    # A condition that cannot be decided counts as false, so the label and the order always agree.
+    is_granted_by_system = _is_granted_by_system(grants).is_(True)
+    statement: Select[Any] = Select(
+        grants,
+        col(Role.name).label("role_name"),
+        case(
+            (is_granted_by_system, GrantSource.GRANTED_BY_SYSTEM.value), else_=GrantSource.GRANTED_BY_USER.value
+        ).label("source"),
+        func.count().over().label("total"),
+    ).join(Role, col(Role.id) == grants.c.role_id)
     if role_ids is not None:
         statement = statement.where(grants.c.role_id.in_(role_ids))
     if scope is not None:
@@ -362,7 +388,8 @@ async def get_role_grant_page(
     if search is not None:
         statement = statement.where(grants.c.assignee_name.icontains(search, autoescape=True))
     newest_first = (grants.c.assigned_at.desc(), grants.c.assignee_type, grants.c.id.desc())
-    rows = (await session.exec(statement.order_by(*newest_first).limit(limit).offset(offset))).all()
+    ordered = statement.order_by(is_granted_by_system, *newest_first)
+    rows = (await session.exec(ordered.limit(limit).offset(offset))).all()
     return RoleGrantPage(
         grants=[
             RoleGrant(
@@ -374,6 +401,7 @@ async def get_role_grant_page(
                 role_name=row.role_name,
                 scope=row.scope,
                 scope_object_id=row.scope_object_id,
+                source=GrantSource(row.source),
                 assigned_at=row.assigned_at,
             )
             for row in rows

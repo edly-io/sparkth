@@ -20,3 +20,12 @@ class AssigneeType(StrEnum):
 
     USER = "user"
     GROUP = "group"
+
+
+class GrantSource(StrEnum):
+    """Who gave an assignee a role."""
+
+    # Given to that person or group by a user.
+    GRANTED_BY_USER = "user"
+    # Given to the account by the system when it was created.
+    GRANTED_BY_SYSTEM = "system"

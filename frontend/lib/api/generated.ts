@@ -1025,10 +1025,11 @@ export interface paths {
         };
         /**
          * List Role Assignments
-         * @description List a page of the active role assignments of users and groups, newest first.
+         * @description List a page of the active role assignments of users and groups.
          *
-         *     Only the assignments of roles the caller may read are listed and counted, so asking for a role
-         *     the caller may not read lists nothing. The filters narrow both the page and the total.
+         *     Those a user gave come first, then those the system gave, each newest first. Only the assignments
+         *     of roles the caller may read are listed and counted, so asking for a role the caller may not read
+         *     lists nothing. The filters narrow both the page and the total.
          *
          *     Returns:
          *         The page of assignments, and the total across all pages. A page past the last one is empty
@@ -2683,6 +2684,12 @@ export interface components {
             /** Expires At */
             expires_at?: string | null;
         };
+        /**
+         * GrantSource
+         * @description Who gave an assignee a role.
+         * @enum {string}
+         */
+        GrantSource: "user" | "system";
         /** GroupCreate */
         GroupCreate: {
             /** Description */
@@ -3272,6 +3279,8 @@ export interface components {
             scope: string;
             /** Scope Object Id */
             scope_object_id: string | null;
+            /** @description Who gave the role: a user, or the system at sign-up. */
+            source: components["schemas"]["GrantSource"];
         };
         /**
          * RoleAssignmentsRevoke
