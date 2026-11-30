@@ -1,8 +1,7 @@
 import { api, bearer, call, type Schema } from "@/lib/api";
 
 export type ActivitySummary = Schema<"ActivitySummary">;
-/** The level an activity launches at: as a learner (`play`) or as its author (`edit`). */
-export type LaunchPermission = "play" | "edit";
+export type LaunchPermission = Schema<"PreviewLevel">;
 
 export async function listActivities(
   token: string,
