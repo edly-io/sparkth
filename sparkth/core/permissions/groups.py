@@ -285,10 +285,13 @@ async def remove_group_member(user_id: int, group_id: int, session: AsyncSession
         )
 
 
-async def get_group_members(group_id: int, session: AsyncSession) -> list[tuple[GroupMembership, User]]:
-    """Return the group's active memberships, each with its user, oldest first. Raises GroupNotFound.
+async def get_group_members(
+    group_id: int, session: AsyncSession, *, limit: int, offset: int
+) -> list[tuple[GroupMembership, User]]:
+    """Return a page of the group's active memberships, each with its user, oldest first. Raises GroupNotFound.
 
-    A membership whose user account is soft-deleted or no longer exists is left out.
+    A membership whose user account is soft-deleted or no longer exists is left out, and paging
+    counts only the rows that remain.
     """
     await get_group(group_id, session)
     result = await session.exec(
@@ -300,6 +303,8 @@ async def get_group_members(group_id: int, session: AsyncSession) -> list[tuple[
             User.is_deleted == False,
         )
         .order_by(col(GroupMembership.created_at), col(GroupMembership.id))
+        .limit(limit)
+        .offset(offset)
     )
     return list(result.all())
 
@@ -414,8 +419,10 @@ async def revoke_role_from_group(
         )
 
 
-async def get_group_roles(group_id: int, session: AsyncSession) -> list[GroupRoleAssignment]:
-    """Return the group's active role assignments, oldest first. Raises GroupNotFound."""
+async def get_group_roles(
+    group_id: int, session: AsyncSession, *, limit: int, offset: int
+) -> list[GroupRoleAssignment]:
+    """Return a page of the group's active role assignments, oldest first. Raises GroupNotFound."""
     await get_group(group_id, session)
     result = await session.exec(
         select(GroupRoleAssignment)
@@ -424,12 +431,16 @@ async def get_group_roles(group_id: int, session: AsyncSession) -> list[GroupRol
             GroupRoleAssignment.is_deleted == False,
         )
         .order_by(col(GroupRoleAssignment.id))
+        .limit(limit)
+        .offset(offset)
     )
     return list(result.all())
 
 
-async def get_group_assignments_of_role(role_id: int, session: AsyncSession) -> list[tuple[GroupRoleAssignment, Group]]:
-    """Return the active group assignments of the role, each with its group, ordered by assignment id.
+async def get_group_assignments_of_role(
+    role_id: int, session: AsyncSession, *, limit: int, offset: int
+) -> list[tuple[GroupRoleAssignment, Group]]:
+    """Return a page of the role's active group assignments, each with its group, ordered by assignment id.
 
     Raises when the role does not exist.
     """
@@ -440,6 +451,8 @@ async def get_group_assignments_of_role(role_id: int, session: AsyncSession) -> 
         .join(Group, col(Group.id) == col(GroupRoleAssignment.group_id))
         .where(GroupRoleAssignment.role_id == role_id, GroupRoleAssignment.is_deleted == False)
         .order_by(col(GroupRoleAssignment.id))
+        .limit(limit)
+        .offset(offset)
     )
     return list(result.all())
 
