@@ -4,8 +4,9 @@ Authored with LLM (Claude) assistance."""
 import typer
 
 from sparkth.core.permissions.grants import validate_plugin_scope_object
+from sparkth.core.plugins.exceptions import PluginNotLoaded
 from sparkth.lib.permissions import get_permission_scope
-from sparkth.lib.permissions.exceptions import PermissionScopeNotFound, PluginNotLoaded
+from sparkth.lib.permissions.exceptions import PermissionScopeNotFound
 from sparkth.lib.permissions.scopes import PermissionScope
 from sparkth.lib.plugins import get_plugin_loader
 

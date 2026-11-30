@@ -10,6 +10,7 @@ registry onto the app at startup (Starlette dispatches by MRO).
 from fastapi import status
 
 from sparkth.api.v1.permissions.routes import router
+from sparkth.core.plugins.exceptions import PluginNotLoaded
 from sparkth.lib.exceptions.handlers import register_exception_handler
 from sparkth.lib.permissions.exceptions import (
     GroupAlreadyExists,
@@ -17,7 +18,6 @@ from sparkth.lib.permissions.exceptions import (
     InvalidScopeObjectId,
     PermissionNotFound,
     PermissionScopeNotFound,
-    PluginNotLoaded,
     RoleAlreadyExists,
     RoleAssignmentNotFound,
     RoleIsBuiltin,
