@@ -11,7 +11,12 @@
       "label": "Risks",
       "delegates_access": "Can give others access",
       "private_data": "Sees private data",
-      "deletes": "Can delete"
+      "deletes": "Can delete",
+      "explanations": {
+        "delegates_access": "Holders can give themselves or others more access. Grant it only to people you trust with Admin-level decisions.",
+        "private_data": "When it covers more than their own records, holders can read other people's private information.",
+        "deletes": "Holders can permanently remove data."
+      }
     },
     "nav": {
       "label": "Access sections",
@@ -55,7 +60,12 @@
         "notGranted": "Not granted",
         "permission": "Permission",
         "noRole": "No role has this yet",
-        "note": "This page is for comparing only. To change what a role can do, click its name to open the role."
+        "note": "This page is for comparing only. To change what a role can do, click its name to open the role.",
+        "details": {
+          "close": "Close details",
+          "grantedRoles": "Roles that have it",
+          "noGrantedRoles": "None yet. Nobody can do this until a role includes it."
+        }
       },
       "create": {
         "button": "Create role",

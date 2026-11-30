@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
 import { screen, within } from "@testing-library/react";
 import { renderWithIntl } from "@/tests/intl";
 import { RoleComparisonGrid } from "@/core/permissions/components/ui/RoleComparisonGrid";
@@ -45,7 +46,13 @@ const ROLES = [
 
 function renderGrid() {
   renderWithIntl(
-    <RoleComparisonGrid caption="Users & access" permissions={PERMISSIONS} roles={ROLES} />,
+    <RoleComparisonGrid
+      caption="Users & access"
+      permissions={PERMISSIONS}
+      roles={ROLES}
+      selectedPermission={null}
+      onSelectPermission={vi.fn()}
+    />,
   );
 }
 
@@ -79,6 +86,8 @@ describe("RoleComparisonGrid", () => {
         caption="Users & access"
         permissions={PERMISSIONS}
         roles={[{ ...ROLES[0], is_default: true }]}
+        selectedPermission={null}
+        onSelectPermission={vi.fn()}
       />,
     );
 
@@ -121,5 +130,28 @@ describe("RoleComparisonGrid", () => {
     expect(
       within(screen.getByRole("row", { name: /See roles/ })).queryByText("No role has this yet"),
     ).not.toBeInTheDocument();
+  });
+
+  it("hands over the permission whose label is clicked, and marks the one whose details are open", async () => {
+    const onSelectPermission = vi.fn();
+    renderWithIntl(
+      <RoleComparisonGrid
+        caption="Users & access"
+        permissions={PERMISSIONS}
+        roles={ROLES}
+        selectedPermission="role.read"
+        onSelectPermission={onSelectPermission}
+      />,
+    );
+
+    const selected = screen.getByRole("button", { name: "See roles" });
+    expect(selected).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Edit roles" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Edit roles" }));
+
+    expect(onSelectPermission).toHaveBeenCalledWith("role.update");
   });
 });

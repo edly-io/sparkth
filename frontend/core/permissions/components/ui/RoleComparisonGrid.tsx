@@ -1,8 +1,8 @@
 "use client";
 
-import { useId } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { twMerge } from "tailwind-merge";
 import { GrantStatusIcon } from "@/core/permissions/components/ui/GrantStatusIcon";
 import { RiskChips } from "@/core/permissions/components/ui/RiskChips";
 import { RoleTypeBadge } from "@/core/permissions/components/ui/RoleBadges";
@@ -15,22 +15,27 @@ const PERMISSION_COLUMN_WIDTH = "[--permission-column:200px] sm:[--permission-co
 const ROLE_COLUMN_WIDTH = 112;
 
 /**
- * A table of permissions (rows) by roles (columns), named `caption`. Each cell says whether the
- * role is granted the permission. Columns have fixed widths; text that does not fit is cut short.
+ * A table of permissions (rows) by roles (columns), named `caption`. Each cell says whether
+ * the role is granted the permission; clicking a permission's label selects it.
  */
 export function RoleComparisonGrid({
   caption,
   permissions,
   roles,
+  selectedPermission,
+  onSelectPermission,
 }: {
   caption: string;
   permissions: PermissionResponse[];
   roles: RoleResponse[];
+  /** The permission whose details are open, marked in its row. */
+  selectedPermission: string | null;
+  /** Called with a permission's name when its label is clicked. */
+  onSelectPermission: (permission: string) => void;
 }) {
   const t = useTranslations("permissions.roles.compare");
   const columns = roles.map((role) => ({ role, granted: new Set(role.permissions) }));
   const grantedToSomeRole = new Set(roles.flatMap((role) => role.permissions));
-  const labelIdPrefix = useId();
 
   return (
     <div className="w-fit max-w-full overflow-x-auto rounded-xl border border-border bg-card">
@@ -70,20 +75,31 @@ export function RoleComparisonGrid({
         </thead>
         <tbody>
           {permissions.map(({ name, label, risks }) => (
-            <tr key={name}>
+            <tr
+              key={name}
+              className={name === selectedPermission ? "bg-primary-500/10" : undefined}
+            >
               <th
                 scope="row"
-                aria-labelledby={`${labelIdPrefix}-${name}`}
-                className="sticky left-0 space-y-1 border-r border-t border-border bg-card px-4 py-3 text-left font-normal"
+                aria-labelledby={`permission-label-${name}`}
+                className={twMerge(
+                  "sticky left-0 space-y-1 border-r border-t border-border bg-card px-4 py-3 text-left font-normal",
+                  // Opaque, so the role cells scrolling under it stay hidden; matches the row's tint.
+                  name === selectedPermission &&
+                    "bg-[color-mix(in_srgb,var(--color-primary-500)_10%,var(--color-card))]",
+                )}
               >
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span
-                    id={`${labelIdPrefix}-${name}`}
+                  <button
+                    type="button"
+                    id={`permission-label-${name}`}
                     title={label}
-                    className="max-w-full truncate font-medium text-foreground"
+                    aria-expanded={name === selectedPermission}
+                    onClick={() => onSelectPermission(name)}
+                    className="max-w-full truncate text-left font-medium text-foreground hover:underline aria-expanded:text-primary-700 dark:aria-expanded:text-primary-300"
                   >
                     {label}
-                  </span>
+                  </button>
                   <RiskChips risks={risks} />
                 </div>
                 <code title={name} className="block truncate text-xs text-muted-foreground">
