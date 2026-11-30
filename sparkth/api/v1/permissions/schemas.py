@@ -123,6 +123,8 @@ class GroupMembersChange(BaseModel):
 
 
 class GroupMemberResponse(BaseModel):
+    """A member of a group: who they are and when they were added, without their email address."""
+
     user_id: int
     name: str
     username: str
@@ -130,6 +132,8 @@ class GroupMemberResponse(BaseModel):
 
 
 class GroupRoleAssignmentResponse(BaseModel):
+    """A role a group holds: the group, the role, the scope it is held at and when it was given."""
+
     id: int
     group_id: int
     group_name: str
@@ -159,6 +163,11 @@ class RoleAssignmentsRevoke(BaseModel):
 
 
 class UserRoleAssignmentResponse(BaseModel):
+    """A role a user holds: the user, the role, the scope it is held at and when it was given.
+
+    The user's email address is left out.
+    """
+
     id: int
     user_id: int
     name: str
