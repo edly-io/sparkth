@@ -1,10 +1,14 @@
 """Pydantic models for the permissions API: permission checks, role management and group management."""
 
+from datetime import datetime
 from typing import Self
 
 from pydantic import BaseModel, Field, model_validator
 
+from sparkth.api.v1.permissions.constants import MAX_GROUP_MEMBER_CHANGES
+from sparkth.core.models.user import User
 from sparkth.core.permissions.enums import PermissionRisk
+from sparkth.core.permissions.models import Group, GroupMembership, GroupRoleAssignment
 
 
 class PermissionCheck(BaseModel):
@@ -109,3 +113,52 @@ class GroupResponse(BaseModel):
     id: int
     name: str
     description: str | None
+
+
+class GroupMembersChange(BaseModel):
+    """The users an add or remove request names."""
+
+    user_ids: list[int] = Field(min_length=1, max_length=MAX_GROUP_MEMBER_CHANGES)
+
+
+class GroupMemberResponse(BaseModel):
+    """A member of a group: who they are and when they were added, without their email address."""
+
+    user_id: int
+    name: str
+    username: str
+    added_at: datetime
+
+    @classmethod
+    def from_membership(cls, membership: GroupMembership, user: User) -> Self:
+        """Build the response for a member from their membership and user rows."""
+        return cls(user_id=membership.user_id, name=user.name, username=user.username, added_at=membership.created_at)
+
+
+class GroupRoleAssignmentResponse(BaseModel):
+    """A role a group holds: the group, the role, the scope it is held at and when it was given."""
+
+    id: int
+    group_id: int
+    group_name: str
+    role_id: int
+    role_name: str
+    scope: str
+    scope_object_id: str | None
+    assigned_at: datetime
+
+    @classmethod
+    def from_assignment(cls, assignment: GroupRoleAssignment, group: Group, role_name: str) -> Self:
+        """Build the response for a group's role assignment. Raises when the assignment has no id."""
+        if assignment.id is None:
+            raise RuntimeError(f"Group role assignment has no id: {assignment!r}")
+        return cls(
+            id=assignment.id,
+            group_id=assignment.group_id,
+            group_name=group.name,
+            role_id=assignment.role_id,
+            role_name=role_name,
+            scope=assignment.scope,
+            scope_object_id=assignment.scope_object_id,
+            assigned_at=assignment.created_at,
+        )
