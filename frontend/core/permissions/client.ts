@@ -150,3 +150,33 @@ export async function listRoleGroupAssignments(
     }),
   );
 }
+
+/** Takes the role away from the users whose assignments are named; all of them or none. */
+export async function revokeRoleUserAssignments(
+  token: string,
+  roleId: number,
+  assignmentIds: number[],
+): Promise<void> {
+  await call(() =>
+    api.DELETE("/api/v1/permissions/roles/{role_id}/assignments/users", {
+      params: { path: { role_id: roleId } },
+      body: { assignment_ids: assignmentIds },
+      headers: bearer(token),
+    }),
+  );
+}
+
+/** Takes the role away from the groups whose assignments are named; all of them or none. */
+export async function revokeRoleGroupAssignments(
+  token: string,
+  roleId: number,
+  assignmentIds: number[],
+): Promise<void> {
+  await call(() =>
+    api.DELETE("/api/v1/permissions/roles/{role_id}/assignments/groups", {
+      params: { path: { role_id: roleId } },
+      body: { assignment_ids: assignmentIds },
+      headers: bearer(token),
+    }),
+  );
+}
