@@ -136,3 +136,43 @@ async def test_a_page_past_the_last_one_is_empty_with_a_total_of_zero(session: A
     await add_role_assignment(session, await make_user(session, "sara"), grader, "global", None)
 
     assert await get_role_grant_page(None, session, limit=10, offset=5) == RoleGrantPage(grants=[], total=0)
+
+
+async def test_keeps_only_the_grants_at_the_scope_kind_asked_for(session: AsyncSession) -> None:
+    grader = await make_role(session, "grader", [])
+    sara = await make_user(session, "sara")
+    await add_role_assignment(session, sara, grader, "global", None)
+    await add_role_assignment(session, sara, grader, "plugin", "openedx")
+    await add_group_role_assignment(session, "cs-staff", grader, "plugin", "pxc")
+
+    page = await get_role_grant_page(None, session, scope="plugin", limit=10, offset=0)
+
+    assert sorted(grant.scope_object_id or "" for grant in page.grants) == ["openedx", "pxc"]
+    assert page.total == 2
+
+
+async def test_keeps_only_the_grants_whose_assignee_name_contains_the_search(session: AsyncSession) -> None:
+    grader = await make_role(session, "grader", [])
+    sara = await make_user(session, "sara")
+    sara.name = "Sara Ahmed"
+    omar = await make_user(session, "omar")
+    omar.name = "Omar Farooq"
+    await add_role_assignment(session, sara, grader, "global", None)
+    await add_role_assignment(session, omar, grader, "global", None)
+    await add_group_role_assignment(session, "Sarah's team", grader, "global", None)
+    await session.flush()
+
+    page = await get_role_grant_page(None, session, search="SARA", limit=10, offset=0)
+
+    assert sorted(grant.assignee_name for grant in page.grants) == ["Sara Ahmed", "Sarah's team"]
+    assert page.total == 2
+
+
+async def test_search_matches_a_percent_sign_literally(session: AsyncSession) -> None:
+    grader = await make_role(session, "grader", [])
+    await add_group_role_assignment(session, "100% remote", grader, "global", None)
+    await add_group_role_assignment(session, "cs-staff", grader, "global", None)
+
+    page = await get_role_grant_page(None, session, search="%", limit=10, offset=0)
+
+    assert [grant.assignee_name for grant in page.grants] == ["100% remote"]

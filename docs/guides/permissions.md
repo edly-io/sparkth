@@ -191,7 +191,9 @@ the role.
 users and groups together, newest first. It returns one page (`limit` and `offset`) and `total`, the number
 across all pages. It lists only the assignments of roles the caller holds `role.read` at; a caller who holds it
 at `global` sees every role, and one who holds it at no role is refused with 403. A page past the last one is
-empty and reports a `total` of 0.
+empty and reports a `total` of 0. `role_id`, `scope` (a scope kind) and `search` (text the person's or group's
+name contains, whatever its case) narrow the list and the total. `search` matches the name only, never the
+email or username, and a `role_id` the caller may not read lists nothing.
 
 A user who holds `plugin_user` at `plugin:<name>` instead of at `global` can use only those plugins.
 Every account holds `plugin_user` at `global`, so an assignment at a plugin changes nothing until the `global`

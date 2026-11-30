@@ -1027,7 +1027,8 @@ export interface paths {
          * List Role Assignments
          * @description List a page of the active role assignments of users and groups, newest first.
          *
-         *     Only the assignments of roles the caller may read are listed and counted.
+         *     Only the assignments of roles the caller may read are listed and counted, so asking for a role
+         *     the caller may not read lists nothing. The filters narrow both the page and the total.
          *
          *     Returns:
          *         The page of assignments, and the total across all pages. A page past the last one is empty
@@ -5560,6 +5561,12 @@ export interface operations {
     list_role_assignments_api_v1_permissions_assignments_get: {
         parameters: {
             query?: {
+                /** @description Keep the assignments of this role. */
+                role_id?: number | null;
+                /** @description Keep the assignments at this scope kind. */
+                scope?: string | null;
+                /** @description Keep the assignees whose name contains this text. */
+                search?: string | null;
                 limit?: number;
                 offset?: number;
             };
