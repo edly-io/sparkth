@@ -103,7 +103,7 @@ async def test_create_role_with_an_unregistered_permission_returns_422_and_creat
 async def test_create_role_duplicating_a_role_grants_its_registered_permissions(
     client: AsyncClient, session: AsyncSession
 ) -> None:
-    _override_current_user(client, await make_user_with_permissions(session, ROLE_PERMISSIONS))
+    login_as(client, await make_user_with_permissions(session, ROLE_PERMISSIONS))
     source = Role(name="course_author")
     session.add(source)
     await session.flush()
@@ -123,7 +123,7 @@ async def test_create_role_duplicating_a_role_grants_its_registered_permissions(
 async def test_create_role_duplicating_a_missing_role_returns_404_and_creates_nothing(
     client: AsyncClient, session: AsyncSession
 ) -> None:
-    _override_current_user(client, await make_user_with_permissions(session, ROLE_PERMISSIONS))
+    login_as(client, await make_user_with_permissions(session, ROLE_PERMISSIONS))
     response = await client.post("/api/v1/permissions/roles", json={"name": "grader", "duplicate_of": 999999})
     assert response.status_code == 404
     assert (await session.exec(select(Role).where(Role.name == "grader"))).first() is None
@@ -132,7 +132,7 @@ async def test_create_role_duplicating_a_missing_role_returns_404_and_creates_no
 async def test_create_role_with_both_permissions_and_a_role_to_duplicate_returns_422(
     client: AsyncClient, session: AsyncSession
 ) -> None:
-    _override_current_user(client, await make_user_with_permissions(session, ROLE_PERMISSIONS))
+    login_as(client, await make_user_with_permissions(session, ROLE_PERMISSIONS))
     response = await client.post(
         "/api/v1/permissions/roles", json={"name": "grader", "permissions": ["role.read"], "duplicate_of": 1}
     )
