@@ -95,7 +95,7 @@ async def launch_activity(
         PxcActivityNotPermitted: if the caller lacks the permission the view needs.
         PxcLaunchNotConfigured: if no launch secret is configured.
     """
-    needed = PXC_ACTIVITY_UPDATE if permission == "edit" else PXC_ACTIVITY_READ
+    needed = PXC_ACTIVITY_UPDATE if permission is PreviewLevel.EDIT else PXC_ACTIVITY_READ
     await require_activity_permission(session, needed, activity.owner_user_id, user_id)
     activity_dir(str(activity_id))
     token = mint_preview_token(activity_id, user_id, permission)
