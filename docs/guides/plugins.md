@@ -731,7 +731,10 @@ An `Agent` has eight fields:
   course, and reads the whole of its reply; the author never sees its text, only its tool calls.
   Its step never waits for the author, so it never ends a turn with choices. It runs without a
   plan only as a message's first step, and in a plan it's asked for the task the author was shown,
-  so text a document or the LMS brought in can't start or change an operation.
+  so text a document or the LMS brought in can't start or change an operation. Its `prompt` goes
+  under its title after Compose's operator prompt, which holds the rules every LMS shares, so it
+  only needs what is specific to its LMS. Its `title` is also the name the planner offers the author
+  for its LMS, such as "Canvas", so name the LMS rather than the work.
 
 Define the agent in the plugin's `agent.py` and register it from `plugin.py`. For example:
 
@@ -813,7 +816,8 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   agent run through the planner's operator, on the user's model. The author sees each tool call,
   marked as failed when it failed, but not the text of whoever ran it. What an operation returns
   goes back to the planner, which tells the author or hands the rest of the request to an agent,
-  which reads it too. With no such agent or plugin enabled there are no operations.
+  which reads it too. When a message names no LMS and more than one is available, the planner asks
+  the author which one to use. With no such agent or plugin enabled there are no operations.
 - **Steps.** A step is one piece of work the planner gives to one agent or to its operator. It
   counts as one step however many tools that agent or the operator calls while doing it. A request
   can need several steps, such as writing a lesson, building an activity for it and publishing both.

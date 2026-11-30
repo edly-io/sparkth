@@ -559,7 +559,7 @@ class TestPluginSwitches:
         call = complete_turn.await_args_list[-1]
         agents = call.kwargs["planner_setup"].agents
         prompts = [
-            render_planner_prompt(agents, operations=True, existing_plan=None),
+            render_planner_prompt(agents, operator_lms=("canvas",), existing_plan=None),
             *(render_system_prompt(agent) for agent in agents),
         ]
         sent = [str(call.args[0]), *prompts]

@@ -784,6 +784,18 @@ async def test_the_planner_tells_the_author_about_an_operation_that_was_rejected
     assert (reply, runs) == ("Here is the lesson.\n\nI can record step 1 next. Just ask.", [])
 
 
+@pytest.mark.usefixtures("lms_tools")
+async def test_the_planner_is_told_each_lms_it_can_offer(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An LMS agent by its title, and each LMS plugin the operator runs by its name."""
+    provider = _provider(ScriptedChatModel(messages=iter([])), monkeypatch)
+    planner_model = RecordingChatModel(messages=iter([AIMessage("Which LMS?")]), disable_streaming=True)
+    planner = PlannerSetup([LMS_AGENT], planner_model, None)
+
+    await complete_turn(TURN, [_record_tool([])], provider, 50, planner_setup=planner)
+
+    assert f"The LMSs available are: {LMS_AGENT.title}, lms." in planner_model.seen[0][0].text
+
+
 def _with_lms_agent(*replies: AIMessage) -> PlannerSetup:
     """A turn with the stub agent and an agent that runs operations, whose planner replies with ``replies`` in
     turn, then with nothing, which ends the turn."""

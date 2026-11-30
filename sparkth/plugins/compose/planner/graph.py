@@ -80,14 +80,18 @@ def _get_step_state(number: int, plan: ExistingPlan) -> str:
     return "in progress" if plan.has_current_step_run else "next"
 
 
-def render_planner_prompt(agents: Sequence[Agent], *, operations: bool, existing_plan: ExistingPlan | None) -> str:
+def render_planner_prompt(
+    agents: Sequence[Agent], *, operator_lms: Sequence[str] = (), existing_plan: ExistingPlan | None
+) -> str:
     """The planner's system prompt. It lists each of ``agents`` by title and description, says how to
-    run operations when there are ``operations`` or what to do without them, gives the step limits for a
-    plan and for a message, and ends with ``existing_plan`` when there is one."""
+    run LMS operations or what to do without any, gives the step limits for a plan and for a message,
+    and ends with ``existing_plan`` when there is one. It names each LMS available: an agent that runs
+    LMS operations by its title, then each of ``operator_lms``."""
+    lms_names = [agent.title for agent in agents if agent.runs_lms_operations] + list(operator_lms)
     listed = "\n\n".join(f"## {agent.title}\n{agent.description}" for agent in agents)
     prompt = PLANNER_PROMPT.format(
         agents=listed,
-        operations=PLANNER_OPERATIONS if operations else PLANNER_WITHOUT_OPERATIONS,
+        operations=PLANNER_OPERATIONS.format(lms=", ".join(lms_names)) if lms_names else PLANNER_WITHOUT_OPERATIONS,
         max_steps=MAX_STEPS_PER_TURN,
         max_plan_steps=MAX_PLAN_STEPS,
         options_tag=OptionsFence.MULTIPLE,
@@ -107,9 +111,13 @@ def build_planner(
     agents: Sequence[AgentGraph],
     *,
     operator: CompiledStateGraph[Any, AuditModelInfo, Any, Any] | None,
+    operator_lms: Sequence[str] = (),
     existing_plan: ExistingPlan | None,
 ) -> CompiledStateGraph[Any, AuditModelInfo, Any, Any]:
     """Build the planner on ``llm``. It gives steps to ``agents``, and to ``operator`` when there is one.
+
+    ``operator_lms`` are the LMSs the operator runs operations on, which the planner offers the author
+    with those of ``agents`` when a message names none.
 
     ``existing_plan`` is a plan from an earlier message that isn't finished, which the turn may carry on.
 
@@ -137,7 +145,7 @@ def build_planner(
         llm,
         tools,
         system_prompt=render_planner_prompt(
-            [agent.spec for agent in agents], operations=operator is not None, existing_plan=existing_plan
+            [agent.spec for agent in agents], operator_lms=operator_lms, existing_plan=existing_plan
         ),
         middleware=middleware,
         context_schema=AuditModelInfo,

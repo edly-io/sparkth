@@ -368,12 +368,16 @@ def _planner_for_turn(
     provider's model with their own prompt and their own tools, and carrying on its existing plan.
 
     Its operator runs on the provider's model with the turn's ``tools`` of plugins that give
-    Compose no agent, and exists only when there are some.
+    Compose no agent, and exists only when there are some. The planner offers the author each LMS the
+    operator runs by its plugin's name.
     """
     # Made to stream, so a reply reaches the author as it is written: a model made with streaming off
     # writes the whole reply first.
     agent_llm = provider.create_llm(streaming=True)
-    operations = get_tool_registry().operation_tools(tools)
+    registry = get_tool_registry()
+    operations = registry.operation_tools(tools)
+    # ponytail: the operator's plugins are named here only until each LMS has an agent of its own.
+    operator_lms = sorted({plugin for tool in operations if (plugin := registry.plugin_for(tool.name))})
     return build_planner(
         planner_setup.planner_llm,
         [
@@ -395,6 +399,7 @@ def _planner_for_turn(
             if operations
             else None
         ),
+        operator_lms=operator_lms,
         existing_plan=planner_setup.existing_plan,
     )
 

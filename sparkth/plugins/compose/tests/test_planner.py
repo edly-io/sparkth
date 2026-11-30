@@ -19,7 +19,6 @@ from sparkth.plugins.compose.constants import (
     OPERATION_RESULT_HEADING,
     OPERATOR_STATUS,
     PLAN_TASK_MAX_CHARS,
-    PLANNER_OPERATIONS,
     PLANNER_STEP_REQUEST,
     PLANNER_WITHOUT_OPERATIONS,
     REFUSAL_MESSAGE,
@@ -140,7 +139,10 @@ async def _run(
 ) -> list[AnyMessage]:
     """Stream the planner the way a turn does, starting each step and tool call it reports, and return its
     messages. What it reports on the way is added to ``reported``."""
-    planner = build_planner(planner_model, list(agents), operator=operator, existing_plan=existing_plan)
+    operator_lms = ["canvas"] if operator is not None else []
+    planner = build_planner(
+        planner_model, list(agents), operator=operator, operator_lms=operator_lms, existing_plan=existing_plan
+    )
     messages: list[AnyMessage] = []
     stream = planner.astream(
         {"messages": [HumanMessage("Design a course on photosynthesis.")]},
@@ -1168,7 +1170,7 @@ class TestAPlanFromAnEarlierMessage:
             current_step=2,
         )
 
-        prompt = render_planner_prompt([STUB_AGENT], operations=True, existing_plan=plan)
+        prompt = render_planner_prompt([STUB_AGENT], operator_lms=("canvas",), existing_plan=plan)
 
         assert "1. Retrieve the course (operator): done" in prompt
         assert f"2. Redesign it ({STUB_AGENT.name}): in progress" in prompt
@@ -1177,12 +1179,12 @@ class TestAPlanFromAnEarlierMessage:
     def test_the_planner_is_shown_a_step_waiting_to_start_as_next(self) -> None:
         plan = ExistingPlan(WRITE_THEN_PUBLISH.steps, current_step=2, has_current_step_run=False)
 
-        prompt = render_planner_prompt([STUB_AGENT], operations=True, existing_plan=plan)
+        prompt = render_planner_prompt([STUB_AGENT], operator_lms=("canvas",), existing_plan=plan)
 
         assert "2. Publish it (operator): next" in prompt
 
     def test_the_planner_is_shown_no_plan_without_an_existing_plan(self) -> None:
-        assert "EXISTING PLAN" not in render_planner_prompt([STUB_AGENT], operations=True, existing_plan=None)
+        assert "EXISTING PLAN" not in render_planner_prompt([STUB_AGENT], operator_lms=("canvas",), existing_plan=None)
 
 
 class TestTurnActivity:
@@ -1485,18 +1487,18 @@ class TestAnAgentThatRunsOperations:
 class TestPlannerPrompt:
     def test_it_is_told_never_to_claim_work_no_step_of_the_message_did(self) -> None:
         """Earlier replies read as if the assistant did the work itself, which a planner may copy."""
-        prompt = render_planner_prompt([STUB_AGENT], operations=True, existing_plan=None)
+        prompt = render_planner_prompt([STUB_AGENT], operator_lms=("canvas",), existing_plan=None)
 
         assert "Never tell the author that work was done" in prompt
 
     def test_it_is_told_the_refuse_tool_is_the_only_way_to_turn_a_message_down(self) -> None:
         """A decline in the planner's own words skips the fixed sentence and is not recorded as a refusal."""
-        prompt = render_planner_prompt([STUB_AGENT], operations=False, existing_plan=None)
+        prompt = render_planner_prompt([STUB_AGENT], existing_plan=None)
 
         assert "Never turn a message down in your own words" in prompt
 
     def test_it_lists_each_agent_by_title_and_description(self) -> None:
-        prompt = render_planner_prompt([STUB_AGENT, OTHER_AGENT], operations=False, existing_plan=None)
+        prompt = render_planner_prompt([STUB_AGENT, OTHER_AGENT], existing_plan=None)
 
         for agent in (STUB_AGENT, OTHER_AGENT):
             assert f"## {agent.title}\n{agent.description}" in prompt
@@ -1505,15 +1507,18 @@ class TestPlannerPrompt:
         """The client parses the options block, so the planner and the agents must ask for it alike."""
         section = render_system_prompt(STUB_AGENT).split("OFFERING CHOICES")[1].split("YOUR WORK")[0].strip()
 
-        assert section in render_planner_prompt([STUB_AGENT], operations=False, existing_plan=None)
+        assert section in render_planner_prompt([STUB_AGENT], existing_plan=None)
 
-    def test_it_offers_operations_only_when_there_are_some(self) -> None:
-        assert PLANNER_OPERATIONS in render_planner_prompt([STUB_AGENT], operations=True, existing_plan=None)
-        assert PLANNER_OPERATIONS not in render_planner_prompt([STUB_AGENT], operations=False, existing_plan=None)
+    def test_it_names_each_lms_it_can_offer_and_asks_which_when_none_is_named(self) -> None:
+        """An agent that runs LMS operations by its title, then each LMS the operator runs."""
+        prompt = render_planner_prompt([STUB_AGENT, LMS_AGENT], operator_lms=("canvas",), existing_plan=None)
+
+        assert f"The LMSs available are: {LMS_AGENT.title}, canvas." in prompt
+        assert "ask the author which LMS to use" in prompt
 
     def test_without_operations_it_still_says_what_to_do_with_an_lms_request(self) -> None:
-        without = render_planner_prompt([STUB_AGENT], operations=False, existing_plan=None)
-        with_operations = render_planner_prompt([STUB_AGENT], operations=True, existing_plan=None)
+        without = render_planner_prompt([STUB_AGENT], existing_plan=None)
+        with_operations = render_planner_prompt([STUB_AGENT], operator_lms=("canvas",), existing_plan=None)
 
         assert PLANNER_WITHOUT_OPERATIONS in without
         assert PLANNER_WITHOUT_OPERATIONS not in with_operations
