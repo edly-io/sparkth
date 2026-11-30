@@ -1100,6 +1100,64 @@ export interface paths {
         patch: operations["update_group_api_v1_permissions_groups__group_id__patch"];
         trace?: never;
     };
+    "/api/v1/permissions/groups/{group_id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Group Members
+         * @description List a page of a group's active members, oldest first.
+         *
+         *     Returns each member's id, name, username and join time.
+         */
+        get: operations["list_group_members_api_v1_permissions_groups__group_id__members_get"];
+        put?: never;
+        /**
+         * Add Group Members
+         * @description Add users to a group in one request, up to the request limit, all or nothing.
+         *
+         *     Every user must exist and not be deleted, else the request answers 404 and changes nothing. A user who is
+         *     already a member is returned unchanged, and an id repeated in the request counts once. Returns one
+         *     GroupMemberResponse per distinct user, in request order.
+         */
+        post: operations["add_group_members_api_v1_permissions_groups__group_id__members_post"];
+        /**
+         * Remove Group Members
+         * @description Take users, given as ``user_ids`` in the request body, out of a group, up to the request limit.
+         *
+         *     A user who is not a member is skipped. Returns 204 No Content, or 404 for an unknown group.
+         */
+        delete: operations["remove_group_members_api_v1_permissions_groups__group_id__members_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/permissions/groups/{group_id}/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Group Roles
+         * @description List a page of the roles a group holds, oldest first.
+         *
+         *     Returns each assignment's role, scope and grant time.
+         */
+        get: operations["list_group_roles_api_v1_permissions_groups__group_id__roles_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/permissions/roles": {
         parameters: {
             query?: never;
@@ -1120,11 +1178,13 @@ export interface paths {
         put?: never;
         /**
          * Create Role
-         * @description Create a role, granting it the listed permissions in the same transaction.
+         * @description Create a role, granting it its permissions in the same transaction.
          *
-         *     Needs ``role.update`` at global as well as ``role.create``, since the new role can be given
-         *     permissions; an unregistered one is refused with 422 and nothing is created. Returns the created
-         *     RoleResponse, which nobody holds yet.
+         *     The permissions are the ones listed, or those of the role named by ``duplicate_of``. A listed
+         *     permission that is not registered is refused with 422 and nothing is created; a duplicated
+         *     role's permission that is no longer registered is left out. A missing role to duplicate is
+         *     refused with 404. Needs ``role.update`` at global as well as ``role.create``, since the new role
+         *     can be given permissions. Returns the created RoleResponse, which nobody holds yet.
          */
         post: operations["create_role_api_v1_permissions_roles_post"];
         delete?: never;
@@ -1161,6 +1221,79 @@ export interface paths {
          *     Returns the updated RoleResponse.
          */
         patch: operations["update_role_api_v1_permissions_roles__role_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/permissions/roles/{role_id}/assignments/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Group Role Assignments
+         * @description List a page of the groups holding a role, by assignment id. Returns each group's scope and grant time.
+         */
+        get: operations["list_group_role_assignments_api_v1_permissions_roles__role_id__assignments_groups_get"];
+        put?: never;
+        /**
+         * Assign Role To Groups
+         * @description Give a role to groups at one scope, up to the request limit, all or nothing.
+         *
+         *     Every group must exist, else the request answers 404 and changes nothing; an unknown or invalid scope
+         *     answers 422 likewise. A group that already holds the role at that scope is returned unchanged, and an id
+         *     repeated in the request counts once. Returns one assignment per distinct group, in request order.
+         */
+        post: operations["assign_role_to_groups_api_v1_permissions_roles__role_id__assignments_groups_post"];
+        /**
+         * Revoke Group Role Assignments
+         * @description Take a role away from groups, given as ``assignment_ids`` in the request body, up to the request limit.
+         *
+         *     All or nothing: an id that is unknown, already revoked or of another role answers 404, and an assignment
+         *     whose stored scope kind is no longer registered answers 422; either way nothing is revoked. Returns 204
+         *     No Content.
+         */
+        delete: operations["revoke_group_role_assignments_api_v1_permissions_roles__role_id__assignments_groups_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/permissions/roles/{role_id}/assignments/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List User Role Assignments
+         * @description List a page of the users holding a role, by assignment id. Returns each user's scope and grant time.
+         */
+        get: operations["list_user_role_assignments_api_v1_permissions_roles__role_id__assignments_users_get"];
+        put?: never;
+        /**
+         * Assign Role To Users
+         * @description Give a role to users at one scope, up to the request limit, all or nothing.
+         *
+         *     Every user must exist and not be deleted, else the request answers 404 and changes nothing; an unknown
+         *     or invalid scope answers 422 likewise. A user who already holds the role at that scope is returned
+         *     unchanged, and an id repeated in the request counts once. Returns one assignment per distinct user, in
+         *     request order.
+         */
+        post: operations["assign_role_to_users_api_v1_permissions_roles__role_id__assignments_users_post"];
+        /**
+         * Revoke User Role Assignments
+         * @description Take a role away from users, given as ``assignment_ids`` in the request body, up to the request limit.
+         *
+         *     All or nothing: an id that is unknown, already revoked or of another role answers 404, and an assignment
+         *     whose stored scope is no longer registered, or whose stored scope and object pairing is no longer valid,
+         *     answers 422; either way nothing is revoked. Returns 204 No Content.
+         */
+        delete: operations["revoke_user_role_assignments_api_v1_permissions_roles__role_id__assignments_users_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/permissions/roles/{role_id}/permissions": {
@@ -1719,6 +1852,48 @@ export interface paths {
          *     is a 400, and an account with no password (Google only) a 409.
          */
         post: operations["change_user_password_api_v1_user_me_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List User Summaries
+         * @description List active users by username, keeping those whose name, username or email contains ``identifier``.
+         *
+         *     An empty ``identifier`` keeps everyone.
+         */
+        get: operations["list_user_summaries_api_v1_users_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get User Summary
+         * @description Return one active user, or 404 when there is none.
+         */
+        get: operations["get_user_summary_api_v1_users__user_id__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2487,6 +2662,31 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * GroupMemberResponse
+         * @description A member of a group: who they are and when they were added, without their email address.
+         */
+        GroupMemberResponse: {
+            /**
+             * Added At
+             * Format: date-time
+             */
+            added_at: string;
+            /** Name */
+            name: string;
+            /** User Id */
+            user_id: number;
+            /** Username */
+            username: string;
+        };
+        /**
+         * GroupMembersChange
+         * @description The users an add or remove request names.
+         */
+        GroupMembersChange: {
+            /** User Ids */
+            user_ids: number[];
+        };
         /** GroupResponse */
         GroupResponse: {
             /** Description */
@@ -2495,6 +2695,49 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+        };
+        /**
+         * GroupRoleAssignmentResponse
+         * @description A role a group holds: the group, the role, the scope it is held at and when it was given.
+         */
+        GroupRoleAssignmentResponse: {
+            /**
+             * Assigned At
+             * Format: date-time
+             */
+            assigned_at: string;
+            /** Group Id */
+            group_id: number;
+            /** Group Name */
+            group_name: string;
+            /** Id */
+            id: number;
+            /** Role Id */
+            role_id: number;
+            /** Role Name */
+            role_name: string;
+            /** Scope */
+            scope: string;
+            /** Scope Object Id */
+            scope_object_id: string | null;
+        };
+        /**
+         * GroupRoleAssignmentsCreate
+         * @description The groups to give a role to, all at one scope, in one request.
+         */
+        GroupRoleAssignmentsCreate: {
+            /** Group Ids */
+            group_ids: number[];
+            /**
+             * Scope
+             * @description Scope kind to give the role at, e.g. 'global'.
+             */
+            scope: string;
+            /**
+             * Scope Object Id
+             * @description The object the scope names. Leave it out for a scope without objects.
+             */
+            scope_object_id?: string | null;
         };
         /** GroupUpdate */
         GroupUpdate: {
@@ -2958,12 +3201,27 @@ export interface components {
             email: string;
         };
         /**
+         * RoleAssignmentsRevoke
+         * @description The ids of the role assignments to take away in one request.
+         */
+        RoleAssignmentsRevoke: {
+            /** Assignment Ids */
+            assignment_ids: number[];
+        };
+        /**
          * RoleCreate
          * @description A new role: its name, description and the permissions it starts with (none by default).
+         *
+         *     The permissions are either listed or taken from the role to duplicate, never both.
          */
         RoleCreate: {
             /** Description */
             description?: string | null;
+            /**
+             * Duplicate Of
+             * @description The id of a role whose permissions the new role starts with.
+             */
+            duplicate_of?: number | null;
             /** Name */
             name: string;
             /** Permissions */
@@ -3224,6 +3482,67 @@ export interface components {
         UserLogin: {
             /** Password */
             password: string;
+            /** Username */
+            username: string;
+        };
+        /**
+         * UserRoleAssignmentResponse
+         * @description A role a user holds: the user, the role, the scope it is held at and when it was given.
+         *
+         *     The user's email address is left out.
+         */
+        UserRoleAssignmentResponse: {
+            /**
+             * Assigned At
+             * Format: date-time
+             */
+            assigned_at: string;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Role Id */
+            role_id: number;
+            /** Role Name */
+            role_name: string;
+            /** Scope */
+            scope: string;
+            /** Scope Object Id */
+            scope_object_id: string | null;
+            /** User Id */
+            user_id: number;
+            /** Username */
+            username: string;
+        };
+        /**
+         * UserRoleAssignmentsCreate
+         * @description The users to give a role to, all at one scope, in one request.
+         */
+        UserRoleAssignmentsCreate: {
+            /**
+             * Scope
+             * @description Scope kind to give the role at, e.g. 'global'.
+             */
+            scope: string;
+            /**
+             * Scope Object Id
+             * @description The object the scope names. Leave it out for a scope without objects.
+             */
+            scope_object_id?: string | null;
+            /** User Ids */
+            user_ids: number[];
+        };
+        /**
+         * UserSummary
+         * @description A user as listed and looked up by people who manage access.
+         */
+        UserSummary: {
+            /** Email */
+            email: string;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
             /** Username */
             username: string;
         };
@@ -4026,7 +4345,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatCompletionResponse"];
-                    "text/event-stream": string;
+                    "text/event-stream": {
+                        /**
+                         * Done
+                         * @default false
+                         * @constant
+                         */
+                        done: false;
+                        /**
+                         * ResponseGenerationStatus
+                         * @description Where a streamed reply's writing stands.
+                         * @enum {string}
+                         */
+                        status: "generating";
+                    } | {
+                        /**
+                         * Done
+                         * @default false
+                         * @constant
+                         */
+                        done: false;
+                        /** RagSection */
+                        section: {
+                            /** Name */
+                            name: string;
+                            /** Source */
+                            source?: string | null;
+                            /** Type */
+                            type: string;
+                        };
+                        /**
+                         * DocumentSectionProcessingStatus
+                         * @description What a streamed reply does with a document section.
+                         * @enum {string}
+                         */
+                        status: "scanning_section" | "section_confirmed";
+                    } | {
+                        /**
+                         * Done
+                         * @default false
+                         * @constant
+                         */
+                        done: false;
+                        /**
+                         * Status
+                         * @default step
+                         * @constant
+                         */
+                        status: "step";
+                        /** Step Status */
+                        step_status: string;
+                    } | {
+                        /**
+                         * Done
+                         * @default false
+                         * @constant
+                         */
+                        done: false;
+                        /**
+                         * PlanSnapshot
+                         * @description A plan as the author sees it: its tasks, the number of the step it is at (0 before the first starts),
+                         *     and whether that step has run.
+                         */
+                        plan: {
+                            /** Current Step */
+                            current_step: number;
+                            /** Has Current Step Run */
+                            has_current_step_run: boolean;
+                            /** Tasks */
+                            tasks: string[];
+                        };
+                        /**
+                         * Status
+                         * @default plan
+                         * @constant
+                         */
+                        status: "plan";
+                    } | {
+                        /**
+                         * Done
+                         * @default false
+                         * @constant
+                         */
+                        done: false;
+                        /**
+                         * Status
+                         * @default tool_call
+                         * @constant
+                         */
+                        status: "tool_call";
+                        /** Tool Name */
+                        tool_name: string;
+                        /**
+                         * ToolExecutionStatus
+                         * @description Where a tool call stands, as reported on a streamed reply or kept with a stored one.
+                         * @enum {string}
+                         */
+                        tool_status: "running" | "done" | "failed";
+                    };
                 };
             };
             /** @description Validation Error */
@@ -5250,6 +5666,142 @@ export interface operations {
             };
         };
     };
+    list_group_members_api_v1_permissions_groups__group_id__members_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupMemberResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_group_members_api_v1_permissions_groups__group_id__members_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupMembersChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupMemberResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_group_members_api_v1_permissions_groups__group_id__members_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupMembersChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_group_roles_api_v1_permissions_groups__group_id__roles_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupRoleAssignmentResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_roles_api_v1_permissions_roles_get: {
         parameters: {
             query?: never;
@@ -5386,6 +5938,210 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RoleResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_group_role_assignments_api_v1_permissions_roles__role_id__assignments_groups_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                role_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupRoleAssignmentResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    assign_role_to_groups_api_v1_permissions_roles__role_id__assignments_groups_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                role_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupRoleAssignmentsCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupRoleAssignmentResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_group_role_assignments_api_v1_permissions_roles__role_id__assignments_groups_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                role_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleAssignmentsRevoke"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_user_role_assignments_api_v1_permissions_roles__role_id__assignments_users_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                role_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserRoleAssignmentResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    assign_role_to_users_api_v1_permissions_roles__role_id__assignments_users_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                role_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserRoleAssignmentsCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserRoleAssignmentResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_user_role_assignments_api_v1_permissions_roles__role_id__assignments_users_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                role_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleAssignmentsRevoke"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -6148,6 +6904,70 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_user_summaries_api_v1_users_get: {
+        parameters: {
+            query?: {
+                identifier?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_user_summary_api_v1_users__user_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserSummary"];
+                };
             };
             /** @description Validation Error */
             422: {
