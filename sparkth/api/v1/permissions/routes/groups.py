@@ -1,22 +1,43 @@
-"""Group sub-router (mounted at ``/groups``): CRUD for user groups.
+"""Group sub-router (mounted at ``/groups``): CRUD for user groups, their members and their roles.
 
-Structural definition only — membership and group-role grants are CLI-managed, mirroring
-how user-role assignment is CLI-only. The endpoints that address one group by ``{group_id}``
-(get/update/delete) authorize at the ``group`` scope, so a
-grant can be delegated to a single group; a global grant still satisfies them via the scope
-cascade. Listing returns the groups the caller holds ``group.read`` at (every group for a global
-grant); creating a group stays global. Authored with LLM (Claude) assistance.
+The roles a group holds can be listed here; giving and taking one away is done from the role's
+assignment routes. The endpoints that address one group by ``{group_id}`` (get/update/delete, the
+member routes and the roles list) authorize at the ``group`` scope, so a grant can be delegated to a
+single group; a global grant still satisfies them via the scope cascade. Listing members or roles needs
+``group.read``. Adding members (``POST .../members`` with ``user_ids``) needs ``group.member.add`` and
+removing them (``DELETE .../members`` with ``user_ids``) needs ``group.member.remove``; each request names
+at least one user and no more than the request limit, and changes every listed user or none. Listing
+groups returns the groups the caller holds ``group.read`` at (every group for a global grant); creating a
+group stays global.
+Authored with LLM (Claude) assistance.
 """
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.api.v1.permissions.schemas import GroupCreate, GroupResponse, GroupUpdate
+from sparkth.api.v1.permissions.schemas import (
+    GroupCreate,
+    GroupMemberResponse,
+    GroupMembersChange,
+    GroupResponse,
+    GroupRoleAssignmentResponse,
+    GroupUpdate,
+)
 from sparkth.core.permissions import groups as group_engine
 from sparkth.core.permissions.models import Group
+from sparkth.core.permissions.roles import list_roles
 from sparkth.lib.db import get_async_session
-from sparkth.lib.permissions import GROUP_CREATE, GROUP_DELETE, GROUP_READ, GROUP_UPDATE, object_id_str_to_int
+from sparkth.lib.permissions import (
+    GROUP_CREATE,
+    GROUP_DELETE,
+    GROUP_MEMBER_ADD,
+    GROUP_MEMBER_REMOVE,
+    GROUP_READ,
+    GROUP_UPDATE,
+    object_id_str_to_int,
+)
 from sparkth.lib.permissions.scopes import GROUP
+from sparkth.services.users.service import get_user
 
 router = APIRouter()
 
@@ -83,3 +104,90 @@ async def update_group(
 async def delete_group(group_id: int, session: AsyncSession = Depends(get_async_session)) -> None:
     """Delete a group with its memberships, role assignments and scoped grants. Returns 204 No Content."""
     await group_engine.delete_group(group_id, session)
+
+
+@router.get(
+    "/{group_id}/members",
+    response_model=list[GroupMemberResponse],
+    dependencies=[Depends(GROUP_READ.require(GROUP, "group_id"))],
+)
+async def list_group_members(
+    group_id: int,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    session: AsyncSession = Depends(get_async_session),
+) -> list[GroupMemberResponse]:
+    """List a page of a group's active members, oldest first.
+
+    Returns each member's id, name, username and join time.
+    """
+    members = await group_engine.get_group_members(group_id, session, limit=limit, offset=offset)
+    return [GroupMemberResponse.from_membership(membership, user) for membership, user in members]
+
+
+@router.post(
+    "/{group_id}/members",
+    response_model=list[GroupMemberResponse],
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(GROUP_MEMBER_ADD.require(GROUP, "group_id"))],
+)
+async def add_group_members(
+    group_id: int, payload: GroupMembersChange, session: AsyncSession = Depends(get_async_session)
+) -> list[GroupMemberResponse]:
+    """Add users to a group in one request, up to the request limit, all or nothing.
+
+    Every user must exist and not be deleted, else the request answers 404 and changes nothing. A user who is
+    already a member is returned unchanged, and an id repeated in the request counts once. Returns one
+    GroupMemberResponse per distinct user, in request order.
+    """
+    user_ids = list(dict.fromkeys(payload.user_ids))
+    # ponytail: one lookup per user, capped by the request limit; one batched query if that ceiling rises.
+    users = [await get_user(user_id, session) for user_id in user_ids]
+    memberships = [await group_engine.add_group_member(user_id, group_id, session) for user_id in user_ids]
+    response = [GroupMemberResponse.from_membership(membership, user) for membership, user in zip(memberships, users)]
+    await session.commit()
+    return response
+
+
+@router.delete(
+    "/{group_id}/members",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(GROUP_MEMBER_REMOVE.require(GROUP, "group_id"))],
+)
+async def remove_group_members(
+    group_id: int, payload: GroupMembersChange, session: AsyncSession = Depends(get_async_session)
+) -> None:
+    """Take users, given as ``user_ids`` in the request body, out of a group, up to the request limit.
+
+    A user who is not a member is skipped. Returns 204 No Content, or 404 for an unknown group.
+    """
+    await group_engine.get_group(group_id, session)
+    # ponytail: one removal query per user, capped by the request limit; one batched update if that ceiling rises.
+    for user_id in dict.fromkeys(payload.user_ids):
+        await group_engine.remove_group_member(user_id, group_id, session)
+    await session.commit()
+
+
+@router.get(
+    "/{group_id}/roles",
+    response_model=list[GroupRoleAssignmentResponse],
+    dependencies=[Depends(GROUP_READ.require(GROUP, "group_id"))],
+)
+async def list_group_roles(
+    group_id: int,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    session: AsyncSession = Depends(get_async_session),
+) -> list[GroupRoleAssignmentResponse]:
+    """List a page of the roles a group holds, oldest first.
+
+    Returns each assignment's role, scope and grant time.
+    """
+    group = await group_engine.get_group(group_id, session)
+    assignments = await group_engine.get_group_roles(group_id, session, limit=limit, offset=offset)
+    roles = await list_roles({assignment.role_id for assignment in assignments}, session)
+    role_names = {role.id: role.name for role in roles}
+    return [
+        GroupRoleAssignmentResponse.from_assignment(assignment, group, role_names[assignment.role_id])
+        for assignment in assignments
+    ]
