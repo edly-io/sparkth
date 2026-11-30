@@ -11,7 +11,7 @@ a global grant); creating a group stays global.
 Authored with LLM (Claude) assistance.
 """
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.api.v1.permissions.schemas import (
@@ -137,10 +137,16 @@ async def delete_group(group_id: int, session: AsyncSession = Depends(get_async_
     dependencies=[Depends(GROUP_READ.require(GROUP, "group_id"))],
 )
 async def list_group_members(
-    group_id: int, session: AsyncSession = Depends(get_async_session)
+    group_id: int,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    session: AsyncSession = Depends(get_async_session),
 ) -> list[GroupMemberResponse]:
-    """List a group's active members, oldest first. Returns each member's id, name, username and join time."""
-    members = await group_engine.get_group_members(group_id, session)
+    """List a page of a group's active members, oldest first.
+
+    Returns each member's id, name, username and join time.
+    """
+    members = await group_engine.get_group_members(group_id, session, limit=limit, offset=offset)
     return [_build_group_member_response(membership, user) for membership, user in members]
 
 
@@ -193,11 +199,17 @@ async def remove_group_members(
     dependencies=[Depends(GROUP_READ.require(GROUP, "group_id"))],
 )
 async def list_group_roles(
-    group_id: int, session: AsyncSession = Depends(get_async_session)
+    group_id: int,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    session: AsyncSession = Depends(get_async_session),
 ) -> list[GroupRoleAssignmentResponse]:
-    """List the roles a group holds, oldest first. Returns each assignment's role, scope and grant time."""
+    """List a page of the roles a group holds, oldest first.
+
+    Returns each assignment's role, scope and grant time.
+    """
     group = await group_engine.get_group(group_id, session)
-    assignments = await group_engine.get_group_roles(group_id, session)
+    assignments = await group_engine.get_group_roles(group_id, session, limit=limit, offset=offset)
     roles = await list_roles({assignment.role_id for assignment in assignments}, session)
     role_names = {role.id: role.name for role in roles}
     return [_build_group_role_response(assignment, group, role_names[assignment.role_id]) for assignment in assignments]
