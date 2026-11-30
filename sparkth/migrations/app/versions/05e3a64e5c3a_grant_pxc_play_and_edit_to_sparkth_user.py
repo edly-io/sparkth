@@ -1,7 +1,7 @@
 """grant pxc play and edit to sparkth_user
 
 Revision ID: 05e3a64e5c3a
-Revises: 8c14826347d8
+Revises: a5ef4de68044
 Create Date: 2026-11-26 23:11:47.562119
 
 Grants ``pxc.activity.play`` and ``pxc.activity.edit`` to the default ``sparkth_user`` role. A deployment
@@ -15,7 +15,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "05e3a64e5c3a"
-down_revision: Union[str, Sequence[str], None] = "8c14826347d8"
+down_revision: Union[str, Sequence[str], None] = "a5ef4de68044"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

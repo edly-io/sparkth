@@ -2,6 +2,17 @@
   "permissions": {
     "title": "Accès et autorisations",
     "subtitle": "Consultez et gérez qui peut faire quoi dans Sparkth.",
+    "picker": {
+      "search": "Rechercher des permissions",
+      "chosen": "{count, plural, one {# choisie} other {# choisies}}",
+      "noMatches": "Aucune permission ne correspond."
+    },
+    "risks": {
+      "label": "Risques",
+      "delegates_access": "Peut donner des accès à d'autres",
+      "private_data": "Voit des données privées",
+      "deletes": "Peut supprimer"
+    },
     "nav": {
       "label": "Sections d'accès",
       "roles": "Rôles",
@@ -27,16 +38,31 @@
         "list": "Liste",
         "compare": "Comparer les autorisations"
       },
+      "form": {
+        "name": "Nom",
+        "description": "Description",
+        "nameTaken": "Un rôle porte déjà ce nom."
+      },
       "create": {
         "button": "Créer un rôle",
         "title": "Créer un rôle",
         "intro": "Nommez-le d'après le travail que font les gens.",
-        "name": "Nom",
-        "description": "Description",
-        "cancel": "Annuler",
         "submit": "Créer",
-        "nameTaken": "Un rôle porte déjà ce nom.",
-        "failed": "Impossible de créer le rôle. Réessayez."
+        "failed": "Impossible de créer le rôle. Réessayez.",
+        "startFrom": {
+          "label": "Partir de",
+          "none": "Aucune permission",
+          "duplicate": "Un duplicata d'un autre rôle",
+          "duplicateSource": "Rôle à dupliquer",
+          "choose": "Choisir les permissions"
+        },
+        "permissionsLoading": "Chargement des permissions…",
+        "permissionsFailed": "Impossible de charger les permissions. Réessayez."
+      },
+      "edit": {
+        "title": "Modifier le rôle",
+        "save": "Enregistrer",
+        "failed": "Impossible d'enregistrer le rôle. Réessayez."
       },
       "menu": {
         "label": "Plus d'actions pour {name}",
@@ -48,15 +74,29 @@
         "nobody": "Personne n'a ce rôle. Cette action est irréversible.",
         "confirm": "Supprimer",
         "pending": "Suppression…",
-        "cancel": "Annuler",
         "failed": "Impossible de supprimer le rôle. Réessayez."
       },
-      "risks": {
-        "label": "Risques",
-        "delegates_access": "Peut donner des accès à d'autres",
-        "private_data": "Voit des données privées",
-        "deletes": "Peut supprimer"
-      }
+      "detail": {
+        "breadcrumb": "Fil d'Ariane",
+        "notFound": "Ce rôle n'existe pas.",
+        "loadFailed": "Impossible de charger le rôle. Réessayez plus tard.",
+        "permissionsLoading": "Chargement des permissions…",
+        "permissionsFailed": "Impossible de charger les permissions. Réessayez plus tard.",
+        "edit": "Modifier",
+        "duplicate": "Dupliquer",
+        "delete": "Supprimer",
+        "save": "Enregistrer les modifications",
+        "saveFailed": "Impossible d'enregistrer les permissions. Réessayez.",
+        "saved": "Enregistré",
+        "list": {
+          "label": "Permissions",
+          "filter": "Filtrer les permissions",
+          "granted": "<strong>{granted}</strong> permissions accordées sur {total}",
+          "groupCount": "{granted} sur {total}",
+          "allInCategory": "Toutes les permissions dans {category}"
+        }
+      },
+      "cancel": "Annuler"
     },
     "groups": {
       "label": "Groupes",
