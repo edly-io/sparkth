@@ -25,7 +25,11 @@ from sparkth.api.v1.permissions.schemas import (
 )
 from sparkth.core.models.user import User
 from sparkth.core.permissions import groups as group_engine
-from sparkth.core.permissions.grants import get_role_assignment, get_user_assignments_of_role
+from sparkth.core.permissions.grants import (
+    get_role_assignment,
+    get_user_assignments_of_role,
+    validate_plugin_scope_object,
+)
 from sparkth.core.permissions.models import RoleAssignment
 from sparkth.core.permissions.roles import get_role
 from sparkth.lib.db import get_async_session
@@ -37,9 +41,7 @@ from sparkth.lib.permissions import (
     get_permission_scope,
     revoke_role,
 )
-from sparkth.lib.permissions.exceptions import PluginNotLoaded
-from sparkth.lib.permissions.scopes import PLUGIN, ROLE, PermissionScope
-from sparkth.lib.plugins import get_plugin_loader
+from sparkth.lib.permissions.scopes import ROLE, PermissionScope
 from sparkth.services.users.service import get_user
 
 router = APIRouter()
@@ -52,10 +54,7 @@ def _resolve_grant_scope(scope: str, scope_object_id: str | None) -> PermissionS
     of a loaded plugin. Any other kind accepts the object id as given.
     """
     permission_scope = get_permission_scope(scope)
-    if permission_scope is PLUGIN and scope_object_id is not None:
-        loaded = [name for name, _ in get_plugin_loader().get_loaded_plugins()]
-        if scope_object_id not in loaded:
-            raise PluginNotLoaded(scope_object_id)
+    validate_plugin_scope_object(permission_scope, scope_object_id)
     return permission_scope
 
 
