@@ -1,9 +1,8 @@
-"""Role grants: assigning and revoking roles for users, and removing the grants scoped to an object.
+"""Role grants: assigning, revoking and reading a role's assignments, and removing grants scoped to an object.
 
-``assign_role`` and ``revoke_role`` change a user's role assignments, and
-``delete_grants_at_object`` removes every user and group grant scoped to one object when that
-object is deleted. Each active grant removed is recorded as a ``role.unassigned`` or
-``group.role_revoked`` audit event.
+Reads return only active assignments. Deleting an object removes every user and group grant scoped to it.
+A grant at the ``plugin`` scope can be checked against the loaded plugins before it is stored.
+Each active grant removed is recorded as a ``role.unassigned`` or ``group.role_revoked`` audit event.
 """
 
 from sqlalchemy import ColumnElement, and_, delete
@@ -11,10 +10,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from sparkth.core.models.user import User
 from sparkth.core.permissions.constants import PLUGIN_USER_ROLE, SPARKTH_USER_ROLE
-from sparkth.core.permissions.exceptions import RoleNotFound
+from sparkth.core.permissions.exceptions import RoleAssignmentNotFound, RoleNotFound
 from sparkth.core.permissions.models import GroupRoleAssignment, Role, RoleAssignment
-from sparkth.core.permissions.scopes import GLOBAL, USER, PermissionScope
+from sparkth.core.permissions.scopes import GLOBAL, PLUGIN, USER, PermissionScope
+from sparkth.core.permissions.types import RoleAssignmentWithUser
+from sparkth.core.plugins import get_plugin_loader
+from sparkth.core.plugins.exceptions import PluginNotLoaded
 from sparkth.lib.audit import record_event
 from sparkth.lib.audit.events import (
     AuditChange,
@@ -24,6 +27,19 @@ from sparkth.lib.audit.events import (
     RoleAssignedAuditEvent,
     RoleUnassignedAuditEvent,
 )
+
+
+def validate_plugin_scope_object(permission_scope: PermissionScope, scope_object_id: str | None) -> None:
+    """Raise when a ``plugin`` scope names a plugin that is not loaded.
+
+    A grant at a plugin that is not loaded would reach no plugin. Only the ``plugin`` scope is checked: any
+    other scope kind passes with the object id as given, and so does a ``plugin`` scope without an object id.
+    """
+    if permission_scope is not PLUGIN or scope_object_id is None:
+        return
+    loaded = [name for name, _ in get_plugin_loader().get_loaded_plugins()]
+    if scope_object_id not in loaded:
+        raise PluginNotLoaded(scope_object_id)
 
 
 def create_grant_audit_snapshot(role_name: str, scope_name: str, scope_object_id: str | None) -> dict[str, str | None]:
@@ -164,6 +180,40 @@ async def revoke_role(
             ),
         )
     return len(assignments)
+
+
+async def get_user_assignments_of_role(
+    role_id: int, session: AsyncSession, *, limit: int, offset: int
+) -> list[RoleAssignmentWithUser]:
+    """Return a page of the role's active user assignments, each with its user, ordered by assignment id.
+
+    Raises when the role does not exist. An assignment whose user account is soft-deleted or no
+    longer exists is left out, and paging counts only the rows that remain.
+    """
+    if await session.get(Role, role_id) is None:
+        raise RoleNotFound(str(role_id))
+    result = await session.exec(
+        select(RoleAssignment, User)
+        .join(User, col(User.id) == col(RoleAssignment.user_id))
+        .where(RoleAssignment.role_id == role_id, RoleAssignment.is_deleted == False, User.is_deleted == False)
+        .order_by(col(RoleAssignment.id))
+        .limit(limit)
+        .offset(offset)
+    )
+    return [RoleAssignmentWithUser(assignment, user) for assignment, user in result.all()]
+
+
+async def get_role_assignment(assignment_id: int, role_id: int, session: AsyncSession) -> RoleAssignment:
+    """Return the active user assignment with this id and role, or raise RoleAssignmentNotFound."""
+    statement = select(RoleAssignment).where(
+        RoleAssignment.id == assignment_id,
+        RoleAssignment.role_id == role_id,
+        RoleAssignment.is_deleted == False,
+    )
+    assignment = (await session.exec(statement)).first()
+    if assignment is None:
+        raise RoleAssignmentNotFound(assignment_id)
+    return assignment
 
 
 async def record_active_user_grants_removed(match: ColumnElement[bool], session: AsyncSession) -> None:
