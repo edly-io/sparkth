@@ -13,9 +13,9 @@
       "private_data": "Ve datos privados",
       "deletes": "Puede eliminar",
       "explanations": {
-        "delegates_access": "Quienes lo tienen pueden darse a sí mismos o a otros más acceso. Concédelo solo a personas en quienes confíes decisiones de nivel Admin.",
-        "private_data": "Más allá de sus propios registros, quienes lo tienen pueden leer la información privada de otras personas.",
-        "deletes": "Quienes lo tienen pueden eliminar datos de forma permanente."
+        "delegates_access": "Cualquiera con este permiso puede darse a sí mismo o a otros más acceso. Concédelo solo a personas en quienes confíes decisiones de nivel Admin.",
+        "private_data": "Cualquiera con este permiso más allá de sus propios registros puede leer la información privada de otras personas.",
+        "deletes": "Cualquiera con este permiso puede eliminar datos de forma permanente."
       }
     },
     "nav": {

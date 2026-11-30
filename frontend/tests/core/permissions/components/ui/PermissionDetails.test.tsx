@@ -47,9 +47,12 @@ describe("PermissionDetails", () => {
   it("explains each of its risks", () => {
     renderDetails();
 
-    expect(
-      screen.getByText(/Holders can give themselves or others more access/),
-    ).toBeInTheDocument();
+    const notes = screen.getAllByRole("note");
+    expect(notes).toHaveLength(2);
+    expect(within(notes[0]).getByText("Can give others access")).toBeInTheDocument();
+    expect(notes[0]).toHaveTextContent("Anyone with this permission can give themselves or others");
+    expect(within(notes[1]).getByText("Can delete")).toBeInTheDocument();
+    expect(notes[1]).toHaveTextContent("Anyone with this permission can permanently remove data.");
   });
 
   it("links to each role that has it", () => {

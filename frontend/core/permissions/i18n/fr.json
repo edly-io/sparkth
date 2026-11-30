@@ -13,9 +13,9 @@
       "private_data": "Voit des données privées",
       "deletes": "Peut supprimer",
       "explanations": {
-        "delegates_access": "Les détenteurs peuvent se donner, ou donner à d'autres, plus d'accès. Ne l'accordez qu'à des personnes à qui vous confiez des décisions de niveau Admin.",
-        "private_data": "Au-delà de leurs propres données, les détenteurs peuvent lire les informations privées d'autres personnes.",
-        "deletes": "Les détenteurs peuvent supprimer définitivement des données."
+        "delegates_access": "Toute personne qui a cette autorisation peut se donner, ou donner à d'autres, plus d'accès. Ne l'accordez qu'à des personnes à qui vous confiez des décisions de niveau Admin.",
+        "private_data": "Toute personne qui a cette autorisation au-delà de ses propres données peut lire les informations privées d'autres personnes.",
+        "deletes": "Toute personne qui a cette autorisation peut supprimer définitivement des données."
       }
     },
     "nav": {

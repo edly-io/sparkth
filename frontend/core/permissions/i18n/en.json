@@ -13,9 +13,9 @@
       "private_data": "Sees private data",
       "deletes": "Can delete",
       "explanations": {
-        "delegates_access": "Holders can give themselves or others more access. Grant it only to people you trust with Admin-level decisions.",
-        "private_data": "When it covers more than their own records, holders can read other people's private information.",
-        "deletes": "Holders can permanently remove data."
+        "delegates_access": "Anyone with this permission can give themselves or others more access. Grant it only to people you trust with Admin-level decisions.",
+        "private_data": "Anyone with this permission beyond their own records can read other people's private information.",
+        "deletes": "Anyone with this permission can permanently remove data."
       }
     },
     "nav": {
