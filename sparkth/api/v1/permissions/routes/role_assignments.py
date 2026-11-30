@@ -3,10 +3,10 @@
 Every route addresses one role by ``{role_id}`` and authorizes at the ``role`` scope, so a grant can be
 delegated to a single role; a global grant still satisfies it via the scope cascade. Listing needs
 ``role.read``, giving a role ``role.assign`` and taking it away ``role.revoke``. A request gives the role to
-1 to 100 users (``user_ids``) at one scope the caller names, and a holder of ``role.assign`` at a role may
-give it at any scope. A request takes the role away by 1 to 100 assignment ids (``assignment_ids`` in the
-body); only an active assignment of the role in the path is found. Giving and taking away are each
-all or nothing.
+the users it names (``user_ids``) at one scope the caller names, and a holder of ``role.assign`` at a role may
+give it at any scope. A request takes the role away by assignment ids (``assignment_ids`` in the
+body); only an active assignment of the role in the path is found. Each request names at least one id and
+no more than the request limit, and giving and taking away are each all or nothing.
 Authored with LLM (Claude) assistance.
 """
 
@@ -98,7 +98,7 @@ async def list_user_role_assignments(
 async def assign_role_to_users(
     role_id: int, payload: UserRoleAssignmentsCreate, session: AsyncSession = Depends(get_async_session)
 ) -> list[UserRoleAssignmentResponse]:
-    """Give a role to up to 100 users at one scope, all or nothing.
+    """Give a role to users at one scope, up to the request limit, all or nothing.
 
     Every user must exist and not be deleted, else the request answers 404 and changes nothing; an unknown
     or invalid scope answers 422 likewise. A user who already holds the role at that scope is returned
@@ -107,7 +107,7 @@ async def assign_role_to_users(
     """
     role = await get_role(role_id, session)
     user_ids = list(dict.fromkeys(payload.user_ids))
-    # ponytail: one lookup per user, capped at 100 per request; one batched query if that ceiling rises.
+    # ponytail: one lookup per user, capped by the request limit; one batched query if that ceiling rises.
     users = [await get_user(user_id, session) for user_id in user_ids]
     permission_scope = _resolve_grant_scope(payload.scope, payload.scope_object_id)
     assignments = [
@@ -129,14 +129,14 @@ async def assign_role_to_users(
 async def revoke_user_role_assignments(
     role_id: int, payload: RoleAssignmentsRevoke, session: AsyncSession = Depends(get_async_session)
 ) -> None:
-    """Take a role away from up to 100 users, given as ``assignment_ids`` in the request body.
+    """Take a role away from users, given as ``assignment_ids`` in the request body, up to the request limit.
 
     All or nothing: an id that is unknown, already revoked or of another role answers 404, and an assignment
     whose stored scope is no longer registered, or whose stored scope and object pairing is no longer valid,
     answers 422; either way nothing is revoked. Returns 204 No Content.
     """
     role = await get_role(role_id, session)
-    # ponytail: one lookup per id, capped at 100 per request; one batched query if that ceiling rises.
+    # ponytail: one lookup per id, capped by the request limit; one batched query if that ceiling rises.
     assignments = [await get_role_assignment(i, role_id, session) for i in dict.fromkeys(payload.assignment_ids)]
     # ponytail: a row whose scope kind is no longer registered cannot be revoked here (422, nothing revoked);
     # upgrade to a revoke that works from the row's own strings.
