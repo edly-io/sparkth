@@ -1,0 +1,258 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useFormatter, useTranslations } from "next-intl";
+import { useAuth } from "@/core/auth/hooks";
+import { Alert } from "@/core/components/ui/Alert";
+import { Button } from "@/core/components/ui/Button";
+import { Spinner } from "@/core/components/ui/Spinner";
+import {
+  listRoleGroupAssignments,
+  listRoleUserAssignments,
+  type PageQuery,
+} from "@/core/permissions/client";
+import type { GroupRoleAssignment, UserRoleAssignment } from "@/core/permissions/types";
+import { usePluginContext } from "@/core/plugins/context";
+import { displayNameOf } from "@/core/plugins/metadata";
+
+/** How many groups, and how many people, the list shows before offering more. */
+export const ASSIGNEES_PAGE_SIZE = 50;
+
+/** One assignee of the role as the list shows it. */
+interface Assignee {
+  /** Unique in the list: a group's and a person's assignment can share an id. */
+  key: string;
+  name: string;
+  /** The person's username; a group has none. */
+  username: string | null;
+  scope: string;
+  scopeObjectId: string | null;
+  /** Whether the role is held at the assignee's own records. */
+  atOwnRecords: boolean;
+  assignedAt: string;
+}
+
+function getGroupAssignee(assignment: GroupRoleAssignment): Assignee {
+  return {
+    key: `group-${assignment.id}`,
+    name: assignment.group_name,
+    username: null,
+    scope: assignment.scope,
+    scopeObjectId: assignment.scope_object_id,
+    atOwnRecords: false,
+    assignedAt: assignment.assigned_at,
+  };
+}
+
+function getPersonAssignee(assignment: UserRoleAssignment): Assignee {
+  return {
+    key: `person-${assignment.id}`,
+    name: assignment.name,
+    username: assignment.username,
+    scope: assignment.scope,
+    scopeObjectId: assignment.scope_object_id,
+    atOwnRecords:
+      assignment.scope === "user" && assignment.scope_object_id === String(assignment.user_id),
+    assignedAt: assignment.assigned_at,
+  };
+}
+
+/**
+ * The groups, then the people, given the role `roleId`, each with where it applies and since when.
+ * Each kind loads a page at a time.
+ */
+export function RoleAssignees({ roleId }: { roleId: number }) {
+  const t = useTranslations("permissions.roles.detail.assignees");
+  const format = useFormatter();
+  const { token } = useAuth();
+  const { plugins } = usePluginContext();
+  const loadGroups = useCallback(
+    async (activeToken: string, page: PageQuery) =>
+      (await listRoleGroupAssignments(activeToken, roleId, page)).map(getGroupAssignee),
+    [roleId],
+  );
+  const loadPeople = useCallback(
+    async (activeToken: string, page: PageQuery) =>
+      (await listRoleUserAssignments(activeToken, roleId, page)).map(getPersonAssignee),
+    [roleId],
+  );
+  const groups = usePagedList(token, loadGroups, ASSIGNEES_PAGE_SIZE);
+  const people = usePagedList(token, loadPeople, ASSIGNEES_PAGE_SIZE);
+  const lists = [groups.list, people.list];
+  // The first row a "show more" added, which takes the focus its button may be about to lose.
+  const [addedKey, setAddedKey] = useState<string | null>(null);
+
+  const showMore = async ({ loadMore }: typeof groups) => {
+    const firstAdded = await loadMore();
+    if (firstAdded) setAddedKey(firstAdded.key);
+  };
+
+  const formatPlugin = (pluginName: string) => {
+    const plugin = plugins.find(({ plugin_name }) => plugin_name === pluginName);
+    return plugin ? displayNameOf(plugin) : pluginName;
+  };
+
+  const formatWhere = ({ scope, scopeObjectId, atOwnRecords }: Assignee) => {
+    if (atOwnRecords) return t("where.own");
+    if (scopeObjectId === null) {
+      // A scope kind with no name here, such as one a plugin declares, shows as it is stored.
+      return scope === "global" || scope === "whitelist" ? t(`where.${scope}`) : scope;
+    }
+    switch (scope) {
+      case "plugin":
+        return t("where.plugin", { id: formatPlugin(scopeObjectId) });
+      case "group":
+      case "user":
+      case "role":
+        return t(`where.${scope}`, { id: scopeObjectId });
+      default:
+        return t("where.other", { scope, id: scopeObjectId });
+    }
+  };
+
+  if (lists.some(({ status }) => status === "loading")) {
+    return (
+      <div role="status" aria-label={t("loading")} className="flex justify-center py-8">
+        <Spinner size="md" />
+      </div>
+    );
+  }
+
+  const assignees = lists.flatMap((list) => (list.status === "loaded" ? list.entries : []));
+  const failed = lists.some(({ status }) => status === "failed");
+  const moreFailed = lists.some((list) => list.status === "loaded" && list.more === "failed");
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">{t("intro")}</p>
+      {groups.list.status === "failed" && <Alert severity="error">{t("groupsFailed")}</Alert>}
+      {people.list.status === "failed" && <Alert severity="error">{t("peopleFailed")}</Alert>}
+      {!failed && assignees.length === 0 && (
+        <p className="rounded-lg border border-border bg-card p-12 text-center text-muted-foreground">
+          {t("empty")}
+        </p>
+      )}
+      {assignees.length > 0 && (
+        <ul
+          aria-label={t("label")}
+          className="divide-y divide-border rounded-lg border border-border bg-card"
+        >
+          {assignees.map((assignee) => (
+            <li
+              key={assignee.key}
+              ref={assignee.key === addedKey ? (row) => row?.focus() : undefined}
+              tabIndex={-1}
+              className="grid gap-x-6 gap-y-1 px-4 py-3 text-sm sm:grid-cols-[2fr_1.5fr_1fr] sm:items-center"
+            >
+              <div className="min-w-0">
+                <p className="text-base font-medium text-foreground">{assignee.name}</p>
+                <p className="text-muted-foreground">
+                  {assignee.username === null ? t("group") : `@${assignee.username}`}
+                </p>
+              </div>
+              <p className="text-foreground">{formatWhere(assignee)}</p>
+              <p className="text-muted-foreground">
+                {t("since", {
+                  date: format.dateTime(new Date(assignee.assignedAt), { dateStyle: "medium" }),
+                })}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+      {moreFailed && <Alert severity="error">{t("moreFailed")}</Alert>}
+      <div className="flex flex-wrap gap-2">
+        {groups.list.status === "loaded" && groups.list.hasMore && (
+          <Button
+            variant="outline"
+            size="sm"
+            loading={groups.list.more === "loading"}
+            onClick={() => showMore(groups)}
+          >
+            {t("moreGroups")}
+          </Button>
+        )}
+        {people.list.status === "loaded" && people.list.hasMore && (
+          <Button
+            variant="outline"
+            size="sm"
+            loading={people.list.more === "loading"}
+            onClick={() => showMore(people)}
+          >
+            {t("morePeople")}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Where a list loaded a page at a time stands; `more` says how loading the next page went. */
+type PagedListState<T> =
+  | { status: "loading" | "failed" }
+  | { status: "loaded"; entries: T[]; hasMore: boolean; more: "idle" | "loading" | "failed" };
+
+/**
+ * A list loaded `pageSize` entries at a time: the first page once there is a token, the next on
+ * `loadMore`, which resolves to the first entry it added, or null when it added none. Loads again
+ * from the start when `load` changes, so pass a stable function.
+ */
+function usePagedList<T>(
+  token: string | null,
+  load: (token: string, page: PageQuery) => Promise<T[]>,
+  pageSize: number,
+): { list: PagedListState<T>; loadMore: () => Promise<T | null> } {
+  const [list, setList] = useState<PagedListState<T>>({ status: "loading" });
+
+  // Asks for one entry more than a page shows: getting it means there is another page.
+  const loadPage = useCallback(
+    async (activeToken: string, shown: T[]): Promise<PagedListState<T>> => {
+      const page = await load(activeToken, { limit: pageSize + 1, offset: shown.length });
+      return {
+        status: "loaded",
+        entries: [...shown, ...page.slice(0, pageSize)],
+        hasMore: page.length > pageSize,
+        more: "idle",
+      };
+    },
+    [load, pageSize],
+  );
+
+  useEffect(() => {
+    setList({ status: "loading" });
+    if (!token) return;
+    let active = true;
+    loadPage(token, [])
+      .then((loaded) => {
+        if (active) setList(loaded);
+      })
+      .catch((error: unknown) => {
+        console.error("Loading the list failed:", error);
+        if (active) setList({ status: "failed" });
+      });
+    return () => {
+      active = false;
+    };
+  }, [token, loadPage]);
+
+  const loadMore = async () => {
+    if (list.status !== "loaded" || !token) throw new Error("The list is not loaded");
+    const loading: PagedListState<T> = { ...list, more: "loading" };
+    setList(loading);
+    // Applies the outcome only while this request is still the one on show, so a page arriving
+    // after the list was loaded afresh changes nothing.
+    const finish = (next: PagedListState<T>) =>
+      setList((current) => (current === loading ? next : current));
+    try {
+      const next = await loadPage(token, list.entries);
+      finish(next);
+      return next.status === "loaded" ? (next.entries[list.entries.length] ?? null) : null;
+    } catch (error) {
+      console.error("Loading more of the list failed:", error);
+      finish({ ...list, more: "failed" });
+      return null;
+    }
+  };
+
+  return { list, loadMore };
+}

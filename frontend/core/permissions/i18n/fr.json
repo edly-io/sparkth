@@ -118,6 +118,34 @@
           "granted": "<strong>{granted}</strong> permissions accordées sur {total}",
           "groupCount": "{granted} sur {total}",
           "allInCategory": "Toutes les permissions dans {category}"
+        },
+        "tabs": {
+          "label": "Sections du rôle",
+          "permissions": "Permissions",
+          "assignees": "Attributions"
+        },
+        "assignees": {
+          "label": "Groupes et personnes ayant ce rôle",
+          "intro": "Tous ceux ci-dessous peuvent faire ce que ce rôle permet, à l'endroit indiqué.",
+          "empty": "Personne n'a encore ce rôle.",
+          "group": "Groupe",
+          "loading": "Chargement des attributions du rôle…",
+          "groupsFailed": "Impossible de charger les groupes ayant ce rôle. Réessayez plus tard.",
+          "peopleFailed": "Impossible de charger les personnes ayant ce rôle. Réessayez plus tard.",
+          "moreGroups": "Afficher plus de groupes",
+          "morePeople": "Afficher plus de personnes",
+          "moreFailed": "Impossible d'en charger plus. Réessayez.",
+          "since": "Depuis le {date}",
+          "where": {
+            "global": "Toute la plateforme",
+            "own": "Ses propres données",
+            "whitelist": "Liste blanche d'e-mails",
+            "plugin": "Plugin · {id}",
+            "group": "Groupe · {id}",
+            "user": "Utilisateur · {id}",
+            "role": "Rôle · {id}",
+            "other": "{scope} · {id}"
+          }
         }
       },
       "cancel": "Annuler"
