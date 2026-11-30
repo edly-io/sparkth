@@ -59,7 +59,7 @@ async def test_get_user_assignments_of_role_lists_active_rows_with_users(session
     revoked.soft_delete()
     await session.flush()
     assert role.id is not None
-    pairs = await get_user_assignments_of_role(role.id, 50, 0, session)
+    pairs = await get_user_assignments_of_role(role.id, session, limit=50, offset=0)
     assert [(assignment.role_id, user.username) for assignment, user in pairs] == [(role.id, "alice")]
 
 
@@ -72,7 +72,7 @@ async def test_get_user_assignments_of_role_leaves_out_a_soft_deleted_user(sessi
     alice.soft_delete()
     await session.flush()
     assert role.id is not None
-    pairs = await get_user_assignments_of_role(role.id, 50, 0, session)
+    pairs = await get_user_assignments_of_role(role.id, session, limit=50, offset=0)
     assert [user.username for _, user in pairs] == ["bob"]
 
 
@@ -85,7 +85,7 @@ async def test_get_user_assignments_of_role_leaves_out_an_assignment_whose_user_
     await add_role_assignment(session, bob, role, "global", None)
     session.add(RoleAssignment(user_id=bob.id + 1000, role_id=role.id, scope="global", scope_object_id=None))
     await session.flush()
-    pairs = await get_user_assignments_of_role(role.id, 50, 0, session)
+    pairs = await get_user_assignments_of_role(role.id, session, limit=50, offset=0)
     assert [user.username for _, user in pairs] == ["bob"]
 
 
@@ -99,7 +99,7 @@ async def test_get_user_assignments_of_role_pages_after_leaving_out_a_soft_delet
     users[0].soft_delete()
     await session.flush()
     assert role.id is not None
-    pairs = await get_user_assignments_of_role(role.id, 1, 1, session)
+    pairs = await get_user_assignments_of_role(role.id, session, limit=1, offset=1)
     assert [user.username for _, user in pairs] == ["carol"]
 
 
@@ -108,7 +108,7 @@ async def test_get_user_assignments_of_role_pages(session: AsyncSession) -> None
     for name in ("alice", "bob", "carol"):
         await add_role_assignment(session, await make_user(session, name), role, "global", None)
     assert role.id is not None
-    pairs = await get_user_assignments_of_role(role.id, 1, 1, session)
+    pairs = await get_user_assignments_of_role(role.id, session, limit=1, offset=1)
     assert [user.username for _, user in pairs] == ["bob"]
 
 
