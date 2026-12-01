@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { twMerge } from "tailwind-merge";
+import { getTabClassName } from "@/core/components/ui/Tabs";
 import type { Messages } from "@/lib/i18n/messages";
 
 /** One tab of the Access & permissions section. */
@@ -31,12 +31,7 @@ export function PermissionsNav({ tabs }: { tabs: readonly PermissionsTab[] }) {
               <Link
                 href={href}
                 aria-current={active ? "page" : undefined}
-                className={twMerge(
-                  "-mb-px block whitespace-nowrap border-b-2 px-4 py-3 text-sm transition-colors",
-                  active
-                    ? "border-primary-500 font-semibold text-primary-600 dark:text-primary-400"
-                    : "border-transparent font-medium text-muted-foreground hover:text-foreground",
-                )}
+                className={getTabClassName(active)}
               >
                 {t(key)}
               </Link>

@@ -6,8 +6,8 @@ from typing import Any
 
 import pytest
 
-from sparkth.lib.compose.constants import OPERATOR_AGENT_NAME
 from sparkth.plugins.compose.constants import MAX_PLAN_STEPS
+from sparkth.plugins.compose.lib.constants import OPERATOR_AGENT_NAME
 from sparkth.plugins.compose.models import Message
 from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep
 from sparkth.plugins.compose.routes.utils import get_existing_plan_or_none

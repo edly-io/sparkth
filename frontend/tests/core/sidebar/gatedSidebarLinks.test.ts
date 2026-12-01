@@ -42,7 +42,7 @@ describe("GATED_SIDEBAR_LINKS config", () => {
     const permissions = link("permissions");
     expect(permissions.label).toBe("Access & permissions");
     expect(permissions.checks).toEqual(PERMISSIONS_SECTION_CHECKS);
-    expect(permissions.route).toBe("permissions/roles");
+    expect(permissions.route).toBe("permissions/people");
     expect(permissions.activeKey).toBe("permissions");
   });
 });

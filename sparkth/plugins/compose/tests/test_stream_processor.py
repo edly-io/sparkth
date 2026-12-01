@@ -16,7 +16,6 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.core.i18n import locale_context
 from sparkth.lib.audit import ToolFailureKind
 from sparkth.lib.auth import bind_current_user_id
-from sparkth.lib.compose.constants import OPERATOR_AGENT_NAME
 from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.lib.llm import get_provider
 from sparkth.lib.mcp.hooks import Tool
@@ -30,6 +29,7 @@ from sparkth.lib.testing import AddTranslation, ScriptedChatModel
 from sparkth.plugins.compose.analytics import AnalyticsAttribution, StopPoint
 from sparkth.plugins.compose.constants import SSE_HEARTBEAT
 from sparkth.plugins.compose.detached import join_live_tasks
+from sparkth.plugins.compose.lib.constants import OPERATOR_AGENT_NAME
 from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep
 from sparkth.plugins.compose.planner.types import PlanSnapshot
 from sparkth.plugins.compose.routes.utils.live_turns import claim_conversation, release_conversation, request_stop

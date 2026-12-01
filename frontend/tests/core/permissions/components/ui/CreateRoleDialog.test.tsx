@@ -118,7 +118,7 @@ describe("CreateRoleDialog", () => {
     expect(listPermissions).not.toHaveBeenCalled();
   });
 
-  it("duplicates the permissions of the role selected, as the role holds them", async () => {
+  it("duplicates the role selected by naming it, so the server copies its permissions", async () => {
     const { onCreate } = renderDialog();
 
     await userEvent.type(screen.getByLabelText("Name"), "Grader");
@@ -129,7 +129,7 @@ describe("CreateRoleDialog", () => {
     expect(onCreate).toHaveBeenCalledWith({
       name: "Grader",
       description: null,
-      permissions: ["role.read", "retired.permission"],
+      duplicate_of: 2,
     });
   });
 
@@ -142,11 +142,7 @@ describe("CreateRoleDialog", () => {
     const options = screen.getAllByRole("option").map((option) => option.textContent);
     expect(options).toEqual(["Sparkth user", "Course author"]);
     await userEvent.click(screen.getByRole("button", { name: "Create" }));
-    expect(onCreate).toHaveBeenCalledWith({
-      name: "Grader",
-      description: null,
-      permissions: ["group.read"],
-    });
+    expect(onCreate).toHaveBeenCalledWith({ name: "Grader", description: null, duplicate_of: 1 });
   });
 
   it("duplicates the first role when the roles arrive after the dialog opened", async () => {
@@ -165,11 +161,7 @@ describe("CreateRoleDialog", () => {
     await userEvent.click(screen.getByRole("radio", { name: "A duplicate of another role" }));
     await userEvent.click(screen.getByRole("button", { name: "Create" }));
 
-    expect(onCreate).toHaveBeenCalledWith({
-      name: "Grader",
-      description: null,
-      permissions: ["group.read"],
-    });
+    expect(onCreate).toHaveBeenCalledWith({ name: "Grader", description: null, duplicate_of: 1 });
   });
 
   it("says so, creating nothing, when the role selected is no longer listed", async () => {
@@ -275,7 +267,7 @@ describe("CreateRoleDialog", () => {
     expect(onCreate).toHaveBeenCalledWith({
       name: "Grader",
       description: "Builds courses.",
-      permissions: ["role.read", "retired.permission"],
+      duplicate_of: 2,
     });
   });
 

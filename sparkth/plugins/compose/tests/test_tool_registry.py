@@ -6,10 +6,10 @@ from langchain_core.tools import StructuredTool
 from pydantic import BaseModel
 
 from sparkth.lib.audit.callbacks import AUDIT_AT_HANDLER_TAG
-from sparkth.lib.compose.hooks import Agent
 from sparkth.lib.mcp.hooks import Tool
 from sparkth.lib.plugins import SparkthPlugin
 from sparkth.plugins.compose.constants import UNKNOWN_TOOL_CATEGORY
+from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.tools import (
     ToolRegistry,
     build_args_schema_from_handler,

@@ -65,6 +65,7 @@ dev = [
     "mypy>=1.19.0",
     "lefthook>=2.1.4",
     "types-psutil>=7.2.2.20260408",
+    "pytest-xdist>=3.8.0",
 ]
 # Kept out of the default dev install; used via `uv run --group docs` (see `make docs`).
 docs = [
