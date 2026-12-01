@@ -20,7 +20,7 @@
       "groups": "Grupos"
     },
     "people": {
-      "notShownYet": "Aquí se mostrará quién tiene qué rol y dónde."
+      "notShownYet": "Las personas y sus roles se mostrarán aquí cuando estén disponibles."
     },
     "roles": {
       "label": "Roles",

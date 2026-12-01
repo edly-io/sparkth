@@ -54,7 +54,7 @@ test.describe("access & permissions", () => {
       "page",
     );
     await expect(
-      page.getByText("Who has which role, and where, will be listed here."),
+      page.getByText("People and their roles will be listed here once available."),
     ).toBeVisible();
 
     await page.getByRole("link", { name: "Roles", exact: true }).click();

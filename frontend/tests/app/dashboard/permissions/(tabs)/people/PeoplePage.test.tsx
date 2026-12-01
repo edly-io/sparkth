@@ -9,7 +9,7 @@ describe("PeoplePage", () => {
     renderWithIntl(<PeoplePage />);
 
     expect(
-      screen.getByText("Who has which role, and where, will be listed here."),
+      screen.getByText("People and their roles will be listed here once available."),
     ).toBeInTheDocument();
   });
 });
