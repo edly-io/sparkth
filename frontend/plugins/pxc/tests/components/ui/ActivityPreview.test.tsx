@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
@@ -27,22 +27,14 @@ vi.mock("@/lib/permissions/client", () => ({ checkPermissions: vi.fn() }));
 
 const ACTIVITY_ID = "0192f0c4-0000-7000-8000-000000000001";
 
-function launchOf(token: string): { embed_url: string; owner_user_id: number } {
-  return { embed_url: `/api/v1/pxc/embed?token=${token}`, owner_user_id: 7 };
-}
-
-function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
+function launchOf(token: string, mayEdit = true): { embed_url: string; may_edit: boolean } {
+  return { embed_url: `/api/v1/pxc/embed?token=${token}`, may_edit: mayEdit };
 }
 
 describe("ActivityPreview", () => {
   beforeEach(() => {
     vi.mocked(getActivityLaunch).mockReset();
-    vi.mocked(checkPermissions).mockReset().mockResolvedValue([true]);
+    vi.mocked(checkPermissions).mockReset();
     replace.mockReset();
   });
 
@@ -115,70 +107,33 @@ describe("ActivityPreview", () => {
     expect(screen.getByTitle("Activity preview")).toBeInTheDocument();
   });
 
-  it("offers the Author view to a user who may edit", async () => {
+  it("offers the Author view with the launch when it says the user may edit, asking nothing more", async () => {
     vi.mocked(getActivityLaunch).mockResolvedValue(launchOf("play"));
-
-    renderWithIntl(<ActivityPreview activityId={ACTIVITY_ID} permission="play" />, pxcEn);
-
-    expect(await screen.findByRole("button", { name: "Author" })).toBeInTheDocument();
-    expect(checkPermissions).toHaveBeenCalledWith("test-token", [
-      { permission: "pxc.activity.edit", scope: "user", scopeObjectId: "7" },
-    ]);
-  });
-
-  it("does not offer the Author view while the check is pending, then offers it when allowed", async () => {
-    const check = deferred<boolean[]>();
-    vi.mocked(getActivityLaunch).mockResolvedValue(launchOf("play"));
-    vi.mocked(checkPermissions).mockReturnValue(check.promise);
 
     renderWithIntl(<ActivityPreview activityId={ACTIVITY_ID} permission="play" />, pxcEn);
 
     await screen.findByTitle("Activity preview");
-    await waitFor(() => expect(checkPermissions).toHaveBeenCalled());
-    expect(screen.queryByRole("button", { name: "Author" })).not.toBeInTheDocument();
-    await act(async () => check.resolve([true]));
-    expect(await screen.findByRole("button", { name: "Author" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Author" })).toBeInTheDocument();
+    expect(checkPermissions).not.toHaveBeenCalled();
   });
 
-  it("hides the Author view from a user who may not edit, pending or answered", async () => {
-    const check = deferred<boolean[]>();
-    vi.mocked(getActivityLaunch).mockResolvedValue(launchOf("play"));
-    vi.mocked(checkPermissions).mockReturnValue(check.promise);
+  it("hides the Author view when the launch says the user may not edit", async () => {
+    vi.mocked(getActivityLaunch).mockResolvedValue(launchOf("play", false));
 
     renderWithIntl(<ActivityPreview activityId={ACTIVITY_ID} permission="play" />, pxcEn);
 
     await screen.findByTitle("Activity preview");
-    await waitFor(() => expect(checkPermissions).toHaveBeenCalled());
-    expect(screen.queryByRole("button", { name: "Author" })).not.toBeInTheDocument();
-    await act(async () => check.resolve([false]));
     expect(screen.queryByRole("button", { name: "Author" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Student" })).toBeInTheDocument();
   });
 
-  it("does not offer the Author view, or ask, before a launch has resolved", () => {
+  it("does not offer the Author view before a launch has resolved", () => {
     vi.mocked(getActivityLaunch).mockReturnValue(new Promise(() => {}));
 
     renderWithIntl(<ActivityPreview activityId={ACTIVITY_ID} permission="play" />, pxcEn);
 
     expect(screen.queryByRole("button", { name: "Author" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Student" })).toBeInTheDocument();
-    expect(checkPermissions).not.toHaveBeenCalled();
-  });
-
-  it("hides the Author view when the check fails", async () => {
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    errorSpy.mockClear();
-    vi.mocked(getActivityLaunch).mockResolvedValue(launchOf("play"));
-    vi.mocked(checkPermissions).mockRejectedValue(new Error("boom"));
-
-    renderWithIntl(<ActivityPreview activityId={ACTIVITY_ID} permission="play" />, pxcEn);
-
-    await waitFor(() =>
-      expect(errorSpy).toHaveBeenCalledWith("Permission checks failed:", expect.any(Error)),
-    );
-    await act(async () => {});
-    expect(screen.queryByRole("button", { name: "Author" })).not.toBeInTheDocument();
-    errorSpy.mockRestore();
   });
 
   it.each([404, 422])("says the activity was not found on a %i, with no retry", async (status) => {
@@ -223,7 +178,6 @@ describe("ActivityPreview", () => {
     expect(screen.queryByTitle("Activity preview")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Student" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Author" })).not.toBeInTheDocument();
-    expect(checkPermissions).not.toHaveBeenCalled();
   });
 
   it("reports a generic failure for any other error", async () => {

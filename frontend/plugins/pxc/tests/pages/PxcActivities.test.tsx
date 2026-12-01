@@ -22,16 +22,12 @@ vi.mock("@/plugins/pxc/src/client", () => ({
   getActivityLaunch: vi.fn(),
 }));
 
-vi.mock("@/lib/permissions/client", () => ({
-  checkPermissions: vi.fn().mockResolvedValue([true]),
-}));
-
 describe("PxcActivities", () => {
   beforeEach(() => {
     vi.mocked(listActivities).mockReset().mockResolvedValue([]);
     vi.mocked(getActivityLaunch)
       .mockReset()
-      .mockResolvedValue({ embed_url: "/api/v1/pxc/embed?token=t", owner_user_id: 7 });
+      .mockResolvedValue({ embed_url: "/api/v1/pxc/embed?token=t", may_edit: true });
   });
 
   it("shows the activity list when no activity is selected", async () => {

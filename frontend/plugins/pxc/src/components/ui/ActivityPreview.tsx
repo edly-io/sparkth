@@ -10,7 +10,6 @@ import { NotFound } from "@/lib/components/layout/NotFound";
 import { Spinner } from "@/lib/components/ui/Spinner";
 import { ApiRequestError, isNotFoundError } from "@/lib/api/errors";
 import { useAuth } from "@/lib/auth/hooks";
-import { usePermissionCheck } from "@/lib/permissions/hooks";
 import { getActivityLaunch, type LaunchPermission } from "@/plugins/pxc/src/client";
 import { RetryAlert } from "@/plugins/pxc/src/components/ui/RetryAlert";
 
@@ -60,17 +59,17 @@ function PermissionToggle({
   );
 }
 
-// One launch of the activity, reporting the activity's owner once it resolves. The parent keys it
-// by permission and attempt, so a toggle or a retry mounts a fresh launch.
+// One launch of the activity, reporting whether the user may edit it once it resolves. The parent
+// keys it by permission and attempt, so a toggle or a retry mounts a fresh launch.
 function LaunchFrame({
   activityId,
   permission,
-  onOwner,
+  onMayEdit,
   onRetry,
 }: {
   activityId: string;
   permission: LaunchPermission;
-  onOwner: (ownerId: number) => void;
+  onMayEdit: (mayEdit: boolean) => void;
   onRetry: () => void;
 }): React.JSX.Element {
   const { token } = useAuth();
@@ -84,7 +83,7 @@ function LaunchFrame({
     getActivityLaunch(token, activityId, permission, controller.signal)
       .then((launch) => {
         setEmbedUrl(launch.embed_url);
-        onOwner(launch.owner_user_id);
+        onMayEdit(launch.may_edit);
       })
       .catch((launchError: unknown) => {
         if (controller.signal.aborted) return;
@@ -92,7 +91,7 @@ function LaunchFrame({
         setError(launchErrorOf(launchError));
       });
     return () => controller.abort();
-  }, [token, activityId, permission, onOwner]);
+  }, [token, activityId, permission, onMayEdit]);
 
   if (error === "notFound")
     return <NotFound title={t("notFound")} message={t("notFoundMessage")} />;
@@ -125,7 +124,7 @@ function previewPath(activityId: string, permission: LaunchPermission): string {
 }
 
 // One activity iframed under the permission from the URL; the parent keys it by activity id. The
-// Author button shows once a launch has named the owner and the user may edit their activities.
+// Author button shows once a launch says the user may edit the activity.
 export function ActivityPreview({
   activityId,
   permission,
@@ -135,13 +134,8 @@ export function ActivityPreview({
 }): React.JSX.Element {
   const t = useTranslations("pxc");
   const router = useRouter();
-  const { token } = useAuth();
   const [attempt, setAttempt] = useState(0);
-  const [ownerId, setOwnerId] = useState<number | null>(null);
-  const mayEdit = usePermissionCheck(ownerId === null ? null : token, "pxc.activity.edit", {
-    scope: "user",
-    scopeObjectId: ownerId === null ? undefined : String(ownerId),
-  });
+  const [mayEdit, setMayEdit] = useState(false);
 
   return (
     <div className="flex h-full flex-col">
@@ -151,7 +145,7 @@ export function ActivityPreview({
         </Link>
         <PermissionToggle
           value={permission}
-          canEdit={mayEdit === "allowed"}
+          canEdit={mayEdit}
           onChange={(next) => router.replace(previewPath(activityId, next))}
         />
       </div>
@@ -160,7 +154,7 @@ export function ActivityPreview({
           key={`${permission}:${attempt}`}
           activityId={activityId}
           permission={permission}
-          onOwner={setOwnerId}
+          onMayEdit={setMayEdit}
           onRetry={() => setAttempt((count) => count + 1)}
         />
       </div>

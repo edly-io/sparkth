@@ -31,8 +31,8 @@ describe("listActivities", () => {
 });
 
 describe("getActivityLaunch", () => {
-  it("GETs the launch for the given permission and returns it, owner included", async () => {
-    const launch = { embed_url: "/api/v1/pxc/embed?token=abc", owner_user_id: 7 };
+  it("GETs the launch for the given permission and returns it", async () => {
+    const launch = { embed_url: "/api/v1/pxc/embed?token=abc", may_edit: true };
     const spy = mockFetch(launch);
 
     const result = await getActivityLaunch("test-token", "act-1", "edit");

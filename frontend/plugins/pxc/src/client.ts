@@ -1,7 +1,7 @@
 import { api, bearer, call, type Schema } from "@/lib/api";
 
 export type ActivitySummary = Schema<"ActivitySummary">;
-/** One launch of an activity: the URL to iframe and the id of the user who owns the activity. */
+/** One launch of an activity: the URL to iframe and whether the user may also open it as its author. */
 export type ActivityLaunch = Schema<"ActivityLaunch">;
 /** The level an activity launches at: as a learner (`play`) or as its author (`edit`). */
 export type LaunchPermission = Schema<"PreviewLevel">;
