@@ -277,7 +277,7 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
               {removing.userId !== null && removing.userId === user?.id && (
                 <strong className="mt-2 block">{t("remove.ownAccess")}</strong>
               )}
-              {removing.atOwnRecords && (
+              {removing.appliesToOwnRecords && (
                 <strong className="mt-2 block">
                   {t("remove.ownRecords", { name: removing.name })}
                 </strong>
