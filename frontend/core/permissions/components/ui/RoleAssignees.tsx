@@ -36,7 +36,7 @@ interface Assignee {
   username: string | null;
   scope: string;
   scopeObjectId: string | null;
-  /** Whether the role is held at the assignee's own records. */
+  /** Whether a person holds the role over their own records only. */
   appliesToOwnRecords: boolean;
   assignedAt: string;
 }
