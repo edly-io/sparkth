@@ -189,8 +189,9 @@ test.describe("access & permissions", () => {
     await page.getByRole("tab", { name: "Assignees" }).click();
 
     const rows = page
-      .getByRole("list", { name: "Groups and people with this role" })
-      .getByRole("listitem");
+      .getByRole("table", { name: "Groups and people with this role" })
+      .locator("tbody")
+      .getByRole("row");
     await expect(rows.nth(0)).toContainText("CS staff");
     await expect(rows.nth(0)).toContainText("Plugin ·");
     await expect(rows.nth(1)).toContainText("Sara Ahmed");
