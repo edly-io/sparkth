@@ -345,6 +345,9 @@ A plugin keeps its tests in its own folder, so it moves or leaves as one unit: u
 `plugins/<plugin-name>/tests/`, mirroring the plugin's paths, and Playwright specs in
 `plugins/<plugin-name>/tests/e2e/`. Both runners pick them up without further setup.
 
+A test for a browser script that the plugin's backend half serves goes in `plugins/<plugin-name>/tests/static/`
+and imports the script as `@/../<repo path>`, for example `@/../sparkth/plugins/pxc/static/sparkth-pxc.js`.
+
 Take test helpers from `@/lib/testing/`, never from core's `frontend/tests/` or `@/core`:
 
 - `renderWithIntl(ui, catalog)` and `IntlTestProvider` (`@/lib/testing/intl`) render with the English core catalog
