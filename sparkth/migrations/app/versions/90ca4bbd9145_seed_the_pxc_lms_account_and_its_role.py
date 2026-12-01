@@ -28,59 +28,105 @@ _EMAIL = "pxc_lms@sparkth.invalid"
 _ROLE = "pxc_lms_user"
 _PERMISSIONS = ("pxc.activity.play", "pxc.activity.edit")
 _GLOBAL = "global"
+_ROLE_DESCRIPTION = "Held by the pxc_lms account: lets the connected LMS launch PXC activities"
+
+_user = sa.table(
+    "user",
+    sa.column("id"),
+    sa.column("name"),
+    sa.column("username"),
+    sa.column("email"),
+    sa.column("hashed_password"),
+    sa.column("uuid"),
+    sa.column("email_verified"),
+    sa.column("is_deleted"),
+    sa.column("created_at"),
+    sa.column("updated_at"),
+)
+_role = sa.table(
+    "role",
+    sa.column("id"),
+    sa.column("name"),
+    sa.column("description"),
+    sa.column("is_builtin"),
+    sa.column("created_at"),
+    sa.column("updated_at"),
+)
+_role_permission = sa.table(
+    "role_permission",
+    sa.column("role_id"),
+    sa.column("permission"),
+    sa.column("created_at"),
+    sa.column("updated_at"),
+)
+_role_assignment = sa.table(
+    "role_assignment",
+    sa.column("user_id"),
+    sa.column("role_id"),
+    sa.column("scope"),
+    sa.column("scope_object_id"),
+    sa.column("is_deleted"),
+    sa.column("created_at"),
+    sa.column("updated_at"),
+)
+_group_role_assignment = sa.table("group_role_assignment", sa.column("role_id"))
+_group_membership = sa.table("group_membership", sa.column("user_id"))
 
 
 def upgrade() -> None:
     conn = op.get_bind()
-    if conn.execute(sa.text('SELECT 1 FROM "user" WHERE username = :username'), {"username": _USERNAME}).first():
+    if conn.execute(sa.select(_user.c.id).where(_user.c.username == _USERNAME)).first():
         raise RuntimeError(f"An account named {_USERNAME!r} already exists; rename it before upgrading.")
-    if conn.execute(sa.text("SELECT 1 FROM role WHERE name = :name"), {"name": _ROLE}).first():
+    if conn.execute(sa.select(_role.c.id).where(_role.c.name == _ROLE)).first():
         raise RuntimeError(f"A role named {_ROLE!r} already exists; rename it before upgrading.")
+    now = sa.func.now()
     user_id = conn.execute(
-        sa.text(
-            'INSERT INTO "user" (name, username, email, hashed_password, uuid, email_verified, is_deleted, '
-            "created_at, updated_at) "
-            "VALUES ('PXC LMS', :username, :email, NULL, :uuid, false, false, now(), now()) RETURNING id"
-        ),
-        {"username": _USERNAME, "email": _EMAIL, "uuid": uuid7()},
+        _user.insert()
+        .values(
+            name="PXC LMS",
+            username=_USERNAME,
+            email=_EMAIL,
+            hashed_password=None,
+            uuid=uuid7(),
+            email_verified=False,
+            is_deleted=False,
+            created_at=now,
+            updated_at=now,
+        )
+        .returning(_user.c.id)
     ).scalar_one()
     role_id = conn.execute(
-        sa.text(
-            "INSERT INTO role (name, description, is_builtin, created_at, updated_at) "
-            "VALUES (:name, 'Held by the pxc_lms account: lets the connected LMS launch PXC activities', "
-            "true, now(), now()) RETURNING id"
-        ),
-        {"name": _ROLE},
+        _role.insert()
+        .values(name=_ROLE, description=_ROLE_DESCRIPTION, is_builtin=True, created_at=now, updated_at=now)
+        .returning(_role.c.id)
     ).scalar_one()
-    for permission in _PERMISSIONS:
-        conn.execute(
-            sa.text(
-                "INSERT INTO role_permission (role_id, permission, created_at, updated_at) "
-                "VALUES (:role_id, :permission, now(), now())"
-            ),
-            {"role_id": role_id, "permission": permission},
-        )
     conn.execute(
-        sa.text(
-            "INSERT INTO role_assignment "
-            "(user_id, role_id, scope, scope_object_id, is_deleted, created_at, updated_at) "
-            "VALUES (:user_id, :role_id, :scope, NULL, false, now(), now())"
-        ),
-        {"user_id": user_id, "role_id": role_id, "scope": _GLOBAL},
+        _role_permission.insert().values(
+            [
+                {"role_id": role_id, "permission": permission, "created_at": now, "updated_at": now}
+                for permission in _PERMISSIONS
+            ]
+        )
+    )
+    conn.execute(
+        _role_assignment.insert().values(
+            user_id=user_id,
+            role_id=role_id,
+            scope=_GLOBAL,
+            scope_object_id=None,
+            is_deleted=False,
+            created_at=now,
+            updated_at=now,
+        )
     )
 
 
 def downgrade() -> None:
-    conn = op.get_bind()
-    for table in ("role_assignment", "group_role_assignment", "role_permission"):
-        conn.execute(
-            sa.text(f"DELETE FROM {table} WHERE role_id IN (SELECT id FROM role WHERE name = :name)"),
-            {"name": _ROLE},
-        )
-    conn.execute(sa.text("DELETE FROM role WHERE name = :name"), {"name": _ROLE})
-    for table in ("role_assignment", "group_membership"):
-        conn.execute(
-            sa.text(f'DELETE FROM {table} WHERE user_id IN (SELECT id FROM "user" WHERE username = :username)'),
-            {"username": _USERNAME},
-        )
-    conn.execute(sa.text('DELETE FROM "user" WHERE username = :username'), {"username": _USERNAME})
+    role_ids = sa.select(_role.c.id).where(_role.c.name == _ROLE)
+    for role_table in (_role_assignment, _group_role_assignment, _role_permission):
+        op.execute(role_table.delete().where(role_table.c.role_id.in_(role_ids)))
+    op.execute(_role.delete().where(_role.c.name == _ROLE))
+    user_ids = sa.select(_user.c.id).where(_user.c.username == _USERNAME)
+    for user_table in (_role_assignment, _group_membership):
+        op.execute(user_table.delete().where(user_table.c.user_id.in_(user_ids)))
+    op.execute(_user.delete().where(_user.c.username == _USERNAME))
