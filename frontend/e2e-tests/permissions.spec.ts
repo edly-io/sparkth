@@ -321,7 +321,7 @@ test.describe("access & permissions", () => {
         {
           name: "Course editor duplicate",
           description: "Edits courses",
-          permissions: ["role.read"],
+          duplicate_of: 1,
         },
       ]);
     await expect(page).toHaveURL(/\/dashboard\/permissions\/roles\/role\/?\?id=2$/);
