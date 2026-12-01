@@ -1,6 +1,9 @@
 """Permissions the PXC plugin declares, their check against one user's activity, and loading the activity
 a caller may act on."""
 
+from typing import assert_never
+
+from pxc.lib.permission import Permission as LaunchLevel
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.auth import current_user_id
@@ -97,19 +100,16 @@ async def require_activity_permission(
     raise PxcActivityNotPermitted(PXC_NOT_PERMITTED_MESSAGE.format(permission.name))
 
 
-def get_launch_permissions(level: str) -> tuple[Permission, ...]:
+def get_launch_permissions(level: LaunchLevel) -> tuple[Permission, ...]:
     """Return the permissions that allow a launch at this level, any one of which is enough.
 
     ``edit`` needs the edit permission. ``play`` and ``view`` need the play permission or the edit permission.
-
-    Raises:
-        ValueError: if the level is none of ``edit``, ``play`` and ``view``.
     """
-    if level == "edit":
+    if level is LaunchLevel.edit:
         return (PXC_ACTIVITY_EDIT,)
-    if level in ("play", "view"):
+    if level is LaunchLevel.play or level is LaunchLevel.view:
         return (PXC_ACTIVITY_PLAY, PXC_ACTIVITY_EDIT)
-    raise ValueError(f"Unknown launch level {level!r}.")
+    assert_never(level)
 
 
 def _get_launch_scope(owner_user_id: int | None) -> tuple[PermissionScope, str | None]:
@@ -120,7 +120,7 @@ def _get_launch_scope(owner_user_id: int | None) -> tuple[PermissionScope, str |
 
 
 async def has_launch_permission(
-    session: AsyncSession, level: str, owner_user_id: int | None, caller_user_id: int
+    session: AsyncSession, level: LaunchLevel, owner_user_id: int | None, caller_user_id: int
 ) -> bool:
     """Whether this user holds a permission that allows a launch at this level.
 
@@ -130,14 +130,14 @@ async def has_launch_permission(
     """
     user = await session.get(User, caller_user_id)
     if user is None:
-        logger.warning("PXC launch at level %s checked for unknown user %s", level, caller_user_id)
+        logger.warning("PXC launch at level %s checked for unknown user %s", level.value, caller_user_id)
         return False
     scope, scope_path = _get_launch_scope(owner_user_id)
     queries = [PermissionCheckQuery(permission, scope, scope_path) for permission in get_launch_permissions(level)]
     return any(await batched_can(user, queries, session))
 
 
-async def record_launch_denial(level: str, owner_user_id: int | None) -> None:
+async def record_launch_denial(level: LaunchLevel, owner_user_id: int | None) -> None:
     """Record a refused launch as a denial of the first permission that allows the level."""
     scope, scope_path = _get_launch_scope(owner_user_id)
     await get_launch_permissions(level)[0].record_denial(scope, scope_path)
