@@ -5,6 +5,7 @@ import {
   stubPermissionList,
   stubPermissions,
   stubRole,
+  stubRoleAssignments,
   stubRoles,
 } from "./utils/permissions";
 
@@ -38,15 +39,43 @@ test.describe("access & permissions", () => {
   test.beforeEach(async ({ page }) => {
     await stubRoles(page, [{ ...COURSE_EDITOR, permissions: [], risks: ["delegates_access"] }]);
     await stubGroups(page, [{ id: 2, name: "Science faculty", description: null }]);
+    await stubRoleAssignments(page, [
+      {
+        id: 1,
+        assignee_type: "user",
+        assignee_id: 17,
+        assignee_name: "Sara Ahmed",
+        role_id: COURSE_EDITOR.id,
+        role_name: COURSE_EDITOR.name,
+        scope: "global",
+        scope_object_id: null,
+        source: "user",
+        assigned_at: "2026-10-02T09:00:00Z",
+      },
+    ]);
   });
 
-  test("opens on Roles from the sidebar and switches to Groups", async ({ page }) => {
+  test("opens on People & access from the sidebar and switches to Roles and Groups", async ({
+    page,
+  }) => {
     await stubPermissions(page, SECTION_PERMISSIONS);
     await openDashboard(page);
 
     await page.getByRole("link", { name: "Access & permissions" }).first().click();
-    await expect(page).toHaveURL(/\/dashboard\/permissions\/roles\/?$/);
+    await expect(page).toHaveURL(/\/dashboard\/permissions\/people\/?$/);
     await expect(page.getByRole("heading", { name: "Access & permissions" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "People & access", exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    const sara = page
+      .getByRole("table", { name: "Who has access" })
+      .getByRole("row", { name: /Sara Ahmed/ });
+    await expect(sara.getByRole("link", { name: "Course editor" })).toBeVisible();
+    await expect(sara).toContainText("Whole platform");
+
+    await page.getByRole("link", { name: "Roles", exact: true }).click();
+    await expect(page).toHaveURL(/\/dashboard\/permissions\/roles\/?$/);
     await expect(page.getByRole("link", { name: "Roles", exact: true })).toHaveAttribute(
       "aria-current",
       "page",
@@ -139,6 +168,53 @@ test.describe("access & permissions", () => {
     await page.getByRole("link", { name: "List" }).click();
     await expect(page).toHaveURL(/\/dashboard\/permissions\/roles\/?$/);
     await expect(page.getByText("Course editor")).toBeVisible();
+  });
+
+  test("fills the page with the comparison and scrolls it sideways only when the roles do not fit", async ({
+    page,
+  }) => {
+    await stubPermissions(page, SECTION_PERMISSIONS);
+    await stubPermissionList(page, [
+      {
+        name: "role.read",
+        label: "See roles",
+        description: "See every role and what it allows.",
+        category: "Users & access",
+        risks: [],
+        requires: [],
+      },
+    ]);
+    const table = page.getByRole("table", { name: "Users & access" });
+    const scrollArea = table.locator("..");
+    const getScrollAreaWidths = () =>
+      scrollArea.evaluate((area) => ({
+        outer: area.getBoundingClientRect().width,
+        visible: area.clientWidth,
+        content: area.scrollWidth,
+      }));
+
+    await page.goto("/dashboard/permissions/roles/compare");
+    await expect(table).toBeVisible();
+    const pageWidth = await page
+      .getByRole("navigation", { name: "Access sections" })
+      .evaluate((nav) => nav.getBoundingClientRect().width);
+    const withOneRole = await getScrollAreaWidths();
+    expect(withOneRole.outer).toBe(pageWidth);
+    expect(await table.evaluate((element) => element.clientWidth)).toBe(withOneRole.visible);
+    expect(withOneRole.content).toBe(withOneRole.visible);
+
+    await stubRoles(
+      page,
+      Array.from({ length: 30 }, (_, index) => ({
+        ...COURSE_EDITOR,
+        id: index + 1,
+        name: `Role ${index + 1}`,
+      })),
+    );
+    await page.reload();
+    await expect(page.getByRole("columnheader", { name: /Role 30/ })).toBeAttached();
+    const withThirtyRoles = await getScrollAreaWidths();
+    expect(withThirtyRoles.content).toBeGreaterThan(withThirtyRoles.visible);
   });
 
   test("opens a role's page from its card", async ({ page }) => {
@@ -274,7 +350,7 @@ test.describe("access & permissions", () => {
         {
           name: "Course editor duplicate",
           description: "Edits courses",
-          permissions: ["role.read"],
+          duplicate_of: 1,
         },
       ]);
     await expect(page).toHaveURL(/\/dashboard\/permissions\/roles\/role\/?\?id=2$/);

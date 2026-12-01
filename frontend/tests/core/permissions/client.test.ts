@@ -7,6 +7,7 @@ import {
   getRole,
   listGroups,
   listPermissions,
+  listRoleAssignments,
   listRoleGroupAssignments,
   listRoles,
   listRoleUserAssignments,
@@ -96,6 +97,21 @@ describe("getRole", () => {
     expect(new URL(request.url).pathname).toBe("/api/v1/permissions/roles/7");
     expect(request.headers.get("authorization")).toBe("Bearer test-token");
     expect(result).toEqual(role);
+  });
+});
+
+describe("listRoleAssignments", () => {
+  it("GETs /api/v1/permissions/assignments and returns the page with its total", async () => {
+    const page = { assignments: [], total: 0 };
+    const spy = mockFetch(page);
+
+    const result = await listRoleAssignments("test-token");
+
+    const request = sentRequest(spy);
+    expect(request.method).toBe("GET");
+    expect(new URL(request.url).pathname).toBe("/api/v1/permissions/assignments");
+    expect(request.headers.get("authorization")).toBe("Bearer test-token");
+    expect(result).toEqual(page);
   });
 });
 
