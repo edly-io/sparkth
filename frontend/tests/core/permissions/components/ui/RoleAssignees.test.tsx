@@ -4,7 +4,10 @@ import { NextIntlClientProvider } from "next-intl";
 import userEvent from "@testing-library/user-event";
 import en from "@/core/i18n/catalogs/en";
 import { renderWithIntl } from "@/tests/intl";
-import type { GroupRoleAssignment, UserRoleAssignment } from "@/core/permissions/types";
+import type {
+  GroupRoleAssignmentResponse,
+  UserRoleAssignmentResponse,
+} from "@/core/permissions/types";
 
 vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token" }) }));
 const client = vi.hoisted(() => ({
@@ -21,7 +24,10 @@ const { listRoleUserAssignments, listRoleGroupAssignments } = client;
 
 import { ASSIGNEES_PAGE_SIZE, RoleAssignees } from "@/core/permissions/components/ui/RoleAssignees";
 
-function userAssignment(id: number, fields: Partial<UserRoleAssignment> = {}): UserRoleAssignment {
+function userAssignment(
+  id: number,
+  fields: Partial<UserRoleAssignmentResponse> = {},
+): UserRoleAssignmentResponse {
   return {
     id,
     user_id: id,
@@ -38,8 +44,8 @@ function userAssignment(id: number, fields: Partial<UserRoleAssignment> = {}): U
 
 function groupAssignment(
   id: number,
-  fields: Partial<GroupRoleAssignment> = {},
-): GroupRoleAssignment {
+  fields: Partial<GroupRoleAssignmentResponse> = {},
+): GroupRoleAssignmentResponse {
   return {
     id,
     group_id: id,
@@ -259,11 +265,11 @@ describe("RoleAssignees", () => {
   });
 
   it("starts again for another role, ignoring a page of the first still on its way", async () => {
-    let finishNextPage: (page: UserRoleAssignment[]) => void = () => {};
+    let finishNextPage: (page: UserRoleAssignmentResponse[]) => void = () => {};
     listRoleUserAssignments
       .mockResolvedValueOnce(MORE_THAN_A_PAGE)
       .mockReturnValueOnce(
-        new Promise<UserRoleAssignment[]>((resolve) => (finishNextPage = resolve)),
+        new Promise<UserRoleAssignmentResponse[]>((resolve) => (finishNextPage = resolve)),
       )
       .mockResolvedValue([userAssignment(900, { name: "Omar Farooq" })]);
     const { rerender } = renderWithIntl(<RoleAssignees roleId={7} />);

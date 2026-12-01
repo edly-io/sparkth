@@ -9,9 +9,12 @@ import { Spinner } from "@/core/components/ui/Spinner";
 import {
   listRoleGroupAssignments,
   listRoleUserAssignments,
-  type PageQuery,
+  type RoleAssignmentPageQuery,
 } from "@/core/permissions/client";
-import type { GroupRoleAssignment, UserRoleAssignment } from "@/core/permissions/types";
+import type {
+  GroupRoleAssignmentResponse,
+  UserRoleAssignmentResponse,
+} from "@/core/permissions/types";
 import { usePluginContext } from "@/core/plugins/context";
 import { displayNameOf } from "@/core/plugins/metadata";
 
@@ -32,7 +35,7 @@ interface Assignee {
   assignedAt: string;
 }
 
-function getGroupAssignee(assignment: GroupRoleAssignment): Assignee {
+function getGroupAssignee(assignment: GroupRoleAssignmentResponse): Assignee {
   return {
     key: `group-${assignment.id}`,
     name: assignment.group_name,
@@ -44,7 +47,7 @@ function getGroupAssignee(assignment: GroupRoleAssignment): Assignee {
   };
 }
 
-function getPersonAssignee(assignment: UserRoleAssignment): Assignee {
+function getPersonAssignee(assignment: UserRoleAssignmentResponse): Assignee {
   return {
     key: `person-${assignment.id}`,
     name: assignment.name,
@@ -67,12 +70,12 @@ export function RoleAssignees({ roleId }: { roleId: number }) {
   const { token } = useAuth();
   const { plugins } = usePluginContext();
   const loadGroups = useCallback(
-    async (activeToken: string, page: PageQuery) =>
+    async (activeToken: string, page: RoleAssignmentPageQuery) =>
       (await listRoleGroupAssignments(activeToken, roleId, page)).map(getGroupAssignee),
     [roleId],
   );
   const loadPeople = useCallback(
-    async (activeToken: string, page: PageQuery) =>
+    async (activeToken: string, page: RoleAssignmentPageQuery) =>
       (await listRoleUserAssignments(activeToken, roleId, page)).map(getPersonAssignee),
     [roleId],
   );
@@ -221,7 +224,7 @@ type PagedListState<T> =
  */
 function usePagedList<T>(
   token: string | null,
-  load: (token: string, page: PageQuery) => Promise<T[]>,
+  load: (token: string, page: RoleAssignmentPageQuery) => Promise<T[]>,
   pageSize: number,
 ): { list: PagedListState<T>; loadMore: () => Promise<T | null> } {
   const [list, setList] = useState<PagedListState<T>>({ status: "loading" });
