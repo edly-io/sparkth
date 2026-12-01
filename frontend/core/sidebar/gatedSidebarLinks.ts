@@ -26,7 +26,7 @@ export const GATED_SIDEBAR_LINKS: GatedSidebarLink[] = [
     key: "permissions",
     label: "Access & permissions",
     icon: KeyRound,
-    route: "permissions/roles",
+    route: "permissions/people",
     activeKey: "permissions",
     checks: PERMISSIONS_SECTION_CHECKS,
   },
