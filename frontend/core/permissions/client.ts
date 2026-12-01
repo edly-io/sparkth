@@ -1,12 +1,14 @@
-import { api, bearer, call } from "@/lib/api";
+import { api, bearer, call, type paths } from "@/lib/api";
 import type {
   GroupResponse,
+  GroupRoleAssignmentResponse,
   PermissionCheckResult,
   PermissionResponse,
   RoleAssignmentListResponse,
   RoleCreate,
   RoleResponse,
   RoleUpdate,
+  UserRoleAssignmentResponse,
 } from "@/core/permissions/types";
 import type { PermissionName } from "@/lib/permissions/names";
 
@@ -118,6 +120,42 @@ export async function deleteRole(token: string, roleId: number): Promise<void> {
   await call(() =>
     api.DELETE("/api/v1/permissions/roles/{role_id}", {
       params: { path: { role_id: roleId } },
+      headers: bearer(token),
+    }),
+  );
+}
+
+/**
+ * Which part of a role's assignments to load: at most `limit` of them, skipping the first `offset`.
+ * Either left out takes the backend's default.
+ */
+export type RoleAssignmentPageQuery = NonNullable<
+  paths["/api/v1/permissions/roles/{role_id}/assignments/users"]["get"]["parameters"]["query"]
+>;
+
+/** One page of the users given a role directly, each with the scope it is held at. */
+export async function listRoleUserAssignments(
+  token: string,
+  roleId: number,
+  page: RoleAssignmentPageQuery,
+): Promise<UserRoleAssignmentResponse[]> {
+  return call<UserRoleAssignmentResponse[]>(() =>
+    api.GET("/api/v1/permissions/roles/{role_id}/assignments/users", {
+      params: { path: { role_id: roleId }, query: page },
+      headers: bearer(token),
+    }),
+  );
+}
+
+/** One page of the groups given a role, each with the scope it is held at. */
+export async function listRoleGroupAssignments(
+  token: string,
+  roleId: number,
+  page: RoleAssignmentPageQuery,
+): Promise<GroupRoleAssignmentResponse[]> {
+  return call<GroupRoleAssignmentResponse[]>(() =>
+    api.GET("/api/v1/permissions/roles/{role_id}/assignments/groups", {
+      params: { path: { role_id: roleId }, query: page },
       headers: bearer(token),
     }),
   );
