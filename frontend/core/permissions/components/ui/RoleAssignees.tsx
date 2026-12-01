@@ -5,12 +5,16 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
 import { Button } from "@/core/components/ui/Button";
+import { ConfirmDialog } from "@/core/components/ui/ConfirmDialog";
 import { Spinner } from "@/core/components/ui/Spinner";
 import {
   listRoleGroupAssignments,
   listRoleUserAssignments,
+  revokeGroupRoleAssignment,
+  revokeUserRoleAssignment,
   type RoleAssignmentPageQuery,
 } from "@/core/permissions/client";
+import { ApiRequestError } from "@/lib/api";
 import { usePagedList } from "@/core/permissions/hooks";
 import type {
   GroupRoleAssignmentResponse,
@@ -19,6 +23,9 @@ import type {
 import { usePluginContext } from "@/core/plugins/context";
 import { displayNameOf } from "@/core/plugins/metadata";
 
+/** The key the "no one has this role" message takes focus under. */
+const EMPTY_KEY = "empty";
+
 /** How many groups, and how many people, the list shows before offering more. */
 export const ASSIGNEES_PAGE_SIZE = 50;
 
@@ -26,8 +33,10 @@ export const ASSIGNEES_PAGE_SIZE = 50;
 interface Assignee {
   /** Unique in the list: a group's and a person's assignment can share an id. */
   key: string;
+  assignmentId: number;
   name: string;
-  /** The person's username; a group has none. */
+  /** The person's id and username; a group has neither. */
+  userId: number | null;
   username: string | null;
   scope: string;
   scopeObjectId: string | null;
@@ -39,7 +48,9 @@ interface Assignee {
 function getGroupAssignee(assignment: GroupRoleAssignmentResponse): Assignee {
   return {
     key: `group-${assignment.id}`,
+    assignmentId: assignment.id,
     name: assignment.group_name,
+    userId: null,
     username: null,
     scope: assignment.scope,
     scopeObjectId: assignment.scope_object_id,
@@ -51,7 +62,9 @@ function getGroupAssignee(assignment: GroupRoleAssignmentResponse): Assignee {
 function getPersonAssignee(assignment: UserRoleAssignmentResponse): Assignee {
   return {
     key: `person-${assignment.id}`,
+    assignmentId: assignment.id,
     name: assignment.name,
+    userId: assignment.user_id,
     username: assignment.username,
     scope: assignment.scope,
     scopeObjectId: assignment.scope_object_id,
@@ -63,12 +76,14 @@ function getPersonAssignee(assignment: UserRoleAssignmentResponse): Assignee {
 
 /**
  * A table of the groups, then the people, given the role `roleId`: who, where it applies and since
- * when. Each kind loads a page at a time.
+ * when. Each kind loads a page at a time. With `canRemove`, each row offers to take the role away,
+ * after asking.
  */
-export function RoleAssignees({ roleId }: { roleId: number }) {
+export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove: boolean }) {
   const t = useTranslations("permissions.roles.detail.assignees");
+  const tRoles = useTranslations("permissions.roles");
   const format = useFormatter();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const { plugins } = usePluginContext();
   const loadGroups = useCallback(
     async (activeToken: string, page: RoleAssignmentPageQuery) =>
@@ -83,8 +98,10 @@ export function RoleAssignees({ roleId }: { roleId: number }) {
   const groups = usePagedList(token, loadGroups, ASSIGNEES_PAGE_SIZE);
   const people = usePagedList(token, loadPeople, ASSIGNEES_PAGE_SIZE);
   const lists = [groups.list, people.list];
-  const rows = useRef(new Map<string, HTMLTableRowElement>());
-  // The row to move focus to once it is shown, such as the first one a "show more" added.
+  const assignees = lists.flatMap((list) => (list.status === "loaded" ? list.entries : []));
+  const rows = useRef(new Map<string, HTMLElement>());
+  // The row to move focus to once it is shown: the first one a "show more" added, or the one
+  // beside a row just removed.
   const [focusKey, setFocusKey] = useState<string | null>(null);
 
   useEffect(() => {
@@ -92,6 +109,25 @@ export function RoleAssignees({ roleId }: { roleId: number }) {
     rows.current.get(focusKey)?.focus();
     setFocusKey(null);
   }, [focusKey]);
+
+  const [removing, setRemoving] = useState<Assignee | null>(null);
+
+  const confirmRemove = async (assignee: Assignee) => {
+    if (!token) throw new Error("not signed in");
+    const isGroup = assignee.username === null;
+    const revoke = isGroup ? revokeGroupRoleAssignment : revokeUserRoleAssignment;
+    try {
+      await revoke(token, roleId, assignee.assignmentId);
+    } catch (error) {
+      // Someone else already took it away: the row goes all the same.
+      if (!(error instanceof ApiRequestError && error.status === 404)) throw error;
+    }
+    const index = assignees.indexOf(assignee);
+    const neighbour = assignees[index + 1] ?? assignees[index - 1];
+    (isGroup ? groups : people).remove(assignee);
+    setRemoving(null);
+    setFocusKey(neighbour ? neighbour.key : EMPTY_KEY);
+  };
 
   const showMore = async ({ loadMore }: typeof groups) => {
     const firstAdded = await loadMore();
@@ -129,17 +165,24 @@ export function RoleAssignees({ roleId }: { roleId: number }) {
     );
   }
 
-  const assignees = lists.flatMap((list) => (list.status === "loaded" ? list.entries : []));
   const failed = lists.some(({ status }) => status === "failed");
   const moreFailed = lists.some((list) => list.status === "loaded" && list.more === "failed");
+  const hasUnloadedAssignees = lists.some((list) => list.status === "loaded" && list.hasNextPage);
 
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">{t("intro")}</p>
       {groups.list.status === "failed" && <Alert severity="error">{t("groupsFailed")}</Alert>}
       {people.list.status === "failed" && <Alert severity="error">{t("peopleFailed")}</Alert>}
-      {!failed && assignees.length === 0 && (
-        <p className="rounded-lg border border-border bg-card p-12 text-center text-muted-foreground">
+      {!failed && !hasUnloadedAssignees && assignees.length === 0 && (
+        <p
+          ref={(message) => {
+            if (message) rows.current.set(EMPTY_KEY, message);
+            else rows.current.delete(EMPTY_KEY);
+          }}
+          tabIndex={-1}
+          className="rounded-lg border border-border bg-card p-12 text-center text-muted-foreground"
+        >
           {t("empty")}
         </p>
       )}
@@ -157,6 +200,11 @@ export function RoleAssignees({ roleId }: { roleId: number }) {
                 <th scope="col" className="px-4 py-3 font-medium">
                   {t("columns.since")}
                 </th>
+                {canRemove && (
+                  <th scope="col" className="px-4 py-3">
+                    <span className="sr-only">{t("columns.actions")}</span>
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -180,6 +228,18 @@ export function RoleAssignees({ roleId }: { roleId: number }) {
                   <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
                     {format.dateTime(new Date(assignee.assignedAt), { dateStyle: "medium" })}
                   </td>
+                  {canRemove && (
+                    <td className="px-4 py-3 text-right">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        aria-label={t("remove.label", { name: assignee.name })}
+                        onClick={() => setRemoving(assignee)}
+                      >
+                        {t("remove.button")}
+                      </Button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -209,6 +269,33 @@ export function RoleAssignees({ roleId }: { roleId: number }) {
           </Button>
         )}
       </div>
+      {removing && (
+        <ConfirmDialog
+          title={t("remove.title", { name: removing.name })}
+          description={
+            <>
+              {t(removing.username === null ? "remove.group" : "remove.person", {
+                name: removing.name,
+                where: formatWhere(removing),
+              })}
+              {removing.userId !== null && removing.userId === user?.id && (
+                <strong className="mt-2 block">{t("remove.ownAccess")}</strong>
+              )}
+              {removing.appliesToOwnRecords && (
+                <strong className="mt-2 block">
+                  {t("remove.ownRecords", { name: removing.name })}
+                </strong>
+              )}
+            </>
+          }
+          confirmLabel={t("remove.confirm")}
+          pendingLabel={t("remove.pending")}
+          cancelLabel={tRoles("cancel")}
+          errorMessage={t("remove.failed")}
+          onConfirm={() => confirmRemove(removing)}
+          onClose={() => setRemoving(null)}
+        />
+      )}
     </div>
   );
 }

@@ -158,7 +158,8 @@
           "columns": {
             "assignee": "Asignado a",
             "where": "Dónde se aplica",
-            "since": "Desde"
+            "since": "Desde",
+            "actions": "Acciones"
           },
           "where": {
             "global": "Toda la plataforma",
@@ -169,6 +170,18 @@
             "user": "Usuario · {id}",
             "role": "Rol · {id}",
             "other": "{scope} · {id}"
+          },
+          "remove": {
+            "button": "Quitar",
+            "label": "Quitar el rol a {name}",
+            "title": "¿Quitar este rol a {name}?",
+            "person": "{name} dejará de tener este rol en: {where}. Tiene efecto de inmediato.",
+            "group": "Los miembros de {name} dejarán de tener este rol a través del grupo en: {where}. Tiene efecto de inmediato.",
+            "confirm": "Quitar",
+            "pending": "Quitando…",
+            "failed": "No se pudo quitar el rol. Inténtalo de nuevo.",
+            "ownAccess": "Este es tu propio acceso. Puede que después no puedas gestionar los roles.",
+            "ownRecords": "{name} puede perder el acceso a sus propias conversaciones, claves de IA y archivos."
           }
         }
       },

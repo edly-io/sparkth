@@ -43,7 +43,7 @@ export default function RolePage() {
   const [duplicating, setDuplicating] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [tab, setTab] = useState<(typeof TABS)[number]>("permissions");
-  const { canCreate, canChange, canDelete } = useRoleAccess(
+  const { canCreate, canChange, canDelete, canRevoke } = useRoleAccess(
     roleId === null ? null : token,
     roleId ?? undefined,
   );
@@ -180,7 +180,7 @@ export default function RolePage() {
           ))}
         </TabsList>
         <TabsContent value="assignees">
-          <RoleAssignees roleId={role.id} />
+          <RoleAssignees roleId={role.id} canRemove={canRevoke} />
         </TabsContent>
         <TabsContent value="permissions">
           {permissionList.status === "loading" && (

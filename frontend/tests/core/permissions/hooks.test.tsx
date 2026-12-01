@@ -226,13 +226,18 @@ describe("usePermissionList", () => {
 });
 
 describe("useRoleAccess", () => {
-  it("asks once about creating roles and changing or deleting the role named", async () => {
-    mockChecks.mockResolvedValue([true, true, true, true]);
+  it("asks once about creating roles and changing, deleting or taking away the role named", async () => {
+    mockChecks.mockResolvedValue([true, true, true, true, true]);
 
     const { result } = renderHook(() => useRoleAccess("tok", 7));
 
     await waitFor(() =>
-      expect(result.current).toEqual({ canCreate: true, canChange: true, canDelete: true }),
+      expect(result.current).toEqual({
+        canCreate: true,
+        canChange: true,
+        canDelete: true,
+        canRevoke: true,
+      }),
     );
     expect(mockChecks).toHaveBeenCalledTimes(1);
     expect(mockChecks).toHaveBeenCalledWith("tok", [
@@ -240,6 +245,7 @@ describe("useRoleAccess", () => {
       { permission: "role.update", scope: "global" },
       { permission: "role.delete", scope: "role", scopeObjectId: "7" },
       { permission: "role.update", scope: "role", scopeObjectId: "7" },
+      { permission: "role.revoke", scope: "role", scopeObjectId: "7" },
     ]);
   });
 
@@ -249,7 +255,12 @@ describe("useRoleAccess", () => {
     const { result } = renderHook(() => useRoleAccess("tok"));
 
     await waitFor(() =>
-      expect(result.current).toEqual({ canCreate: true, canChange: false, canDelete: true }),
+      expect(result.current).toEqual({
+        canCreate: true,
+        canChange: false,
+        canDelete: true,
+        canRevoke: false,
+      }),
     );
     expect(mockChecks).toHaveBeenCalledWith("tok", [
       { permission: "role.create", scope: "global" },
@@ -275,7 +286,12 @@ describe("useRoleAccess", () => {
 
     const { result } = renderHook(() => useRoleAccess("tok", 7));
 
-    expect(result.current).toEqual({ canCreate: false, canChange: false, canDelete: false });
+    expect(result.current).toEqual({
+      canCreate: false,
+      canChange: false,
+      canDelete: false,
+      canRevoke: false,
+    });
   });
 });
 
@@ -373,6 +389,21 @@ describe("usePagedList", () => {
     });
 
     expect(result.current.list).toMatchObject({ entries: ["x"], hasNextPage: false });
+  });
+
+  it("takes an entry off the list, so the next page is asked for from the new end", async () => {
+    const load = vi.fn().mockResolvedValueOnce(["a", "b", "c"]).mockResolvedValueOnce(["c"]);
+    const { result } = renderPagedList(load, "test-token");
+    await waitFor(() => expect(result.current.list.status).toBe("loaded"));
+
+    act(() => result.current.remove("a"));
+    expect(result.current.list).toMatchObject({ entries: ["b"], hasNextPage: true });
+    await act(async () => {
+      await result.current.loadMore();
+    });
+
+    expect(load).toHaveBeenLastCalledWith("test-token", { limit: PAGE_SIZE + 1, offset: 1 });
+    expect(result.current.list).toMatchObject({ entries: ["b", "c"] });
   });
 
   it("waits for a token before loading", () => {

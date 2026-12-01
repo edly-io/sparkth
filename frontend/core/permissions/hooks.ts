@@ -63,14 +63,15 @@ export function usePermissionChecks(
 
 /**
  * What the signed-in user may do with roles, answered by one request: create one, delete the role
- * `roleId` and change it, or delete roles in general when no role is named. Creating needs
- * `role.update` everywhere as well as `role.create`, since a new role can start with permissions.
- * Each is false until the answer arrives, and `canChange` stays false when no role is named.
+ * `roleId`, change it and take it away from those it is assigned to, or delete roles in general
+ * when no role is named. Creating needs `role.update` everywhere as well as `role.create`, since a
+ * new role can start with permissions. Each is false until the answer arrives, and `canChange` and
+ * `canRevoke` stay false when no role is named.
  */
 export function useRoleAccess(
   token: string | null,
   roleId?: number,
-): { canCreate: boolean; canChange: boolean; canDelete: boolean } {
+): { canCreate: boolean; canChange: boolean; canDelete: boolean; canRevoke: boolean } {
   const scopeObjectId = roleId === undefined ? undefined : String(roleId);
   const checks: PermissionCheckQuery[] = [
     { permission: "role.create", scope: "global" },
@@ -78,14 +79,23 @@ export function useRoleAccess(
     { permission: "role.delete", scope: "role", scopeObjectId },
   ];
   if (roleId !== undefined) {
-    checks.push({ permission: "role.update", scope: "role", scopeObjectId });
+    checks.push(
+      { permission: "role.update", scope: "role", scopeObjectId },
+      { permission: "role.revoke", scope: "role", scopeObjectId },
+    );
   }
-  const [createAllowed, changeAllAllowed, deleteAllowed, changeAllowed = false] =
-    usePermissionChecks(token, checks).map((access) => access === "allowed");
+  const [
+    createAllowed,
+    changeAllAllowed,
+    deleteAllowed,
+    changeAllowed = false,
+    revokeAllowed = false,
+  ] = usePermissionChecks(token, checks).map((access) => access === "allowed");
   return {
     canCreate: createAllowed && changeAllAllowed,
     canChange: changeAllowed,
     canDelete: deleteAllowed,
+    canRevoke: revokeAllowed,
   };
 }
 
@@ -136,14 +146,19 @@ export type PagedListState<T> =
 
 /**
  * A list loaded `pageSize` entries at a time: the first page once there is a token, the next on
- * `loadMore`, which resolves to the first entry it added, or null when it added none. Loads again
- * from the start when `load` changes, so pass a stable function.
+ * `loadMore`, which resolves to the first entry it added, or null when it added none. `remove`
+ * takes one entry off the list. Loads again from the start when `load` changes, so pass a stable
+ * function.
  */
 export function usePagedList<T>(
   token: string | null,
   load: (token: string, page: PageRequest) => Promise<T[]>,
   pageSize: number,
-): { list: PagedListState<T>; loadMore: () => Promise<T | null> } {
+): {
+  list: PagedListState<T>;
+  loadMore: () => Promise<T | null>;
+  remove: (entry: T) => void;
+} {
   const [list, setList] = useState<PagedListState<T>>({ status: "loading" });
 
   // Asks for one entry more than a page shows: getting it means there is another page.
@@ -196,5 +211,13 @@ export function usePagedList<T>(
     }
   };
 
-  return { list, loadMore };
+  // A page still on its way was asked for from the old length, so it is dropped with the entry.
+  const remove = (entry: T) =>
+    setList((current) =>
+      current.status === "loaded"
+        ? { ...current, entries: current.entries.filter((shown) => shown !== entry), more: "idle" }
+        : current,
+    );
+
+  return { list, loadMore, remove };
 }
