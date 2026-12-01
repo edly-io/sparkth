@@ -49,6 +49,7 @@ test.describe("access & permissions", () => {
         role_name: COURSE_EDITOR.name,
         scope: "global",
         scope_object_id: null,
+        source: "user",
         assigned_at: "2026-10-02T09:00:00Z",
       },
     ]);

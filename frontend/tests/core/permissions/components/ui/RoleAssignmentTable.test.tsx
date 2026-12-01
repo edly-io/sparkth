@@ -13,6 +13,7 @@ const SARA_AS_ADMIN: RoleAssignmentResponse = {
   role_name: "admin",
   scope: "global",
   scope_object_id: null,
+  source: "user",
   assigned_at: "2026-10-02T09:00:00Z",
 };
 
@@ -25,6 +26,7 @@ const CS_STAFF_AS_COURSE_AUTHOR: RoleAssignmentResponse = {
   role_name: "course_author",
   scope: "plugin",
   scope_object_id: "openedx",
+  source: "user",
   assigned_at: "2026-10-20T09:00:00Z",
 };
 
