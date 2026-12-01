@@ -113,7 +113,10 @@ def get_launch_permissions(level: LaunchLevel) -> tuple[Permission, ...]:
 
 
 def _get_launch_scope(owner_user_id: int | None) -> tuple[PermissionScope, str | None]:
-    """Return the scope and path a launch is checked at: the owner's user scope, or global for no owner."""
+    """Return the scope and path a launch is checked at: the owner's user scope, or global for no owner.
+
+    A bundled activity has no owner. A generated one always has.
+    """
     if owner_user_id is None:
         return GLOBAL, None
     return USER, build_scope_path(USER, str(owner_user_id))
@@ -124,8 +127,8 @@ async def has_launch_permission(
 ) -> bool:
     """Whether this user holds a permission that allows a launch at this level.
 
-    The permissions are checked at the activity owner's user scope, or at global for an activity with no
-    owner; a grant at global counts either way. A user id that names no account holds nothing.
+    The permissions are checked at the activity owner's user scope, or at global for a bundled activity,
+    which has no owner; a grant at global counts either way. A user id that names no account holds nothing.
     Records nothing.
     """
     user = await session.get(User, caller_user_id)
