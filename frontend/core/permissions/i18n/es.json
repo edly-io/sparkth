@@ -25,7 +25,23 @@
       "groups": "Grupos"
     },
     "people": {
-      "notShownYet": "Las personas y sus roles se mostrarán aquí cuando estén disponibles."
+      "loading": "Cargando quién tiene acceso…",
+      "loadFailed": "No se pudo cargar quién tiene acceso. Inténtalo más tarde.",
+      "empty": "Aún no se ha dado ningún rol a nadie.",
+      "caption": "Quién tiene acceso",
+      "who": "Quién",
+      "role": "Rol",
+      "where": "Dónde se aplica",
+      "since": "Desde",
+      "group": "Grupo",
+      "scopes": {
+        "global": "Toda la plataforma",
+        "plugin": "Plugin",
+        "group": "Grupo",
+        "user": "Usuario",
+        "role": "Rol",
+        "whitelist": "Lista blanca de registro"
+      }
     },
     "roles": {
       "label": "Roles",

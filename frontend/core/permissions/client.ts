@@ -3,6 +3,7 @@ import type {
   GroupResponse,
   PermissionCheckResult,
   PermissionResponse,
+  RoleAssignmentListResponse,
   RoleCreate,
   RoleResponse,
   RoleUpdate,
@@ -58,6 +59,13 @@ export async function getRole(token: string, roleId: number): Promise<RoleRespon
 export async function listGroups(token: string): Promise<GroupResponse[]> {
   return call<GroupResponse[]>(() =>
     api.GET("/api/v1/permissions/groups", { headers: bearer(token) }),
+  );
+}
+
+/** The first page of role assignments the signed-in user may read, with the total across all pages. */
+export async function listRoleAssignments(token: string): Promise<RoleAssignmentListResponse> {
+  return call<RoleAssignmentListResponse>(() =>
+    api.GET("/api/v1/permissions/assignments", { headers: bearer(token) }),
   );
 }
 
