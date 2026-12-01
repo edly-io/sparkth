@@ -289,7 +289,7 @@ test.describe("access & permissions", () => {
       scope_object_id: null,
       assigned_at: "2026-10-20T09:00:00Z",
     };
-    await stubRoleAssignments(page, COURSE_EDITOR.id, [sara], []);
+    await stubAssignmentsOfRole(page, COURSE_EDITOR.id, [sara], []);
     let revoked: unknown;
     await page.route("**/api/v1/permissions/roles/1/assignments/users", (route) => {
       revoked = route.request().postDataJSON();
