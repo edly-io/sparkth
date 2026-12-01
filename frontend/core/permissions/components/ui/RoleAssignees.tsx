@@ -188,7 +188,7 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
             <thead>
               <tr className="border-b border-border bg-surface-variant/50 text-muted-foreground">
                 <th scope="col" className="px-4 py-3 font-medium">
-                  {t("columns.who")}
+                  {t("columns.assignee")}
                 </th>
                 <th scope="col" className="px-4 py-3 font-medium">
                   {t("columns.where")}

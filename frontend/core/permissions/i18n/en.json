@@ -136,7 +136,7 @@
           "morePeople": "Show more people",
           "moreFailed": "Couldn't load more. Try again.",
           "columns": {
-            "who": "Who",
+            "assignee": "Assignee",
             "where": "Where it applies",
             "since": "Since",
             "actions": "Actions"
