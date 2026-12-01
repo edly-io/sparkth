@@ -136,7 +136,7 @@
           "morePeople": "Afficher plus de personnes",
           "moreFailed": "Impossible d'en charger plus. Réessayez.",
           "columns": {
-            "who": "Qui",
+            "assignee": "Attribué à",
             "where": "Où il s'applique",
             "since": "Depuis"
           },

@@ -77,7 +77,7 @@ describe("RoleAssignees", () => {
     ).toBeInTheDocument();
   });
 
-  it("heads the columns: who, where the role applies and since when", async () => {
+  it("heads the columns: the assignee, where the role applies and since when", async () => {
     listRoleUserAssignments.mockResolvedValue([userAssignment(4)]);
     renderWithIntl(<RoleAssignees roleId={7} />);
 
@@ -86,7 +86,7 @@ describe("RoleAssignees", () => {
       within(table)
         .getAllByRole("columnheader")
         .map((header) => header.textContent),
-    ).toEqual(["Who", "Where it applies", "Since"]);
+    ).toEqual(["Assignee", "Where it applies", "Since"]);
   });
 
   it("lists the groups, then the people, with where the role applies and since when", async () => {
