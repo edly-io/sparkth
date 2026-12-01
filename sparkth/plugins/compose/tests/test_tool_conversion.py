@@ -1,5 +1,4 @@
 from typing import Any, cast
-from unittest.mock import patch
 
 import pytest
 from langchain_core.tools import StructuredTool
@@ -7,15 +6,11 @@ from pydantic import BaseModel
 
 from sparkth.lib.audit.callbacks import AUDIT_AT_HANDLER_TAG
 from sparkth.lib.mcp.hooks import Tool
-from sparkth.lib.plugins import SparkthPlugin
-from sparkth.plugins.compose.constants import UNKNOWN_TOOL_CATEGORY
 from sparkth.plugins.compose.tools import (
-    ToolRegistry,
     build_args_schema_from_handler,
     convert_args_to_handler_types,
     convert_mcp_to_langchain_tool,
     convert_to_pydantic,
-    discover_plugin_tools,
 )
 
 
@@ -56,11 +51,6 @@ async def _handler_no_hints(x, y) -> dict[str, Any]:  # type: ignore[no-untyped-
 
 
 async def _handler_plain_types(name: str, count: int) -> dict[str, Any]:
-    return {}
-
-
-async def openedx_create_xblock(name: str) -> dict[str, Any]:
-    """A tool whose MCP category the registry must record during discovery."""
     return {}
 
 
@@ -282,105 +272,3 @@ class TestConvertMcpToLangchainTool:
         assert payload.auth.access_token == "tok"
         assert payload.org == "TestOrg"
         assert "created" in result
-
-
-# ======================================================================
-# discover_plugin_tools + the registry's lazy gate
-# ======================================================================
-# Discovery is driven from a stubbed MCP_TOOLS hook rather than the real one: what the
-# process happens to have loaded is not these tests' subject, and a hook contributing
-# nothing would make the assertions vacuous.
-def _stub_hook(mcp_tools: Any, *entries: tuple[SparkthPlugin, Tool]) -> None:
-    """Make the patched MCP_TOOLS hook contribute exactly ``entries``."""
-    mcp_tools.iter_items.return_value = list(entries)
-
-
-class TestDiscoverPluginTools:
-    def test_converts_a_contributed_tool_and_records_its_category(self) -> None:
-        with patch("sparkth.plugins.compose.tools.MCP_TOOLS") as mcp_tools:
-            _stub_hook(mcp_tools, (SparkthPlugin("openedx"), Tool(openedx_create_xblock, category="openedx-course")))
-            registered = discover_plugin_tools()
-
-        assert list(registered) == ["openedx_create_xblock"]
-        assert registered["openedx_create_xblock"].tool.name == "openedx_create_xblock"
-        assert registered["openedx_create_xblock"].category == "openedx-course"
-
-    def test_records_the_plugin_that_contributed_each_tool(self) -> None:
-        with patch("sparkth.plugins.compose.tools.MCP_TOOLS") as mcp_tools:
-            _stub_hook(mcp_tools, (SparkthPlugin("openedx"), Tool(openedx_create_xblock, category="openedx-course")))
-            registered = discover_plugin_tools()
-
-        assert registered["openedx_create_xblock"].plugin == "openedx"
-
-    def test_a_tool_that_fails_conversion_is_skipped_not_fatal(self) -> None:
-        """One malformed contribution must not cost the whole registry."""
-        with (
-            patch("sparkth.plugins.compose.tools.MCP_TOOLS") as mcp_tools,
-            patch("sparkth.plugins.compose.tools.convert_mcp_to_langchain_tool", side_effect=TypeError("bad tool")),
-        ):
-            _stub_hook(mcp_tools, (SparkthPlugin("openedx"), Tool(openedx_create_xblock)))
-            registered = discover_plugin_tools()
-
-        assert registered == {}
-
-
-class TestLazyDiscovery:
-    def test_plugin_for_an_unknown_tool_is_none(self) -> None:
-        assert ToolRegistry().plugin_for("never_registered_tool") is None
-
-    def test_nothing_is_discovered_before_first_access(self) -> None:
-        with patch("sparkth.plugins.compose.tools.MCP_TOOLS") as mcp_tools:
-            _stub_hook(mcp_tools)
-            ToolRegistry()
-
-            mcp_tools.iter_items.assert_not_called()
-
-    def test_discovery_runs_once_however_often_the_registry_is_read(self) -> None:
-        """An empty hook must still count as discovered, or every read would re-discover."""
-        with patch("sparkth.plugins.compose.tools.MCP_TOOLS") as mcp_tools:
-            _stub_hook(mcp_tools)
-            registry = ToolRegistry()
-            registry.tools_dict()
-            registry.tools_dict()
-            registry.category_for("anything")
-
-            mcp_tools.iter_items.assert_called_once()
-
-
-class TestRegistryAccessors:
-    def test_get_all_tools_returns_every_discovered_tool(self) -> None:
-        with patch("sparkth.plugins.compose.tools.MCP_TOOLS") as mcp_tools:
-            _stub_hook(mcp_tools, (SparkthPlugin("openedx"), Tool(openedx_create_xblock)))
-            tools = ToolRegistry().get_all_tools()
-
-        assert [tool.name for tool in tools] == ["openedx_create_xblock"]
-
-    def test_get_tools_by_names_skips_names_that_were_never_registered(self) -> None:
-        with patch("sparkth.plugins.compose.tools.MCP_TOOLS") as mcp_tools:
-            _stub_hook(mcp_tools, (SparkthPlugin("openedx"), Tool(openedx_create_xblock)))
-            tools = ToolRegistry().get_tools_by_names(["openedx_create_xblock", "never_registered"])
-
-        assert [tool.name for tool in tools] == ["openedx_create_xblock"]
-
-
-class TestCategoryLookup:
-    """Categories live on the MCP Tool and are dropped by LangChain conversion, so the
-    registry records them during the same discovery pass that converts the tools."""
-
-    def test_unknown_tool_name_falls_back(self) -> None:
-        with patch("sparkth.plugins.compose.tools.MCP_TOOLS") as mcp_tools:
-            _stub_hook(mcp_tools)
-
-            assert ToolRegistry().category_for("never_registered_tool") == UNKNOWN_TOOL_CATEGORY
-
-    def test_discovered_tool_reports_its_mcp_category(self) -> None:
-        with patch("sparkth.plugins.compose.tools.MCP_TOOLS") as mcp_tools:
-            _stub_hook(mcp_tools, (SparkthPlugin("openedx"), Tool(openedx_create_xblock, category="openedx-course")))
-
-            assert ToolRegistry().category_for("openedx_create_xblock") == "openedx-course"
-
-    def test_tool_contributed_without_a_category_falls_back(self) -> None:
-        with patch("sparkth.plugins.compose.tools.MCP_TOOLS") as mcp_tools:
-            _stub_hook(mcp_tools, (SparkthPlugin("openedx"), Tool(openedx_create_xblock)))
-
-            assert ToolRegistry().category_for("openedx_create_xblock") == UNKNOWN_TOOL_CATEGORY

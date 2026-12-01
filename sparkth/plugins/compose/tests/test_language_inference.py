@@ -102,7 +102,6 @@ async def _agent_prompts_for_one_request(client: AsyncClient, seed: _Seeded, age
                 "messages": [{"role": "user", "content": "Create a course on data privacy"}],
                 "conversation_id": seed.conversation_uuid,
                 "stream": False,
-                "tools": "none",
             },
         )
 
@@ -152,7 +151,6 @@ async def _scheduled_title_task_kwargs(client: AsyncClient, llm_config_id: int) 
                 "llm_config_id": llm_config_id,
                 "messages": [{"role": "user", "content": "Create a course on data privacy"}],
                 "stream": True,
-                "tools": "none",
             },
         )
 

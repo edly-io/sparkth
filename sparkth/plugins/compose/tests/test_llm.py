@@ -2,10 +2,9 @@
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Iterator, Sequence
+from collections.abc import AsyncIterator, Iterator
 from contextlib import aclosing
 from dataclasses import asdict, replace
-from functools import partial
 from itertools import repeat
 from typing import Any, cast
 
@@ -14,12 +13,9 @@ import httpx
 import pytest
 from langchain_core.messages import AIMessage, AIMessageChunk
 from langchain_core.outputs import ChatGenerationChunk
-from langchain_core.tools import BaseTool, StructuredTool
 from pydantic import BaseModel, Field
 
 from sparkth.core.i18n import locale_context
-from sparkth.lib.audit import ToolFailureKind
-from sparkth.lib.audit.callbacks import AUDIT_AT_HANDLER_TAG
 from sparkth.lib.llm import BaseChatProvider, get_provider
 from sparkth.lib.mcp.hooks import Tool
 from sparkth.lib.rag import DocumentSections, SectionRef, SectionSelection
@@ -53,16 +49,6 @@ async def _record(runs: list[str], step: int) -> dict[str, int]:
     await asyncio.sleep(0.03 / step)
     runs.append(f"end {step}")
     return {"step": step}
-
-
-def _record_tool(runs: list[str]) -> StructuredTool:
-    return StructuredTool.from_function(
-        coroutine=partial(_record, runs),
-        name="record",
-        description="Record a step.",
-        args_schema=_StepArgs,
-        tags=[AUDIT_AT_HANDLER_TAG],
-    )
 
 
 def _recording(runs: list[str]) -> PlannerSetup:
@@ -122,7 +108,7 @@ def _connection_lost() -> Iterator[AIMessage]:
 async def _events(runs: list[str], provider: BaseChatProvider, max_tool_executions: int = 50) -> list[dict[str, Any]]:
     """What the author's client receives from one streamed turn of the recording agent: everything but its
     routing."""
-    turn = stream_turn(TURN, [], provider, max_tool_executions, planner_setup=_recording(runs))
+    turn = stream_turn(TURN, provider, max_tool_executions, planner_setup=_recording(runs))
     return [event async for event in turn if event["type"] != "routed"]
 
 
@@ -142,7 +128,7 @@ async def test_tool_calls_run_one_at_a_time_in_the_order_the_model_listed_them(
             {"type": "token", "content": "recorded"},
         ]
     else:
-        response = await complete_turn(TURN, [], provider, 50, planner_setup=_recording(runs))
+        response = await complete_turn(TURN, provider, 50, planner_setup=_recording(runs))
         assert response["content"] == "Let me record these.\n\nrecorded"
         executions = response["metadata"]["tool_executions"]
         assert [execution["tool_input"] for execution in executions] == [{"step": 1}, {"step": 2}, {"step": 3}]
@@ -157,7 +143,7 @@ async def test_a_consumer_that_stops_at_tool_start_keeps_that_tool_from_running(
     provider = _provider(model, monkeypatch)
 
     starts = 0
-    async with aclosing(stream_turn(TURN, [], provider, 50, planner_setup=_recording(runs))) as events:
+    async with aclosing(stream_turn(TURN, provider, 50, planner_setup=_recording(runs))) as events:
         async for event in events:
             if event["type"] == "tool_start":
                 starts += 1
@@ -172,7 +158,7 @@ async def test_calls_past_the_limit_are_blocked_and_the_model_answers(monkeypatc
     model = ScriptedChatModel(messages=iter([_calls(1, 2, 3), AIMessage("answer")]))
     provider = _provider(model, monkeypatch)
 
-    response = await complete_turn(TURN, [], provider, 2, planner_setup=_recording(runs))
+    response = await complete_turn(TURN, provider, 2, planner_setup=_recording(runs))
 
     metadata = response["metadata"]
     assert response["content"] == "answer"
@@ -194,7 +180,7 @@ async def test_a_turn_where_the_model_calls_no_tool_returns_its_answer(
     if stream:
         assert await _events(runs, provider) == [{"type": "token", "content": "hi"}]
         return
-    response = await complete_turn(TURN, [], provider, 50, planner_setup=_recording(runs))
+    response = await complete_turn(TURN, provider, 50, planner_setup=_recording(runs))
     metadata = response["metadata"]
     assert response["content"] == "hi"
     assert metadata["num_executions"] == 0
@@ -219,7 +205,6 @@ async def test_a_turn_counts_the_tokens_of_every_model_reply(monkeypatch: pytest
 
     response = await complete_turn(
         TURN,
-        [_record_tool([])],
         _provider(agent_model, monkeypatch),
         50,
         planner_setup=planner_answering(hand_off, STUB_AGENT),
@@ -232,7 +217,7 @@ async def test_a_turn_the_planner_answers_counts_its_tokens(monkeypatch: pytest.
     provider = _provider(ScriptedChatModel(messages=iter([])), monkeypatch)
     greeting = AIMessage("Hello!", usage_metadata=_usage(6))
 
-    response = await complete_turn(TURN, [], provider, 50, planner_setup=planner_answering(greeting, STUB_AGENT))
+    response = await complete_turn(TURN, provider, 50, planner_setup=planner_answering(greeting, STUB_AGENT))
 
     assert response["metadata"]["usage_metadata"]["total_tokens"] == 6
 
@@ -252,7 +237,7 @@ async def test_a_content_block_answer_streams_block_by_block(stream: bool, monke
         events = await _events(runs, provider)
         assert [event["content"] for event in events if event["type"] == "token"] == ["Hello ", "there"]
         return
-    response = await complete_turn(TURN, [], provider, 50, planner_setup=_recording(runs))
+    response = await complete_turn(TURN, provider, 50, planner_setup=_recording(runs))
     assert response["content"] == "Hello there"
 
 
@@ -265,7 +250,7 @@ async def test_a_provider_error_leaves_with_its_own_type(stream: bool, monkeypat
         if stream:
             await _events(runs, provider)
         else:
-            await complete_turn(TURN, [], provider, 50, planner_setup=_recording(runs))
+            await complete_turn(TURN, provider, 50, planner_setup=_recording(runs))
 
 
 async def test_a_streamed_turn_at_the_limit_ends_with_the_models_answer(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -283,7 +268,7 @@ async def test_a_model_that_ignores_the_block_ends_the_turn_with_a_notice(monkey
     model = ScriptedChatModel(messages=iter([_calls(1), _calls(2), _calls(3), AIMessage("never")]))
     provider = _provider(model, monkeypatch)
 
-    response = await complete_turn(TURN, [], provider, 1, planner_setup=_recording([]))
+    response = await complete_turn(TURN, provider, 1, planner_setup=_recording([]))
 
     assert response["content"] == LIMIT_NOTICE
     assert response["metadata"]["limit_reached"] is True
@@ -309,7 +294,7 @@ async def test_the_limit_notice_is_translated_into_the_active_locale(
     provider = _provider(model, monkeypatch)
 
     with locale_context("es"):
-        response = await complete_turn(TURN, [], provider, 1, planner_setup=_recording([]))
+        response = await complete_turn(TURN, provider, 1, planner_setup=_recording([]))
 
     assert response["content"] == "Alcancé el límite de herramientas de este turno."
 
@@ -325,7 +310,7 @@ async def test_a_model_that_batches_calls_gets_one_more_reply_after_the_block(
     if stream:
         await _events([], provider, 2)
     else:
-        await complete_turn(TURN, [], provider, 2, planner_setup=_recording([]))
+        await complete_turn(TURN, provider, 2, planner_setup=_recording([]))
 
     # Reply 1 uses the limit, reply 2 is blocked, and reply 3 asks for tools again: replies 4 and 5
     # are never asked for, however many calls each reply batches.
@@ -347,7 +332,7 @@ async def test_blocked_calls_log_that_the_tool_call_limit_was_reached(
     provider = _provider(model, monkeypatch)
 
     with caplog.at_level(logging.WARNING):
-        await complete_turn(TURN, [], provider, 2, planner_setup=_recording([]))
+        await complete_turn(TURN, provider, 2, planner_setup=_recording([]))
 
     assert _turn_warnings(caplog) == ["Tool call limit (2) reached; blocked 1 call(s)"]
 
@@ -359,7 +344,7 @@ async def test_a_turn_ended_for_calling_tools_after_the_block_logs_a_warning(
     provider = _provider(model, monkeypatch)
 
     with caplog.at_level(logging.WARNING):
-        await complete_turn(TURN, [], provider, 1, planner_setup=_recording([]))
+        await complete_turn(TURN, provider, 1, planner_setup=_recording([]))
 
     assert _turn_warnings(caplog)[-1] == "Model asked for tools after the limit (1); the turn ends with a notice"
 
@@ -371,7 +356,7 @@ async def test_closing_a_streamed_turn_stops_reading_the_agents_model(monkeypatc
 
     async with (
         asyncio.timeout(5),
-        aclosing(stream_turn(TURN, [], provider, 50, planner_setup=handing_off_to(STUB_AGENT))) as events,
+        aclosing(stream_turn(TURN, provider, 50, planner_setup=handing_off_to(STUB_AGENT))) as events,
     ):
         first_token = await anext(event async for event in events if event["type"] == "token")
         assert first_token == {"type": "token", "content": "one "}
@@ -393,21 +378,19 @@ async def test_a_streamed_turn_names_its_agent_before_the_agent_writes(monkeypat
     """So a turn the author stops mid-reply is still the agent's."""
     provider = _provider(ScriptedChatModel(messages=iter([AIMessage("Hello there")])), monkeypatch, streaming=True)
 
-    turn = stream_turn(TURN, [], provider, 50, planner_setup=handing_off_to(STUB_AGENT))
+    turn = stream_turn(TURN, provider, 50, planner_setup=handing_off_to(STUB_AGENT))
     first = await anext(turn)
     await turn.aclose()
 
     assert first == {"type": "routed", "routing": TurnRouting(agent=STUB_AGENT.name), "status": STUB_AGENT.status}
 
 
-async def _reply(
-    planner: PlannerSetup, provider: BaseChatProvider, stream: bool, tools: Sequence[BaseTool] = ()
-) -> str:
-    """The text the author sees for one turn on ``tools``."""
+async def _reply(planner: PlannerSetup, provider: BaseChatProvider, stream: bool) -> str:
+    """The text the author sees for one turn."""
     if not stream:
-        response = await complete_turn(TURN, tools, provider, 50, planner_setup=planner)
+        response = await complete_turn(TURN, provider, 50, planner_setup=planner)
         return str(response["content"])
-    turn = stream_turn(TURN, tools, provider, 50, planner_setup=planner)
+    turn = stream_turn(TURN, provider, 50, planner_setup=planner)
     return "".join([event["content"] async for event in turn if event["type"] == "token"])
 
 
@@ -444,14 +427,12 @@ async def test_a_refusal_is_the_refusal_sentence(stream: bool, monkeypatch: pyte
     assert reply == REFUSAL_MESSAGE
 
 
-async def _answered_by(
-    planner: PlannerSetup, provider: BaseChatProvider, stream: bool, tools: Sequence[BaseTool] = ()
-) -> TurnRouting:
-    """Who the turn on ``tools`` says answered it; a streamed turn that names nobody leaves the default."""
+async def _answered_by(planner: PlannerSetup, provider: BaseChatProvider, stream: bool) -> TurnRouting:
+    """Who the turn says answered it; a streamed turn that names nobody leaves the default."""
     if not stream:
-        routing: TurnRouting = (await complete_turn(TURN, tools, provider, 50, planner_setup=planner))["routing"]
+        routing: TurnRouting = (await complete_turn(TURN, provider, 50, planner_setup=planner))["routing"]
         return routing
-    turn = stream_turn(TURN, tools, provider, 50, planner_setup=planner)
+    turn = stream_turn(TURN, provider, 50, planner_setup=planner)
     routed = [event["routing"] async for event in turn if event["type"] == "routed"]
     return cast(TurnRouting, routed[-1]) if routed else TurnRouting()
 
@@ -525,10 +506,10 @@ async def test_a_structured_reply_never_shows_and_the_planner_reads_its_context(
     planner = PlannerSetup([PICKING_AGENT], planner_model, None)
 
     if stream:
-        turn = stream_turn(TURN, [], provider, 50, planner_setup=planner)
+        turn = stream_turn(TURN, provider, 50, planner_setup=planner)
         shown = "".join([event["content"] async for event in turn if event["type"] == "token"])
     else:
-        shown = (await complete_turn(TURN, [], provider, 50, planner_setup=planner))["content"]
+        shown = (await complete_turn(TURN, provider, 50, planner_setup=planner))["content"]
 
     assert shown == "Found two sections."
     assert planner_model.seen[1][-1].text == f"{STEP_RESULT_HEADING}\nPicked 1.2, 3.1"
@@ -540,7 +521,7 @@ async def test_a_structured_reply_is_reported_on_the_stream(monkeypatch: pytest.
         messages=iter([_calling(PICKING_AGENT.name, {"request": "Find it"}), AIMessage("")]), disable_streaming=True
     )
 
-    turn = stream_turn(TURN, [], provider, 50, planner_setup=PlannerSetup([PICKING_AGENT], planner_model, None))
+    turn = stream_turn(TURN, provider, 50, planner_setup=PlannerSetup([PICKING_AGENT], planner_model, None))
     replies = [event async for event in turn if event["type"] == "structured_reply"]
 
     assert replies == [{"type": "structured_reply", "agent": PICKING_AGENT.name, "reply": _Picked(sections=["1.2"])}]
@@ -566,7 +547,7 @@ async def test_a_turn_returns_the_document_sections_its_steps_selected(monkeypat
     )
 
     response = await complete_turn(
-        TURN, [], provider, 50, planner_setup=PlannerSetup([SELECTING_AGENT], planner_model, None)
+        TURN, provider, 50, planner_setup=PlannerSetup([SELECTING_AGENT], planner_model, None)
     )
 
     assert response["section_selections"] == [section_selection]
@@ -578,32 +559,17 @@ async def test_a_structured_agent_that_answers_in_text_returns_nothing(monkeypat
         messages=iter([_calling(PICKING_AGENT.name, {"request": "Find it"}), AIMessage("")]), disable_streaming=True
     )
 
-    response = await complete_turn(
-        TURN, [], provider, 50, planner_setup=PlannerSetup([PICKING_AGENT], planner_model, None)
-    )
+    response = await complete_turn(TURN, provider, 50, planner_setup=PlannerSetup([PICKING_AGENT], planner_model, None))
 
     assert response["content"] == ""
     assert planner_model.seen[1][-1].text == ""
 
 
-async def test_an_agent_gets_none_of_the_tools_the_turn_enables(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The turn enables ``record``, which is not the stub agent's own, so its call is rejected rather than run."""
-    runs: list[str] = []
-    provider = _provider(ScriptedChatModel(messages=iter([_calls(1), AIMessage("Could not record.")])), monkeypatch)
-
-    response = await complete_turn(TURN, [_record_tool(runs)], provider, 50, planner_setup=handing_off_to(STUB_AGENT))
-
-    assert runs == []
-    assert [execution["failure"] for execution in response["metadata"]["tool_executions"]] == [
-        ToolFailureKind.VALIDATION
-    ]
-
-
-async def test_an_agents_own_tool_runs_though_the_turn_enables_none(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_an_agents_own_tool_runs(monkeypatch: pytest.MonkeyPatch) -> None:
     runs: list[str] = []
     provider = _provider(ScriptedChatModel(messages=iter([_calls(1), AIMessage("Recorded.")])), monkeypatch)
 
-    turn = stream_turn(TURN, [], provider, 50, planner_setup=_recording(runs))
+    turn = stream_turn(TURN, provider, 50, planner_setup=_recording(runs))
     events = [event async for event in turn if event["type"] != "routed"]
 
     assert events == [TOOL_START, TOOL_END, {"type": "token", "content": "Recorded."}]
@@ -622,7 +588,7 @@ async def test_the_agents_model_is_made_to_stream(monkeypatch: pytest.MonkeyPatc
 
     monkeypatch.setattr(provider, "_create_llm", make_model)
 
-    await complete_turn(TURN, [], provider, 50, planner_setup=handing_off_to(STUB_AGENT))
+    await complete_turn(TURN, provider, 50, planner_setup=handing_off_to(STUB_AGENT))
 
     assert made_with_streaming == [True]
 
@@ -694,7 +660,7 @@ async def test_a_step_never_starts_for_a_reader_that_stops_when_it_is_announced(
     agent_model = RecordingChatModel(messages=iter([AIMessage("Here is the lesson.")]))
     provider = _provider(agent_model, monkeypatch)
 
-    turn = stream_turn(TURN, [], provider, 50, planner_setup=handing_off_to(STUB_AGENT))
+    turn = stream_turn(TURN, provider, 50, planner_setup=handing_off_to(STUB_AGENT))
     first = await anext(turn)
     await turn.aclose()
 
@@ -703,7 +669,7 @@ async def test_a_step_never_starts_for_a_reader_that_stops_when_it_is_announced(
 
 
 async def test_a_turn_lists_its_steps_in_order(monkeypatch: pytest.MonkeyPatch) -> None:
-    response = await complete_turn(TURN, [], _two_replies(monkeypatch), 50, planner_setup=_two_step_turn(AIMessage("")))
+    response = await complete_turn(TURN, _two_replies(monkeypatch), 50, planner_setup=_two_step_turn(AIMessage("")))
 
     assert response["metadata"]["agents"] == [STUB_AGENT.name, OTHER_AGENT.name]
 
@@ -711,9 +677,7 @@ async def test_a_turn_lists_its_steps_in_order(monkeypatch: pytest.MonkeyPatch) 
 async def test_a_turn_the_planner_answers_has_no_steps(monkeypatch: pytest.MonkeyPatch) -> None:
     provider = _provider(ScriptedChatModel(messages=iter([])), monkeypatch)
 
-    response = await complete_turn(
-        TURN, [], provider, 50, planner_setup=planner_answering(AIMessage("Hello!"), STUB_AGENT)
-    )
+    response = await complete_turn(TURN, provider, 50, planner_setup=planner_answering(AIMessage("Hello!"), STUB_AGENT))
 
     assert response["metadata"]["agents"] == []
 
@@ -760,7 +724,7 @@ async def test_a_turns_reply_metadata_is_the_agents_not_the_planners(monkeypatch
         AIMessage("", response_metadata={"model_name": "the-planners-model"}),
     )
 
-    response = await complete_turn(TURN, [], provider, 50, planner_setup=planner)
+    response = await complete_turn(TURN, provider, 50, planner_setup=planner)
 
     assert response["metadata"]["response_metadata"]["model_name"] == "the-authors-model"
 
@@ -772,7 +736,7 @@ async def test_an_agent_may_answer_again_after_another_step(monkeypatch: pytest.
     planner = _two_step_turn(_calling(STUB_AGENT.name, {"request": "Revise the lesson"}, "c3"), AIMessage(""))
 
     response = await complete_turn(
-        TURN, [], _provider(ScriptedChatModel(messages=replies), monkeypatch), 50, planner_setup=planner
+        TURN, _provider(ScriptedChatModel(messages=replies), monkeypatch), 50, planner_setup=planner
     )
 
     assert response["metadata"]["agents"] == [STUB_AGENT.name, OTHER_AGENT.name, STUB_AGENT.name]
@@ -830,7 +794,7 @@ async def test_a_turn_that_stops_partway_through_its_plan_saves_it(monkeypatch: 
     provider = _provider(ScriptedChatModel(messages=iter([AIMessage("Who are your learners?")])), monkeypatch)
     turn = _planned_turn(_plan_call(), _calling(STUB_AGENT.name, {"request": "Write the lesson", "step": 1}, "c1"))
 
-    response = await complete_turn(TURN, [], provider, 50, planner_setup=turn)
+    response = await complete_turn(TURN, provider, 50, planner_setup=turn)
 
     assert response["metadata"]["plan"] == asdict(ExistingPlan(WRITE_THEN_BUILD, current_step=1))
 
@@ -842,7 +806,7 @@ async def test_a_turn_that_finishes_an_existing_plan_saves_none(monkeypatch: pyt
         existing_plan=ExistingPlan(WRITE_THEN_BUILD, current_step=1),
     )
 
-    response = await complete_turn(TURN, [], provider, 50, planner_setup=turn)
+    response = await complete_turn(TURN, provider, 50, planner_setup=turn)
 
     assert "plan" not in response["metadata"]
     assert response["metadata"]["agents"] == [OTHER_AGENT.name]
@@ -860,7 +824,7 @@ async def test_a_turn_stopped_at_its_limit_leaves_the_plan_waiting_at_the_next_s
     ]
 
     response = await complete_turn(
-        TURN, [], provider, 50, planner_setup=_planned_turn(*calls, existing_plan=ExistingPlan(steps, 1))
+        TURN, provider, 50, planner_setup=_planned_turn(*calls, existing_plan=ExistingPlan(steps, 1))
     )
 
     assert response["metadata"]["plan"] == asdict(

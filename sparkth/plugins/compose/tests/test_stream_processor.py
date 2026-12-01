@@ -1,7 +1,7 @@
 import asyncio
 import json
 import uuid
-from collections.abc import AsyncGenerator, Sequence
+from collections.abc import AsyncGenerator
 from dataclasses import asdict, replace
 from functools import partial
 from typing import Any, cast
@@ -108,7 +108,6 @@ def _make_processor(
         messages=messages if messages is not None else [],
         conversation=conversation,
         service=service,
-        tools=None,
         user_id=user_id,
         turn_id=turn_id,
         planner_setup=replace(handing_off_to(replace(STUB_AGENT, tools=agent_tools)), existing_plan=existing_plan),
@@ -122,7 +121,6 @@ HELLO_WORLD_TURN = partial(replay_turn, [{"type": "token", "content": "Hello"}, 
 def _failing_turn(
     error: Exception,
     messages: list[dict[str, Any]],
-    tools: Sequence[Any],
     provider: Any,
     max_tool_executions: int,
     **planner: Any,
@@ -134,7 +132,6 @@ def _failing_turn(
 async def _stopping_between_tools(
     executed: list[str],
     messages: list[dict[str, Any]],
-    tools: Sequence[Any],
     provider: Any,
     max_tool_executions: int,
     **planner: Any,
@@ -153,7 +150,6 @@ async def _stopping_between_tools(
 async def _stopping_as_a_token_arrives(
     closed: list[bool],
     messages: list[dict[str, Any]],
-    tools: Sequence[Any],
     provider: Any,
     max_tool_executions: int,
     **planner: Any,
@@ -171,7 +167,6 @@ async def _stopping_as_a_token_arrives(
 async def _stopping_during_a_tool(
     executed: list[str],
     messages: list[dict[str, Any]],
-    tools: Sequence[Any],
     provider: Any,
     max_tool_executions: int,
     **planner: Any,
@@ -189,7 +184,7 @@ async def _stopping_during_a_tool(
 
 
 async def _stopping_mid_answer(
-    messages: list[dict[str, Any]], tools: Sequence[Any], provider: Any, max_tool_executions: int, **planner: Any
+    messages: list[dict[str, Any]], provider: Any, max_tool_executions: int, **planner: Any
 ) -> AsyncGenerator[dict[str, Any], None]:
     """An answer whose instructor presses Stop after its second token."""
     yield {"type": "token", "content": "Half a "}
@@ -202,7 +197,6 @@ async def _stopping_mid_answer(
 async def _silent_after_a_token(
     closed: list[bool],
     messages: list[dict[str, Any]],
-    tools: Sequence[Any],
     provider: Any,
     max_tool_executions: int,
     **planner: Any,
@@ -219,7 +213,6 @@ async def _silent_during_a_tool(
     executed: list[str],
     release: asyncio.Event,
     messages: list[dict[str, Any]],
-    tools: Sequence[Any],
     provider: Any,
     max_tool_executions: int,
     **planner: Any,
@@ -235,7 +228,6 @@ async def _silent_during_a_tool(
 async def _setting_stop_mid_answer(
     stop: asyncio.Event,
     messages: list[dict[str, Any]],
-    tools: Sequence[Any],
     provider: Any,
     max_tool_executions: int,
     **planner: Any,
@@ -259,7 +251,6 @@ def _stored_replies(processor: ComposeStreamProcessor) -> list[dict[str, Any]]:
 async def _stopping_between_steps(
     executed: list[str],
     messages: list[dict[str, Any]],
-    tools: Sequence[Any],
     provider: Any,
     max_tool_executions: int,
     **planner: Any,
@@ -275,7 +266,7 @@ async def _stopping_between_steps(
 
 
 async def _failing_after_a_step(
-    messages: list[dict[str, Any]], tools: Sequence[Any], provider: Any, max_tool_executions: int, **planner: Any
+    messages: list[dict[str, Any]], provider: Any, max_tool_executions: int, **planner: Any
 ) -> AsyncGenerator[dict[str, Any], None]:
     """A first step that answers, then a second step whose model provider fails."""
     yield routed(STUB_AGENT.name)
@@ -285,7 +276,7 @@ async def _failing_after_a_step(
 
 
 async def _failing_in_a_planned_step(
-    messages: list[dict[str, Any]], tools: Sequence[Any], provider: Any, max_tool_executions: int, **planner: Any
+    messages: list[dict[str, Any]], provider: Any, max_tool_executions: int, **planner: Any
 ) -> AsyncGenerator[dict[str, Any], None]:
     """The first step of a plan, whose model provider fails after it has written some of its reply."""
     yield shown_plan(TWO_STEPS)
@@ -296,7 +287,7 @@ async def _failing_in_a_planned_step(
 
 
 async def _failing_after_a_selection(
-    messages: list[dict[str, Any]], tools: Sequence[Any], provider: Any, max_tool_executions: int, **planner: Any
+    messages: list[dict[str, Any]], provider: Any, max_tool_executions: int, **planner: Any
 ) -> AsyncGenerator[dict[str, Any], None]:
     """A single step that selects document sections, then fails partway through its reply."""
     yield routed(STUB_AGENT.name)
@@ -306,7 +297,7 @@ async def _failing_after_a_selection(
 
 
 async def _failing_mid_reply(
-    messages: list[dict[str, Any]], tools: Sequence[Any], provider: Any, max_tool_executions: int, **planner: Any
+    messages: list[dict[str, Any]], provider: Any, max_tool_executions: int, **planner: Any
 ) -> AsyncGenerator[dict[str, Any], None]:
     """A single step whose model provider fails partway through its reply."""
     yield routed(STUB_AGENT.name)
@@ -526,7 +517,6 @@ class TestAPlannedTurn:
     async def test_a_failed_turn_keeps_the_plan_with_what_was_written(self, monkeypatch: pytest.MonkeyPatch) -> None:
         async def failing(
             messages: list[dict[str, Any]],
-            tools: Sequence[Any],
             provider: Any,
             max_tool_executions: int,
             **planner: Any,
@@ -1037,7 +1027,7 @@ class TestStopPoint:
 
 
 async def _pausing_between_tokens(
-    messages: list[dict[str, Any]], tools: Sequence[Any], provider: Any, max_tool_executions: int, **planner: Any
+    messages: list[dict[str, Any]], provider: Any, max_tool_executions: int, **planner: Any
 ) -> AsyncGenerator[dict[str, Any], None]:
     """An answer that goes quiet between its two tokens, as a model writing a long tool call does."""
     yield {"type": "token", "content": "Hello"}

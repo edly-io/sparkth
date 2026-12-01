@@ -5,7 +5,7 @@ from a detached task — its seams raise rather than return — so these join it
 before asserting.
 """
 
-from collections.abc import AsyncGenerator, Sequence
+from collections.abc import AsyncGenerator
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -47,7 +47,7 @@ def _provider() -> MagicMock:
 
 
 def _dropped_connection_turn(
-    messages: list[dict[str, Any]], tools: Sequence[Any], provider: Any, max_tool_executions: int
+    messages: list[dict[str, Any]], provider: Any, max_tool_executions: int
 ) -> AsyncGenerator[dict[str, Any], None]:
     """A streamed turn whose connection drops before the first event."""
     raise OSError("the connection dropped mid-stream")
@@ -65,7 +65,6 @@ async def _turn(
         "llm_config_id": config_id,
         "messages": [{"role": "user", "content": content}],
         "stream": False,
-        "tools": "none",
     }
     if conversation_uuid:
         body["conversation_id"] = conversation_uuid
@@ -91,7 +90,6 @@ async def test_an_unusable_ai_key_records_a_failed_turn(
             "conversation_id": conversation_uuid,
             "messages": [{"role": "user", "content": "Create a course"}],
             "stream": False,
-            "tools": "none",
         },
     )
     await join_live_tasks()
@@ -167,7 +165,6 @@ async def test_the_failure_records_which_shape_the_client_asked_for(
             "conversation_id": conversation_uuid,
             "messages": [{"role": "user", "content": "Create a course"}],
             "stream": streamed,
-            "tools": "none",
         },
     )
     await join_live_tasks()
@@ -198,7 +195,6 @@ async def test_a_streaming_failure_records_a_failed_turn(
                 "conversation_id": conversation_uuid,
                 "messages": [{"role": "user", "content": "Create a course on data privacy"}],
                 "stream": True,
-                "tools": "none",
             },
         )
         assert "data: " in response.text

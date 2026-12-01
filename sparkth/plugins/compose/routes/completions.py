@@ -45,11 +45,7 @@ from sparkth.plugins.compose.models import Conversation
 from sparkth.plugins.compose.permissions import CONVERSATION, CONVERSATION_WRITE
 from sparkth.plugins.compose.planner import PlannerSetup
 from sparkth.plugins.compose.routes.dependencies import get_attachable_document_ids, get_turn_conversation
-from sparkth.plugins.compose.routes.utils import (
-    get_existing_plan_or_none,
-    record_named_tool_denials,
-    resolve_tools,
-)
+from sparkth.plugins.compose.routes.utils import get_existing_plan_or_none
 from sparkth.plugins.compose.routes.utils.live_turns import (
     claim_conversation,
     release_conversation,
@@ -67,7 +63,6 @@ from sparkth.plugins.compose.schemas import (
     ChatMessage,
 )
 from sparkth.plugins.compose.service import ComposeService, get_compose_service
-from sparkth.plugins.compose.tools import get_tool_registry
 from sparkth.plugins.compose.uploaded_files import add_uploaded_files
 
 logger = get_logger(__name__)
@@ -160,10 +155,7 @@ async def compose_completion(
     model = request.model_override or llm_config.model
     conversation_uuid = request.conversation_id
     allowed_plugins = await get_accessible_scope_object_ids(current_user, PLUGIN_USE, PLUGIN, session)
-    # The tool filter and the agent list share the switched-off plugins and the allowed ones.
     agents = enabled_agents(disabled_plugins, allowed_plugins)
-    tool_registry = get_tool_registry()
-    await record_named_tool_denials(request, tool_registry, disabled_plugins, allowed_plugins)
 
     conversation, conversation_was_created = await service.get_or_create_conversation(
         session,
@@ -289,7 +281,6 @@ async def compose_completion(
 
         messages = assemble_provider_messages(request, conversation_messages, uploaded_files, attached_documents)
 
-        tools = await resolve_tools(request, tool_registry, disabled_plugins, allowed_plugins)
         planner_setup = PlannerSetup(agents, planner_llm, get_existing_plan_or_none(conversation_messages))
 
         if request.stream:
@@ -302,7 +293,6 @@ async def compose_completion(
                 messages,
                 conversation,
                 service,
-                tools,
                 user_id=user_id,
                 analytics=turn_analytics.attribution,
                 turn_id=turn_key,
@@ -319,7 +309,6 @@ async def compose_completion(
         else:
             response = await complete_turn(
                 messages,
-                tools or [],
                 provider,
                 config.max_tool_executions,
                 planner_setup=planner_setup,

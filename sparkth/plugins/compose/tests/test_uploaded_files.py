@@ -35,7 +35,6 @@ async def _complete_turn(
                 "messages": [{"role": "user", "content": text}],
                 "files": files,
                 "stream": False,
-                "tools": "none",
             },
         )
     assert response.status_code == 200
@@ -161,7 +160,6 @@ async def test_a_file_outside_its_limits_is_refused_before_the_turn_starts(
             "messages": [{"role": "user", "content": "Outline a course from this"}],
             "files": [file],
             "stream": False,
-            "tools": "none",
         },
     )
 
@@ -192,7 +190,6 @@ async def test_a_turn_taking_the_conversations_files_over_the_limit_is_refused_a
             "messages": [{"role": "user", "content": "And this one"}],
             "files": [{"name": "more.txt", "text": megabyte + "a"}],
             "stream": False,
-            "tools": "none",
         },
     )
 

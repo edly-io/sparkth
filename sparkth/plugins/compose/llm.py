@@ -404,7 +404,6 @@ def _stream_planner(
 
 async def _turn_events(
     messages: list[dict[str, Any]],
-    tools: Sequence[BaseTool],
     provider: BaseChatProvider,
     max_tool_executions: int,
     planner_setup: PlannerSetup,
@@ -485,7 +484,6 @@ async def _turn_events(
 
 async def complete_turn(
     messages: list[dict[str, Any]],
-    tools: Sequence[BaseTool],
     provider: BaseChatProvider,
     max_tool_executions: int,
     *,
@@ -505,7 +503,7 @@ async def complete_turn(
     usage: UsageMetadata | None = None
     final: AIMessage | None = None
     turn_activity = TurnActivity(planner_setup.existing_plan)
-    events = _turn_events(messages, tools, provider, max_tool_executions, planner_setup)
+    events = _turn_events(messages, provider, max_tool_executions, planner_setup)
     async with aclosing(events):
         async for event in events:
             turn_activity.record(event)
@@ -550,7 +548,6 @@ async def complete_turn(
 
 async def stream_turn(
     messages: list[dict[str, Any]],
-    tools: Sequence[BaseTool],
     provider: BaseChatProvider,
     max_tool_executions: int,
     *,
@@ -579,7 +576,7 @@ async def stream_turn(
     A call reported by ``tool_start``, or a step reported by ``routed``, runs only once the reader
     asks for the next event, so a reader that stops there keeps it from running.
     """
-    events = _turn_events(messages, tools, provider, max_tool_executions, planner_setup)
+    events = _turn_events(messages, provider, max_tool_executions, planner_setup)
     async with aclosing(events):
         async for event in events:
             match event["type"]:

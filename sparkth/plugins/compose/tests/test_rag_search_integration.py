@@ -153,7 +153,6 @@ class TestARagStep:
                     "conversation_id": seeded.conv_uuid,
                     "messages": [{"role": "user", "content": "What does the nucleus hold?"}],
                     "stream": True,
-                    "tools": "none",
                 },
             )
 
@@ -217,7 +216,6 @@ class TestDocumentIdsOwnershipCheck:
                     "messages": [{"role": "user", "content": "Hello"}],
                     "conversation_id": seed.conv_uuid,
                     "stream": False,
-                    "tools": "none",
                     "document_ids": [document1_id, document2_id],
                 },
             )
@@ -267,7 +265,6 @@ class TestDocumentIdsOwnershipCheck:
                     "messages": [{"role": "user", "content": "Hello"}],
                     "conversation_id": seed.conv_uuid,
                     "stream": False,
-                    "tools": "none",
                     "document_ids": [owned_id, unowned_id],
                 },
             )
@@ -316,7 +313,6 @@ class TestDocumentIdsOwnershipCheck:
                     "messages": [{"role": "user", "content": "Hello"}],
                     "conversation_id": seed.conv_uuid,
                     "stream": False,
-                    "tools": "none",
                     "document_ids": [9997, 9998],
                 },
             )
