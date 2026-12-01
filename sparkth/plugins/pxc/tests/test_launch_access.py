@@ -142,6 +142,29 @@ async def test_a_previewer_granted_play_opens_the_play_level(
         await require_launch_access(_preview_claims(authored_activity, other, "edit"))
 
 
+async def test_a_previewer_with_the_largest_user_id_is_checked_for_that_user(
+    session: AsyncSession, authors: tuple[User, User], authored_activity: PxcActivity
+) -> None:
+    owner, _ = authors
+    previewer = User(id=2**31 - 1, name="Last", username="last", email="last@example.com", hashed_password="x")
+    session.add(previewer)
+    await session.commit()
+    await grant_permissions(session, previewer, ["pxc.activity.play"], "user", str(owner.id))
+    await require_launch_access(_preview_claims(authored_activity, previewer))
+
+
+async def test_a_preview_token_naming_an_id_past_the_largest_is_refused(
+    session: AsyncSession, authors: tuple[User, User], authored_activity: PxcActivity
+) -> None:
+    owner, _ = authors
+    previewer = User(id=2**31, name="Past", username="past", email="past@example.com", hashed_password="x")
+    session.add(previewer)
+    await session.commit()
+    await grant_permissions(session, previewer, ["pxc.activity.play"], "user", str(owner.id))
+    with pytest.raises(PxcActivityNotPermitted):
+        await require_launch_access(_preview_claims(authored_activity, previewer))
+
+
 async def test_a_soft_deleted_account_holds_nothing(session: AsyncSession, lms_account: User) -> None:
     lms_account.is_deleted = True
     session.add(lms_account)

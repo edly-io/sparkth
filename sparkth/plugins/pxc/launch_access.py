@@ -22,7 +22,7 @@ from sparkth.plugins.pxc.constants import (
     PXC_LAUNCH_ANSWER_CACHE_PREFIX,
     PXC_LAUNCH_ANSWER_TTL_SECONDS,
     PXC_LMS_USERNAME,
-    PXC_MAX_USER_ID_DIGITS,
+    PXC_MAX_USER_ID,
     PXC_NOT_PERMITTED_MESSAGE,
     PXC_PREVIEW_COURSE_ID,
     PXC_PREVIEW_USER_PREFIX,
@@ -36,11 +36,16 @@ logger = get_logger(__name__)
 
 
 def _get_preview_user_id(learner_id: str) -> int | None:
-    """Return the Sparkth user id a preview token's learner id names, or None if it names none."""
+    """Return the Sparkth user id a preview token's learner id names, or None if it names none.
+
+    A learner id names no user when it lacks the preview prefix, is not a decimal number, or is past the
+    largest id a user can have.
+    """
     digits = learner_id.removeprefix(PXC_PREVIEW_USER_PREFIX)
-    if digits == learner_id or not (digits.isascii() and digits.isdecimal()) or len(digits) > PXC_MAX_USER_ID_DIGITS:
+    if digits == learner_id or not (digits.isascii() and digits.isdecimal()) or len(digits) > len(str(PXC_MAX_USER_ID)):
         return None
-    return int(digits)
+    user_id = int(digits)
+    return user_id if user_id <= PXC_MAX_USER_ID else None
 
 
 async def _get_launch_account(session: AsyncSession, claims: LaunchClaims, is_preview: bool) -> User | None:
