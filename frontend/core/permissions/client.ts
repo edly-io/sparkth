@@ -1,13 +1,13 @@
-import { api, bearer, call } from "@/lib/api";
+import { api, bearer, call, type paths } from "@/lib/api";
 import type {
   GroupResponse,
-  GroupRoleAssignment,
+  GroupRoleAssignmentResponse,
   PermissionCheckResult,
   PermissionResponse,
   RoleCreate,
   RoleResponse,
   RoleUpdate,
-  UserRoleAssignment,
+  UserRoleAssignmentResponse,
 } from "@/core/permissions/types";
 import type { PermissionName } from "@/lib/permissions/names";
 
@@ -117,19 +117,21 @@ export async function deleteRole(token: string, roleId: number): Promise<void> {
   );
 }
 
-/** Which part of a long list to load: at most `limit` entries, skipping the first `offset`. */
-export interface PageQuery {
-  limit: number;
-  offset: number;
-}
+/**
+ * Which part of a role's assignments to load: at most `limit` of them, skipping the first `offset`.
+ * Either left out takes the backend's default.
+ */
+export type RoleAssignmentPageQuery = NonNullable<
+  paths["/api/v1/permissions/roles/{role_id}/assignments/users"]["get"]["parameters"]["query"]
+>;
 
-/** One page of the users given a role directly, each with where it is held. */
+/** One page of the users given a role directly, each with the scope it is held at. */
 export async function listRoleUserAssignments(
   token: string,
   roleId: number,
-  page: PageQuery,
-): Promise<UserRoleAssignment[]> {
-  return call<UserRoleAssignment[]>(() =>
+  page: RoleAssignmentPageQuery,
+): Promise<UserRoleAssignmentResponse[]> {
+  return call<UserRoleAssignmentResponse[]>(() =>
     api.GET("/api/v1/permissions/roles/{role_id}/assignments/users", {
       params: { path: { role_id: roleId }, query: page },
       headers: bearer(token),
@@ -137,13 +139,13 @@ export async function listRoleUserAssignments(
   );
 }
 
-/** One page of the groups given a role, each with where it is held. */
+/** One page of the groups given a role, each with the scope it is held at. */
 export async function listRoleGroupAssignments(
   token: string,
   roleId: number,
-  page: PageQuery,
-): Promise<GroupRoleAssignment[]> {
-  return call<GroupRoleAssignment[]>(() =>
+  page: RoleAssignmentPageQuery,
+): Promise<GroupRoleAssignmentResponse[]> {
+  return call<GroupRoleAssignmentResponse[]>(() =>
     api.GET("/api/v1/permissions/roles/{role_id}/assignments/groups", {
       params: { path: { role_id: roleId }, query: page },
       headers: bearer(token),
