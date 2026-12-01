@@ -230,7 +230,7 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
       )}
       {moreFailed && <Alert severity="error">{t("moreFailed")}</Alert>}
       <div className="flex flex-wrap gap-2">
-        {groups.list.status === "loaded" && groups.list.hasMore && (
+        {groups.list.status === "loaded" && groups.list.hasNextPage && (
           <Button
             variant="outline"
             size="sm"
@@ -240,7 +240,7 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
             {t("moreGroups")}
           </Button>
         )}
-        {people.list.status === "loaded" && people.list.hasMore && (
+        {people.list.status === "loaded" && people.list.hasNextPage && (
           <Button
             variant="outline"
             size="sm"
@@ -285,7 +285,7 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
 /** Where a list loaded a page at a time stands; `more` says how loading the next page went. */
 type PagedListState<T> =
   | { status: "loading" | "failed" }
-  | { status: "loaded"; entries: T[]; hasMore: boolean; more: "idle" | "loading" | "failed" };
+  | { status: "loaded"; entries: T[]; hasNextPage: boolean; more: "idle" | "loading" | "failed" };
 
 /**
  * A list loaded `pageSize` entries at a time: the first page once there is a token, the next on
@@ -311,7 +311,7 @@ function usePagedList<T>(
       return {
         status: "loaded",
         entries: [...shown, ...page.slice(0, pageSize)],
-        hasMore: page.length > pageSize,
+        hasNextPage: page.length > pageSize,
         more: "idle",
       };
     },
