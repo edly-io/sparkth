@@ -31,7 +31,7 @@ const CS_STAFF_AS_COURSE_AUTHOR: RoleAssignmentResponse = {
 };
 
 function renderTable(assignments: RoleAssignmentResponse[]) {
-  renderWithIntl(<RoleAssignmentTable assignments={assignments} />);
+  renderWithIntl(<RoleAssignmentTable rows={assignments} />);
   return screen.getByRole("table", { name: "Who has access" });
 }
 
@@ -90,6 +90,17 @@ describe("RoleAssignmentTable", () => {
     const table = renderTable([{ ...SARA_AS_ADMIN, scope: "whitelist" }]);
 
     expect(within(table).getByText("Registration whitelist")).toBeInTheDocument();
+  });
+
+  it("moves focus to the row it is asked to", () => {
+    renderWithIntl(
+      <RoleAssignmentTable
+        rows={[SARA_AS_ADMIN, CS_STAFF_AS_COURSE_AUTHOR]}
+        focusedRow={CS_STAFF_AS_COURSE_AUTHOR}
+      />,
+    );
+
+    expect(screen.getByRole("row", { name: /CS staff/ })).toHaveFocus();
   });
 
   it("keeps a person's and a group's assignment apart when they share an id", () => {

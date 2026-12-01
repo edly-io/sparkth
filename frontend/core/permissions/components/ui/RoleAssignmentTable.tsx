@@ -1,15 +1,30 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { getRolePath } from "@/core/permissions/paths";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type { RoleAssignmentResponse } from "@/core/permissions/types";
 
-/** A table of role assignments: who holds which role, where, and since when. */
-export function RoleAssignmentTable({ assignments }: { assignments: RoleAssignmentResponse[] }) {
+/**
+ * A table of role assignments: who holds which role, where, and since when. Focus moves to the
+ * `focusedRow`, when given and whenever it changes.
+ */
+export function RoleAssignmentTable({
+  rows,
+  focusedRow = null,
+}: {
+  rows: RoleAssignmentResponse[];
+  focusedRow?: RoleAssignmentResponse | null;
+}) {
   const t = useTranslations("permissions.people");
   const format = useFormatter();
+  const focusedRowElement = useRef<HTMLTableRowElement>(null);
+
+  useEffect(() => {
+    focusedRowElement.current?.focus();
+  }, [focusedRow]);
 
   // The scope kind as people read it; a kind without a name here, such as a plugin's own, is shown as it is.
   const getScopeLabel = (scope: string): string => {
@@ -52,35 +67,35 @@ export function RoleAssignmentTable({ assignments }: { assignments: RoleAssignme
           </tr>
         </thead>
         <tbody>
-          {assignments.map((assignment) => (
+          {rows.map((row) => (
             <tr
-              key={`${assignment.assignee_type}-${assignment.id}`}
+              key={`${row.assignee_type}-${row.id}`}
+              ref={row === focusedRow ? focusedRowElement : undefined}
+              tabIndex={-1}
               className="border-t border-border"
             >
               <th scope="row" className="px-4 py-3 font-normal">
-                <p className="font-semibold text-foreground">{assignment.assignee_name}</p>
-                {assignment.assignee_type === "group" && (
+                <p className="font-semibold text-foreground">{row.assignee_name}</p>
+                {row.assignee_type === "group" && (
                   <p className="text-xs text-muted-foreground">{t("group")}</p>
                 )}
               </th>
               <td className="px-4 py-3">
                 <Link
-                  href={getRolePath(assignment.role_id)}
+                  href={getRolePath(row.role_id)}
                   className="font-medium text-foreground hover:underline"
                 >
-                  {formatRoleName(assignment.role_name)}
+                  {formatRoleName(row.role_name)}
                 </Link>
               </td>
               <td className="px-4 py-3">
-                <p className="font-medium text-foreground">{getScopeLabel(assignment.scope)}</p>
+                <p className="font-medium text-foreground">{getScopeLabel(row.scope)}</p>
                 <code className="text-xs text-muted-foreground">
-                  {assignment.scope_object_id === null
-                    ? assignment.scope
-                    : `${assignment.scope}:${assignment.scope_object_id}`}
+                  {row.scope_object_id === null ? row.scope : `${row.scope}:${row.scope_object_id}`}
                 </code>
               </td>
               <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
-                {format.dateTime(new Date(assignment.assigned_at), { dateStyle: "medium" })}
+                {format.dateTime(new Date(row.assigned_at), { dateStyle: "medium" })}
               </td>
             </tr>
           ))}

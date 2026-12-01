@@ -34,10 +34,18 @@ export async function listGroups(token: string): Promise<GroupResponse[]> {
   );
 }
 
-/** The first page of role assignments the signed-in user may read, with the total across all pages. */
-export async function listRoleAssignments(token: string): Promise<RoleAssignmentListResponse> {
+/** Which role assignments to load; anything left out takes the backend's default. */
+export type RoleAssignmentListQuery = NonNullable<
+  paths["/api/v1/permissions/assignments"]["get"]["parameters"]["query"]
+>;
+
+/** One page of the role assignments the signed-in user may read, with the total across all pages. */
+export async function listRoleAssignments(
+  token: string,
+  query: RoleAssignmentListQuery,
+): Promise<RoleAssignmentListResponse> {
   return call<RoleAssignmentListResponse>(() =>
-    api.GET("/api/v1/permissions/assignments", { headers: bearer(token) }),
+    api.GET("/api/v1/permissions/assignments", { params: { query }, headers: bearer(token) }),
   );
 }
 
