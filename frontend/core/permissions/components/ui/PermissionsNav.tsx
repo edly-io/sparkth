@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { getTabClassName } from "@/core/permissions/components/ui/Tabs";
+import { getTabClassName } from "@/core/components/ui/Tabs";
 import type { Messages } from "@/lib/i18n/messages";
 
 /** One tab of the Access & permissions section. */
