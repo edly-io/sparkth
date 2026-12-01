@@ -428,7 +428,7 @@ async def test_a_launch_names_the_activitys_owner(
 
     response = await client.get(_launch_url(activity), params={"permission": "play"})
 
-    assert response.json()["owner_user_id"] == OTHER_USER
+    assert (response.status_code, response.json()["owner_user_id"]) == (200, OTHER_USER)
 
 
 async def test_a_holder_of_delete_deletes_another_authors_activity(
