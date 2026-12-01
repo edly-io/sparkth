@@ -2,17 +2,16 @@
 Canvas LMS Plugin
 """
 
-from collections.abc import Callable
-from typing import Any
-
-import sparkth.plugins.canvas.tools as canvas_tools
 from sparkth.lib.config.hooks import CONFIG_SCHEMAS
 from sparkth.lib.frontend.hooks import DISPLAY_INFO, DisplayInfo
 from sparkth.lib.i18n import gettext_noop
-from sparkth.lib.mcp.hooks import MCP_TOOLS, Tool
+from sparkth.lib.mcp.hooks import MCP_TOOLS
 from sparkth.lib.plugins import SparkthPlugin
+from sparkth.plugins.canvas.agent import CANVAS_AGENT
 from sparkth.plugins.canvas.config import CanvasConfig
 from sparkth.plugins.canvas.constants import CANVAS_PLUGIN_NAME
+from sparkth.plugins.canvas.tools import CANVAS_TOOLS
+from sparkth.plugins.compose.lib.hooks import register_agent
 
 
 class CanvasPlugin(SparkthPlugin):
@@ -20,7 +19,6 @@ class CanvasPlugin(SparkthPlugin):
     Canvas LMS Integration Plugin
 
     Provides comprehensive Canvas LMS API integration with 30+ MCP tools for:
-    - Canvas vocabulary, structure and publish semantics (``canvas_about``)
     - Checking the user's stored Canvas settings
     - Course CRUD operations
     - Module and module item management
@@ -41,67 +39,5 @@ class CanvasPlugin(SparkthPlugin):
                 gettext_noop("Canvas LMS integration with tools for courses, modules, pages, and quizzes"),
             ),
         )
-        tools_per_category: list[tuple[str, list[Callable[..., Any]]]] = [
-            ("canvas-about", [canvas_tools.canvas_about]),
-            ("canvas-settings", [canvas_tools.canvas_check_settings]),
-            (
-                "canvas-courses",
-                [
-                    canvas_tools.canvas_get_courses,
-                    canvas_tools.canvas_get_course,
-                    canvas_tools.canvas_create_course,
-                ],
-            ),
-            (
-                "canvas-modules",
-                [
-                    canvas_tools.canvas_list_modules,
-                    canvas_tools.canvas_get_module,
-                    canvas_tools.canvas_create_module,
-                    canvas_tools.canvas_update_module,
-                    canvas_tools.canvas_delete_module,
-                ],
-            ),
-            (
-                "canvas-module-items",
-                [
-                    canvas_tools.canvas_list_module_items,
-                    canvas_tools.canvas_get_module_item,
-                    canvas_tools.canvas_create_module_item,
-                    canvas_tools.canvas_update_module_item,
-                    canvas_tools.canvas_delete_module_item,
-                ],
-            ),
-            (
-                "canvas-pages",
-                [
-                    canvas_tools.canvas_list_pages,
-                    canvas_tools.canvas_get_page,
-                    canvas_tools.canvas_create_page,
-                    canvas_tools.canvas_update_page,
-                    canvas_tools.canvas_delete_page,
-                ],
-            ),
-            (
-                "canvas-quizzes",
-                [
-                    canvas_tools.canvas_list_quizzes,
-                    canvas_tools.canvas_get_quiz,
-                    canvas_tools.canvas_create_quiz,
-                    canvas_tools.canvas_update_quiz,
-                    canvas_tools.canvas_delete_quiz,
-                ],
-            ),
-            (
-                "canvas-questions",
-                [
-                    canvas_tools.canvas_list_questions,
-                    canvas_tools.canvas_get_question,
-                    canvas_tools.canvas_create_question,
-                    canvas_tools.canvas_update_question,
-                    canvas_tools.canvas_delete_question,
-                ],
-            ),
-        ]
-        for category, handlers in tools_per_category:
-            MCP_TOOLS.add_items(self, [Tool(handler, category=category) for handler in handlers])
+        MCP_TOOLS.add_items(self, CANVAS_TOOLS)
+        register_agent(self, CANVAS_AGENT)

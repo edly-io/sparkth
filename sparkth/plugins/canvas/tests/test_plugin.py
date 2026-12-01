@@ -7,7 +7,7 @@ from sparkth.lib.frontend import (
 )
 from sparkth.lib.mcp.hooks import MCP_TOOLS
 from sparkth.plugins.canvas.plugin import CanvasPlugin
-from sparkth.plugins.canvas.tools import canvas_about
+from sparkth.plugins.compose.lib.hooks import COMPOSE_AGENTS, enabled_agents
 
 
 def test_declares_explicit_name() -> None:
@@ -27,10 +27,16 @@ def test_declares_display_info_but_no_frontend() -> None:
     assert get_plugin_sidebar_entry("canvas") is None
 
 
-async def test_registers_about_tool() -> None:
+def test_gives_compose_an_agent_with_its_tools() -> None:
     plugin = CanvasPlugin()
-    names = {tool.name for owner, tool in MCP_TOOLS.iter_items() if owner is plugin}
-    assert "canvas_about" in names
+    agents = [agent for owner, agent in COMPOSE_AGENTS.iter_items() if owner is plugin]
+    tools = {tool.name for owner, tool in MCP_TOOLS.iter_items() if owner is plugin}
 
-    about = (await canvas_about())["about"]
-    assert "publish" in about.lower()
+    assert [agent.name for agent in agents] == ["canvas"]
+    assert {tool.name for tool in agents[0].tools} == tools
+
+
+def test_its_agent_is_offered_once_after_a_second_construction() -> None:
+    first, second = CanvasPlugin(), CanvasPlugin()  # noqa: F841 - keeps the weakly-keyed hook entries alive
+
+    assert [agent.name for agent in enabled_agents(set(), None)].count("canvas") == 1
