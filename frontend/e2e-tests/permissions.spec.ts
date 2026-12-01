@@ -298,8 +298,8 @@ test.describe("access & permissions", () => {
     await page.goto("/dashboard/permissions/roles/role?id=1");
     await page.getByRole("tab", { name: "Assignees" }).click();
 
-    await page.getByRole("button", { name: "Remove role from Sara Ahmed" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+    await page.getByRole("button", { name: "Revoke role from Sara Ahmed" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Revoke" }).click();
 
     await expect(page.getByText("No one has this role yet.")).toBeVisible();
     expect(revoked).toEqual({ assignment_ids: [sara.id] });

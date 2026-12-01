@@ -231,8 +231,9 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
                   {canRemove && (
                     <td className="px-4 py-3 text-right">
                       <Button
-                        variant="outline"
+                        variant="outline-error"
                         size="sm"
+                        className="px-2.5 py-1 text-xs"
                         aria-label={t("remove.label", { name: assignee.name })}
                         onClick={() => setRemoving(assignee)}
                       >

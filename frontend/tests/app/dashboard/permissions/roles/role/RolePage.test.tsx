@@ -324,18 +324,18 @@ describe("RolePage", () => {
     ]);
   });
 
-  it("offers Remove on the assignees to someone who may take this role away", async () => {
+  it("offers Revoke on the assignees to someone who may take this role away", async () => {
     listRoleUserAssignments.mockResolvedValue([SARA]);
     renderWithIntl(<RolePage />);
 
     await userEvent.click(await screen.findByRole("tab", { name: "Assignees" }));
 
     expect(
-      await screen.findByRole("button", { name: "Remove role from Sara Ahmed" }),
+      await screen.findByRole("button", { name: "Revoke role from Sara Ahmed" }),
     ).toBeInTheDocument();
   });
 
-  it("offers no Remove to someone who may not take this role away", async () => {
+  it("offers no Revoke to someone who may not take this role away", async () => {
     listRoleUserAssignments.mockResolvedValue([SARA]);
     checkPermissions.mockResolvedValue([true, true, true, true, false]);
     renderWithIntl(<RolePage />);
@@ -343,7 +343,7 @@ describe("RolePage", () => {
     await userEvent.click(await screen.findByRole("tab", { name: "Assignees" }));
 
     await screen.findByText("Sara Ahmed");
-    expect(screen.queryByRole("button", { name: /Remove/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Revoke/ })).not.toBeInTheDocument();
   });
 
   it("offers no changes to someone who may not change this role", async () => {

@@ -49,7 +49,7 @@
       "loadFailed": "No se pudieron cargar los roles. Inténtalo más tarde.",
       "badges": {
         "builtin": "Integrado",
-        "default": "Automático",
+        "default": "Asignado por el sistema",
         "custom": "Personalizado"
       },
       "permissionCount": "{count, plural, one {<strong>#</strong> permiso} other {<strong>#</strong> permisos}}",
@@ -172,14 +172,14 @@
             "other": "{scope} · {id}"
           },
           "remove": {
-            "button": "Quitar",
-            "label": "Quitar el rol a {name}",
-            "title": "¿Quitar este rol a {name}?",
+            "button": "Revocar",
+            "label": "Revocar el rol a {name}",
+            "title": "¿Revocar este rol a {name}?",
             "person": "{name} dejará de tener este rol en: {where}. Tiene efecto de inmediato.",
             "group": "Los miembros de {name} dejarán de tener este rol a través del grupo en: {where}. Tiene efecto de inmediato.",
-            "confirm": "Quitar",
-            "pending": "Quitando…",
-            "failed": "No se pudo quitar el rol. Inténtalo de nuevo.",
+            "confirm": "Revocar",
+            "pending": "Revocando…",
+            "failed": "No se pudo revocar el rol. Inténtalo de nuevo.",
             "ownAccess": "Este es tu propio acceso. Puede que después no puedas gestionar los roles.",
             "ownRecords": "{name} puede perder el acceso a sus propias conversaciones, claves de IA y archivos."
           }

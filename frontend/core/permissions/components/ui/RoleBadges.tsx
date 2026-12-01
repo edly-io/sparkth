@@ -18,7 +18,7 @@ export function RoleTypeBadge({ role }: { role: Pick<RoleResponse, "is_builtin">
   );
 }
 
-/** A badge saying every account is given the role (Automatic). */
+/** A badge saying every account is given the role (Granted by the system). */
 export function AutomaticRoleBadge() {
   const t = useTranslations("permissions.roles.badges");
   return (
