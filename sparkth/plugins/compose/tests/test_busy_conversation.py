@@ -11,9 +11,9 @@ from httpx import AsyncClient
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.lib.compose.hooks import Agent
 from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.lib.models import User
+from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.models import Conversation, ConversationAttachment
 from sparkth.plugins.compose.routes.utils.live_turns import claim_conversation, release_conversation
 from sparkth.plugins.compose.tests.helpers import (

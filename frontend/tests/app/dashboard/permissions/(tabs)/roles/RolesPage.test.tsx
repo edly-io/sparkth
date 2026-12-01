@@ -147,7 +147,7 @@ describe("RolesPage", () => {
     expect(createRole).toHaveBeenCalledWith("test-token", {
       name: "Grader",
       description: null,
-      permissions: ["role.read"],
+      duplicate_of: 3,
     });
   });
 

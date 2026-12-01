@@ -4,6 +4,7 @@ import type {
   GroupResponse,
   GroupRoleAssignmentResponse,
   PermissionResponse,
+  RoleAssignmentResponse,
   RoleResponse,
   UserRoleAssignmentResponse,
 } from "@/core/permissions/types";
@@ -41,7 +42,7 @@ export async function stubRole(page: Page, role: RoleResponse): Promise<void> {
 }
 
 /** Stubs the listings of the users and the groups given the role `roleId`. */
-export async function stubRoleAssignments(
+export async function stubAssignmentsOfRole(
   page: Page,
   roleId: number,
   users: UserRoleAssignmentResponse[],
@@ -63,4 +64,14 @@ export async function stubPermissionList(
 /** Stubs `GET /api/v1/permissions/groups` with `groups`. */
 export async function stubGroups(page: Page, groups: GroupResponse[]): Promise<void> {
   await page.route("**/api/v1/permissions/groups", (route) => route.fulfill({ json: groups }));
+}
+
+/** Stubs `GET /api/v1/permissions/assignments` with `assignments` as its only page. */
+export async function stubRoleAssignments(
+  page: Page,
+  assignments: RoleAssignmentResponse[],
+): Promise<void> {
+  await page.route("**/api/v1/permissions/assignments", (route) =>
+    route.fulfill({ json: { assignments, total: assignments.length } }),
+  );
 }
