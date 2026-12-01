@@ -268,6 +268,31 @@ async def add_role_assignment(
     return assignment
 
 
+async def add_group_role_assignment(
+    session: AsyncSession, group_name: str, role: Role, scope: str, scope_object_id: str | None
+) -> GroupRoleAssignment:
+    """Create a group and assign a role to it.
+
+    Args:
+        session: The database session to write with.
+        group_name: The new group's name.
+        role: The role to assign.
+        scope: The scope kind to assign it at.
+        scope_object_id: The object within that scope, or ``None`` for an objectless scope.
+
+    Returns:
+        The group's new role assignment.
+    """
+    group = Group(name=group_name)
+    session.add(group)
+    await session.flush()
+    assert group.id is not None and role.id is not None
+    assignment = GroupRoleAssignment(group_id=group.id, role_id=role.id, scope=scope, scope_object_id=scope_object_id)
+    session.add(assignment)
+    await session.flush()
+    return assignment
+
+
 async def grant_permissions(
     session: AsyncSession, user: User, permissions: list[str], scope: str, scope_object_id: str | None
 ) -> None:

@@ -187,6 +187,18 @@ many scopes they hold it at. Someone who holds a role only through a group adds 
 `user_count`. `risks` lists the risks of the role's permissions, each once, so a client can warn before granting
 the role.
 
+`GET /api/v1/permissions/assignments` lists who holds which role, and where: the active role assignments of
+users and groups together, newest first. It returns one page (`limit` and `offset`) and `total`, the number
+across all pages. It lists only the assignments of roles the caller holds `role.read` at; a caller who holds it
+at `global` sees every role, and one who holds it at no role is refused with 403. A page past the last one is
+empty and reports a `total` of 0. `role_id`, `scope` (a scope kind) and `search` (text the person's or group's
+name contains, whatever its case) narrow the list and the total. `search` matches the name only, never the
+email or username, and a `role_id` the caller may not read lists nothing.
+
+Each assignment carries `source`, who gave the role: `user` when someone gave it, or `system` for the two roles
+every account is given when it is created (`sparkth_user` at its own `user` scope and `plugin_user` at `global`).
+The assignments given by the system are listed after all the others.
+
 A user who holds `plugin_user` at `plugin:<name>` instead of at `global` can use only those plugins.
 Every account holds `plugin_user` at `global`, so an assignment at a plugin changes nothing until the `global`
 assignment is revoked. To limit a user to some plugins, assign `plugin_user` at each allowed plugin and revoke

@@ -386,7 +386,7 @@ describe("RolePage", () => {
     expect(createRole).toHaveBeenCalledWith("test-token", {
       name: "Course author duplicate",
       description: "Builds and publishes courses.",
-      permissions: ["role.read"],
+      duplicate_of: 7,
     });
     expect(nav.push).toHaveBeenCalledWith("/dashboard/permissions/roles/role?id=9");
   });
