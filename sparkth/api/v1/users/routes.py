@@ -9,7 +9,7 @@ from sparkth.lib.db import get_async_session
 from sparkth.lib.permissions import USER_READ
 from sparkth.services.users.service import get_user, list_users
 
-router = APIRouter(dependencies=[Depends(USER_READ.require_in_global_scope())])
+router = APIRouter(dependencies=[Depends(USER_READ.require_globally())])
 
 
 @router.get("", response_model=list[UserSummary])

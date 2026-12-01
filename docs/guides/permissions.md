@@ -460,7 +460,7 @@ await assign_role(user_id, "grader", GLOBAL, None, session)
 await assign_role(user_id, "grader", COURSE, "42", session)
 ```
 
-**Gate an endpoint on a permission** — call `.require_in_global_scope()`, `.require(scope, scope_param=None)` or
+**Gate an endpoint on a permission** — call `.require_globally()`, `.require(scope, scope_param=None)` or
 `.require_for_object(scope, scope_object_id)` on the permission itself. `scope` is a
 declared `PermissionScope` **object** (e.g. `GLOBAL`, `WHITELIST`, your `COURSE`), not its
 name. An objectless scope takes no `scope_param` and cannot use `require_for_object`; an object-bearing
@@ -492,7 +492,7 @@ from sparkth.lib.permissions.scopes import COURSE, WHITELIST
 
 
 # Global scope, as a route dependency:
-@router.get("/things", dependencies=[Depends(THING_READ.require_in_global_scope())])
+@router.get("/things", dependencies=[Depends(THING_READ.require_globally())])
 async def list_things(): ...
 
 
@@ -514,7 +514,7 @@ async def edit_course(course_id: int): ...
 `require()` cannot check it at an object-bearing scope. Gate each kind of route as follows:
 
 - **Create** checks at the scope the new object will live in. A root object (a group, a role) lives
-  under `global`, so `require_in_global_scope()` is right. A record the caller will own is created at
+  under `global`, so `require_globally()` is right. A record the caller will own is created at
   the caller's own `user` scope: gate the route with `require_for_object(USER, get_current_user_id)`,
   where `get_current_user_id` returns the caller's id.
 - **List** uses `.require_for_any_object(scope)`. The dependency returns the ids of the objects of that

@@ -67,7 +67,7 @@ async def list_groups(
     "",
     response_model=GroupResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(GROUP_CREATE.require_in_global_scope())],
+    dependencies=[Depends(GROUP_CREATE.require_globally())],
 )
 async def create_group(payload: GroupCreate, session: AsyncSession = Depends(get_async_session)) -> GroupResponse:
     """Create a group. Returns the created GroupResponse (id, name, description)."""

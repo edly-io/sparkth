@@ -37,7 +37,7 @@ router = APIRouter()
 @router.get(
     "/logins",
     response_model=list[LoginsPoint],
-    dependencies=[Depends(ANALYTICS_READ.require_in_global_scope())],
+    dependencies=[Depends(ANALYTICS_READ.require_globally())],
 )
 async def logins(
     query: Annotated[RangeQuery, Query()],
@@ -56,7 +56,7 @@ async def logins(
 @router.get(
     "/summary",
     response_model=list[SummaryCount],
-    dependencies=[Depends(ANALYTICS_READ.require_in_global_scope())],
+    dependencies=[Depends(ANALYTICS_READ.require_globally())],
 )
 async def summary(
     query: Annotated[RangeQuery, Query()],
@@ -73,7 +73,7 @@ async def summary(
 @router.get(
     "/events",
     response_model=list[EventCatalogEntry],
-    dependencies=[Depends(ANALYTICS_READ.require_in_global_scope())],
+    dependencies=[Depends(ANALYTICS_READ.require_globally())],
 )
 async def events() -> list[EventCatalogEntry]:
     """Return every registered event type with its payload fields, sorted by type."""
@@ -84,8 +84,8 @@ async def events() -> list[EventCatalogEntry]:
     "/query",
     response_model=ExploreResult,
     dependencies=[
-        Depends(ANALYTICS_READ.require_in_global_scope()),
-        Depends(USER_READ.require_in_global_scope()),
+        Depends(ANALYTICS_READ.require_globally()),
+        Depends(USER_READ.require_globally()),
     ],
 )
 async def query_events(
