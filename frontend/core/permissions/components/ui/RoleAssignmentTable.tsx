@@ -3,13 +3,14 @@
 import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
+import { Badge } from "@/core/permissions/components/ui/Badge";
 import { getRolePath } from "@/core/permissions/paths";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type { RoleAssignmentResponse } from "@/core/permissions/types";
 
 /**
- * A table of role assignments: who holds which role, where, and since when. Focus moves to the
- * `focusedRow`, when given and whenever it changes.
+ * A table of role assignments, one row per assignment. Focus moves to the `focusedRow`, when
+ * given and whenever it changes.
  */
 export function RoleAssignmentTable({
   rows,
@@ -53,13 +54,16 @@ export function RoleAssignmentTable({
         <thead className="bg-surface-variant text-muted-foreground">
           <tr>
             <th scope="col" className="px-4 py-3 font-medium">
-              {t("who")}
+              {t("assignee")}
             </th>
             <th scope="col" className="px-4 py-3 font-medium">
               {t("role")}
             </th>
             <th scope="col" className="px-4 py-3 font-medium">
               {t("where")}
+            </th>
+            <th scope="col" className="px-4 py-3 font-medium">
+              {t("how")}
             </th>
             <th scope="col" className="px-4 py-3 font-medium">
               {t("since")}
@@ -93,6 +97,17 @@ export function RoleAssignmentTable({
                 <code className="text-xs text-muted-foreground">
                   {row.scope_object_id === null ? row.scope : `${row.scope}:${row.scope_object_id}`}
                 </code>
+              </td>
+              <td className="px-4 py-3">
+                {row.source === "system" ? (
+                  <Badge className="bg-secondary-50 text-secondary-700 dark:bg-secondary-900/30 dark:text-secondary-300">
+                    {t("sources.system")}
+                  </Badge>
+                ) : (
+                  <Badge className="bg-neutral-200 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-100">
+                    {t("sources.user")}
+                  </Badge>
+                )}
               </td>
               <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
                 {format.dateTime(new Date(row.assigned_at), { dateStyle: "medium" })}

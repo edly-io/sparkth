@@ -74,6 +74,7 @@ test.describe("access & permissions", () => {
       .getByRole("row", { name: /Sara Ahmed/ });
     await expect(sara.getByRole("link", { name: "Course editor" })).toBeVisible();
     await expect(sara).toContainText("Whole platform");
+    await expect(sara).toContainText("Given directly");
     await expect(page.getByText("Showing 1 of 1")).toBeVisible();
 
     await page.getByRole("link", { name: "Roles", exact: true }).click();
