@@ -78,14 +78,13 @@ class ActivitySummary(BaseModel):
 
 
 class ActivityLaunch(BaseModel):
-    """Where the preview page iframes one activity for its author, and whose activity it is.
+    """Where the preview page iframes one activity, and whether the viewer may also open it as its author.
 
-    The preview page asks whether the viewer may edit the activity at the owner's user scope, so it
-    needs the owner's id as well as the activity's.
+    The preview page offers the author view only when ``may_edit`` is true.
     """
 
     embed_url: str
-    owner_user_id: int
+    may_edit: bool
 
 
 class ActivitySource(BaseModel):

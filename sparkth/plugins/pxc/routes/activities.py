@@ -26,6 +26,7 @@ from sparkth.plugins.pxc.models import PxcActivity
 from sparkth.plugins.pxc.permissions import (
     PXC_ACTIVITY_DELETE,
     PXC_ACTIVITY_READ,
+    has_launch_permission,
     require_launch_permission,
 )
 from sparkth.plugins.pxc.revisions import remove_activity_files
@@ -84,24 +85,29 @@ async def launch_activity(
     user_id: int = Depends(get_current_user_id),
     session: AsyncSession = Depends(get_async_session),
 ) -> ActivityLaunch:
-    """An embed URL that previews an activity, as a learner or as its author, and the id of its owner.
+    """An embed URL that previews an activity as a learner or as its author, and whether the caller may edit it.
 
     A learner preview needs ``pxc.activity.play`` or ``pxc.activity.edit`` and an author preview
-    needs ``pxc.activity.edit``, both at the activity owner's scope. The permission depends on the
-    requested view, so it is checked in the handler, not in the route's dependencies. The activity's
-    files are resolved before a token is minted, so a row whose files are missing from
-    ``PXC_DATA_DIR`` never yields an embed URL that would fail on load.
+    needs ``pxc.activity.edit``, both at the activity owner's scope. ``may_edit`` is true for an
+    author preview, and for a learner preview says whether the caller also holds ``pxc.activity.edit``.
+    The permission depends on the requested view, so it is checked in the handler, not in the route's
+    dependencies. The activity's files are resolved before a token is minted, so a row whose files are
+    missing from ``PXC_DATA_DIR`` never yields an embed URL that would fail on load.
 
     Raises:
         PxcActivityNotFound: if the activity does not exist or its files are missing.
         PxcActivityNotPermitted: if the caller lacks the permission the view needs.
         PxcLaunchNotConfigured: if no launch secret is configured.
     """
-    await require_launch_permission(session, Permission(permission.value), activity.owner_user_id, user_id)
+    level = Permission(permission.value)
+    await require_launch_permission(session, level, activity.owner_user_id, user_id)
+    may_edit = level is Permission.edit or await has_launch_permission(
+        session, Permission.edit, activity.owner_user_id, user_id
+    )
     activity_dir(str(activity_id))
     token = mint_preview_token(activity_id, user_id, permission)
     embed_url = str(request.url_for("embed_activity").include_query_params(token=token))
-    return ActivityLaunch(embed_url=embed_url, owner_user_id=activity.owner_user_id)
+    return ActivityLaunch(embed_url=embed_url, may_edit=may_edit)
 
 
 @router.delete(

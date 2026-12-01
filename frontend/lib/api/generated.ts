@@ -1586,13 +1586,14 @@ export interface paths {
         };
         /**
          * Launch Activity
-         * @description An embed URL that previews an activity, as a learner or as its author, and the id of its owner.
+         * @description An embed URL that previews an activity as a learner or as its author, and whether the caller may edit it.
          *
          *     A learner preview needs ``pxc.activity.play`` or ``pxc.activity.edit`` and an author preview
-         *     needs ``pxc.activity.edit``, both at the activity owner's scope. The permission depends on the
-         *     requested view, so it is checked in the handler, not in the route's dependencies. The activity's
-         *     files are resolved before a token is minted, so a row whose files are missing from
-         *     ``PXC_DATA_DIR`` never yields an embed URL that would fail on load.
+         *     needs ``pxc.activity.edit``, both at the activity owner's scope. ``may_edit`` is true for an
+         *     author preview, and for a learner preview says whether the caller also holds ``pxc.activity.edit``.
+         *     The permission depends on the requested view, so it is checked in the handler, not in the route's
+         *     dependencies. The activity's files are resolved before a token is minted, so a row whose files are
+         *     missing from ``PXC_DATA_DIR`` never yields an embed URL that would fail on load.
          *
          *     Raises:
          *         PxcActivityNotFound: if the activity does not exist or its files are missing.
@@ -1968,16 +1969,15 @@ export interface components {
     schemas: {
         /**
          * ActivityLaunch
-         * @description Where the preview page iframes one activity for its author, and whose activity it is.
+         * @description Where the preview page iframes one activity, and whether the viewer may also open it as its author.
          *
-         *     The preview page asks whether the viewer may edit the activity at the owner's user scope, so it
-         *     needs the owner's id as well as the activity's.
+         *     The preview page offers the author view only when ``may_edit`` is true.
          */
         ActivityLaunch: {
             /** Embed Url */
             embed_url: string;
-            /** Owner User Id */
-            owner_user_id: number;
+            /** May Edit */
+            may_edit: boolean;
         };
         /**
          * ActivitySummary
