@@ -2,22 +2,24 @@
 
 A preview token names the Sparkth user it was minted for, so it is checked for that user. Every other
 token comes from the LMS, whose learners and authors have no Sparkth account, so it is checked for the
-built-in LMS account. An answer is reused for a short time, so checking the same launch again within it
-reads nothing.
+built-in LMS account. An answer is kept in the shared cache for a short time, so checking the same launch
+again within it, from any worker, reads no permissions.
 """
 
-from time import monotonic
 from typing import cast
 
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.audit.context import UserActor, bind_audit_actor
+from sparkth.lib.cache import get_cache_service
 from sparkth.lib.db import session_scope
 from sparkth.lib.log import get_logger
 from sparkth.lib.models import User
+from sparkth.lib.settings import get_settings
 from sparkth.plugins.pxc.activities import activity_names, parse_activity_id
 from sparkth.plugins.pxc.constants import (
+    PXC_LAUNCH_ANSWER_CACHE_PREFIX,
     PXC_LAUNCH_ANSWER_TTL_SECONDS,
     PXC_LMS_USERNAME,
     PXC_MAX_USER_ID_DIGITS,
@@ -31,10 +33,6 @@ from sparkth.plugins.pxc.store import get_activity
 from sparkth.plugins.pxc.tokens import LaunchClaims
 
 logger = get_logger(__name__)
-
-# Whether a launch was permitted, and when that was decided, by (is a preview, who, level, activity).
-# ponytail: entries are never evicted; cap it if previewers times activities grows large.
-_LAUNCH_ANSWERS: dict[tuple[bool, str, str, str], tuple[float, bool]] = {}
 
 
 def _get_preview_user_id(learner_id: str) -> int | None:
@@ -108,14 +106,23 @@ async def require_launch_access(claims: LaunchClaims) -> None:
     """
     level = claims.permission
     is_preview = claims.course_id == PXC_PREVIEW_COURSE_ID
-    key = (is_preview, claims.user_id if is_preview else PXC_LMS_USERNAME, level.value, claims.activity)
-    now = monotonic()
-    # ponytail: requests for one key arriving before its first answer is stored each run the check and each
-    # record a denial; share one in-flight answer per key if that matters.
-    answer = _LAUNCH_ANSWERS.get(key)
-    if answer is None or now - answer[0] >= PXC_LAUNCH_ANSWER_TTL_SECONDS:
-        answer = (now, await _check_launch(claims))
-        _LAUNCH_ANSWERS[key] = answer
-    if not answer[1]:
+    settings = get_settings()
+    cache = get_cache_service(settings.REDIS_URL, settings.REDIS_KEY_TTL)
+    key = cache.make_key(
+        PXC_LAUNCH_ANSWER_CACHE_PREFIX,
+        "preview" if is_preview else "lms",
+        claims.user_id if is_preview else PXC_LMS_USERNAME,
+        level.value,
+        claims.activity,
+    )
+    # ponytail: requests for one key arriving on any worker before its first answer is stored each run the
+    # check and each record a denial; share one in-flight answer per key if that matters.
+    answer = await cache.get(key)
+    if answer is None:
+        permitted = await _check_launch(claims)
+        await cache.set(key, "1" if permitted else "0", PXC_LAUNCH_ANSWER_TTL_SECONDS)
+    else:
+        permitted = answer == "1"
+    if not permitted:
         needed = get_launch_permissions(level)[0]
         raise PxcActivityNotPermitted(PXC_NOT_PERMITTED_MESSAGE.format(needed.name))

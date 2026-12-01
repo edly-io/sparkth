@@ -53,6 +53,9 @@ PXC_LMS_USERNAME = "pxc_lms"
 # How long a launch check's answer is reused before the permissions are read again.
 PXC_LAUNCH_ANSWER_TTL_SECONDS = 60
 
+# The start of every shared-cache key that holds a launch check's answer.
+PXC_LAUNCH_ANSWER_CACHE_PREFIX = "pxc_launch_answer"
+
 # The most digits a Sparkth user id in a preview token can have: the id column is a 32-bit integer.
 PXC_MAX_USER_ID_DIGITS = 9
 
