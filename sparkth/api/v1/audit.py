@@ -31,7 +31,7 @@ from sparkth.services.audit import (
 
 register_exception_handler(AuditEventNotFound, status.HTTP_404_NOT_FOUND)
 
-router = APIRouter(dependencies=[Depends(AUDIT_READ.require_in_global_scope())])
+router = APIRouter(dependencies=[Depends(AUDIT_READ.require_globally())])
 
 _MEDIA_TYPES = {ExportFormat.CSV: "text/csv", ExportFormat.JSONL: "application/x-ndjson"}
 

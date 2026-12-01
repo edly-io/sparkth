@@ -14,9 +14,9 @@ from sparkth.lib.models import AnalyticsView, User
 from sparkth.lib.permissions import ANALYTICS_READ, USER_READ
 
 Session = Annotated[AsyncSession, Depends(get_async_session)]
-Reader = Annotated[User, Depends(ANALYTICS_READ.require_in_global_scope())]
+Reader = Annotated[User, Depends(ANALYTICS_READ.require_globally())]
 
-router = APIRouter(dependencies=[Depends(USER_READ.require_in_global_scope())])
+router = APIRouter(dependencies=[Depends(USER_READ.require_globally())])
 
 
 def _view_response(view: AnalyticsView) -> AnalyticsViewOut:

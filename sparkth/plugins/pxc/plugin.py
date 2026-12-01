@@ -9,7 +9,6 @@ so they register in ``__init__``.
 
 from fastapi import APIRouter, Depends, status
 
-from sparkth.lib.compose.hooks import register_agent
 from sparkth.lib.content.hooks import ContentContributor, register_content_contributor
 from sparkth.lib.exceptions.handlers import register_exception_handler
 from sparkth.lib.frontend.hooks import (
@@ -26,6 +25,7 @@ from sparkth.lib.permissions import PLUGIN_USE
 from sparkth.lib.permissions.scopes import PLUGIN
 from sparkth.lib.plugins import SparkthPlugin
 from sparkth.lib.routes import register_router
+from sparkth.plugins.compose.lib.hooks import register_agent
 from sparkth.plugins.pxc.agent import PXC_ACTIVITY_BUILDER
 from sparkth.plugins.pxc.constants import PXC_CORS_HEADERS, PXC_PLUGIN_NAME
 from sparkth.plugins.pxc.contributor import build_pxc_block, list_pxc_options, record_pxc_placement

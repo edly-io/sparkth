@@ -2,8 +2,7 @@
 
 An *agent* does one kind of work for Compose, such as designing a course.
 
-The hook lives in ``sparkth.lib`` so a plugin can contribute an agent without importing compose.
-It is keyed by plugin, so Compose can leave out the agent of a plugin that is switched off for a
+The hook is keyed by plugin, so Compose can leave out the agent of a plugin that is switched off for a
 user or that the user may not use. A plugin registers one agent from its ``__init__``::
 
     register_agent(self, Agent(NAME, TITLE, DESCRIPTION, PROMPT, STATUS, tools=(...)))
@@ -15,17 +14,17 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from sparkth.lib.compose.constants import AGENT_NAME_PATTERN, RESERVED_AGENT_NAMES
-from sparkth.lib.compose.exceptions import (
+from sparkth.lib.hooks import PluginHook
+from sparkth.lib.log import get_logger
+from sparkth.lib.mcp.hooks import MCP_TOOLS, Tool
+from sparkth.lib.plugins import SparkthPlugin
+from sparkth.plugins.compose.lib.constants import AGENT_NAME_PATTERN, RESERVED_AGENT_NAMES
+from sparkth.plugins.compose.lib.exceptions import (
     DuplicateAgentName,
     DuplicateAgentTool,
     InvalidAgentName,
     ReservedAgentName,
 )
-from sparkth.lib.hooks import PluginHook
-from sparkth.lib.log import get_logger
-from sparkth.lib.mcp.hooks import MCP_TOOLS, Tool
-from sparkth.lib.plugins import SparkthPlugin
 
 logger = get_logger(__name__)
 

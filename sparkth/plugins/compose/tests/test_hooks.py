@@ -4,15 +4,15 @@ from dataclasses import replace
 
 import pytest
 
-from sparkth.lib.compose.exceptions import (
+from sparkth.lib.mcp.hooks import MCP_TOOLS, Tool
+from sparkth.lib.plugins import SparkthPlugin
+from sparkth.plugins.compose.lib.exceptions import (
     DuplicateAgentName,
     DuplicateAgentTool,
     InvalidAgentName,
     ReservedAgentName,
 )
-from sparkth.lib.compose.hooks import COMPOSE_AGENTS, Agent, enabled_agents, register_agent
-from sparkth.lib.mcp.hooks import MCP_TOOLS, Tool
-from sparkth.lib.plugins import SparkthPlugin
+from sparkth.plugins.compose.lib.hooks import COMPOSE_AGENTS, Agent, enabled_agents, register_agent
 
 STUB = Agent("stub_hook", "Stub", "Stub description.", "Stub prompt", "Stubbing…")
 
