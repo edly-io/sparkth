@@ -181,9 +181,11 @@ that is wrongly signed or expired is a 401 and an activity that does not exist a
 permission is checked.
 
 An answer is reused for 60 seconds per account, level and activity, so a change to a role or an assignment
-reaches launches within a minute. A refusal is recorded once per answer. A refusal recorded from a socket carries
-no request id and no address, since a socket has no request to take them from. How to narrow what the LMS may
-launch is in the permissions guide.
+reaches launches within a minute. A refusal is recorded once per answer, as a `permission.denied` event whose
+actor is the account checked: the previewing user or `pxc_lms`. Before the seed migration of `pxc_lms` has
+run, an LMS launch has no account to check, and its event has no actor. A refusal recorded from a socket
+carries no request id and no address, since a socket has no request to take them from. How to narrow what the
+LMS may launch is in the permissions guide.
 
 The check binds what the shipped Open edX block does, not what a holder of the launch secret could do. One
 secret signs every token, so whoever holds it can mint any token, a preview-shaped one included, and so
