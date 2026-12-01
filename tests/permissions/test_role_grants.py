@@ -4,8 +4,9 @@ from datetime import datetime, timedelta, timezone
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.core.permissions.enums import AssigneeType
-from sparkth.core.permissions.grants import get_role_grant_page
+from sparkth.core.permissions.constants import PLUGIN_USER_ROLE, SPARKTH_USER_ROLE
+from sparkth.core.permissions.enums import AssigneeType, GrantSource
+from sparkth.core.permissions.grants import assign_default_roles, get_role_grant_page
 from sparkth.core.permissions.types import RoleGrant, RoleGrantPage
 from sparkth.lib.testing import add_group_role_assignment, add_role_assignment, make_role, make_user
 
@@ -37,6 +38,7 @@ async def test_lists_user_and_group_grants_newest_first(session: AsyncSession) -
             role_name="grader",
             scope="plugin",
             scope_object_id="openedx",
+            source=GrantSource.GRANTED_BY_USER,
             assigned_at=group_assignment.created_at,
         ),
         RoleGrant(
@@ -48,6 +50,7 @@ async def test_lists_user_and_group_grants_newest_first(session: AsyncSession) -
             role_name="grader",
             scope="global",
             scope_object_id=None,
+            source=GrantSource.GRANTED_BY_USER,
             assigned_at=user_assignment.created_at,
         ),
     ]
@@ -176,3 +179,50 @@ async def test_search_matches_a_percent_sign_literally(session: AsyncSession) ->
     page = await get_role_grant_page(None, session, search="%", limit=10, offset=0)
 
     assert [grant.assignee_name for grant in page.grants] == ["100% remote"]
+
+
+async def test_marks_only_the_roles_given_at_sign_up_as_granted_by_the_system(session: AsyncSession) -> None:
+    sparkth_user = await make_role(session, SPARKTH_USER_ROLE, [])
+    plugin_user = await make_role(session, PLUGIN_USER_ROLE, [])
+    sara = await make_user(session, "sara")
+    omar = await make_user(session, "omar")
+    assert sara.id is not None
+    await assign_default_roles(sara.id, session)
+    await add_role_assignment(session, sara, sparkth_user, "user", str(omar.id))
+    await add_role_assignment(session, sara, plugin_user, "plugin", "pxc")
+    await add_group_role_assignment(session, "cs-staff", plugin_user, "global", None)
+    await add_role_assignment(session, sara, await make_role(session, "grader", []), "global", None)
+
+    page = await get_role_grant_page(None, session, limit=10, offset=0)
+
+    assert {
+        (grant.assignee_type, grant.role_name, grant.scope, grant.scope_object_id, grant.source)
+        for grant in page.grants
+    } == {
+        (AssigneeType.USER, SPARKTH_USER_ROLE, "user", str(sara.id), GrantSource.GRANTED_BY_SYSTEM),
+        (AssigneeType.USER, PLUGIN_USER_ROLE, "global", None, GrantSource.GRANTED_BY_SYSTEM),
+        (AssigneeType.USER, SPARKTH_USER_ROLE, "user", str(omar.id), GrantSource.GRANTED_BY_USER),
+        (AssigneeType.USER, PLUGIN_USER_ROLE, "plugin", "pxc", GrantSource.GRANTED_BY_USER),
+        (AssigneeType.GROUP, PLUGIN_USER_ROLE, "global", None, GrantSource.GRANTED_BY_USER),
+        (AssigneeType.USER, "grader", "global", None, GrantSource.GRANTED_BY_USER),
+    }
+
+
+async def test_lists_the_grants_given_by_the_system_after_the_others(session: AsyncSession) -> None:
+    await make_role(session, SPARKTH_USER_ROLE, [])
+    await make_role(session, PLUGIN_USER_ROLE, [])
+    sara = await make_user(session, "sara")
+    assert sara.id is not None
+    given_by_someone = await add_role_assignment(session, sara, await make_role(session, "grader", []), "global", None)
+    given_by_someone.created_at = FIRST_DAY
+    await session.flush()
+    await assign_default_roles(sara.id, session)
+
+    page = await get_role_grant_page(None, session, limit=10, offset=0)
+
+    assert [grant.source for grant in page.grants] == [
+        GrantSource.GRANTED_BY_USER,
+        GrantSource.GRANTED_BY_SYSTEM,
+        GrantSource.GRANTED_BY_SYSTEM,
+    ]
+    assert page.total == 3

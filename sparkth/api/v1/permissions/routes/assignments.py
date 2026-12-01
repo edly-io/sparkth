@@ -27,10 +27,10 @@ async def list_role_assignments(
     accessible_ids: set[str] | None = Depends(ROLE_READ.require_for_any_object(ROLE)),
     session: AsyncSession = Depends(get_async_session),
 ) -> RoleAssignmentListResponse:
-    """List a page of the active role assignments of users and groups, newest first.
+    """List a page of the active role assignments of users and groups.
 
-    Only the assignments of roles the caller may read are listed and counted, so asking for a role
-    the caller may not read lists nothing. The filters narrow both the page and the total.
+    User-granted permission grants are listed first, then the system-granted permission grants. Only
+    the assignments of roles the caller may read are listed.
 
     Returns:
         The page of assignments, and the total across all pages. A page past the last one is empty

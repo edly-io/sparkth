@@ -17,7 +17,7 @@ from sparkth.api.v1.permissions.constants import (
     MAX_SCOPE_KIND_LENGTH,
 )
 from sparkth.core.models.user import User
-from sparkth.core.permissions.enums import AssigneeType, PermissionRisk
+from sparkth.core.permissions.enums import AssigneeType, GrantSource, PermissionRisk
 from sparkth.core.permissions.models import Group, GroupMembership, GroupRoleAssignment, RoleAssignment
 
 
@@ -248,6 +248,7 @@ class RoleAssignmentResponse(BaseModel):
     role_name: str
     scope: str
     scope_object_id: str | None
+    source: GrantSource = Field(description="Who gave the role: a user, or the system at sign-up.")
     assigned_at: datetime
 
 
