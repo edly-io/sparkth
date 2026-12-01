@@ -141,6 +141,53 @@ test.describe("access & permissions", () => {
     await expect(page.getByText("Course editor")).toBeVisible();
   });
 
+  test("fills the page with the comparison and scrolls it sideways only when the roles do not fit", async ({
+    page,
+  }) => {
+    await stubPermissions(page, SECTION_PERMISSIONS);
+    await stubPermissionList(page, [
+      {
+        name: "role.read",
+        label: "See roles",
+        description: "See every role and what it allows.",
+        category: "Users & access",
+        risks: [],
+        requires: [],
+      },
+    ]);
+    const table = page.getByRole("table", { name: "Users & access" });
+    const scrollArea = table.locator("..");
+    const getScrollAreaWidths = () =>
+      scrollArea.evaluate((area) => ({
+        outer: area.getBoundingClientRect().width,
+        visible: area.clientWidth,
+        content: area.scrollWidth,
+      }));
+
+    await page.goto("/dashboard/permissions/roles/compare");
+    await expect(table).toBeVisible();
+    const pageWidth = await page
+      .getByRole("navigation", { name: "Access sections" })
+      .evaluate((nav) => nav.getBoundingClientRect().width);
+    const withOneRole = await getScrollAreaWidths();
+    expect(withOneRole.outer).toBe(pageWidth);
+    expect(await table.evaluate((element) => element.clientWidth)).toBe(withOneRole.visible);
+    expect(withOneRole.content).toBe(withOneRole.visible);
+
+    await stubRoles(
+      page,
+      Array.from({ length: 30 }, (_, index) => ({
+        ...COURSE_EDITOR,
+        id: index + 1,
+        name: `Role ${index + 1}`,
+      })),
+    );
+    await page.reload();
+    await expect(page.getByRole("columnheader", { name: /Role 30/ })).toBeAttached();
+    const withThirtyRoles = await getScrollAreaWidths();
+    expect(withThirtyRoles.content).toBeGreaterThan(withThirtyRoles.visible);
+  });
+
   test("opens a role's page from its card", async ({ page }) => {
     await stubPermissions(page, SECTION_PERMISSIONS);
     await stubRole(page, COURSE_EDITOR);
