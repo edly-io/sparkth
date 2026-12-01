@@ -699,9 +699,9 @@ the caller can delete it. Like the builders, `callback` must be a module-level f
 ## Compose agents
 
 An *agent* does one kind of work for Compose, such as designing a course. A plugin contributes one
-without importing compose, by registering an `Agent` with `register_agent` from
-`sparkth.lib.compose.hooks`. A plugin registers one agent, from its `__init__`, keyed by the plugin
-instance.
+by registering an `Agent` with `register_agent` from `sparkth.plugins.compose.lib.hooks`, as Compose's
+`lib` package is the only part of Compose another plugin may import. A plugin registers one agent,
+from its `__init__`, keyed by the plugin instance.
 
 An `Agent` has seven fields:
 
@@ -731,7 +731,7 @@ Define the agent in the plugin's `agent.py` and register it from `plugin.py`. Fo
 
 ```python
 # sparkth/plugins/myappplugin/agent.py
-from sparkth.lib.compose.hooks import Agent
+from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.lib.i18n import gettext_noop
 from sparkth.lib.mcp.hooks import Tool
 
@@ -755,7 +755,7 @@ MY_AGENT = Agent(
 
 ```python
 # sparkth/plugins/myappplugin/plugin.py
-from sparkth.lib.compose.hooks import register_agent
+from sparkth.plugins.compose.lib.hooks import register_agent
 from sparkth.lib.mcp.hooks import MCP_TOOLS
 from sparkth.lib.plugins import SparkthPlugin
 from sparkth.plugins.myappplugin.agent import MY_AGENT, MY_APP_BUILD
@@ -771,7 +771,7 @@ class MyAppPlugin(SparkthPlugin):
 
 Register through `register_agent`, not `COMPOSE_AGENTS.add_item`. Constructing the plugin again
 is harmless: the loader and a plugin's own tests each build an instance, and equal copies fold into
-one. `register_agent` raises, from `sparkth.lib.compose.exceptions`:
+one. `register_agent` raises, from `sparkth.plugins.compose.lib.exceptions`:
 
 - `InvalidAgentName` for a name that breaks the pattern above;
 - `ReservedAgentName` for `compose`, `operator`, `show_plan` or `refuse`;

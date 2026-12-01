@@ -1,7 +1,6 @@
 """The RAG agent: selects the sections of the author's attached documents that a request needs."""
 
 from sparkth.lib.assets import read_asset
-from sparkth.lib.compose.hooks import Agent, AgentStructuredReply
 from sparkth.lib.i18n import gettext_noop
 from sparkth.lib.mcp.hooks import Tool
 from sparkth.lib.rag import (
@@ -12,6 +11,7 @@ from sparkth.lib.rag import (
     get_section_chunks,
     search_section_by_keyword,
 )
+from sparkth.plugins.compose.lib.hooks import Agent, AgentStructuredReply
 from sparkth.plugins.rag.constants import NOTHING_MATCHED
 
 
