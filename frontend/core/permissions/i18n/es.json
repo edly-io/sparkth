@@ -79,7 +79,6 @@
         "granted": "Concedido",
         "notGranted": "No concedido",
         "permission": "Permiso",
-        "noRole": "Ningún rol lo tiene todavía",
         "note": "Esta página es solo para comparar. Para cambiar lo que permite un rol, haz clic en su nombre para abrirlo.",
         "details": {
           "close": "Cerrar detalles",

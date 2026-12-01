@@ -121,17 +121,6 @@ describe("RoleComparisonGrid", () => {
     ).toEqual(["Granted", "Not granted"]);
   });
 
-  it("marks a permission no role has", () => {
-    renderGrid();
-
-    expect(
-      within(screen.getByRole("row", { name: /Delete roles/ })).getByText("No role has this yet"),
-    ).toBeInTheDocument();
-    expect(
-      within(screen.getByRole("row", { name: /See roles/ })).queryByText("No role has this yet"),
-    ).not.toBeInTheDocument();
-  });
-
   it("hands over the permission whose label is clicked, and marks the one whose details are open", async () => {
     const onSelectPermission = vi.fn();
     renderWithIntl(

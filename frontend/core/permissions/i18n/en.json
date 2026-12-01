@@ -79,7 +79,6 @@
         "granted": "Granted",
         "notGranted": "Not granted",
         "permission": "Permission",
-        "noRole": "No role has this yet",
         "note": "This page is for comparing only. To change what a role can do, click its name to open the role.",
         "details": {
           "close": "Close details",
