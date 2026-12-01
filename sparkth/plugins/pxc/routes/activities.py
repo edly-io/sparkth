@@ -13,6 +13,7 @@ manage the activity record.
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, status
+from pxc.lib.permission import Permission
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.auth import get_current_user_id
@@ -103,15 +104,16 @@ async def launch_activity(
         PxcActivityNotPermitted: if the caller lacks the permission the view needs.
         PxcLaunchNotConfigured: if no launch secret is configured.
     """
-    if not await has_launch_permission(session, permission, activity.owner_user_id, user_id):
-        needed = get_launch_permissions(permission)[0]
+    level = Permission(permission.value)
+    if not await has_launch_permission(session, level, activity.owner_user_id, user_id):
+        needed = get_launch_permissions(level)[0]
         logger.warning(
             "PXC launch at level %s denied for user %s on activities of user %s",
             permission,
             user_id,
             activity.owner_user_id,
         )
-        await record_launch_denial(permission, activity.owner_user_id)
+        await record_launch_denial(level, activity.owner_user_id)
         raise PxcActivityNotPermitted(PXC_NOT_PERMITTED_MESSAGE.format(needed.name))
     activity_dir(str(activity_id))
     token = mint_preview_token(activity_id, user_id, permission)
