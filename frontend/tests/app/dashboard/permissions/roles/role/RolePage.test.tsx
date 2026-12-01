@@ -7,7 +7,7 @@ import { ApiRequestError } from "@/lib/api";
 import en from "@/core/i18n/catalogs/en";
 import type { PermissionResponse, RoleResponse } from "@/core/permissions/types";
 
-vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token" }) }));
+vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token", user: null }) }));
 const nav = vi.hoisted(() => ({ query: "id=7", push: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(nav.query),
@@ -21,12 +21,25 @@ const client = vi.hoisted(() => ({
   updateRoleDetails: vi.fn(),
   createRole: vi.fn(),
   deleteRole: vi.fn(),
+  listRoleUserAssignments: vi.fn(),
+  listRoleGroupAssignments: vi.fn(),
+  revokeUserRoleAssignment: vi.fn(),
+  revokeGroupRoleAssignment: vi.fn(),
 }));
 const checkPermissions = vi.hoisted(() => vi.fn());
 vi.mock("@/core/permissions/client", () => client);
 vi.mock("@/lib/permissions/client", () => ({ checkPermissions }));
-const { getRole, listPermissions, setRolePermissions, updateRoleDetails, createRole, deleteRole } =
-  client;
+vi.mock("@/core/plugins/context", () => ({ usePluginContext: () => ({ plugins: [] }) }));
+const {
+  getRole,
+  listPermissions,
+  setRolePermissions,
+  updateRoleDetails,
+  createRole,
+  deleteRole,
+  listRoleUserAssignments,
+  listRoleGroupAssignments,
+} = client;
 
 import RolePage from "@/app/dashboard/permissions/roles/role/RolePage";
 
@@ -53,15 +66,29 @@ const ROLE: RoleResponse = {
   risks: ["delegates_access"],
 };
 
+const SARA = {
+  id: 4,
+  user_id: 9,
+  name: "Sara Ahmed",
+  username: "sara",
+  role_id: 7,
+  role_name: "course_author",
+  scope: "global",
+  scope_object_id: null,
+  assigned_at: "2026-10-20T09:00:00Z",
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   nav.query = "id=7";
   getRole.mockResolvedValue(ROLE);
-  checkPermissions.mockResolvedValue([true, true, true, true]);
+  checkPermissions.mockResolvedValue([true, true, true, true, true]);
   listPermissions.mockResolvedValue([
     permission("role.read", "See roles"),
     permission("role.update", "Edit roles"),
   ]);
+  listRoleUserAssignments.mockResolvedValue([]);
+  listRoleGroupAssignments.mockResolvedValue([]);
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -100,6 +127,50 @@ describe("RolePage", () => {
     expect(await screen.findByRole("checkbox", { name: "See roles" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "Edit roles" })).not.toBeChecked();
     expect(listPermissions).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens on the permissions, and shows who has the role on the other tab", async () => {
+    listRoleUserAssignments.mockResolvedValue([SARA]);
+    renderWithIntl(<RolePage />);
+
+    const tabs = within(await screen.findByRole("tablist", { name: "Role sections" }));
+    expect(tabs.getByRole("tab", { name: "Permissions" })).toHaveAttribute("aria-selected", "true");
+    expect(listRoleUserAssignments).not.toHaveBeenCalled();
+
+    await userEvent.click(tabs.getByRole("tab", { name: "Assignees" }));
+
+    const panel = within(screen.getByRole("tabpanel", { name: "Assignees" }));
+    expect(await panel.findByText("Sara Ahmed")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "See roles" })).not.toBeInTheDocument();
+    expect(listRoleUserAssignments.mock.calls[0].slice(0, 2)).toEqual(["test-token", 7]);
+  });
+
+  it("keeps the permissions checked while the other tab is open", async () => {
+    renderWithIntl(<RolePage />);
+
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Edit roles" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Assignees" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Permissions" }));
+
+    expect(screen.getByRole("checkbox", { name: "Edit roles" })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
+  });
+
+  it("opens another role on its permissions", async () => {
+    const { rerender } = renderWithIntl(<RolePage />);
+    await userEvent.click(await screen.findByRole("tab", { name: "Assignees" }));
+
+    nav.query = "id=8";
+    rerender(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>
+        <RolePage />
+      </NextIntlClientProvider>,
+    );
+
+    expect(await screen.findByRole("tab", { name: "Permissions" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   });
 
   it("shows a spinner while the permissions load", async () => {
@@ -249,7 +320,30 @@ describe("RolePage", () => {
       { permission: "role.update", scope: "global" },
       { permission: "role.delete", scope: "role", scopeObjectId: "7" },
       { permission: "role.update", scope: "role", scopeObjectId: "7" },
+      { permission: "role.revoke", scope: "role", scopeObjectId: "7" },
     ]);
+  });
+
+  it("offers Remove on the assignees to someone who may take this role away", async () => {
+    listRoleUserAssignments.mockResolvedValue([SARA]);
+    renderWithIntl(<RolePage />);
+
+    await userEvent.click(await screen.findByRole("tab", { name: "Assignees" }));
+
+    expect(
+      await screen.findByRole("button", { name: "Remove role from Sara Ahmed" }),
+    ).toBeInTheDocument();
+  });
+
+  it("offers no Remove to someone who may not take this role away", async () => {
+    listRoleUserAssignments.mockResolvedValue([SARA]);
+    checkPermissions.mockResolvedValue([true, true, true, true, false]);
+    renderWithIntl(<RolePage />);
+
+    await userEvent.click(await screen.findByRole("tab", { name: "Assignees" }));
+
+    await screen.findByText("Sara Ahmed");
+    expect(screen.queryByRole("button", { name: /Remove/ })).not.toBeInTheDocument();
   });
 
   it("offers no changes to someone who may not change this role", async () => {
@@ -292,7 +386,7 @@ describe("RolePage", () => {
     expect(createRole).toHaveBeenCalledWith("test-token", {
       name: "Course author duplicate",
       description: "Builds and publishes courses.",
-      permissions: ["role.read"],
+      duplicate_of: 7,
     });
     expect(nav.push).toHaveBeenCalledWith("/dashboard/permissions/roles/role?id=9");
   });

@@ -187,6 +187,18 @@ many scopes they hold it at. Someone who holds a role only through a group adds 
 `user_count`. `risks` lists the risks of the role's permissions, each once, so a client can warn before granting
 the role.
 
+`GET /api/v1/permissions/assignments` lists who holds which role, and where: the active role assignments of
+users and groups together, newest first. It returns one page (`limit` and `offset`) and `total`, the number
+across all pages. It lists only the assignments of roles the caller holds `role.read` at; a caller who holds it
+at `global` sees every role, and one who holds it at no role is refused with 403. A page past the last one is
+empty and reports a `total` of 0. `role_id`, `scope` (a scope kind) and `search` (text the person's or group's
+name contains, whatever its case) narrow the list and the total. `search` matches the name only, never the
+email or username, and a `role_id` the caller may not read lists nothing.
+
+Each assignment carries `source`, who gave the role: `user` when someone gave it, or `system` for the two roles
+every account is given when it is created (`sparkth_user` at its own `user` scope and `plugin_user` at `global`).
+The assignments given by the system are listed after all the others.
+
 A user who holds `plugin_user` at `plugin:<name>` instead of at `global` can use only those plugins.
 Every person's account holds `plugin_user` at `global`, so an assignment at a plugin changes nothing until the `global`
 assignment is revoked. To limit a user to some plugins, assign `plugin_user` at each allowed plugin and revoke
@@ -472,7 +484,7 @@ await assign_role(user_id, "grader", GLOBAL, None, session)
 await assign_role(user_id, "grader", COURSE, "42", session)
 ```
 
-**Gate an endpoint on a permission** — call `.require_in_global_scope()`, `.require(scope, scope_param=None)` or
+**Gate an endpoint on a permission** — call `.require_globally()`, `.require(scope, scope_param=None)` or
 `.require_for_object(scope, scope_object_id)` on the permission itself. `scope` is a
 declared `PermissionScope` **object** (e.g. `GLOBAL`, `WHITELIST`, your `COURSE`), not its
 name. An objectless scope takes no `scope_param` and cannot use `require_for_object`; an object-bearing
@@ -504,7 +516,7 @@ from sparkth.lib.permissions.scopes import COURSE, WHITELIST
 
 
 # Global scope, as a route dependency:
-@router.get("/things", dependencies=[Depends(THING_READ.require_in_global_scope())])
+@router.get("/things", dependencies=[Depends(THING_READ.require_globally())])
 async def list_things(): ...
 
 
@@ -526,7 +538,7 @@ async def edit_course(course_id: int): ...
 `require()` cannot check it at an object-bearing scope. Gate each kind of route as follows:
 
 - **Create** checks at the scope the new object will live in. A root object (a group, a role) lives
-  under `global`, so `require_in_global_scope()` is right. A record the caller will own is created at
+  under `global`, so `require_globally()` is right. A record the caller will own is created at
   the caller's own `user` scope: gate the route with `require_for_object(USER, get_current_user_id)`,
   where `get_current_user_id` returns the caller's id.
 - **List** uses `.require_for_any_object(scope)`. The dependency returns the ids of the objects of that

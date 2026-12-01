@@ -14,7 +14,7 @@ make test with-coverage=1
 Or one side at a time:
 
 ```bash
-make test.backend.pytest with-coverage=1   # pytest-cov, line coverage of sparkth/
+make test.backend.pytest with-coverage=1   # pytest-cov, line coverage of sparkth/, combined across workers
 make test.frontend.vitest with-coverage=1  # Vitest with the v8 provider
 ```
 

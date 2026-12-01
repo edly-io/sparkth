@@ -201,8 +201,8 @@ test: ## Run tests (with-coverage=1 to include coverage)
 test.backend: lint.backend mypy test.backend.pytest test.backend.format ## Run backend tests
 
 .PHONY: test.backend.pytest
-test.backend.pytest: ## Run backend unit tests (make test.backend.pytest [path] [with-coverage=1])
-	uv run pytest $(ARGS) $(if $(with-coverage),--cov --cov-report=term-missing)
+test.backend.pytest: ## Run backend unit tests on every core (make test.backend.pytest [path] [with-coverage=1]; ARGS=-n0 for one process)
+	uv run pytest -n auto $(ARGS) $(if $(with-coverage),--cov --cov-report=term-missing)
 
 .PHONY: test.backend.format
 test.backend.format: ## Run backend formatting tests

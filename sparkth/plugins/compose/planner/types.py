@@ -8,8 +8,8 @@ from langchain_core.language_models import BaseChatModel
 from langgraph.graph.state import CompiledStateGraph
 
 from sparkth.lib.audit.events import AuditModelInfo
-from sparkth.lib.compose.hooks import Agent
 from sparkth.plugins.compose.constants import MAX_PLAN_STEPS
+from sparkth.plugins.compose.lib.hooks import Agent
 
 
 @dataclass(frozen=True)

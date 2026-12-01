@@ -1,5 +1,5 @@
-from sparkth.lib.compose.hooks import register_agent
 from sparkth.lib.plugins import SparkthPlugin
+from sparkth.plugins.compose.lib.hooks import register_agent
 from sparkth.plugins.rag.agent import RAG
 
 
