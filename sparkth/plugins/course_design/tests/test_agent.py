@@ -8,8 +8,8 @@ LMS_TERMS = re.compile(r"\b(publish\w*|lms|canvas|moodle|open edx)\b", re.IGNORE
 
 
 @pytest.mark.parametrize("text", [COURSE_DESIGN.prompt, COURSE_DESIGN.description], ids=["prompt", "description"])
-def test_course_design_text_has_no_lms_operations(text: str) -> None:
-    """Publishing and managing courses on an LMS is Compose's work, not the course designer's."""
+def test_course_design_text_never_mentions_an_lms(text: str) -> None:
+    """Publishing and managing courses on an LMS is another agent's work, not the course designer's."""
     assert not LMS_TERMS.search(text)
 
 

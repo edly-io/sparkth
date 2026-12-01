@@ -21,7 +21,7 @@ from sparkth.lib.models import LLMConfig
 from sparkth.lib.settings import get_settings
 from sparkth.lib.testing import ScriptedChatModel
 from sparkth.plugins.compose.enums import TurnEventType
-from sparkth.plugins.compose.lib.constants import OPERATOR_AGENT_NAME, REFUSAL_TOOL_NAME
+from sparkth.plugins.compose.lib.constants import REFUSAL_TOOL_NAME
 from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.models import Conversation, Message
 from sparkth.plugins.compose.planner import PlannedStep, PlannerSetup, TurnRouting
@@ -93,11 +93,11 @@ def failing_model(failure: Exception) -> ScriptedChatModel:
 
 class _PlannerModel(ScriptedChatModel):
     """A scripted planner's model that answers nothing when asked again after an agent's reply, which ends the
-    turn; after an operation it goes on with its script."""
+    turn."""
 
     def _generate(self, messages: list[BaseMessage], *args: Any, **kwargs: Any) -> Any:
         last = messages[-1]
-        if isinstance(last, ToolMessage) and last.status != "error" and last.name != OPERATOR_AGENT_NAME:
+        if isinstance(last, ToolMessage) and last.status != "error":
             self.messages = chain([AIMessage("")], self.messages)
         return super()._generate(messages, *args, **kwargs)
 
@@ -132,12 +132,6 @@ def planning(provider: Any, reply: AIMessage) -> Callable[..., Any]:
     """Stand in for the route's ``get_provider``: the planner's small model answers every message
     with ``reply``, and every other model is ``provider``'s."""
     return _planning(provider, repeat(reply))
-
-
-def operating(provider: Any) -> Callable[..., Any]:
-    """:func:`planning` with a planner that runs one operation, then says it is done."""
-    operation = AIMessage("", tool_calls=[{"name": OPERATOR_AGENT_NAME, "args": {"request": "Go"}, "id": "op"}])
-    return _planning(provider, iter([operation, AIMessage("Done.")]))
 
 
 def _planning(provider: Any, replies: Iterator[AIMessage]) -> Callable[..., Any]:

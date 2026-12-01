@@ -1,7 +1,7 @@
-"""Compose's planner: hands each message to the agent suited for it, runs operations, answers small
-talk itself, or refuses.
+"""Compose's planner: hands each message to the agent suited for it, answers small talk itself,
+or refuses.
 
-A step is work the planner gives to one enabled agent, or to the operator for an operation. What
+A step is work the planner gives to one enabled agent. What
 the step returns goes back to the planner, which runs the next step or ends the turn.
 """
 

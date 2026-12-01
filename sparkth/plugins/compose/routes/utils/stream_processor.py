@@ -72,7 +72,7 @@ class StreamedCompletion:
     emit runs: the emits deliberately happen after the stream has closed, so timing them
     there would place the completion later than it was. ``stopped_at`` is where the author's
     stop landed, ``None`` for a turn that ran to the end. ``routing`` is who answered it, and
-    ``agents`` the agents and operator that ran, in order.
+    ``agents`` the agents that ran, in order.
     """
 
     executed_tools: list[ExecutedTool]
@@ -127,7 +127,7 @@ def _get_stored_tool_calls(tool_calls: list[dict[str, Any]]) -> list[dict[str, s
 @dataclass(frozen=True)
 class CollectedReply:
     """What a turn streamed: its text, its tool calls, the document sections it drew on, whether the author
-    stopped it, who answered last, the agents and operator that ran its steps, in order, the plan still in
+    stopped it, who answered last, the agents that ran its steps, in order, the plan still in
     progress, if any, and the plan it showed, if any."""
 
     text: str
@@ -593,8 +593,8 @@ class ComposeStreamProcessor:
         state without a separate fetch after the stream closes. ``stopped_at`` marks a turn
         that ended early because the author asked it to, so a boolean ``stopped`` is written
         into the message metadata (for a page reload to still show it) and onto the done
-        payload itself. ``routing`` is who answered the turn last and ``agents`` the agents and
-        operator that ran, in order; before the model runs there is neither. ``plan`` is the plan
+        payload itself. ``routing`` is who answered the turn last and ``agents`` the agents that
+        ran, in order; before the model runs there is neither. ``plan`` is the plan
         still in progress, which before the model runs is the one the turn was given, and ``plan_snapshot``
         the plan the turn showed.
 

@@ -698,7 +698,7 @@ from its `__init__`, keyed by the plugin instance.
 An `Agent` has seven fields:
 
 - `name` identifies the agent: lowercase letters, digits and underscores, starting with a letter.
-  `compose`, `operator`, `show_plan` and `refuse` are reserved.
+  `compose`, `show_plan` and `refuse` are reserved.
 - `title` is the heading the agent appears under, both in the system prompt and in the planner's
   list.
 - `description` is the text the planner reads to decide whether a message is this agent's.
@@ -716,8 +716,8 @@ An `Agent` has seven fields:
   for the author. It's an `AgentStructuredReply(schema, build_context)`: `schema` is the pydantic
   model the agent's reply must fit, and `build_context` is an async function that builds, from a
   reply of that shape, the text the planner and later steps read. The author never sees the agent's
-  own text, only its tool calls, the same as for the operator. When the agent ends without a reply
-  of that shape, the step returns nothing.
+  own text, only its tool calls. When the agent ends without a reply of that shape, the step returns
+  nothing.
 
 Keep the plugin's tools in a list in `tools.py`, define the agent in `agent.py`, and register both from
 `plugin.py`. For example:
@@ -773,7 +773,7 @@ is harmless: the loader and a plugin's own tests each build an instance, and equ
 one. `register_agent` raises, from `sparkth.plugins.compose.lib.exceptions`:
 
 - `InvalidAgentName` for a name that breaks the pattern above;
-- `ReservedAgentName` for `compose`, `operator`, `show_plan` or `refuse`;
+- `ReservedAgentName` for `compose`, `show_plan` or `refuse`;
 - `DuplicateAgentName` when another agent, another plugin or a registered MCP tool already holds the name;
 - `DuplicateAgentTool` when two of the agent's tools share a name.
 
@@ -801,14 +801,8 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   plugin only through that plugin's `lib` package, as here.
 - **Tools.** The agent runs with its own `tools` and no others. A tool call is recorded in
   analytics under the tool's category, or under the agent's name when the tool has none.
-- **Operations.** The tools of plugins that register no agent, such as the LMS plugins', are
-  Compose's operations. The planner runs them through its operator, on the user's model, and the
-  author sees each tool call, marked as failed when it failed, but not the operator's text. What an
-  operation returns goes back to
-  the planner, which tells the author or hands the rest of the request to an agent, which reads
-  it too. With no such plugin enabled there are no operations.
-- **Steps.** A step is one piece of work the planner gives to one agent or to its operator. It
-  counts as one step however many tools that agent or the operator calls while doing it. A request
+- **Steps.** A step is one piece of work the planner gives to one agent. It counts as one step
+  however many tools that agent calls while doing it. A request
   can need several steps, such as writing a lesson, building an activity for it and publishing both.
   The planner shows the author its plan, a list of its tasks, each one short line, before
   the first step, also when the first step's agent still has to gather the author's requirements,
@@ -821,10 +815,7 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   only that one, asking the author first what it needs to know as it would on its own, so it leaves
   the plan's other steps to their agents. Outside a plan, a hand-off to
   the agent that has just answered ends the message instead of running, so a request is never handed
-  over twice. Without a plan, an operation runs only as a message's first step. An operation that
-  follows another step is asked for its task as the plan states it, not for what the planner wrote
-  afterwards. So text a step brought in, from an agent's reply or from the LMS, can't start an
-  operation the author wasn't shown, or change what a planned one does.
+  over twice.
   The plan isn't part of the reply's text: the author's browser gets it as data, its tasks and the
   step it is at, when the plan is made and as each step starts and runs, and shows it above the
   reply. Each reply that showed the plan keeps it as it stood when the reply ended.
@@ -832,23 +823,20 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   something or the turn was stopped or failed, is kept with the reply until its last step has run.
   A later message carries it on from the step it is at: that step again or the one after it when it
   has run, since only the planner can tell whether its agent finished, and that step itself when it
-  hasn't. An operation that has run is never carried out again. A message that runs to its end
+  hasn't. A message that runs to its end
   without carrying the plan on, such as one about something else or one asking to stop, ends the
   plan; one that was stopped or failed before it carried the plan on leaves it as it was. No message
-  carries the plan on while a step left is for an agent or operator that is no longer enabled. An
-  operation of a plan carried on this way is always asked for its task as the plan states it. A
-  message that reaches its limit as the planner asks for the plan's next step ends with a note
+  carries the plan on while a step left is for an agent that is no longer enabled. A message that
+  reaches its limit as the planner asks for the plan's next step ends with a note
   Compose writes, not the planner: the tasks done, the tasks left, and the choices to continue or to
   stop here. The plan then waits at that step.
 - **Replies.** Each agent's reply streams as it is written, and a later step reads what earlier steps
   returned. Once a tool call of a step has failed, what its agent writes before calling a tool again
   never shows, and the rest of its reply shows a message at a time. An agent's question or choices
   are the last thing the author reads, and their answer continues that work: a reply that ends with
-  choices ends the turn, whatever was left to run. After an operation the planner says briefly what
-  was done, also when another step follows it, and it tells the author when an operation they asked
-  for couldn't run. All of a turn's replies are stored as one reply, which lists the agents its
-  steps went to; when a step fails, what was written before it is kept as a reply marked as
-  interrupted, followed by the error.
+  choices ends the turn, whatever was left to run. All of a turn's replies are stored as one reply,
+  which lists the agents its steps went to; when a step fails, what was written before it is kept as
+  a reply marked as interrupted, followed by the error.
 
 ## Reacting to a deleted document
 
