@@ -9,7 +9,6 @@ from pydantic import ValidationError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.auth import get_current_user
-from sparkth.lib.compose.hooks import enabled_agents
 from sparkth.lib.db import get_async_session
 from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.lib.i18n import _
@@ -40,6 +39,7 @@ from sparkth.plugins.compose.constants import LLM_PROVIDER_API_ERRORS
 from sparkth.plugins.compose.conversation_title import extract_title_from_messages, schedule_title_generation
 from sparkth.plugins.compose.enums import PlannerModel
 from sparkth.plugins.compose.exceptions import ConversationBusy
+from sparkth.plugins.compose.lib.hooks import enabled_agents
 from sparkth.plugins.compose.llm import complete_turn
 from sparkth.plugins.compose.models import Conversation
 from sparkth.plugins.compose.permissions import CONVERSATION, CONVERSATION_WRITE

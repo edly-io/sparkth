@@ -1,6 +1,6 @@
-from sparkth.lib.compose.hooks import COMPOSE_AGENTS, enabled_agents
 from sparkth.lib.frontend import get_plugin_display_info
 from sparkth.lib.plugins import get_plugin_loader
+from sparkth.plugins.compose.lib.hooks import COMPOSE_AGENTS, enabled_agents
 from sparkth.plugins.course_design.agent import COURSE_DESIGN
 from sparkth.plugins.course_design.plugin import CourseDesignPlugin
 

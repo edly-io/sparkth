@@ -8,9 +8,16 @@ from typing import Self
 
 from pydantic import BaseModel, Field, model_validator
 
-from sparkth.api.v1.permissions.constants import MAX_GROUP_MEMBER_CHANGES, MAX_ROLE_ASSIGNMENT_CHANGES
+from sparkth.api.v1.permissions.constants import (
+    DEFAULT_ASSIGNMENT_PAGE_SIZE,
+    MAX_ASSIGNMENT_PAGE_SIZE,
+    MAX_ASSIGNMENT_SEARCH_LENGTH,
+    MAX_GROUP_MEMBER_CHANGES,
+    MAX_ROLE_ASSIGNMENT_CHANGES,
+    MAX_SCOPE_KIND_LENGTH,
+)
 from sparkth.core.models.user import User
-from sparkth.core.permissions.enums import PermissionRisk
+from sparkth.core.permissions.enums import AssigneeType, GrantSource, PermissionRisk
 from sparkth.core.permissions.models import Group, GroupMembership, GroupRoleAssignment, RoleAssignment
 
 
@@ -228,3 +235,42 @@ class UserRoleAssignmentResponse(BaseModel):
             scope_object_id=assignment.scope_object_id,
             assigned_at=assignment.created_at,
         )
+
+
+class RoleAssignmentResponse(BaseModel):
+    """A role a user or a group holds: the assignee, the role, the scope it is held at and when it was given."""
+
+    id: int = Field(description="The assignment's id, unique among assignments of the same assignee type.")
+    assignee_type: AssigneeType
+    assignee_id: int
+    assignee_name: str
+    role_id: int
+    role_name: str
+    scope: str
+    scope_object_id: str | None
+    source: GrantSource = Field(description="Who gave the role: a user, or the system at sign-up.")
+    assigned_at: datetime
+
+
+class RoleAssignmentListQuery(BaseModel):
+    """The filters and the page of a role assignment listing; every filter is optional and they combine with AND."""
+
+    role_id: int | None = Field(default=None, ge=1, description="Keep the assignments of this role.")
+    scope: str | None = Field(
+        default=None, max_length=MAX_SCOPE_KIND_LENGTH, description="Keep the assignments at this scope kind."
+    )
+    search: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=MAX_ASSIGNMENT_SEARCH_LENGTH,
+        description="Keep the assignees whose name contains this text.",
+    )
+    limit: int = Field(default=DEFAULT_ASSIGNMENT_PAGE_SIZE, ge=1, le=MAX_ASSIGNMENT_PAGE_SIZE)
+    offset: int = Field(default=0, ge=0)
+
+
+class RoleAssignmentListResponse(BaseModel):
+    """A page of role assignments, with how many there are across all pages."""
+
+    assignments: list[RoleAssignmentResponse]
+    total: int

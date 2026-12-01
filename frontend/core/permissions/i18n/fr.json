@@ -11,12 +11,37 @@
       "label": "Risques",
       "delegates_access": "Peut donner des accès à d'autres",
       "private_data": "Voit des données privées",
-      "deletes": "Peut supprimer"
+      "deletes": "Peut supprimer",
+      "explanations": {
+        "delegates_access": "Toute personne qui a cette autorisation peut se donner, ou donner à d'autres, plus d'accès. Ne l'accordez qu'à des personnes à qui vous confiez des décisions de niveau Admin.",
+        "private_data": "Toute personne qui a cette autorisation au-delà de ses propres données peut lire les informations privées d'autres personnes.",
+        "deletes": "Toute personne qui a cette autorisation peut supprimer définitivement des données."
+      }
     },
     "nav": {
       "label": "Sections d'accès",
+      "people": "Personnes et accès",
       "roles": "Rôles",
       "groups": "Groupes"
+    },
+    "people": {
+      "loading": "Chargement des accès…",
+      "loadFailed": "Impossible de charger les accès. Réessayez plus tard.",
+      "empty": "Aucun rôle n'a encore été attribué.",
+      "caption": "Qui a accès",
+      "who": "Qui",
+      "role": "Rôle",
+      "where": "Où il s'applique",
+      "since": "Depuis",
+      "group": "Groupe",
+      "scopes": {
+        "global": "Toute la plateforme",
+        "plugin": "Plugin",
+        "group": "Groupe",
+        "user": "Utilisateur",
+        "role": "Rôle",
+        "whitelist": "Liste blanche d'inscription"
+      }
     },
     "roles": {
       "label": "Rôles",
@@ -42,6 +67,25 @@
         "name": "Nom",
         "description": "Description",
         "nameTaken": "Un rôle porte déjà ce nom."
+      },
+      "compare": {
+        "viewOnly": "Consultation uniquement",
+        "loading": "Chargement de la comparaison…",
+        "loadFailed": "Impossible de charger la comparaison. Réessayez plus tard.",
+        "noPermissions": "Aucune autorisation à comparer.",
+        "showFor": "Afficher les autorisations pour",
+        "categoryOption": "{category} · {count, plural, one {# autorisation} other {# autorisations}}",
+        "legend": "Légende",
+        "granted": "Accordée",
+        "notGranted": "Non accordée",
+        "permission": "Autorisation",
+        "noRole": "Aucun rôle ne l'a pour l'instant",
+        "note": "Cette page sert uniquement à comparer. Pour modifier ce qu'un rôle permet, cliquez sur son nom pour l'ouvrir.",
+        "details": {
+          "close": "Fermer les détails",
+          "grantedRoles": "Rôles qui l'ont",
+          "noGrantedRoles": "Aucun pour l'instant. Personne ne peut faire cela tant qu'aucun rôle ne l'inclut."
+        }
       },
       "create": {
         "button": "Créer un rôle",
@@ -94,6 +138,51 @@
           "granted": "<strong>{granted}</strong> permissions accordées sur {total}",
           "groupCount": "{granted} sur {total}",
           "allInCategory": "Toutes les permissions dans {category}"
+        },
+        "tabs": {
+          "label": "Sections du rôle",
+          "permissions": "Permissions",
+          "assignees": "Attributions"
+        },
+        "assignees": {
+          "label": "Groupes et personnes ayant ce rôle",
+          "intro": "Tous ceux ci-dessous peuvent faire ce que ce rôle permet, à l'endroit indiqué.",
+          "empty": "Personne n'a encore ce rôle.",
+          "group": "Groupe",
+          "loading": "Chargement des attributions du rôle…",
+          "groupsFailed": "Impossible de charger les groupes ayant ce rôle. Réessayez plus tard.",
+          "peopleFailed": "Impossible de charger les personnes ayant ce rôle. Réessayez plus tard.",
+          "moreGroups": "Afficher plus de groupes",
+          "morePeople": "Afficher plus de personnes",
+          "moreFailed": "Impossible d'en charger plus. Réessayez.",
+          "columns": {
+            "assignee": "Attribué à",
+            "where": "Où il s'applique",
+            "since": "Depuis",
+            "actions": "Actions"
+          },
+          "where": {
+            "global": "Toute la plateforme",
+            "own": "Ses propres données",
+            "whitelist": "Liste blanche d'e-mails",
+            "plugin": "Plugin · {id}",
+            "group": "Groupe · {id}",
+            "user": "Utilisateur · {id}",
+            "role": "Rôle · {id}",
+            "other": "{scope} · {id}"
+          },
+          "remove": {
+            "button": "Retirer",
+            "label": "Retirer le rôle à {name}",
+            "title": "Retirer ce rôle à {name} ?",
+            "person": "{name} n'aura plus ce rôle sur : {where}. L'effet est immédiat.",
+            "group": "Les membres de {name} n'auront plus ce rôle par le groupe sur : {where}. L'effet est immédiat.",
+            "confirm": "Retirer",
+            "pending": "Retrait…",
+            "failed": "Impossible de retirer le rôle. Réessayez.",
+            "ownAccess": "Il s'agit de votre propre accès. Vous ne pourrez peut-être plus gérer les rôles ensuite.",
+            "ownRecords": "{name} risque de perdre l'accès à ses propres conversations, clés d'IA et fichiers."
+          }
         }
       },
       "cancel": "Annuler"
