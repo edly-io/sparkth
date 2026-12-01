@@ -53,16 +53,8 @@ An LMS tool reads the caller's saved settings itself with `load_plugin_config`, 
 An LMS plugin ships a zero-argument `<prefix>check_settings` tool (e.g. `mylms_check_settings`) that
 calls the LMS with the stored settings. Its docstring is the tool description the model reads, so it
 carries the LMS's rules: call the tool to learn whether the LMS is set up, and never ask the user for
-credentials or accept them in the chat. The chat system prompt holds no LMS rules, so the model reads
-them only while that LMS's tools are bound. When there are no settings, the `PluginNotConfiguredError`
+credentials or accept them in the chat. When there are no settings, the `PluginNotConfiguredError`
 message tells the model to send the user to the Settings page.
-
-An LMS plugin should also ship a zero-argument `<prefix>about` tool (e.g. `mylms_about`) returning
-`{"about": <text>}` that explains the LMS's course structure, its vocabulary, and what "publish" means there,
-with the text kept in the plugin's `assets/about.txt` and read with `read_asset(__file__, "about.txt")` from
-`sparkth.lib.assets`, which reads any file in a plugin's `assets/` as UTF-8 text stripped of surrounding
-whitespace. LMSs use the same words for different things (Canvas "publish" makes content visible; Moodle has
-no publish step), so the chat LLM reads this before acting. See `canvas_about`, `openedx_about` and `moodle_about`.
 
 ### Secret fields
 
@@ -727,12 +719,11 @@ An `Agent` has seven fields:
   own text, only its tool calls, the same as for the operator. When the agent ends without a reply
   of that shape, the step returns nothing.
 
-Define the agent in the plugin's `agent.py` and register it from `plugin.py`. For example:
+Keep the plugin's tools in a list in `tools.py`, define the agent in `agent.py`, and register both from
+`plugin.py`. For example:
 
 ```python
-# sparkth/plugins/myappplugin/agent.py
-from sparkth.plugins.compose.lib.hooks import Agent
-from sparkth.lib.i18n import gettext_noop
+# sparkth/plugins/myappplugin/tools.py
 from sparkth.lib.mcp.hooks import Tool
 
 
@@ -741,32 +732,40 @@ async def my_app_build(title: str) -> str:
     ...
 
 
-MY_APP_BUILD = Tool(my_app_build)
+MY_APP_TOOLS = [Tool(my_app_build)]
+```
 
-MY_AGENT = Agent(
+```python
+# sparkth/plugins/myappplugin/agent.py
+from sparkth.lib.i18n import gettext_noop
+from sparkth.plugins.compose.lib.hooks import Agent
+from sparkth.plugins.myappplugin.tools import MY_APP_TOOLS
+
+MY_APP_AGENT = Agent(
     "my_app",
     "My App builder",
     "Requests to build or change things in My App.",
     "Ask which My App item the author wants, then build it with the My App tools.",
     gettext_noop("Building your My App item…"),
-    tools=(MY_APP_BUILD,),
+    tools=tuple(MY_APP_TOOLS),
 )
 ```
 
 ```python
 # sparkth/plugins/myappplugin/plugin.py
-from sparkth.plugins.compose.lib.hooks import register_agent
 from sparkth.lib.mcp.hooks import MCP_TOOLS
 from sparkth.lib.plugins import SparkthPlugin
-from sparkth.plugins.myappplugin.agent import MY_AGENT, MY_APP_BUILD
+from sparkth.plugins.compose.lib.hooks import register_agent
+from sparkth.plugins.myappplugin.agent import MY_APP_AGENT
+from sparkth.plugins.myappplugin.tools import MY_APP_TOOLS
 
 
 class MyAppPlugin(SparkthPlugin):
     def __init__(self) -> None:
         super().__init__("myapp")
-        # Only when MCP clients should see the tool too.
-        MCP_TOOLS.add_item(self, MY_APP_BUILD)
-        register_agent(self, MY_AGENT)
+        # Only when MCP clients should see the tools too.
+        MCP_TOOLS.add_items(self, MY_APP_TOOLS)
+        register_agent(self, MY_APP_AGENT)
 ```
 
 Register through `register_agent`, not `COMPOSE_AGENTS.add_item`. Constructing the plugin again
@@ -850,9 +849,6 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   for couldn't run. All of a turn's replies are stored as one reply, which lists the agents its
   steps went to; when a step fails, what was written before it is kept as a reply marked as
   interrupted, followed by the error.
-
-Plugin-specific knowledge belongs in a `<prefix>about` tool, not in an agent's `prompt`;
-see the LMS `about` tool [above](#lms-plugins-tools-without-credentials) for the convention.
 
 ## Reacting to a deleted document
 
