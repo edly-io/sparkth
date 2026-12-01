@@ -51,7 +51,7 @@ def _build_permission_response(permission: Permission) -> PermissionResponse:
 @router.get(
     "",
     response_model=list[PermissionResponse],
-    dependencies=[Depends(PERMISSION_READ.require_in_global_scope())],
+    dependencies=[Depends(PERMISSION_READ.require_globally())],
 )
 async def list_permissions() -> list[PermissionResponse]:
     """List the permissions a role can hold, each with its label, description, category, risks and the
