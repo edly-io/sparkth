@@ -121,3 +121,61 @@ async def test_rejects_a_page_larger_than_the_limit(
     response = await client.get(ASSIGNMENTS_URL, params={"limit": MAX_ASSIGNMENT_PAGE_SIZE + 1})
 
     assert response.status_code == 422
+
+
+async def test_keeps_only_the_assignments_of_the_role_asked_for(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    await grant_permissions(session, current_user, ["role.read"], "global", None)
+    grader = await make_role(session, "grader", [])
+    sara = await make_user(session, "sara")
+    await add_role_assignment(session, sara, grader, "global", None)
+    await add_role_assignment(session, sara, await make_role(session, "editor", []), "global", None)
+    await session.commit()
+
+    body = (await client.get(ASSIGNMENTS_URL, params={"role_id": grader.id})).json()
+
+    assert body["total"] == 1
+    assert [assignment["role_name"] for assignment in body["assignments"]] == ["grader"]
+
+
+async def test_lists_nothing_for_a_role_the_caller_may_not_read(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    grader = await make_role(session, "grader", [])
+    editor = await make_role(session, "editor", [])
+    await allow_reading_role(session, current_user, grader)
+    sara = await make_user(session, "sara")
+    await add_role_assignment(session, sara, grader, "global", None)
+    await add_role_assignment(session, sara, editor, "global", None)
+    await session.commit()
+
+    unreadable = (await client.get(ASSIGNMENTS_URL, params={"role_id": editor.id})).json()
+    readable = (await client.get(ASSIGNMENTS_URL, params={"role_id": grader.id})).json()
+
+    assert unreadable == {"assignments": [], "total": 0}
+    assert readable["total"] == 1
+
+
+async def test_keeps_only_the_assignments_matching_the_scope_and_the_search(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    grader = await make_role(session, "grader", [])
+    await allow_reading_role(session, current_user, grader)
+    await add_group_role_assignment(session, "cs-staff", grader, "plugin", "pxc")
+    await add_group_role_assignment(session, "cs-interns", grader, "global", None)
+    await add_group_role_assignment(session, "maths-staff", grader, "plugin", "pxc")
+    await session.commit()
+
+    body = (await client.get(ASSIGNMENTS_URL, params={"scope": "plugin", "search": "cs"})).json()
+
+    assert body["total"] == 1
+    assert [assignment["assignee_name"] for assignment in body["assignments"]] == ["cs-staff"]
+
+
+async def test_rejects_a_role_id_below_one(client: AsyncClient, session: AsyncSession, current_user: User) -> None:
+    await grant_permissions(session, current_user, ["role.read"], "global", None)
+
+    response = await client.get(ASSIGNMENTS_URL, params={"role_id": 0})
+
+    assert response.status_code == 422

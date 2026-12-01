@@ -329,13 +329,21 @@ def _select_active_group_grants() -> Select[Any]:
 
 
 async def get_role_grant_page(
-    role_ids: set[int] | None, session: AsyncSession, *, limit: int, offset: int
+    role_ids: set[int] | None,
+    session: AsyncSession,
+    *,
+    scope: str | None = None,
+    search: str | None = None,
+    limit: int,
+    offset: int,
 ) -> RoleGrantPage:
     """Read a page of the active role grants of users and groups together, and their total, in one query.
 
     Args:
         role_ids: The roles whose grants to list, or ``None`` for every role.
         session: The database session to read with.
+        scope: The scope kind whose grants to keep, or ``None`` for every kind.
+        search: Text the assignee's name must contain, whatever its case, or ``None`` for every assignee.
         limit: The most grants to return.
         offset: How many grants to skip.
 
@@ -349,6 +357,10 @@ async def get_role_grant_page(
     )
     if role_ids is not None:
         statement = statement.where(grants.c.role_id.in_(role_ids))
+    if scope is not None:
+        statement = statement.where(grants.c.scope == scope)
+    if search is not None:
+        statement = statement.where(grants.c.assignee_name.icontains(search, autoescape=True))
     newest_first = (grants.c.assigned_at.desc(), grants.c.assignee_type, grants.c.id.desc())
     rows = (await session.exec(statement.order_by(*newest_first).limit(limit).offset(offset))).all()
     return RoleGrantPage(
