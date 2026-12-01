@@ -13,7 +13,6 @@ from pydantic import BaseModel, Field, create_model
 
 from sparkth.lib.audit.callbacks import AUDIT_SKIP_TAG
 from sparkth.lib.audit.events import AuditModelInfo
-from sparkth.lib.compose.constants import OPERATOR_AGENT_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.lib.i18n import gettext
 from sparkth.plugins.compose.constants import (
     MAX_PLAN_STEPS,
@@ -26,6 +25,7 @@ from sparkth.plugins.compose.constants import (
     STEP_RESULT_TAIL_CHARS,
 )
 from sparkth.plugins.compose.enums import TurnEventType
+from sparkth.plugins.compose.lib.constants import OPERATOR_AGENT_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.plugins.compose.planner.types import AgentGraph, PlannedStep, TurnRouting
 
 # Says what the step number on a hand-off or an operation is for.

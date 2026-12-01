@@ -39,11 +39,11 @@ guide](../guides/plugins.md) for the how-to; this page is the generated referenc
 
 ## Compose agent hooks
 
-::: sparkth.lib.compose.hooks
+::: sparkth.plugins.compose.lib.hooks
 
 ## Compose agent constants
 
-::: sparkth.lib.compose.constants
+::: sparkth.plugins.compose.lib.constants
 
 ## Compose plugin enums
 
@@ -51,4 +51,4 @@ guide](../guides/plugins.md) for the how-to; this page is the generated referenc
 
 ## Compose agent exceptions
 
-::: sparkth.lib.compose.exceptions
+::: sparkth.plugins.compose.lib.exceptions

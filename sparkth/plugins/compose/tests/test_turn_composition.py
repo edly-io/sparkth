@@ -17,8 +17,6 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.models.plugin import Plugin, UserPluginPreference
-from sparkth.lib.compose.constants import OPERATOR_AGENT_NAME
-from sparkth.lib.compose.hooks import Agent
 from sparkth.lib.db import session_scope
 from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.lib.encryption import get_encryption_service
@@ -33,6 +31,8 @@ from sparkth.main import app
 from sparkth.plugins.compose.config import ComposeSettings, get_compose_settings
 from sparkth.plugins.compose.constants import ATTACHED_DOCUMENTS_HEADING, REFUSAL_MESSAGE
 from sparkth.plugins.compose.enums import PlannerModel
+from sparkth.plugins.compose.lib.constants import OPERATOR_AGENT_NAME
+from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.models import Conversation, ConversationAttachment
 from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep, TurnRouting, render_planner_prompt
 from sparkth.plugins.compose.prompt import render_system_prompt
