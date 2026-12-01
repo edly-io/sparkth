@@ -6,8 +6,8 @@ from sparkth.lib.frontend import (
     plugin_has_frontend,
 )
 from sparkth.lib.mcp.hooks import MCP_TOOLS
+from sparkth.plugins.compose.lib.hooks import COMPOSE_AGENTS, enabled_agents
 from sparkth.plugins.moodle.plugin import MoodlePlugin
-from sparkth.plugins.moodle.tools import moodle_about
 
 
 def test_declares_explicit_name() -> None:
@@ -26,10 +26,16 @@ def test_declares_display_info_but_no_frontend() -> None:
     assert get_plugin_sidebar_entry("moodle") is None
 
 
-async def test_registers_about_tool() -> None:
+def test_gives_compose_an_agent_with_its_tools() -> None:
     plugin = MoodlePlugin()
-    names = {tool.name for owner, tool in MCP_TOOLS.iter_items() if owner is plugin}
-    assert "moodle_about" in names
+    agents = [agent for owner, agent in COMPOSE_AGENTS.iter_items() if owner is plugin]
+    tools = {tool.name for owner, tool in MCP_TOOLS.iter_items() if owner is plugin}
 
-    about = (await moodle_about())["about"]
-    assert "publish" in about.lower()
+    assert [agent.name for agent in agents] == ["moodle"]
+    assert {tool.name for tool in agents[0].tools} == tools
+
+
+def test_its_agent_is_offered_once_after_a_second_construction() -> None:
+    first, second = MoodlePlugin(), MoodlePlugin()  # noqa: F841 - keeps the weakly-keyed hook entries alive
+
+    assert [agent.name for agent in enabled_agents(set(), None)].count("moodle") == 1
