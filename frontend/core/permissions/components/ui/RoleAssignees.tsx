@@ -164,14 +164,14 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
 
   const failed = lists.some(({ status }) => status === "failed");
   const moreFailed = lists.some((list) => list.status === "loaded" && list.more === "failed");
-  const hasMore = lists.some((list) => list.status === "loaded" && list.hasMore);
+  const hasUnloadedAssignees = lists.some((list) => list.status === "loaded" && list.hasNextPage);
 
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">{t("intro")}</p>
       {groups.list.status === "failed" && <Alert severity="error">{t("groupsFailed")}</Alert>}
       {people.list.status === "failed" && <Alert severity="error">{t("peopleFailed")}</Alert>}
-      {!failed && !hasMore && assignees.length === 0 && (
+      {!failed && !hasUnloadedAssignees && assignees.length === 0 && (
         <p
           ref={(message) => {
             if (message) rows.current.set(EMPTY_KEY, message);
