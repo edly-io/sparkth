@@ -11,6 +11,8 @@ import {
   listRoleGroupAssignments,
   listRoles,
   listRoleUserAssignments,
+  revokeGroupRoleAssignment,
+  revokeUserRoleAssignment,
   setRolePermissions,
   updateRoleDetails,
 } from "@/core/permissions/client";
@@ -264,5 +266,33 @@ describe("listRoleGroupAssignments", () => {
     expect(url.searchParams.get("offset")).toBe("0");
     expect(request.headers.get("authorization")).toBe("Bearer test-token");
     expect(result).toEqual(assignments);
+  });
+});
+
+describe("revokeUserRoleAssignment", () => {
+  it("DELETEs the named assignment from the role's user assignments", async () => {
+    const spy = mockFetch(null, 204);
+
+    await revokeUserRoleAssignment("test-token", 7, 4);
+
+    const request = sentRequest(spy);
+    expect(request.method).toBe("DELETE");
+    expect(new URL(request.url).pathname).toBe("/api/v1/permissions/roles/7/assignments/users");
+    expect(await request.json()).toEqual({ assignment_ids: [4] });
+    expect(request.headers.get("authorization")).toBe("Bearer test-token");
+  });
+});
+
+describe("revokeGroupRoleAssignment", () => {
+  it("DELETEs the named assignment from the role's group assignments", async () => {
+    const spy = mockFetch(null, 204);
+
+    await revokeGroupRoleAssignment("test-token", 7, 2);
+
+    const request = sentRequest(spy);
+    expect(request.method).toBe("DELETE");
+    expect(new URL(request.url).pathname).toBe("/api/v1/permissions/roles/7/assignments/groups");
+    expect(await request.json()).toEqual({ assignment_ids: [2] });
+    expect(request.headers.get("authorization")).toBe("Bearer test-token");
   });
 });
