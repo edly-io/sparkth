@@ -178,7 +178,9 @@ A refused request answers 403, readable from any origin. A token that is wrongly
 and an activity that does not exist a 404, both before any permission is checked.
 
 An answer is reused for 60 seconds per account, level and activity, so a change to a role or an assignment
-reaches launches within a minute. A refusal is recorded once per answer. How to narrow what the LMS may launch
+reaches launches within a minute. A refusal is recorded once per answer, as a `permission.denied` event whose
+actor is the account checked: the previewing user or `pxc_lms`. Before the seed migration of `pxc_lms` has
+run, an LMS launch has no account to check, and its event has no actor. How to narrow what the LMS may launch
 is in the permissions guide.
 
 The check binds what the shipped Open edX block does, not what a holder of the launch secret could do. One
