@@ -78,6 +78,15 @@ const SARA = {
   assigned_at: "2026-10-20T09:00:00Z",
 };
 
+/** The checkbox of the permission labelled `label`, once the categories, which start collapsed, are expanded. */
+async function findPermission(label: string, user: Pick<typeof userEvent, "click"> = userEvent) {
+  const list = await screen.findByRole("region", { name: "Permissions" });
+  for (const toggle of within(list).queryAllByRole("button", { expanded: false })) {
+    await user.click(toggle);
+  }
+  return within(list).getByRole("checkbox", { name: label });
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   nav.query = "id=7";
@@ -124,7 +133,7 @@ describe("RolePage", () => {
   it("lists every permission with the role's own checked", async () => {
     renderWithIntl(<RolePage />);
 
-    expect(await screen.findByRole("checkbox", { name: "See roles" })).toBeChecked();
+    expect(await findPermission("See roles")).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "Edit roles" })).not.toBeChecked();
     expect(listPermissions).toHaveBeenCalledTimes(1);
   });
@@ -148,11 +157,11 @@ describe("RolePage", () => {
   it("keeps the permissions checked while the other tab is open", async () => {
     renderWithIntl(<RolePage />);
 
-    await userEvent.click(await screen.findByRole("checkbox", { name: "Edit roles" }));
+    await userEvent.click(await findPermission("Edit roles"));
     await userEvent.click(screen.getByRole("tab", { name: "Assignees" }));
     await userEvent.click(screen.getByRole("tab", { name: "Permissions" }));
 
-    expect(screen.getByRole("checkbox", { name: "Edit roles" })).toBeChecked();
+    expect(await findPermission("Edit roles")).toBeChecked();
     expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
   });
 
@@ -186,7 +195,7 @@ describe("RolePage", () => {
 
     const save = await screen.findByRole("button", { name: "Save changes" });
     expect(save).toBeDisabled();
-    await userEvent.click(screen.getByRole("checkbox", { name: "Edit roles" }));
+    await userEvent.click(await findPermission("Edit roles"));
     expect(save).toBeEnabled();
     await userEvent.click(screen.getByRole("checkbox", { name: "Edit roles" }));
     expect(save).toBeDisabled();
@@ -201,7 +210,7 @@ describe("RolePage", () => {
     });
     renderWithIntl(<RolePage />);
 
-    await userEvent.click(await screen.findByRole("checkbox", { name: "Edit roles" }));
+    await userEvent.click(await findPermission("Edit roles"));
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect(setRolePermissions).toHaveBeenCalledWith("test-token", 7, [
@@ -220,7 +229,7 @@ describe("RolePage", () => {
     setRolePermissions.mockResolvedValue({ ...ROLE, permissions: ["role.read", "role.update"] });
     renderWithIntl(<RolePage />);
 
-    await user.click(await screen.findByRole("checkbox", { name: "Edit roles" }));
+    await user.click(await findPermission("Edit roles", user));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Saved");
 
@@ -237,7 +246,7 @@ describe("RolePage", () => {
     );
     renderWithIntl(<RolePage />);
 
-    await userEvent.click(await screen.findByRole("checkbox", { name: "Edit roles" }));
+    await userEvent.click(await findPermission("Edit roles"));
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
     for (const checkbox of screen.getAllByRole("checkbox")) expect(checkbox).toBeDisabled();
@@ -253,7 +262,7 @@ describe("RolePage", () => {
       }),
     );
     const { rerender } = renderWithIntl(<RolePage />);
-    await userEvent.click(await screen.findByRole("checkbox", { name: "Edit roles" }));
+    await userEvent.click(await findPermission("Edit roles"));
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
     getRole.mockResolvedValue({ ...ROLE, id: 8, name: "reviewer" });
@@ -267,14 +276,14 @@ describe("RolePage", () => {
     await act(async () => finishSaving({ ...ROLE, permissions: ["role.read", "role.update"] }));
 
     expect(screen.getByRole("heading", { level: 1, name: "Reviewer" })).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: "Edit roles" })).not.toBeChecked();
+    expect(await findPermission("Edit roles")).not.toBeChecked();
   });
 
   it("says so when saving fails, keeping what was checked", async () => {
     setRolePermissions.mockRejectedValue(new Error("network down"));
     renderWithIntl(<RolePage />);
 
-    await userEvent.click(await screen.findByRole("checkbox", { name: "Edit roles" }));
+    await userEvent.click(await findPermission("Edit roles"));
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect(
@@ -292,7 +301,7 @@ describe("RolePage", () => {
     });
     renderWithIntl(<RolePage />);
 
-    await userEvent.click(await screen.findByRole("checkbox", { name: "Edit roles" }));
+    await userEvent.click(await findPermission("Edit roles"));
     await userEvent.click(screen.getByRole("button", { name: "Edit" }));
     await userEvent.clear(screen.getByLabelText("Name"));
     await userEvent.type(screen.getByLabelText("Name"), "Reviewer");
@@ -350,7 +359,7 @@ describe("RolePage", () => {
     checkPermissions.mockResolvedValue([true, true, true, false]);
     renderWithIntl(<RolePage />);
 
-    expect(await screen.findByRole("checkbox", { name: "Edit roles" })).toBeDisabled();
+    expect(await findPermission("Edit roles")).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
   });
@@ -408,7 +417,7 @@ describe("RolePage", () => {
     getRole.mockResolvedValue({ ...ROLE, is_builtin: true });
     renderWithIntl(<RolePage />);
 
-    expect(await screen.findByRole("checkbox", { name: "Edit roles" })).toBeDisabled();
+    expect(await findPermission("Edit roles")).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();

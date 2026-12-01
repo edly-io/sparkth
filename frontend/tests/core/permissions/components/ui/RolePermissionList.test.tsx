@@ -24,6 +24,13 @@ function renderList(checked: string[] = ["role.read", "compose.conversation.read
   renderWithIntl(<RolePermissionList permissions={PERMISSIONS} checked={new Set(checked)} />);
 }
 
+/** Opens every category, which all start collapsed. */
+async function expandCategories() {
+  for (const toggle of screen.getAllByRole("button", { expanded: false })) {
+    await userEvent.click(toggle);
+  }
+}
+
 describe("RolePermissionList", () => {
   it("says how many permissions the role grants", () => {
     renderList();
@@ -33,8 +40,9 @@ describe("RolePermissionList", () => {
     );
   });
 
-  it("groups the permissions under their category, each group counting what it grants", () => {
+  it("groups the permissions under their category, each group counting what it grants", async () => {
     renderList();
+    await expandCategories();
 
     const access = screen.getByRole("group", { name: "Users & access" });
     expect(within(access).getByText("1 of 2")).toBeInTheDocument();
@@ -44,16 +52,18 @@ describe("RolePermissionList", () => {
     expect(within(compose).getByText("1 of 1")).toBeInTheDocument();
   });
 
-  it("shows each permission's description, internal name and risks", () => {
+  it("shows each permission's description, internal name and risks", async () => {
     renderList();
+    await expandCategories();
 
     expect(screen.getByText("Edit roles, in a sentence.")).toBeInTheDocument();
     expect(screen.getByText("role.update")).toBeInTheDocument();
     expect(screen.getByText("Can give others access")).toBeInTheDocument();
   });
 
-  it("checks the permissions the role grants, and none can be changed", () => {
+  it("checks the permissions the role grants, and none can be changed", async () => {
     renderList();
+    await expandCategories();
 
     expect(screen.getByRole("checkbox", { name: "See roles" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "Edit roles" })).not.toBeChecked();
@@ -69,6 +79,7 @@ describe("RolePermissionList", () => {
         onChange={onChange}
       />,
     );
+    await expandCategories();
 
     await userEvent.click(screen.getByRole("checkbox", { name: "Edit roles" }));
     expect(onChange).toHaveBeenLastCalledWith(new Set(["role.read", "role.update"]));
@@ -147,16 +158,18 @@ describe("RolePermissionList", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
   });
 
-  it("collapses a group and expands it again", async () => {
+  it("starts with every group collapsed, and expands and collapses one", async () => {
     renderList();
 
     const toggle = screen.getByRole("button", { name: /Users & access/ });
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await userEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("checkbox", { name: "See roles" })).not.toBeInTheDocument();
     await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("checkbox", { name: "See roles" })).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Read conversations" })).not.toBeInTheDocument();
+    await userEvent.click(toggle);
+    expect(screen.queryByRole("checkbox", { name: "See roles" })).not.toBeInTheDocument();
   });
 
   it("filters by label, category or internal name", async () => {
@@ -172,6 +185,21 @@ describe("RolePermissionList", () => {
     await userEvent.type(filter, "compose.conversation");
     expect(screen.getByRole("checkbox", { name: "Read conversations" })).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Users & access" })).not.toBeInTheDocument();
+  });
+
+  it("keeps a filtered group open, and collapses it again once the filter is cleared", async () => {
+    renderList();
+    const filter = screen.getByLabelText("Filter permissions");
+
+    await userEvent.type(filter, "edit");
+    const toggle = screen.getByRole("button", { name: /Users & access/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toBeDisabled();
+
+    await userEvent.clear(filter);
+    expect(toggle).toBeEnabled();
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("checkbox", { name: "Edit roles" })).not.toBeInTheDocument();
   });
 
   it("says so when nothing matches the filter", async () => {

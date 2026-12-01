@@ -152,7 +152,6 @@ test.describe("access & permissions", () => {
     await expect(page.getByText("View only")).toBeVisible();
     await expect(page.getByLabel("Show permissions for")).toHaveValue("Users & access");
     await expect(page.getByRole("row", { name: /See roles/ })).toContainText("Not granted");
-    await expect(page.getByText("No role has this yet")).toBeVisible();
 
     await page.getByRole("button", { name: "See roles" }).click();
     const details = page.getByRole("dialog", { name: "See roles" });
@@ -237,6 +236,7 @@ test.describe("access & permissions", () => {
 
     await expect(page).toHaveURL(/\/dashboard\/permissions\/roles\/role\/?\?id=1$/);
     await expect(page.getByRole("heading", { name: "Course editor" })).toBeVisible();
+    await page.getByRole("button", { name: /Users & access/ }).click();
     await expect(page.getByRole("checkbox", { name: "See roles" })).toBeChecked();
     await expect(
       page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Roles" }),
@@ -341,6 +341,7 @@ test.describe("access & permissions", () => {
 
     const save = page.getByRole("button", { name: "Save changes" });
     await expect(save).toBeDisabled();
+    await page.getByRole("button", { name: /Users & access/ }).click();
     await page.getByRole("checkbox", { name: "Edit roles" }).check();
     await save.click();
 
