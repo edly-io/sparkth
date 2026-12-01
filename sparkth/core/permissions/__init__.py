@@ -82,6 +82,15 @@ class Permission:
         PERMISSIONS.add_item(permission)
         return permission
 
+    async def _deny(self, permission_scope: PermissionScope, scope_path: str | None) -> NoReturn:
+        """Record the refusal as a ``permission.denied`` audit event, then raise 403.
+
+        The write is fail-closed: if it fails, the error propagates and the request fails instead
+        of returning 403.
+        """
+        await self.record_denial(permission_scope, scope_path)
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=_("Permission denied"))
+
     def _require_permission(
         self,
         permission_scope: PermissionScope,
@@ -90,12 +99,11 @@ class Permission:
     ) -> Callable[..., Awaitable[User]]:
         """Build the FastAPI dependency enforcing this permission at ``permission_scope``.
 
-        Shared by ``require`` and ``require_in_global_scope``. FastAPI cannot inject the scope,
-        ``scope_param`` or ``scope_object_id`` (they are fixed when the route is declared, not per
-        request), so this returns a closure that captures them and declares only the
-        sub-dependencies FastAPI does resolve: the current user, the DB session, then the checked
-        object's scope path. The user comes first, so an unauthenticated
-        request is refused with 401 before any object lookup runs.
+        FastAPI cannot inject the scope, ``scope_param`` or ``scope_object_id`` (they are fixed when
+        the route is declared, not per request), so this returns a closure that captures them and
+        declares only the sub-dependencies FastAPI does resolve: the current user, the DB session,
+        then the checked object's scope path. The user comes first, so an unauthenticated request
+        is refused with 401 before any object lookup runs.
 
         The dependency returns the authenticated ``User`` on success; a failed permission check
         raises 403.
@@ -119,28 +127,56 @@ class Permission:
 
         return dependency
 
-    async def record_denial(self, permission_scope: PermissionScope, scope_path: str | None) -> None:
-        """Record a ``permission.denied`` audit event for this permission at the checked scope.
+    def require(
+        self, permission_scope: PermissionScope, scope_param: str | None = None
+    ) -> Callable[..., Awaitable[User]]:
+        """Return a FastAPI dependency enforcing this permission at a scope.
 
-        The event is written in its own transaction, so it survives the caller's rollback. The
-        write is fail-closed: if it fails, the error propagates.
+        Args:
+            permission_scope: The scope to check at, as a declared ``PermissionScope`` object
+                (e.g. ``GLOBAL``, ``WHITELIST``, your ``COURSE``). Pass the registered instance,
+                not its name — this keeps scope references object-based, like the RBAC engine
+                functions, so a typo is an import error rather than a silent lookup miss.
+            scope_param: The route path parameter carrying the scope object id, resolved from
+                ``request.path_params`` per request. A ``scope_param`` the route does not provide
+                raises 500 (a wiring error, never a silent 403).
+
+        An objectless scope takes no ``scope_param``; an object-bearing scope needs one. Any other
+        combination is a wiring error and raises ``ValueError`` at definition time. A route whose
+        object does not come from a path parameter uses :meth:`require_for_object`.
         """
-        await record_event_now(
-            PermissionDeniedAuditEvent(
-                outcome=AuditOutcome.DENIED,
-                target=AuditTarget(type="permission", id=self.name),
-                error_detail=_describe_checked_scope(permission_scope, scope_path),
-            )
-        )
+        permission_scope.validate_names_object(scope_param is not None)
+        return self._require_permission(permission_scope, scope_param, None)
 
-    async def _deny(self, permission_scope: PermissionScope, scope_path: str | None) -> NoReturn:
-        """Record the refusal as a ``permission.denied`` audit event, then raise 403.
+    def require_globally(self) -> Callable[..., Awaitable[User]]:
+        """Return a FastAPI dependency enforcing this permission at the GLOBAL scope.
 
-        The write is fail-closed: if it fails, the error propagates and the request fails instead
-        of returning 403.
+        The dependency resolves the current user, checks the permission with no scope object
+        id, returns the authenticated ``User`` on success, and raises 403 otherwise.
         """
-        await self.record_denial(permission_scope, scope_path)
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=_("Permission denied"))
+        return self._require_permission(GLOBAL, None, None)
+
+    def require_for_object(
+        self,
+        permission_scope: PermissionScope,
+        scope_object_id: str | Callable[..., Awaitable[str | int | ScopeObjectMixin | None]],
+    ) -> Callable[..., Awaitable[User]]:
+        """Return a FastAPI dependency enforcing this permission at one object of a scope.
+
+        Args:
+            permission_scope: The object-bearing scope to check at. An objectless scope raises
+                ``ValueError`` at definition time.
+            scope_object_id: A fixed id string, or an async FastAPI dependency returning the id as a
+                ``str`` or ``int``, a ``ScopeObjectMixin`` record, or ``None`` when the object does not exist.
+                For a record, its ``scope_path`` is passed to the check, so a role granted at an
+                ancestor object authorizes it too. ``None`` is checked at the scope itself, so a
+                caller holding the permission only at objects is refused with 403 and cannot tell a
+                missing object from one they may not access; the route then raises its own
+                not-found after the check passes. The dependency runs after authentication and
+                before the permission check.
+        """
+        permission_scope.validate_names_object(True)
+        return self._require_permission(permission_scope, None, scope_object_id)
 
     def require_for_any_object(self, permission_scope: PermissionScope) -> Callable[..., Awaitable[set[str] | None]]:
         """Return a FastAPI dependency for a route that names no object, such as a list route.
@@ -171,56 +207,19 @@ class Permission:
 
         return dependency
 
-    def require_in_global_scope(self) -> Callable[..., Awaitable[User]]:
-        """Return a FastAPI dependency enforcing this permission at the GLOBAL scope.
+    async def record_denial(self, permission_scope: PermissionScope, scope_path: str | None) -> None:
+        """Record a ``permission.denied`` audit event for this permission at the checked scope.
 
-        The dependency resolves the current user, checks the permission with no scope object
-        id, returns the authenticated ``User`` on success, and raises 403 otherwise.
+        The event is written in its own transaction, so it survives the caller's rollback. The
+        write is fail-closed: if it fails, the error propagates.
         """
-        return self._require_permission(GLOBAL, None, None)
-
-    def require(
-        self, permission_scope: PermissionScope, scope_param: str | None = None
-    ) -> Callable[..., Awaitable[User]]:
-        """Return a FastAPI dependency enforcing this permission at a scope.
-
-        Args:
-            permission_scope: The scope to check at, as a declared ``PermissionScope`` object
-                (e.g. ``GLOBAL``, ``WHITELIST``, your ``COURSE``). Pass the registered instance,
-                not its name — this keeps scope references object-based, like the RBAC engine
-                functions, so a typo is an import error rather than a silent lookup miss.
-            scope_param: The route path parameter carrying the scope object id, resolved from
-                ``request.path_params`` per request. A ``scope_param`` the route does not provide
-                raises 500 (a wiring error, never a silent 403).
-
-        An objectless scope takes no ``scope_param``; an object-bearing scope needs one. Any other
-        combination is a wiring error and raises ``ValueError`` at definition time. A route whose
-        object does not come from a path parameter uses :meth:`require_for_object`.
-        """
-        permission_scope.validate_names_object(scope_param is not None)
-        return self._require_permission(permission_scope, scope_param, None)
-
-    def require_for_object(
-        self,
-        permission_scope: PermissionScope,
-        scope_object_id: str | Callable[..., Awaitable[str | int | ScopeObjectMixin | None]],
-    ) -> Callable[..., Awaitable[User]]:
-        """Return a FastAPI dependency enforcing this permission at one object of a scope.
-
-        Args:
-            permission_scope: The object-bearing scope to check at. An objectless scope raises
-                ``ValueError`` at definition time.
-            scope_object_id: A fixed id string, or an async FastAPI dependency returning the id as a
-                ``str`` or ``int``, a ``ScopeObjectMixin`` record, or ``None`` when the object does not exist.
-                For a record, its ``scope_path`` is passed to the check, so a role granted at an
-                ancestor object authorizes it too. ``None`` is checked at the scope itself, so a
-                caller holding the permission only at objects is refused with 403 and cannot tell a
-                missing object from one they may not access; the route then raises its own
-                not-found after the check passes. The dependency runs after authentication and
-                before the permission check.
-        """
-        permission_scope.validate_names_object(True)
-        return self._require_permission(permission_scope, None, scope_object_id)
+        await record_event_now(
+            PermissionDeniedAuditEvent(
+                outcome=AuditOutcome.DENIED,
+                target=AuditTarget(type="permission", id=self.name),
+                error_detail=_describe_checked_scope(permission_scope, scope_path),
+            )
+        )
 
 
 # Every permission the platform knows; Permission.create() registers each one here.

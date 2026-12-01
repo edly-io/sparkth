@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { renderWithIntl } from "@/tests/intl";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/dashboard/permissions/roles" }));
@@ -19,6 +19,10 @@ describe("TabsLayout", () => {
     ).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Access sections" });
     expect(nav).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "People & access" })).toHaveAttribute(
+      "href",
+      "/dashboard/permissions/people",
+    );
     expect(screen.getByRole("link", { name: "Roles" })).toHaveAttribute(
       "href",
       "/dashboard/permissions/roles",
@@ -27,6 +31,11 @@ describe("TabsLayout", () => {
       "href",
       "/dashboard/permissions/groups",
     );
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["People & access", "Roles", "Groups"]);
     expect(screen.getByText("tab body")).toBeInTheDocument();
   });
 });
