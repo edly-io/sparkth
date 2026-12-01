@@ -17,8 +17,8 @@ const SIGNED_IN_USER_ID = vi.hoisted(() => 900);
 const client = vi.hoisted(() => ({
   listRoleUserAssignments: vi.fn(),
   listRoleGroupAssignments: vi.fn(),
-  revokeRoleUserAssignments: vi.fn(),
-  revokeRoleGroupAssignments: vi.fn(),
+  revokeUserRoleAssignment: vi.fn(),
+  revokeGroupRoleAssignment: vi.fn(),
 }));
 vi.mock("@/core/permissions/client", () => client);
 vi.mock("@/core/plugins/context", () => ({
@@ -29,8 +29,8 @@ vi.mock("@/core/plugins/context", () => ({
 const {
   listRoleUserAssignments,
   listRoleGroupAssignments,
-  revokeRoleUserAssignments,
-  revokeRoleGroupAssignments,
+  revokeUserRoleAssignment,
+  revokeGroupRoleAssignment,
 } = client;
 
 import { ASSIGNEES_PAGE_SIZE, RoleAssignees } from "@/core/permissions/components/ui/RoleAssignees";
@@ -306,8 +306,8 @@ describe("RoleAssignees", () => {
         userAssignment(4, { name: "Sara Ahmed" }),
         userAssignment(5, { name: "Omar Farooq" }),
       ]);
-      revokeRoleUserAssignments.mockResolvedValue(undefined);
-      revokeRoleGroupAssignments.mockResolvedValue(undefined);
+      revokeUserRoleAssignment.mockResolvedValue(undefined);
+      revokeGroupRoleAssignment.mockResolvedValue(undefined);
     });
 
     it("adds an Actions column for someone who may take the role away", async () => {
@@ -339,7 +339,7 @@ describe("RoleAssignees", () => {
       expect(dialog).toHaveTextContent(
         "Sara Ahmed will no longer have this role at: Whole platform. This takes effect right away.",
       );
-      expect(revokeRoleUserAssignments).not.toHaveBeenCalled();
+      expect(revokeUserRoleAssignment).not.toHaveBeenCalled();
     });
 
     it("removes nothing when the question is cancelled", async () => {
@@ -352,7 +352,7 @@ describe("RoleAssignees", () => {
 
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       expect(screen.getByText("Sara Ahmed")).toBeInTheDocument();
-      expect(revokeRoleUserAssignments).not.toHaveBeenCalled();
+      expect(revokeUserRoleAssignment).not.toHaveBeenCalled();
     });
 
     it("takes the role away from the person and drops only their row", async () => {
@@ -364,8 +364,8 @@ describe("RoleAssignees", () => {
       await userEvent.click(screen.getByRole("button", { name: "Remove" }));
 
       await waitFor(() => expect(screen.queryByText("Sara Ahmed")).not.toBeInTheDocument());
-      expect(revokeRoleUserAssignments).toHaveBeenCalledWith("test-token", 7, [4]);
-      expect(revokeRoleGroupAssignments).not.toHaveBeenCalled();
+      expect(revokeUserRoleAssignment).toHaveBeenCalledWith("test-token", 7, 4);
+      expect(revokeGroupRoleAssignment).not.toHaveBeenCalled();
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       expect(screen.getByText("Omar Farooq")).toBeInTheDocument();
       expect(screen.getByText("CS staff")).toBeInTheDocument();
@@ -383,12 +383,12 @@ describe("RoleAssignees", () => {
       await userEvent.click(screen.getByRole("button", { name: "Remove" }));
 
       await waitFor(() => expect(screen.queryByText("CS staff")).not.toBeInTheDocument());
-      expect(revokeRoleGroupAssignments).toHaveBeenCalledWith("test-token", 7, [2]);
-      expect(revokeRoleUserAssignments).not.toHaveBeenCalled();
+      expect(revokeGroupRoleAssignment).toHaveBeenCalledWith("test-token", 7, 2);
+      expect(revokeUserRoleAssignment).not.toHaveBeenCalled();
     });
 
     it("keeps the row and says so when removing fails", async () => {
-      revokeRoleUserAssignments.mockRejectedValue(new Error("down"));
+      revokeUserRoleAssignment.mockRejectedValue(new Error("down"));
       renderWithIntl(<RoleAssignees roleId={7} canRemove />);
 
       await userEvent.click(
@@ -403,7 +403,7 @@ describe("RoleAssignees", () => {
     });
 
     it("drops the row when the role was already taken away", async () => {
-      revokeRoleUserAssignments.mockRejectedValue(
+      revokeUserRoleAssignment.mockRejectedValue(
         new ApiRequestError({ message: "Not found", fieldErrors: {} }, 404),
       );
       renderWithIntl(<RoleAssignees roleId={7} canRemove />);

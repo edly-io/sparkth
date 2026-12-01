@@ -10,8 +10,8 @@ import {
   listRoleGroupAssignments,
   listRoles,
   listRoleUserAssignments,
-  revokeRoleGroupAssignments,
-  revokeRoleUserAssignments,
+  revokeGroupRoleAssignment,
+  revokeUserRoleAssignment,
   setRolePermissions,
   updateRoleDetails,
 } from "@/core/permissions/client";
@@ -253,25 +253,25 @@ describe("listRoleGroupAssignments", () => {
   });
 });
 
-describe("revokeRoleUserAssignments", () => {
-  it("DELETEs the named assignments from the role's user assignments", async () => {
+describe("revokeUserRoleAssignment", () => {
+  it("DELETEs the named assignment from the role's user assignments", async () => {
     const spy = mockFetch(null, 204);
 
-    await revokeRoleUserAssignments("test-token", 7, [4, 5]);
+    await revokeUserRoleAssignment("test-token", 7, 4);
 
     const request = sentRequest(spy);
     expect(request.method).toBe("DELETE");
     expect(new URL(request.url).pathname).toBe("/api/v1/permissions/roles/7/assignments/users");
-    expect(await request.json()).toEqual({ assignment_ids: [4, 5] });
+    expect(await request.json()).toEqual({ assignment_ids: [4] });
     expect(request.headers.get("authorization")).toBe("Bearer test-token");
   });
 });
 
-describe("revokeRoleGroupAssignments", () => {
-  it("DELETEs the named assignments from the role's group assignments", async () => {
+describe("revokeGroupRoleAssignment", () => {
+  it("DELETEs the named assignment from the role's group assignments", async () => {
     const spy = mockFetch(null, 204);
 
-    await revokeRoleGroupAssignments("test-token", 7, [2]);
+    await revokeGroupRoleAssignment("test-token", 7, 2);
 
     const request = sentRequest(spy);
     expect(request.method).toBe("DELETE");

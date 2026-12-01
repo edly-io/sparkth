@@ -24,8 +24,8 @@ const client = vi.hoisted(() => ({
   deleteRole: vi.fn(),
   listRoleUserAssignments: vi.fn(),
   listRoleGroupAssignments: vi.fn(),
-  revokeRoleUserAssignments: vi.fn(),
-  revokeRoleGroupAssignments: vi.fn(),
+  revokeUserRoleAssignment: vi.fn(),
+  revokeGroupRoleAssignment: vi.fn(),
 }));
 vi.mock("@/core/permissions/client", () => client);
 vi.mock("@/core/plugins/context", () => ({ usePluginContext: () => ({ plugins: [] }) }));

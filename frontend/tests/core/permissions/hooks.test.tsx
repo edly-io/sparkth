@@ -7,6 +7,7 @@ import {
   type PermissionCheckQuery,
 } from "@/core/permissions/client";
 import {
+  usePagedList,
   usePermissionCheck,
   usePermissionChecks,
   usePermissionList,
@@ -291,5 +292,125 @@ describe("useRoleAccess", () => {
       canDelete: false,
       canRevoke: false,
     });
+  });
+});
+
+describe("usePagedList", () => {
+  const PAGE_SIZE = 2;
+  const renderPagedList = (load: (token: string) => Promise<string[]>, token: string | null) =>
+    renderHook(({ loader }) => usePagedList(token, loader, PAGE_SIZE), {
+      initialProps: { loader: load },
+    });
+
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  it("shows one page and knows there is another when an entry beyond it comes back", async () => {
+    const load = vi.fn().mockResolvedValue(["a", "b", "c"]);
+    const { result } = renderPagedList(load, "test-token");
+
+    await waitFor(() => expect(result.current.list.status).toBe("loaded"));
+
+    expect(result.current.list).toMatchObject({ entries: ["a", "b"], hasNextPage: true });
+    expect(load).toHaveBeenCalledWith("test-token", { limit: PAGE_SIZE + 1, offset: 0 });
+  });
+
+  it("has no next page when exactly one page comes back", async () => {
+    const load = vi.fn().mockResolvedValue(["a", "b"]);
+    const { result } = renderPagedList(load, "test-token");
+
+    await waitFor(() => expect(result.current.list.status).toBe("loaded"));
+
+    expect(result.current.list).toMatchObject({ entries: ["a", "b"], hasNextPage: false });
+  });
+
+  it("adds the next page from where the list ends and reports the first entry added", async () => {
+    const load = vi.fn().mockResolvedValueOnce(["a", "b", "c"]).mockResolvedValueOnce(["c"]);
+    const { result } = renderPagedList(load, "test-token");
+    await waitFor(() => expect(result.current.list.status).toBe("loaded"));
+
+    let firstAdded: string | null = null;
+    await act(async () => {
+      firstAdded = await result.current.loadMore();
+    });
+
+    expect(firstAdded).toBe("c");
+    expect(result.current.list).toMatchObject({ entries: ["a", "b", "c"], hasNextPage: false });
+    expect(load).toHaveBeenLastCalledWith("test-token", { limit: PAGE_SIZE + 1, offset: 2 });
+  });
+
+  it("fails when the first page can't be loaded", async () => {
+    const load = vi.fn().mockRejectedValue(new Error("down"));
+    const { result } = renderPagedList(load, "test-token");
+
+    await waitFor(() => expect(result.current.list.status).toBe("failed"));
+  });
+
+  it("keeps the entries and reports it when the next page can't be loaded", async () => {
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce(["a", "b", "c"])
+      .mockRejectedValueOnce(new Error("down"));
+    const { result } = renderPagedList(load, "test-token");
+    await waitFor(() => expect(result.current.list.status).toBe("loaded"));
+
+    let firstAdded: string | null = "unset";
+    await act(async () => {
+      firstAdded = await result.current.loadMore();
+    });
+
+    expect(firstAdded).toBeNull();
+    expect(result.current.list).toMatchObject({
+      entries: ["a", "b"],
+      hasNextPage: true,
+      more: "failed",
+    });
+  });
+
+  it("starts again when the loader changes, ignoring a next page still on its way", async () => {
+    let finishNextPage: (page: string[]) => void = () => {};
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce(["a", "b", "c"])
+      .mockReturnValueOnce(new Promise<string[]>((resolve) => (finishNextPage = resolve)));
+    const { result, rerender } = renderPagedList(load, "test-token");
+    await waitFor(() => expect(result.current.list.status).toBe("loaded"));
+    let nextPage: Promise<unknown> = Promise.resolve();
+    act(() => {
+      nextPage = result.current.loadMore();
+    });
+
+    rerender({ loader: vi.fn().mockResolvedValue(["x"]) });
+    await waitFor(() => expect(result.current.list).toMatchObject({ entries: ["x"] }));
+    await act(async () => {
+      finishNextPage(["c"]);
+      await nextPage;
+    });
+
+    expect(result.current.list).toMatchObject({ entries: ["x"], hasNextPage: false });
+  });
+
+  it("takes an entry off the list, so the next page is asked for from the new end", async () => {
+    const load = vi.fn().mockResolvedValueOnce(["a", "b", "c"]).mockResolvedValueOnce(["c"]);
+    const { result } = renderPagedList(load, "test-token");
+    await waitFor(() => expect(result.current.list.status).toBe("loaded"));
+
+    act(() => result.current.remove("a"));
+    expect(result.current.list).toMatchObject({ entries: ["b"], hasNextPage: true });
+    await act(async () => {
+      await result.current.loadMore();
+    });
+
+    expect(load).toHaveBeenLastCalledWith("test-token", { limit: PAGE_SIZE + 1, offset: 1 });
+    expect(result.current.list).toMatchObject({ entries: ["b", "c"] });
+  });
+
+  it("waits for a token before loading", () => {
+    const load = vi.fn();
+    const { result } = renderPagedList(load, null);
+
+    expect(result.current.list.status).toBe("loading");
+    expect(load).not.toHaveBeenCalled();
   });
 });
