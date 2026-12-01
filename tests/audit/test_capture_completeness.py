@@ -30,7 +30,7 @@ async def dummy_handler(course_id: int, name: str = "x") -> str:
 
 class TestToolHookWrapsHandlers:
     """Every ``Tool`` on the MCP_TOOLS hook is audited by construction, which
-    covers the FastMCP server and the chat ToolRegistry at once (both execute
+    covers the FastMCP server and Compose's agents at once (both execute
     ``Tool.handler``)."""
 
     def test_tool_handler_is_wrapped_at_construction(self) -> None:
@@ -92,7 +92,7 @@ class TestNoUnauditedConstructionSites:
         Path("plugins/compose/tools.py"),  # converts already-wrapped Tool.handler (tagged for the callback)
         Path("rag/mcp/agent_tools.py"),  # plain coroutines; runs recorded by the callback handler
         Path("rag/retrieval/agent.py"),  # consumes build_search_tools only
-        Path("plugins/compose/llm.py"),  # runs the chat registry's handler-audited, tagged tools
+        Path("plugins/compose/llm.py"),  # runs agents' handler-audited, tagged tools
         Path("plugins/compose/planner/graph.py"),  # builds the planner graph; its tools are skip-tagged
         Path("plugins/compose/planner/tools.py"),  # hand-offs and refusals act on no system; skip-tagged
         Path("mcp/server.py"),  # direct @mcp.tool registrations, wrapped explicitly

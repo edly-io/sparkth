@@ -67,7 +67,6 @@ async def _stream(service: MagicMock | None = None) -> None:
             [{"role": "user", "content": "Create a course"}],
             _conversation(),
             service or _service(),
-            None,
             1,
             analytics=AnalyticsAttribution(provider="openai", actor_id="1"),
             planner_setup=PLANNER,

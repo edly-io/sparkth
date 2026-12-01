@@ -2271,12 +2271,6 @@ export interface components {
              */
             temperature: number;
             /**
-             * Tools
-             * @description Includes every tool of the plugins the requesting user has switched on and has permission to use. Use 'none' or empty list to disable.
-             * @default *
-             */
-            tools: string[] | string | null;
-            /**
              * Turn Id
              * @description Client-generated id for this turn, used to stop it while it streams.
              */

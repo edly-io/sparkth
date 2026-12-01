@@ -1,15 +1,12 @@
-"""The compose agent's view of every other plugin's MCP tools, as LangChain tools.
+"""Compose's agents' MCP tools as LangChain tools, and the category each tool call is recorded under.
 
-Only one thing here holds state — the discovered tools, cached per :class:`ToolRegistry` —
-so the registry is the only class with behaviour; :class:`RegisteredTool` is a plain record.
-Converting an MCP tool definition into a LangChain tool is pure input-to-output work, so
-those steps are plain module-level functions.
+Converting an MCP tool definition into a LangChain tool is pure input-to-output work, so those steps
+are plain module-level functions.
 """
 
 import asyncio
 import inspect
 import json
-from dataclasses import dataclass
 from typing import Any, get_type_hints
 
 from langchain_core.tools import BaseTool, StructuredTool
@@ -17,111 +14,21 @@ from pydantic import BaseModel, Field, ValidationError, create_model
 
 from sparkth.lib.audit.callbacks import AUDIT_AT_HANDLER_TAG
 from sparkth.lib.log import get_logger
-from sparkth.lib.mcp.hooks import MCP_TOOLS, Tool
+from sparkth.lib.mcp.hooks import Tool
 from sparkth.plugins.compose.constants import TOOL_FAILED_UNEXPECTEDLY, UNKNOWN_TOOL_CATEGORY
 from sparkth.plugins.compose.lib.hooks import COMPOSE_AGENTS
 
 logger = get_logger(__name__)
 
 
-@dataclass(frozen=True)
-class RegisteredTool:
-    """A converted tool with what discovery recorded beside it.
-
-    LangChain tools carry neither the MCP category nor the contributing plugin —
-    ``convert_mcp_to_langchain_tool`` drops both — so discovery keeps them here.
-    """
-
-    tool: BaseTool
-    category: str
-    plugin: str
-
-
-class ToolRegistry:
-    """Cache of the LangChain tools converted from the ``MCP_TOOLS`` hook, with the category
-    and owning plugin of each.
-
-    Discovery is deferred to first access rather than run at construction: plugins
-    populate ``MCP_TOOLS`` at the process entrypoint, while every read here happens
-    during request handling, well after startup. ``None`` rather than an empty dict marks
-    "not yet discovered", so a hook that contributes nothing is discovered once and not
-    retried on every read.
-    """
-
-    def __init__(self) -> None:
-        self._registered: dict[str, RegisteredTool] | None = None
-
-    def _discovered(self) -> dict[str, RegisteredTool]:
-        """Return every discovered tool's record by name, discovering on first access."""
-        if self._registered is None:
-            self._registered = discover_plugin_tools()
-        return self._registered
-
-    def tools_dict(self) -> dict[str, BaseTool]:
-        """Return the discovered tools by name, discovering on first access."""
-        return {name: registered.tool for name, registered in self._discovered().items()}
-
-    def get_all_tools(self) -> list[BaseTool]:
-        """Return every discovered tool."""
-        return [registered.tool for registered in self._discovered().values()]
-
-    def get_tools_by_names(self, names: list[str]) -> list[BaseTool]:
-        """Return the named tools, skipping any name that was never registered."""
-        discovered = self._discovered()
-        return [discovered[name].tool for name in names if name in discovered]
-
-    def category_for(self, tool_name: str) -> str:
-        """Return the MCP category a tool was contributed under.
-
-        Unknown names resolve to :data:`UNKNOWN_TOOL_CATEGORY` rather than raising.
-        """
-        registered = self._discovered().get(tool_name)
-        return registered.category if registered else UNKNOWN_TOOL_CATEGORY
-
-    def plugin_for(self, tool_name: str) -> str | None:
-        """Return the name of the plugin that contributed a tool, or ``None`` for an unknown name."""
-        registered = self._discovered().get(tool_name)
-        return registered.plugin if registered else None
-
-
 def tool_category(tool_name: str) -> str:
-    """The category of ``tool_name``: the one it was contributed under, or its agent's name for an
-    agent's tool that has none."""
+    """The category of the agent's tool ``tool_name``: the one it was contributed under, or its agent's
+    name when it has none. A name no agent has is in ``UNKNOWN_TOOL_CATEGORY``."""
     for _plugin, agent in COMPOSE_AGENTS.iter_items():
         for tool in agent.tools:
             if tool.name == tool_name:
                 return tool.category or agent.name
-    return get_tool_registry().category_for(tool_name)
-
-
-def discover_plugin_tools() -> dict[str, RegisteredTool]:
-    """Convert every plugin-contributed MCP tool, returning each one's record by tool name.
-
-    Reads the ``MCP_TOOLS`` hook, which plugins populate at the process entrypoint. A tool
-    that fails to convert is logged and skipped, so one malformed contribution costs its own
-    tool rather than the whole registry.
-    """
-    discovered: dict[str, RegisteredTool] = {}
-
-    for plugin, mcp_tool in MCP_TOOLS.iter_items():
-        try:
-            langchain_tool = convert_mcp_to_langchain_tool(mcp_tool)
-        except (KeyError, TypeError, ValueError, ValidationError) as e:
-            logger.error(
-                "Failed to convert MCP tool '%s' to LangChain tool: %s",
-                mcp_tool.name,
-                e,
-                exc_info=True,
-            )
-            continue
-
-        discovered[langchain_tool.name] = RegisteredTool(
-            langchain_tool, mcp_tool.category or UNKNOWN_TOOL_CATEGORY, plugin.name
-        )
-        logger.info("Registered tool: %s", langchain_tool.name)
-
-    logger.info("Discovered %d tools from plugins", len(discovered))
-    return discovered
+    return UNKNOWN_TOOL_CATEGORY
 
 
 def get_handler_type_hints(handler: Any) -> dict[str, Any]:
@@ -245,8 +152,8 @@ def convert_mcp_to_langchain_tool(mcp_tool: Tool) -> BaseTool:
             logger.error("Error executing tool '%s': %s", name, e, exc_info=True)
             return TOOL_FAILED_UNEXPECTEDLY.format(name=name)
 
-    # The handler is already audit-wrapped (it comes from the MCP_TOOLS
-    # hook), so the tag tells the process-global LangChain audit callback
+    # The handler is already audit-wrapped (a Tool wraps its handler when
+    # it is built), so the tag tells the process-global LangChain audit callback
     # to skip these runs rather than record them a second time.
     return StructuredTool(
         name=name,
@@ -396,20 +303,3 @@ def get_python_type(json_schema: dict[str, Any]) -> type:
         "null": type(None),
     }
     return type_map.get(json_type, str)
-
-
-def get_parameters_schema(args_schema: type[BaseModel] | dict[str, Any] | None) -> dict[str, Any]:
-    """Normalise an args_schema into a plain dict suitable for serialisation."""
-    if args_schema is None:
-        return {}
-    if isinstance(args_schema, dict):
-        return args_schema
-    return args_schema.model_json_schema()
-
-
-_tool_registry = ToolRegistry()
-
-
-def get_tool_registry() -> ToolRegistry:
-    """Get the global tool registry."""
-    return _tool_registry

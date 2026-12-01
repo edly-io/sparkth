@@ -104,7 +104,6 @@ async def _complete_turn(client: AsyncClient, config_id: int, conversation_uuid:
                 "conversation_id": conversation_uuid,
                 "messages": [{"role": "user", "content": "Build a module from the attached file"}],
                 "stream": False,
-                "tools": "none",
                 **extra,
             },
         )
