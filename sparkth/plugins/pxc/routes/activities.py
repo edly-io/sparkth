@@ -18,27 +18,20 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.auth import get_current_user_id
 from sparkth.lib.db import get_async_session
-from sparkth.lib.log import get_logger
 from sparkth.lib.permissions import get_listed_owner_id
 from sparkth.lib.permissions.scopes import USER
 from sparkth.plugins.pxc.activities import activity_dir, preview_url
-from sparkth.plugins.pxc.constants import PXC_NOT_PERMITTED_MESSAGE
 from sparkth.plugins.pxc.enums import PreviewLevel
-from sparkth.plugins.pxc.exceptions import PxcActivityNotPermitted
 from sparkth.plugins.pxc.models import PxcActivity
 from sparkth.plugins.pxc.permissions import (
     PXC_ACTIVITY_DELETE,
     PXC_ACTIVITY_READ,
-    get_launch_permissions,
-    has_launch_permission,
-    record_launch_denial,
+    require_launch_permission,
 )
 from sparkth.plugins.pxc.revisions import remove_activity_files
 from sparkth.plugins.pxc.schemas import ActivityLaunch, ActivitySummary
 from sparkth.plugins.pxc.store import delete_activity, get_activity, list_owned_activities
 from sparkth.plugins.pxc.tokens import mint_preview_token
-
-logger = get_logger(__name__)
 
 router = APIRouter()
 
@@ -104,17 +97,7 @@ async def launch_activity(
         PxcActivityNotPermitted: if the caller lacks the permission the view needs.
         PxcLaunchNotConfigured: if no launch secret is configured.
     """
-    level = Permission(permission.value)
-    if not await has_launch_permission(session, level, activity.owner_user_id, user_id):
-        needed = get_launch_permissions(level)[0]
-        logger.warning(
-            "PXC launch at level %s denied for user %s on activities of user %s",
-            permission,
-            user_id,
-            activity.owner_user_id,
-        )
-        await record_launch_denial(level, activity.owner_user_id)
-        raise PxcActivityNotPermitted(PXC_NOT_PERMITTED_MESSAGE.format(needed.name))
+    await require_launch_permission(session, Permission(permission.value), activity.owner_user_id, user_id)
     activity_dir(str(activity_id))
     token = mint_preview_token(activity_id, user_id, permission)
     return ActivityLaunch(embed_url=str(request.url_for("embed_activity").include_query_params(token=token)))

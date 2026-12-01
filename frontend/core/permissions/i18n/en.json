@@ -11,12 +11,37 @@
       "label": "Risks",
       "delegates_access": "Can give others access",
       "private_data": "Sees private data",
-      "deletes": "Can delete"
+      "deletes": "Can delete",
+      "explanations": {
+        "delegates_access": "Anyone with this permission can give themselves or others more access. Grant it only to people you trust with Admin-level decisions.",
+        "private_data": "Anyone with this permission beyond their own records can read other people's private information.",
+        "deletes": "Anyone with this permission can permanently remove data."
+      }
     },
     "nav": {
       "label": "Access sections",
+      "people": "People & access",
       "roles": "Roles",
       "groups": "Groups"
+    },
+    "people": {
+      "loading": "Loading who has access…",
+      "loadFailed": "Couldn't load who has access. Try again later.",
+      "empty": "No roles have been given to anyone yet.",
+      "caption": "Who has access",
+      "who": "Who",
+      "role": "Role",
+      "where": "Where it applies",
+      "since": "Since",
+      "group": "Group",
+      "scopes": {
+        "global": "Whole platform",
+        "plugin": "Plugin",
+        "group": "Group",
+        "user": "User",
+        "role": "Role",
+        "whitelist": "Registration whitelist"
+      }
     },
     "roles": {
       "label": "Roles",
@@ -42,6 +67,25 @@
         "name": "Name",
         "description": "Description",
         "nameTaken": "A role with this name already exists."
+      },
+      "compare": {
+        "viewOnly": "View only",
+        "loading": "Loading the comparison…",
+        "loadFailed": "Couldn't load the comparison. Try again later.",
+        "noPermissions": "No permissions to compare.",
+        "showFor": "Show permissions for",
+        "categoryOption": "{category} · {count, plural, one {# permission} other {# permissions}}",
+        "legend": "Legend",
+        "granted": "Granted",
+        "notGranted": "Not granted",
+        "permission": "Permission",
+        "noRole": "No role has this yet",
+        "note": "This page is for comparing only. To change what a role can do, click its name to open the role.",
+        "details": {
+          "close": "Close details",
+          "grantedRoles": "Roles that have it",
+          "noGrantedRoles": "None yet. Nobody can do this until a role includes it."
+        }
       },
       "create": {
         "button": "Create role",
@@ -94,6 +138,51 @@
           "granted": "<strong>{granted}</strong> of {total} permissions granted",
           "groupCount": "{granted} of {total}",
           "allInCategory": "All permissions in {category}"
+        },
+        "tabs": {
+          "label": "Role sections",
+          "permissions": "Permissions",
+          "assignees": "Assignees"
+        },
+        "assignees": {
+          "label": "Groups and people with this role",
+          "intro": "Everyone below can do what this role allows, in the place shown.",
+          "empty": "No one has this role yet.",
+          "group": "Group",
+          "loading": "Loading who has this role…",
+          "groupsFailed": "Couldn't load the groups with this role. Try again later.",
+          "peopleFailed": "Couldn't load the people with this role. Try again later.",
+          "moreGroups": "Show more groups",
+          "morePeople": "Show more people",
+          "moreFailed": "Couldn't load more. Try again.",
+          "columns": {
+            "assignee": "Assignee",
+            "where": "Where it applies",
+            "since": "Since",
+            "actions": "Actions"
+          },
+          "where": {
+            "global": "Whole platform",
+            "own": "Their own records",
+            "whitelist": "Email whitelist",
+            "plugin": "Plugin · {id}",
+            "group": "Group · {id}",
+            "user": "User · {id}",
+            "role": "Role · {id}",
+            "other": "{scope} · {id}"
+          },
+          "remove": {
+            "button": "Remove",
+            "label": "Remove role from {name}",
+            "title": "Remove this role from {name}?",
+            "person": "{name} will no longer have this role at: {where}. This takes effect right away.",
+            "group": "Everyone in {name} will no longer have this role through the group at: {where}. This takes effect right away.",
+            "confirm": "Remove",
+            "pending": "Removing…",
+            "failed": "Couldn't remove the role. Try again.",
+            "ownAccess": "This is your own access. You may not be able to manage roles afterwards.",
+            "ownRecords": "{name} may lose access to their own conversations, AI keys and files."
+          }
         }
       },
       "cancel": "Cancel"

@@ -137,6 +137,10 @@ How the suite is wired:
 - Shared fixtures (`session`, `client`, `current_user`, `audit_events`, `analytics_session`, …) and the generic test environment live in [`sparkth/lib/testing.py`](sparkth/lib/testing.py), registered globally as a pytest plugin by the root [`conftest.py`](conftest.py) (`pytest_plugins = ["sparkth.lib.testing"]`). No per-conftest fixture imports are needed — just use the fixtures by name.
 - The three required-and-defaultless `Settings` fields (`DATABASE_URL`, `SECRET_KEY`, `ENCRYPTION_KEY`) are set by `sparkth/lib/testing.py`; tests must not redefine them. Plugin-specific test env (e.g. `SLACK_*`) belongs in that plugin's own conftest.
 - A file named `tests.py` inside a package is **not** collected — pytest only collects `test_*.py`.
+- `make test.backend.pytest` spreads the suite over every core with `pytest-xdist` (`-n auto`); pass
+  `ARGS=-n0` for one process. Each worker collects the suite itself, so a parametrize value or id must be
+  the same on every run: build none from `uuid7()`, `random` or the clock, or every worker fails with
+  "Different tests were collected". A session-scoped fixture runs once per worker.
 
 **TimescaleDB test lane.** The suite runs on in-memory SQLite by default. Tests that need a
 real PostgreSQL/TimescaleDB — those exercising continuous aggregates, whose SQL (built by `read_rollup`)

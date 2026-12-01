@@ -30,6 +30,7 @@ from sparkth.plugins.pxc.permissions import (
     has_launch_permission,
     record_launch_denial,
     require_activity_permission,
+    require_launch_permission,
 )
 from sparkth.plugins.pxc.tests.conftest import act_as, assert_activity_permission_denied
 
@@ -166,6 +167,27 @@ async def test_a_grant_held_through_a_group_opens_the_level(session: AsyncSessio
     role = await make_role(session, "pxc-players", ["pxc.activity.play"])
     await assign_through_group(session, other, role, "user", str(owner.id))
     assert await has_launch_permission(session, Permission.play, cast(int, owner.id), cast(int, other.id))
+
+
+async def test_a_required_launch_the_caller_may_run_passes_and_records_nothing(
+    session: AsyncSession, authors: tuple[User, User], audit_events: AuditEventsFetcher
+) -> None:
+    owner, other = authors
+    owner_id, other_id = cast(int, owner.id), cast(int, other.id)
+    await grant_permissions(session, other, ["pxc.activity.play"], "user", str(owner_id))
+    await require_launch_permission(session, Permission.play, owner_id, other_id)
+    assert await audit_events() == []
+
+
+async def test_a_required_launch_the_caller_may_not_run_is_refused_and_recorded(
+    session: AsyncSession, authors: tuple[User, User], audit_events: AuditEventsFetcher
+) -> None:
+    owner, other = authors
+    owner_id, other_id = cast(int, owner.id), cast(int, other.id)
+    await grant_permissions(session, other, ["pxc.activity.play"], "user", str(owner_id))
+    with pytest.raises(PxcActivityNotPermitted, match="pxc.activity.edit"):
+        await require_launch_permission(session, Permission.edit, owner_id, other_id)
+    await assert_activity_permission_denied(audit_events, "pxc.activity.edit", owner.id)
 
 
 async def test_a_refused_play_launch_is_recorded_as_a_denial_of_play(
