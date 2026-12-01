@@ -7,5 +7,5 @@ export type RoleCreate = Schema<"RoleCreate">;
 export type RoleUpdate = Schema<"RoleUpdate">;
 export type PermissionResponse = Schema<"PermissionResponse">;
 export type PermissionRisk = Schema<"PermissionRisk">;
-export type UserRoleAssignment = Schema<"UserRoleAssignmentResponse">;
-export type GroupRoleAssignment = Schema<"GroupRoleAssignmentResponse">;
+export type UserRoleAssignmentResponse = Schema<"UserRoleAssignmentResponse">;
+export type GroupRoleAssignmentResponse = Schema<"GroupRoleAssignmentResponse">;

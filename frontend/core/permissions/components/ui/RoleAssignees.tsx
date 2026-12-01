@@ -12,10 +12,13 @@ import {
   listRoleUserAssignments,
   revokeRoleGroupAssignments,
   revokeRoleUserAssignments,
-  type PageQuery,
+  type RoleAssignmentPageQuery,
 } from "@/core/permissions/client";
 import { ApiRequestError } from "@/lib/api";
-import type { GroupRoleAssignment, UserRoleAssignment } from "@/core/permissions/types";
+import type {
+  GroupRoleAssignmentResponse,
+  UserRoleAssignmentResponse,
+} from "@/core/permissions/types";
 import { usePluginContext } from "@/core/plugins/context";
 import { displayNameOf } from "@/core/plugins/metadata";
 
@@ -41,7 +44,7 @@ interface Assignee {
   assignedAt: string;
 }
 
-function getGroupAssignee(assignment: GroupRoleAssignment): Assignee {
+function getGroupAssignee(assignment: GroupRoleAssignmentResponse): Assignee {
   return {
     key: `group-${assignment.id}`,
     assignmentId: assignment.id,
@@ -55,7 +58,7 @@ function getGroupAssignee(assignment: GroupRoleAssignment): Assignee {
   };
 }
 
-function getPersonAssignee(assignment: UserRoleAssignment): Assignee {
+function getPersonAssignee(assignment: UserRoleAssignmentResponse): Assignee {
   return {
     key: `person-${assignment.id}`,
     assignmentId: assignment.id,
@@ -82,12 +85,12 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
   const { token, user } = useAuth();
   const { plugins } = usePluginContext();
   const loadGroups = useCallback(
-    async (activeToken: string, page: PageQuery) =>
+    async (activeToken: string, page: RoleAssignmentPageQuery) =>
       (await listRoleGroupAssignments(activeToken, roleId, page)).map(getGroupAssignee),
     [roleId],
   );
   const loadPeople = useCallback(
-    async (activeToken: string, page: PageQuery) =>
+    async (activeToken: string, page: RoleAssignmentPageQuery) =>
       (await listRoleUserAssignments(activeToken, roleId, page)).map(getPersonAssignee),
     [roleId],
   );
@@ -309,7 +312,7 @@ type PagedListState<T> =
  */
 function usePagedList<T>(
   token: string | null,
-  load: (token: string, page: PageQuery) => Promise<T[]>,
+  load: (token: string, page: RoleAssignmentPageQuery) => Promise<T[]>,
   pageSize: number,
 ): {
   list: PagedListState<T>;
