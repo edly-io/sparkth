@@ -1016,6 +1016,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/permissions/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Role Assignments
+         * @description List a page of the active role assignments of users and groups, newest first.
+         *
+         *     Only the assignments of roles the caller may read are listed and counted.
+         *
+         *     Returns:
+         *         The page of assignments, and the total across all pages. A page past the last one is empty
+         *         and reports a total of zero.
+         */
+        get: operations["list_role_assignments_api_v1_permissions_assignments_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/permissions/can/batch": {
         parameters: {
             query?: never;
@@ -2013,6 +2039,12 @@ export interface components {
             /** Name */
             name?: string | null;
         };
+        /**
+         * AssigneeType
+         * @description What a role is assigned to.
+         * @enum {string}
+         */
+        AssigneeType: "user" | "group";
         /**
          * AttachedDocumentResponse
          * @description Document info returned by the list-attachments endpoint.
@@ -3200,6 +3232,45 @@ export interface components {
              * Format: email
              */
             email: string;
+        };
+        /**
+         * RoleAssignmentListResponse
+         * @description A page of role assignments, with how many there are across all pages.
+         */
+        RoleAssignmentListResponse: {
+            /** Assignments */
+            assignments: components["schemas"]["RoleAssignmentResponse"][];
+            /** Total */
+            total: number;
+        };
+        /**
+         * RoleAssignmentResponse
+         * @description A role a user or a group holds: the assignee, the role, the scope it is held at and when it was given.
+         */
+        RoleAssignmentResponse: {
+            /**
+             * Assigned At
+             * Format: date-time
+             */
+            assigned_at: string;
+            /** Assignee Id */
+            assignee_id: number;
+            /** Assignee Name */
+            assignee_name: string;
+            assignee_type: components["schemas"]["AssigneeType"];
+            /**
+             * Id
+             * @description The assignment's id, unique among assignments of the same assignee type.
+             */
+            id: number;
+            /** Role Id */
+            role_id: number;
+            /** Role Name */
+            role_name: string;
+            /** Scope */
+            scope: string;
+            /** Scope Object Id */
+            scope_object_id: string | null;
         };
         /**
          * RoleAssignmentsRevoke
@@ -5482,6 +5553,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PermissionResponse"][];
+                };
+            };
+        };
+    };
+    list_role_assignments_api_v1_permissions_assignments_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleAssignmentListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
