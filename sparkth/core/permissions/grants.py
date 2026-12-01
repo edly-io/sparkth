@@ -328,22 +328,24 @@ def _select_active_group_grants() -> Select[Any]:
     )
 
 
-def _is_granted_by_system(grants: Subquery) -> ColumnElement[bool]:
-    """Say which grants are the ones every account is given when it is created.
+def _is_granted_by_system(permission_grants: Subquery) -> ColumnElement[bool]:
+    """Say which permission grants are granted by the system.
 
     Args:
-        grants: The grants to test, joined to their role.
+        permission_grants: The grants to test, joined to their role.
 
     Returns:
         A condition true for the default user role at the account's own scope and the plugin user role at global.
     """
     is_own_user_role = and_(
         col(Role.name) == SPARKTH_USER_ROLE,
-        grants.c.scope == USER.name,
-        grants.c.scope_object_id == cast(grants.c.assignee_id, String),
+        permission_grants.c.scope == USER.name,
+        permission_grants.c.scope_object_id == cast(permission_grants.c.assignee_id, String),
     )
-    is_plugin_user_role = and_(col(Role.name) == PLUGIN_USER_ROLE, grants.c.scope == GLOBAL.name)
-    return and_(grants.c.assignee_type == AssigneeType.USER.value, or_(is_own_user_role, is_plugin_user_role))
+    is_plugin_user_role = and_(col(Role.name) == PLUGIN_USER_ROLE, permission_grants.c.scope == GLOBAL.name)
+    return and_(
+        permission_grants.c.assignee_type == AssigneeType.USER.value, or_(is_own_user_role, is_plugin_user_role)
+    )
 
 
 async def get_role_grant_page(
@@ -366,9 +368,8 @@ async def get_role_grant_page(
         offset: How many grants to skip.
 
     Returns:
-        The grants, newest first with those given by the system after the others, leaving out those of
-        deleted users, with the total across all pages. A page past the last one is empty and reports a
-        total of zero.
+        The grants, newest first. User-granted permission grants are listed first, then the system-granted
+        permission grants. Grants for deleted users are not counted.
     """
     grants = union_all(_select_active_user_grants(), _select_active_group_grants()).subquery()
     # A condition that cannot be decided counts as false, so the label and the order always agree.
