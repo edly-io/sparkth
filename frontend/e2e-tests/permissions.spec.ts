@@ -94,6 +94,19 @@ test.describe("access & permissions", () => {
     await expect(page.getByText("Science faculty")).toBeVisible();
   });
 
+  test("searches People & access by name", async ({ page }) => {
+    await stubPermissions(page, SECTION_PERMISSIONS);
+    await page.goto("/dashboard/permissions/people");
+    await expect(page.getByRole("table", { name: "Who has access" })).toBeVisible();
+
+    const searched = page.waitForRequest(
+      (request) => new URL(request.url()).searchParams.get("search") === "Sara",
+    );
+    await page.getByRole("searchbox", { name: "Search people or groups" }).fill("Sara");
+
+    await searched;
+  });
+
   test("creates a role with the permissions checked", async ({ page }) => {
     await stubPermissions(page, [...SECTION_PERMISSIONS, "role.create", "role.update"]);
     await stubPermissionList(page, [

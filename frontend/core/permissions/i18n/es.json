@@ -27,7 +27,9 @@
     "people": {
       "loading": "Cargando quién tiene acceso…",
       "loadFailed": "No se pudo cargar quién tiene acceso. Inténtalo más tarde.",
+      "search": "Buscar personas o grupos",
       "empty": "Aún no se ha dado ningún rol a nadie.",
+      "noMatches": "No se encontraron asignaciones.",
       "showing": "Mostrando {shown, number} de {total, number}",
       "more": "Mostrar más",
       "moreFailed": "No se pudieron cargar más. Inténtalo de nuevo.",
