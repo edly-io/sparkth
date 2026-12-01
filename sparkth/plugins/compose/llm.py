@@ -1,5 +1,4 @@
-"""Run one Compose turn: a planner hands the message to an agent, runs operations, answers it itself,
-or refuses it."""
+"""Run one Compose turn: a planner hands the message to an agent, answers it itself, or refuses it."""
 
 import asyncio
 import json
@@ -36,9 +35,9 @@ from sparkth.lib.llm import BaseChatProvider, to_langchain_messages
 from sparkth.lib.log import get_logger
 from sparkth.lib.mcp.exceptions import ToolFailure
 from sparkth.lib.plugins import PluginConfigInvalidError, PluginNotConfiguredError
-from sparkth.plugins.compose.constants import OPERATOR_PROMPT, STOPPED_EARLY_NOTICE, TOOL_FAILED_UNEXPECTEDLY
+from sparkth.plugins.compose.constants import STOPPED_EARLY_NOTICE, TOOL_FAILED_UNEXPECTEDLY
 from sparkth.plugins.compose.enums import TurnEventType
-from sparkth.plugins.compose.lib.constants import OPERATOR_AGENT_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
+from sparkth.plugins.compose.lib.constants import REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.plugins.compose.planner import (
     AgentGraph,
     PlannerSetup,
@@ -47,7 +46,7 @@ from sparkth.plugins.compose.planner import (
 )
 from sparkth.plugins.compose.planner.turn_activity import TurnActivity
 from sparkth.plugins.compose.prompt import render_system_prompt
-from sparkth.plugins.compose.tools import convert_mcp_to_langchain_tool, get_tool_registry
+from sparkth.plugins.compose.tools import convert_mcp_to_langchain_tool
 
 logger = get_logger(__name__)
 
@@ -244,13 +243,10 @@ class _TurnText:
     An agent's text shows as it is written, with a blank line between messages. Once a tool call of
     a step has failed, the text of each of that step's agent messages is held until the message
     ends, and shows only when the message calls no tool: what an agent writes before trying again
-    never shows. What the planner writes after an operation, whose own text never shows, shows as it
-    is written too, even in a message that calls the next step: it is all the author reads of the
-    operation. The planner's other text is held until the turn ends and shows only when no agent
-    wrote last: when no step ran, the last agent wrote nothing, or an operation the planner asked
-    for was rejected. So an agent's reply, a question or choices included, is the last thing the
-    author reads, and the planner never repeats it. Held text of a planner message that calls a tool
-    never shows.
+    never shows. The planner's text is held until the turn ends and shows only when no agent wrote
+    last: when no step ran or the last agent wrote nothing. So an agent's reply, a question or choices
+    included, is the last thing the author reads, and the planner never repeats it. Held text of a
+    planner message that calls a tool never shows.
     """
 
     def __init__(self) -> None:
@@ -261,11 +257,9 @@ class _TurnText:
         self._agent_wrote_last = False
         self._tool_failed = False
         self._held_agent_text: list[str] = []
-        self._has_operation_run_last = False
 
-    def note_step_started(self, agent: str | None) -> None:
-        """Note that ``agent`` starts a new step, which has written nothing yet and had no tool fail."""
-        self._has_operation_run_last = agent == OPERATOR_AGENT_NAME
+    def note_step_started(self) -> None:
+        """Note that a new step starts, which has written nothing yet and had no tool fail."""
         self._agent_wrote_last = False
         self._tool_failed = False
         self._held_agent_text = []
@@ -303,10 +297,8 @@ class _TurnText:
         return [*gap, *texts]
 
     def get_planner_text_to_show(self, message: BaseMessage) -> list[str]:
-        """The text of the planner's ``message`` to show now: all of it after an operation, and otherwise
-        none, the text being held with a note of whether the message calls a tool."""
-        if self._has_operation_run_last:
-            return self._show(message.id, _text_blocks(message.content))
+        """The text of the planner's ``message`` to show now, which is none: the text is held with a note
+        of whether the message calls a tool."""
         if getattr(message, "tool_call_chunks", None) or getattr(message, "tool_calls", None):
             self._calling.add(message.id)
         self._held.setdefault(message.id, []).extend(_text_blocks(message.content))
@@ -358,20 +350,15 @@ def build_turn_agent(
 
 def _planner_for_turn(
     planner_setup: PlannerSetup,
-    tools: Sequence[BaseTool],
     provider: BaseChatProvider,
     max_tool_executions: int,
 ) -> CompiledStateGraph[Any, AuditModelInfo, Any, Any]:
     """The turn's planner on ``planner_setup``'s model, handing off to its agents, which each run on the
     provider's model with their own prompt and their own tools, and carrying on its existing plan.
-
-    Its operator runs on the provider's model with the turn's ``tools`` of plugins that give
-    Compose no agent, and exists only when there are some.
     """
     # Made to stream, so a reply reaches the author as it is written: a model made with streaming off
     # writes the whole reply first.
     agent_llm = provider.create_llm(streaming=True)
-    operations = get_tool_registry().operation_tools(tools)
     return build_planner(
         planner_setup.planner_llm,
         [
@@ -388,11 +375,6 @@ def _planner_for_turn(
             )
             for agent in planner_setup.agents
         ],
-        operator=(
-            build_turn_agent(agent_llm, operations, OPERATOR_PROMPT, max_tool_executions, name=OPERATOR_AGENT_NAME)
-            if operations
-            else None
-        ),
         existing_plan=planner_setup.existing_plan,
     )
 
@@ -430,29 +412,24 @@ async def _turn_events(
     """Run one turn on the planner, yielding what happens as it happens.
 
     The planner hands the message to one of ``planner_setup``'s agents, each running on the provider's model with
-    its own prompt and its own tools, runs operations on the operator with the turn's ``tools``,
-    one step after another when the author asked for several, answers the message itself, or
-    refuses it. Yields ``routed`` with a :class:`TurnRouting` when a step (a hand-off or an
-    operation) starts or the refusal returns (a call its tool rejected never does either),
-    ``token`` for the text the author sees (the agents' replies, what the planner says after an
-    operation, the planner's other text when no agent wrote last, and a notice that ends the turn; the
-    text of the operator and of an agent with a ``structured_reply`` never shows, only their tool
-    calls, and neither does what an agent writes before trying again after a failed tool call),
+    its own prompt and its own tools, one step after another when the author asked for several,
+    answers the message itself, or refuses it. Yields ``routed`` with a :class:`TurnRouting` when a
+    step starts or the refusal returns (a call its tool rejected never does either), ``token`` for
+    the text the author sees (the agents' replies, the planner's text when no agent wrote last, and a
+    notice that ends the turn; the text of an agent with a ``structured_reply`` never shows, only its
+    tool calls, and neither does what an agent writes before trying again after a failed tool call),
     ``tool_start`` and ``tool_end`` for each tool call, ``limit_reached`` when an agent's calls were
-    blocked, ``usage`` with the tokens of each model reply, the planner's, the agents' and the
-    operator's, ``final`` with each closing model reply, and ``structured_reply`` with the reply of an
+    blocked, ``usage`` with the tokens of each model reply, the planner's and the agents',
+    ``final`` with each closing model reply, and ``structured_reply`` with the reply of an
     agent with a ``structured_reply``. A step or a call reported as
     started runs only once this generator is asked for its next event. A refusal arrives as the
     refusal sentence. Yields ``plan`` with the steps of a plan the turn makes, and ``plan_step``
     with the number of each step of that plan or of ``planner_setup``'s existing plan, when the step
     starts, once it has run, or when the plan waits at it.
     """
-    planner = _planner_for_turn(planner_setup, tools, provider, max_tool_executions)
+    planner = _planner_for_turn(planner_setup, provider, max_tool_executions)
     # A structured reply is data for later steps, so the author never sees it.
-    agents_with_hidden_output = {
-        OPERATOR_AGENT_NAME,
-        *(agent.name for agent in planner_setup.agents if agent.structured_reply),
-    }
+    agents_with_hidden_output = {agent.name for agent in planner_setup.agents if agent.structured_reply}
     stream = _stream_planner(planner, messages, provider)
     turn_text = _TurnText()
     async with aclosing(stream):
@@ -460,7 +437,7 @@ async def _turn_events(
             if mode == "custom":
                 go = chunk.pop("go", None)
                 if chunk["type"] == TurnEventType.ROUTED:
-                    turn_text.note_step_started(chunk["routing"].agent)
+                    turn_text.note_step_started()
                 elif chunk["type"] == TurnEventType.TOOL_END and chunk["failure"] is not None:
                     turn_text._tool_failed = True
                 yield chunk
@@ -481,22 +458,20 @@ async def _turn_events(
             else:
                 message, metadata = chunk
                 if namespace:
-                    # The operator's text never shows, nor a structured reply, only their tool calls.
+                    # A structured reply never shows, only its agent's tool calls.
                     if metadata.get("lc_agent_name") in agents_with_hidden_output:
                         continue
                     for token in turn_text.agent_text(message):
                         yield {"type": TurnEventType.TOKEN, "content": token}
                 elif isinstance(message, ToolMessage):
                     # An agent's reply has already streamed; a plan is shown apart from the text, and only
-                    # a refusal is new text. A rejected operation leaves the planner to say it wasn't done.
+                    # a refusal is new text.
                     if message.name == SHOW_PLAN_TOOL_NAME and message.status != "error":
                         yield {"type": TurnEventType.PLAN, "steps": message.artifact}
                     elif message.name == REFUSAL_TOOL_NAME and message.status != "error":
                         yield {"type": TurnEventType.ROUTED, "routing": TurnRouting(refused=True)}
                         for token in turn_text.notice_text(message):
                             yield {"type": TurnEventType.TOKEN, "content": token}
-                    elif message.name == OPERATOR_AGENT_NAME and message.status == "error":
-                        turn_text._agent_wrote_last = False
                 elif metadata.get("langgraph_node") == "model":
                     for token in turn_text.get_planner_text_to_show(message):
                         yield {"type": TurnEventType.TOKEN, "content": token}
@@ -585,8 +560,7 @@ async def stream_turn(
 
     Yields:
       {"type": "routed",    "routing": TurnRouting, "status": str}
-                                               — who answers next, when a step (a hand-off or the
-                                                 operator) starts, with what the author reads while
+                                               — who answers next, when a step starts, with what the author reads while
                                                  it works, or the refusal returns, without a
                                                  status; never sent when the planner answers
       {"type": "plan",      "steps": list[PlannedStep]}

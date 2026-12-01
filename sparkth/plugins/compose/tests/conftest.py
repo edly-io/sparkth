@@ -10,7 +10,6 @@ from httpx import AsyncClient
 from sparkth.lib.plugins import SparkthPlugin
 from sparkth.plugins.compose.detached import join_live_tasks
 from sparkth.plugins.compose.lib.hooks import Agent, register_agent
-from sparkth.plugins.compose.tools import get_tool_registry
 
 STUB_AGENT = Agent("stub", "Stub agent", "Stub scope text.", "STUB SECTION", "Stubbing…")
 OTHER_AGENT = Agent("other", "Other agent", "Other scope text.", "OTHER SECTION", "Othering…")
@@ -55,9 +54,3 @@ def other_agent() -> Iterator[Agent]:
     """An enabled agent of a second plugin, gone when its plugin is collected."""
     with registered_agent("other", OTHER_AGENT) as agent:
         yield agent
-
-
-@pytest.fixture
-def lms_tools(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Every tool comes from an LMS plugin, which gives Compose no agent, so every tool is an operation."""
-    monkeypatch.setattr(get_tool_registry(), "plugin_for", lambda _name: "lms")
