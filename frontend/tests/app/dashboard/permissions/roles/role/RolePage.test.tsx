@@ -22,8 +22,11 @@ const client = vi.hoisted(() => ({
   checkPermissions: vi.fn(),
   createRole: vi.fn(),
   deleteRole: vi.fn(),
+  listRoleUserAssignments: vi.fn(),
+  listRoleGroupAssignments: vi.fn(),
 }));
 vi.mock("@/core/permissions/client", () => client);
+vi.mock("@/core/plugins/context", () => ({ usePluginContext: () => ({ plugins: [] }) }));
 const {
   getRole,
   listPermissions,
@@ -32,6 +35,8 @@ const {
   checkPermissions,
   createRole,
   deleteRole,
+  listRoleUserAssignments,
+  listRoleGroupAssignments,
 } = client;
 
 import RolePage from "@/app/dashboard/permissions/roles/role/RolePage";
@@ -68,6 +73,8 @@ beforeEach(() => {
     permission("role.read", "See roles"),
     permission("role.update", "Edit roles"),
   ]);
+  listRoleUserAssignments.mockResolvedValue([]);
+  listRoleGroupAssignments.mockResolvedValue([]);
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -106,6 +113,62 @@ describe("RolePage", () => {
     expect(await screen.findByRole("checkbox", { name: "See roles" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "Edit roles" })).not.toBeChecked();
     expect(listPermissions).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens on the permissions, and shows who has the role on the other tab", async () => {
+    listRoleUserAssignments.mockResolvedValue([
+      {
+        id: 4,
+        user_id: 9,
+        name: "Sara Ahmed",
+        username: "sara",
+        role_id: 7,
+        role_name: "course_author",
+        scope: "global",
+        scope_object_id: null,
+        assigned_at: "2026-10-20T09:00:00Z",
+      },
+    ]);
+    renderWithIntl(<RolePage />);
+
+    const tabs = within(await screen.findByRole("tablist", { name: "Role sections" }));
+    expect(tabs.getByRole("tab", { name: "Permissions" })).toHaveAttribute("aria-selected", "true");
+    expect(listRoleUserAssignments).not.toHaveBeenCalled();
+
+    await userEvent.click(tabs.getByRole("tab", { name: "Assignees" }));
+
+    const panel = within(screen.getByRole("tabpanel", { name: "Assignees" }));
+    expect(await panel.findByText("Sara Ahmed")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "See roles" })).not.toBeInTheDocument();
+    expect(listRoleUserAssignments.mock.calls[0].slice(0, 2)).toEqual(["test-token", 7]);
+  });
+
+  it("keeps the permissions checked while the other tab is open", async () => {
+    renderWithIntl(<RolePage />);
+
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Edit roles" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Assignees" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Permissions" }));
+
+    expect(screen.getByRole("checkbox", { name: "Edit roles" })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
+  });
+
+  it("opens another role on its permissions", async () => {
+    const { rerender } = renderWithIntl(<RolePage />);
+    await userEvent.click(await screen.findByRole("tab", { name: "Assignees" }));
+
+    nav.query = "id=8";
+    rerender(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>
+        <RolePage />
+      </NextIntlClientProvider>,
+    );
+
+    expect(await screen.findByRole("tab", { name: "Permissions" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   });
 
   it("shows a spinner while the permissions load", async () => {

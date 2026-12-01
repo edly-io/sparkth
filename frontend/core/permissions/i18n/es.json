@@ -138,6 +138,38 @@
           "granted": "<strong>{granted}</strong> de {total} permisos concedidos",
           "groupCount": "{granted} de {total}",
           "allInCategory": "Todos los permisos en {category}"
+        },
+        "tabs": {
+          "label": "Secciones del rol",
+          "permissions": "Permisos",
+          "assignees": "Asignaciones"
+        },
+        "assignees": {
+          "label": "Grupos y personas con este rol",
+          "intro": "Todos los que aparecen abajo pueden hacer lo que este rol permite, en el lugar indicado.",
+          "empty": "Nadie tiene este rol todavía.",
+          "group": "Grupo",
+          "loading": "Cargando las asignaciones del rol…",
+          "groupsFailed": "No se pudieron cargar los grupos con este rol. Inténtalo más tarde.",
+          "peopleFailed": "No se pudieron cargar las personas con este rol. Inténtalo más tarde.",
+          "moreGroups": "Mostrar más grupos",
+          "morePeople": "Mostrar más personas",
+          "moreFailed": "No se pudo cargar más. Inténtalo de nuevo.",
+          "columns": {
+            "assignee": "Asignado a",
+            "where": "Dónde se aplica",
+            "since": "Desde"
+          },
+          "where": {
+            "global": "Toda la plataforma",
+            "own": "Sus propios registros",
+            "whitelist": "Lista blanca de correos",
+            "plugin": "Plugin · {id}",
+            "group": "Grupo · {id}",
+            "user": "Usuario · {id}",
+            "role": "Rol · {id}",
+            "other": "{scope} · {id}"
+          }
         }
       },
       "cancel": "Cancelar"

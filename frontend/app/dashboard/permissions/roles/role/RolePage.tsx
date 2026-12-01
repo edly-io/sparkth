@@ -10,11 +10,13 @@ import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
 import { Button } from "@/core/components/ui/Button";
 import { Spinner } from "@/core/components/ui/Spinner";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/Tabs";
 import { createRole, deleteRole } from "@/core/permissions/client";
 import { CreateRoleDialog } from "@/core/permissions/components/ui/CreateRoleDialog";
 import { DeleteRoleDialog } from "@/core/permissions/components/ui/DeleteRoleDialog";
 import { EditRoleDialog } from "@/core/permissions/components/ui/EditRoleDialog";
 import { RiskChips } from "@/core/permissions/components/ui/RiskChips";
+import { RoleAssignees } from "@/core/permissions/components/ui/RoleAssignees";
 import { AutomaticRoleBadge, RoleTypeBadge } from "@/core/permissions/components/ui/RoleBadges";
 import { RolePermissionList } from "@/core/permissions/components/ui/RolePermissionList";
 import { usePermissionList, useRoleAccess } from "@/core/permissions/hooks";
@@ -22,15 +24,12 @@ import { ROLES_PATH, getRolePath } from "@/core/permissions/paths";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type { RoleCreate } from "@/core/permissions/types";
 
+/** The role page's tabs, in the order shown. */
+const TABS = ["permissions", "assignees"] as const;
+
 /**
- * One role's page, for the role named by `?id=`: a breadcrumb back through Access & permissions and
- * Roles, then the role's name as the page heading with its badges, description and risks, and every
- * permission with the role's own checked. What the signed-in user may do decides the rest: those
- * who may change a custom role can edit its name and description and check and uncheck its
- * permissions, with Save enabled once the permissions differ and saying so once saved; those who
- * may create roles can duplicate this one, which opens the duplicate; and those who may delete a
- * custom role can delete it, which goes back to Roles. Says so too when there is no such role, it
- * can't be loaded or saving fails.
+ * One role's page, for the role named by `?id=`: its heading and actions, then its permissions and
+ * its assignees on two tabs. What the signed-in user may do decides the actions and edits it offers.
  */
 export default function RolePage() {
   const t = useTranslations("permissions.roles.detail");
@@ -43,11 +42,15 @@ export default function RolePage() {
   const [editing, setEditing] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [tab, setTab] = useState<(typeof TABS)[number]>("permissions");
   const { canCreate, canChange, canDelete } = useRoleAccess(
     roleId === null ? null : token,
     roleId ?? undefined,
   );
   const { permissionList, load: loadPermissionList } = usePermissionList(token);
+
+  // Another role opens on its permissions, whichever tab the last one was left on.
+  useEffect(() => setTab("permissions"), [roleId]);
 
   useEffect(() => loadPermissionList(), [loadPermissionList]);
 
@@ -168,49 +171,63 @@ export default function RolePage() {
         onSave={saveDetails}
         onClose={() => setEditing(false)}
       />
-      {permissionList.status === "loading" && (
-        <div
-          role="status"
-          aria-label={t("permissionsLoading")}
-          className="flex justify-center py-8"
-        >
-          <Spinner size="md" />
-        </div>
-      )}
-      {permissionList.status === "failed" && (
-        <Alert severity="error">{t("permissionsFailed")}</Alert>
-      )}
-      {permissionList.status === "loaded" && (
-        <RolePermissionList
-          permissions={permissionList.permissions}
-          checked={checked}
-          onChange={!canEdit || saveStatus === "saving" ? undefined : setChecked}
-          actions={
-            canEdit && (
-              <>
-                {saveStatus === "failed" && (
-                  <p role="alert" className="text-sm text-error-600">
-                    {t("saveFailed")}
-                  </p>
-                )}
-                {saveStatus === "saved" && (
-                  <p role="status" className="text-sm text-success-700 dark:text-success-300">
-                    {t("saved")}
-                  </p>
-                )}
-                <Button
-                  size="sm"
-                  loading={saveStatus === "saving"}
-                  disabled={!changed}
-                  onClick={saveChecked}
-                >
-                  {t("save")}
-                </Button>
-              </>
-            )
-          }
-        />
-      )}
+      <Tabs value={tab} onValueChange={setTab} className="space-y-6">
+        <TabsList aria-label={t("tabs.label")}>
+          {TABS.map((key) => (
+            <TabsTrigger key={key} value={key}>
+              {t(`tabs.${key}`)}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value="assignees">
+          <RoleAssignees roleId={role.id} />
+        </TabsContent>
+        <TabsContent value="permissions">
+          {permissionList.status === "loading" && (
+            <div
+              role="status"
+              aria-label={t("permissionsLoading")}
+              className="flex justify-center py-8"
+            >
+              <Spinner size="md" />
+            </div>
+          )}
+          {permissionList.status === "failed" && (
+            <Alert severity="error">{t("permissionsFailed")}</Alert>
+          )}
+          {permissionList.status === "loaded" && (
+            <RolePermissionList
+              permissions={permissionList.permissions}
+              checked={checked}
+              onChange={!canEdit || saveStatus === "saving" ? undefined : setChecked}
+              actions={
+                canEdit && (
+                  <>
+                    {saveStatus === "failed" && (
+                      <p role="alert" className="text-sm text-error-600">
+                        {t("saveFailed")}
+                      </p>
+                    )}
+                    {saveStatus === "saved" && (
+                      <p role="status" className="text-sm text-success-700 dark:text-success-300">
+                        {t("saved")}
+                      </p>
+                    )}
+                    <Button
+                      size="sm"
+                      loading={saveStatus === "saving"}
+                      disabled={!changed}
+                      onClick={saveChecked}
+                    >
+                      {t("save")}
+                    </Button>
+                  </>
+                )
+              }
+            />
+          )}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

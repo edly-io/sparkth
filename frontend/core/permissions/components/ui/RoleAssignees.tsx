@@ -1,0 +1,214 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useFormatter, useTranslations } from "next-intl";
+import { useAuth } from "@/core/auth/hooks";
+import { Alert } from "@/core/components/ui/Alert";
+import { Button } from "@/core/components/ui/Button";
+import { Spinner } from "@/core/components/ui/Spinner";
+import {
+  listRoleGroupAssignments,
+  listRoleUserAssignments,
+  type RoleAssignmentPageQuery,
+} from "@/core/permissions/client";
+import { usePagedList } from "@/core/permissions/hooks";
+import type {
+  GroupRoleAssignmentResponse,
+  UserRoleAssignmentResponse,
+} from "@/core/permissions/types";
+import { usePluginContext } from "@/core/plugins/context";
+import { displayNameOf } from "@/core/plugins/metadata";
+
+/** How many groups, and how many people, the list shows before offering more. */
+export const ASSIGNEES_PAGE_SIZE = 50;
+
+/** One assignee of the role as the list shows it. */
+interface Assignee {
+  /** Unique in the list: a group's and a person's assignment can share an id. */
+  key: string;
+  name: string;
+  /** The person's username; a group has none. */
+  username: string | null;
+  scope: string;
+  scopeObjectId: string | null;
+  /** Whether a person holds the role over their own records only. */
+  appliesToOwnRecords: boolean;
+  assignedAt: string;
+}
+
+function getGroupAssignee(assignment: GroupRoleAssignmentResponse): Assignee {
+  return {
+    key: `group-${assignment.id}`,
+    name: assignment.group_name,
+    username: null,
+    scope: assignment.scope,
+    scopeObjectId: assignment.scope_object_id,
+    appliesToOwnRecords: false,
+    assignedAt: assignment.assigned_at,
+  };
+}
+
+function getPersonAssignee(assignment: UserRoleAssignmentResponse): Assignee {
+  return {
+    key: `person-${assignment.id}`,
+    name: assignment.name,
+    username: assignment.username,
+    scope: assignment.scope,
+    scopeObjectId: assignment.scope_object_id,
+    appliesToOwnRecords:
+      assignment.scope === "user" && assignment.scope_object_id === String(assignment.user_id),
+    assignedAt: assignment.assigned_at,
+  };
+}
+
+/**
+ * A table of the groups, then the people, given the role `roleId`: who, where it applies and since
+ * when. Each kind loads a page at a time.
+ */
+export function RoleAssignees({ roleId }: { roleId: number }) {
+  const t = useTranslations("permissions.roles.detail.assignees");
+  const format = useFormatter();
+  const { token } = useAuth();
+  const { plugins } = usePluginContext();
+  const loadGroups = useCallback(
+    async (activeToken: string, page: RoleAssignmentPageQuery) =>
+      (await listRoleGroupAssignments(activeToken, roleId, page)).map(getGroupAssignee),
+    [roleId],
+  );
+  const loadPeople = useCallback(
+    async (activeToken: string, page: RoleAssignmentPageQuery) =>
+      (await listRoleUserAssignments(activeToken, roleId, page)).map(getPersonAssignee),
+    [roleId],
+  );
+  const groups = usePagedList(token, loadGroups, ASSIGNEES_PAGE_SIZE);
+  const people = usePagedList(token, loadPeople, ASSIGNEES_PAGE_SIZE);
+  const lists = [groups.list, people.list];
+  const rows = useRef(new Map<string, HTMLTableRowElement>());
+  // The row to move focus to once it is shown, such as the first one a "show more" added.
+  const [focusKey, setFocusKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (focusKey === null) return;
+    rows.current.get(focusKey)?.focus();
+    setFocusKey(null);
+  }, [focusKey]);
+
+  const showMore = async ({ loadMore }: typeof groups) => {
+    const firstAdded = await loadMore();
+    if (firstAdded) setFocusKey(firstAdded.key);
+  };
+
+  const formatPlugin = (pluginName: string) => {
+    const plugin = plugins.find(({ plugin_name }) => plugin_name === pluginName);
+    return plugin ? displayNameOf(plugin) : pluginName;
+  };
+
+  const formatWhere = ({ scope, scopeObjectId, appliesToOwnRecords }: Assignee) => {
+    if (appliesToOwnRecords) return t("where.own");
+    if (scopeObjectId === null) {
+      // A scope kind with no name here, such as one a plugin declares, shows as it is stored.
+      return scope === "global" || scope === "whitelist" ? t(`where.${scope}`) : scope;
+    }
+    switch (scope) {
+      case "plugin":
+        return t("where.plugin", { id: formatPlugin(scopeObjectId) });
+      case "group":
+      case "user":
+      case "role":
+        return t(`where.${scope}`, { id: scopeObjectId });
+      default:
+        return t("where.other", { scope, id: scopeObjectId });
+    }
+  };
+
+  if (lists.some(({ status }) => status === "loading")) {
+    return (
+      <div role="status" aria-label={t("loading")} className="flex justify-center py-8">
+        <Spinner size="md" />
+      </div>
+    );
+  }
+
+  const assignees = lists.flatMap((list) => (list.status === "loaded" ? list.entries : []));
+  const failed = lists.some(({ status }) => status === "failed");
+  const moreFailed = lists.some((list) => list.status === "loaded" && list.more === "failed");
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">{t("intro")}</p>
+      {groups.list.status === "failed" && <Alert severity="error">{t("groupsFailed")}</Alert>}
+      {people.list.status === "failed" && <Alert severity="error">{t("peopleFailed")}</Alert>}
+      {!failed && assignees.length === 0 && (
+        <p className="rounded-lg border border-border bg-card p-12 text-center text-muted-foreground">
+          {t("empty")}
+        </p>
+      )}
+      {assignees.length > 0 && (
+        <div className="overflow-x-auto rounded-lg border border-border bg-card">
+          <table aria-label={t("label")} className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-border bg-surface-variant/50 text-muted-foreground">
+                <th scope="col" className="px-4 py-3 font-medium">
+                  {t("columns.assignee")}
+                </th>
+                <th scope="col" className="px-4 py-3 font-medium">
+                  {t("columns.where")}
+                </th>
+                <th scope="col" className="px-4 py-3 font-medium">
+                  {t("columns.since")}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {assignees.map((assignee) => (
+                <tr
+                  key={assignee.key}
+                  ref={(row) => {
+                    if (row) rows.current.set(assignee.key, row);
+                    else rows.current.delete(assignee.key);
+                  }}
+                  tabIndex={-1}
+                  className="border-b border-border last:border-b-0"
+                >
+                  <td className="px-4 py-3">
+                    <p className="text-base font-medium text-foreground">{assignee.name}</p>
+                    <p className="text-muted-foreground">
+                      {assignee.username === null ? t("group") : `@${assignee.username}`}
+                    </p>
+                  </td>
+                  <td className="px-4 py-3 text-foreground">{formatWhere(assignee)}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
+                    {format.dateTime(new Date(assignee.assignedAt), { dateStyle: "medium" })}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {moreFailed && <Alert severity="error">{t("moreFailed")}</Alert>}
+      <div className="flex flex-wrap gap-2">
+        {groups.list.status === "loaded" && groups.list.hasNextPage && (
+          <Button
+            variant="outline"
+            size="sm"
+            loading={groups.list.more === "loading"}
+            onClick={() => showMore(groups)}
+          >
+            {t("moreGroups")}
+          </Button>
+        )}
+        {people.list.status === "loaded" && people.list.hasNextPage && (
+          <Button
+            variant="outline"
+            size="sm"
+            loading={people.list.more === "loading"}
+            onClick={() => showMore(people)}
+          >
+            {t("morePeople")}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}

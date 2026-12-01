@@ -5,6 +5,7 @@ import {
   stubPermissionList,
   stubPermissions,
   stubRole,
+  stubAssignmentsOfRole,
   stubRoleAssignments,
   stubRoles,
 } from "./utils/permissions";
@@ -240,6 +241,37 @@ test.describe("access & permissions", () => {
     await expect(
       page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Roles" }),
     ).toBeVisible();
+  });
+
+  test("shows who has a role on its page", async ({ page }) => {
+    await stubPermissions(page, SECTION_PERMISSIONS);
+    await stubRole(page, COURSE_EDITOR);
+    await stubPermissionList(page, []);
+    const held = {
+      role_id: COURSE_EDITOR.id,
+      role_name: COURSE_EDITOR.name,
+      assigned_at: "2026-10-20T09:00:00Z",
+    };
+    const sara = { id: 4, user_id: 9, name: "Sara Ahmed", username: "sara" };
+    const csStaff = { id: 2, group_id: 3, group_name: "CS staff" };
+    await stubAssignmentsOfRole(
+      page,
+      COURSE_EDITOR.id,
+      [{ ...held, ...sara, scope: "global", scope_object_id: null }],
+      [{ ...held, ...csStaff, scope: "plugin", scope_object_id: "openedx" }],
+    );
+    await page.goto("/dashboard/permissions/roles/role?id=1");
+
+    await page.getByRole("tab", { name: "Assignees" }).click();
+
+    const rows = page
+      .getByRole("table", { name: "Groups and people with this role" })
+      .locator("tbody")
+      .getByRole("row");
+    await expect(rows.nth(0)).toContainText("CS staff");
+    await expect(rows.nth(0)).toContainText("Plugin ·");
+    await expect(rows.nth(1)).toContainText("Sara Ahmed");
+    await expect(rows.nth(1)).toContainText("Whole platform");
   });
 
   test("saves the permissions checked on a role's page", async ({ page }) => {

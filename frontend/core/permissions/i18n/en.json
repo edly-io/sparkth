@@ -138,6 +138,38 @@
           "granted": "<strong>{granted}</strong> of {total} permissions granted",
           "groupCount": "{granted} of {total}",
           "allInCategory": "All permissions in {category}"
+        },
+        "tabs": {
+          "label": "Role sections",
+          "permissions": "Permissions",
+          "assignees": "Assignees"
+        },
+        "assignees": {
+          "label": "Groups and people with this role",
+          "intro": "Everyone below can do what this role allows, in the place shown.",
+          "empty": "No one has this role yet.",
+          "group": "Group",
+          "loading": "Loading who has this role…",
+          "groupsFailed": "Couldn't load the groups with this role. Try again later.",
+          "peopleFailed": "Couldn't load the people with this role. Try again later.",
+          "moreGroups": "Show more groups",
+          "morePeople": "Show more people",
+          "moreFailed": "Couldn't load more. Try again.",
+          "columns": {
+            "assignee": "Assignee",
+            "where": "Where it applies",
+            "since": "Since"
+          },
+          "where": {
+            "global": "Whole platform",
+            "own": "Their own records",
+            "whitelist": "Email whitelist",
+            "plugin": "Plugin · {id}",
+            "group": "Group · {id}",
+            "user": "User · {id}",
+            "role": "Role · {id}",
+            "other": "{scope} · {id}"
+          }
         }
       },
       "cancel": "Cancel"
