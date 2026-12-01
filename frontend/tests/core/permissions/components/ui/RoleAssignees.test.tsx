@@ -312,7 +312,7 @@ describe("RoleAssignees", () => {
         within(table)
           .getAllByRole("columnheader")
           .map((header) => header.textContent),
-      ).toEqual(["Who", "Where it applies", "Since", "Actions"]);
+      ).toEqual(["Assignee", "Where it applies", "Since", "Actions"]);
     });
 
     it("offers no Remove to someone who may not take the role away", async () => {
