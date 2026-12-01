@@ -13,3 +13,10 @@ class PermissionRisk(StrEnum):
     PRIVATE_DATA = "private_data"
     # Lets the holder delete something for everyone.
     DELETES = "deletes"
+
+
+class AssigneeType(StrEnum):
+    """What a role is assigned to."""
+
+    USER = "user"
+    GROUP = "group"
