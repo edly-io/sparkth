@@ -321,21 +321,21 @@ describe("RoleAssignees", () => {
       ).toEqual(["Assignee", "Where it applies", "Since", "Actions"]);
     });
 
-    it("offers no Remove to someone who may not take the role away", async () => {
+    it("offers no Revoke to someone who may not take the role away", async () => {
       renderWithIntl(<RoleAssignees roleId={7} canRemove={false} />);
 
       await screen.findByText("Sara Ahmed");
-      expect(screen.queryByRole("button", { name: /Remove/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Revoke/ })).not.toBeInTheDocument();
     });
 
     it("asks before removing, naming the person and where the role applies", async () => {
       renderWithIntl(<RoleAssignees roleId={7} canRemove />);
 
       await userEvent.click(
-        await screen.findByRole("button", { name: "Remove role from Sara Ahmed" }),
+        await screen.findByRole("button", { name: "Revoke role from Sara Ahmed" }),
       );
 
-      const dialog = screen.getByRole("dialog", { name: "Remove this role from Sara Ahmed?" });
+      const dialog = screen.getByRole("dialog", { name: "Revoke this role from Sara Ahmed?" });
       expect(dialog).toHaveTextContent(
         "Sara Ahmed will no longer have this role at: Whole platform. This takes effect right away.",
       );
@@ -346,7 +346,7 @@ describe("RoleAssignees", () => {
       renderWithIntl(<RoleAssignees roleId={7} canRemove />);
 
       await userEvent.click(
-        await screen.findByRole("button", { name: "Remove role from Sara Ahmed" }),
+        await screen.findByRole("button", { name: "Revoke role from Sara Ahmed" }),
       );
       await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
@@ -359,9 +359,9 @@ describe("RoleAssignees", () => {
       renderWithIntl(<RoleAssignees roleId={7} canRemove />);
 
       await userEvent.click(
-        await screen.findByRole("button", { name: "Remove role from Sara Ahmed" }),
+        await screen.findByRole("button", { name: "Revoke role from Sara Ahmed" }),
       );
-      await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+      await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
 
       await waitFor(() => expect(screen.queryByText("Sara Ahmed")).not.toBeInTheDocument());
       expect(revokeUserRoleAssignment).toHaveBeenCalledWith("test-token", 7, 4);
@@ -375,12 +375,12 @@ describe("RoleAssignees", () => {
       renderWithIntl(<RoleAssignees roleId={7} canRemove />);
 
       await userEvent.click(
-        await screen.findByRole("button", { name: "Remove role from CS staff" }),
+        await screen.findByRole("button", { name: "Revoke role from CS staff" }),
       );
       expect(screen.getByRole("dialog")).toHaveTextContent(
         "Everyone in CS staff will no longer have this role through the group at: Whole platform.",
       );
-      await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+      await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
 
       await waitFor(() => expect(screen.queryByText("CS staff")).not.toBeInTheDocument());
       expect(revokeGroupRoleAssignment).toHaveBeenCalledWith("test-token", 7, 2);
@@ -392,12 +392,12 @@ describe("RoleAssignees", () => {
       renderWithIntl(<RoleAssignees roleId={7} canRemove />);
 
       await userEvent.click(
-        await screen.findByRole("button", { name: "Remove role from Sara Ahmed" }),
+        await screen.findByRole("button", { name: "Revoke role from Sara Ahmed" }),
       );
-      await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+      await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
 
       expect(await screen.findByRole("alert")).toHaveTextContent(
-        "Couldn't remove the role. Try again.",
+        "Couldn't revoke the role. Try again.",
       );
       expect(screen.getByText("Sara Ahmed")).toBeInTheDocument();
     });
@@ -409,9 +409,9 @@ describe("RoleAssignees", () => {
       renderWithIntl(<RoleAssignees roleId={7} canRemove />);
 
       await userEvent.click(
-        await screen.findByRole("button", { name: "Remove role from Sara Ahmed" }),
+        await screen.findByRole("button", { name: "Revoke role from Sara Ahmed" }),
       );
-      await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+      await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
 
       await waitFor(() => expect(screen.queryByText("Sara Ahmed")).not.toBeInTheDocument());
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -421,14 +421,14 @@ describe("RoleAssignees", () => {
       renderWithIntl(<RoleAssignees roleId={7} canRemove />);
 
       await userEvent.click(
-        await screen.findByRole("button", { name: "Remove role from Sara Ahmed" }),
+        await screen.findByRole("button", { name: "Revoke role from Sara Ahmed" }),
       );
-      await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+      await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
       await waitFor(() => expect(screen.getAllByRole("row").slice(1)[1]).toHaveFocus());
       expect(screen.getAllByRole("row").slice(1)[1]).toHaveTextContent("Omar Farooq");
 
-      await userEvent.click(screen.getByRole("button", { name: "Remove role from Omar Farooq" }));
-      await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+      await userEvent.click(screen.getByRole("button", { name: "Revoke role from Omar Farooq" }));
+      await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
       await waitFor(() => expect(screen.getAllByRole("row")[1]).toHaveFocus());
       expect(screen.getAllByRole("row")[1]).toHaveTextContent("CS staff");
     });
@@ -445,7 +445,7 @@ describe("RoleAssignees", () => {
         expect(screen.getAllByRole("row").slice(1)[ASSIGNEES_PAGE_SIZE]).toHaveFocus(),
       );
 
-      await userEvent.click(screen.getByRole("button", { name: "Remove role from Person 1" }));
+      await userEvent.click(screen.getByRole("button", { name: "Revoke role from Person 1" }));
       await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
       expect(screen.getAllByRole("row").slice(1)[ASSIGNEES_PAGE_SIZE]).not.toHaveFocus();
@@ -460,9 +460,9 @@ describe("RoleAssignees", () => {
       renderWithIntl(<RoleAssignees roleId={7} canRemove />);
 
       await userEvent.click(
-        await screen.findByRole("button", { name: "Remove role from Person 1" }),
+        await screen.findByRole("button", { name: "Revoke role from Person 1" }),
       );
-      await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+      await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
       await waitFor(() => expect(screen.queryByText("Person 1")).not.toBeInTheDocument());
       await userEvent.click(screen.getByRole("button", { name: "Show more people" }));
 
@@ -483,8 +483,8 @@ describe("RoleAssignees", () => {
       await screen.findByRole("table", { name: LIST });
 
       for (let id = 1; id <= ASSIGNEES_PAGE_SIZE; id += 1) {
-        await userEvent.click(screen.getByRole("button", { name: `Remove role from Group ${id}` }));
-        await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+        await userEvent.click(screen.getByRole("button", { name: `Revoke role from Group ${id}` }));
+        await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
         await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
       }
 
@@ -499,7 +499,7 @@ describe("RoleAssignees", () => {
       renderWithIntl(<RoleAssignees roleId={7} canRemove />);
 
       await userEvent.click(
-        await screen.findByRole("button", { name: "Remove role from Fatima Saleem" }),
+        await screen.findByRole("button", { name: "Revoke role from Fatima Saleem" }),
       );
 
       expect(screen.getByRole("dialog")).toHaveTextContent(
@@ -515,13 +515,13 @@ describe("RoleAssignees", () => {
       renderWithIntl(<RoleAssignees roleId={7} canRemove />);
 
       await userEvent.click(
-        await screen.findByRole("button", { name: "Remove role from Sara Ahmed" }),
+        await screen.findByRole("button", { name: "Revoke role from Sara Ahmed" }),
       );
       const warning = "may lose access to their own conversations, AI keys and files.";
       expect(screen.getByRole("dialog")).toHaveTextContent(`Sara Ahmed ${warning}`);
       await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
-      await userEvent.click(screen.getByRole("button", { name: "Remove role from Omar Farooq" }));
+      await userEvent.click(screen.getByRole("button", { name: "Revoke role from Omar Farooq" }));
       expect(screen.getByRole("dialog")).not.toHaveTextContent(warning);
       expect(screen.getByRole("dialog")).not.toHaveTextContent("This is your own access.");
     });
@@ -532,9 +532,9 @@ describe("RoleAssignees", () => {
       renderWithIntl(<RoleAssignees roleId={7} canRemove />);
 
       await userEvent.click(
-        await screen.findByRole("button", { name: "Remove role from Sara Ahmed" }),
+        await screen.findByRole("button", { name: "Revoke role from Sara Ahmed" }),
       );
-      await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+      await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
 
       const empty = await screen.findByText("No one has this role yet.");
       await waitFor(() => expect(empty).toHaveFocus());
