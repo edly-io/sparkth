@@ -77,6 +77,18 @@ describe("RoleAssignees", () => {
     ).toBeInTheDocument();
   });
 
+  it("heads the columns: who, where the role applies and since when", async () => {
+    listRoleUserAssignments.mockResolvedValue([userAssignment(4)]);
+    renderWithIntl(<RoleAssignees roleId={7} />);
+
+    const table = await screen.findByRole("table", { name: LIST });
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((header) => header.textContent),
+    ).toEqual(["Who", "Where it applies", "Since"]);
+  });
+
   it("lists the groups, then the people, with where the role applies and since when", async () => {
     listRoleUserAssignments.mockResolvedValue([
       userAssignment(4, { name: "Sara Ahmed", username: "sara" }),
@@ -86,7 +98,9 @@ describe("RoleAssignees", () => {
     ]);
     renderWithIntl(<RoleAssignees roleId={7} />);
 
-    const rows = within(await screen.findByRole("list", { name: LIST })).getAllByRole("listitem");
+    const rows = within(await screen.findByRole("table", { name: LIST }))
+      .getAllByRole("row")
+      .slice(1);
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent("CS staff");
     expect(rows[0]).toHaveTextContent("Group");
@@ -94,7 +108,7 @@ describe("RoleAssignees", () => {
     expect(rows[1]).toHaveTextContent("Sara Ahmed");
     expect(rows[1]).toHaveTextContent("@sara");
     expect(rows[1]).toHaveTextContent("Whole platform");
-    expect(rows[1]).toHaveTextContent("Since Oct 20, 2026");
+    expect(rows[1]).toHaveTextContent("Oct 20, 2026");
     expect(listRoleGroupAssignments).toHaveBeenCalledWith("test-token", 7, FIRST_PAGE);
     expect(listRoleUserAssignments).toHaveBeenCalledWith("test-token", 7, FIRST_PAGE);
   });
@@ -108,7 +122,9 @@ describe("RoleAssignees", () => {
     ]);
     renderWithIntl(<RoleAssignees roleId={7} />);
 
-    const rows = within(await screen.findByRole("list", { name: LIST })).getAllByRole("listitem");
+    const rows = within(await screen.findByRole("table", { name: LIST }))
+      .getAllByRole("row")
+      .slice(1);
     expect(rows[0]).toHaveTextContent("Their own records");
     expect(rows[1]).toHaveTextContent("User · 42");
     expect(rows[2]).toHaveTextContent("Plugin · not-loaded");
@@ -124,7 +140,9 @@ describe("RoleAssignees", () => {
     ]);
     renderWithIntl(<RoleAssignees roleId={7} />);
 
-    const rows = within(await screen.findByRole("list", { name: LIST })).getAllByRole("listitem");
+    const rows = within(await screen.findByRole("table", { name: LIST }))
+      .getAllByRole("row")
+      .slice(1);
     expect(rows[0]).toHaveTextContent("Group · 3");
     expect(rows[1]).toHaveTextContent("Role · 9");
     expect(rows[2]).toHaveTextContent("Email whitelist");
@@ -154,7 +172,7 @@ describe("RoleAssignees", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Show more groups" }));
 
     const added = await screen.findByText(`Group ${ASSIGNEES_PAGE_SIZE + 1}`);
-    const rows = screen.getAllByRole("listitem");
+    const rows = screen.getAllByRole("row").slice(1);
     expect(rows[ASSIGNEES_PAGE_SIZE]).toContainElement(added);
     expect(rows[ASSIGNEES_PAGE_SIZE]).toHaveFocus();
     expect(rows[ASSIGNEES_PAGE_SIZE + 1]).toHaveTextContent("Person 1");
@@ -164,7 +182,7 @@ describe("RoleAssignees", () => {
     renderWithIntl(<RoleAssignees roleId={7} />);
 
     expect(await screen.findByText("No one has this role yet.")).toBeInTheDocument();
-    expect(screen.queryByRole("list", { name: LIST })).not.toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: LIST })).not.toBeInTheDocument();
   });
 
   it("shows one page of people, and adds the next when asked for more", async () => {
@@ -173,8 +191,8 @@ describe("RoleAssignees", () => {
       .mockResolvedValueOnce(MORE_THAN_A_PAGE.slice(ASSIGNEES_PAGE_SIZE));
     renderWithIntl(<RoleAssignees roleId={7} />);
 
-    const list = await screen.findByRole("list", { name: LIST });
-    expect(within(list).getAllByRole("listitem")).toHaveLength(ASSIGNEES_PAGE_SIZE);
+    const list = await screen.findByRole("table", { name: LIST });
+    expect(within(list).getAllByRole("row").slice(1)).toHaveLength(ASSIGNEES_PAGE_SIZE);
     await userEvent.click(screen.getByRole("button", { name: "Show more people" }));
 
     expect(await within(list).findByText(`Person ${ASSIGNEES_PAGE_SIZE + 1}`)).toBeInTheDocument();
@@ -191,7 +209,9 @@ describe("RoleAssignees", () => {
       .mockResolvedValueOnce([...MORE_THAN_A_PAGE.slice(ASSIGNEES_PAGE_SIZE), ...MORE_THAN_A_PAGE]);
     const { rerender } = renderWithIntl(<RoleAssignees roleId={7} />);
     await userEvent.click(await screen.findByRole("button", { name: "Show more people" }));
-    await waitFor(() => expect(screen.getAllByRole("listitem")[ASSIGNEES_PAGE_SIZE]).toHaveFocus());
+    await waitFor(() =>
+      expect(screen.getAllByRole("row").slice(1)[ASSIGNEES_PAGE_SIZE]).toHaveFocus(),
+    );
 
     const more = screen.getByRole("button", { name: "Show more people" });
     more.focus();
@@ -209,7 +229,7 @@ describe("RoleAssignees", () => {
     listRoleUserAssignments.mockResolvedValue(MORE_THAN_A_PAGE.slice(0, ASSIGNEES_PAGE_SIZE));
     renderWithIntl(<RoleAssignees roleId={7} />);
 
-    await screen.findByRole("list", { name: LIST });
+    await screen.findByRole("table", { name: LIST });
     expect(screen.queryByRole("button", { name: /Show more/ })).not.toBeInTheDocument();
   });
 
@@ -258,7 +278,7 @@ describe("RoleAssignees", () => {
     expect(await screen.findByText("Omar Farooq")).toBeInTheDocument();
     await act(async () => finishNextPage(MORE_THAN_A_PAGE.slice(ASSIGNEES_PAGE_SIZE)));
 
-    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getAllByRole("row").slice(1)).toHaveLength(1);
     expect(listRoleUserAssignments).toHaveBeenLastCalledWith("test-token", 8, FIRST_PAGE);
   });
 });
