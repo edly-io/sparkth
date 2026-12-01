@@ -6,7 +6,12 @@ import {
   getRole,
   listGroups,
   listPermissions,
+  listRoleAssignments,
+  listRoleGroupAssignments,
   listRoles,
+  listRoleUserAssignments,
+  revokeGroupRoleAssignment,
+  revokeUserRoleAssignment,
   setRolePermissions,
   updateRoleDetails,
 } from "@/core/permissions/client";
@@ -50,6 +55,21 @@ describe("getRole", () => {
     expect(new URL(request.url).pathname).toBe("/api/v1/permissions/roles/7");
     expect(request.headers.get("authorization")).toBe("Bearer test-token");
     expect(result).toEqual(role);
+  });
+});
+
+describe("listRoleAssignments", () => {
+  it("GETs /api/v1/permissions/assignments and returns the page with its total", async () => {
+    const page = { assignments: [], total: 0 };
+    const spy = mockFetch(page);
+
+    const result = await listRoleAssignments("test-token");
+
+    const request = sentRequest(spy);
+    expect(request.method).toBe("GET");
+    expect(new URL(request.url).pathname).toBe("/api/v1/permissions/assignments");
+    expect(request.headers.get("authorization")).toBe("Bearer test-token");
+    expect(result).toEqual(page);
   });
 });
 
@@ -165,6 +185,70 @@ describe("deleteRole", () => {
     const request = sentRequest(spy);
     expect(request.method).toBe("DELETE");
     expect(new URL(request.url).pathname).toBe("/api/v1/permissions/roles/5");
+    expect(request.headers.get("authorization")).toBe("Bearer test-token");
+  });
+});
+
+describe("listRoleUserAssignments", () => {
+  it("GETs the asked page of the role's user assignments and returns them", async () => {
+    const assignments = [{ id: 4, user_id: 9, name: "Sara Ahmed", username: "sara" }];
+    const spy = mockFetch(assignments);
+
+    const result = await listRoleUserAssignments("test-token", 7, { limit: 20, offset: 40 });
+
+    const request = sentRequest(spy);
+    const url = new URL(request.url);
+    expect(request.method).toBe("GET");
+    expect(url.pathname).toBe("/api/v1/permissions/roles/7/assignments/users");
+    expect(url.searchParams.get("limit")).toBe("20");
+    expect(url.searchParams.get("offset")).toBe("40");
+    expect(request.headers.get("authorization")).toBe("Bearer test-token");
+    expect(result).toEqual(assignments);
+  });
+});
+
+describe("listRoleGroupAssignments", () => {
+  it("GETs the asked page of the role's group assignments and returns them", async () => {
+    const assignments = [{ id: 2, group_id: 3, group_name: "CS staff" }];
+    const spy = mockFetch(assignments);
+
+    const result = await listRoleGroupAssignments("test-token", 7, { limit: 20, offset: 0 });
+
+    const request = sentRequest(spy);
+    const url = new URL(request.url);
+    expect(request.method).toBe("GET");
+    expect(url.pathname).toBe("/api/v1/permissions/roles/7/assignments/groups");
+    expect(url.searchParams.get("limit")).toBe("20");
+    expect(url.searchParams.get("offset")).toBe("0");
+    expect(request.headers.get("authorization")).toBe("Bearer test-token");
+    expect(result).toEqual(assignments);
+  });
+});
+
+describe("revokeUserRoleAssignment", () => {
+  it("DELETEs the named assignment from the role's user assignments", async () => {
+    const spy = mockFetch(null, 204);
+
+    await revokeUserRoleAssignment("test-token", 7, 4);
+
+    const request = sentRequest(spy);
+    expect(request.method).toBe("DELETE");
+    expect(new URL(request.url).pathname).toBe("/api/v1/permissions/roles/7/assignments/users");
+    expect(await request.json()).toEqual({ assignment_ids: [4] });
+    expect(request.headers.get("authorization")).toBe("Bearer test-token");
+  });
+});
+
+describe("revokeGroupRoleAssignment", () => {
+  it("DELETEs the named assignment from the role's group assignments", async () => {
+    const spy = mockFetch(null, 204);
+
+    await revokeGroupRoleAssignment("test-token", 7, 2);
+
+    const request = sentRequest(spy);
+    expect(request.method).toBe("DELETE");
+    expect(new URL(request.url).pathname).toBe("/api/v1/permissions/roles/7/assignments/groups");
+    expect(await request.json()).toEqual({ assignment_ids: [2] });
     expect(request.headers.get("authorization")).toBe("Bearer test-token");
   });
 });

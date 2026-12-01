@@ -212,7 +212,7 @@ usernames are always served.
 > If a user doesn't have permission to read usernames, no point in coming this far down the route handler.
 >
 > This approach of checking permission is discouraged and permissions should be checked via `USER_READ.require()` or
-> `USER_READ.require_in_global_scope()`
+> `USER_READ.require_globally()`
 >
 > The only reason to check for this permission half way is if we want to serve the analytics via this endpoint with
 > the usernames as optional in the response. I dont think we should do this. We should either serve the usernames

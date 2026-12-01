@@ -1,7 +1,7 @@
 from datetime import datetime
 
-from sparkth.lib.compose.hooks import Agent
 from sparkth.plugins.compose.constants import REFUSAL_MESSAGE
+from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.prompt import render_system_prompt
 from sparkth.plugins.compose.tests.conftest import STUB_AGENT
 

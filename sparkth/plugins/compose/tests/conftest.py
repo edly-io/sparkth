@@ -7,9 +7,9 @@ from contextlib import contextmanager
 import pytest
 from httpx import AsyncClient
 
-from sparkth.lib.compose.hooks import Agent, register_agent
 from sparkth.lib.plugins import SparkthPlugin
 from sparkth.plugins.compose.detached import join_live_tasks
+from sparkth.plugins.compose.lib.hooks import Agent, register_agent
 from sparkth.plugins.compose.tools import get_tool_registry
 
 STUB_AGENT = Agent("stub", "Stub agent", "Stub scope text.", "STUB SECTION", "Stubbing…")
