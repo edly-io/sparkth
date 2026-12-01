@@ -58,8 +58,8 @@ function getPersonAssignee(assignment: UserRoleAssignment): Assignee {
 }
 
 /**
- * The groups, then the people, given the role `roleId`, each with where it applies and since when.
- * Each kind loads a page at a time.
+ * A table of the groups, then the people, given the role `roleId`: who, where it applies and since
+ * when. Each kind loads a page at a time.
  */
 export function RoleAssignees({ roleId }: { roleId: number }) {
   const t = useTranslations("permissions.roles.detail.assignees");
@@ -79,7 +79,7 @@ export function RoleAssignees({ roleId }: { roleId: number }) {
   const groups = usePagedList(token, loadGroups, ASSIGNEES_PAGE_SIZE);
   const people = usePagedList(token, loadPeople, ASSIGNEES_PAGE_SIZE);
   const lists = [groups.list, people.list];
-  const rows = useRef(new Map<string, HTMLLIElement>());
+  const rows = useRef(new Map<string, HTMLTableRowElement>());
   // The row to move focus to once it is shown, such as the first one a "show more" added.
   const [focusKey, setFocusKey] = useState<string | null>(null);
 
@@ -140,35 +140,47 @@ export function RoleAssignees({ roleId }: { roleId: number }) {
         </p>
       )}
       {assignees.length > 0 && (
-        <ul
-          aria-label={t("label")}
-          className="divide-y divide-border rounded-lg border border-border bg-card"
-        >
-          {assignees.map((assignee) => (
-            <li
-              key={assignee.key}
-              ref={(row) => {
-                if (row) rows.current.set(assignee.key, row);
-                else rows.current.delete(assignee.key);
-              }}
-              tabIndex={-1}
-              className="grid gap-x-6 gap-y-1 px-4 py-3 text-sm sm:grid-cols-[2fr_1.5fr_1fr] sm:items-center"
-            >
-              <div className="min-w-0">
-                <p className="text-base font-medium text-foreground">{assignee.name}</p>
-                <p className="text-muted-foreground">
-                  {assignee.username === null ? t("group") : `@${assignee.username}`}
-                </p>
-              </div>
-              <p className="text-foreground">{formatWhere(assignee)}</p>
-              <p className="text-muted-foreground">
-                {t("since", {
-                  date: format.dateTime(new Date(assignee.assignedAt), { dateStyle: "medium" }),
-                })}
-              </p>
-            </li>
-          ))}
-        </ul>
+        <div className="overflow-x-auto rounded-lg border border-border bg-card">
+          <table aria-label={t("label")} className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-border bg-surface-variant/50 text-muted-foreground">
+                <th scope="col" className="px-4 py-3 font-medium">
+                  {t("columns.who")}
+                </th>
+                <th scope="col" className="px-4 py-3 font-medium">
+                  {t("columns.where")}
+                </th>
+                <th scope="col" className="px-4 py-3 font-medium">
+                  {t("columns.since")}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {assignees.map((assignee) => (
+                <tr
+                  key={assignee.key}
+                  ref={(row) => {
+                    if (row) rows.current.set(assignee.key, row);
+                    else rows.current.delete(assignee.key);
+                  }}
+                  tabIndex={-1}
+                  className="border-b border-border last:border-b-0"
+                >
+                  <td className="px-4 py-3">
+                    <p className="text-base font-medium text-foreground">{assignee.name}</p>
+                    <p className="text-muted-foreground">
+                      {assignee.username === null ? t("group") : `@${assignee.username}`}
+                    </p>
+                  </td>
+                  <td className="px-4 py-3 text-foreground">{formatWhere(assignee)}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
+                    {format.dateTime(new Date(assignee.assignedAt), { dateStyle: "medium" })}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {moreFailed && <Alert severity="error">{t("moreFailed")}</Alert>}
       <div className="flex flex-wrap gap-2">

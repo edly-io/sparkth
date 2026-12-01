@@ -135,7 +135,11 @@
           "moreGroups": "Show more groups",
           "morePeople": "Show more people",
           "moreFailed": "Couldn't load more. Try again.",
-          "since": "Since {date}",
+          "columns": {
+            "who": "Who",
+            "where": "Where it applies",
+            "since": "Since"
+          },
           "where": {
             "global": "Whole platform",
             "own": "Their own records",
