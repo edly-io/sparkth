@@ -121,9 +121,10 @@ module = ["pxc.*"]
 ignore_missing_imports = true
 
 # The field-store interface is annotated, so follow it anyway: it is what type-checks
-# SqliteFieldStore against the base class it implements.
+# SqliteFieldStore against the base class it implements. The permission enum is followed
+# too, so a launch level passed as anything else fails the type check.
 [[tool.mypy.overrides]]
-module = ["pxc.lib.field_store", "pxc.lib.fields"]
+module = ["pxc.lib.field_store", "pxc.lib.fields", "pxc.lib.permission"]
 follow_untyped_imports = true
 
 
