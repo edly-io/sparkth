@@ -1,9 +1,9 @@
-from sparkth.lib.compose.hooks import COMPOSE_AGENTS
 from sparkth.lib.frontend import plugin_has_frontend
 from sparkth.lib.frontend.hooks import DISPLAY_INFO, SIDEBAR_ENTRIES, SidebarEntry
 from sparkth.lib.mcp.hooks import MCP_TOOLS
 from sparkth.lib.plugins import get_plugin_loader
 from sparkth.plugins.compose.lib.enums import OptionsFence
+from sparkth.plugins.compose.lib.hooks import COMPOSE_AGENTS
 from sparkth.plugins.pxc.agent import PXC_ACTIVITY_BUILDER
 from sparkth.plugins.pxc.plugin import PxcPlugin
 

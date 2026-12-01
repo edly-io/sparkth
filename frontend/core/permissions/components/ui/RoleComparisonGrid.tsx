@@ -12,7 +12,8 @@ import type { PermissionResponse, RoleResponse } from "@/core/permissions/types"
 
 /** The permission column's width, narrower on small screens, as a CSS variable the table reads. */
 const PERMISSION_COLUMN_WIDTH = "[--permission-column:200px] sm:[--permission-column:320px]";
-const ROLE_COLUMN_WIDTH = 112;
+/** The narrowest a role's column gets; when the roles need more than the page, the table scrolls sideways. */
+const ROLE_COLUMN_MIN_WIDTH = 112;
 
 /**
  * A table of permissions (rows) by roles (columns), named `caption`. Each cell says whether
@@ -38,16 +39,18 @@ export function RoleComparisonGrid({
   const grantedToSomeRole = new Set(roles.flatMap((role) => role.permissions));
 
   return (
-    <div className="w-fit max-w-full overflow-x-auto rounded-xl border border-border bg-card">
+    <div className="overflow-x-auto rounded-xl border border-border bg-card">
       <table
-        className={`${PERMISSION_COLUMN_WIDTH} table-fixed border-separate border-spacing-0 text-sm`}
-        style={{ width: `calc(var(--permission-column) + ${roles.length * ROLE_COLUMN_WIDTH}px)` }}
+        className={`${PERMISSION_COLUMN_WIDTH} w-full table-fixed border-separate border-spacing-0 text-sm`}
+        style={{
+          minWidth: `calc(var(--permission-column) + ${roles.length * ROLE_COLUMN_MIN_WIDTH}px)`,
+        }}
       >
         <caption className="sr-only">{caption}</caption>
         <colgroup>
           <col style={{ width: "var(--permission-column)" }} />
           {roles.map((role) => (
-            <col key={role.id} style={{ width: ROLE_COLUMN_WIDTH }} />
+            <col key={role.id} />
           ))}
         </colgroup>
         <thead>

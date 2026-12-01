@@ -28,7 +28,6 @@ from sparkth.core.analytics.models import raw_events
 from sparkth.core.permissions.models import RoleAssignment
 from sparkth.lib.audit import audited_tool
 from sparkth.lib.audit.callbacks import AUDIT_AT_HANDLER_TAG
-from sparkth.lib.compose.hooks import Agent
 from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.lib.llm import get_llm_service, get_provider
 from sparkth.lib.permissions.scopes import GLOBAL, USER, PermissionScope
@@ -36,6 +35,7 @@ from sparkth.lib.testing import AuditEventsFetcher, ScriptedChatModel, grant_per
 from sparkth.main import app
 from sparkth.plugins.compose.config import get_compose_settings
 from sparkth.plugins.compose.detached import join_live_tasks
+from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.models import (  # noqa: F401 used in route fixture tests
     Conversation,
     ConversationAttachment,
