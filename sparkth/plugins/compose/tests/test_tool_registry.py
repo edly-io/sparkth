@@ -369,11 +369,11 @@ async def stub_build(name: str) -> dict[str, Any]:
 
 
 def _stub_and_lms_hook(mcp_tools: Any) -> None:
-    """A hook with one tool of the stub agent's plugin and one of an LMS plugin."""
+    """A hook with one tool of the stub agent's plugin and one of a plugin that gives Compose no agent."""
     _stub_hook(
         mcp_tools,
         (SparkthPlugin("stub"), Tool(stub_build)),
-        (SparkthPlugin("openedx"), Tool(openedx_create_xblock)),
+        (SparkthPlugin("no-agent"), Tool(openedx_create_xblock)),
     )
 
 
