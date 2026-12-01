@@ -43,9 +43,12 @@ def _get_preview_user_id(learner_id: str) -> int | None:
     return int(digits)
 
 
-async def _get_launch_account(session: AsyncSession, claims: LaunchClaims) -> User | None:
-    """Return the account this token is checked for, or None when there is none or it is soft-deleted."""
-    if claims.course_id == PXC_PREVIEW_COURSE_ID:
+async def _get_launch_account(session: AsyncSession, claims: LaunchClaims, is_preview: bool) -> User | None:
+    """Return the account this token is checked for, or None when there is none or it is soft-deleted.
+
+    A preview token is checked for the user it names, and every other token for the LMS account.
+    """
+    if is_preview:
         user_id = _get_preview_user_id(claims.user_id)
         account = None if user_id is None else await session.get(User, user_id)
     else:
@@ -67,7 +70,7 @@ async def _get_activity_owner_id(session: AsyncSession, activity: str) -> int | 
     return (await get_activity(session, parse_activity_id(activity))).owner_user_id
 
 
-async def _check_launch(claims: LaunchClaims) -> bool:
+async def _check_launch(claims: LaunchClaims, is_preview: bool) -> bool:
     """Whether the token's account may launch the activity at the token's level; a refusal is recorded.
 
     Raises:
@@ -76,7 +79,7 @@ async def _check_launch(claims: LaunchClaims) -> bool:
     level = claims.permission
     async with session_scope() as session:
         owner_user_id = await _get_activity_owner_id(session, claims.activity)
-        account = await _get_launch_account(session, claims)
+        account = await _get_launch_account(session, claims, is_preview)
         permitted = account is not None and await has_launch_permission(
             session, level, owner_user_id, cast(int, account.id)
         )
@@ -119,7 +122,7 @@ async def require_launch_access(claims: LaunchClaims) -> None:
     # check and each record a denial; share one in-flight answer per key if that matters.
     answer = await cache.get(key)
     if answer is None:
-        permitted = await _check_launch(claims)
+        permitted = await _check_launch(claims, is_preview)
         await cache.set(key, "1" if permitted else "0", PXC_LAUNCH_ANSWER_TTL_SECONDS)
     else:
         permitted = answer == "1"
