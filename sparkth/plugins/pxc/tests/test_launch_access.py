@@ -14,8 +14,7 @@ from uuid6 import uuid7
 from sparkth.core import db as core_db
 from sparkth.lib.db import session_scope
 from sparkth.lib.models import User
-from sparkth.lib.testing import AuditEventsFetcher, grant_permissions
-from sparkth.plugins.pxc import launch_access
+from sparkth.lib.testing import AuditEventsFetcher, FakeRedis, grant_permissions
 from sparkth.plugins.pxc.constants import (
     PXC_LMS_USERNAME,
     PXC_PREVIEW_ACTIVITY_INSTANCE,
@@ -143,6 +142,29 @@ async def test_a_previewer_granted_play_opens_the_play_level(
         await require_launch_access(_preview_claims(authored_activity, other, "edit"))
 
 
+async def test_a_previewer_with_the_largest_user_id_is_checked_for_that_user(
+    session: AsyncSession, authors: tuple[User, User], authored_activity: PxcActivity
+) -> None:
+    owner, _ = authors
+    previewer = User(id=2**31 - 1, name="Last", username="last", email="last@example.com", hashed_password="x")
+    session.add(previewer)
+    await session.commit()
+    await grant_permissions(session, previewer, ["pxc.activity.play"], "user", str(owner.id))
+    await require_launch_access(_preview_claims(authored_activity, previewer))
+
+
+async def test_a_preview_token_naming_an_id_past_the_largest_is_refused(
+    session: AsyncSession, authors: tuple[User, User], authored_activity: PxcActivity
+) -> None:
+    owner, _ = authors
+    previewer = User(id=2**31, name="Past", username="past", email="past@example.com", hashed_password="x")
+    session.add(previewer)
+    await session.commit()
+    await grant_permissions(session, previewer, ["pxc.activity.play"], "user", str(owner.id))
+    with pytest.raises(PxcActivityNotPermitted):
+        await require_launch_access(_preview_claims(authored_activity, previewer))
+
+
 async def test_a_soft_deleted_account_holds_nothing(session: AsyncSession, lms_account: User) -> None:
     lms_account.is_deleted = True
     session.add(lms_account)
@@ -221,32 +243,26 @@ async def test_a_preview_token_cannot_borrow_the_lms_accounts_cached_answer(lms_
         await require_launch_access(borrowed)
 
 
-async def test_an_answer_is_reused_for_sixty_seconds(
-    session: AsyncSession, lms_account: User, monkeypatch: pytest.MonkeyPatch
+async def test_an_answer_is_shared_for_sixty_seconds_and_read_again_once_it_expires(
+    session: AsyncSession, lms_account: User, fake_redis: FakeRedis
 ) -> None:
-    clock = [1000.0]
-    monkeypatch.setattr(launch_access, "monotonic", lambda: clock[0])
     await require_launch_access(_lms_claims("mcq"))
+    assert list(fake_redis.ttls.values()) == [60]
     lms_account.is_deleted = True
     session.add(lms_account)
     await session.commit()
-    clock[0] += 59
     await require_launch_access(_lms_claims("mcq"))
-    clock[0] += 2
+    fake_redis.store.clear()
     with pytest.raises(PxcActivityNotPermitted):
         await require_launch_access(_lms_claims("mcq"))
 
 
-async def test_a_refusal_is_recorded_once_per_window(
-    audit_events: AuditEventsFetcher, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    clock = [1000.0]
-    monkeypatch.setattr(launch_access, "monotonic", lambda: clock[0])
+async def test_a_refusal_is_recorded_once_per_answer(audit_events: AuditEventsFetcher, fake_redis: FakeRedis) -> None:
     for _ in range(2):
         with pytest.raises(PxcActivityNotPermitted):
             await require_launch_access(_lms_claims("mcq"))
     assert len(await audit_events()) == 1
-    clock[0] += 61
+    fake_redis.store.clear()
     with pytest.raises(PxcActivityNotPermitted):
         await require_launch_access(_lms_claims("mcq"))
     assert len(await audit_events()) == 2
