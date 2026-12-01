@@ -30,6 +30,7 @@
       "search": "Rechercher des personnes ou des groupes",
       "empty": "Aucun rôle n'a encore été attribué.",
       "noMatches": "Aucune attribution correspondante.",
+      "anywhere": "Partout",
       "showing": "{shown, number} sur {total, number} affichés",
       "more": "Afficher plus",
       "moreFailed": "Impossible d'en charger plus. Réessayez.",

@@ -181,6 +181,49 @@ describe("PeoplePage", () => {
     expect(screen.queryByText("No roles have been given to anyone yet.")).not.toBeInTheDocument();
   });
 
+  it("asks for the assignments at the chosen kind of place, together with the search", async () => {
+    listRoleAssignments.mockResolvedValue({ assignments: [SARA_AS_ADMIN], total: 1 });
+    renderWithIntl(<PeoplePage />);
+    await screen.findByRole("table", { name: "Who has access" });
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search people or groups" }), "sar");
+    await waitFor(() => expect(listRoleAssignments).toHaveBeenCalledTimes(2));
+
+    await userEvent.selectOptions(
+      screen.getByRole("combobox", { name: "Where it applies" }),
+      "Plugin",
+    );
+    await waitFor(() => expect(listRoleAssignments).toHaveBeenCalledTimes(3));
+    expect(listRoleAssignments.mock.lastCall).toEqual([
+      "test-token",
+      { limit: ASSIGNMENTS_PAGE_SIZE + 1, offset: 0, search: "sar", scope: "plugin" },
+    ]);
+
+    await userEvent.selectOptions(
+      screen.getByRole("combobox", { name: "Where it applies" }),
+      "Anywhere",
+    );
+    await waitFor(() => expect(listRoleAssignments).toHaveBeenCalledTimes(4));
+    expect(listRoleAssignments.mock.lastCall).toEqual([
+      "test-token",
+      { limit: ASSIGNMENTS_PAGE_SIZE + 1, offset: 0, search: "sar" },
+    ]);
+  });
+
+  it("says nothing matches when no assignment is at the chosen kind of place", async () => {
+    listRoleAssignments
+      .mockResolvedValueOnce({ assignments: [SARA_AS_ADMIN], total: 1 })
+      .mockResolvedValue({ assignments: [], total: 0 });
+    renderWithIntl(<PeoplePage />);
+    await screen.findByRole("table", { name: "Who has access" });
+
+    await userEvent.selectOptions(
+      screen.getByRole("combobox", { name: "Where it applies" }),
+      "Registration whitelist",
+    );
+
+    expect(await screen.findByText("No matching assignments found.")).toBeInTheDocument();
+  });
+
   it("says so when the assignments cannot be loaded", async () => {
     listRoleAssignments.mockRejectedValue(new Error("boom"));
     renderWithIntl(<PeoplePage />);

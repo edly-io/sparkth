@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { Badge } from "@/core/permissions/components/ui/Badge";
+import { SCOPES } from "@/core/permissions/constants";
 import { getRolePath } from "@/core/permissions/paths";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type { RoleAssignmentResponse } from "@/core/permissions/types";
@@ -27,24 +28,10 @@ export function RoleAssignmentTable({
     focusedRowElement.current?.focus();
   }, [focusedRow]);
 
-  // The scope kind as people read it; a kind without a name here, such as a plugin's own, is shown as it is.
+  // The scope as people read it; one without a name, such as a plugin's own, is shown as it is.
   const getScopeLabel = (scope: string): string => {
-    switch (scope) {
-      case "global":
-        return t("scopes.global");
-      case "plugin":
-        return t("scopes.plugin");
-      case "group":
-        return t("scopes.group");
-      case "user":
-        return t("scopes.user");
-      case "role":
-        return t("scopes.role");
-      case "whitelist":
-        return t("scopes.whitelist");
-      default:
-        return scope;
-    }
+    const named = SCOPES.find((known) => known === scope);
+    return named ? t(`scopes.${named}`) : scope;
   };
 
   return (
