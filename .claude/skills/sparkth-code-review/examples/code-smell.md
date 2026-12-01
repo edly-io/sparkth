@@ -469,7 +469,7 @@ arguments.
 
 ## Example 18
 
-**Issue:** Wrapper dependency around require_in_global_scope is unnecessary; put the Depends straight on endpoints.
+**Issue:** Wrapper dependency around require_globally is unnecessary; put the Depends straight on endpoints.
 
 `sparkth/api/v1/analytics_views.py`
 
@@ -478,7 +478,7 @@ arguments.
 +router = APIRouter()
 +
 +
-+def _owner_id(user: Annotated[User, Depends(ANALYTICS_READ.require_in_global_scope())]) -> int:
++def _owner_id(user: Annotated[User, Depends(ANALYTICS_READ.require_globally())]) -> int:
 +    """The caller's id; a signed-in user always has one."""
 +    if user.id is None:
 +        raise RuntimeError(f"Signed-in user has no id: {user!r}")
@@ -490,7 +490,7 @@ arguments.
 
 **Review:**
 
-> why not just add this `Depends(ANALYTICS_READ.require_in_global_scope())` dependency straight to the endpoints? why
+> why not just add this `Depends(ANALYTICS_READ.require_globally())` dependency straight to the endpoints? why
 > have this wrapper
 
 ## Example 19

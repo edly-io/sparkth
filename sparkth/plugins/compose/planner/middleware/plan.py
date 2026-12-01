@@ -7,7 +7,6 @@ from langchain.agents.middleware import AgentMiddleware, ToolCallRequest, wrap_t
 from langchain_core.messages import AIMessage, AnyMessage, ToolMessage
 from langgraph.types import Command
 
-from sparkth.lib.compose.constants import OPERATOR_AGENT_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.lib.log import get_logger
 from sparkth.plugins.compose.constants import (
     PLANNER_STEP_REQUEST,
@@ -20,6 +19,7 @@ from sparkth.plugins.compose.constants import (
     REJECT_UNPLANNED_OPERATION,
 )
 from sparkth.plugins.compose.enums import TurnEventType
+from sparkth.plugins.compose.lib.constants import OPERATOR_AGENT_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.plugins.compose.planner.middleware.messages import get_shown_plan, get_step_number, get_step_results
 from sparkth.plugins.compose.planner.middleware.types import Plan
 from sparkth.plugins.compose.planner.types import ExistingPlan

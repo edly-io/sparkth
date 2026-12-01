@@ -13,7 +13,6 @@ from pydantic import BaseModel, Field, create_model
 
 from sparkth.lib.audit.callbacks import AUDIT_SKIP_TAG
 from sparkth.lib.audit.events import AuditModelInfo
-from sparkth.lib.compose.constants import OPERATOR_AGENT_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.lib.i18n import gettext
 from sparkth.plugins.compose.constants import (
     MAX_PLAN_STEPS,
@@ -26,6 +25,7 @@ from sparkth.plugins.compose.constants import (
     STEP_RESULT_TAIL_CHARS,
 )
 from sparkth.plugins.compose.enums import TurnEventType
+from sparkth.plugins.compose.lib.constants import OPERATOR_AGENT_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.plugins.compose.planner.types import AgentGraph, PlannedStep, TurnRouting
 
 # Says what the step number on a hand-off or an operation is for.
@@ -101,17 +101,23 @@ def _graph_runner(
     tail_chars: int | None,
     build_context: Callable[[Any], Awaitable[str]] | None = None,
 ) -> Callable[[str, ToolRuntime[AuditModelInfo, AgentState[Any]], int | None], Awaitable[tuple[str, str]]]:
-    """A tool coroutine that runs ``graph`` as the step ``name`` on the planner's conversation.
+    """Build the tool coroutine that runs the LangGraph agent as the planner's step.
 
-    It returns what the planner reads, the reply marked as data and cut to its last ``tail_chars``
-    characters when there is a limit, and the whole reply, which later steps read. With ``build_context``,
-    the reply is the context it builds from the graph's structured response, which it reports as a
-    ``structured_reply`` event, and nothing when there is none. It reports
-    ``name`` as answering the turn before the graph runs, so a turn stopped mid-reply still records
-    who was answering it, with ``status``, what the author reads while the step works. The graph
-    runs only once the reader of the stream asks for the next event, so a reader that stops there keeps
-    the step from ever starting. The number of the plan's step a call carries out plays no part in
-    running it.
+    The coroutine reports ``name`` as answering the turn before the graph runs, so a turn stopped
+    mid-reply still records who was answering it. The graph runs only once the reader of the stream
+    asks for the next event, so a reader that stops there keeps the step from ever starting. A
+    structured response is reported as a ``structured_reply`` event, and a graph that gives none
+    replies nothing. The number of the plan's step a call carries out plays no part in running it.
+
+    Args:
+        graph: the agent's or the operator's graph to run
+        name: the step's name, reported as who answers the turn
+        status: what the author reads while the step works
+        tail_chars: how much of the reply's end the planner reads, or None for all of it
+        build_context: builds the reply from the graph's structured response, or None to use its last text
+
+    Returns:
+        A coroutine returning the reply as the planner reads it, and the whole reply
     """
 
     async def run(
@@ -125,15 +131,15 @@ def _graph_runner(
         result = await graph.ainvoke(
             {"messages": agent_input(runtime.state["messages"], request)}, context=runtime.context
         )
-        if build_context is None:
-            reply: str = result["messages"][-1].text
-        else:
+
+        reply: str = result["messages"][-1].text
+        if build_context is not None:
+            reply = ""
             structured = result.get("structured_response")
-            if structured is None:
-                reply = ""
-            else:
+            if structured is not None:
                 runtime.stream_writer({"type": TurnEventType.STRUCTURED_REPLY, "agent": name, "reply": structured})
                 reply = await build_context(structured)
+
         if not reply:
             return "", ""
         if tail_chars is not None and len(reply) > tail_chars:

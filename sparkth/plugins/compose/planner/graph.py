@@ -9,8 +9,6 @@ from langchain_core.language_models import BaseChatModel
 from langgraph.graph.state import CompiledStateGraph
 
 from sparkth.lib.audit.events import AuditModelInfo
-from sparkth.lib.compose.constants import OPERATOR_AGENT_NAME, PLANNER_AGENT_NAME
-from sparkth.lib.compose.hooks import Agent
 from sparkth.lib.log import get_logger
 from sparkth.plugins.compose.constants import (
     MAX_PLAN_STEPS,
@@ -20,7 +18,9 @@ from sparkth.plugins.compose.constants import (
     PLANNER_PROMPT,
     PLANNER_WITHOUT_OPERATIONS,
 )
+from sparkth.plugins.compose.lib.constants import OPERATOR_AGENT_NAME, PLANNER_AGENT_NAME
 from sparkth.plugins.compose.lib.enums import OptionsFence
+from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.planner.middleware import (
     end_at_repeat_hand_off,
     end_turn_after_agent_offers_choices,

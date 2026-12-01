@@ -42,7 +42,7 @@ describe("AppSidebar permission-gated links", () => {
     render(<AppSidebar user={{ name: "A" }} sidebarPermissions={{ permissions: true }} />);
     expect(screen.getByRole("link", { name: "Access & permissions" })).toHaveAttribute(
       "href",
-      "/dashboard/permissions/roles",
+      "/dashboard/permissions/people",
     );
   });
 
