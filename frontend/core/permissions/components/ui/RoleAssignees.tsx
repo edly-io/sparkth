@@ -27,8 +27,8 @@ interface Assignee {
   username: string | null;
   scope: string;
   scopeObjectId: string | null;
-  /** Whether the role is held at the assignee's own records. */
-  atOwnRecords: boolean;
+  /** Whether a person holds the role over their own records only. */
+  appliesToOwnRecords: boolean;
   assignedAt: string;
 }
 
@@ -39,7 +39,7 @@ function getGroupAssignee(assignment: GroupRoleAssignment): Assignee {
     username: null,
     scope: assignment.scope,
     scopeObjectId: assignment.scope_object_id,
-    atOwnRecords: false,
+    appliesToOwnRecords: false,
     assignedAt: assignment.assigned_at,
   };
 }
@@ -51,7 +51,7 @@ function getPersonAssignee(assignment: UserRoleAssignment): Assignee {
     username: assignment.username,
     scope: assignment.scope,
     scopeObjectId: assignment.scope_object_id,
-    atOwnRecords:
+    appliesToOwnRecords:
       assignment.scope === "user" && assignment.scope_object_id === String(assignment.user_id),
     assignedAt: assignment.assigned_at,
   };
@@ -99,8 +99,8 @@ export function RoleAssignees({ roleId }: { roleId: number }) {
     return plugin ? displayNameOf(plugin) : pluginName;
   };
 
-  const formatWhere = ({ scope, scopeObjectId, atOwnRecords }: Assignee) => {
-    if (atOwnRecords) return t("where.own");
+  const formatWhere = ({ scope, scopeObjectId, appliesToOwnRecords }: Assignee) => {
+    if (appliesToOwnRecords) return t("where.own");
     if (scopeObjectId === null) {
       // A scope kind with no name here, such as one a plugin declares, shows as it is stored.
       return scope === "global" || scope === "whitelist" ? t(`where.${scope}`) : scope;
