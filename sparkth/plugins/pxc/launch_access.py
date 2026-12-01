@@ -75,7 +75,7 @@ async def _check_launch(claims: LaunchClaims) -> bool:
     Raises:
         PxcActivityNotFound: if the token names no activity.
     """
-    level = claims.permission.value
+    level = claims.permission
     async with session_scope() as session:
         owner_user_id = await _get_activity_owner_id(session, claims.activity)
         account = await _get_launch_account(session, claims)
@@ -88,7 +88,7 @@ async def _check_launch(claims: LaunchClaims) -> bool:
         bind_audit_actor(UserActor(str(account.id), account.username))
     logger.warning(
         "PXC launch at level %s of activity %s denied for account %s",
-        level,
+        level.value,
         claims.activity,
         None if account is None else account.id,
     )
@@ -106,9 +106,9 @@ async def require_launch_access(claims: LaunchClaims) -> None:
         PxcActivityNotFound: if the token names no activity; nothing is remembered.
         PxcActivityNotPermitted: if the account holds no permission that allows the launch.
     """
-    level = claims.permission.value
+    level = claims.permission
     is_preview = claims.course_id == PXC_PREVIEW_COURSE_ID
-    key = (is_preview, claims.user_id if is_preview else PXC_LMS_USERNAME, level, claims.activity)
+    key = (is_preview, claims.user_id if is_preview else PXC_LMS_USERNAME, level.value, claims.activity)
     now = monotonic()
     # ponytail: requests for one key arriving before its first answer is stored each run the check and each
     # record a denial; share one in-flight answer per key if that matters.
