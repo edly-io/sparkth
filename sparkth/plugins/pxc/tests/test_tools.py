@@ -320,7 +320,7 @@ async def test_update_reads_a_manifest_sent_as_json_text(
     assert update.await_args.args[1].manifest == MANIFEST
 
 
-@pytest.mark.parametrize("name", ["mcq", "../../mcq", str(uuid7()).upper()])
+@pytest.mark.parametrize("name", ["mcq", "../../mcq", "01A23008-D1AF-7FAA-B7FF-3D5E924B5A71"])
 async def test_update_refuses_a_name_that_is_not_a_generated_activity(name: str) -> None:
     bind_current_user_id(7)
     with (

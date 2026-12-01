@@ -91,7 +91,7 @@ async def list_roles(
     "",
     response_model=RoleResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(ROLE_CREATE.require_in_global_scope()), Depends(ROLE_UPDATE.require_in_global_scope())],
+    dependencies=[Depends(ROLE_CREATE.require_globally()), Depends(ROLE_UPDATE.require_globally())],
 )
 async def create_role(payload: RoleCreate, session: AsyncSession = Depends(get_async_session)) -> RoleResponse:
     """Create a role, granting it its permissions in the same transaction.

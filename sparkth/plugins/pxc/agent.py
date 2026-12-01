@@ -1,7 +1,7 @@
 """The PXC agent: builds and updates interactive activities in Compose."""
 
-from sparkth.lib.compose.hooks import Agent
 from sparkth.lib.i18n import gettext_noop
+from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.pxc.constants import (
     PXC_ACTIVITY_BUILDER_DESCRIPTION,
     PXC_ACTIVITY_BUILDER_PROMPT,

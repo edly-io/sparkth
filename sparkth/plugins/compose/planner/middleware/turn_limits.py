@@ -9,7 +9,6 @@ from langchain_core.messages import AIMessage, AnyMessage, ToolMessage
 from langgraph.runtime import Runtime
 
 from sparkth.lib.audit.events import AuditModelInfo
-from sparkth.lib.compose.constants import OPERATOR_AGENT_NAME
 from sparkth.lib.i18n import gettext
 from sparkth.lib.log import get_logger
 from sparkth.plugins.compose.constants import (
@@ -18,6 +17,7 @@ from sparkth.plugins.compose.constants import (
     STOPPED_EARLY_NOTICE,
 )
 from sparkth.plugins.compose.enums import TurnEventType
+from sparkth.plugins.compose.lib.constants import OPERATOR_AGENT_NAME
 from sparkth.plugins.compose.lib.enums import OptionsFence
 from sparkth.plugins.compose.planner.middleware.messages import get_step_number, get_step_results, with_calls
 from sparkth.plugins.compose.planner.middleware.plan import get_plan, get_rejection_reason

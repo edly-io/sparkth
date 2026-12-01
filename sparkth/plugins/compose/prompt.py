@@ -1,11 +1,11 @@
 from datetime import datetime
 
-from sparkth.lib.compose.hooks import Agent
 from sparkth.plugins.compose.constants import (
     REFUSAL_MESSAGE,
     SYSTEM_PROMPT_SKELETON,
 )
 from sparkth.plugins.compose.lib.enums import OptionsFence
+from sparkth.plugins.compose.lib.hooks import Agent
 
 
 def render_system_prompt(agent: Agent) -> str:

@@ -26,7 +26,6 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.analytics.models import raw_events
 from sparkth.lib.analytics import ingest_event as real_ingest_event
-from sparkth.lib.compose.constants import REFUSAL_TOOL_NAME
 from sparkth.lib.encryption import get_encryption_service
 from sparkth.lib.llm import get_provider
 from sparkth.lib.mcp.hooks import Tool
@@ -35,6 +34,7 @@ from sparkth.lib.rag import DocumentSections, SectionRef, SectionSelection
 from sparkth.lib.settings import get_settings
 from sparkth.lib.testing import FakeRedis, ScriptedChatModel
 from sparkth.plugins.compose.detached import join_live_tasks
+from sparkth.plugins.compose.lib.constants import REFUSAL_TOOL_NAME
 from sparkth.plugins.compose.models import Conversation, Message
 from sparkth.plugins.compose.planner import TurnRouting
 from sparkth.plugins.compose.routes.utils.live_turns import request_stop
