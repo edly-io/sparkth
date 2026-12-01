@@ -11,6 +11,7 @@ import {
   listRoleUserAssignments,
   type RoleAssignmentPageQuery,
 } from "@/core/permissions/client";
+import { usePagedList } from "@/core/permissions/hooks";
 import type {
   GroupRoleAssignmentResponse,
   UserRoleAssignmentResponse,
@@ -210,74 +211,4 @@ export function RoleAssignees({ roleId }: { roleId: number }) {
       </div>
     </div>
   );
-}
-
-/** Where a list loaded a page at a time stands; `more` says how loading the next page went. */
-type PagedListState<T> =
-  | { status: "loading" | "failed" }
-  | { status: "loaded"; entries: T[]; hasNextPage: boolean; more: "idle" | "loading" | "failed" };
-
-/**
- * A list loaded `pageSize` entries at a time: the first page once there is a token, the next on
- * `loadMore`, which resolves to the first entry it added, or null when it added none. Loads again
- * from the start when `load` changes, so pass a stable function.
- */
-function usePagedList<T>(
-  token: string | null,
-  load: (token: string, page: RoleAssignmentPageQuery) => Promise<T[]>,
-  pageSize: number,
-): { list: PagedListState<T>; loadMore: () => Promise<T | null> } {
-  const [list, setList] = useState<PagedListState<T>>({ status: "loading" });
-
-  // Asks for one entry more than a page shows: getting it means there is another page.
-  const loadPage = useCallback(
-    async (activeToken: string, shown: T[]): Promise<PagedListState<T>> => {
-      const page = await load(activeToken, { limit: pageSize + 1, offset: shown.length });
-      return {
-        status: "loaded",
-        entries: [...shown, ...page.slice(0, pageSize)],
-        hasNextPage: page.length > pageSize,
-        more: "idle",
-      };
-    },
-    [load, pageSize],
-  );
-
-  useEffect(() => {
-    setList({ status: "loading" });
-    if (!token) return;
-    let active = true;
-    loadPage(token, [])
-      .then((loaded) => {
-        if (active) setList(loaded);
-      })
-      .catch((error: unknown) => {
-        console.error("Loading the list failed:", error);
-        if (active) setList({ status: "failed" });
-      });
-    return () => {
-      active = false;
-    };
-  }, [token, loadPage]);
-
-  const loadMore = async () => {
-    if (list.status !== "loaded" || !token) throw new Error("The list is not loaded");
-    const loading: PagedListState<T> = { ...list, more: "loading" };
-    setList(loading);
-    // Applies the outcome only while this request is still the one on show, so a page arriving
-    // after the list was loaded afresh changes nothing.
-    const finish = (next: PagedListState<T>) =>
-      setList((current) => (current === loading ? next : current));
-    try {
-      const next = await loadPage(token, list.entries);
-      finish(next);
-      return next.status === "loaded" ? (next.entries[list.entries.length] ?? null) : null;
-    } catch (error) {
-      console.error("Loading more of the list failed:", error);
-      finish({ ...list, more: "failed" });
-      return null;
-    }
-  };
-
-  return { list, loadMore };
 }

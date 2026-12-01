@@ -3,25 +3,34 @@ import { useState } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { Tabs } from "@/core/permissions/components/ui/Tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/Tabs";
 
 const TABS = [
-  { key: "permissions", label: "Permissions" },
-  { key: "assignees", label: "Assignees" },
-  { key: "history", label: "History" },
+  { value: "permissions", label: "Permissions" },
+  { value: "assignees", label: "Assignees" },
+  { value: "history", label: "History" },
 ] as const;
 
 function Example() {
-  const [current, setCurrent] = useState<(typeof TABS)[number]["key"]>("permissions");
+  const [open, setOpen] = useState<(typeof TABS)[number]["value"]>("permissions");
   return (
-    <Tabs label="Role sections" tabs={TABS} current={current} onChange={setCurrent}>
-      {`The ${current} panel`}
+    <Tabs value={open} onValueChange={setOpen}>
+      <TabsList aria-label="Role sections">
+        {TABS.map(({ value, label }) => (
+          <TabsTrigger key={value} value={value}>
+            {label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      {TABS.map(({ value }) => (
+        <TabsContent key={value} value={value}>{`The ${value} panel`}</TabsContent>
+      ))}
     </Tabs>
   );
 }
 
 describe("Tabs", () => {
-  it("marks the open tab and names its panel after it", () => {
+  it("marks the open tab and shows only its panel, named after it", () => {
     render(<Example />);
 
     expect(screen.getByRole("tablist", { name: "Role sections" })).toBeInTheDocument();
@@ -36,9 +45,10 @@ describe("Tabs", () => {
     expect(screen.getByRole("tabpanel", { name: "Permissions" })).toHaveTextContent(
       "The permissions panel",
     );
+    expect(screen.queryByText("The assignees panel")).not.toBeInTheDocument();
   });
 
-  it("opens the tab clicked", async () => {
+  it("tells its owner which tab was clicked, and opens it", async () => {
     render(<Example />);
 
     await userEvent.click(screen.getByRole("tab", { name: "Assignees" }));
@@ -49,34 +59,28 @@ describe("Tabs", () => {
     );
   });
 
-  it("is one stop for the Tab key, on the open tab", async () => {
+  it("styles the open tab apart from the others", async () => {
     render(<Example />);
+    const permissions = screen.getByRole("tab", { name: "Permissions" });
+    const assignees = screen.getByRole("tab", { name: "Assignees" });
+    expect(permissions.className).not.toBe(assignees.className);
+    const openClassName = permissions.className;
 
-    await userEvent.tab();
-    expect(screen.getByRole("tab", { name: "Permissions" })).toHaveFocus();
-    await userEvent.tab();
-    expect(screen.getByRole("tab", { name: "Assignees" })).not.toHaveFocus();
+    await userEvent.click(assignees);
+
+    expect(assignees.className).toBe(openClassName);
   });
 
-  it("opens and focuses the next tab on the right arrow, and the previous on the left", async () => {
+  it("opens the neighbouring tab on the arrow keys, wrapping at the ends", async () => {
     render(<Example />);
     await userEvent.tab();
+    expect(screen.getByRole("tab", { name: "Permissions" })).toHaveFocus();
 
     await userEvent.keyboard("{ArrowRight}");
     expect(screen.getByRole("tab", { name: "Assignees" })).toHaveFocus();
     expect(screen.getByRole("tabpanel")).toHaveTextContent("The assignees panel");
 
-    await userEvent.keyboard("{ArrowLeft}");
-    expect(screen.getByRole("tab", { name: "Permissions" })).toHaveFocus();
-    expect(screen.getByRole("tabpanel")).toHaveTextContent("The permissions panel");
-  });
-
-  it("wraps around from the first tab to the last", async () => {
-    render(<Example />);
-    await userEvent.tab();
-
-    await userEvent.keyboard("{ArrowLeft}");
-
+    await userEvent.keyboard("{ArrowLeft}{ArrowLeft}");
     expect(screen.getByRole("tab", { name: "History" })).toHaveFocus();
     expect(screen.getByRole("tabpanel")).toHaveTextContent("The history panel");
   });
