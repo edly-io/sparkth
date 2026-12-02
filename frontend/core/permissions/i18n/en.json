@@ -30,6 +30,7 @@
       "search": "Search people or groups",
       "empty": "No roles have been given to anyone yet.",
       "noMatches": "No matching assignments found.",
+      "allRoles": "All roles",
       "anywhere": "Anywhere",
       "showing": "Showing {shown, number} of {total, number}",
       "more": "Show more",

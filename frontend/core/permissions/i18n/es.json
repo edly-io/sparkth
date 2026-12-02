@@ -30,6 +30,7 @@
       "search": "Buscar personas o grupos",
       "empty": "Aún no se ha dado ningún rol a nadie.",
       "noMatches": "No se encontraron asignaciones.",
+      "allRoles": "Todos los roles",
       "anywhere": "En cualquier lugar",
       "showing": "Mostrando {shown, number} de {total, number}",
       "more": "Mostrar más",

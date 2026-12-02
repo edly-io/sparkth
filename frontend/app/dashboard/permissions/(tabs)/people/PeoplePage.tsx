@@ -17,11 +17,13 @@ import {
 } from "@/core/permissions/constants";
 import { RoleAssignmentTable } from "@/core/permissions/components/ui/RoleAssignmentTable";
 import { usePagedList, type PageRequest } from "@/core/permissions/hooks";
+import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type { RoleAssignmentResponse } from "@/core/permissions/types";
+import { useRoleOptions } from "./hooks";
 
 /**
  * The People & access tab: who holds which role, where, and since when, with a search by name and
- * a filter by kind of place.
+ * filters by role and by kind of place.
  */
 export default function PeoplePage() {
   const t = useTranslations("permissions.people");
@@ -29,6 +31,9 @@ export default function PeoplePage() {
   const [search, setSearch] = useState("");
   // What is chosen in the "Where it applies" dropdown, such as "plugin"; empty means Anywhere.
   const [scope, setScope] = useState("");
+  const roles = useRoleOptions();
+  // The id of the role chosen in the "Role" dropdown, as its option's value; empty means All roles.
+  const [roleId, setRoleId] = useState("");
 
   useEffect(() => {
     const timer = setTimeout(() => setSearch(searchText.trim()), ASSIGNMENT_SEARCH_DELAY_MS);
@@ -37,7 +42,7 @@ export default function PeoplePage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
         <div className="sm:w-96">
           <Input
             id="assignment-search"
@@ -48,6 +53,21 @@ export default function PeoplePage() {
             maxLength={MAX_ASSIGNMENT_SEARCH_LENGTH}
             onChange={(event) => setSearchText(event.target.value)}
             className="border px-3 py-1.5 text-sm"
+          />
+        </div>
+        <div className="sm:w-56">
+          <Select
+            aria-label={t("role")}
+            value={roleId}
+            onChange={(event) => setRoleId(event.target.value)}
+            options={[
+              { value: "", label: t("allRoles") },
+              ...roles.map((role) => ({
+                value: String(role.id),
+                label: formatRoleName(role.name),
+              })),
+            ]}
+            className="border py-1.5 pl-3 text-sm"
           />
         </div>
         <div className="sm:w-56">
@@ -64,16 +84,29 @@ export default function PeoplePage() {
         </div>
       </div>
       {/* A new list per search and filter, so an answer to an earlier one changes nothing. */}
-      <RoleAssignmentList key={`${scope}:${search}`} search={search} scope={scope} />
+      <RoleAssignmentList
+        key={`${roleId}:${scope}:${search}`}
+        search={search}
+        scope={scope}
+        roleId={roleId}
+      />
     </div>
   );
 }
 
 /**
- * The role assignments at `scope` of the assignees whose name contains `search`, shown a page at
- * a time. An empty `search` or `scope` leaves that filter out.
+ * The assignments of the role `roleId` at `scope` of the assignees whose name contains `search`,
+ * shown a page at a time. An empty `search`, `scope` or `roleId` leaves that filter out.
  */
-function RoleAssignmentList({ search, scope }: { search: string; scope: string }) {
+function RoleAssignmentList({
+  search,
+  scope,
+  roleId,
+}: {
+  search: string;
+  scope: string;
+  roleId: string;
+}) {
   const t = useTranslations("permissions.people");
   const { token } = useAuth();
   const [total, setTotal] = useState(0);
@@ -83,12 +116,13 @@ function RoleAssignmentList({ search, scope }: { search: string; scope: string }
         ...page,
         ...(search && { search }),
         ...(scope && { scope }),
+        ...(roleId && { role_id: Number(roleId) }),
       });
       // Asking for rows after the last one returns no rows and a total of zero, so that total is ignored.
       if (page.offset === 0 || response.assignments.length > 0) setTotal(response.total);
       return response.assignments;
     },
-    [search, scope],
+    [search, scope, roleId],
   );
   const { list, loadMore } = usePagedList(token, getRoleAssignments, ASSIGNMENTS_PAGE_SIZE);
   // The first row "Show more" added; the table moves focus to it.
@@ -107,7 +141,7 @@ function RoleAssignmentList({ search, scope }: { search: string; scope: string }
       if (list.entries.length === 0) {
         return (
           <div className="rounded-lg border border-border bg-card p-12 text-center text-muted-foreground">
-            {search || scope ? t("noMatches") : t("empty")}
+            {search || scope || roleId ? t("noMatches") : t("empty")}
           </div>
         );
       }

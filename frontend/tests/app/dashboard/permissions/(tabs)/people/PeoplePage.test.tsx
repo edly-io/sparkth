@@ -5,8 +5,11 @@ import { renderWithIntl } from "@/tests/intl";
 import type { RoleAssignmentListResponse, RoleAssignmentResponse } from "@/core/permissions/types";
 
 vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token" }) }));
-const listRoleAssignments = vi.hoisted(() => vi.fn());
-vi.mock("@/core/permissions/client", () => ({ listRoleAssignments }));
+const { listRoleAssignments, listRoles } = vi.hoisted(() => ({
+  listRoleAssignments: vi.fn(),
+  listRoles: vi.fn(),
+}));
+vi.mock("@/core/permissions/client", () => ({ listRoleAssignments, listRoles }));
 
 import PeoplePage from "@/app/dashboard/permissions/(tabs)/people/PeoplePage";
 import { ASSIGNMENTS_PAGE_SIZE } from "@/core/permissions/constants";
@@ -36,6 +39,7 @@ function makeAssignments(count: number, firstId: number): RoleAssignmentResponse
 describe("PeoplePage", () => {
   beforeEach(() => {
     listRoleAssignments.mockReset();
+    listRoles.mockReset().mockResolvedValue([]);
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
@@ -207,6 +211,60 @@ describe("PeoplePage", () => {
       "test-token",
       { limit: ASSIGNMENTS_PAGE_SIZE + 1, offset: 0, search: "sar" },
     ]);
+  });
+
+  it("asks for the assignments of the chosen role", async () => {
+    listRoleAssignments.mockResolvedValue({ assignments: [SARA_AS_ADMIN], total: 1 });
+    listRoles.mockResolvedValue([{ id: 2, name: "admin" }]);
+    renderWithIntl(<PeoplePage />);
+    await screen.findByRole("table", { name: "Who has access" });
+
+    await userEvent.selectOptions(
+      screen.getByRole("combobox", { name: "Role" }),
+      await screen.findByRole("option", { name: "Admin" }),
+    );
+
+    await waitFor(() => expect(listRoleAssignments).toHaveBeenCalledTimes(2));
+    expect(listRoleAssignments.mock.lastCall).toEqual([
+      "test-token",
+      { limit: ASSIGNMENTS_PAGE_SIZE + 1, offset: 0, role_id: 2 },
+    ]);
+    expect(listRoles).toHaveBeenCalledWith("test-token");
+  });
+
+  it("offers only All roles when the roles cannot be loaded, and still lists", async () => {
+    listRoleAssignments.mockResolvedValue({ assignments: [SARA_AS_ADMIN], total: 1 });
+    listRoles.mockRejectedValue(new Error("boom"));
+    renderWithIntl(<PeoplePage />);
+
+    expect(await screen.findByRole("table", { name: "Who has access" })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(console.error).toHaveBeenCalledWith(
+        "Loading the roles to filter by failed:",
+        expect.any(Error),
+      ),
+    );
+    expect(
+      within(screen.getByRole("combobox", { name: "Role" }))
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["All roles"]);
+  });
+
+  it("says nothing matches when no one holds the chosen role", async () => {
+    listRoleAssignments
+      .mockResolvedValueOnce({ assignments: [SARA_AS_ADMIN], total: 1 })
+      .mockResolvedValue({ assignments: [], total: 0 });
+    listRoles.mockResolvedValue([{ id: 5, name: "course_author" }]);
+    renderWithIntl(<PeoplePage />);
+    await screen.findByRole("table", { name: "Who has access" });
+
+    await userEvent.selectOptions(
+      screen.getByRole("combobox", { name: "Role" }),
+      await screen.findByRole("option", { name: "Course author" }),
+    );
+
+    expect(await screen.findByText("No matching assignments found.")).toBeInTheDocument();
   });
 
   it("says nothing matches when no assignment is at the chosen kind of place", async () => {
