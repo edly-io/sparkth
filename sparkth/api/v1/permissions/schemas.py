@@ -17,7 +17,7 @@ from sparkth.api.v1.permissions.constants import (
     MAX_SCOPE_KIND_LENGTH,
 )
 from sparkth.core.models.user import User
-from sparkth.core.permissions.enums import AssigneeType, GrantSource, PermissionRisk
+from sparkth.core.permissions.enums import GrantSource, PermissionRisk
 from sparkth.core.permissions.models import Group, GroupMembership, GroupRoleAssignment, RoleAssignment
 
 
@@ -241,7 +241,6 @@ class RoleGrantResponse(BaseModel):
     """One role a user holds, at one scope."""
 
     id: int
-    assignee_type: AssigneeType
     assignee_id: int
     assignee_name: str
     assignee_username: str

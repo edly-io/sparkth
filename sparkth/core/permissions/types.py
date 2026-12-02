@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import NamedTuple
 
 from sparkth.core.models.user import User
-from sparkth.core.permissions.enums import AssigneeType, GrantSource
+from sparkth.core.permissions.enums import GrantSource
 from sparkth.core.permissions.models import Group, GroupMembership, GroupRoleAssignment, RoleAssignment
 
 
@@ -43,7 +43,6 @@ class RoleGrant:
     """An active role a user holds at one scope."""
 
     id: int
-    assignee_type: AssigneeType
     assignee_id: int
     assignee_name: str
     role_id: int

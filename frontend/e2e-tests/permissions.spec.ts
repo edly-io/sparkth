@@ -43,7 +43,6 @@ test.describe("access & permissions", () => {
     await stubRoleAssignments(page, [
       {
         id: 1,
-        assignee_type: "user",
         assignee_id: 17,
         assignee_name: "Sara Ahmed",
         assignee_username: "sara",

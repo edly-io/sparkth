@@ -17,7 +17,6 @@ from sqlalchemy import (
     cast,
     delete,
     func,
-    literal,
     null,
     or_,
     union_all,
@@ -30,7 +29,7 @@ from sqlmodel.sql.expression import Select
 
 from sparkth.core.models.user import User
 from sparkth.core.permissions.constants import PLUGIN_USER_ROLE, SPARKTH_USER_ROLE
-from sparkth.core.permissions.enums import AssigneeType, GrantSource
+from sparkth.core.permissions.enums import GrantSource
 from sparkth.core.permissions.exceptions import RoleAssignmentNotFound, RoleNotFound
 from sparkth.core.permissions.models import Group, GroupMembership, GroupRoleAssignment, Role, RoleAssignment
 from sparkth.core.permissions.scopes import GLOBAL, PLUGIN, USER, PermissionScope
@@ -313,7 +312,6 @@ def _select_active_user_grants() -> Select[Any]:
     return (
         Select(
             col(RoleAssignment.id),
-            literal(AssigneeType.USER.value).label("assignee_type"),
             col(RoleAssignment.user_id).label("assignee_id"),
             col(User.name).label("assignee_name"),
             col(RoleAssignment.role_id),
@@ -341,9 +339,7 @@ def _is_granted_by_system(permission_grants: Subquery) -> ColumnElement[bool]:
         permission_grants.c.scope_object_id == cast(permission_grants.c.assignee_id, String),
     )
     is_plugin_user_role = and_(col(Role.name) == PLUGIN_USER_ROLE, permission_grants.c.scope == GLOBAL.name)
-    return and_(
-        permission_grants.c.assignee_type == AssigneeType.USER.value, or_(is_own_user_role, is_plugin_user_role)
-    )
+    return or_(is_own_user_role, is_plugin_user_role)
 
 
 def _select_active_member_grants() -> Select[Any]:
@@ -359,7 +355,6 @@ def _select_active_member_grants() -> Select[Any]:
     return (
         Select(
             col(GroupRoleAssignment.id),
-            literal(AssigneeType.USER.value),
             col(GroupMembership.user_id),
             col(User.name),
             col(GroupRoleAssignment.role_id),
@@ -477,7 +472,6 @@ def _get_user_or_group_role_grant(row: Row[Any]) -> UserRoleGrant | GroupRoleGra
     """
     grant: dict[str, Any] = {
         "id": row.id,
-        "assignee_type": AssigneeType.USER,
         "assignee_id": row.assignee_id,
         "assignee_name": row.assignee_name,
         "assignee_username": row.assignee_username,
