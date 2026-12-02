@@ -130,6 +130,44 @@ describe("RoleAssignees", () => {
     expect(listRoleUserAssignments).toHaveBeenCalledWith("test-token", 7, FIRST_PAGE);
   });
 
+  it("shows a person's initial beside their name, and an icon beside a group", async () => {
+    listRoleUserAssignments.mockResolvedValue([
+      userAssignment(4, { name: "sara Ahmed", username: "sara" }),
+    ]);
+    listRoleGroupAssignments.mockResolvedValue([groupAssignment(4, { group_name: "CS staff" })]);
+    renderWithIntl(<RoleAssignees roleId={7} canRemove={false} />);
+
+    const rows = within(await screen.findByRole("table", { name: LIST }))
+      .getAllByRole("row")
+      .slice(1);
+    expect(within(rows[1]).getByText("S")).toBeInTheDocument();
+    expect(rows[1].querySelector("svg")).toBeNull();
+    expect(rows[0].querySelector("svg")).not.toBeNull();
+    expect(within(rows[0]).queryByText("C")).not.toBeInTheDocument();
+  });
+
+  it("shows the scope as it is stored under where the role applies", async () => {
+    listRoleUserAssignments.mockResolvedValue([userAssignment(4)]);
+    listRoleGroupAssignments.mockResolvedValue([
+      groupAssignment(4, { scope: "plugin", scope_object_id: "openedx" }),
+    ]);
+    renderWithIntl(<RoleAssignees roleId={7} canRemove={false} />);
+
+    const rows = within(await screen.findByRole("table", { name: LIST }))
+      .getAllByRole("row")
+      .slice(1);
+    expect(within(rows[0]).getByText("plugin:openedx")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("global")).toBeInTheDocument();
+  });
+
+  it("shows a scope with no name of its own once, not twice", async () => {
+    listRoleUserAssignments.mockResolvedValue([userAssignment(4, { scope: "library" })]);
+    renderWithIntl(<RoleAssignees roleId={7} canRemove={false} />);
+
+    const table = await screen.findByRole("table", { name: LIST });
+    expect(within(table).getAllByText("library")).toHaveLength(1);
+  });
+
   it("says where a role applies for each kind of place", async () => {
     listRoleUserAssignments.mockResolvedValue([
       userAssignment(4, { user_id: 42, scope: "user", scope_object_id: "42" }),

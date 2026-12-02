@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Users } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
@@ -72,6 +73,16 @@ function getPersonAssignee(assignment: UserRoleAssignmentResponse): Assignee {
       assignment.scope === "user" && assignment.scope_object_id === String(assignment.user_id),
     assignedAt: assignment.assigned_at,
   };
+}
+
+/** The first letter of `name`, in upper case, for a person's avatar. */
+function getInitial(name: string): string {
+  return (Array.from(name.trim())[0] ?? "").toUpperCase();
+}
+
+/** The scope an assignee holds the role at, as it is stored: `global`, or `plugin:openedx`. */
+function getStoredScope({ scope, scopeObjectId }: Assignee): string {
+  return scopeObjectId === null ? scope : `${scope}:${scopeObjectId}`;
 }
 
 /**
@@ -219,12 +230,38 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
                   className="border-b border-border last:border-b-0"
                 >
                   <td className="px-4 py-3">
-                    <p className="text-base font-medium text-foreground">{assignee.name}</p>
-                    <p className="text-muted-foreground">
-                      {assignee.username === null ? t("group") : `@${assignee.username}`}
-                    </p>
+                    <div className="flex items-center gap-3">
+                      {assignee.username === null ? (
+                        <span
+                          aria-hidden="true"
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-secondary-50 text-secondary-700 dark:bg-secondary-900/30 dark:text-secondary-300"
+                        >
+                          <Users className="h-4 w-4" />
+                        </span>
+                      ) : (
+                        <span
+                          aria-hidden="true"
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-variant text-sm font-semibold text-muted-foreground"
+                        >
+                          {getInitial(assignee.name)}
+                        </span>
+                      )}
+                      <div>
+                        <p className="text-base font-medium text-foreground">{assignee.name}</p>
+                        <p className="text-muted-foreground">
+                          {assignee.username === null ? t("group") : `@${assignee.username}`}
+                        </p>
+                      </div>
+                    </div>
                   </td>
-                  <td className="px-4 py-3 text-foreground">{formatWhere(assignee)}</td>
+                  <td className="px-4 py-3">
+                    <p className="font-medium text-foreground">{formatWhere(assignee)}</p>
+                    {getStoredScope(assignee) !== formatWhere(assignee) && (
+                      <code className="text-xs text-muted-foreground">
+                        {getStoredScope(assignee)}
+                      </code>
+                    )}
+                  </td>
                   <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
                     {format.dateTime(new Date(assignee.assignedAt), { dateStyle: "medium" })}
                   </td>
