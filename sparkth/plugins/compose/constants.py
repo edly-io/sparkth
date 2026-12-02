@@ -127,3 +127,6 @@ LLM_PROVIDER_API_ERRORS = (
 # Category reported for a tool the registry never discovered. A missing category
 # degrades one analytics dimension; it must never break emission.
 UNKNOWN_TOOL_CATEGORY = "unknown"
+
+# Why the planner's call to a name no agent has failed, as its audit record gives it.
+UNKNOWN_AGENT_DETAIL = "unknown agent"

@@ -224,7 +224,9 @@ names; a test fails on any plugin route that is neither gated nor listed with a 
 A Compose turn is given the agents of only the plugins its caller holds `plugin.use` at. Course design is its own
 plugin, `course-design`, so a user limited to `plugin:compose` can open Compose but is offered no agent. Assign
 `plugin_user` at `course-design` too, at `rag` so Compose can read the documents they attach, and at each plugin whose
-agent the user should get in Compose.
+agent the user should get in Compose. If the planner still calls an agent it wasn't given, the call doesn't run and
+records a `permission.denied` event whose target is that agent. A call to a name no agent has records a `tool.failed`
+event naming it instead.
 
 An LMS publishing tool lists and places the content of a plugin only for a caller who holds `plugin.use` at that
 plugin. Asking by name for the content of another plugin is refused and records a `permission.denied` event;
