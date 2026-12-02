@@ -160,3 +160,30 @@ jobs:
 
       - name: Run TimescaleDB test lane
         run: uv run pytest -m pg tests/analytics/pg -v
+
+  # Fails when the models and the migrations disagree on PostgreSQL.
+  schema-drift:
+    name: Schema Drift Check
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v8.1.0
+        with:
+          enable-cache: true
+
+      - name: Install the project
+        run: make backend.install.dev.requirements
+
+      # Compose rather than a service container, so CI runs the same make target as a local run.
+      - name: Start PostgreSQL
+        run: docker compose up -d --wait db
+
+      - name: Check the models match the migrations
+        run: make test.backend.migrations
