@@ -217,6 +217,23 @@ test.backend.analytics: services.up ## Run the TimescaleDB test lane (starts bac
 test.backend.wasm: pxc.activities.build ## Run the tests that need the built PXC sample activity (the `wasm` marker)
 	uv run pytest -m wasm $(ARGS)
 
+# The compose Postgres service, where the schema drift check builds its scratch databases.
+SCHEMA_CHECK_PG_URL := postgresql://sparkth:sparkth_password@localhost:5432
+
+.PHONY: test.backend.migrations
+test.backend.migrations: ## Check the models match the migrations on fresh Postgres databases (needs `make services.up`)
+	docker compose exec -T db psql -U $${POSTGRES_USER:-sparkth} -d postgres -v ON_ERROR_STOP=1 \
+		-c "DROP DATABASE IF EXISTS sparkth_schema_check WITH (FORCE)" \
+		-c "CREATE DATABASE sparkth_schema_check" \
+		-c "DROP DATABASE IF EXISTS sparkth_analytics_schema_check WITH (FORCE)" \
+		-c "CREATE DATABASE sparkth_analytics_schema_check"
+	DATABASE_URL=$(SCHEMA_CHECK_PG_URL)/sparkth_schema_check uv run alembic upgrade head
+	DATABASE_URL=$(SCHEMA_CHECK_PG_URL)/sparkth_schema_check uv run alembic check
+	ANALYTICS_DATABASE_URL=$(SCHEMA_CHECK_PG_URL)/sparkth_analytics_schema_check \
+		uv run alembic -c alembic_analytics.ini upgrade head
+	ANALYTICS_DATABASE_URL=$(SCHEMA_CHECK_PG_URL)/sparkth_analytics_schema_check \
+		uv run alembic -c alembic_analytics.ini check
+
 # `sparkth-pxc-xblock` is a separate Python distribution (see conftest.py's collect_ignore) with
 # its own pyproject.toml, so it is not covered by `make test.backend` — everything it needs
 # (pytest, mypy, ruff) is run explicitly here instead, on the same footing as the main package.

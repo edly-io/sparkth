@@ -2,6 +2,7 @@ from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy import engine_from_config, pool
+from sqlalchemy.schema import SchemaItem
 
 from sparkth.core.analytics.models import analytics_metadata
 from sparkth.core.config import get_settings
@@ -19,6 +20,16 @@ if config.config_file_name is not None:
 
 # Analytics schema lives on its own metadata, never SQLModel.metadata.
 target_metadata = analytics_metadata
+
+# TimescaleDB creates this index when it makes raw_events a hypertable; no model declares it.
+_TIMESCALE_CREATED_INDEX = "raw_events_occurred_at_idx"
+
+
+def include_object(
+    obj: SchemaItem, name: str | None, type_: str, reflected: bool, compare_to: SchemaItem | None
+) -> bool:
+    """Leave the indexes the database creates itself out of the autogenerate comparison."""
+    return not (type_ == "index" and reflected and name == _TIMESCALE_CREATED_INDEX)
 
 
 def run_migrations_offline() -> None:
@@ -42,7 +53,7 @@ def run_migrations_online() -> None:
         poolclass=pool.NullPool,
     )
     with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
+        context.configure(connection=connection, target_metadata=target_metadata, include_object=include_object)
         with context.begin_transaction():
             context.run_migrations()
 
