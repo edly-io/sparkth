@@ -48,13 +48,16 @@ class PluginCollectionHook(BasePluginHook[list[T]]):
 
 
 class KeyedItemHook(Generic[K, T]):
-    """A flat hook, not grouped by plugin, holding items under a key derived from each item.
+    """A flat hook, not grouped by plugin, that holds each item under a key derived from the item.
 
-    A caller-supplied key function derives the key, which can be any hashable value: the
-    item's name, a composite ``(event_type, version)``, or the type in an
-    ``(exc_type, handler)`` entry. Adding a second item whose key is already present raises
-    ``ValueError``. Callers that want a domain-specific error, or a no-op when the same item
-    is added again, check ``get`` before ``add_item``.
+    A caller that wants its own error, or a no-op when the same item is added again, looks the key up
+    before adding the item.
+
+    Args:
+        key: function that derives an item's key, such as its name or its event type and version
+
+    Raises:
+        ValueError: an item is added under a key that another item already holds
     """
 
     def __init__(self, key: Callable[[T], K]) -> None:
