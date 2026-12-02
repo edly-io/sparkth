@@ -131,8 +131,9 @@ def test_keyed_item_hook_remove_is_noop_for_unknown_key() -> None:
 
 def test_keyed_item_hook_iter_values_yields_added_items_in_insertion_order() -> None:
     hook = _keyed_hook()
-    first = _Keyed("a", 1)
-    second = _Keyed("b", 1)
+    # Added out of key order, so a hook that sorted by key would fail here.
+    first = _Keyed("b", 1)
+    second = _Keyed("a", 1)
     hook.add_item(first)
     hook.add_item(second)
 
