@@ -2,12 +2,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "@/../sparkth/plugins/pxc/static/sparkth-pxc.js";
 
+// An activity UI script made from `source`, importable without a server.
+function uiModule(source: string): string {
+  return `data:text/javascript,${encodeURIComponent(source)}`;
+}
+
 const CONFIG = {
   activity: "mcq",
-  context: { activity_id: "instance-1", course_id: "course-1", user_id: "learner-7" },
+  context: {
+    activity_id: "instance-1",
+    course_id: "course-1",
+    user_id: "learner-7",
+  },
   permission: "play",
   state: { question: "2 + 2?" },
-  ui_url: "https://sparkth.test/api/v1/pxc/assets/ui.js?token=tok",
+  ui_url: uiModule("export function setup() {}"),
+  state_url: "https://sparkth.test/api/v1/pxc/state?token=tok",
   asset_base_url: "https://sparkth.test/api/v1/pxc/assets",
   action_base_url: "https://sparkth.test/api/v1/pxc/actions",
   ws_url: "wss://sparkth.test/api/v1/pxc/ws?token=tok",
@@ -15,6 +25,9 @@ const CONFIG = {
 
 // Large enough that SparkthPXC routes it through HTTP rather than the socket.
 const OVERSIZED = "x".repeat(600 * 1024);
+
+// Where an oversized config.save is posted.
+const ACTION_URL = `${CONFIG.action_base_url}/config.save?token=tok`;
 
 const NOT_PERMITTED_NOTICE = "You do not have permission to do this.";
 
@@ -54,7 +67,20 @@ function notice(): string | null | undefined {
   return document.querySelector('[role="alert"]')?.textContent;
 }
 
+// The loading indicator the embed route writes ahead of the activity element.
+const SPINNER = '<div data-pxc-loading role="status" aria-label="Loading activity"></div>';
+
+function spinner(): Element | null {
+  return document.querySelector('[role="status"]');
+}
+
+const LOAD_FAILED_NOTICE =
+  "This activity could not be loaded. Reload the page to try again, and tell your instructor if it keeps happening.";
+
+const THROWING_SETUP = uiModule("export function setup() { throw new Error('boom'); }");
+
 interface ActivityElement extends HTMLElement {
+  element: ShadowRoot;
   permission: string;
   state: Record<string, unknown>;
   sendAction(name: string, value: unknown): Promise<void>;
@@ -83,10 +109,22 @@ function serverFrame(socket: FakeSocket, frame: object): void {
   socket.onmessage?.(new MessageEvent("message", { data: JSON.stringify(frame) }));
 }
 
-function mountActivity(): ActivityElement {
+// Answers the state request with `answerState` and every other request with `answerPost`.
+function stubFetch(
+  answerPost: () => Promise<Response> = () => Promise.resolve(new Response(null, { status: 204 })),
+  answerState: () => Promise<Response> = () =>
+    Promise.resolve(new Response(JSON.stringify(CONFIG.state))),
+): void {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string) => (url === CONFIG.state_url ? answerState() : answerPost())),
+  );
+}
+
+function mountActivity(overrides: Partial<typeof CONFIG> = {}): ActivityElement {
   // "<" is escaped the way the embed route escapes it, so a "</script>" in state cannot end the block.
-  const json = JSON.stringify(CONFIG).replaceAll("<", "\\u003c");
-  document.body.innerHTML = `<pxc-activity data-pxc-token="tok"><script type="application/json">${json}</script></pxc-activity>`;
+  const json = JSON.stringify({ ...CONFIG, ...overrides }).replaceAll("<", "\\u003c");
+  document.body.innerHTML = `${SPINNER}<pxc-activity data-pxc-token="tok"><script type="application/json">${json}</script></pxc-activity>`;
   return document.querySelector("pxc-activity") as ActivityElement;
 }
 
@@ -98,8 +136,8 @@ describe("SparkthPXC", () => {
   beforeEach(() => {
     FakeSocket.instances = [];
     vi.stubGlobal("WebSocket", FakeSocket);
-    vi.stubGlobal("fetch", vi.fn());
-    // The activity's ui.js URL is not loadable here; its failure is logged and ignored.
+    stubFetch();
+    // Failures the tests provoke are logged; keep the output clean.
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
@@ -110,13 +148,94 @@ describe("SparkthPXC", () => {
     vi.restoreAllMocks();
   });
 
-  it("reads its configuration from the page without a request", () => {
+  it("reads its configuration from the page", () => {
     const activity = mountActivity();
 
     expect(activity.permission).toBe("play");
-    expect(activity.state).toEqual(CONFIG.state);
     expect(FakeSocket.instances[0].url).toBe(CONFIG.ws_url);
-    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("fetches its state from the state route before the activity's setup runs", async () => {
+    const fetched = { question: "Fetched?" };
+    stubFetch(undefined, () => Promise.resolve(new Response(JSON.stringify(fetched))));
+    const activity = mountActivity({
+      ui_url: uiModule(
+        "export function setup(a) { a.element.textContent = JSON.stringify(a.state); }",
+      ),
+    });
+
+    await vi.waitFor(() => expect(activity.element.textContent).toBe(JSON.stringify(fetched)));
+    expect(fetch).toHaveBeenCalledWith(CONFIG.state_url);
+  });
+
+  it("shows the spinner and an empty activity until setup has run", async () => {
+    stubFetch(undefined, () => new Promise(() => {}));
+    const activity = mountActivity();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(spinner()).not.toBeNull();
+    expect(activity.element.textContent).toBe("");
+  });
+
+  it("takes the spinner down once setup has run", async () => {
+    mountActivity();
+
+    await vi.waitFor(() => expect(spinner()).toBeNull());
+    expect(notice()).toBeUndefined();
+  });
+
+  it.each([
+    ["the state route fails", 422],
+    ["a proxy answers 502", 502],
+  ])("says the activity could not be loaded when %s", async (_cause, status) => {
+    stubFetch(undefined, () => Promise.resolve(new Response("<html>", { status })));
+    mountActivity();
+
+    await vi.waitFor(() => expect(notice()).toBe(LOAD_FAILED_NOTICE));
+    expect(spinner()).toBeNull();
+  });
+
+  it.each([
+    ["the state request cannot be made", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ["the state is not JSON", () => Promise.resolve(new Response("not json"))],
+  ])("says the activity could not be loaded when %s", async (_cause, answerState) => {
+    stubFetch(undefined, answerState);
+    mountActivity();
+
+    await vi.waitFor(() => expect(notice()).toBe(LOAD_FAILED_NOTICE));
+    expect(spinner()).toBeNull();
+  });
+
+  it.each([
+    ["ui.js does not import", uiModule("throw new Error('boom');")],
+    ["ui.js has no setup", uiModule("export const name = 'x';")],
+    ["setup throws", THROWING_SETUP],
+    ["setup rejects", uiModule("export async function setup() { throw new Error('boom'); }")],
+  ])("says the activity could not be loaded when %s", async (_cause, uiUrl) => {
+    mountActivity({ ui_url: uiUrl });
+
+    await vi.waitFor(() => expect(notice()).toBe(LOAD_FAILED_NOTICE));
+    expect(spinner()).toBeNull();
+  });
+
+  it.each([
+    [401, "Your session has expired. Reload this page to continue."],
+    [403, NOT_PERMITTED_NOTICE],
+  ])("shows the refusal notice when the state route answers %i", async (status, message) => {
+    stubFetch(undefined, () => Promise.resolve(new Response(null, { status })));
+    mountActivity();
+
+    await vi.waitFor(() => expect(notice()).toBe(message));
+    expect(spinner()).toBeNull();
+  });
+
+  it("keeps the load-failure notice when the socket opens afterwards", async () => {
+    mountActivity({ ui_url: THROWING_SETUP });
+    await vi.waitFor(() => expect(notice()).toBe(LOAD_FAILED_NOTICE));
+
+    FakeSocket.instances[0].open();
+
+    expect(notice()).toBe(LOAD_FAILED_NOTICE);
   });
 
   it("sends an action over an open socket", async () => {
@@ -144,18 +263,13 @@ describe("SparkthPXC", () => {
   });
 
   it("posts a payload too large for the socket to the action route with the token", async () => {
-    vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 204 }));
+    stubFetch(() => Promise.resolve(new Response(null, { status: 204 })));
     const activity = mountActivity();
     FakeSocket.instances[0].open();
 
     await activity.sendAction("config.save", OVERSIZED);
 
-    await vi.waitFor(() =>
-      expect(fetch).toHaveBeenCalledWith(
-        `${CONFIG.action_base_url}/config.save?token=tok`,
-        expect.anything(),
-      ),
-    );
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith(ACTION_URL, expect.anything()));
   });
 
   it.each(["action_failed", "action_rejected"])(
@@ -202,14 +316,19 @@ describe("SparkthPXC", () => {
     const socket = FakeSocket.instances[0];
     socket.open();
 
-    serverFrame(socket, { name: "answer.result", value: JSON.stringify({ correct: true }) });
+    serverFrame(socket, {
+      name: "answer.result",
+      value: JSON.stringify({ correct: true }),
+    });
 
-    expect(activity.onEvent).toHaveBeenCalledWith("answer.result", { correct: true });
+    expect(activity.onEvent).toHaveBeenCalledWith("answer.result", {
+      correct: true,
+    });
     expect(notice()).toBeUndefined();
   });
 
   it("tells the learner a post refused with 422 failed, and lets later actions go", async () => {
-    vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 422 }));
+    stubFetch(() => Promise.resolve(new Response(null, { status: 422 })));
     const activity = mountActivity();
     const socket = FakeSocket.instances[0];
     socket.open();
@@ -223,12 +342,13 @@ describe("SparkthPXC", () => {
 
   it("keeps a refusal notice up when a post fails after it", async () => {
     let answer: (response: Response) => void = () => {};
-    vi.mocked(fetch).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const pending = new Promise<Response>((resolve) => (answer = resolve));
+    stubFetch(() => pending);
     const activity = mountActivity();
     const socket = FakeSocket.instances[0];
     socket.open();
     await activity.sendAction("config.save", OVERSIZED);
-    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith(ACTION_URL, expect.anything()));
 
     socket.closeFromServer(4401);
     answer(new Response(null, { status: 422 }));
@@ -239,7 +359,7 @@ describe("SparkthPXC", () => {
   });
 
   it("keeps a refusal notice up when an action fails on the socket", async () => {
-    vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 401 }));
+    stubFetch(() => Promise.resolve(new Response(null, { status: 401 })));
     const activity = mountActivity();
     const socket = FakeSocket.instances[0];
     socket.open();
@@ -258,7 +378,7 @@ describe("SparkthPXC", () => {
     ["a proxy answered with 503", () => Promise.resolve(new Response(null, { status: 503 }))],
     ["the network dropped", () => Promise.reject(new TypeError("Failed to fetch"))],
   ])("keeps a post %s queued and stops later actions overtaking it", async (_cause, answerPost) => {
-    vi.mocked(fetch).mockImplementation(answerPost);
+    stubFetch(answerPost);
     const activity = mountActivity();
     const socket = FakeSocket.instances[0];
     socket.open();
@@ -267,11 +387,11 @@ describe("SparkthPXC", () => {
     await activity.sendAction("answer.submit", [0]);
     // Every microtask of the failed drain has run once a macrotask comes round.
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(fetch).toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledWith(ACTION_URL, expect.anything());
     expect(socket.sent).toEqual([]);
     expect(notice()).toBeUndefined();
 
-    vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 204 }));
+    stubFetch(() => Promise.resolve(new Response(null, { status: 204 })));
     socket.open();
 
     await vi.waitFor(() => expect(sentActions(socket)).toEqual(["answer.submit"]));
@@ -322,7 +442,7 @@ describe("SparkthPXC", () => {
   });
 
   it("says the session expired when a post is refused for its token", async () => {
-    vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 401 }));
+    stubFetch(() => Promise.resolve(new Response(null, { status: 401 })));
     const activity = mountActivity();
     FakeSocket.instances[0].open();
 
@@ -334,7 +454,7 @@ describe("SparkthPXC", () => {
   });
 
   it("says the viewer may not do this when a post is refused for permission", async () => {
-    vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 403 }));
+    stubFetch(() => Promise.resolve(new Response(null, { status: 403 })));
     const activity = mountActivity();
     FakeSocket.instances[0].open();
 
@@ -394,7 +514,9 @@ describe("SparkthPXC", () => {
     });
 
     function setBodyHeight(height: number): void {
-      vi.spyOn(document.body, "getBoundingClientRect").mockReturnValue({ height } as DOMRect);
+      vi.spyOn(document.body, "getBoundingClientRect").mockReturnValue({
+        height,
+      } as DOMRect);
     }
 
     it("tells the embedding page how tall its content is", () => {
