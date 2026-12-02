@@ -7,6 +7,7 @@ import { Alert } from "@/core/components/ui/Alert";
 import { Button } from "@/core/components/ui/Button";
 import { ConfirmDialog } from "@/core/components/ui/ConfirmDialog";
 import { Spinner } from "@/core/components/ui/Spinner";
+import { AssigneeAvatar } from "@/core/permissions/components/ui/AssigneeAvatar";
 import {
   listRoleGroupAssignments,
   listRoleUserAssignments,
@@ -16,6 +17,7 @@ import {
 } from "@/core/permissions/client";
 import { ApiRequestError } from "@/lib/api";
 import { usePagedList } from "@/core/permissions/hooks";
+import { getStoredScope } from "@/core/permissions/scopes";
 import type {
   GroupRoleAssignmentResponse,
   UserRoleAssignmentResponse,
@@ -219,12 +221,25 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
                   className="border-b border-border last:border-b-0"
                 >
                   <td className="px-4 py-3">
-                    <p className="text-base font-medium text-foreground">{assignee.name}</p>
-                    <p className="text-muted-foreground">
-                      {assignee.username === null ? t("group") : `@${assignee.username}`}
-                    </p>
+                    <div className="flex items-center gap-3">
+                      <AssigneeAvatar name={assignee.name} isGroup={assignee.username === null} />
+                      <div>
+                        <p className="text-base font-medium text-foreground">{assignee.name}</p>
+                        <p className="text-muted-foreground">
+                          {assignee.username === null ? t("group") : `@${assignee.username}`}
+                        </p>
+                      </div>
+                    </div>
                   </td>
-                  <td className="px-4 py-3 text-foreground">{formatWhere(assignee)}</td>
+                  <td className="px-4 py-3">
+                    <p className="font-medium text-foreground">{formatWhere(assignee)}</p>
+                    {getStoredScope(assignee.scope, assignee.scopeObjectId) !==
+                      formatWhere(assignee) && (
+                      <code className="text-xs text-muted-foreground">
+                        {getStoredScope(assignee.scope, assignee.scopeObjectId)}
+                      </code>
+                    )}
+                  </td>
                   <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
                     {format.dateTime(new Date(assignee.assignedAt), { dateStyle: "medium" })}
                   </td>

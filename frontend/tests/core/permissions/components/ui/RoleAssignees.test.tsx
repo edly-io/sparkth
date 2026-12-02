@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import userEvent from "@testing-library/user-event";
 import en from "@/core/i18n/catalogs/en";
@@ -128,6 +128,44 @@ describe("RoleAssignees", () => {
     expect(rows[1]).toHaveTextContent("Oct 20, 2026");
     expect(listRoleGroupAssignments).toHaveBeenCalledWith("test-token", 7, FIRST_PAGE);
     expect(listRoleUserAssignments).toHaveBeenCalledWith("test-token", 7, FIRST_PAGE);
+  });
+
+  it("shows a person's initial beside their name, and an icon beside a group", async () => {
+    listRoleUserAssignments.mockResolvedValue([
+      userAssignment(4, { name: "sara Ahmed", username: "sara" }),
+    ]);
+    listRoleGroupAssignments.mockResolvedValue([groupAssignment(4, { group_name: "CS staff" })]);
+    renderWithIntl(<RoleAssignees roleId={7} canRemove={false} />);
+
+    const rows = within(await screen.findByRole("table", { name: LIST }))
+      .getAllByRole("row")
+      .slice(1);
+    expect(within(rows[1]).getByText("S")).toBeInTheDocument();
+    expect(rows[1].querySelector("svg")).toBeNull();
+    expect(rows[0].querySelector("svg")).not.toBeNull();
+    expect(within(rows[0]).queryByText("C")).not.toBeInTheDocument();
+  });
+
+  it("shows the scope as it is stored under where the role applies", async () => {
+    listRoleUserAssignments.mockResolvedValue([userAssignment(4)]);
+    listRoleGroupAssignments.mockResolvedValue([
+      groupAssignment(4, { scope: "plugin", scope_object_id: "openedx" }),
+    ]);
+    renderWithIntl(<RoleAssignees roleId={7} canRemove={false} />);
+
+    const rows = within(await screen.findByRole("table", { name: LIST }))
+      .getAllByRole("row")
+      .slice(1);
+    expect(within(rows[0]).getByText("plugin:openedx")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("global")).toBeInTheDocument();
+  });
+
+  it("shows a scope with no name of its own once, not twice", async () => {
+    listRoleUserAssignments.mockResolvedValue([userAssignment(4, { scope: "library" })]);
+    renderWithIntl(<RoleAssignees roleId={7} canRemove={false} />);
+
+    const table = await screen.findByRole("table", { name: LIST });
+    expect(within(table).getAllByText("library")).toHaveLength(1);
   });
 
   it("says where a role applies for each kind of place", async () => {
@@ -482,9 +520,10 @@ describe("RoleAssignees", () => {
       renderWithIntl(<RoleAssignees roleId={7} canRemove />);
       await screen.findByRole("table", { name: LIST });
 
+      // Plain clicks: a full page of rows goes through the dialog, which is slow with userEvent.
       for (let id = 1; id <= ASSIGNEES_PAGE_SIZE; id += 1) {
-        await userEvent.click(screen.getByRole("button", { name: `Revoke role from Group ${id}` }));
-        await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
+        fireEvent.click(screen.getByRole("button", { name: `Revoke role from Group ${id}` }));
+        fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
         await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
       }
 
