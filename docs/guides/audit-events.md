@@ -129,7 +129,8 @@ Do not pass them unless the context is wrong for this event.
 
 - **Actor.** Authenticated requests bind the user through `get_current_user`; an event recorded
   after that is attributed automatically. Pass `actor=` only to override it: `AnonymousActor()`
-  for an unauthenticated attempt, `SystemActor(label=...)` for a job.
+  for an unauthenticated attempt, `SystemActor(label=...)` for a job. A request that carries no session
+  but is checked for an account binds that account, so its events name it.
 - **Source and request origin.** The ASGI middleware installs a `REST` (or `MCP`) request context
   per request. Code with no request (CLI commands, scheduled jobs, detached tasks) installs its own
   with `audit_context(AuditSystemContext(source=..., actor=SystemActor(...)))`, or it is recorded
