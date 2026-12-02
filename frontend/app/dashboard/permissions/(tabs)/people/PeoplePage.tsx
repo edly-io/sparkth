@@ -1,32 +1,38 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
 import { Button } from "@/core/components/ui/Button";
+import { ConfirmDialog } from "@/core/components/ui/ConfirmDialog";
 import { Input } from "@/core/components/ui/Input";
 import { Select } from "@/core/components/ui/Select";
 import { Spinner } from "@/core/components/ui/Spinner";
-import { listRoleAssignments } from "@/core/permissions/client";
+import { groupRoleAssignmentsByAssignee } from "@/core/permissions/assignees";
+import { listRoleAssignments, revokeUserRoleAssignment } from "@/core/permissions/client";
 import {
   ASSIGNMENT_SEARCH_DELAY_MS,
   ASSIGNMENTS_PAGE_SIZE,
   MAX_ASSIGNMENT_SEARCH_LENGTH,
   SCOPES,
 } from "@/core/permissions/constants";
-import { RoleAssignmentTable } from "@/core/permissions/components/ui/RoleAssignmentTable";
-import { usePagedList, type PageRequest } from "@/core/permissions/hooks";
+import { AssigneeRolesTable } from "@/core/permissions/components/ui/AssigneeRolesTable";
+import { usePagedList, useScopeLabel, type PageRequest } from "@/core/permissions/hooks";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type { RoleAssignmentResponse } from "@/core/permissions/types";
+import { ApiRequestError } from "@/lib/api";
+import { usePermissionCheck } from "@/lib/permissions/hooks";
 import { useRoleOptions } from "./hooks";
 
 /**
- * The People & access tab: who holds which role, where, and since when, with a search by name and
- * filters by role and by kind of place.
+ * The People & access tab: who holds which role, where, and since when. It can be searched and
+ * filtered, and a viewer who may revoke roles can revoke the ones given directly.
  */
 export default function PeoplePage() {
   const t = useTranslations("permissions.people");
+  const { token } = useAuth();
+  const canRevoke = usePermissionCheck(token, "role.revoke", { scope: "role" }) === "allowed";
   const [searchText, setSearchText] = useState("");
   const [search, setSearch] = useState("");
   // What is chosen in the "Where it applies" dropdown, such as "plugin"; empty means Anywhere.
@@ -34,6 +40,9 @@ export default function PeoplePage() {
   const roles = useRoleOptions();
   // The id of the role chosen in the "Role" dropdown, as its option's value; empty means All roles.
   const [roleId, setRoleId] = useState("");
+  // How many roles the viewer has revoked here; each one loads the list again.
+  const [revokeCount, setRevokeCount] = useState(0);
+  const searchBox = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => setSearch(searchText.trim()), ASSIGNMENT_SEARCH_DELAY_MS);
@@ -45,6 +54,7 @@ export default function PeoplePage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
         <div className="sm:w-96">
           <Input
+            ref={searchBox}
             id="assignment-search"
             type="search"
             aria-label={t("search")}
@@ -83,34 +93,46 @@ export default function PeoplePage() {
           />
         </div>
       </div>
-      {/* A new list per search and filter, so an answer to an earlier one changes nothing. */}
-      <RoleAssignmentList
-        key={`${roleId}:${scope}:${search}`}
+      {/* A new list per search, filter and revoke, so an answer to an earlier one changes nothing. */}
+      <AssigneeList
+        key={`${roleId}:${scope}:${search}:${revokeCount}`}
         search={search}
         scope={scope}
         roleId={roleId}
+        canRevoke={canRevoke}
+        onRevoked={() => {
+          setRevokeCount((count) => count + 1);
+          // The Revoke button that had focus is gone with the old list.
+          searchBox.current?.focus();
+        }}
       />
     </div>
   );
 }
 
 /**
- * The assignments of the role `roleId` at `scope` of the assignees whose name contains `search`,
- * shown a page at a time. An empty `search`, `scope` or `roleId` leaves that filter out.
+ * The people whose role assignments match `search`, `scope` and `roleId` (an empty one is left
+ * out), a page at a time. With `canRevoke`, a role given directly can be revoked, after asking.
  */
-function RoleAssignmentList({
+function AssigneeList({
   search,
   scope,
   roleId,
+  canRevoke,
+  onRevoked,
 }: {
   search: string;
   scope: string;
   roleId: string;
+  canRevoke: boolean;
+  onRevoked: () => void;
 }) {
   const t = useTranslations("permissions.people");
-  const { token } = useAuth();
+  const tRoles = useTranslations("permissions.roles");
+  const getScopeLabel = useScopeLabel();
+  const { token, user } = useAuth();
   const [total, setTotal] = useState(0);
-  const getRoleAssignments = useCallback(
+  const getAssignees = useCallback(
     async (activeToken: string, page: PageRequest) => {
       const response = await listRoleAssignments(activeToken, {
         ...page,
@@ -118,15 +140,28 @@ function RoleAssignmentList({
         ...(scope && { scope }),
         ...(roleId && { role_id: Number(roleId) }),
       });
-      // Asking for rows after the last one returns no rows and a total of zero, so that total is ignored.
+      // Asking for people after the last one returns none and a total of zero, so that total is ignored.
       if (page.offset === 0 || response.assignments.length > 0) setTotal(response.total);
-      return response.assignments;
+      return groupRoleAssignmentsByAssignee(response.assignments);
     },
     [search, scope, roleId],
   );
-  const { list, loadMore } = usePagedList(token, getRoleAssignments, ASSIGNMENTS_PAGE_SIZE);
-  // The first row "Show more" added; the table moves focus to it.
-  const [rowToFocus, setRowToFocus] = useState<RoleAssignmentResponse | null>(null);
+  const { list, loadMore } = usePagedList(token, getAssignees, ASSIGNMENTS_PAGE_SIZE);
+  // The first person "Show more" added; the table moves focus to them.
+  const [focusedAssigneeId, setFocusedAssigneeId] = useState<number>();
+  // The assignment the viewer is being asked about revoking.
+  const [revoking, setRevoking] = useState<RoleAssignmentResponse | null>(null);
+
+  const confirmRevoke = async (assignment: RoleAssignmentResponse) => {
+    if (!token) throw new Error("not signed in");
+    try {
+      await revokeUserRoleAssignment(token, assignment.role_id, assignment.id);
+    } catch (error) {
+      // Someone else already revoked it: the list loads again all the same.
+      if (!(error instanceof ApiRequestError && error.status === 404)) throw error;
+    }
+    onRevoked();
+  };
 
   switch (list.status) {
     case "loading":
@@ -140,14 +175,18 @@ function RoleAssignmentList({
     case "loaded":
       if (list.entries.length === 0) {
         return (
-          <div className="rounded-lg border border-border bg-card p-12 text-center text-muted-foreground">
+          <p className="rounded-lg border border-border bg-card p-12 text-center text-muted-foreground">
             {search || scope || roleId ? t("noMatches") : t("empty")}
-          </div>
+          </p>
         );
       }
       return (
         <div className="space-y-4">
-          <RoleAssignmentTable rows={list.entries} focusedRow={rowToFocus} />
+          <AssigneeRolesTable
+            assignees={list.entries}
+            focusedAssigneeId={focusedAssigneeId}
+            onRevoke={canRevoke ? setRevoking : undefined}
+          />
           {list.more === "failed" && <Alert severity="error">{t("moreFailed")}</Alert>}
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm text-muted-foreground">
@@ -158,12 +197,40 @@ function RoleAssignmentList({
                 variant="outline"
                 size="sm"
                 loading={list.more === "loading"}
-                onClick={async () => setRowToFocus(await loadMore())}
+                onClick={async () => setFocusedAssigneeId((await loadMore())?.id)}
               >
                 {t("more")}
               </Button>
             )}
           </div>
+          {revoking && (
+            <ConfirmDialog
+              title={t("revoke.title", {
+                role: formatRoleName(revoking.role_name),
+                name: revoking.assignee_name,
+              })}
+              description={
+                <>
+                  {t("revoke.description", {
+                    name: revoking.assignee_name,
+                    where:
+                      revoking.scope_object_id === null
+                        ? getScopeLabel(revoking.scope)
+                        : `${getScopeLabel(revoking.scope)} · ${revoking.scope_object_id}`,
+                  })}
+                  {revoking.assignee_id === user?.id && (
+                    <strong className="mt-2 block">{t("revoke.ownAccess")}</strong>
+                  )}
+                </>
+              }
+              confirmLabel={t("revoke.button")}
+              pendingLabel={t("revoke.pending")}
+              cancelLabel={tRoles("cancel")}
+              errorMessage={t("revoke.failed")}
+              onConfirm={() => confirmRevoke(revoking)}
+              onClose={() => setRevoking(null)}
+            />
+          )}
         </div>
       );
   }

@@ -70,13 +70,13 @@ test.describe("access & permissions", () => {
       "aria-current",
       "page",
     );
-    const sara = page
-      .getByRole("table", { name: "Who has access" })
-      .getByRole("row", { name: /Sara Ahmed/ });
-    await expect(sara.getByRole("link", { name: "Course editor" })).toBeVisible();
-    await expect(sara).toContainText("Whole platform");
-    await expect(sara).toContainText("Given directly");
+    const people = page.getByRole("table", { name: "Who has access" });
+    await expect(people.getByRole("row", { name: /Sara Ahmed/ })).toContainText("Course editor");
     await expect(page.getByText("Showing 1 of 1")).toBeVisible();
+    await page.getByRole("button", { name: "Show the roles of Sara Ahmed" }).click();
+    const role = people.getByRole("row", { name: /Whole platform/ });
+    await expect(role.getByRole("link", { name: "Course editor" })).toBeVisible();
+    await expect(role).toContainText("Given directly");
 
     await page.getByRole("link", { name: "Roles", exact: true }).click();
     await expect(page).toHaveURL(/\/dashboard\/permissions\/roles\/?$/);
@@ -103,9 +103,29 @@ test.describe("access & permissions", () => {
     const searched = page.waitForRequest(
       (request) => new URL(request.url()).searchParams.get("search") === "Sara",
     );
-    await page.getByRole("searchbox", { name: "Search people or groups" }).fill("Sara");
+    await page.getByRole("searchbox", { name: "Search people" }).fill("Sara");
 
     await searched;
+  });
+
+  test("revokes a role from a person on People & access", async ({ page }) => {
+    await stubPermissions(page, [...SECTION_PERMISSIONS, "role.revoke"]);
+    let revoked: unknown;
+    await page.route("**/api/v1/permissions/roles/1/assignments/users", async (route) => {
+      if (route.request().method() !== "DELETE") return route.fallback();
+      revoked = route.request().postDataJSON();
+      // The list loads again after a revoke, and the role is no longer in it.
+      await stubRoleAssignments(page, []);
+      return route.fulfill({ status: 204 });
+    });
+    await page.goto("/dashboard/permissions/people");
+
+    await page.getByRole("button", { name: "Show the roles of Sara Ahmed" }).click();
+    await page.getByRole("button", { name: "Revoke Course editor from Sara Ahmed" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Revoke" }).click();
+
+    await expect(page.getByText("No roles have been given to anyone yet.")).toBeVisible();
+    expect(revoked).toEqual({ assignment_ids: [1] });
   });
 
   test("creates a role with the permissions checked", async ({ page }) => {
