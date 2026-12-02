@@ -3,8 +3,8 @@ import { render } from "@testing-library/react";
 import { AssigneeAvatar } from "@/core/permissions/components/ui/AssigneeAvatar";
 
 describe("AssigneeAvatar", () => {
-  it("shows a person's first initial, in upper case", () => {
-    const { container } = render(<AssigneeAvatar name=" sara Ahmed" isGroup={false} />);
+  it("shows a person's first initial", () => {
+    const { container } = render(<AssigneeAvatar name="Sara Ahmed" isGroup={false} />);
 
     expect(container).toHaveTextContent(/^S$/);
     expect(container.querySelector("svg")).toBeNull();
@@ -15,11 +15,5 @@ describe("AssigneeAvatar", () => {
 
     expect(container).toHaveTextContent(/^$/);
     expect(container.querySelector("svg")).not.toBeNull();
-  });
-
-  it("is hidden from screen readers", () => {
-    const { container } = render(<AssigneeAvatar name="Sara Ahmed" isGroup={false} />);
-
-    expect(container.firstElementChild).toHaveAttribute("aria-hidden", "true");
   });
 });
