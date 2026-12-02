@@ -5,8 +5,6 @@ from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.prompt import render_system_prompt
 from sparkth.plugins.compose.tests.conftest import STUB_AGENT
 
-LMS_HEADING = "Publishing and managing courses on your LMS"
-
 
 class TestRenderSystemPrompt:
     def test_todays_date_is_substituted(self) -> None:
@@ -53,8 +51,3 @@ class TestWhatTheAuthorIsNeverShown:
 
     def test_every_agent_is_told_how_to_speak_of_a_failure(self) -> None:
         assert "Never show or quote an error message" in render_system_prompt(STUB_AGENT)
-
-
-class TestLmsOperations:
-    def test_no_agent_is_told_it_runs_lms_operations(self) -> None:
-        assert LMS_HEADING not in render_system_prompt(STUB_AGENT)

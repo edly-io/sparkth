@@ -8,9 +8,7 @@ from sparkth.plugins.compose.planner.types import PlannedStep
 
 @dataclass(frozen=True)
 class Plan:
-    """The plan a turn follows: its steps, the numbers of the steps that may run next, and whether
-    it is the existing plan from an earlier message."""
+    """The plan a turn follows: its steps, and the numbers of the steps that may run next."""
 
     steps: Sequence[PlannedStep]
     allowed_numbers: tuple[int, ...]
-    from_earlier_message: bool

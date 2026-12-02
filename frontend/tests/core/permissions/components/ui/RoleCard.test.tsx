@@ -56,7 +56,7 @@ describe("RoleCard", () => {
     expect(screen.queryByText("Custom")).not.toBeInTheDocument();
   });
 
-  it("marks a role every account is given as automatic and held by everyone", () => {
+  it("marks a role every account is given as granted by the system and held by everyone", () => {
     renderWithIntl(
       <RoleCard
         role={role({
@@ -70,7 +70,7 @@ describe("RoleCard", () => {
 
     expect(screen.getByRole("heading", { name: "Sparkth user" })).toBeInTheDocument();
     expect(screen.getByText("Built-in")).toBeInTheDocument();
-    expect(screen.getByText("Automatic")).toBeInTheDocument();
+    expect(screen.getByText("Granted by the system")).toBeInTheDocument();
     expect(screen.getByText("Everyone", { selector: "strong" })).toBeInTheDocument();
     expect(screen.queryByText(/40/)).not.toBeInTheDocument();
   });

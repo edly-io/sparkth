@@ -9,7 +9,6 @@ those steps are plain module-level functions.
 import asyncio
 import inspect
 import json
-from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, get_type_hints
 
@@ -83,18 +82,6 @@ class ToolRegistry:
         """Return the name of the plugin that contributed a tool, or ``None`` for an unknown name."""
         registered = self._discovered().get(tool_name)
         return registered.plugin if registered else None
-
-    def operation_tools(self, enabled: Sequence[BaseTool]) -> list[BaseTool]:
-        """Return the ``enabled`` tools of plugins that give Compose no agent, such as the LMS plugins'.
-
-        These are Compose's operations, which its operator runs. A tool of no known plugin is not one.
-        """
-        agent_plugins = {plugin.name for plugin, _agent in COMPOSE_AGENTS.iter_items()}
-        return [
-            tool
-            for tool in enabled
-            if (plugin := self.plugin_for(tool.name)) is not None and plugin not in agent_plugins
-        ]
 
 
 def tool_category(tool_name: str) -> str:

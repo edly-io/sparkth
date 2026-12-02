@@ -111,16 +111,21 @@ directories named for what they hold; a plugin's tests live inside the plugin, l
   `frontend/vitest.config.ts`, `testMatch` in `frontend/playwright.config.ts`). A plugin test takes its helpers
   from `@/lib/testing/` (`renderWithIntl`, `IntlTestProvider`, `mockFetch`, `sentRequest`), never from
   `frontend/tests/` or `@/core`.
+  - A browser script that the plugin's backend half serves from `sparkth/plugins/<plugin>/static/` is
+    tested in `frontend/plugins/<plugin>/tests/static/`: `sparkth/plugins/pxc/static/sparkth-pxc.js` →
+    `frontend/plugins/pxc/tests/static/sparkth-pxc.test.ts`. Such a test imports the script as
+    `@/../<repo path>`.
 - **Unit (vitest)** → [`frontend/tests/`](frontend/tests/), a single central mirror of the source
   file's path: `core/components/ui/Input.tsx` →
   `frontend/tests/core/components/ui/Input.test.tsx`, and the `lib` suite sits under
   `frontend/tests/lib/` (e.g. `lib/slots.ts` → `frontend/tests/lib/slots.test.ts`). The mirror is
   enforced by the `include` in `frontend/vitest.config.ts` — a unit test placed outside it or a plugin's
   `tests/` is silently never run.
-  - A browser script that lives outside `frontend/` mirrors its repo path under
-    `frontend/tests/`: `sparkth/plugins/pxc/static/sparkth-pxc.js` →
-    `frontend/tests/sparkth/plugins/pxc/static/sparkth-pxc.test.ts`. Such a test imports the
-    script as `@/../<repo path>`.
+  - A browser script that lives outside `frontend/` and is not served from a backend plugin's
+    `static/` folder mirrors its repo path under `frontend/tests/`:
+    `third_party_plugins/openedx/xblock/sparkth_pxc/resize.js` →
+    `frontend/tests/third_party_plugins/openedx/xblock/sparkth_pxc/resize.test.ts`. Such a test
+    imports the script as `@/../<repo path>`.
 - **E2E (Playwright)** → [`frontend/e2e-tests/`](frontend/e2e-tests/), matched by `testMatch` in
   `frontend/playwright.config.ts`, outside the vitest `include` above, and run with
   `make test.e2e`.

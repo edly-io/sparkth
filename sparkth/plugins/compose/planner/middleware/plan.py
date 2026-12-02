@@ -16,10 +16,9 @@ from sparkth.plugins.compose.constants import (
     REJECT_SECOND_PLAN,
     REJECT_STEP_AFTER_PLAN,
     REJECT_STEP_NOT_NEXT,
-    REJECT_UNPLANNED_OPERATION,
 )
 from sparkth.plugins.compose.enums import TurnEventType
-from sparkth.plugins.compose.lib.constants import OPERATOR_AGENT_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
+from sparkth.plugins.compose.lib.constants import REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.plugins.compose.planner.middleware.messages import get_shown_plan, get_step_number, get_step_results
 from sparkth.plugins.compose.planner.middleware.types import Plan
 from sparkth.plugins.compose.planner.types import ExistingPlan
@@ -60,7 +59,7 @@ def get_plan(messages: list[AnyMessage], existing_plan: ExistingPlan | None, pen
     # No step runs before the turn's own plan is shown, so its next step is the count of steps run plus one.
     shown = get_shown_plan(messages)
     if shown is not None:
-        return Plan(shown, (len(step_results) + 1,), from_earlier_message=False)
+        return Plan(shown, (len(step_results) + 1,))
 
     # The existing plan is carried on only when the turn's first step names a step. A first step that
     # names none has dropped the plan for the whole turn.
@@ -70,26 +69,21 @@ def get_plan(messages: list[AnyMessage], existing_plan: ExistingPlan | None, pen
 
     # Once carried on, its steps run in order from the first one the turn ran.
     if step_results:
-        return Plan(existing_plan.steps, (first + len(step_results),), from_earlier_message=True)
+        return Plan(existing_plan.steps, (first + len(step_results),))
 
     # A step that never ran, because the turn stopped at its limit before it or while it ran, runs next.
     current_step = existing_plan.current_step
     if not existing_plan.has_current_step_run:
-        return Plan(existing_plan.steps, (current_step,), from_earlier_message=True)
+        return Plan(existing_plan.steps, (current_step,))
 
-    # An operation that ran is finished: it never waits for the author.
-    if existing_plan.steps[current_step - 1].agent == OPERATOR_AGENT_NAME:
-        return Plan(existing_plan.steps, (current_step + 1,), from_earlier_message=True)
-
-    # An agent's step that ran may be finished or waiting for the author's answer, and only the planner
+    # A step that ran may be finished or waiting for the author's answer, and only the planner
     # can tell, so that step or the one after it may run first.
-    return Plan(existing_plan.steps, (current_step, current_step + 1), from_earlier_message=True)
+    return Plan(existing_plan.steps, (current_step, current_step + 1))
 
 
 def get_rejection_reason(tool_name: str, number: int, plan: Plan) -> str | None:
     """Why a call to ``tool_name`` for step ``number`` doesn't fit ``plan``, or None when it does:
-    the step must be one that may run next, and the plan must have given it to this agent or the
-    operator."""
+    the step must be one that may run next, and the plan must have given it to this agent."""
     allowed_numbers = [allowed for allowed in plan.allowed_numbers if allowed <= len(plan.steps)]
     if not allowed_numbers:
         return REJECT_STEP_AFTER_PLAN
@@ -121,19 +115,10 @@ def enforce_plan(existing_plan: ExistingPlan | None) -> AgentMiddleware[Any, Any
     - A turn shows at most one plan, before its first step.
     - A turn continues the existing plan when its first step names one of that plan's steps. A first
       step that names none drops the existing plan for the whole turn.
-    - With a plan, every hand-off and operation names the step it carries out. The steps run in
-      order, each by the agent the plan gave it to.
-    - Without a plan, an operation runs only as the turn's first step.
-    - An operation is asked for its step's task as the author read it, not for what the planner
-      wrote, when it follows another step or belongs to the existing plan.
+    - With a plan, every hand-off names the step it carries out. The steps run in order, each by the
+      agent the plan gave it to.
     - An agent carrying out a step of a plan is told which step it is and its task, and to do only that step.
     - Each step of a plan is reported on the stream when it starts, and again once it has run.
-
-    The rules about operations exist because what a step returned, an agent's reply or what an
-    operation retrieved, can carry text from an uploaded document or the LMS, and the planner has
-    read the existing plan's earlier steps too. That text must not be able to start an operation, or
-    change what a planned one does. A hand-off is not restricted: an agent only writes for the
-    author to read.
     """
 
     @wrap_tool_call(name="enforce_plan")
@@ -155,39 +140,28 @@ def enforce_plan(existing_plan: ExistingPlan | None) -> AgentMiddleware[Any, Any
                 return _rejected_call(request, REJECT_PLAN_AFTER_A_STEP)
             return await handler(request)
 
-        # Without a plan every call runs, except an operation that follows another step.
+        # Without a plan every call runs.
         step_number = get_step_number(call)
         plan = get_plan(messages, existing_plan, step_number)
         if plan is None:
-            if tool_name == OPERATOR_AGENT_NAME and step_results:
-                return _rejected_call(request, REJECT_UNPLANNED_OPERATION)
             return await handler(request)
 
         # With a plan, the call must name a step that may run next, and the plan must have given that
-        # step to this agent or the operator.
+        # step to this agent.
         if step_number is None:
             return _rejected_call(request, REJECT_MISSING_STEP_NUMBER)
         reason = get_rejection_reason(tool_name, step_number, plan)
         if reason is not None:
             return _rejected_call(request, reason)
 
-        # An operation does what the plan said originally, not what the planner wrote after reading other steps.
-        if tool_name == OPERATOR_AGENT_NAME and (plan.from_earlier_message or step_results):
-            logger.info(
-                "The operation for step %d is asked for the plan's task, not the planner's request", step_number
-            )
-            task = plan.steps[step_number - 1].task
-            request = request.override(tool_call={**call, "args": {**call["args"], "request": task}})
-
         # An agent is told which step of the plan it is doing, so it leaves the other steps to their agents.
-        elif tool_name != OPERATOR_AGENT_NAME:
-            framed = PLANNER_STEP_REQUEST.format(
-                number=step_number,
-                total=len(plan.steps),
-                task=plan.steps[step_number - 1].task,
-                request=call["args"].get("request", ""),
-            )
-            request = request.override(tool_call={**call, "args": {**call["args"], "request": framed}})
+        framed = PLANNER_STEP_REQUEST.format(
+            number=step_number,
+            total=len(plan.steps),
+            task=plan.steps[step_number - 1].task,
+            request=call["args"].get("request", ""),
+        )
+        request = request.override(tool_call={**call, "args": {**call["args"], "request": framed}})
 
         return await _run_and_report_step(request, handler, step_number)
 
