@@ -3195,11 +3195,11 @@ export interface components {
             system_enabled: boolean;
         };
         /**
-         * PreviewPermission
-         * @description The permissions an activity can be previewed under.
+         * PreviewLevel
+         * @description The level an activity is launched at: as a learner (play) or as its author (edit).
          * @enum {string}
          */
-        PreviewPermission: "play" | "edit";
+        PreviewLevel: "play" | "edit";
         /** ProviderCatalogResponse */
         ProviderCatalogResponse: {
             /** Default Model */
@@ -6657,7 +6657,7 @@ export interface operations {
     launch_activity_api_v1_pxc_activities__activity_id__launch_get: {
         parameters: {
             query: {
-                permission: components["schemas"]["PreviewPermission"];
+                permission: components["schemas"]["PreviewLevel"];
             };
             header?: never;
             path: {

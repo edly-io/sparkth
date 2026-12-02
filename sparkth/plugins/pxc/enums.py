@@ -3,6 +3,13 @@
 from enum import StrEnum
 
 
+class PreviewLevel(StrEnum):
+    """The level an activity is launched at: as a learner (play) or as its author (edit)."""
+
+    PLAY = "play"
+    EDIT = "edit"
+
+
 class PreviewPermission(StrEnum):
     """The permissions an activity can be previewed under."""
 
