@@ -57,7 +57,7 @@
       "showRoles": "Afficher les rôles de {name}",
       "hideRoles": "Masquer les rôles de {name}",
       "sources": {
-        "user": "Attribué directement",
+        "user": "Attribué par un utilisateur",
         "group": "Attribué par un groupe"
       },
       "scopes": {

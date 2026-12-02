@@ -76,7 +76,7 @@ test.describe("access & permissions", () => {
     await page.getByRole("button", { name: "Show the roles of Sara Ahmed" }).click();
     const role = people.getByRole("row", { name: /Whole platform/ });
     await expect(role.getByRole("link", { name: "Course editor" })).toBeVisible();
-    await expect(role).toContainText("Given directly");
+    await expect(role).toContainText("Granted by a user");
 
     await page.getByRole("link", { name: "Roles", exact: true }).click();
     await expect(page).toHaveURL(/\/dashboard\/permissions\/roles\/?$/);

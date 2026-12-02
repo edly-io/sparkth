@@ -27,7 +27,7 @@ import { useRoleOptions } from "./hooks";
 
 /**
  * The People & access tab: who holds which role, where, and since when. It can be searched and
- * filtered, and a viewer who may revoke roles can revoke the ones given directly.
+ * filtered, and a viewer who may revoke roles can revoke the ones a user granted.
  */
 export default function PeoplePage() {
   const t = useTranslations("permissions.people");
@@ -112,7 +112,7 @@ export default function PeoplePage() {
 
 /**
  * The people whose role assignments match `search`, `scope` and `roleId` (an empty one is left
- * out), a page at a time. With `canRevoke`, a role given directly can be revoked, after asking.
+ * out), a page at a time. With `canRevoke`, a role a user granted can be revoked, after asking.
  */
 function AssigneeList({
   search,

@@ -57,7 +57,7 @@
       "showRoles": "Show the roles of {name}",
       "hideRoles": "Hide the roles of {name}",
       "sources": {
-        "user": "Given directly",
+        "user": "Granted by a user",
         "group": "Granted by a group"
       },
       "scopes": {
