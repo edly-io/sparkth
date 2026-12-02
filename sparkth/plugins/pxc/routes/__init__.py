@@ -24,6 +24,7 @@ from sparkth.lib.log import get_logger
 from sparkth.plugins.pxc.actions import perform_action
 from sparkth.plugins.pxc.activities import asset_path
 from sparkth.plugins.pxc.constants import (
+    PXC_CLIENT_SCRIPT_HEADERS,
     PXC_CORS_HEADERS,
     PXC_EMBED_REFUSALS,
     PXC_PREFLIGHT_HEADERS,
@@ -89,7 +90,7 @@ async def embed_activity(request: Request, token: str = Query()) -> HTMLResponse
         claims = await get_launch_claims(token)
         return await _build_embed_page(claims, token, request)
     except tuple(PXC_EMBED_REFUSALS) as err:
-        logger.warning("Refused a PXC embed: %s", err)
+        logger.warning("Refused a PXC embed with %s: %s", type(err).__name__, err)
         return _build_refusal_page(err)
 
 
@@ -119,8 +120,13 @@ async def _build_embed_page(claims: LaunchClaims, token: str, request: Request) 
 
 
 def _build_refusal_page(err: Exception) -> HTMLResponse:
-    """A short page telling a person why the embed refused them, with the refusal's status."""
-    status_code, message = PXC_EMBED_REFUSALS[type(err)]
+    """A short page telling a person why the embed refused them, with the refusal's status.
+
+    A subclass of a mapped refusal gets the page of the class it extends.
+    """
+    status_code, message = next(
+        answer for refusal_type, answer in PXC_EMBED_REFUSALS.items() if isinstance(err, refusal_type)
+    )
     return HTMLResponse(
         "<!DOCTYPE html>"
         f'<html lang="{get_locale()}"><head><meta charset="utf-8"><style>{PXC_REFUSAL_PAGE_STYLE}</style></head>'
@@ -177,7 +183,7 @@ async def client_script(file_name: str) -> FileResponse:
     path = _CLIENT_FILES.get(file_name)
     if path is None:
         raise PxcAssetNotFound(f"Unknown client script: {file_name}")
-    return FileResponse(path, media_type="text/javascript", headers=PXC_CORS_HEADERS | {"Cache-Control": "no-cache"})
+    return FileResponse(path, media_type="text/javascript", headers=PXC_CLIENT_SCRIPT_HEADERS)
 
 
 @router.get("/assets/{file_path:path}")
