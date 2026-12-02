@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { renderWithIntl } from "@/tests/intl";
 import { RoleAssignmentTable } from "@/core/permissions/components/ui/RoleAssignmentTable";
 import type { RoleAssignmentResponse } from "@/core/permissions/types";
@@ -105,6 +106,34 @@ describe("RoleAssignmentTable", () => {
     const table = renderTable([{ ...SARA_AS_ADMIN, scope: "whitelist" }]);
 
     expect(within(table).getByText("Registration whitelist")).toBeInTheDocument();
+  });
+
+  it("offers to revoke the roles given directly, and says which row was chosen", async () => {
+    const onRevoke = vi.fn();
+    const grantedBySystem: RoleAssignmentResponse = {
+      ...SARA_AS_ADMIN,
+      id: 2,
+      assignee_name: "Omar Farooq",
+      source: "system",
+    };
+    renderWithIntl(
+      <RoleAssignmentTable rows={[SARA_AS_ADMIN, grantedBySystem]} onRevoke={onRevoke} />,
+    );
+
+    expect(screen.getByRole("columnheader", { name: "Actions" })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("row", { name: /Omar Farooq/ })).queryByRole("button"),
+    ).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Revoke Admin from Sara Ahmed" }));
+
+    expect(onRevoke).toHaveBeenCalledWith(SARA_AS_ADMIN);
+  });
+
+  it("does not offer to revoke when it is given nothing to do on one", () => {
+    const table = renderTable([SARA_AS_ADMIN]);
+
+    expect(within(table).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(table).queryByRole("columnheader", { name: "Actions" })).not.toBeInTheDocument();
   });
 
   it("moves focus to the row it is asked to", () => {

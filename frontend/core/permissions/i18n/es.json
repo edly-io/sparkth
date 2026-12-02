@@ -41,6 +41,18 @@
       "where": "Dónde se aplica",
       "how": "Cómo lo obtuvo",
       "since": "Desde",
+      "actions": "Acciones",
+      "revoke": {
+        "button": "Revocar",
+        "label": "Revocar {role} a {name}",
+        "title": "¿Revocar {role} a {name}?",
+        "person": "{name} dejará de tener este rol en: {where}. Tiene efecto de inmediato.",
+        "group": "Los miembros de {name} dejarán de tener este rol a través del grupo en: {where}. Tiene efecto de inmediato.",
+        "confirm": "Revocar",
+        "pending": "Revocando…",
+        "failed": "No se pudo revocar el rol. Inténtalo de nuevo.",
+        "ownAccess": "Este es tu propio acceso. Puede que después no puedas gestionar los roles."
+      },
       "sources": {
         "user": "Dado directamente",
         "system": "Dado por el sistema"

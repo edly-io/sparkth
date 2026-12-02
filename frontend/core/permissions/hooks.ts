@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import { listPermissions } from "@/core/permissions/client";
+import { SCOPES } from "@/core/permissions/constants";
 import type { PermissionResponse } from "@/core/permissions/types";
 import type { PermissionCheckQuery } from "@/lib/permissions/client";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
@@ -163,4 +165,13 @@ export function usePagedList<T>(
     );
 
   return { list, loadMore, remove };
+}
+
+/** Gives the name people read for a scope; one without a name, such as a plugin's own, as it is. */
+export function useScopeLabel(): (scope: string) => string {
+  const t = useTranslations("permissions.people");
+  return (scope) => {
+    const named = SCOPES.find((known) => known === scope);
+    return named ? t(`scopes.${named}`) : scope;
+  };
 }

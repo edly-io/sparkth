@@ -107,6 +107,23 @@ test.describe("access & permissions", () => {
     await searched;
   });
 
+  test("revokes a role from a person on People & access", async ({ page }) => {
+    await stubPermissions(page, [...SECTION_PERMISSIONS, "role.revoke"]);
+    let revoked: unknown;
+    await page.route("**/api/v1/permissions/roles/1/assignments/users", (route) => {
+      if (route.request().method() !== "DELETE") return route.fallback();
+      revoked = route.request().postDataJSON();
+      return route.fulfill({ status: 204 });
+    });
+    await page.goto("/dashboard/permissions/people");
+
+    await page.getByRole("button", { name: "Revoke Course editor from Sara Ahmed" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Revoke" }).click();
+
+    await expect(page.getByRole("row", { name: /Sara Ahmed/ })).toHaveCount(0);
+    expect(revoked).toEqual({ assignment_ids: [1] });
+  });
+
   test("creates a role with the permissions checked", async ({ page }) => {
     await stubPermissions(page, [...SECTION_PERMISSIONS, "role.create", "role.update"]);
     await stubPermissionList(page, [

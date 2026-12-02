@@ -41,6 +41,18 @@
       "where": "Où il s'applique",
       "how": "Mode d'attribution",
       "since": "Depuis",
+      "actions": "Actions",
+      "revoke": {
+        "button": "Révoquer",
+        "label": "Révoquer {role} pour {name}",
+        "title": "Révoquer {role} pour {name} ?",
+        "person": "{name} n'aura plus ce rôle sur : {where}. L'effet est immédiat.",
+        "group": "Les membres de {name} n'auront plus ce rôle par le groupe sur : {where}. L'effet est immédiat.",
+        "confirm": "Révoquer",
+        "pending": "Révocation…",
+        "failed": "Impossible de révoquer le rôle. Réessayez.",
+        "ownAccess": "Il s'agit de votre propre accès. Vous ne pourrez peut-être plus gérer les rôles ensuite."
+      },
       "sources": {
         "user": "Attribué directement",
         "system": "Attribué par le système"

@@ -41,6 +41,18 @@
       "where": "Where it applies",
       "how": "How they got it",
       "since": "Since",
+      "actions": "Actions",
+      "revoke": {
+        "button": "Revoke",
+        "label": "Revoke {role} from {name}",
+        "title": "Revoke {role} from {name}?",
+        "person": "{name} will no longer have this role at: {where}. This takes effect right away.",
+        "group": "Everyone in {name} will no longer have this role through the group at: {where}. This takes effect right away.",
+        "confirm": "Revoke",
+        "pending": "Revoking…",
+        "failed": "Couldn't revoke the role. Try again.",
+        "ownAccess": "This is your own access. You may not be able to manage roles afterwards."
+      },
       "sources": {
         "user": "Given directly",
         "system": "Granted by the system"

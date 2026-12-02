@@ -1,15 +1,25 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithIntl } from "@/tests/intl";
+import { ApiRequestError } from "@/lib/api";
 import type { RoleAssignmentListResponse, RoleAssignmentResponse } from "@/core/permissions/types";
 
-vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token" }) }));
-const { listRoleAssignments, listRoles } = vi.hoisted(() => ({
+const SIGNED_IN_USER_ID = vi.hoisted(() => 900);
+vi.mock("@/core/auth/hooks", () => ({
+  useAuth: () => ({ token: "test-token", user: { id: SIGNED_IN_USER_ID } }),
+}));
+const client = vi.hoisted(() => ({
   listRoleAssignments: vi.fn(),
   listRoles: vi.fn(),
+  revokeGroupRoleAssignment: vi.fn(),
+  revokeUserRoleAssignment: vi.fn(),
 }));
-vi.mock("@/core/permissions/client", () => ({ listRoleAssignments, listRoles }));
+vi.mock("@/core/permissions/client", () => client);
+const checkPermissions = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/permissions/client", () => ({ checkPermissions }));
+const { listRoleAssignments, listRoles, revokeGroupRoleAssignment, revokeUserRoleAssignment } =
+  client;
 
 import PeoplePage from "@/app/dashboard/permissions/(tabs)/people/PeoplePage";
 import { ASSIGNMENTS_PAGE_SIZE } from "@/core/permissions/constants";
@@ -40,6 +50,9 @@ describe("PeoplePage", () => {
   beforeEach(() => {
     listRoleAssignments.mockReset();
     listRoles.mockReset().mockResolvedValue([]);
+    checkPermissions.mockReset().mockResolvedValue([false]);
+    revokeGroupRoleAssignment.mockReset().mockResolvedValue(undefined);
+    revokeUserRoleAssignment.mockReset().mockResolvedValue(undefined);
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
@@ -280,6 +293,193 @@ describe("PeoplePage", () => {
     );
 
     expect(await screen.findByText("No matching assignments found.")).toBeInTheDocument();
+  });
+
+  describe("revoking an assignment", () => {
+    const OMAR_AS_ADMIN: RoleAssignmentResponse = {
+      ...SARA_AS_ADMIN,
+      id: 2,
+      assignee_id: 18,
+      assignee_name: "Omar Farooq",
+    };
+
+    /** Shows the page to a viewer who may revoke roles, listing `assignments`. */
+    async function renderForRevoking(assignments: RoleAssignmentResponse[]) {
+      checkPermissions.mockResolvedValue([true]);
+      listRoleAssignments.mockResolvedValue({ assignments, total: assignments.length });
+      renderWithIntl(<PeoplePage />);
+      await screen.findByRole("columnheader", { name: "Actions" });
+    }
+
+    /** Asks to revoke `label` and confirms in the dialog. */
+    async function revokeAndConfirm(label: string) {
+      await userEvent.click(screen.getByRole("button", { name: label }));
+      await userEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Revoke" }),
+      );
+    }
+
+    it("does not offer to revoke to a viewer who may not revoke roles", async () => {
+      listRoleAssignments.mockResolvedValue({ assignments: [SARA_AS_ADMIN], total: 1 });
+      renderWithIntl(<PeoplePage />);
+      await screen.findByRole("table", { name: "Who has access" });
+
+      await waitFor(() =>
+        expect(checkPermissions).toHaveBeenCalledWith("test-token", [
+          { permission: "role.revoke", scope: "role" },
+        ]),
+      );
+      expect(screen.queryByRole("columnheader", { name: "Actions" })).not.toBeInTheDocument();
+    });
+
+    it("revokes a person's role after asking, and moves focus to the next row", async () => {
+      await renderForRevoking([SARA_AS_ADMIN, OMAR_AS_ADMIN]);
+
+      await userEvent.click(screen.getByRole("button", { name: "Revoke Admin from Sara Ahmed" }));
+      const dialog = screen.getByRole("dialog");
+      expect(dialog).toHaveTextContent("Revoke Admin from Sara Ahmed?");
+      expect(dialog).toHaveTextContent(
+        "Sara Ahmed will no longer have this role at: Whole platform. This takes effect right away.",
+      );
+      expect(revokeUserRoleAssignment).not.toHaveBeenCalled();
+      await userEvent.click(within(dialog).getByRole("button", { name: "Revoke" }));
+
+      await waitFor(() =>
+        expect(screen.queryByRole("row", { name: /Sara Ahmed/ })).not.toBeInTheDocument(),
+      );
+      expect(revokeUserRoleAssignment).toHaveBeenCalledWith("test-token", 2, 1);
+      expect(screen.getByText("Showing 1 of 1")).toBeInTheDocument();
+      expect(screen.getByRole("row", { name: /Omar Farooq/ })).toHaveFocus();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("revokes a group's role with the group call, naming the place it applied", async () => {
+      await renderForRevoking([
+        {
+          ...SARA_AS_ADMIN,
+          assignee_type: "group",
+          assignee_id: 3,
+          assignee_name: "CS staff",
+          role_id: 5,
+          role_name: "course_author",
+          scope: "plugin",
+          scope_object_id: "openedx",
+        },
+      ]);
+
+      await userEvent.click(
+        screen.getByRole("button", { name: "Revoke Course author from CS staff" }),
+      );
+      expect(screen.getByRole("dialog")).toHaveTextContent(
+        "Everyone in CS staff will no longer have this role through the group at: Plugin · openedx.",
+      );
+      await userEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Revoke" }),
+      );
+
+      await waitFor(() =>
+        expect(revokeGroupRoleAssignment).toHaveBeenCalledWith("test-token", 5, 1),
+      );
+      expect(revokeUserRoleAssignment).not.toHaveBeenCalled();
+    });
+
+    it("treats an assignment someone else already revoked as revoked", async () => {
+      await renderForRevoking([SARA_AS_ADMIN, OMAR_AS_ADMIN]);
+      revokeUserRoleAssignment.mockRejectedValue(
+        new ApiRequestError({ message: "Not found", fieldErrors: {} }, 404),
+      );
+
+      await revokeAndConfirm("Revoke Admin from Sara Ahmed");
+
+      await waitFor(() =>
+        expect(screen.queryByRole("row", { name: /Sara Ahmed/ })).not.toBeInTheDocument(),
+      );
+    });
+
+    it("keeps the row and says so when revoking fails", async () => {
+      await renderForRevoking([SARA_AS_ADMIN]);
+      revokeUserRoleAssignment.mockRejectedValue(new Error("boom"));
+
+      await revokeAndConfirm("Revoke Admin from Sara Ahmed");
+
+      expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent(
+        "Couldn't revoke the role. Try again.",
+      );
+      // The open dialog hides the page behind it from assistive technology.
+      expect(screen.getByRole("row", { name: /Sara Ahmed/, hidden: true })).toBeInTheDocument();
+      expect(screen.getByText("Showing 1 of 1")).toBeInTheDocument();
+    });
+
+    it("moves focus to the row left when the rows around it are revoked in turn", async () => {
+      const hinaAsAdmin = { ...SARA_AS_ADMIN, id: 3, assignee_id: 19, assignee_name: "Hina Malik" };
+      await renderForRevoking([SARA_AS_ADMIN, OMAR_AS_ADMIN, hinaAsAdmin]);
+
+      await revokeAndConfirm("Revoke Admin from Sara Ahmed");
+      await waitFor(() => expect(screen.getByRole("row", { name: /Omar Farooq/ })).toHaveFocus());
+      await userEvent.tab();
+      await revokeAndConfirm("Revoke Admin from Hina Malik");
+
+      await waitFor(() =>
+        expect(screen.queryByRole("row", { name: /Hina Malik/ })).not.toBeInTheDocument(),
+      );
+      expect(screen.getByRole("row", { name: /Omar Farooq/ })).toHaveFocus();
+    });
+
+    it("moves focus to the empty message when the only row is revoked", async () => {
+      await renderForRevoking([SARA_AS_ADMIN]);
+
+      await revokeAndConfirm("Revoke Admin from Sara Ahmed");
+
+      expect(await screen.findByText("No roles have been given to anyone yet.")).toHaveFocus();
+    });
+
+    it("still offers the rows not loaded yet when every row shown is revoked", async () => {
+      checkPermissions.mockResolvedValue([true]);
+      listRoleAssignments.mockResolvedValue({
+        assignments: makeAssignments(ASSIGNMENTS_PAGE_SIZE + 1, 1),
+        total: ASSIGNMENTS_PAGE_SIZE + 1,
+      });
+      renderWithIntl(<PeoplePage />);
+      await screen.findByRole("columnheader", { name: "Actions" });
+
+      for (let id = 1; id <= ASSIGNMENTS_PAGE_SIZE; id++) {
+        fireEvent.click(screen.getByRole("button", { name: `Revoke Admin from Person ${id}` }));
+        fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Revoke" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      }
+
+      expect(screen.getByRole("button", { name: "Show more" })).toBeInTheDocument();
+      expect(screen.queryByText("No roles have been given to anyone yet.")).not.toBeInTheDocument();
+    }, 30_000);
+
+    it("shows the server's reason when it refuses to revoke", async () => {
+      await renderForRevoking([SARA_AS_ADMIN]);
+      revokeUserRoleAssignment.mockRejectedValue(
+        new ApiRequestError({ message: "Permission denied", fieldErrors: {} }, 403),
+      );
+
+      await revokeAndConfirm("Revoke Admin from Sara Ahmed");
+
+      expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent(
+        "Permission denied",
+      );
+    });
+
+    it("warns before revoking the viewer's own role", async () => {
+      await renderForRevoking([
+        { ...SARA_AS_ADMIN, assignee_id: SIGNED_IN_USER_ID },
+        OMAR_AS_ADMIN,
+      ]);
+
+      await userEvent.click(screen.getByRole("button", { name: "Revoke Admin from Sara Ahmed" }));
+      expect(screen.getByRole("dialog")).toHaveTextContent("This is your own access.");
+      await userEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }),
+      );
+      await userEvent.click(screen.getByRole("button", { name: "Revoke Admin from Omar Farooq" }));
+
+      expect(screen.getByRole("dialog")).not.toHaveTextContent("This is your own access.");
+    });
   });
 
   it("says so when the assignments cannot be loaded", async () => {
