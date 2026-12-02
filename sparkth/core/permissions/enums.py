@@ -30,4 +30,4 @@ class GrantSource(StrEnum):
     # Given to the account by the system when it was created.
     GRANTED_BY_SYSTEM = "system"
     # Given to a group the person belongs to.
-    GRANTED_THROUGH_GROUP = "group"
+    GRANTED_BY_GROUP = "group"

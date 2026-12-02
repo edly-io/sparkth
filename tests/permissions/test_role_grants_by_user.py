@@ -9,7 +9,7 @@ from sparkth.core.permissions.constants import PLUGIN_USER_ROLE, SPARKTH_USER_RO
 from sparkth.core.permissions.enums import AssigneeType, GrantSource
 from sparkth.core.permissions.grants import assign_default_roles, get_role_grants_by_user
 from sparkth.core.permissions.models import Group, Role, RoleAssignment
-from sparkth.core.permissions.types import RoleGrant
+from sparkth.core.permissions.types import GroupRoleGrant, UserRoleGrant
 from sparkth.lib.testing import (
     add_group_role_assignment,
     add_role_assignment,
@@ -71,7 +71,7 @@ async def test_lists_a_role_given_to_a_person_and_one_held_through_a_group(sessi
     assert direct.id is not None and group_assignment.id is not None and group is not None
     assert page.total == 1
     assert page.grants == [
-        RoleGrant(
+        UserRoleGrant(
             id=direct.id,
             assignee_type=AssigneeType.USER,
             assignee_id=sara.id,
@@ -82,11 +82,9 @@ async def test_lists_a_role_given_to_a_person_and_one_held_through_a_group(sessi
             scope="global",
             scope_object_id=None,
             source=GrantSource.GRANTED_BY_USER,
-            group_id=None,
-            group_name=None,
             assigned_at=direct.created_at,
         ),
-        RoleGrant(
+        GroupRoleGrant(
             id=group_assignment.id,
             assignee_type=AssigneeType.USER,
             assignee_id=sara.id,
@@ -96,10 +94,10 @@ async def test_lists_a_role_given_to_a_person_and_one_held_through_a_group(sessi
             role_name="editor",
             scope="plugin",
             scope_object_id="openedx",
-            source=GrantSource.GRANTED_THROUGH_GROUP,
+            source=GrantSource.GRANTED_BY_GROUP,
+            assigned_at=membership.created_at,
             group_id=membership.group_id,
             group_name=group.name,
-            assigned_at=membership.created_at,
         ),
     ]
 
@@ -193,7 +191,7 @@ async def test_lists_a_persons_given_roles_then_group_roles_then_system_roles(se
 
     assert [grant.source for grant in grants] == [
         GrantSource.GRANTED_BY_USER,
-        GrantSource.GRANTED_THROUGH_GROUP,
+        GrantSource.GRANTED_BY_GROUP,
         GrantSource.GRANTED_BY_SYSTEM,
         GrantSource.GRANTED_BY_SYSTEM,
     ]
@@ -287,7 +285,7 @@ async def test_a_default_role_held_through_a_group_is_not_granted_by_the_system(
 
     grants = (await get_role_grants_by_user({plugin_user.id}, session, limit=10, offset=0)).grants
 
-    assert [grant.source for grant in grants] == [GrantSource.GRANTED_THROUGH_GROUP, GrantSource.GRANTED_BY_SYSTEM]
+    assert [grant.source for grant in grants] == [GrantSource.GRANTED_BY_GROUP, GrantSource.GRANTED_BY_SYSTEM]
 
 
 async def test_a_page_past_the_last_person_is_empty_with_a_total_of_zero(session: AsyncSession) -> None:
