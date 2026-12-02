@@ -10,13 +10,6 @@ class PreviewLevel(StrEnum):
     EDIT = "edit"
 
 
-class PreviewPermission(StrEnum):
-    """The permissions an activity can be previewed under."""
-
-    PLAY = "play"
-    EDIT = "edit"
-
-
 class PxcFailureKind(StrEnum):
     """Why a recorded action did not go through."""
 
