@@ -168,13 +168,14 @@ builds the sample first). In CI they run in the `pxc-sandbox` job, in parallel w
 everything else with `-m "not wasm"`.
 
 **Schema drift lane.** The SQLite suite builds its schema from the models, so it cannot see a model that disagrees
-with the migrations on PostgreSQL, such as a native enum over a `varchar` column. `make test.backend.migrations`
-migrates two fresh scratch databases, `sparkth_schema_check` and `sparkth_analytics_schema_check`, on the running
-compose `db` service and runs `alembic check` on each lineage. Start the service with `make services.up` first: the
-target never starts containers. The scratch databases stay after a run for inspection, and the next run replaces
-them. A failure means a model change has no matching migration, or a migration does not match its model: add a new
-migration (see the [`database-migrations`](.claude/skills/database-migrations/SKILL.md) skill). In CI the lane
-runs in the `schema-drift` job on every non-draft PR.
+with the migrations on PostgreSQL, such as a native enum over a `varchar` column, or an enum value the database
+type lacks. `make test.backend.migrations` migrates two fresh scratch databases, `sparkth_schema_check` and
+`sparkth_analytics_schema_check`, on the running compose `db` service and runs `alembic check` on each lineage.
+Start the service with `make services.up` first: the target never starts containers. The scratch databases stay
+after a run for inspection, and the next run replaces them. A failure means a model change has no matching
+migration, or a migration does not match its model: add a new migration (see the
+[`database-migrations`](.claude/skills/database-migrations/SKILL.md) skill). In CI the lane runs in the
+`schema-drift` job on every non-draft PR.
 
 ## Naming
 
