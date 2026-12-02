@@ -1672,8 +1672,8 @@ export interface paths {
          * Embed Activity
          * @description The document an LMS iframes to show one activity to one learner.
          *
-         *     The activity's configuration is inlined as a JSON script element, so the client reads it
-         *     without a request of its own.
+         *     The activity's configuration is inlined as a JSON script element. It leaves out the state,
+         *     which the client fetches from the state route, so the page answers without running the sandbox.
          *
          *     A refused launch (a bad token, a launch the account may not make, a missing activity) gets a
          *     short page saying so in the request's language, with the refusal's status, rather than the JSON
