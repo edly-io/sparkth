@@ -115,7 +115,7 @@ def list_categories() -> list[str]:
     Read from the ``AUDIT_EVENTS`` registry, so a category a plugin registers is
     offered as soon as its event types are.
     """
-    return sorted({event_type.partition(".")[0] for event_type in AUDIT_EVENTS.iter_keys()})
+    return sorted({event_cls.event_type.partition(".")[0] for event_cls in AUDIT_EVENTS.iter_values()})
 
 
 def _export_event(

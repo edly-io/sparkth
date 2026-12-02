@@ -19,7 +19,7 @@ from typing import ClassVar, TypeVar
 from sparkth.core.audit.enums import AuditOutcome
 from sparkth.core.audit.exceptions import DuplicateAuditEventTypeError, UnknownAuditEventTypeError
 from sparkth.core.audit.types import AuditActor, AuditChange, AuditModelInfo, AuditTarget, AuditToolCall
-from sparkth.lib.hooks import KeyedClassHook
+from sparkth.lib.hooks import KeyedItemHook
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -86,15 +86,18 @@ class AIActionAuditEvent(MutationAuditEvent):
 E = TypeVar("E", bound=BaseAuditEvent)
 
 
-class AuditEventTypeHook(KeyedClassHook[BaseAuditEvent]):
+class AuditEventTypeHook(KeyedItemHook[str, type[BaseAuditEvent]]):
     """Hook mapping event types to their event classes.
 
-    A :class:`sparkth.lib.hooks.KeyedClassHook` keyed by ``event_type``, adding
-    the ``category.action`` format check and the audit exception types.
+    Each class is keyed by its ``event_type``. On top of the plain keyed registry,
+    the hook checks the ``category.action`` format, treats re-registering the same
+    class as a no-op, and raises the audit exception types.
     """
 
     def register(self, event_cls: type[E]) -> type[E]:
         """Register ``event_cls`` under its event type; usable as a decorator.
+
+        Re-registering the same class is a no-op, so a module imported twice stays harmless.
 
         Raises:
             ValueError: ``event_type`` is not ``category.action``.
@@ -105,8 +108,12 @@ class AuditEventTypeHook(KeyedClassHook[BaseAuditEvent]):
         category, _, action = event_type.partition(".")
         if not category or not action:
             raise ValueError(f"Audit event type must be 'category.action', got '{event_type}'")
-        if not self.add_class(event_type, event_cls):
+        registered = self.get(event_type)
+        if registered is event_cls:
+            return event_cls
+        if registered is not None:
             raise DuplicateAuditEventTypeError(event_type)
+        self.add_item(event_cls)
         return event_cls
 
     def resolve(self, event_type: str) -> type[BaseAuditEvent]:
@@ -131,7 +138,7 @@ class AuditEventTypeHook(KeyedClassHook[BaseAuditEvent]):
             raise UnknownAuditEventTypeError(event_cls.event_type)
 
 
-AUDIT_EVENTS: AuditEventTypeHook = AuditEventTypeHook()
+AUDIT_EVENTS: AuditEventTypeHook = AuditEventTypeHook(lambda event_cls: event_cls.event_type)
 
 
 @AUDIT_EVENTS.register
