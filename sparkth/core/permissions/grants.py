@@ -7,7 +7,22 @@ Each active grant removed is recorded as a ``role.unassigned`` or ``group.role_r
 
 from typing import Any
 
-from sqlalchemy import ColumnElement, String, Subquery, and_, case, cast, delete, func, literal, or_, union_all
+from sqlalchemy import (
+    ColumnElement,
+    Integer,
+    String,
+    Subquery,
+    and_,
+    case,
+    cast,
+    delete,
+    func,
+    literal,
+    null,
+    or_,
+    union_all,
+)
+from sqlalchemy.engine import Row
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -17,9 +32,16 @@ from sparkth.core.models.user import User
 from sparkth.core.permissions.constants import PLUGIN_USER_ROLE, SPARKTH_USER_ROLE
 from sparkth.core.permissions.enums import AssigneeType, GrantSource
 from sparkth.core.permissions.exceptions import RoleAssignmentNotFound, RoleNotFound
-from sparkth.core.permissions.models import Group, GroupRoleAssignment, Role, RoleAssignment
+from sparkth.core.permissions.models import Group, GroupMembership, GroupRoleAssignment, Role, RoleAssignment
 from sparkth.core.permissions.scopes import GLOBAL, PLUGIN, USER, PermissionScope
-from sparkth.core.permissions.types import RoleAssignmentWithUser, RoleGrant, RoleGrantPage
+from sparkth.core.permissions.types import (
+    GroupRoleGrant,
+    RoleAssignmentWithUser,
+    RoleGrant,
+    RoleGrantPage,
+    RoleGrantsByUserPage,
+    UserRoleGrant,
+)
 from sparkth.core.plugins import get_plugin_loader
 from sparkth.core.plugins.exceptions import PluginNotLoaded
 from sparkth.lib.audit import record_event
@@ -408,4 +430,184 @@ async def get_role_grant_page(
             for row in rows
         ],
         total=rows[0].total if rows else 0,
+    )
+
+
+def _select_active_member_grants() -> Select[Any]:
+    """Select the active role assignments of groups, once for each active member who is not deleted.
+
+    Returns:
+        A select with one row per member and assignment: the users' grant columns with the member as the
+        assignee, then the member's username and the group's id and name. A member holds the role since
+        they joined the group or since the group was given it, whichever came later.
+    """
+    joined_at = col(GroupMembership.created_at)
+    group_assigned_at = col(GroupRoleAssignment.created_at)
+    return (
+        Select(
+            col(GroupRoleAssignment.id),
+            literal(AssigneeType.USER.value),
+            col(GroupMembership.user_id),
+            col(User.name),
+            col(GroupRoleAssignment.role_id),
+            col(GroupRoleAssignment.scope),
+            col(GroupRoleAssignment.scope_object_id),
+            case((joined_at > group_assigned_at, joined_at), else_=group_assigned_at),
+            col(User.username),
+            col(GroupRoleAssignment.group_id),
+            col(Group.name),
+        )
+        .join(GroupMembership, col(GroupMembership.group_id) == col(GroupRoleAssignment.group_id))
+        .join(Group, col(Group.id) == col(GroupRoleAssignment.group_id))
+        .join(User, col(User.id) == col(GroupMembership.user_id))
+        .where(
+            col(GroupRoleAssignment.is_deleted) == False,
+            col(GroupMembership.is_deleted) == False,
+            col(User.is_deleted) == False,
+        )
+    )
+
+
+def _select_filtered_role_grants(role_ids: set[int] | None, scope: str | None, search: str | None) -> Select[Any]:
+    """Select the active role grants of users that match the filters, each with its role's name and its source.
+
+    Args:
+        role_ids: The roles whose grants to keep, or ``None`` for every role.
+        scope: The scope whose grants to keep, or ``None`` for every scope.
+        search: Text the user's name must contain, whatever its case, or ``None`` for every user.
+
+    Returns:
+        A select with one row per grant: those given to users, and those of groups for each of their members.
+    """
+    user_grants = _select_active_user_grants().add_columns(
+        col(User.username).label("assignee_username"),
+        cast(null(), Integer).label("group_id"),
+        cast(null(), String).label("group_name"),
+    )
+    grants = union_all(user_grants, _select_active_member_grants()).subquery()
+    source = case(
+        (grants.c.group_id.is_not(None), GrantSource.GRANTED_BY_GROUP.value),
+        (_is_granted_by_system(grants), GrantSource.GRANTED_BY_SYSTEM.value),
+        else_=GrantSource.GRANTED_BY_USER.value,
+    )
+    matching: Select[Any] = Select(grants, col(Role.name).label("role_name"), source.label("source")).join(
+        Role, col(Role.id) == grants.c.role_id
+    )
+    if role_ids is not None:
+        matching = matching.where(grants.c.role_id.in_(role_ids))
+    if scope is not None:
+        matching = matching.where(grants.c.scope == scope)
+    if search is not None:
+        matching = matching.where(grants.c.assignee_name.icontains(search, autoescape=True))
+    return matching
+
+
+def _paginate_role_grants(user_role_grants: Select[Any], limit: int, offset: int) -> Select[Any]:
+    """Select every grant of one page of users, in order, with the total number of users.
+
+    Args:
+        user_role_grants: The grants to page, each with its source.
+        limit: The most users to keep.
+        offset: How many users to skip.
+
+    Returns:
+        A select of the grants of the users on the page, with ``total`` on every row. Users are ordered by
+        their newest grant, newest first, and users who only have system-granted roles come last. Each user's
+        grants are ordered: user-granted, then through a group, then system-granted.
+    """
+    rows = user_role_grants.subquery()
+    # ``rows.c`` gives the columns of the grants. For each assignee, work out: whether every grant is
+    # system-granted, the date of their newest other grant, and the position of each grant.
+    is_granted_by_system = rows.c.source == GrantSource.GRANTED_BY_SYSTEM.value
+    source_order = case(
+        (rows.c.source == GrantSource.GRANTED_BY_USER.value, 0),
+        (rows.c.source == GrantSource.GRANTED_BY_GROUP.value, 1),
+        else_=2,
+    )
+    assignee = rows.c.assignee_id
+    rows_with_assignee_details = Select(
+        rows,
+        func.min(case((is_granted_by_system, 1), else_=0)).over(partition_by=assignee).label("only_system"),
+        func.max(case((is_granted_by_system, None), else_=rows.c.assigned_at))
+        .over(partition_by=assignee)
+        .label("newest_assigned_at"),
+        func.row_number()
+        .over(partition_by=assignee, order_by=(source_order, rows.c.assigned_at.desc(), rows.c.id.desc()))
+        .label("position"),
+    ).subquery()
+    # Assignees with only system-granted grants last; the others by their newest grant, newest first.
+    assignee_sort_order = (
+        rows_with_assignee_details.c.only_system,
+        rows_with_assignee_details.c.newest_assigned_at.desc(),
+        rows_with_assignee_details.c.assignee_id.desc(),
+    )
+    ranked = Select(
+        rows_with_assignee_details,
+        func.dense_rank().over(order_by=assignee_sort_order).label("assignee_rank"),
+        func.sum(case((rows_with_assignee_details.c.position == 1, 1), else_=0)).over().label("total"),
+    ).subquery()
+    return (
+        Select(ranked)
+        .where(ranked.c.assignee_rank > offset, ranked.c.assignee_rank <= offset + limit)
+        .order_by(ranked.c.assignee_rank, ranked.c.position)
+    )
+
+
+def _get_user_or_group_role_grant(row: Row[Any]) -> UserRoleGrant | GroupRoleGrant:
+    """Build the user or group role grant that one row describes.
+
+    Args:
+        row: One grant, with its group when the user holds the role through one.
+
+    Returns:
+        A group role grant when the row names a group, else a user role grant.
+    """
+    grant: dict[str, Any] = {
+        "id": row.id,
+        "assignee_type": AssigneeType.USER,
+        "assignee_id": row.assignee_id,
+        "assignee_name": row.assignee_name,
+        "assignee_username": row.assignee_username,
+        "role_id": row.role_id,
+        "role_name": row.role_name,
+        "scope": row.scope,
+        "scope_object_id": row.scope_object_id,
+        "source": GrantSource(row.source),
+        "assigned_at": row.assigned_at,
+    }
+    if row.group_id is None:
+        return UserRoleGrant(**grant)
+    return GroupRoleGrant(**grant, group_id=row.group_id, group_name=row.group_name)
+
+
+async def get_role_grants_by_user(
+    role_ids: set[int] | None,
+    session: AsyncSession,
+    *,
+    scope: str | None = None,
+    search: str | None = None,
+    limit: int,
+    offset: int,
+) -> RoleGrantsByUserPage:
+    """Read one page of users with all their active role grants, in one query.
+
+    Args:
+        role_ids: The roles whose grants to list, or ``None`` for every role.
+        session: The database session to read with.
+        scope: The scope whose grants to keep, or ``None`` for every scope.
+        search: Text the user's name must contain, whatever its case, or ``None`` for every user.
+        limit: The most users to return.
+        offset: How many users to skip.
+
+    Returns:
+        The grants of the users on the page, and the total number of users.
+
+        Users are ordered by their newest grant, newest first. Users who only have system-granted roles
+        come last. Each user's grants are ordered: user-granted, then through a group, then system-granted.
+    """
+    page = _paginate_role_grants(_select_filtered_role_grants(role_ids, scope, search), limit, offset)
+    result = (await session.exec(page)).all()
+    return RoleGrantsByUserPage(
+        grants=[_get_user_or_group_role_grant(row) for row in result],
+        total=result[0].total if result else 0,
     )

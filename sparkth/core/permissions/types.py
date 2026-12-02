@@ -55,8 +55,32 @@ class RoleGrant:
 
 
 @dataclass(frozen=True)
+class UserRoleGrant(RoleGrant):
+    """An active role given to a user at one scope, by a user or by the system."""
+
+    assignee_username: str
+
+
+@dataclass(frozen=True)
+class GroupRoleGrant(RoleGrant):
+    """An active role a user holds at one scope through a group they belong to; ``id`` is the group's assignment."""
+
+    assignee_username: str
+    group_id: int
+    group_name: str
+
+
+@dataclass(frozen=True)
 class RoleGrantPage:
-    """One page of role grants, with how many grants there are across all pages."""
+    """One page of role grants, with the total across all pages."""
 
     grants: list[RoleGrant]
+    total: int
+
+
+@dataclass(frozen=True)
+class RoleGrantsByUserPage:
+    """The role grants of one page of users, with the total of users across all pages."""
+
+    grants: list[UserRoleGrant | GroupRoleGrant]
     total: int

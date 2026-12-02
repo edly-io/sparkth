@@ -2687,7 +2687,7 @@ export interface components {
          * @description Who gave an assignee a role.
          * @enum {string}
          */
-        GrantSource: "user" | "system";
+        GrantSource: "user" | "system" | "group";
         /** GroupCreate */
         GroupCreate: {
             /** Description */
