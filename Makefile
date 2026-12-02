@@ -217,21 +217,23 @@ test.backend.analytics: services.up ## Run the TimescaleDB test lane (starts bac
 test.backend.wasm: pxc.activities.build ## Run the tests that need the built PXC sample activity (the `wasm` marker)
 	uv run pytest -m wasm $(ARGS)
 
-# The compose Postgres service, where the schema drift check builds its scratch databases.
+# The compose Postgres service and the scratch databases the schema drift check builds on it.
 SCHEMA_CHECK_PG_URL := postgresql://sparkth:sparkth_password@localhost:5432
+SCHEMA_CHECK_APP_DB := sparkth_schema_check
+SCHEMA_CHECK_ANALYTICS_DB := sparkth_analytics_schema_check
 
-.PHONY: test.backend.migrations
-test.backend.migrations: ## Check the models match the migrations on fresh Postgres databases (needs `make services.up`)
+.PHONY: test.backend.schema-drift
+test.backend.schema-drift: ## Check the models match the migrations on fresh Postgres databases (needs `make services.up`)
 	docker compose exec -T db psql -U $${POSTGRES_USER:-sparkth} -d postgres -v ON_ERROR_STOP=1 \
-		-c "DROP DATABASE IF EXISTS sparkth_schema_check WITH (FORCE)" \
-		-c "CREATE DATABASE sparkth_schema_check" \
-		-c "DROP DATABASE IF EXISTS sparkth_analytics_schema_check WITH (FORCE)" \
-		-c "CREATE DATABASE sparkth_analytics_schema_check"
-	DATABASE_URL=$(SCHEMA_CHECK_PG_URL)/sparkth_schema_check uv run alembic upgrade head
-	DATABASE_URL=$(SCHEMA_CHECK_PG_URL)/sparkth_schema_check uv run alembic check
-	ANALYTICS_DATABASE_URL=$(SCHEMA_CHECK_PG_URL)/sparkth_analytics_schema_check \
+		-c "DROP DATABASE IF EXISTS $(SCHEMA_CHECK_APP_DB) WITH (FORCE)" \
+		-c "CREATE DATABASE $(SCHEMA_CHECK_APP_DB)" \
+		-c "DROP DATABASE IF EXISTS $(SCHEMA_CHECK_ANALYTICS_DB) WITH (FORCE)" \
+		-c "CREATE DATABASE $(SCHEMA_CHECK_ANALYTICS_DB)"
+	DATABASE_URL=$(SCHEMA_CHECK_PG_URL)/$(SCHEMA_CHECK_APP_DB) uv run alembic upgrade head
+	DATABASE_URL=$(SCHEMA_CHECK_PG_URL)/$(SCHEMA_CHECK_APP_DB) uv run alembic check
+	ANALYTICS_DATABASE_URL=$(SCHEMA_CHECK_PG_URL)/$(SCHEMA_CHECK_ANALYTICS_DB) \
 		uv run alembic -c alembic_analytics.ini upgrade head
-	ANALYTICS_DATABASE_URL=$(SCHEMA_CHECK_PG_URL)/sparkth_analytics_schema_check \
+	ANALYTICS_DATABASE_URL=$(SCHEMA_CHECK_PG_URL)/$(SCHEMA_CHECK_ANALYTICS_DB) \
 		uv run alembic -c alembic_analytics.ini check
 
 # `sparkth-pxc-xblock` is a separate Python distribution (see conftest.py's collect_ignore) with
