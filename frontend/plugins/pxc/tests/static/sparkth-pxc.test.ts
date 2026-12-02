@@ -15,13 +15,15 @@ const CONFIG = {
     user_id: "learner-7",
   },
   permission: "play",
-  state: { question: "2 + 2?" },
   ui_url: uiModule("export function setup() {}"),
   state_url: "https://sparkth.test/api/v1/pxc/state?token=tok",
   asset_base_url: "https://sparkth.test/api/v1/pxc/assets",
   action_base_url: "https://sparkth.test/api/v1/pxc/actions",
   ws_url: "wss://sparkth.test/api/v1/pxc/ws?token=tok",
 };
+
+// What the state route answers by default.
+const STATE = { question: "2 + 2?" };
 
 // Large enough that SparkthPXC routes it through HTTP rather than the socket.
 const OVERSIZED = "x".repeat(600 * 1024);
@@ -112,8 +114,7 @@ function serverFrame(socket: FakeSocket, frame: object): void {
 // Answers the state request with `answerState` and every other request with `answerPost`.
 function stubFetch(
   answerPost: () => Promise<Response> = () => Promise.resolve(new Response(null, { status: 204 })),
-  answerState: () => Promise<Response> = () =>
-    Promise.resolve(new Response(JSON.stringify(CONFIG.state))),
+  answerState: () => Promise<Response> = () => Promise.resolve(new Response(JSON.stringify(STATE))),
 ): void {
   vi.stubGlobal(
     "fetch",
@@ -122,7 +123,7 @@ function stubFetch(
 }
 
 function mountActivity(overrides: Partial<typeof CONFIG> = {}): ActivityElement {
-  // "<" is escaped the way the embed route escapes it, so a "</script>" in state cannot end the block.
+  // "<" is escaped the way the embed route escapes it, so a "</script>" in a value cannot end the block.
   const json = JSON.stringify({ ...CONFIG, ...overrides }).replaceAll("<", "\\u003c");
   document.body.innerHTML = `${SPINNER}<pxc-activity data-pxc-token="tok"><script type="application/json">${json}</script></pxc-activity>`;
   return document.querySelector("pxc-activity") as ActivityElement;
@@ -236,6 +237,16 @@ describe("SparkthPXC", () => {
     FakeSocket.instances[0].open();
 
     expect(notice()).toBe(LOAD_FAILED_NOTICE);
+  });
+
+  it("keeps a state refusal notice when the socket opens afterwards", async () => {
+    stubFetch(undefined, () => Promise.resolve(new Response(null, { status: 403 })));
+    mountActivity();
+    await vi.waitFor(() => expect(notice()).toBe(NOT_PERMITTED_NOTICE));
+
+    FakeSocket.instances[0].open();
+
+    expect(notice()).toBe(NOT_PERMITTED_NOTICE);
   });
 
   it("sends an action over an open socket", async () => {

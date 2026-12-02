@@ -235,11 +235,13 @@ routes.
    in different places, split it into distinct per-cause classes — do not overload one class.
 
 4. **`try/except` in a route is the exception, not the rule.** Reach for it only when the
-   status is genuinely context-dependent — the *same* domain exception must become a
-   *different* HTTP status depending on the calling route. Then catch the specific type
-   locally and translate to the appropriate `HTTPException` (catch-and-translate at the route
-   boundary), still following the Rules above (log with context). A type that always maps to
-   the same status must go through the registry, never an inline `try/except`.
+   response is genuinely context-dependent — the *same* domain exception must become a
+   *different* HTTP status, or a body in a different format (such as an HTML page a person reads
+   instead of the registry's JSON), depending on the calling route. Then catch the specific type
+   locally and translate it at the route boundary (catch-and-translate) into an `HTTPException`
+   or the response that route answers with, still following the Rules above (log with context).
+   A type that always maps to the same status and the same JSON body must go through the
+   registry, never an inline `try/except`.
 
 5. **Let boundary validation reject malformed input.** Typed path/query params and request
    models turn bad input into a `422` before it reaches domain logic — do not hand-validate it

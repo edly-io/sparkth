@@ -20,6 +20,9 @@ PXC_BLOCK_CATEGORY = "pxc"
 # Any origin is allowed: the embed page's origin is opaque, and learner routes use launch tokens.
 PXC_CORS_HEADERS = {"Access-Control-Allow-Origin": "*"}
 
+# Client scripts are revalidated before reuse, so a cached copy never runs on an embed page newer than it.
+PXC_CLIENT_SCRIPT_HEADERS = {**PXC_CORS_HEADERS, "Cache-Control": "no-cache"}
+
 # Gives the embed page and its assets an opaque origin, so activities cannot read Sparkth storage.
 PXC_SANDBOX_HEADERS = {"Content-Security-Policy": "sandbox allow-scripts allow-forms"}
 

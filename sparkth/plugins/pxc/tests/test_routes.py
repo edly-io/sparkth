@@ -14,12 +14,12 @@ from sparkth.plugins.pxc.activities import activity_dir
 from sparkth.plugins.pxc.config import get_pxc_settings
 from sparkth.plugins.pxc.constants import PXC_LMS_USERNAME
 from sparkth.plugins.pxc.enums import PreviewLevel
-from sparkth.plugins.pxc.exceptions import PxcSandboxFailure
+from sparkth.plugins.pxc.exceptions import PxcActivityNotPermitted, PxcSandboxFailure
 from sparkth.plugins.pxc.models import PxcActivity
 from sparkth.plugins.pxc.revisions import publish_revision
 from sparkth.plugins.pxc.store import insert_activity
 from sparkth.plugins.pxc.tests.conftest import inline_config, make_lms_account
-from sparkth.plugins.pxc.tokens import mint_launch_token, mint_preview_token
+from sparkth.plugins.pxc.tokens import LaunchClaims, mint_launch_token, mint_preview_token
 
 
 @pytest.fixture
@@ -53,10 +53,12 @@ async def test_an_action_with_a_bad_token_is_unauthorized(client: AsyncClient) -
     assert response.status_code == 401
 
 
-async def test_the_embed_shell_with_a_bad_token_is_unauthorized(client: AsyncClient) -> None:
-    response = await client.get("/api/v1/pxc/embed", params={"token": "not-a-token"})
+class _RevokedGrant(PxcActivityNotPermitted):
+    """A refusal the embed's table does not name, only its parent."""
 
-    assert response.status_code == 401
+
+async def _revoke_launch(claims: LaunchClaims) -> None:
+    raise _RevokedGrant("revoked")
 
 
 def _refused_embed_token(case: str, secret: str) -> str:
@@ -88,6 +90,23 @@ async def test_a_refused_embed_is_a_page_a_person_can_read(
     assert "<script" not in response.text
     assert response.headers["content-security-policy"] == "sandbox allow-scripts allow-forms"
     assert response.headers["access-control-allow-origin"] == "*"
+
+
+async def test_a_subclass_of_a_refusal_gets_its_parents_page(
+    client: AsyncClient, configured_secret: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pxc_routes, "require_launch_access", _revoke_launch)
+
+    response = await client.get("/api/v1/pxc/embed", params={"token": _play_token(configured_secret)})
+
+    assert response.status_code == 403
+    assert "You do not have permission to open this activity." in response.text
+
+
+async def test_a_refused_embed_logs_which_refusal_it_was(client: AsyncClient, caplog: pytest.LogCaptureFixture) -> None:
+    await client.get("/api/v1/pxc/embed", params={"token": "not-a-token"})
+
+    assert any("PxcInvalidLaunchToken" in record.getMessage() for record in caplog.records)
 
 
 async def test_a_refused_embed_speaks_the_requests_language(
