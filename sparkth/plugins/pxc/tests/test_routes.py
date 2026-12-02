@@ -444,6 +444,14 @@ async def test_a_client_script_allows_any_origin(client: AsyncClient) -> None:
     assert response.headers["access-control-allow-origin"] == "*"
 
 
+@pytest.mark.parametrize("file_name", ["pxc.js", "sparkth-pxc.js"])
+async def test_a_browser_revalidates_a_client_script_before_reusing_it(client: AsyncClient, file_name: str) -> None:
+    # A cached copy older than the embed page it runs on would read a page shape it does not know.
+    response = await client.get(f"/api/v1/pxc/client/{file_name}")
+
+    assert response.headers["cache-control"] == "no-cache"
+
+
 async def test_an_activity_asset_allows_any_origin(client: AsyncClient, token: str) -> None:
     response = await client.get("/api/v1/pxc/assets/ui.js", params={"token": token})
 

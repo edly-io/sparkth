@@ -174,13 +174,15 @@ async def get_activity_state(claims: LaunchClaims = Depends(get_launch_claims)) 
 async def client_script(file_name: str) -> FileResponse:
     """Serve one of the client scripts the activity page loads.
 
+    A browser revalidates its cached copy before reusing it, so a script always matches the embed page it runs on.
+
     Raises:
         PxcAssetNotFound: if ``file_name`` is not one of them.
     """
     path = _CLIENT_FILES.get(file_name)
     if path is None:
         raise PxcAssetNotFound(f"Unknown client script: {file_name}")
-    return FileResponse(path, media_type="text/javascript", headers=PXC_CORS_HEADERS)
+    return FileResponse(path, media_type="text/javascript", headers=PXC_CORS_HEADERS | {"Cache-Control": "no-cache"})
 
 
 @router.get("/assets/{file_path:path}")

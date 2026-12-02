@@ -125,10 +125,11 @@ Set `PXC_LAUNCH_SECRET` in Sparkth's `.env.local` (git-ignored, and where the se
 values belong) to the same string as `SPARKTH_PXC_LAUNCH_SECRET` here. An environment
 variable of the same name overrides it, which is how a containerised deployment supplies it.
 
-An empty secret fails closed: Sparkth refuses every launch with
-`401 Launch tokens are not configured`. A secret that is set but does not match this side
-gives `401 Bad launch token signature` instead — the two messages are worth telling apart when
-a learner reports a launch failure.
+An empty secret fails closed: Sparkth refuses every launch with a 401, and the embed shows the
+learner a page saying the link is no longer valid. Sparkth's log names the cause:
+`Launch tokens are not configured` for an empty secret, `Bad launch token signature` for one that
+is set but does not match this side. Read the log to tell the two apart when a learner reports a
+launch failure.
 
 ## Scores and grading
 
@@ -161,9 +162,9 @@ Any other Sparkth deployment behind a TLS-terminating proxy or ingress must set
 `FORWARDED_ALLOW_IPS` to the proxy's address, and the proxy must send `X-Forwarded-Proto`.
 Otherwise an HTTPS learner is seen as `http`, the inline configuration's `ws_url` comes back
 `ws://`, and the browser refuses it as mixed content. This is not unique to the socket —
-`ui_url`, `asset_base_url` and `action_base_url` are all built from `request.url_for` and share
-the same dependency — but it matters more here, because a blocked WebSocket kills the activity
-outright rather than one asset.
+`ui_url`, `state_url`, `asset_base_url` and `action_base_url` are all built from `request.url_for`
+and share the same dependency — but it matters more here, because a blocked WebSocket kills the
+activity outright rather than one asset.
 
 ### A socket that drops after the token expires cannot be restored without a reload
 
@@ -191,7 +192,7 @@ has to change where the socket's authorization comes from.
 
 ## Security
 
-An activity's `ui.js` is third-party code. `pxc.js`'s `_loadScript` loads it with
+An activity's `ui.js` is third-party code. `sparkth-pxc.js`'s `_loadScript` loads it with
 `await import(url)` into the embed document, so it runs in the same JavaScript realm as the
 embed shell; a closed shadow root isolates markup, not script. The embed therefore must not run
 on Sparkth's origin, where `frontend/core/auth/tokens.ts` keeps the signed-in user's bearer token
@@ -211,8 +212,8 @@ keeps its action queue in memory.
 
 The page needs nothing from Sparkth's origin. Every route it uses authenticates by the launch
 token in the query string, never by cookie. The activity configuration is inlined in the embed
-page, and the client scripts, the activity assets and the action POSTs answer with
-`Access-Control-Allow-Origin: *` (the POSTs also answer their preflight).
+page, and the client scripts, the activity assets, the activity state and the action POSTs
+answer with `Access-Control-Allow-Origin: *` (the POSTs also answer their preflight).
 
 The plugin's own errors, such as a 401 for an expired token, carry the same header, so the
 client reads the status and shows the same notices as the socket. FastAPI's 422 for a malformed
