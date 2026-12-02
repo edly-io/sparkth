@@ -31,7 +31,6 @@ from sparkth.main import app
 from sparkth.plugins.compose.config import ComposeSettings, get_compose_settings
 from sparkth.plugins.compose.constants import ATTACHED_DOCUMENTS_HEADING, REFUSAL_MESSAGE
 from sparkth.plugins.compose.enums import PlannerModel
-from sparkth.plugins.compose.lib.constants import OPERATOR_AGENT_NAME
 from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.models import Conversation, ConversationAttachment
 from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep, TurnRouting, render_planner_prompt
@@ -248,7 +247,7 @@ class TestAnUnfinishedPlan:
         config_id = await _seed_llm_config(session, current_user.id or 1)
         conversation_uuid = await _seed_conversation(session, current_user.id or 1)
         plan = ExistingPlan(
-            (PlannedStep(stub_agent.name, "Write the lesson"), PlannedStep(OPERATOR_AGENT_NAME, "Publish it")), 1
+            (PlannedStep(stub_agent.name, "Write the lesson"), PlannedStep("other", "Write an activity")), 1
         )
         reply = {"content": "Who are your learners?", "metadata": {"plan": asdict(plan)}, "routing": TurnRouting()}
 
@@ -346,7 +345,7 @@ class TestOneAssistantPerTurn:
     async def test_the_conversation_lists_no_tools(
         self, client: AsyncClient, current_user: User, session: AsyncSession, stub_agent: Agent
     ) -> None:
-        """Each agent and the operator get their own tools bound, so no message lists the turn's tools."""
+        """Each agent gets its own tools bound, so no message lists the turn's tools."""
         config_id = await _seed_llm_config(session, current_user.id or 1)
         conversation_uuid = await _seed_conversation(session, current_user.id or 1)
 
@@ -559,7 +558,7 @@ class TestPluginSwitches:
         call = complete_turn.await_args_list[-1]
         agents = call.kwargs["planner_setup"].agents
         prompts = [
-            render_planner_prompt(agents, operations=True, existing_plan=None),
+            render_planner_prompt(agents, None),
             *(render_system_prompt(agent) for agent in agents),
         ]
         sent = [str(call.args[0]), *prompts]

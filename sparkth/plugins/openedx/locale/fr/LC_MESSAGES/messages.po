@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sparkth 0.1.11\n"
 "Report-Msgid-Bugs-To: https://github.com/edly-io/sparkth/issues\n"
-"POT-Creation-Date: 2026-08-25 05:31+0500\n"
+"POT-Creation-Date: 2026-11-30 12:31+0500\n"
 "PO-Revision-Date: 2026-08-14 07:25+0500\n"
 "Last-Translator: Hamza Shafique <hamza.shafique1@arbisoft.com>\n"
 "Language: fr\n"
@@ -18,11 +18,16 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
 
-#: sparkth/plugins/openedx/plugin.py:33
+#: sparkth/plugins/openedx/plugin.py:38
 msgid "Open edX"
 msgstr "Open edX"
 
-#: sparkth/plugins/openedx/plugin.py:34
+#: sparkth/plugins/openedx/plugin.py:39
 msgid "Open edX integration with tools for courses, sections, and units"
 msgstr "Intégration Open edX avec des outils pour les cours, sections et unités"
+
+# Machine-generated translation (LLM), not yet reviewed by a native speaker.
+#: sparkth/plugins/openedx/plugin.py:83
+msgid "Working on Open edX…"
+msgstr "Travail en cours sur Open edX…"
 

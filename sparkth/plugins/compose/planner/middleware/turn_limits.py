@@ -17,7 +17,6 @@ from sparkth.plugins.compose.constants import (
     STOPPED_EARLY_NOTICE,
 )
 from sparkth.plugins.compose.enums import TurnEventType
-from sparkth.plugins.compose.lib.constants import OPERATOR_AGENT_NAME
 from sparkth.plugins.compose.lib.enums import OptionsFence
 from sparkth.plugins.compose.planner.middleware.messages import get_step_number, get_step_results, with_calls
 from sparkth.plugins.compose.planner.middleware.plan import get_plan, get_rejection_reason
@@ -140,9 +139,8 @@ def end_at_repeat_hand_off(existing_plan: ExistingPlan | None) -> AgentMiddlewar
     """Middleware that ends the turn as it stands when the planner hands off again to the agent that
     has just answered. ``existing_plan`` is a plan from an earlier message that isn't finished.
 
-    The author has just read that agent's reply, often a question for them. The operator may run
-    twice in a row: the author never reads its text. A turn that follows a plan is left alone: there
-    the same agent may do two steps in a row.
+    The author has just read that agent's reply, often a question for them. A turn that follows a plan
+    is left alone: there the same agent may do two steps in a row.
     """
 
     @after_model(name="end_at_repeat_hand_off")
@@ -156,7 +154,7 @@ def end_at_repeat_hand_off(existing_plan: ExistingPlan | None) -> AgentMiddlewar
             return None
         step_results = get_step_results(messages)
         next_agent = call["name"]
-        if next_agent != OPERATOR_AGENT_NAME and step_results and step_results[-1].name == next_agent:
+        if step_results and step_results[-1].name == next_agent:
             logger.warning("Planner handed off to '%s' again right after its reply; the turn ends there", next_agent)
             return {"messages": [with_calls(reply, [])]}
         return None
@@ -183,12 +181,11 @@ def end_turn_after_agent_offers_choices(
     """End the turn as it stands, without asking the planner, when an agent's reply ended with
     choices for the author.
 
-    The author answers them before anything else runs. An operation's result never ends the turn:
-    the author never reads the operator's text.
+    The author answers them before anything else runs.
     """
     # The result of a step that has just run, when the last message is one.
     just_ran = get_step_results(state["messages"][-1:])
-    if not just_ran or just_ran[0].name == OPERATOR_AGENT_NAME:
+    if not just_ran:
         return None
     if _agent_reply_ends_with_choices(just_ran[0].artifact or ""):
         logger.info("Agent '%s' offered the author choices; the turn ends there", just_ran[0].name)

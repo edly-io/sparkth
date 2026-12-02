@@ -29,7 +29,6 @@ from sparkth.lib.testing import AddTranslation, ScriptedChatModel
 from sparkth.plugins.compose.analytics import AnalyticsAttribution, StopPoint
 from sparkth.plugins.compose.constants import SSE_HEARTBEAT
 from sparkth.plugins.compose.detached import join_live_tasks
-from sparkth.plugins.compose.lib.constants import OPERATOR_AGENT_NAME
 from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep
 from sparkth.plugins.compose.planner.types import PlanSnapshot
 from sparkth.plugins.compose.routes.utils.live_turns import claim_conversation, release_conversation, request_stop
@@ -565,7 +564,6 @@ class TestASteppedTurn:
         events = [
             routed(STUB_AGENT.name),
             {"type": "token", "content": "Here is the lesson."},
-            routed(OPERATOR_AGENT_NAME),
             routed(OTHER_AGENT.name),
             {"type": "token", "content": "Here is the activity."},
         ]
@@ -577,7 +575,6 @@ class TestASteppedTurn:
 
         assert _stored_replies(processor)[-1]["metadata"]["agents"] == [
             STUB_AGENT.name,
-            OPERATOR_AGENT_NAME,
             OTHER_AGENT.name,
         ]
 

@@ -1,4 +1,4 @@
-"""The planner's tools: one hand-off per agent, the operator, the plan and the refuse tool."""
+"""The planner's tools: one hand-off per agent, the plan and the refuse tool."""
 
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
@@ -16,8 +16,6 @@ from sparkth.lib.audit.events import AuditModelInfo
 from sparkth.lib.i18n import gettext
 from sparkth.plugins.compose.constants import (
     MAX_PLAN_STEPS,
-    OPERATION_RESULT_HEADING,
-    OPERATOR_STATUS,
     PLAN_TASK_MAX_CHARS,
     PLAN_TASK_PATTERN,
     REFUSAL_MESSAGE,
@@ -25,11 +23,8 @@ from sparkth.plugins.compose.constants import (
     STEP_RESULT_TAIL_CHARS,
 )
 from sparkth.plugins.compose.enums import TurnEventType
-from sparkth.plugins.compose.lib.constants import OPERATOR_AGENT_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
+from sparkth.plugins.compose.lib.constants import REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.plugins.compose.planner.types import AgentGraph, PlannedStep, TurnRouting
-
-# Says what the step number on a hand-off or an operation is for.
-_STEP_FIELD_DESCRIPTION = "The number of the plan's step this call carries out. Leave it out when you showed no plan."
 
 
 class HandOff(BaseModel):
@@ -38,19 +33,10 @@ class HandOff(BaseModel):
     request: str = Field(
         description="The author's request in their own words, with any detail from earlier messages the agent needs."
     )
-    step: int | None = Field(default=None, description=_STEP_FIELD_DESCRIPTION)
-
-
-class Operation(BaseModel):
-    """What the planner gives its operator.
-
-    The operator is Compose's own agent for LMS operations, such as publishing, retrieving or
-    managing a course. It runs the tools of plugins that register no agent, and what it returns goes
-    back to the planner rather than to the author.
-    """
-
-    request: str = Field(description="What to do on the author's LMS, naming the course it is about.")
-    step: int | None = Field(default=None, description=_STEP_FIELD_DESCRIPTION)
+    step: int | None = Field(
+        default=None,
+        description="The number of the plan's step this call carries out. Leave it out when you showed no plan.",
+    )
 
 
 class _StepOfAPlan(Protocol):
@@ -60,11 +46,10 @@ class _StepOfAPlan(Protocol):
     task: str
 
 
-def _format_agent_reply_as_data(step: str | None, reply: str) -> str:
-    """``reply`` of the step ``step`` under the heading that marks it as data, since it can carry text from an
-    uploaded document or an LMS."""
-    heading = OPERATION_RESULT_HEADING if step == OPERATOR_AGENT_NAME else STEP_RESULT_HEADING
-    return f"{heading}\n{reply}"
+def _format_agent_reply_as_data(reply: str) -> str:
+    """``reply`` under the heading that marks it as data, since it can carry text from an uploaded document
+    or from what a tool retrieved."""
+    return f"{STEP_RESULT_HEADING}\n{reply}"
 
 
 def agent_input(messages: Sequence[AnyMessage], request: str) -> list[AnyMessage]:
@@ -80,7 +65,7 @@ def agent_input(messages: Sequence[AnyMessage], request: str) -> list[AnyMessage
     for message in messages:
         if isinstance(message, ToolMessage):
             if message.status != "error" and message.name != SHOW_PLAN_TOOL_NAME and message.artifact:
-                replies.append(_format_agent_reply_as_data(message.name, message.artifact))
+                replies.append(_format_agent_reply_as_data(message.artifact))
             continue
         if isinstance(message, AIMessage) and message.tool_calls:
             continue
@@ -97,9 +82,7 @@ def _graph_runner(
     graph: CompiledStateGraph[Any, AuditModelInfo, Any, Any],
     name: str,
     status: str,
-    *,
-    tail_chars: int | None,
-    build_context: Callable[[Any], Awaitable[str]] | None = None,
+    build_context: Callable[[Any], Awaitable[str]] | None,
 ) -> Callable[[str, ToolRuntime[AuditModelInfo, AgentState[Any]], int | None], Awaitable[tuple[str, str]]]:
     """Build the tool coroutine that runs the LangGraph agent as the planner's step.
 
@@ -110,14 +93,14 @@ def _graph_runner(
     replies nothing. The number of the plan's step a call carries out plays no part in running it.
 
     Args:
-        graph: the agent's or the operator's graph to run
+        graph: the agent's graph to run
         name: the step's name, reported as who answers the turn
         status: what the author reads while the step works
-        tail_chars: how much of the reply's end the planner reads, or None for all of it
         build_context: builds the reply from the graph's structured response, or None to use its last text
 
     Returns:
-        A coroutine returning the reply as the planner reads it, and the whole reply
+        A coroutine returning the end of the reply marked as data, which the planner reads, and the whole
+        reply, which later steps read
     """
 
     async def run(
@@ -142,9 +125,9 @@ def _graph_runner(
 
         if not reply:
             return "", ""
-        if tail_chars is not None and len(reply) > tail_chars:
-            return _format_agent_reply_as_data(name, f"…{reply[-tail_chars:]}"), reply
-        return _format_agent_reply_as_data(name, reply), reply
+        if len(reply) > STEP_RESULT_TAIL_CHARS:
+            return _format_agent_reply_as_data(f"…{reply[-STEP_RESULT_TAIL_CHARS:]}"), reply
+        return _format_agent_reply_as_data(reply), reply
 
     return run
 
@@ -159,29 +142,11 @@ def build_handoff_tool(agent: AgentGraph) -> BaseTool:
             agent.graph,
             agent.spec.name,
             agent.spec.status,
-            tail_chars=STEP_RESULT_TAIL_CHARS,
-            build_context=structured_reply.build_context if structured_reply else None,
+            structured_reply.build_context if structured_reply else None,
         ),
         name=agent.spec.name,
         description=agent.spec.description,
         args_schema=HandOff,
-        response_format="content_and_artifact",
-        tags=[AUDIT_SKIP_TAG],
-    )
-
-
-def build_operator_tool(operator: CompiledStateGraph[Any, AuditModelInfo, Any, Any]) -> BaseTool:
-    """The planner's tool for its ``operator``, Compose's own agent for LMS operations: it runs the
-    operation and returns all of what it did to the planner, which tells the author or hands the rest
-    to an agent. The author never reads the operator's own text."""
-    return StructuredTool.from_function(
-        coroutine=_graph_runner(operator, OPERATOR_AGENT_NAME, OPERATOR_STATUS, tail_chars=None),
-        name=OPERATOR_AGENT_NAME,
-        description=(
-            "Publish, retrieve or manage courses on the author's LMS. Show a plan first when the message asks "
-            "for anything besides this one operation."
-        ),
-        args_schema=Operation,
         response_format="content_and_artifact",
         tags=[AUDIT_SKIP_TAG],
     )
@@ -195,7 +160,7 @@ def _get_plan_schema(agents: Sequence[str]) -> type[BaseModel]:
         # A Literal of the turn's names, so the model reads who may do a step in the tool's schema.
         agent=(
             cast(Any, Literal)[tuple(agents)],
-            Field(description="Who does the step: the name of an agent, or the operator."),
+            Field(description="Who does the step: the name of an agent."),
         ),
         task=(
             str,
