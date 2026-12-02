@@ -48,8 +48,8 @@ is declared in application code, not kept in a catalogue table.
   this way in `sparkth.core.permissions.scopes`; plugins declare their own at module level in
   their `plugin.py`, or in a module their routes import when the routes need the constant.
 
-Each hook is a `SingleNamedItemHook` keyed by name: declaring two permissions or two scope
-kinds with the same name **raises `ValueError`**, so a collision fails fast at import time.
+Each hook is keyed by name: declaring two permissions or two scope kinds with the same name
+**raises `ValueError`**, so a collision fails fast at import time.
 Resolve a name back to its registered object with `get_permission(name)` /
 `get_permission_scope(name)`.
 

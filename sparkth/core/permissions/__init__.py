@@ -28,7 +28,7 @@ from sparkth.lib.audit import record_event_now
 from sparkth.lib.audit.events import AuditOutcome, AuditTarget, PermissionDeniedAuditEvent
 from sparkth.lib.auth import get_current_user
 from sparkth.lib.db import get_async_session
-from sparkth.lib.hooks import SingleNamedItemHook
+from sparkth.lib.hooks import KeyedItemHook
 from sparkth.lib.i18n import _
 
 
@@ -224,7 +224,7 @@ class Permission:
 
 # Every permission the platform knows; Permission.create() registers each one here.
 # This hook is the single source of truth — get_permission() resolves names against it.
-PERMISSIONS: SingleNamedItemHook[Permission] = SingleNamedItemHook()
+PERMISSIONS: KeyedItemHook[str, Permission] = KeyedItemHook(lambda permission: permission.name)
 
 
 def get_permission(name: str) -> Permission:

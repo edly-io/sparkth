@@ -4,6 +4,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.models.user import User
+from sparkth.core.permissions import PERMISSIONS
 from sparkth.core.permissions import grants as grants_module
 from sparkth.core.permissions.exceptions import (
     InvalidScopeObjectId,
@@ -12,7 +13,8 @@ from sparkth.core.permissions.exceptions import (
     RoleNotFound,
 )
 from sparkth.core.permissions.models import Role, RoleAssignment, RolePermission
-from sparkth.lib.hooks import SingleNamedItemHook
+from sparkth.core.permissions.scopes import PERMISSION_SCOPES
+from sparkth.lib.hooks import KeyedItemHook
 from sparkth.lib.permissions import (
     EMAIL_WHITELIST_READ,
     Permission,
@@ -343,8 +345,7 @@ async def test_has_role_cascades_from_ancestor_object_through_scope_path(session
 
 
 def test_facade_exposes_public_surface() -> None:
-    from sparkth.core.permissions import PERMISSIONS
-    from sparkth.core.permissions.scopes import GLOBAL, PERMISSION_SCOPES, ObjectlessPermissionScope, PermissionScope
+    from sparkth.core.permissions.scopes import GLOBAL, ObjectlessPermissionScope, PermissionScope
     from sparkth.lib import permissions as facade
     from sparkth.lib.permissions import exceptions as exceptions_facade
     from sparkth.lib.permissions import hooks as hooks_facade
@@ -429,7 +430,7 @@ async def test_soft_deleted_assignment_does_not_block_reassignment(session: Asyn
 
 
 def test_get_permission_returns_registered(monkeypatch: pytest.MonkeyPatch) -> None:
-    hook: SingleNamedItemHook[Permission] = SingleNamedItemHook()
+    hook: KeyedItemHook[str, Permission] = KeyedItemHook(lambda permission: permission.name)
     permission = Permission("assignment.grade")
     hook.add_item(permission)
     monkeypatch.setattr("sparkth.core.permissions.PERMISSIONS", hook)
@@ -438,7 +439,7 @@ def test_get_permission_returns_registered(monkeypatch: pytest.MonkeyPatch) -> N
 
 
 def test_get_permission_raises_for_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
-    hook: SingleNamedItemHook[Permission] = SingleNamedItemHook()
+    hook: KeyedItemHook[str, Permission] = KeyedItemHook(lambda permission: permission.name)
     monkeypatch.setattr("sparkth.core.permissions.PERMISSIONS", hook)
 
     with pytest.raises(PermissionNotFound):
@@ -446,7 +447,7 @@ def test_get_permission_raises_for_unknown(monkeypatch: pytest.MonkeyPatch) -> N
 
 
 def test_get_permission_scope_returns_registered(monkeypatch: pytest.MonkeyPatch) -> None:
-    hook: SingleNamedItemHook[PermissionScope] = SingleNamedItemHook()
+    hook: KeyedItemHook[str, PermissionScope] = KeyedItemHook(lambda permission_scope: permission_scope.name)
     scope = PermissionScope("course")
     hook.add_item(scope)
     monkeypatch.setattr("sparkth.core.permissions.scopes.PERMISSION_SCOPES", hook)
@@ -455,15 +456,30 @@ def test_get_permission_scope_returns_registered(monkeypatch: pytest.MonkeyPatch
 
 
 def test_get_permission_scope_raises_for_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
-    hook: SingleNamedItemHook[PermissionScope] = SingleNamedItemHook()
+    hook: KeyedItemHook[str, PermissionScope] = KeyedItemHook(lambda permission_scope: permission_scope.name)
     monkeypatch.setattr("sparkth.core.permissions.scopes.PERMISSION_SCOPES", hook)
 
     with pytest.raises(PermissionScopeNotFound):
         get_permission_scope("course")
 
 
+def test_create_rejects_a_second_permission_with_the_same_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(PERMISSIONS, "_items", dict(PERMISSIONS._items))
+    Permission.create("dup.check", "Check", "Check things.", "Testing")
+
+    with pytest.raises(ValueError, match="dup.check"):
+        Permission.create("dup.check", "Check", "Check things.", "Testing")
+
+
+def test_create_rejects_a_second_scope_kind_with_the_same_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(PERMISSION_SCOPES, "_items", dict(PERMISSION_SCOPES._items))
+    PermissionScope.create("dup_scope")
+
+    with pytest.raises(ValueError, match="dup_scope"):
+        PermissionScope.create("dup_scope")
+
+
 def test_get_permission_reads_the_global_hook() -> None:
     # Unpatched: resolves against the real PERMISSIONS hook, which carries the core
-    # email-whitelist permissions registered at import. This is the wiring the deleted
-    # test_registry.py used to cover.
+    # email-whitelist permissions registered at import.
     assert get_permission("email.whitelist.read") is EMAIL_WHITELIST_READ
