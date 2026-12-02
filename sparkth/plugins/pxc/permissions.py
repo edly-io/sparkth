@@ -28,13 +28,13 @@ _CATEGORY = gettext_noop("PXC Activities")
 PXC_ACTIVITY_READ = Permission.create(
     "pxc.activity.read",
     gettext_noop("See activities"),
-    gettext_noop("List activities, preview them as a learner and read their files."),
+    gettext_noop("List activities and read their files."),
     _CATEGORY,
 )
 PXC_ACTIVITY_UPDATE = Permission.create(
     "pxc.activity.update",
     gettext_noop("Edit activities"),
-    gettext_noop("Preview activities as their author and change them from chat."),
+    gettext_noop("Change activities from chat."),
     _CATEGORY,
 )
 PXC_ACTIVITY_DELETE = Permission.create(
@@ -144,6 +144,28 @@ async def record_launch_denial(level: LaunchLevel, owner_user_id: int | None) ->
     """Record a refused launch as a denial of the first permission that allows the level."""
     scope, scope_path = _get_launch_scope(owner_user_id)
     await get_launch_permissions(level)[0].record_denial(scope, scope_path)
+
+
+async def require_launch_permission(
+    session: AsyncSession, level: LaunchLevel, owner_user_id: int | None, caller_user_id: int
+) -> None:
+    """Require the user to hold a permission that allows a launch at this level, and record a refusal.
+
+    The refusal is recorded as a denial of the first permission that allows the level, and names it.
+
+    Raises:
+        PxcActivityNotPermitted: if the user holds no permission that allows the launch.
+    """
+    if await has_launch_permission(session, level, owner_user_id, caller_user_id):
+        return
+    logger.warning(
+        "PXC launch at level %s denied for user %s on activities of user %s",
+        level.value,
+        caller_user_id,
+        owner_user_id,
+    )
+    await record_launch_denial(level, owner_user_id)
+    raise PxcActivityNotPermitted(PXC_NOT_PERMITTED_MESSAGE.format(get_launch_permissions(level)[0].name))
 
 
 async def get_permitted_activity(activity_id: str, permission: Permission) -> PxcActivity:
