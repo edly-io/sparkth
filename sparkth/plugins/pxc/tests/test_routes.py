@@ -8,11 +8,13 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from uuid6 import uuid7
 
 from sparkth.lib.models import User
-from sparkth.lib.testing import AuditEventsFetcher
+from sparkth.lib.testing import AddTranslation, AuditEventsFetcher
+from sparkth.plugins.pxc import routes as pxc_routes
 from sparkth.plugins.pxc.activities import activity_dir
 from sparkth.plugins.pxc.config import get_pxc_settings
 from sparkth.plugins.pxc.constants import PXC_LMS_USERNAME
 from sparkth.plugins.pxc.enums import PreviewLevel
+from sparkth.plugins.pxc.exceptions import PxcSandboxFailure
 from sparkth.plugins.pxc.models import PxcActivity
 from sparkth.plugins.pxc.revisions import publish_revision
 from sparkth.plugins.pxc.store import insert_activity
@@ -27,6 +29,11 @@ def token(configured_secret: str, lms_account: User) -> str:
 
 def _play_token(secret: str, level: str = "play") -> str:
     return mint_launch_token("mcq", "instance-1", "course-1", "learner-7", level, secret, 300)
+
+
+def _fail_reading_state(runtime: object) -> dict[str, object]:
+    """Stand in for reading the state with a sandbox that fails."""
+    raise PxcSandboxFailure("Activity mcq failed to produce its state", "boom")
 
 
 async def test_the_embed_shell_without_a_token_is_rejected(client: AsyncClient) -> None:
@@ -45,6 +52,51 @@ async def test_the_embed_shell_with_a_bad_token_is_unauthorized(client: AsyncCli
     response = await client.get("/api/v1/pxc/embed", params={"token": "not-a-token"})
 
     assert response.status_code == 401
+
+
+def _refused_embed_token(case: str, secret: str) -> str:
+    """A launch token the embed refuses for ``case``."""
+    if case == "bad-token":
+        return "not-a-token"
+    if case == "unknown-activity":
+        return mint_launch_token("nope", "instance-1", "course-1", "learner-7", "play", secret, 300)
+    # No LMS account exists, so nothing allows the launch.
+    return _play_token(secret)
+
+
+@pytest.mark.parametrize(
+    ("case", "status", "message"),
+    [
+        pytest.param("bad-token", 401, "This activity link is no longer valid. Reload the page to continue.", id="401"),
+        pytest.param("not-permitted", 403, "You do not have permission to open this activity.", id="403"),
+        pytest.param("unknown-activity", 404, "This activity is no longer available.", id="404"),
+    ],
+)
+async def test_a_refused_embed_is_a_page_a_person_can_read(
+    client: AsyncClient, configured_secret: str, case: str, status: int, message: str
+) -> None:
+    response = await client.get("/api/v1/pxc/embed", params={"token": _refused_embed_token(case, configured_secret)})
+
+    assert response.status_code == status
+    assert response.headers["content-type"].startswith("text/html")
+    assert message in response.text
+    assert "<script" not in response.text
+    assert response.headers["content-security-policy"] == "sandbox allow-scripts allow-forms"
+    assert response.headers["access-control-allow-origin"] == "*"
+
+
+async def test_a_refused_embed_speaks_the_requests_language(
+    client: AsyncClient, translation_catalog: AddTranslation
+) -> None:
+    translation_catalog(
+        "This activity link is no longer valid. Reload the page to continue.",
+        "Este enlace de actividad ya no es válido. Recarga la página para continuar.",
+    )
+
+    response = await client.get("/api/v1/pxc/embed", params={"token": "not-a-token"}, headers={"Accept-Language": "es"})
+
+    assert "Este enlace de actividad ya no es válido. Recarga la página para continuar." in response.text
+    assert '<html lang="es">' in response.text
 
 
 @pytest.mark.wasm
@@ -130,6 +182,40 @@ async def test_inlined_state_cannot_close_the_configuration_script(
     response = await client.get("/api/v1/pxc/embed", params={"token": token})
 
     assert inline_config(response.text).state["question"] == question
+
+
+@pytest.mark.wasm
+async def test_the_state_route_answers_with_the_saved_state(
+    client: AsyncClient, token: str, configured_secret: str
+) -> None:
+    edit_token = mint_launch_token("mcq", "instance-1", "course-1", "learner-7", "edit", configured_secret, 300)
+    saved = {"question": "Saved?", "answers": ["yes", "no"], "correct_answers": [0]}
+    save = await client.post("/api/v1/pxc/actions/config.save", params={"token": edit_token}, json=saved)
+    assert save.status_code == 204
+
+    response = await client.get("/api/v1/pxc/state", params={"token": token})
+
+    assert response.status_code == 200
+    assert response.json()["question"] == "Saved?"
+    assert response.headers["access-control-allow-origin"] == "*"
+
+
+async def test_a_state_whose_sandbox_fails_is_unprocessable_and_readable_from_any_origin(
+    client: AsyncClient, token: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pxc_routes, "build_runtime", lambda claims: object())
+    monkeypatch.setattr(pxc_routes, "read_state", _fail_reading_state)
+
+    response = await client.get("/api/v1/pxc/state", params={"token": token})
+
+    assert response.status_code == 422
+    assert response.headers["access-control-allow-origin"] == "*"
+
+
+async def test_the_state_route_with_a_bad_token_is_unauthorized(client: AsyncClient) -> None:
+    response = await client.get("/api/v1/pxc/state", params={"token": "not-a-token"})
+
+    assert response.status_code == 401
 
 
 async def test_the_activitys_ui_script_is_served(client: AsyncClient, token: str) -> None:
@@ -422,6 +508,27 @@ async def test_an_open_page_keeps_its_revisions_ui_script_after_an_update(
     response = await client.get(config.ui_url)
 
     assert response.text == "first"
+
+
+@pytest.mark.wasm
+async def test_the_state_url_carries_the_pinned_launch_token(
+    client: AsyncClient, session: AsyncSession, authors: tuple[User, User], configured_secret: str
+) -> None:
+    owner, _ = authors
+    assert owner.id is not None
+    await make_lms_account(session, ["pxc.activity.play"], None)
+    activity = PxcActivity(owner_user_id=owner.id, title="Copy", description="A copy of the sample")
+    await insert_activity(session, activity)
+    activity_id = str(activity.id)
+    _publish_mcq_copy(activity_id, "first")
+    token = mint_launch_token(activity_id, "instance-1", "course-1", "learner-7", "play", configured_secret, 300)
+
+    config = inline_config((await client.get("/api/v1/pxc/embed", params={"token": token})).text)
+
+    state_route, state_token = config.state_url.split("?token=")
+    assert state_route.endswith("/api/v1/pxc/state")
+    assert state_token == config.ui_url.split("?token=")[1]
+    assert state_token != token
 
 
 async def test_an_action_whose_sandbox_fails_is_unprocessable_and_hides_the_error(

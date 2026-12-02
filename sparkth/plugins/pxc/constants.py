@@ -1,8 +1,10 @@
+from http import HTTPStatus
 from pathlib import Path
 
 from pxc.lib.permission import Permission
 
 from sparkth.lib.assets import read_asset
+from sparkth.lib.i18n import LazyString, lazy_gettext
 from sparkth.plugins.compose.lib.enums import OptionsFence
 from sparkth.plugins.pxc.exceptions import PxcActivityNotFound, PxcActivityNotPermitted, PxcInvalidLaunchToken
 
@@ -32,6 +34,22 @@ PXC_SOCKET_REFUSAL_CODES: dict[type[Exception], int] = {
     PxcActivityNotPermitted: PXC_CLOSE_NOT_PERMITTED,
     PxcActivityNotFound: PXC_CLOSE_ACTIVITY_NOT_FOUND,
 }
+
+# The status and message of the page the embed answers a refusal with, by the refusal.
+PXC_EMBED_REFUSALS: dict[type[Exception], tuple[HTTPStatus, LazyString]] = {
+    PxcInvalidLaunchToken: (
+        HTTPStatus.UNAUTHORIZED,
+        lazy_gettext("This activity link is no longer valid. Reload the page to continue."),
+    ),
+    PxcActivityNotPermitted: (HTTPStatus.FORBIDDEN, lazy_gettext("You do not have permission to open this activity.")),
+    PxcActivityNotFound: (HTTPStatus.NOT_FOUND, lazy_gettext("This activity is no longer available.")),
+}
+
+# The refusal page's look, matching the notices the embed script shows.
+PXC_REFUSAL_PAGE_STYLE = (
+    "body{margin:0;font-family:sans-serif}"
+    "p{margin:0;padding:0.75em 1em;background:#fdecea;color:#611a15;border-bottom:1px solid #f5c6cb}"
+)
 
 # The refusal text for a permission the caller lacks; the placeholder is the permission's name.
 PXC_NOT_PERMITTED_MESSAGE = "You are not allowed to do this; it needs the {} permission."
