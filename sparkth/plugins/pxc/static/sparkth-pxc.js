@@ -104,8 +104,8 @@ export class SparkthPXC extends PXC {
     this._wsUrl = config.ws_url;
     this._stateUrl = config.state_url;
 
+    // No render(): pxc.js's "Empty activity" placeholder would show; the page's loading indicator covers that time.
     this._initShadow();
-    this.render();
     this._watchHeight();
     // Before _loadScript: _pushAction reads this._ws.readyState, which throws if the
     // activity's own script calls sendAction before a socket object exists.
@@ -113,15 +113,11 @@ export class SparkthPXC extends PXC {
     await this._loadActivity(config.ui_url);
   }
 
-  // Overrides PXC's own render(), which writes "Empty activity" until the UI script replaces it.
-  // The page's loading indicator covers that time instead.
-  render() {}
-
   // Fetches the state, then loads the activity's UI script, which renders from it. The page's
-  // loading indicator comes down once that is done or has failed with a notice.
+  // loading indicator comes down once that is done or has failed with a notice, which then stays.
   async _loadActivity(uiUrl) {
     try {
-      if (await this._fetchState()) await this._loadScript(uiUrl);
+      this._loadFailed = !((await this._fetchState()) && (await this._loadScript(uiUrl)));
     } finally {
       document.querySelector(LOADING_SELECTOR)?.remove();
     }
@@ -147,14 +143,17 @@ export class SparkthPXC extends PXC {
   }
 
   // Overrides PXC's own _loadScript(), which neither awaits setup nor tells the viewer when the
-  // script fails. A module without a setup fails too: it would render nothing.
+  // script fails. A module without a setup fails too: it would render nothing. Resolves to whether
+  // setup ran; a failure shows a notice.
   async _loadScript(url) {
     try {
       const module = await import(url);
       await module.setup(this);
+      return true;
     } catch (error) {
       console.error("Failed to load activity script:", error);
       this._showNotice(LOAD_FAILED_NOTICE);
+      return false;
     }
   }
 
@@ -265,11 +264,11 @@ export class SparkthPXC extends PXC {
   }
 
   // A socket that opens means the queue is draining again, so the count starts over and the
-  // notice comes down, unless it says the activity failed to load. Reached only on a real
+  // notice comes down, unless the activity failed to load. Reached only on a real
   // handshake: a refused one closes without opening.
   _onSocketOpen() {
     this._reconnectAttempts = 0;
-    if (this._notice?.textContent !== LOAD_FAILED_NOTICE) this._removeNotice();
+    if (!this._loadFailed) this._removeNotice();
   }
 
   // Overrides PXC's own _scheduleReconnect(), which retries without a ceiling.
