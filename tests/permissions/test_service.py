@@ -14,7 +14,6 @@ from sparkth.core.permissions.exceptions import (
 )
 from sparkth.core.permissions.models import Role, RoleAssignment, RolePermission
 from sparkth.core.permissions.scopes import PERMISSION_SCOPES
-from sparkth.lib.hooks import KeyedItemHook
 from sparkth.lib.permissions import (
     EMAIL_WHITELIST_READ,
     Permission,
@@ -430,53 +429,33 @@ async def test_soft_deleted_assignment_does_not_block_reassignment(session: Asyn
 
 
 def test_get_permission_returns_registered(monkeypatch: pytest.MonkeyPatch) -> None:
-    hook: KeyedItemHook[str, Permission] = KeyedItemHook(lambda permission: permission.name)
+    monkeypatch.setattr(PERMISSIONS, "_items", {})
     permission = Permission("assignment.grade")
-    hook.add_item(permission)
-    monkeypatch.setattr("sparkth.core.permissions.PERMISSIONS", hook)
+    PERMISSIONS.add_item(permission)
 
     assert get_permission("assignment.grade") is permission
 
 
 def test_get_permission_raises_for_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
-    hook: KeyedItemHook[str, Permission] = KeyedItemHook(lambda permission: permission.name)
-    monkeypatch.setattr("sparkth.core.permissions.PERMISSIONS", hook)
+    monkeypatch.setattr(PERMISSIONS, "_items", {})
 
     with pytest.raises(PermissionNotFound):
         get_permission("nope")
 
 
 def test_get_permission_scope_returns_registered(monkeypatch: pytest.MonkeyPatch) -> None:
-    hook: KeyedItemHook[str, PermissionScope] = KeyedItemHook(lambda permission_scope: permission_scope.name)
+    monkeypatch.setattr(PERMISSION_SCOPES, "_items", {})
     scope = PermissionScope("course")
-    hook.add_item(scope)
-    monkeypatch.setattr("sparkth.core.permissions.scopes.PERMISSION_SCOPES", hook)
+    PERMISSION_SCOPES.add_item(scope)
 
     assert get_permission_scope("course") is scope
 
 
 def test_get_permission_scope_raises_for_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
-    hook: KeyedItemHook[str, PermissionScope] = KeyedItemHook(lambda permission_scope: permission_scope.name)
-    monkeypatch.setattr("sparkth.core.permissions.scopes.PERMISSION_SCOPES", hook)
+    monkeypatch.setattr(PERMISSION_SCOPES, "_items", {})
 
     with pytest.raises(PermissionScopeNotFound):
         get_permission_scope("course")
-
-
-def test_create_rejects_a_second_permission_with_the_same_name(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(PERMISSIONS, "_items", dict(PERMISSIONS._items))
-    Permission.create("dup.check", "Check", "Check things.", "Testing")
-
-    with pytest.raises(ValueError, match="dup.check"):
-        Permission.create("dup.check", "Check", "Check things.", "Testing")
-
-
-def test_create_rejects_a_second_scope_kind_with_the_same_name(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(PERMISSION_SCOPES, "_items", dict(PERMISSION_SCOPES._items))
-    PermissionScope.create("dup_scope")
-
-    with pytest.raises(ValueError, match="dup_scope"):
-        PermissionScope.create("dup_scope")
 
 
 def test_get_permission_reads_the_global_hook() -> None:

@@ -5,6 +5,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.core.permissions.exceptions import InvalidScopeObjectId, PermissionScopeNotFound
 from sparkth.core.permissions.scopes import (
     GLOBAL,
+    PERMISSION_SCOPES,
     ObjectlessPermissionScope,
     PermissionScope,
     build_scope_path,
@@ -22,6 +23,14 @@ def test_create_with_unregistered_parent_raises() -> None:
 
     with pytest.raises(PermissionScopeNotFound):
         PermissionScope.create("orphan-child", parent=orphan)
+
+
+def test_create_rejects_a_second_scope_kind_with_the_same_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(PERMISSION_SCOPES, "_items", dict(PERMISSION_SCOPES._items))
+    PermissionScope.create("dup_scope")
+
+    with pytest.raises(ValueError, match="dup_scope"):
+        PermissionScope.create("dup_scope")
 
 
 def test_global_is_objectless_scope() -> None:

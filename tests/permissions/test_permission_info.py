@@ -36,6 +36,13 @@ def test_a_permission_keeps_the_information_it_is_created_with() -> None:
     assert (permission.risks, permission.requires) == ((PermissionRisk.DELETES,), (viewing,))
 
 
+def test_create_rejects_a_second_permission_with_the_same_name() -> None:
+    Permission.create("dup.check", "Check", "Check things.", "Testing")
+
+    with pytest.raises(ValueError, match="dup.check"):
+        Permission.create("dup.check", "Check", "Check things.", "Testing")
+
+
 CORE_PERMISSIONS = [
     "email.whitelist.read",
     "email.whitelist.create",
