@@ -50,7 +50,7 @@ target_metadata = SQLModel.metadata
 
 
 def compare_type(
-    context: MigrationContext,
+    migration_context: MigrationContext,
     inspected_column: Column[Any],
     metadata_column: Column[Any],
     inspected_type: TypeEngine[Any],
@@ -60,9 +60,12 @@ def compare_type(
 
     Every other column is left to the default comparison.
     """
-    if isinstance(inspected_type, Enum) and isinstance(metadata_type, Enum):
-        if set(metadata_type.enums) - set(inspected_type.enums):
-            return True
+    if (
+        isinstance(inspected_type, Enum)
+        and isinstance(metadata_type, Enum)
+        and not set(metadata_type.enums).issubset(inspected_type.enums)
+    ):
+        return True
     return None
 
 
