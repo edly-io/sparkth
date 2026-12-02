@@ -140,7 +140,7 @@ function AssigneeList({
         ...(scope && { scope }),
         ...(roleId && { role_id: Number(roleId) }),
       });
-      // Asking for people after the last one returns none and a total of zero, so that total is ignored.
+      // A page past the end is empty and says the total is 0. Keep the total we already have.
       if (page.offset === 0 || response.assignments.length > 0) setTotal(response.total);
       return groupRoleAssignmentsByAssignee(response.assignments);
     },
