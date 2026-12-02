@@ -36,14 +36,29 @@ function renderTable(assignments: RoleAssignmentResponse[]) {
 }
 
 describe("RoleAssignmentTable", () => {
-  it("heads its columns Who, Role, Where it applies and Since", () => {
+  it("heads its columns Assignee, Role, Where it applies, How they got it and Since", () => {
     const table = renderTable([SARA_AS_ADMIN]);
 
     expect(
       within(table)
         .getAllByRole("columnheader")
         .map((header) => header.textContent),
-    ).toEqual(["Who", "Role", "Where it applies", "Since"]);
+    ).toEqual(["Assignee", "Role", "Where it applies", "How they got it", "Since"]);
+  });
+
+  it("says a role someone gave was given directly", () => {
+    const table = renderTable([SARA_AS_ADMIN]);
+
+    const row = within(table).getByRole("row", { name: /Sara Ahmed/ });
+    expect(within(row).getByText("Given directly")).toBeInTheDocument();
+  });
+
+  it("says a role the system gave was granted by the system", () => {
+    const table = renderTable([{ ...SARA_AS_ADMIN, role_name: "sparkth_user", source: "system" }]);
+
+    const row = within(table).getByRole("row", { name: /Sara Ahmed/ });
+    expect(within(row).getByText("Granted by the system")).toBeInTheDocument();
+    expect(within(row).queryByText("Given directly")).not.toBeInTheDocument();
   });
 
   it("shows a person's assignment: their name, the role, the place and the day it was given", () => {

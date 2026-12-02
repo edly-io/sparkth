@@ -32,10 +32,15 @@
       "more": "Show more",
       "moreFailed": "Couldn't load more. Try again.",
       "caption": "Who has access",
-      "who": "Who",
+      "assignee": "Assignee",
       "role": "Role",
       "where": "Where it applies",
+      "how": "How they got it",
       "since": "Since",
+      "sources": {
+        "user": "Given directly",
+        "system": "Granted by the system"
+      },
       "group": "Group",
       "scopes": {
         "global": "Whole platform",

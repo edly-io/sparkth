@@ -32,10 +32,15 @@
       "more": "Afficher plus",
       "moreFailed": "Impossible d'en charger plus. Réessayez.",
       "caption": "Qui a accès",
-      "who": "Qui",
+      "assignee": "Attribué à",
       "role": "Rôle",
       "where": "Où il s'applique",
+      "how": "Mode d'attribution",
       "since": "Depuis",
+      "sources": {
+        "user": "Attribué directement",
+        "system": "Attribué par le système"
+      },
       "group": "Groupe",
       "scopes": {
         "global": "Toute la plateforme",
