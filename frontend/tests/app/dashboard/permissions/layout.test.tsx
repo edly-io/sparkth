@@ -4,7 +4,7 @@ import { renderWithIntl } from "@/tests/intl";
 
 vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token" }) }));
 const checkPermissions = vi.hoisted(() => vi.fn());
-vi.mock("@/core/permissions/client", () => ({ checkPermissions }));
+vi.mock("@/lib/permissions/client", () => ({ checkPermissions }));
 
 import PermissionsLayout from "@/app/dashboard/permissions/layout";
 

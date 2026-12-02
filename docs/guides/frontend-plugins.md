@@ -496,8 +496,8 @@ names the plugin (`plugin: "<pluginname>"`); the entry shows only while that plu
 
 ## Permissions (Optional)
 
-A plugin whose backend registers permissions adds their names to the vocabulary that `checkPermission` and
-`usePermissionCheck` are typed against, so a typo'd name fails the typecheck and core names no plugin. Add a
+A plugin whose backend registers permissions adds their names to the vocabulary that `usePermissionCheck` and
+`usePermissionChecks` are typed against, so a typo'd name fails the typecheck and core names no plugin. Add a
 `src/permissions.d.ts` to the plugin that extends the `PluginPermissions` interface in `lib/permissions/names.ts`
 with one entry holding the union of its names:
 
@@ -513,6 +513,21 @@ declare module "@/lib/permissions/names" {
 ```
 
 Removing the plugin's directory removes its names with it.
+
+A plugin gates a control on what the signed-in user may do with the hooks from `@/lib/permissions/hooks`.
+`usePermissionCheck` asks about one permission and returns one of `"checking"`, `"allowed"` or
+`"denied"`. `usePermissionChecks` asks about several permissions in one request and returns an array of those values,
+one per check, in the order asked. A failed request counts as `"denied"`. With no token the hooks send no request
+and stay at `"checking"`, so a signed-out user is never reported as `"denied"`:
+
+```tsx
+import { useAuth } from "@/lib/auth/hooks";
+import { usePermissionCheck } from "@/lib/permissions/hooks";
+
+const { token } = useAuth();
+const access = usePermissionCheck(token, "example.thing.write", { scope: "global" });
+{access === "allowed" && <button>Edit</button>}
+```
 
 ## Settings
 

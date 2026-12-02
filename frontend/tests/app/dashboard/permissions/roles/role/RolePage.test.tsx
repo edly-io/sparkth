@@ -19,7 +19,6 @@ const client = vi.hoisted(() => ({
   listPermissions: vi.fn(),
   setRolePermissions: vi.fn(),
   updateRoleDetails: vi.fn(),
-  checkPermissions: vi.fn(),
   createRole: vi.fn(),
   deleteRole: vi.fn(),
   listRoleUserAssignments: vi.fn(),
@@ -27,14 +26,15 @@ const client = vi.hoisted(() => ({
   revokeUserRoleAssignment: vi.fn(),
   revokeGroupRoleAssignment: vi.fn(),
 }));
+const checkPermissions = vi.hoisted(() => vi.fn());
 vi.mock("@/core/permissions/client", () => client);
+vi.mock("@/lib/permissions/client", () => ({ checkPermissions }));
 vi.mock("@/core/plugins/context", () => ({ usePluginContext: () => ({ plugins: [] }) }));
 const {
   getRole,
   listPermissions,
   setRolePermissions,
   updateRoleDetails,
-  checkPermissions,
   createRole,
   deleteRole,
   listRoleUserAssignments,
