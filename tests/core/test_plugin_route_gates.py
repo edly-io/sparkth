@@ -21,6 +21,7 @@ UNGATED_PLUGIN_ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/api/v1/compose/analytics/activity"): "gated by analytics.read at the plugin scope",
     ("GET", "/api/v1/googledrive/analytics/documents"): "gated by analytics.read at the plugin scope",
     ("GET", "/api/v1/pxc/embed"): "PXC learner router: launch token",
+    ("GET", "/api/v1/pxc/state"): "PXC learner router: launch token",
     ("GET", "/api/v1/pxc/client/{file_name}"): "PXC learner router: launch token",
     ("GET", "/api/v1/pxc/assets/{file_path:path}"): "PXC learner router: launch token",
     ("POST", "/api/v1/pxc/actions/{action_name}"): "PXC learner router: launch token",
