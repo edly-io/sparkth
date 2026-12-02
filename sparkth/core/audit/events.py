@@ -87,22 +87,31 @@ E = TypeVar("E", bound=BaseAuditEvent)
 
 
 class AuditEventTypeHook(KeyedItemHook[str, type[BaseAuditEvent]]):
-    """Hook mapping event types to their event classes.
+    """Hook that maps each audit event type to the event class registered for it.
 
-    Each class is keyed by its ``event_type``. On top of the plain keyed registry,
-    the hook checks the ``category.action`` format, treats re-registering the same
-    class as a no-op, and raises the audit exception types.
+    Args:
+        key: function that derives a class's key, which is its event type
+
+    Raises:
+        ValueError: an event class is registered with an event type not written as category.action
+        DuplicateAuditEventTypeError: a different class is registered under an event type already taken
+        UnknownAuditEventTypeError: an event type or class is looked up that was never registered
     """
 
     def register(self, event_cls: type[E]) -> type[E]:
-        """Register ``event_cls`` under its event type; usable as a decorator.
+        """Register an event class under its event type, for use as a decorator.
 
-        Re-registering the same class is a no-op, so a module imported twice stays harmless.
+        Registering the same class again is a no-op, so a module imported twice stays harmless.
+
+        Args:
+            event_cls: the event class to register
+
+        Returns:
+            the same event class, so the decorated class keeps its name
 
         Raises:
-            ValueError: ``event_type`` is not ``category.action``.
-            DuplicateAuditEventTypeError: A different class already claims
-                the event type.
+            ValueError: the event type is not written as category.action
+            DuplicateAuditEventTypeError: a different class already holds the event type
         """
         event_type = event_cls.event_type
         category, _, action = event_type.partition(".")
