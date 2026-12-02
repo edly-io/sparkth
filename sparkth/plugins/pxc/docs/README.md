@@ -319,7 +319,7 @@ else its own.
 Any other deployment behind a TLS-terminating proxy or ingress must set `FORWARDED_ALLOW_IPS`
 to the proxy's address, and the proxy must send `X-Forwarded-Proto`. Otherwise an HTTPS
 learner is seen as `http`, the inline configuration's `ws_url` comes back `ws://`, and the
-browser refuses it as mixed content. This is not unique to the socket: `ui_url`,
+browser refuses it as mixed content. This is not unique to the socket: `ui_url`, `state_url`,
 `asset_base_url` and `action_base_url` are all built from `request.url_for` and share the same
 dependency. It matters more here, because a blocked WebSocket kills the activity outright
 rather than one asset.

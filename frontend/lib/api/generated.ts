@@ -1647,6 +1647,8 @@ export interface paths {
          * Client Script
          * @description Serve one of the client scripts the activity page loads.
          *
+         *     A browser revalidates its cached copy before reusing it, so a script always matches the embed page it runs on.
+         *
          *     Raises:
          *         PxcAssetNotFound: if ``file_name`` is not one of them.
          */
@@ -1673,10 +1675,37 @@ export interface paths {
          *     The activity's configuration is inlined as a JSON script element, so the client reads it
          *     without a request of its own.
          *
+         *     A refused launch (a bad token, a launch the account may not make, a missing activity) gets a
+         *     short page saying so in the request's language, with the refusal's status, rather than the JSON
+         *     body the other learner routes answer with: a person reads this document, not a script.
+         *
          *     Served under a sandbox CSP, so the document has an opaque origin however it is opened, and
          *     activity code in it cannot reach Sparkth's own storage.
          */
         get: operations["embed_activity_api_v1_pxc_embed_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pxc/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Activity State
+         * @description Answer the activity state for the launching learner, which the embed page fetches after it renders.
+         *
+         *     Raises:
+         *         PxcSandboxFailure: if the activity's sandbox fails to produce the state.
+         */
+        get: operations["get_activity_state_api_v1_pxc_state_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6774,6 +6803,37 @@ export interface operations {
                 };
                 content: {
                     "text/html": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_activity_state_api_v1_pxc_state_get: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
