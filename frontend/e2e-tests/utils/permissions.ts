@@ -71,7 +71,7 @@ export async function stubRoleAssignments(
   page: Page,
   assignments: RoleAssignmentResponse[],
 ): Promise<void> {
-  await page.route("**/api/v1/permissions/assignments", (route) =>
+  await page.route("**/api/v1/permissions/assignments?*", (route) =>
     route.fulfill({ json: { assignments, total: assignments.length } }),
   );
 }

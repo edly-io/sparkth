@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { renderWithIntl } from "@/tests/intl";
 import type { RoleAssignmentResponse } from "@/core/permissions/types";
 
@@ -8,6 +9,7 @@ const listRoleAssignments = vi.hoisted(() => vi.fn());
 vi.mock("@/core/permissions/client", () => ({ listRoleAssignments }));
 
 import PeoplePage from "@/app/dashboard/permissions/(tabs)/people/PeoplePage";
+import { ASSIGNMENTS_PAGE_SIZE } from "@/core/permissions/constants";
 
 const SARA_AS_ADMIN: RoleAssignmentResponse = {
   id: 1,
@@ -22,6 +24,15 @@ const SARA_AS_ADMIN: RoleAssignmentResponse = {
   assigned_at: "2026-10-02T09:00:00Z",
 };
 
+/** `count` assignments of different people, with ids from `firstId` up. */
+function makeAssignments(count: number, firstId: number): RoleAssignmentResponse[] {
+  return Array.from({ length: count }, (_, index) => ({
+    ...SARA_AS_ADMIN,
+    id: firstId + index,
+    assignee_name: `Person ${firstId + index}`,
+  }));
+}
+
 describe("PeoplePage", () => {
   beforeEach(() => {
     listRoleAssignments.mockReset();
@@ -34,7 +45,69 @@ describe("PeoplePage", () => {
 
     const table = await screen.findByRole("table", { name: "Who has access" });
     expect(within(table).getByRole("row", { name: /Sara Ahmed/ })).toBeInTheDocument();
-    expect(listRoleAssignments).toHaveBeenCalledWith("test-token");
+    expect(listRoleAssignments).toHaveBeenCalledWith("test-token", {
+      limit: ASSIGNMENTS_PAGE_SIZE + 1,
+      offset: 0,
+    });
+    expect(screen.getByText("Showing 1 of 1")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
+  });
+
+  it("shows the next page when asked, and moves focus to its first row", async () => {
+    listRoleAssignments
+      .mockResolvedValueOnce({
+        assignments: makeAssignments(ASSIGNMENTS_PAGE_SIZE + 1, 1),
+        total: 60,
+      })
+      .mockResolvedValueOnce({
+        assignments: makeAssignments(10, ASSIGNMENTS_PAGE_SIZE + 1),
+        total: 60,
+      });
+    renderWithIntl(<PeoplePage />);
+    expect(await screen.findByText(`Showing ${ASSIGNMENTS_PAGE_SIZE} of 60`)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Show more" }));
+
+    expect(await screen.findByText("Showing 60 of 60")).toBeInTheDocument();
+    expect(listRoleAssignments).toHaveBeenLastCalledWith("test-token", {
+      limit: ASSIGNMENTS_PAGE_SIZE + 1,
+      offset: ASSIGNMENTS_PAGE_SIZE,
+    });
+    expect(
+      screen.getByRole("row", { name: new RegExp(`Person ${ASSIGNMENTS_PAGE_SIZE + 1}\\b`) }),
+    ).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the total when the next page turns out to be empty", async () => {
+    listRoleAssignments
+      .mockResolvedValueOnce({
+        assignments: makeAssignments(ASSIGNMENTS_PAGE_SIZE + 1, 1),
+        total: 51,
+      })
+      .mockResolvedValueOnce({ assignments: [], total: 0 });
+    renderWithIntl(<PeoplePage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
+
+    expect(await screen.findByText(`Showing ${ASSIGNMENTS_PAGE_SIZE} of 51`)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
+  });
+
+  it("says so when the next page cannot be loaded, and keeps the rows shown", async () => {
+    listRoleAssignments
+      .mockResolvedValueOnce({
+        assignments: makeAssignments(ASSIGNMENTS_PAGE_SIZE + 1, 1),
+        total: 60,
+      })
+      .mockRejectedValueOnce(new Error("boom"));
+    renderWithIntl(<PeoplePage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load more. Try again.");
+    expect(screen.getByText(`Showing ${ASSIGNMENTS_PAGE_SIZE} of 60`)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show more" })).toBeInTheDocument();
   });
 
   it("shows a spinner while the assignments load", () => {

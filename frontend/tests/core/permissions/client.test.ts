@@ -59,15 +59,18 @@ describe("getRole", () => {
 });
 
 describe("listRoleAssignments", () => {
-  it("GETs /api/v1/permissions/assignments and returns the page with its total", async () => {
+  it("GETs the asked page of /api/v1/permissions/assignments and returns it with its total", async () => {
     const page = { assignments: [], total: 0 };
     const spy = mockFetch(page);
 
-    const result = await listRoleAssignments("test-token");
+    const result = await listRoleAssignments("test-token", { limit: 51, offset: 50 });
 
     const request = sentRequest(spy);
+    const url = new URL(request.url);
     expect(request.method).toBe("GET");
-    expect(new URL(request.url).pathname).toBe("/api/v1/permissions/assignments");
+    expect(url.pathname).toBe("/api/v1/permissions/assignments");
+    expect(url.searchParams.get("limit")).toBe("51");
+    expect(url.searchParams.get("offset")).toBe("50");
     expect(request.headers.get("authorization")).toBe("Bearer test-token");
     expect(result).toEqual(page);
   });
