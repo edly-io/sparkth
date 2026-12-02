@@ -31,7 +31,7 @@ from sparkth.plugins.pxc.event_bus import EVENT_BUS
 from sparkth.plugins.pxc.exceptions import PxcActivityNotFound, PxcActivityNotPermitted
 from sparkth.plugins.pxc.models import PxcActionFailure, PxcActivity
 from sparkth.plugins.pxc.revisions import publish_revision
-from sparkth.plugins.pxc.tests.conftest import inline_config, staged_activity
+from sparkth.plugins.pxc.tests.conftest import staged_activity
 from sparkth.plugins.pxc.tokens import LaunchClaims, mint_launch_token, pin_launch_token
 from sparkth.plugins.pxc.websocket import get_socket_refusal_code
 
@@ -134,13 +134,13 @@ def test_a_frame_cannot_escalate_its_own_permission(
         # arriving at all proves the loop processed the save rather than merely not reaching it.
         assert socket.receive_json()["name"] == "answer.result"
 
-    embed_response = ws_client.get("/api/v1/pxc/embed", params={"token": token})
+    state_response = ws_client.get("/api/v1/pxc/state", params={"token": token})
 
-    # Status before parsing. read_state re-raises a sandbox failure as PxcSandboxFailure, which
-    # plugin.py registers to 422, so the body would hold no inline configuration and parsing it
-    # would raise an opaque IndexError instead of naming the real cause.
-    assert embed_response.status_code == status.HTTP_200_OK
-    assert inline_config(embed_response.text).state.get("question") != "Owned?"
+    # Status before reading. read_state re-raises a sandbox failure as PxcSandboxFailure, which
+    # plugin.py registers to 422, so the body would hold no state and reading it would fail with
+    # an opaque KeyError instead of naming the real cause.
+    assert state_response.status_code == status.HTTP_200_OK
+    assert state_response.json().get("question") != "Owned?"
 
 
 def test_a_frame_that_is_not_json_closes_the_socket(

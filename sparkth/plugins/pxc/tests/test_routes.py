@@ -36,6 +36,11 @@ def _fail_reading_state(runtime: object) -> dict[str, object]:
     raise PxcSandboxFailure("Activity mcq failed to produce its state", "boom")
 
 
+def _refuse_to_run_the_sandbox(target: object) -> object:
+    """Stand in for any step that runs the sandbox, where none may run."""
+    raise AssertionError("the embed must not run the sandbox")
+
+
 async def test_the_embed_shell_without_a_token_is_rejected(client: AsyncClient) -> None:
     response = await client.get("/api/v1/pxc/embed")
 
@@ -99,7 +104,6 @@ async def test_a_refused_embed_speaks_the_requests_language(
     assert '<html lang="es">' in response.text
 
 
-@pytest.mark.wasm
 async def test_the_embed_shell_renders_the_activity_element(client: AsyncClient, token: str) -> None:
     response = await client.get("/api/v1/pxc/embed", params={"token": token})
 
@@ -108,7 +112,6 @@ async def test_the_embed_shell_renders_the_activity_element(client: AsyncClient,
     assert token in response.text
 
 
-@pytest.mark.wasm
 async def test_the_embed_shell_carries_the_token_as_its_own_attribute(client: AsyncClient, token: str) -> None:
     # pxc.js's _initFromAttrs() reads data-pxc-token into this._pxcToken, which the client then
     # appends itself when it builds action and asset URLs — see the action-URL test below. The
@@ -141,8 +144,7 @@ async def test_an_undeclared_asset_is_not_served(client: AsyncClient, token: str
     assert response.status_code == 404
 
 
-@pytest.mark.wasm
-async def test_the_embed_shell_inlines_the_state_and_the_learners_context(client: AsyncClient, token: str) -> None:
+async def test_the_embed_shell_inlines_the_learners_context(client: AsyncClient, token: str) -> None:
     response = await client.get("/api/v1/pxc/embed", params={"token": token})
 
     assert response.status_code == 200
@@ -156,7 +158,6 @@ async def test_the_embed_shell_inlines_the_state_and_the_learners_context(client
     assert config.ui_url.endswith("/api/v1/pxc/assets/ui.js?token=" + token)
 
 
-@pytest.mark.wasm
 async def test_the_embed_shell_reports_the_permission_the_token_asked_for(
     client: AsyncClient, configured_secret: str, lms_account: User
 ) -> None:
@@ -168,20 +169,45 @@ async def test_the_embed_shell_reports_the_permission_the_token_asked_for(
     assert inline_config(response.text).permission == "edit"
 
 
-@pytest.mark.wasm
-async def test_inlined_state_cannot_close_the_configuration_script(
-    client: AsyncClient, token: str, configured_secret: str
+async def test_an_inlined_course_id_cannot_close_the_configuration_script(
+    client: AsyncClient, configured_secret: str, lms_account: User
 ) -> None:
-    # An author's saved text lands in the page verbatim; unescaped, this would end the JSON block.
-    question = "</script><script>alert(1)</script>"
-    edit_token = mint_launch_token("mcq", "instance-1", "course-1", "learner-7", "edit", configured_secret, 300)
-    saved = {"question": question, "answers": ["yes", "no"], "correct_answers": [0]}
-    save = await client.post("/api/v1/pxc/actions/config.save", params={"token": edit_token}, json=saved)
-    assert save.status_code == 204
+    # The LMS's course id lands in the page verbatim; unescaped, this would end the JSON block.
+    course_id = "</script><script>alert(1)</script>"
+    token = mint_launch_token("mcq", "instance-1", course_id, "learner-7", "play", configured_secret, 300)
 
     response = await client.get("/api/v1/pxc/embed", params={"token": token})
 
-    assert inline_config(response.text).state["question"] == question
+    assert inline_config(response.text).context.course_id == course_id
+
+
+async def test_the_embed_shell_shows_a_spinner_until_the_activity_renders(client: AsyncClient, token: str) -> None:
+    response = await client.get("/api/v1/pxc/embed", params={"token": token})
+
+    assert '<div data-pxc-loading role="status" aria-label="Loading activity"></div><pxc-activity' in response.text
+
+
+async def test_the_embed_spinner_speaks_the_requests_language(
+    client: AsyncClient, token: str, translation_catalog: AddTranslation
+) -> None:
+    translation_catalog("Loading activity", "Cargando actividad")
+
+    response = await client.get("/api/v1/pxc/embed", params={"token": token}, headers={"Accept-Language": "es"})
+
+    assert 'aria-label="Cargando actividad"' in response.text
+    assert '<html lang="es">' in response.text
+
+
+async def test_the_embed_shell_answers_without_running_the_sandbox(
+    client: AsyncClient, token: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pxc_routes, "build_runtime", _refuse_to_run_the_sandbox)
+    monkeypatch.setattr(pxc_routes, "read_state", _refuse_to_run_the_sandbox)
+
+    response = await client.get("/api/v1/pxc/embed", params={"token": token})
+
+    assert response.status_code == 200
+    assert inline_config(response.text).ui_url.endswith("/api/v1/pxc/assets/ui.js?token=" + token)
 
 
 @pytest.mark.wasm
@@ -314,7 +340,6 @@ async def test_a_deeply_nested_action_body_is_unprocessable(client: AsyncClient,
     assert response.status_code == 422
 
 
-@pytest.mark.wasm
 async def test_the_embed_shell_carries_the_socket_url_for_this_launch(client: AsyncClient, token: str) -> None:
     # The client sets this on pxc.js's this._wsUrl. Without it, _getWebsocketUrl() falls back
     # to the upstream default of /api/activity/{activity_id}/ws, which Sparkth does not serve.
@@ -326,7 +351,6 @@ async def test_the_embed_shell_carries_the_socket_url_for_this_launch(client: As
     assert ws_url.endswith(f"/api/v1/pxc/ws?token={token}")
 
 
-@pytest.mark.wasm
 async def test_the_embed_shell_upgrades_a_tls_launch_to_wss(client: AsyncClient, token: str) -> None:
     client.base_url = "https://test"
 
@@ -474,7 +498,6 @@ async def test_an_activity_asset_opens_in_a_sandbox(client: AsyncClient, token: 
     assert response.headers["content-security-policy"] == "sandbox allow-scripts allow-forms"
 
 
-@pytest.mark.wasm
 async def test_the_embed_shell_opens_in_a_sandbox(client: AsyncClient, token: str) -> None:
     # The header, not the iframe attribute, is what holds for a direct link or any embedding page.
     response = await client.get("/api/v1/pxc/embed", params={"token": token})
@@ -490,7 +513,6 @@ def _publish_mcq_copy(activity_id: str, ui_js: str) -> Path:
     return publish_revision(staged, activity_id)
 
 
-@pytest.mark.wasm
 async def test_an_open_page_keeps_its_revisions_ui_script_after_an_update(
     client: AsyncClient, session: AsyncSession, authors: tuple[User, User], configured_secret: str
 ) -> None:
@@ -510,7 +532,6 @@ async def test_an_open_page_keeps_its_revisions_ui_script_after_an_update(
     assert response.text == "first"
 
 
-@pytest.mark.wasm
 async def test_the_state_url_carries_the_pinned_launch_token(
     client: AsyncClient, session: AsyncSession, authors: tuple[User, User], configured_secret: str
 ) -> None:

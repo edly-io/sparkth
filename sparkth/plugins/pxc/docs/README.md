@@ -368,8 +368,9 @@ keeps its action queue in memory.
 
 The page needs nothing from Sparkth's origin. Every route it uses authenticates by the launch
 token in the query string, never by cookie. The activity configuration is inlined in the embed
-page, and the client scripts, the activity assets, the activity state and the action POSTs answer with
-`Access-Control-Allow-Origin: *` (the POSTs also answer their preflight).
+page without the state, which the client fetches from the state route, so the page is served without
+running the sandbox. The client scripts, the activity assets, the activity state and the action POSTs
+answer with `Access-Control-Allow-Origin: *` (the POSTs also answer their preflight).
 
 The plugin's own errors, such as a 401 for an expired token or a 403 for a refused launch, carry
 the same header, so the client reads the status and shows the same notices as the socket. The embed
@@ -391,7 +392,8 @@ with 4403, and a missing activity with 4404. `sparkth-pxc.js` then stops retryin
 the top of the embed that names the cause. Any other drop gets a generic "disconnected" message after a
 bounded number of retries.
 
-Loading shows the same way. The page's loading indicator stays up until the activity's `setup` has run. A
+Loading shows the same way. The embed page renders a loading indicator, labelled in the request's language,
+so it shows before any script has loaded, in any LMS. It stays up until the activity's `setup` has run. A
 state request or a `ui.js` that fails (it does not import, has no `setup`, or `setup` throws) replaces the
 indicator with a notice asking for a reload, and a refused state request shows the matching refusal notice.
 

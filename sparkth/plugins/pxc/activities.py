@@ -103,6 +103,18 @@ def storage_dir(activity_name: str) -> Path:
     return get_pxc_settings().data_dir / "storage" / activity_name
 
 
+def get_manifest(directory: Path) -> PxcActivityManifest:
+    """Read the manifest of the activity in ``directory``.
+
+    Args:
+        directory: The activity's files: a bundled activity, a generated one or one of its revisions.
+
+    Returns:
+        The parsed manifest.
+    """
+    return PxcActivityManifest.model_validate_json((directory / "manifest.json").read_text(encoding="utf-8"))
+
+
 def asset_path(directory: Path, file_path: str) -> Path:
     """The file behind one asset URL: the UI script of the activity in ``directory``, or one asset it declares.
 
@@ -114,7 +126,7 @@ def asset_path(directory: Path, file_path: str) -> Path:
     Raises:
         PxcAssetNotFound: if the manifest does not declare the file, or it is missing on disk.
     """
-    manifest = PxcActivityManifest.model_validate_json((directory / "manifest.json").read_text(encoding="utf-8"))
+    manifest = get_manifest(directory)
     if file_path not in {manifest.ui, *(asset.root for asset in manifest.assets or [])}:
         logger.warning("Refused undeclared asset %s of the activity in %s", file_path, directory)
         raise PxcAssetNotFound(f"No such asset: {file_path}")
