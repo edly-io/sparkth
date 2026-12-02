@@ -186,4 +186,4 @@ jobs:
         run: docker compose up -d --wait db
 
       - name: Check the models match the migrations
-        run: make test.backend.migrations
+        run: make test.backend.schema-drift
