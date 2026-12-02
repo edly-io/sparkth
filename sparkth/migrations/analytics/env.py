@@ -28,7 +28,7 @@ _TIMESCALE_CREATED_INDEX = "raw_events_occurred_at_idx"
 def include_object(
     obj: SchemaItem, name: str | None, type_: str, reflected: bool, compare_to: SchemaItem | None
 ) -> bool:
-    """Leave the indexes the database creates itself out of the autogenerate comparison."""
+    """Leave the one index TimescaleDB creates for the hypertable out of the autogenerate comparison."""
     return not (type_ == "index" and reflected and name == _TIMESCALE_CREATED_INDEX)
 
 
