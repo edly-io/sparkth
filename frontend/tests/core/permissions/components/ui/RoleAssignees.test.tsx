@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import userEvent from "@testing-library/user-event";
 import en from "@/core/i18n/catalogs/en";
@@ -520,9 +520,10 @@ describe("RoleAssignees", () => {
       renderWithIntl(<RoleAssignees roleId={7} canRemove />);
       await screen.findByRole("table", { name: LIST });
 
+      // Plain clicks: a full page of rows goes through the dialog, which is slow with userEvent.
       for (let id = 1; id <= ASSIGNEES_PAGE_SIZE; id += 1) {
-        await userEvent.click(screen.getByRole("button", { name: `Revoke role from Group ${id}` }));
-        await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
+        fireEvent.click(screen.getByRole("button", { name: `Revoke role from Group ${id}` }));
+        fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
         await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
       }
 

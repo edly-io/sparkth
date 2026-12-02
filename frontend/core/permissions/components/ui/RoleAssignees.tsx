@@ -17,6 +17,7 @@ import {
 } from "@/core/permissions/client";
 import { ApiRequestError } from "@/lib/api";
 import { usePagedList } from "@/core/permissions/hooks";
+import { getStoredScope } from "@/core/permissions/scopes";
 import type {
   GroupRoleAssignmentResponse,
   UserRoleAssignmentResponse,
@@ -78,11 +79,6 @@ function getPersonAssignee(assignment: UserRoleAssignmentResponse): Assignee {
 /** The first letter of `name`, in upper case, for a person's avatar. */
 function getInitial(name: string): string {
   return (Array.from(name.trim())[0] ?? "").toUpperCase();
-}
-
-/** The scope an assignee holds the role at, as it is stored: `global`, or `plugin:openedx`. */
-function getStoredScope({ scope, scopeObjectId }: Assignee): string {
-  return scopeObjectId === null ? scope : `${scope}:${scopeObjectId}`;
 }
 
 /**
@@ -149,6 +145,9 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
     const plugin = plugins.find(({ plugin_name }) => plugin_name === pluginName);
     return plugin ? displayNameOf(plugin) : pluginName;
   };
+
+  const formatStoredScope = ({ scope, scopeObjectId }: Assignee) =>
+    getStoredScope(scope, scopeObjectId);
 
   const formatWhere = ({ scope, scopeObjectId, appliesToOwnRecords }: Assignee) => {
     if (appliesToOwnRecords) return t("where.own");
@@ -256,9 +255,9 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
                   </td>
                   <td className="px-4 py-3">
                     <p className="font-medium text-foreground">{formatWhere(assignee)}</p>
-                    {getStoredScope(assignee) !== formatWhere(assignee) && (
+                    {formatStoredScope(assignee) !== formatWhere(assignee) && (
                       <code className="text-xs text-muted-foreground">
-                        {getStoredScope(assignee)}
+                        {formatStoredScope(assignee)}
                       </code>
                     )}
                   </td>
