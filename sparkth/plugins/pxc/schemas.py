@@ -78,9 +78,13 @@ class ActivitySummary(BaseModel):
 
 
 class ActivityLaunch(BaseModel):
-    """Where the preview page iframes one activity for its author."""
+    """Where the preview page iframes one activity, and whether the viewer may also open it as its author.
+
+    The preview page offers the author view only when ``may_edit`` is true.
+    """
 
     embed_url: str
+    may_edit: bool
 
 
 class ActivitySource(BaseModel):

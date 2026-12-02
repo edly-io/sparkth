@@ -419,6 +419,32 @@ async def test_a_global_player_launches_any_authors_activity(
     assert response.status_code == 200
 
 
+async def test_a_players_launch_says_they_may_not_edit(
+    client: AsyncClient, session: AsyncSession, stored_user: User, configured_secret: str
+) -> None:
+    activity = await _insert_owned(session, OTHER_USER)
+    _write_built_files(activity)
+    await grant_permission_at_scope(session, 1, "pxc.activity.play", USER, str(OTHER_USER))
+
+    response = await client.get(_launch_url(activity), params={"permission": "play"})
+
+    assert (response.status_code, response.json()["may_edit"]) == (200, False)
+
+
+async def test_an_editors_launch_says_they_may_edit_at_either_level(
+    client: AsyncClient, session: AsyncSession, stored_user: User, configured_secret: str
+) -> None:
+    activity = await _insert_owned(session, OTHER_USER)
+    _write_built_files(activity)
+    await grant_permission_at_scope(session, 1, "pxc.activity.edit", USER, str(OTHER_USER))
+
+    play = await client.get(_launch_url(activity), params={"permission": "play"})
+    edit = await client.get(_launch_url(activity), params={"permission": "edit"})
+
+    assert (play.status_code, play.json()["may_edit"]) == (200, True)
+    assert (edit.status_code, edit.json()["may_edit"]) == (200, True)
+
+
 async def test_a_holder_of_delete_deletes_another_authors_activity(
     client: AsyncClient, session: AsyncSession, current_user: User
 ) -> None:
