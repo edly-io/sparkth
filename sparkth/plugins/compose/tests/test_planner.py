@@ -1046,6 +1046,48 @@ class TestThePlannersOwnReplies:
         assert await audit_events() == []
 
 
+class TestCallsToAgentsItWasNotGiven:
+    @staticmethod
+    async def _call(name: str) -> list[AnyMessage]:
+        """Run a planner given only the stub agent that calls ``name``, and check it reads that ``name`` isn't one
+        of its tools."""
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(name, "List my courses.")]))
+
+        messages = await _run(planner_model, _agent_graph(STUB_AGENT, ScriptedChatModel(messages=iter([]))))
+
+        assert _rejected(messages, name) == [
+            f"Error: {name} is not a valid tool, try one of [{STUB_AGENT.name}, {SHOW_PLAN_TOOL_NAME}, "
+            f"{REFUSAL_TOOL_NAME}]."
+        ]
+        return messages
+
+    async def test_a_call_to_an_agent_it_was_not_given_records_a_denial(
+        self, other_agent: Agent, audit_events: AuditEventsFetcher
+    ) -> None:
+        await self._call(other_agent.name)
+
+        assert [(e.category, e.action, e.target_type, e.target_id) for e in await audit_events()] == [
+            ("permission", "denied", "agent", other_agent.name)
+        ]
+
+    async def test_a_call_to_a_name_no_agent_has_records_a_failed_tool_call(
+        self, audit_events: AuditEventsFetcher
+    ) -> None:
+        await self._call("made_up")
+
+        assert [(e.category, e.action, e.outcome, e.tool_name, e.error_detail) for e in await audit_events()] == [
+            ("tool", "failed", "failure", "made_up", "unknown agent")
+        ]
+
+    async def test_a_call_to_an_agent_it_was_given_records_nothing(self, audit_events: AuditEventsFetcher) -> None:
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "An outline")]))
+        agent_model = ScriptedChatModel(messages=iter([AIMessage("Here is the outline.")]))
+
+        await _run(planner_model, _agent_graph(STUB_AGENT, agent_model))
+
+        assert await audit_events() == []
+
+
 class TestPlannerPrompt:
     def test_it_is_told_never_to_claim_work_no_step_of_the_message_did(self) -> None:
         """Earlier replies read as if the assistant did the work itself, which a planner may copy."""

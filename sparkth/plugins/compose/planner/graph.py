@@ -26,6 +26,7 @@ from sparkth.plugins.compose.planner.middleware import (
     enforce_rejected_call_limit,
     enforce_step_limit,
     first_hand_off_only,
+    record_denied_agent_calls,
 )
 from sparkth.plugins.compose.planner.tools import (
     REFUSAL_TOOL,
@@ -104,6 +105,8 @@ def build_planner(
         enforce_step_limit(existing_plan),
         enforce_rejected_call_limit(existing_plan),
         first_hand_off_only,
+        # Outside the plan's checks, so a call they reject is recorded too.
+        record_denied_agent_calls,
         enforce_plan(existing_plan),
     ]
     return create_agent(
