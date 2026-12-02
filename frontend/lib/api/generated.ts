@@ -1025,14 +1025,14 @@ export interface paths {
         };
         /**
          * List Role Assignments
-         * @description List a page of the active role assignments of users and groups.
+         * @description List the active role assignments of one page of users.
          *
-         *     User-granted permission grants are listed first, then the system-granted permission grants. Only
-         *     the assignments of roles the caller may read are listed.
+         *     Each user's assignments come together: those given to them, those the system granted and those they hold
+         *     through a group. Only the assignments of roles the caller may read are listed.
          *
          *     Returns:
-         *         The page of assignments, and the total across all pages. A page past the last one is empty
-         *         and reports a total of zero.
+         *         The assignments of the users on the page, and the total number of users. A page past the last one
+         *         is empty and reports a total of zero.
          */
         get: operations["list_role_assignments_api_v1_permissions_assignments_get"];
         put?: never;
@@ -2684,7 +2684,7 @@ export interface components {
         };
         /**
          * GrantSource
-         * @description Who gave an assignee a role.
+         * @description How a user got a role.
          * @enum {string}
          */
         GrantSource: "user" | "system" | "group";
@@ -3241,7 +3241,7 @@ export interface components {
         };
         /**
          * RoleAssignmentListResponse
-         * @description A page of role assignments, with how many there are across all pages.
+         * @description The role assignments of one page of users, with how many users there are across all pages.
          */
         RoleAssignmentListResponse: {
             /** Assignments */
@@ -3251,7 +3251,7 @@ export interface components {
         };
         /**
          * RoleAssignmentResponse
-         * @description A role a user or a group holds: the assignee, the role, the scope it is held at and when it was given.
+         * @description One role a user holds, and how they got it.
          */
         RoleAssignmentResponse: {
             /**
@@ -3264,9 +3264,21 @@ export interface components {
             /** Assignee Name */
             assignee_name: string;
             assignee_type: components["schemas"]["AssigneeType"];
+            /** Assignee Username */
+            assignee_username: string;
+            /**
+             * Group Id
+             * @description The group the role is held through, when it is.
+             */
+            group_id?: number | null;
+            /**
+             * Group Name
+             * @description That group's name.
+             */
+            group_name?: string | null;
             /**
              * Id
-             * @description The assignment's id, unique among assignments of the same assignee type.
+             * @description The id of the user's assignment, or of the group's when held through a group.
              */
             id: number;
             /** Role Id */
@@ -3277,7 +3289,7 @@ export interface components {
             scope: string;
             /** Scope Object Id */
             scope_object_id: string | null;
-            /** @description Who gave the role: a user, or the system at sign-up. */
+            /** @description How the user got the role: from a user, from the system at sign-up, or through a group. */
             source: components["schemas"]["GrantSource"];
         };
         /**
@@ -5572,9 +5584,11 @@ export interface operations {
                 role_id?: number | null;
                 /** @description Keep the assignments at this scope kind. */
                 scope?: string | null;
-                /** @description Keep the assignees whose name contains this text. */
+                /** @description Keep the users whose name contains this text. */
                 search?: string | null;
+                /** @description The most users to list. */
                 limit?: number;
+                /** @description How many users to skip. */
                 offset?: number;
             };
             header?: never;

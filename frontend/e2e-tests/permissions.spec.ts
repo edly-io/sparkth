@@ -46,6 +46,7 @@ test.describe("access & permissions", () => {
         assignee_type: "user",
         assignee_id: 17,
         assignee_name: "Sara Ahmed",
+        assignee_username: "sara",
         role_id: COURSE_EDITOR.id,
         role_name: COURSE_EDITOR.name,
         scope: "global",

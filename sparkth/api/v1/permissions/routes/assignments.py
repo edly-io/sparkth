@@ -1,6 +1,7 @@
-"""Assignment sub-router (mounted at ``/assignments``): the role assignments of users and groups, across roles.
+"""Assignment sub-router (mounted at ``/assignments``): the role assignments of users, across roles.
 
-Listing returns the assignments of the roles the caller holds ``role.read`` at (every role for a global grant).
+Listing returns, a page of users at a time, the assignments of the roles the caller holds ``role.read`` at
+(every role for a global grant), including those a user holds through a group.
 """
 
 from typing import Annotated
@@ -27,19 +28,19 @@ async def list_role_assignments(
     accessible_ids: set[str] | None = Depends(ROLE_READ.require_for_any_object(ROLE)),
     session: AsyncSession = Depends(get_async_session),
 ) -> RoleAssignmentListResponse:
-    """List a page of the active role assignments of users and groups.
+    """List the active role assignments of one page of users.
 
-    User-granted permission grants are listed first, then the system-granted permission grants. Only
-    the assignments of roles the caller may read are listed.
+    Each user's assignments come together: those given to them, those the system granted and those they hold
+    through a group. Only the assignments of roles the caller may read are listed.
 
     Returns:
-        The page of assignments, and the total across all pages. A page past the last one is empty
-        and reports a total of zero.
+        The assignments of the users on the page, and the total number of users. A page past the last one
+        is empty and reports a total of zero.
     """
     role_ids = object_id_str_to_int(accessible_ids)
     if query.role_id is not None:
         role_ids = {query.role_id} if role_ids is None else role_ids & {query.role_id}
-    page = await grant_engine.get_role_grant_page(
+    page = await grant_engine.get_role_grants_by_user(
         role_ids, session, scope=query.scope, search=query.search, limit=query.limit, offset=query.offset
     )
     return RoleAssignmentListResponse(

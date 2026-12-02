@@ -40,7 +40,7 @@ class GroupRoleAssignmentWithGroup(NamedTuple):
 
 @dataclass(frozen=True)
 class RoleGrant:
-    """An active assignment of a role to a user or a group, at one scope."""
+    """An active role a user holds at one scope."""
 
     id: int
     assignee_type: AssigneeType
@@ -68,14 +68,6 @@ class GroupRoleGrant(RoleGrant):
     assignee_username: str
     group_id: int
     group_name: str
-
-
-@dataclass(frozen=True)
-class RoleGrantPage:
-    """One page of role grants, with the total across all pages."""
-
-    grants: list[RoleGrant]
-    total: int
 
 
 @dataclass(frozen=True)
