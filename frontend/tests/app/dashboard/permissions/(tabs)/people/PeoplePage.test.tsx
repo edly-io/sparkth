@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithIntl } from "@/tests/intl";
-import type { RoleAssignmentResponse } from "@/core/permissions/types";
+import type { RoleAssignmentListResponse, RoleAssignmentResponse } from "@/core/permissions/types";
 
 vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token" }) }));
 const listRoleAssignments = vi.hoisted(() => vi.fn());
@@ -123,6 +123,62 @@ describe("PeoplePage", () => {
     renderWithIntl(<PeoplePage />);
 
     expect(await screen.findByText("No roles have been given to anyone yet.")).toBeInTheDocument();
+  });
+
+  it("asks once for the assignees whose name contains the trimmed search", async () => {
+    listRoleAssignments.mockResolvedValue({ assignments: [SARA_AS_ADMIN], total: 1 });
+    renderWithIntl(<PeoplePage />);
+    await screen.findByRole("table", { name: "Who has access" });
+
+    await userEvent.type(
+      screen.getByRole("searchbox", { name: "Search people or groups" }),
+      " sar ",
+    );
+
+    await waitFor(() =>
+      expect(listRoleAssignments).toHaveBeenLastCalledWith("test-token", {
+        limit: ASSIGNMENTS_PAGE_SIZE + 1,
+        offset: 0,
+        search: "sar",
+      }),
+    );
+    expect(listRoleAssignments).toHaveBeenCalledTimes(2);
+  });
+
+  it("ignores an earlier search that answers after a later one", async () => {
+    let answerEarlierSearch!: (page: RoleAssignmentListResponse) => void;
+    listRoleAssignments
+      .mockResolvedValueOnce({ assignments: [SARA_AS_ADMIN], total: 1 })
+      .mockReturnValueOnce(new Promise((resolve) => (answerEarlierSearch = resolve)))
+      .mockResolvedValueOnce({ assignments: [SARA_AS_ADMIN], total: 1 });
+    renderWithIntl(<PeoplePage />);
+    await screen.findByRole("table", { name: "Who has access" });
+    const searchBox = screen.getByRole("searchbox", { name: "Search people or groups" });
+
+    await userEvent.type(searchBox, "sa");
+    await waitFor(() => expect(listRoleAssignments).toHaveBeenCalledTimes(2));
+    await userEvent.type(searchBox, "r");
+    await waitFor(() => expect(listRoleAssignments).toHaveBeenCalledTimes(3));
+    await screen.findByText("Showing 1 of 1");
+    await act(async () =>
+      answerEarlierSearch({ assignments: makeAssignments(12, 100), total: 12 }),
+    );
+
+    expect(screen.getByText("Showing 1 of 1")).toBeInTheDocument();
+  });
+
+  it("says nothing matches when the search finds nothing, and keeps the search box", async () => {
+    listRoleAssignments
+      .mockResolvedValueOnce({ assignments: [SARA_AS_ADMIN], total: 1 })
+      .mockResolvedValue({ assignments: [], total: 0 });
+    renderWithIntl(<PeoplePage />);
+    await screen.findByRole("table", { name: "Who has access" });
+
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search people or groups" }), "zzz");
+
+    expect(await screen.findByText("No matching assignments found.")).toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Search people or groups" })).toHaveValue("zzz");
+    expect(screen.queryByText("No roles have been given to anyone yet.")).not.toBeInTheDocument();
   });
 
   it("says so when the assignments cannot be loaded", async () => {
