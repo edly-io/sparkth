@@ -41,9 +41,20 @@
       "where": "Dónde se aplica",
       "how": "Cómo lo obtuvo",
       "since": "Desde",
+      "roles": "Roles",
+      "actions": "Acciones",
+      "revoke": {
+        "button": "Revocar",
+        "label": "Revocar {role} a {name}"
+      },
+      "roleDetails": "Detalle de los roles",
+      "roleScopes": "{role} · {count, number} lugares",
+      "showRoles": "Mostrar los roles de {name}",
+      "hideRoles": "Ocultar los roles de {name}",
       "sources": {
         "user": "Dado directamente",
-        "system": "Dado por el sistema"
+        "system": "Dado por el sistema",
+        "group": "Dado por un grupo"
       },
       "group": "Grupo",
       "scopes": {

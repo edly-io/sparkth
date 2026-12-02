@@ -41,9 +41,20 @@
       "where": "Où il s'applique",
       "how": "Mode d'attribution",
       "since": "Depuis",
+      "roles": "Rôles",
+      "actions": "Actions",
+      "revoke": {
+        "button": "Révoquer",
+        "label": "Révoquer {role} pour {name}"
+      },
+      "roleDetails": "Détail des rôles",
+      "roleScopes": "{role} · {count, number} endroits",
+      "showRoles": "Afficher les rôles de {name}",
+      "hideRoles": "Masquer les rôles de {name}",
       "sources": {
         "user": "Attribué directement",
-        "system": "Attribué par le système"
+        "system": "Attribué par le système",
+        "group": "Attribué par un groupe"
       },
       "group": "Groupe",
       "scopes": {
