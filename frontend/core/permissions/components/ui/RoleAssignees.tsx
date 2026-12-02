@@ -146,9 +146,6 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
     return plugin ? displayNameOf(plugin) : pluginName;
   };
 
-  const formatStoredScope = ({ scope, scopeObjectId }: Assignee) =>
-    getStoredScope(scope, scopeObjectId);
-
   const formatWhere = ({ scope, scopeObjectId, appliesToOwnRecords }: Assignee) => {
     if (appliesToOwnRecords) return t("where.own");
     if (scopeObjectId === null) {
@@ -255,9 +252,10 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
                   </td>
                   <td className="px-4 py-3">
                     <p className="font-medium text-foreground">{formatWhere(assignee)}</p>
-                    {formatStoredScope(assignee) !== formatWhere(assignee) && (
+                    {getStoredScope(assignee.scope, assignee.scopeObjectId) !==
+                      formatWhere(assignee) && (
                       <code className="text-xs text-muted-foreground">
-                        {formatStoredScope(assignee)}
+                        {getStoredScope(assignee.scope, assignee.scopeObjectId)}
                       </code>
                     )}
                   </td>
