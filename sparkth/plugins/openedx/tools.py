@@ -5,7 +5,6 @@ from urllib.parse import quote
 
 import aiohttp
 
-from sparkth.lib.assets import read_asset
 from sparkth.lib.auth import current_user_id
 from sparkth.lib.content.exceptions import (
     ContentBuildError,
@@ -23,6 +22,7 @@ from sparkth.lib.content.hooks import (
 from sparkth.lib.enums import Method
 from sparkth.lib.exceptions import AuthenticationError, LMSRequestError
 from sparkth.lib.log import get_logger
+from sparkth.lib.mcp.hooks import Tool
 from sparkth.lib.plugins import load_plugin_config
 from sparkth.plugins.openedx.client import OpenEdxClient
 from sparkth.plugins.openedx.config import OpenEdxConfig
@@ -903,10 +903,17 @@ async def _create_contributed_block(
     return {"response": {"locator": locator, "category": block.kind}}
 
 
-async def openedx_about() -> dict[str, Any]:
-    """Explain Open edX's vocabulary, course structure and what "publish" means in Open edX.
-
-    Read this before creating, changing or publishing Open edX content, or when an Open edX
-    term is ambiguous.
-    """
-    return {"about": read_asset(__file__, "about.txt")}
+# The plugin's MCP tools, in the order they are offered.
+OPENEDX_TOOLS = [
+    Tool(openedx_check_settings, category="openedx-settings"),
+    Tool(openedx_create_course_run, category="openedx-course"),
+    Tool(openedx_list_course_runs, category="openedx-course"),
+    Tool(openedx_create_xblock, category="openedx-course"),
+    Tool(openedx_create_problem_or_html, category="openedx-course"),
+    Tool(openedx_update_xblock, category="openedx-course"),
+    Tool(openedx_publish_content, category="openedx-course"),
+    Tool(openedx_get_course_tree_raw, category="openedx-course-tree"),
+    Tool(openedx_get_block_contentstore, category="openedx-content-store"),
+    Tool(openedx_add_plugin_content, category="openedx-content"),
+    Tool(openedx_list_content_contributors, category="openedx-content"),
+]

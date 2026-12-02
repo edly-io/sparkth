@@ -36,7 +36,6 @@ export function RoleComparisonGrid({
 }) {
   const t = useTranslations("permissions.roles.compare");
   const columns = roles.map((role) => ({ role, granted: new Set(role.permissions) }));
-  const grantedToSomeRole = new Set(roles.flatMap((role) => role.permissions));
 
   return (
     <div className="overflow-x-auto rounded-xl border border-border bg-card">
@@ -108,9 +107,6 @@ export function RoleComparisonGrid({
                 <code title={name} className="block truncate text-xs text-muted-foreground">
                   {name}
                 </code>
-                {!grantedToSomeRole.has(name) && (
-                  <p className="text-xs text-muted-foreground">{t("noRole")}</p>
-                )}
               </th>
               {columns.map(({ role, granted }) => (
                 <td key={role.id} className="border-t border-border px-4 py-3">

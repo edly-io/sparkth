@@ -8,7 +8,7 @@ from sparkth.plugins.compose.planner.types import ExistingPlan, PlanSnapshot, Tu
 
 
 class TurnActivity:
-    """What a turn has done so far: who answered it last, the agents and operator its steps went to,
+    """What a turn has done so far: who answered it last, the agents its steps went to,
     in order, how far it took a plan, the existing one it was given or one it made, whether it showed
     that plan, and the document sections its steps selected."""
 

@@ -11,9 +11,9 @@ Canvas MCP tools, including:
 
 from typing import Any
 
-from sparkth.lib.assets import read_asset
 from sparkth.lib.enums import Method
 from sparkth.lib.exceptions import AuthenticationError, LMSRequestError
+from sparkth.lib.mcp.hooks import Tool
 from sparkth.lib.plugins import load_plugin_config
 from sparkth.plugins.canvas.client import CanvasClient
 from sparkth.plugins.canvas.config import CanvasConfig
@@ -244,10 +244,35 @@ async def canvas_delete_question(params: QuestionParams) -> dict[str, Any]:
     return await _canvas_call(Method.DELETE, path)
 
 
-async def canvas_about() -> dict[str, Any]:
-    """Explain Canvas's vocabulary, course structure and what "publish" means in Canvas.
-
-    Read this before creating, changing or publishing Canvas content, or when a Canvas
-    term is ambiguous.
-    """
-    return {"about": read_asset(__file__, "about.txt")}
+# The plugin's MCP tools, in the order they are offered.
+CANVAS_TOOLS = [
+    Tool(canvas_check_settings, category="canvas-settings"),
+    Tool(canvas_get_courses, category="canvas-courses"),
+    Tool(canvas_get_course, category="canvas-courses"),
+    Tool(canvas_create_course, category="canvas-courses"),
+    Tool(canvas_list_modules, category="canvas-modules"),
+    Tool(canvas_get_module, category="canvas-modules"),
+    Tool(canvas_create_module, category="canvas-modules"),
+    Tool(canvas_update_module, category="canvas-modules"),
+    Tool(canvas_delete_module, category="canvas-modules"),
+    Tool(canvas_list_module_items, category="canvas-module-items"),
+    Tool(canvas_get_module_item, category="canvas-module-items"),
+    Tool(canvas_create_module_item, category="canvas-module-items"),
+    Tool(canvas_update_module_item, category="canvas-module-items"),
+    Tool(canvas_delete_module_item, category="canvas-module-items"),
+    Tool(canvas_list_pages, category="canvas-pages"),
+    Tool(canvas_get_page, category="canvas-pages"),
+    Tool(canvas_create_page, category="canvas-pages"),
+    Tool(canvas_update_page, category="canvas-pages"),
+    Tool(canvas_delete_page, category="canvas-pages"),
+    Tool(canvas_list_quizzes, category="canvas-quizzes"),
+    Tool(canvas_get_quiz, category="canvas-quizzes"),
+    Tool(canvas_create_quiz, category="canvas-quizzes"),
+    Tool(canvas_update_quiz, category="canvas-quizzes"),
+    Tool(canvas_delete_quiz, category="canvas-quizzes"),
+    Tool(canvas_list_questions, category="canvas-questions"),
+    Tool(canvas_get_question, category="canvas-questions"),
+    Tool(canvas_create_question, category="canvas-questions"),
+    Tool(canvas_update_question, category="canvas-questions"),
+    Tool(canvas_delete_question, category="canvas-questions"),
+]

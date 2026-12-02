@@ -49,7 +49,7 @@
       "loadFailed": "Impossible de charger les rôles. Réessayez plus tard.",
       "badges": {
         "builtin": "Intégré",
-        "default": "Automatique",
+        "default": "Attribué par le système",
         "custom": "Personnalisé"
       },
       "permissionCount": "{count, plural, one {<strong>#</strong> autorisation} other {<strong>#</strong> autorisations}}",
@@ -79,7 +79,6 @@
         "granted": "Accordée",
         "notGranted": "Non accordée",
         "permission": "Autorisation",
-        "noRole": "Aucun rôle ne l'a pour l'instant",
         "note": "Cette page sert uniquement à comparer. Pour modifier ce qu'un rôle permet, cliquez sur son nom pour l'ouvrir.",
         "details": {
           "close": "Fermer les détails",
@@ -172,14 +171,14 @@
             "other": "{scope} · {id}"
           },
           "remove": {
-            "button": "Retirer",
-            "label": "Retirer le rôle à {name}",
-            "title": "Retirer ce rôle à {name} ?",
+            "button": "Révoquer",
+            "label": "Révoquer le rôle attribué à {name}",
+            "title": "Révoquer ce rôle pour {name} ?",
             "person": "{name} n'aura plus ce rôle sur : {where}. L'effet est immédiat.",
             "group": "Les membres de {name} n'auront plus ce rôle par le groupe sur : {where}. L'effet est immédiat.",
-            "confirm": "Retirer",
-            "pending": "Retrait…",
-            "failed": "Impossible de retirer le rôle. Réessayez.",
+            "confirm": "Révoquer",
+            "pending": "Révocation…",
+            "failed": "Impossible de révoquer le rôle. Réessayez.",
             "ownAccess": "Il s'agit de votre propre accès. Vous ne pourrez peut-être plus gérer les rôles ensuite.",
             "ownRecords": "{name} risque de perdre l'accès à ses propres conversations, clés d'IA et fichiers."
           }

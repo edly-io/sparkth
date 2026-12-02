@@ -80,7 +80,7 @@ describe("RoleComparisonGrid", () => {
     expect(within(headers[2]).getByText("Custom")).toBeInTheDocument();
   });
 
-  it("leaves out that a role is automatic", () => {
+  it("leaves out that a role is granted by the system", () => {
     renderWithIntl(
       <RoleComparisonGrid
         caption="Users & access"
@@ -92,7 +92,7 @@ describe("RoleComparisonGrid", () => {
     );
 
     expect(screen.getByText("Built-in")).toBeInTheDocument();
-    expect(screen.queryByText("Automatic")).not.toBeInTheDocument();
+    expect(screen.queryByText("Granted by the system")).not.toBeInTheDocument();
   });
 
   it("names each permission's row by its label alone", () => {
@@ -119,17 +119,6 @@ describe("RoleComparisonGrid", () => {
         .getAllByRole("cell")
         .map((cell) => cell.textContent),
     ).toEqual(["Granted", "Not granted"]);
-  });
-
-  it("marks a permission no role has", () => {
-    renderGrid();
-
-    expect(
-      within(screen.getByRole("row", { name: /Delete roles/ })).getByText("No role has this yet"),
-    ).toBeInTheDocument();
-    expect(
-      within(screen.getByRole("row", { name: /See roles/ })).queryByText("No role has this yet"),
-    ).not.toBeInTheDocument();
   });
 
   it("hands over the permission whose label is clicked, and marks the one whose details are open", async () => {

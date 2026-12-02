@@ -13,10 +13,11 @@ import type { PermissionResponse } from "@/core/permissions/types";
 /**
  * Every permission, grouped under its category, with those in `checked` checked: each shows its
  * label, risks, description and internal name, and each group how many of its permissions are
- * granted. A group can be collapsed, and a filter narrows the list by label, category or internal
- * name. With `onChange`, permissions can be checked and unchecked, one at a time or a whole category
- * at once, and each change hands over the permissions granted after it; without it, none can be
- * changed. `actions` sit beside the filter.
+ * granted. A group starts collapsed and can be expanded, and a filter narrows the list by label,
+ * category or internal name, keeping the groups that match open. With `onChange`, permissions can
+ * be checked and unchecked, one at a time or a whole category at once, and each change hands over
+ * the permissions granted after it; without it, none can be changed. `actions` sit beside the
+ * filter.
  */
 export function RolePermissionList({
   permissions,
@@ -32,10 +33,11 @@ export function RolePermissionList({
   const t = useTranslations("permissions.roles.detail.list");
   const tPermissions = useTranslations("permissions");
   const [filter, setFilter] = useState("");
-  const [collapsedCategories, setCollapsedCategories] = useState<ReadonlySet<string>>(new Set());
+  const [expandedCategories, setExpandedCategories] = useState<ReadonlySet<string>>(new Set());
   const byCategory = groupByCategory(permissions);
   const matchingByCategory = groupByCategory(filterPermissions(permissions, filter));
   const checkedCount = permissions.filter(({ name }) => checked.has(name)).length;
+  const filtering = filter.trim() !== "";
 
   const toggleChecked = (permission: string) => {
     if (!onChange) return;
@@ -80,7 +82,7 @@ export function RolePermissionList({
       {[...byCategory].map(([category, categoryPermissions]) => {
         const categoryMatches = matchingByCategory.get(category);
         if (!categoryMatches) return null;
-        const open = !collapsedCategories.has(category);
+        const open = filtering || expandedCategories.has(category);
         const categoryCheckedCount = categoryPermissions.filter(({ name }) =>
           checked.has(name),
         ).length;
@@ -106,7 +108,8 @@ export function RolePermissionList({
               <button
                 type="button"
                 aria-expanded={open}
-                onClick={() => setCollapsedCategories(toggleItem(collapsedCategories, category))}
+                disabled={filtering}
+                onClick={() => setExpandedCategories(toggleItem(expandedCategories, category))}
                 className="flex flex-1 items-center gap-2.5 py-3 text-left"
               >
                 <span className="text-[15px] font-semibold text-foreground">{category}</span>

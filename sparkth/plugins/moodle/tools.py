@@ -3,8 +3,8 @@
 import logging
 from typing import Any
 
-from sparkth.lib.assets import read_asset
 from sparkth.lib.exceptions import AuthenticationError, LMSRequestError
+from sparkth.lib.mcp.hooks import Tool
 from sparkth.lib.plugins import load_plugin_config
 from sparkth.plugins.moodle.client import MoodleClient
 from sparkth.plugins.moodle.config import MoodleConfig
@@ -193,9 +193,12 @@ async def moodle_create_quiz(payload: QuizPayload) -> dict[str, Any]:
     return await _single_call("local_sparkth_create_quiz", params)
 
 
-async def moodle_about() -> dict[str, Any]:
-    """Explain Moodle's vocabulary, course structure and what "publish" means in Moodle.
-
-    Read this before creating or changing Moodle content, or when a Moodle term is ambiguous.
-    """
-    return {"about": read_asset(__file__, "about.txt")}
+# The plugin's MCP tools, in the order they are offered.
+MOODLE_TOOLS = [
+    Tool(moodle_check_settings, category="moodle-settings"),
+    Tool(moodle_list_courses, category="moodle-courses"),
+    Tool(moodle_create_course, category="moodle-courses"),
+    Tool(moodle_create_section, category="moodle-content"),
+    Tool(moodle_create_page, category="moodle-content"),
+    Tool(moodle_create_quiz, category="moodle-content"),
+]

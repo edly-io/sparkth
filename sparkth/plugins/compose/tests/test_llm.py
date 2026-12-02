@@ -30,7 +30,7 @@ from sparkth.plugins.compose.constants import (
     REFUSAL_MESSAGE,
     STEP_RESULT_HEADING,
 )
-from sparkth.plugins.compose.lib.constants import OPERATOR_AGENT_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
+from sparkth.plugins.compose.lib.constants import REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.plugins.compose.lib.hooks import AgentStructuredReply
 from sparkth.plugins.compose.llm import complete_turn, stream_turn
 from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep, PlannerSetup, TurnRouting
@@ -494,25 +494,6 @@ async def test_the_turn_says_who_answered_it(
     assert await _answered_by(_planner_replying(*replies), provider, stream) == expected
 
 
-def _operation(request: str = "Record step 1") -> AIMessage:
-    """A planner reply asking the operator to carry out ``request``."""
-    return AIMessage("", tool_calls=[{"name": OPERATOR_AGENT_NAME, "args": {"request": request}, "id": "op_1"}])
-
-
-@pytest.mark.usefixtures("lms_tools")
-async def test_an_operations_tool_cards_show_and_the_operators_text_does_not(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The author sees each of the operator's tool calls, never its own text, only the planner's answer."""
-    runs: list[str] = []
-    provider = _provider(ScriptedChatModel(messages=iter([_calls(1), AIMessage("Recorded step 1.")])), monkeypatch)
-    planner = _planner_replying(_operation(), AIMessage("Step 1 is recorded."))
-
-    turn = stream_turn(TURN, [_record_tool(runs)], provider, 50, planner_setup=planner)
-    events = [event async for event in turn if event["type"] != "routed"]
-
-    assert events == [TOOL_START, TOOL_END, {"type": "token", "content": "Step 1 is recorded."}]
-    assert runs == ["start 1", "end 1"]
-
-
 class _Picked(BaseModel):
     """The sections an agent picked."""
 
@@ -629,30 +610,6 @@ async def test_an_agents_own_tool_runs_though_the_turn_enables_none(monkeypatch:
     assert runs == ["start 1", "end 1"]
 
 
-@pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
-@pytest.mark.parametrize(
-    ("then", "expected"),
-    [
-        (AIMessage("Step 1 is recorded."), TurnRouting(agent=OPERATOR_AGENT_NAME)),
-        (
-            AIMessage("", tool_calls=[{"name": STUB_AGENT.name, "args": {"request": "An outline"}, "id": "c2"}]),
-            TurnRouting(agent=STUB_AGENT.name),
-        ),
-    ],
-    ids=["operation_only", "operation_then_agent"],
-)
-@pytest.mark.usefixtures("lms_tools")
-async def test_a_turn_with_an_operation_says_who_answered_it_last(
-    then: AIMessage, expected: TurnRouting, stream: bool, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """An operation then the planner's own answer is recorded as the operator's turn; an operation then a
-    hand-off as the agent's."""
-    provider = _provider(ScriptedChatModel(messages=repeat(AIMessage("Done."))), monkeypatch)
-    planner = _planner_replying(_operation(), then)
-
-    assert await _answered_by(planner, provider, stream, [_record_tool([])]) == expected
-
-
 async def test_the_agents_model_is_made_to_stream(monkeypatch: pytest.MonkeyPatch) -> None:
     """A model made with streaming off writes its whole reply before any of it reaches the author."""
     made_with_streaming: list[bool] = []
@@ -717,90 +674,18 @@ async def test_a_turn_ends_at_the_choices_an_agent_offered(stream: bool, monkeyp
 
 
 @pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
-@pytest.mark.usefixtures("lms_tools")
-async def test_the_planner_tells_the_author_what_an_operation_after_an_agent_did(
-    stream: bool, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    provider = _provider(
-        ScriptedChatModel(messages=iter([AIMessage("Here is the lesson."), _calls(1), AIMessage("Recorded.")])),
-        monkeypatch,
-    )
-    planner = _planner_replying(
-        _calling(
-            SHOW_PLAN_TOOL_NAME, {"steps": [_step(STUB_AGENT.name, "Write"), _step(OPERATOR_AGENT_NAME, "Record")]}
-        ),
-        _calling(STUB_AGENT.name, {"request": "Write the lesson", "step": 1}, "c2"),
-        _calling(OPERATOR_AGENT_NAME, {"request": "Record step 1", "step": 2}, "op"),
-        AIMessage("Step 1 is recorded."),
-    )
-
-    reply = await _reply(planner, provider, stream, [_record_tool([])])
-
-    assert reply == "Here is the lesson.\n\nStep 1 is recorded."
-
-
-@pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
-@pytest.mark.usefixtures("lms_tools")
-async def test_the_planner_tells_the_author_what_an_operation_before_an_agent_did(
-    stream: bool, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """What the planner says about an operation shows though the same reply calls the next step."""
-    provider = _provider(
-        ScriptedChatModel(messages=iter([_calls(1), AIMessage("Recorded."), AIMessage("Here is the lesson.")])),
-        monkeypatch,
-    )
-    planner = _planner_replying(
-        _calling(
-            SHOW_PLAN_TOOL_NAME, {"steps": [_step(OPERATOR_AGENT_NAME, "Record"), _step(STUB_AGENT.name, "Write")]}
-        ),
-        _calling(OPERATOR_AGENT_NAME, {"request": "Record step 1", "step": 1}, "op"),
-        AIMessage(
-            "Step 1 is recorded.",
-            tool_calls=[{"name": STUB_AGENT.name, "args": {"request": "Write the lesson", "step": 2}, "id": "c2"}],
-        ),
-    )
-
-    reply = await _reply(planner, provider, stream, [_record_tool([])])
-
-    assert reply == "Step 1 is recorded.\n\nHere is the lesson."
-
-
-@pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
-@pytest.mark.usefixtures("lms_tools")
-async def test_the_planner_tells_the_author_about_an_operation_that_was_rejected_after_an_agent_wrote(
-    stream: bool, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """An operation outside a plan never runs after another step, and the author is told it wasn't done."""
-    provider = _provider(ScriptedChatModel(messages=iter([AIMessage("Here is the lesson.")])), monkeypatch)
-    planner = _planner_replying(
-        _calling(STUB_AGENT.name, {"request": "Write the lesson"}),
-        _calling(OPERATOR_AGENT_NAME, {"request": "Record step 1"}, "op"),
-        AIMessage("I can record step 1 next. Just ask."),
-    )
-    runs: list[str] = []
-
-    reply = await _reply(planner, provider, stream, [_record_tool(runs)])
-
-    assert (reply, runs) == ("Here is the lesson.\n\nI can record step 1 next. Just ask.", [])
-
-
-@pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
-@pytest.mark.usefixtures("lms_tools")
 async def test_the_limit_notice_shows_even_after_an_agent_wrote(stream: bool, monkeypatch: pytest.MonkeyPatch) -> None:
-    done = [AIMessage("Done.") for _ in range(MAX_STEPS_PER_TURN - 1)]
-    provider = _provider(ScriptedChatModel(messages=iter([*done, AIMessage("Here is the lesson.")])), monkeypatch)
-    operations = range(1, MAX_STEPS_PER_TURN)
-    plan = [*(_step(OPERATOR_AGENT_NAME, f"Go {n}") for n in operations), _step(STUB_AGENT.name, "Write the lesson")]
+    provider = _provider(ScriptedChatModel(messages=repeat(AIMessage("Here is the lesson."))), monkeypatch)
+    steps = range(1, MAX_STEPS_PER_TURN + 1)
     planner = _planner_replying(
-        _calling(SHOW_PLAN_TOOL_NAME, {"steps": plan}, "plan"),
-        *(_calling(OPERATOR_AGENT_NAME, {"request": "Go", "step": n}, f"op{n}") for n in operations),
-        _calling(STUB_AGENT.name, {"request": "Write the lesson", "step": MAX_STEPS_PER_TURN}),
-        _calling(OPERATOR_AGENT_NAME, {"request": "Go"}, "over"),
+        _calling(SHOW_PLAN_TOOL_NAME, {"steps": [_step(STUB_AGENT.name, f"Write {n}") for n in steps]}, "plan"),
+        *(_calling(STUB_AGENT.name, {"request": "Write the lesson", "step": n}, f"c{n}") for n in steps),
+        _calling(STUB_AGENT.name, {"request": "Write the lesson"}, "over"),
     )
 
-    reply = await _reply(planner, provider, stream, [_record_tool([])])
+    reply = await _reply(planner, provider, stream)
 
-    assert reply == f"Here is the lesson.\n\n{LIMIT_NOTICE}"
+    assert reply.endswith(f"Here is the lesson.\n\n{LIMIT_NOTICE}")
 
 
 async def test_a_step_never_starts_for_a_reader_that_stops_when_it_is_announced(
