@@ -20,6 +20,10 @@ alembic revision --autogenerate -m "describe your change"
 `alembic revision --autogenerate` — it generates a valid random hex revision ID. Hand-crafted IDs
 risk tooling confusion and non-hex characters that break Alembic expectations.
 
+**Autogenerate cannot add a value to a PostgreSQL enum.** For a value added to a model's enum it
+proposes an `alter_column` that adds nothing. Replace that op with
+`op.execute("ALTER TYPE <type_name> ADD VALUE IF NOT EXISTS '<value>'")`.
+
 ## Applying migrations
 
 ```bash
