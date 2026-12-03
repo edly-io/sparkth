@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 
 import { QueryFilterBar } from "@/core/components/ui/QueryFilterBar";
 import type { QueryQualifier } from "@/core/components/ui/queryFilter";
@@ -19,12 +19,15 @@ const QUALIFIERS: QueryQualifier[] = [
   { key: "has", description: "Feature", values: [{ value: "config", description: "Has config" }] },
 ];
 
-function Harness() {
+function Harness({ onChange }: { onChange: (value: string) => void }) {
   const [value, setValue] = useState("");
   return (
     <QueryFilterBar
       value={value}
-      onChange={setValue}
+      onChange={(next) => {
+        onChange(next);
+        setValue(next);
+      }}
       qualifiers={QUALIFIERS}
       label="Filter"
       clearLabel="Clear"
@@ -35,8 +38,9 @@ function Harness() {
 
 function setup() {
   const user = userEvent.setup();
-  render(<Harness />);
-  return { user, input: screen.getByRole("combobox", { name: "Filter" }) };
+  const onChange = vi.fn();
+  render(<Harness onChange={onChange} />);
+  return { user, onChange, input: screen.getByRole("combobox", { name: "Filter" }) };
 }
 
 function tokens(): string[] {
@@ -116,6 +120,26 @@ describe("QueryFilterBar", () => {
     await user.keyboard("{ArrowLeft>7/}{ArrowDown}{Enter}");
 
     expect(input).toHaveValue("is:disabled canvas");
+  });
+
+  it("keeps the caret in place when a chosen suggestion changes nothing", async () => {
+    const { user, input } = setup();
+    await user.type(input, "is:enabled canvas");
+    await user.keyboard("{ArrowLeft>7/}");
+    await user.click(screen.getAllByRole("option")[0]);
+    await user.keyboard("{End}xy");
+
+    expect(input).toHaveValue("is:enabled canvasxy");
+  });
+
+  it("reports no change when a chosen suggestion leaves the text as it is", async () => {
+    const { user, onChange, input } = setup();
+    await user.type(input, "is:enabled canvas");
+    await user.keyboard("{ArrowLeft>7/}");
+    onChange.mockClear();
+    await user.click(screen.getAllByRole("option")[0]);
+
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it("closes the list on Escape and keeps the text", async () => {

@@ -117,12 +117,16 @@ export function PluginProvider({ children, token }: PluginProviderProps) {
     error: null,
   });
 
-  // Only the newest refresh may change the state, so a slow, older response cannot undo a newer one.
+  // A response newer than the last one applied replaces the list, so a slow, older response cannot undo a
+  // newer one; only the newest request ends the loading state or reports a failure, and its failure counts as
+  // applied.
   const latestRequest = useRef(0);
+  const appliedRequest = useRef(0);
 
   const refreshPlugins = useCallback(async () => {
     const request = ++latestRequest.current;
     if (!token) {
+      appliedRequest.current = request;
       setState((prev) => ({
         ...prev,
         loading: false,
@@ -135,15 +139,17 @@ export function PluginProvider({ children, token }: PluginProviderProps) {
 
     try {
       const plugins = await fetchPlugins(token);
-      if (request !== latestRequest.current) return;
+      if (request < appliedRequest.current) return;
+      appliedRequest.current = request;
 
       setState({
         plugins,
-        loading: false,
+        loading: request !== latestRequest.current,
         error: null,
       });
     } catch (error) {
       if (request !== latestRequest.current) return;
+      appliedRequest.current = request;
       console.error("Failed to load plugins:", error);
       setState((prev) => ({
         ...prev,
