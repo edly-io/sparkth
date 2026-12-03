@@ -53,6 +53,16 @@ async def test_an_action_with_a_bad_token_is_unauthorized(client: AsyncClient) -
     assert response.status_code == 401
 
 
+_INVALID_LINK_MESSAGE = (
+    "This activity link is no longer valid. "
+    "Reload the page to try again, and tell your instructor if it keeps happening."
+)
+_INVALID_LINK_MESSAGE_ES = (
+    "Este enlace de actividad ya no es válido. "
+    "Recarga la página para intentarlo de nuevo y avisa a tu instructor si sigue ocurriendo."
+)
+
+
 class _RevokedGrant(PxcActivityNotPermitted):
     """A refusal the embed's table does not name, only its parent."""
 
@@ -74,8 +84,8 @@ def _refused_embed_token(case: str, secret: str) -> str:
 @pytest.mark.parametrize(
     ("case", "status", "message"),
     [
-        pytest.param("bad-token", 401, "This activity link is no longer valid. Reload the page to continue.", id="401"),
-        pytest.param("not-permitted", 403, "You do not have permission to open this activity.", id="403"),
+        pytest.param("bad-token", 401, _INVALID_LINK_MESSAGE, id="401"),
+        pytest.param("not-permitted", 403, "You do not have permission to do this.", id="403"),
         pytest.param("unknown-activity", 404, "This activity is no longer available.", id="404"),
     ],
 )
@@ -100,7 +110,7 @@ async def test_a_subclass_of_a_refusal_gets_its_parents_page(
     response = await client.get("/api/v1/pxc/embed", params={"token": _play_token(configured_secret)})
 
     assert response.status_code == 403
-    assert "You do not have permission to open this activity." in response.text
+    assert "You do not have permission to do this." in response.text
 
 
 async def test_a_refused_embed_logs_which_refusal_it_was(client: AsyncClient, caplog: pytest.LogCaptureFixture) -> None:
@@ -112,14 +122,11 @@ async def test_a_refused_embed_logs_which_refusal_it_was(client: AsyncClient, ca
 async def test_a_refused_embed_speaks_the_requests_language(
     client: AsyncClient, translation_catalog: AddTranslation
 ) -> None:
-    translation_catalog(
-        "This activity link is no longer valid. Reload the page to continue.",
-        "Este enlace de actividad ya no es válido. Recarga la página para continuar.",
-    )
+    translation_catalog(_INVALID_LINK_MESSAGE, _INVALID_LINK_MESSAGE_ES)
 
     response = await client.get("/api/v1/pxc/embed", params={"token": "not-a-token"}, headers={"Accept-Language": "es"})
 
-    assert "Este enlace de actividad ya no es válido. Recarga la página para continuar." in response.text
+    assert _INVALID_LINK_MESSAGE_ES in response.text
     assert '<html lang="es">' in response.text
 
 

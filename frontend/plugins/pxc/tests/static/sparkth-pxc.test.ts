@@ -31,6 +31,8 @@ const OVERSIZED = "x".repeat(600 * 1024);
 // Where an oversized config.save is posted.
 const ACTION_URL = `${CONFIG.action_base_url}/config.save?token=tok`;
 
+const INVALID_LINK_NOTICE =
+  "This activity link is no longer valid. Reload the page to try again, and tell your instructor if it keeps happening.";
 const NOT_PERMITTED_NOTICE = "You do not have permission to do this.";
 
 class FakeSocket extends EventTarget {
@@ -220,7 +222,7 @@ describe("SparkthPXC", () => {
   });
 
   it.each([
-    [401, "Your session has expired. Reload this page to continue."],
+    [401, INVALID_LINK_NOTICE],
     [403, NOT_PERMITTED_NOTICE],
   ])("shows the refusal notice when the state route answers %i", async (status, message) => {
     stubFetch(undefined, () => Promise.resolve(new Response(null, { status })));
@@ -318,7 +320,7 @@ describe("SparkthPXC", () => {
 
     await activity.sendAction("answer.submit", [1]);
 
-    expect(notice()).toBe("Your session has expired. Reload this page to continue.");
+    expect(notice()).toBe(INVALID_LINK_NOTICE);
   });
 
   it("hands an ordinary event to the activity", () => {
@@ -366,7 +368,7 @@ describe("SparkthPXC", () => {
     // Every microtask of the failed drain has run once a macrotask comes round.
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(notice()).toBe("Your session has expired. Reload this page to continue.");
+    expect(notice()).toBe(INVALID_LINK_NOTICE);
   });
 
   it("keeps a refusal notice up when an action fails on the socket", async () => {
@@ -375,13 +377,11 @@ describe("SparkthPXC", () => {
     const socket = FakeSocket.instances[0];
     socket.open();
     await activity.sendAction("config.save", OVERSIZED);
-    await vi.waitFor(() =>
-      expect(notice()).toBe("Your session has expired. Reload this page to continue."),
-    );
+    await vi.waitFor(() => expect(notice()).toBe(INVALID_LINK_NOTICE));
 
     serverFrame(socket, { error: "action_failed", action: "answer.submit" });
 
-    expect(notice()).toBe("Your session has expired. Reload this page to continue.");
+    expect(notice()).toBe(INVALID_LINK_NOTICE);
   });
 
   it.each([
@@ -408,14 +408,14 @@ describe("SparkthPXC", () => {
     await vi.waitFor(() => expect(sentActions(socket)).toEqual(["answer.submit"]));
   });
 
-  it("says the session expired and stops reconnecting when the socket's token is refused", () => {
+  it("says the link is no longer valid and stops reconnecting when the socket's token is refused", () => {
     vi.useFakeTimers();
     mountActivity();
 
     FakeSocket.instances[0].closeFromServer(4401);
     vi.advanceTimersByTime(10_000);
 
-    expect(notice()).toBe("Your session has expired. Reload this page to continue.");
+    expect(notice()).toBe(INVALID_LINK_NOTICE);
     expect(FakeSocket.instances).toHaveLength(1);
   });
 
@@ -452,16 +452,14 @@ describe("SparkthPXC", () => {
     expect(FakeSocket.instances.length).toBeGreaterThan(1);
   });
 
-  it("says the session expired when a post is refused for its token", async () => {
+  it("says the link is no longer valid when a post is refused for its token", async () => {
     stubFetch(() => Promise.resolve(new Response(null, { status: 401 })));
     const activity = mountActivity();
     FakeSocket.instances[0].open();
 
     await activity.sendAction("config.save", OVERSIZED);
 
-    await vi.waitFor(() =>
-      expect(notice()).toBe("Your session has expired. Reload this page to continue."),
-    );
+    await vi.waitFor(() => expect(notice()).toBe(INVALID_LINK_NOTICE));
   });
 
   it("says the viewer may not do this when a post is refused for permission", async () => {

@@ -6,7 +6,16 @@ from pxc.lib.permission import Permission
 from sparkth.lib.assets import read_asset
 from sparkth.lib.i18n import LazyString, lazy_gettext
 from sparkth.plugins.compose.lib.enums import OptionsFence
-from sparkth.plugins.pxc.exceptions import PxcActivityNotFound, PxcActivityNotPermitted, PxcInvalidLaunchToken
+from sparkth.plugins.pxc.exceptions import (
+    PxcActionRejected,
+    PxcActivityNotFound,
+    PxcActivityNotPermitted,
+    PxcAssetNotFound,
+    PxcDuplicateActivityName,
+    PxcInvalidLaunchToken,
+    PxcLaunchNotConfigured,
+    PxcSandboxFailure,
+)
 
 # The name the plugin registers under.
 PXC_PLUGIN_NAME = "pxc"
@@ -38,14 +47,36 @@ PXC_SOCKET_REFUSAL_CODES: dict[type[Exception], int] = {
     PxcActivityNotFound: PXC_CLOSE_ACTIVITY_NOT_FOUND,
 }
 
-# The status and message of the page the embed answers a refusal with, by the refusal.
-PXC_EMBED_REFUSALS: dict[type[Exception], tuple[HTTPStatus, LazyString]] = {
-    PxcInvalidLaunchToken: (
-        HTTPStatus.UNAUTHORIZED,
-        lazy_gettext("This activity link is no longer valid. Reload the page to continue."),
+# The HTTP status of each PXC exception, for the JSON routes and the embed's refusal page alike.
+# A bad launch token is 401: the token is the learner's only credential here, and the caller
+# can get a fresh one by reloading the page. A missing permission is 403: the request is
+# understood and refused. A duplicate activity name is 500 — it is a broken deployment, not a
+# bad request. An unconfigured launch secret is 503: the author's request is fine and the
+# deployment is not. A sandbox failure is 422, like a refused action: the request was fine but
+# the activity could not process it, and unlike a 5xx a proxy never sends it, so the embed page
+# can drop that action without dropping one a redeploy refused.
+PXC_EXCEPTION_STATUSES: dict[type[Exception], HTTPStatus] = {
+    PxcActivityNotFound: HTTPStatus.NOT_FOUND,
+    PxcActivityNotPermitted: HTTPStatus.FORBIDDEN,
+    PxcAssetNotFound: HTTPStatus.NOT_FOUND,
+    PxcInvalidLaunchToken: HTTPStatus.UNAUTHORIZED,
+    PxcActionRejected: HTTPStatus.UNPROCESSABLE_CONTENT,
+    PxcLaunchNotConfigured: HTTPStatus.SERVICE_UNAVAILABLE,
+    PxcSandboxFailure: HTTPStatus.UNPROCESSABLE_CONTENT,
+    PxcDuplicateActivityName: HTTPStatus.INTERNAL_SERVER_ERROR,
+}
+
+# The PXC exceptions only author routes raise, so their errors need no CORS headers.
+PXC_AUTHOR_ONLY_EXCEPTIONS = (PxcLaunchNotConfigured, PxcDuplicateActivityName)
+
+# The message of the page the embed answers a refusal with, by the refusal.
+PXC_EMBED_REFUSALS: dict[type[Exception], LazyString] = {
+    PxcInvalidLaunchToken: lazy_gettext(
+        "This activity link is no longer valid. "
+        "Reload the page to try again, and tell your instructor if it keeps happening."
     ),
-    PxcActivityNotPermitted: (HTTPStatus.FORBIDDEN, lazy_gettext("You do not have permission to open this activity.")),
-    PxcActivityNotFound: (HTTPStatus.NOT_FOUND, lazy_gettext("This activity is no longer available.")),
+    PxcActivityNotPermitted: lazy_gettext("You do not have permission to do this."),
+    PxcActivityNotFound: lazy_gettext("This activity is no longer available."),
 }
 
 # The embed page's look: a small spinning ring while the activity loads.

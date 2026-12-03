@@ -58,7 +58,7 @@ const WS_PAYLOAD_MAX = 512 * 1024;
 // What to tell the viewer when the server refuses, by HTTP status. A refused socket closes with
 // 4000 plus the same status.
 const REFUSAL_NOTICES = {
-  401: "Your session has expired. Reload this page to continue.",
+  401: "This activity link is no longer valid. Reload the page to try again, and tell your instructor if it keeps happening.",
   403: "You do not have permission to do this.",
   404: "This activity is no longer available.",
 };

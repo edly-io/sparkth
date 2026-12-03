@@ -28,6 +28,7 @@ from sparkth.plugins.pxc.constants import (
     PXC_CORS_HEADERS,
     PXC_EMBED_PAGE_STYLE,
     PXC_EMBED_REFUSALS,
+    PXC_EXCEPTION_STATUSES,
     PXC_PREFLIGHT_HEADERS,
     PXC_REFUSAL_PAGE_STYLE,
     PXC_SANDBOX_HEADERS,
@@ -128,14 +129,13 @@ def _build_refusal_page(err: Exception) -> HTMLResponse:
 
     A subclass of a mapped refusal gets the page of the class it extends.
     """
-    status_code, message = next(
-        answer for refusal_type, answer in PXC_EMBED_REFUSALS.items() if isinstance(err, refusal_type)
-    )
+    refusal_type = next(refusal_type for refusal_type in PXC_EMBED_REFUSALS if isinstance(err, refusal_type))
+    message = PXC_EMBED_REFUSALS[refusal_type]
     return HTMLResponse(
         "<!DOCTYPE html>"
         f'<html lang="{get_locale()}"><head><meta charset="utf-8"><style>{PXC_REFUSAL_PAGE_STYLE}</style></head>'
         f'<body><p role="alert">{html.escape(str(message))}</p></body></html>',
-        status_code,
+        PXC_EXCEPTION_STATUSES[refusal_type],
         PXC_SANDBOX_HEADERS | PXC_CORS_HEADERS,
     )
 
@@ -166,7 +166,7 @@ def _build_activity_config(claims: LaunchClaims, token: str, request: Request) -
 
 @router.get("/state")
 async def get_activity_state(claims: LaunchClaims = Depends(get_launch_claims)) -> JSONResponse:
-    """Answer the activity state for the launching learner, which the embed page fetches after it renders.
+    """Answer the activity state for the launching learner, which the embed page fetches before it runs the activity.
 
     Raises:
         PxcSandboxFailure: if the activity's sandbox fails to produce the state.
