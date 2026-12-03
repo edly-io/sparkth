@@ -5,6 +5,7 @@ import { useState } from "react";
 import { renderWithIntl } from "@/tests/intl";
 import { ScopePicker } from "@/core/permissions/components/ui/ScopePicker";
 import type { GroupResponse, RoleResponse, ScopeChoice } from "@/core/permissions/types";
+import type { PluginState } from "@/core/plugins/types";
 
 const COURSE_AUTHOR: RoleResponse = {
   id: 5,
@@ -20,6 +21,24 @@ const COURSE_AUTHOR: RoleResponse = {
 const CS_STAFF: GroupResponse = { id: 3, name: "CS staff", description: "Computer science" };
 const MATH: GroupResponse = { id: 4, name: "Math instructors", description: null };
 
+/** A plugin named `pluginName`, shown as `displayName`. */
+function plugin(pluginName: string, displayName: string): PluginState {
+  return {
+    plugin_name: pluginName,
+    enabled: true,
+    system_enabled: true,
+    config: {},
+    config_schema: {},
+    is_core: true,
+    display: { display_name: displayName, description: "", icon: null },
+    sidebar: null,
+    has_frontend: true,
+    masked_secrets: {},
+    secrets_set: [],
+  };
+}
+const PLUGINS = [plugin("openedx", "Open edX"), plugin("compose", "Compose")];
+
 /** A scope picker that keeps its own choice and reports every change to `onChange`. */
 function Picker({ onChange = () => {} }: { onChange?: (choice: ScopeChoice) => void }) {
   const [choice, setChoice] = useState<ScopeChoice | null>(null);
@@ -27,6 +46,7 @@ function Picker({ onChange = () => {} }: { onChange?: (choice: ScopeChoice) => v
     <ScopePicker
       roles={[COURSE_AUTHOR]}
       groups={[CS_STAFF, MATH]}
+      plugins={PLUGINS}
       value={choice}
       onChange={(next) => {
         setChoice(next);
@@ -42,6 +62,7 @@ describe("ScopePicker", () => {
 
     const scopes = screen.getAllByRole("radio");
     expect(scopes.map((scope) => scope.closest("label")?.textContent)).toEqual([
+      "One pluginOnly inside a single plugin.",
       "One groupManage a single group and its members.",
       "One roleManage a single role and who has it.",
       "Registration whitelistWho may sign up to Sparkth.",
@@ -160,5 +181,31 @@ describe("ScopePicker", () => {
 
     expect(screen.getByRole("radio", { name: /One role/ })).toBeChecked();
     expect(screen.getByRole("radio", { name: /One role/ })).toHaveFocus();
+  });
+
+  it("asks which plugin for one plugin, by the name it is shown with", async () => {
+    const onChange = vi.fn();
+    renderWithIntl(<Picker onChange={onChange} />);
+
+    await userEvent.click(screen.getByRole("radio", { name: /One plugin/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Show all plugins" }));
+    expect(screen.getByRole("listbox", { name: "Matching plugins" }).textContent).toBe(
+      "Open edXCompose",
+    );
+    await userEvent.click(screen.getByRole("option", { name: "Open edX" }));
+
+    expect(onChange).toHaveBeenLastCalledWith({
+      scope: "plugin",
+      object: { id: "openedx", name: "Open edX" },
+    });
+  });
+
+  it("says when no plugin matches the search", async () => {
+    renderWithIntl(<Picker />);
+    await userEvent.click(screen.getByRole("radio", { name: /One plugin/ }));
+
+    await userEvent.type(screen.getByRole("combobox", { name: "Which plugin" }), "zz");
+
+    expect(screen.getByRole("status")).toHaveTextContent("No plugin matches “zz”.");
   });
 });

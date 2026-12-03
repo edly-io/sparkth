@@ -220,8 +220,8 @@
     "assign": {
       "title": "Assign role",
       "subtitle": "Choose who gets access, which role they get, and where it applies.",
-      "loading": "Loading the roles and groups…",
-      "loadFailed": "Couldn't load the roles and groups. Try again later.",
+      "loading": "Loading the roles, groups and plugins…",
+      "loadFailed": "Couldn't load the roles, groups and plugins. Try again later.",
       "steps": {
         "label": "Steps",
         "assignee": "Assignee",
@@ -242,6 +242,10 @@
       },
       "scope": {
         "intro": "A role given for a bigger scope also covers everything inside it.",
+        "plugin": {
+          "title": "One plugin",
+          "description": "Only inside a single plugin."
+        },
         "group": {
           "title": "One group",
           "description": "Manage a single group and its members."
@@ -258,6 +262,10 @@
           "title": "Whole platform",
           "description": "Everywhere, including everything listed here.",
           "warning": "<strong>This applies everywhere in Sparkth</strong>, including every plugin and every user's records."
+        },
+        "plugins": {
+          "which": "Which plugin",
+          "placeholder": "Search plugins by name"
         },
         "groups": {
           "which": "Which group",
@@ -281,6 +289,11 @@
         "noMatches": "No user matches “{search}”. Users need a Sparkth account before they can get a role.",
         "limitReached": "You've added {max, number} users, the most one assignment can take.",
         "selectedLabel": "Selected users"
+      },
+      "plugins": {
+        "listLabel": "Matching plugins",
+        "showAll": "Show all plugins",
+        "noMatches": "No plugin matches “{search}”."
       },
       "groups": {
         "label": "Find groups",
