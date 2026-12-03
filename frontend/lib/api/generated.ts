@@ -433,7 +433,7 @@ export interface paths {
         put?: never;
         /**
          * Compose Completion
-         * @description Run a turn in the conversation the request names, or start a conversation with it.
+         * @description Start a conversation owned by the caller with its first turn.
          *
          *     Returns the whole reply, or an event stream of it when the request asks for one.
          */
@@ -2290,11 +2290,9 @@ export interface components {
         ChartKind: "line" | "bar" | "table";
         /** ChatCompletionRequest */
         ChatCompletionRequest: {
-            /** Conversation Id */
-            conversation_id?: string | null;
             /**
              * Document Ids
-             * @description Document IDs to attach to the conversation before processing (used when attaching documents on a new conversation).
+             * @description Document IDs to attach to the conversation before processing.
              */
             document_ids?: number[] | null;
             /**

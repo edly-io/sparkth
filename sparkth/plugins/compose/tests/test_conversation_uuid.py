@@ -16,7 +16,6 @@ from uuid import UUID, uuid4
 import httpx
 import pytest
 from langchain_core.messages import AIMessage
-from pydantic import ValidationError
 from sqlalchemy import delete
 from sqlalchemy import select as sa_select
 from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
@@ -41,7 +40,6 @@ from sparkth.plugins.compose.models import (  # noqa: F401 used in route fixture
 )
 from sparkth.plugins.compose.permissions import CONVERSATION
 from sparkth.plugins.compose.schemas import (
-    ChatCompletionRequest,
     ChatCompletionResponse,
     ChatMessage,
     ConversationResponse,
@@ -112,39 +110,6 @@ class TestGetConversationByUUID:
 
 
 class TestConversationUUIDSchemas:
-    def test_chat_completion_request_accepts_uuid_conversation_id(self) -> None:
-        uid = uuid7()
-        req = ChatCompletionRequest(
-            llm_config_id=1,
-            messages=[ChatMessage(role="user", content="hello")],
-            conversation_id=uid,
-        )
-        assert req.conversation_id == uid
-
-    def test_chat_completion_request_accepts_none_conversation_id(self) -> None:
-        req = ChatCompletionRequest(
-            llm_config_id=1,
-            messages=[ChatMessage(role="user", content="hello")],
-        )
-        assert req.conversation_id is None
-
-    def test_chat_completion_request_accepts_uuid_string(self) -> None:
-        uid = uuid7()
-        req = ChatCompletionRequest(
-            llm_config_id=1,
-            messages=[ChatMessage(role="user", content="hello")],
-            conversation_id=str(uid),  # type: ignore[arg-type]
-        )
-        assert req.conversation_id == uid
-
-    def test_chat_completion_request_rejects_integer_conversation_id(self) -> None:
-        with pytest.raises(ValidationError):
-            ChatCompletionRequest(
-                llm_config_id=1,
-                messages=[ChatMessage(role="user", content="hello")],
-                conversation_id=123,  # type: ignore[arg-type]
-            )
-
     def test_chat_completion_response_conversation_id_is_uuid(self) -> None:
         uid = uuid7()
         resp = ChatCompletionResponse(
@@ -629,10 +594,7 @@ class TestTurnWriteGate:
         assert response.status_code == 403
         assert (await session.exec(select(Conversation))).all() == []
         (event,) = await audit_events()
-        prefix = "scope=conversation:"
-        assert (event.error_detail or "").startswith(prefix)
-        named = UUID((event.error_detail or "").removeprefix(prefix))
-        assert (await session.exec(select(Conversation).where(Conversation.uuid == named))).first() is None
+        assert (event.action, event.target_id, event.error_detail) == ("denied", WRITE, "scope=user:1")
 
     async def test_turn_into_another_users_conversation_is_403_and_audited(
         self,
@@ -668,21 +630,19 @@ class TestTurnWriteGate:
         assert await stored_messages(session, str(conv_uuid))
         assert (await session.exec(select(Conversation))).one().user_id == OWNER_ID
 
-    async def test_the_path_names_the_conversation_a_turn_goes_into(
-        self, client: httpx.AsyncClient, current_user: MagicMock, session: AsyncSession
+    @pytest.mark.parametrize("on_conversation_route", [False, True], ids=["first-message", "follow-up"])
+    async def test_a_conversation_id_in_the_body_is_422(
+        self, client: httpx.AsyncClient, current_user: MagicMock, session: AsyncSession, on_conversation_route: bool
     ) -> None:
-        target = await _owned_by(session, 1)
-        other = await _owned_by(session, 1)
+        conv_uuid = await _owned_by(session, 1)
         config_id = await seed_llm_config(session, 1)
+        url = build_conversation_turn_url(conv_uuid) if on_conversation_route else COMPLETIONS_URL
 
-        with patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_answering_provider()):
-            response = await client.post(
-                build_conversation_turn_url(target), json={**_turn(config_id), "conversation_id": str(other)}
-            )
+        response = await client.post(url, json={**_turn(config_id), "conversation_id": str(conv_uuid)})
 
-        assert response.status_code == 200
-        assert response.json()["conversation_id"] == str(target)
-        assert await stored_messages(session, str(other)) == []
+        assert response.status_code == 422
+        assert await stored_messages(session, str(conv_uuid)) == []
+        assert len((await session.exec(select(Conversation))).all()) == 1
 
     async def test_read_grant_at_the_conversation_cannot_send_a_turn(
         self, client: httpx.AsyncClient, current_user: MagicMock, session: AsyncSession

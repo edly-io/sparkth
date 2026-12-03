@@ -8,7 +8,7 @@ from langchain_core.exceptions import LangChainException
 from pydantic import ValidationError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.lib.auth import get_current_user
+from sparkth.lib.auth import get_current_user, get_current_user_id
 from sparkth.lib.db import get_async_session
 from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.lib.i18n import _
@@ -24,7 +24,7 @@ from sparkth.lib.llm import (
 from sparkth.lib.log import get_logger
 from sparkth.lib.models import User
 from sparkth.lib.permissions import PLUGIN_USE, get_accessible_scope_object_ids
-from sparkth.lib.permissions.scopes import PLUGIN
+from sparkth.lib.permissions.scopes import PLUGIN, USER
 from sparkth.lib.plugins import get_disabled_plugins
 from sparkth.lib.rag import bind_readable_document_ids
 from sparkth.plugins.compose.analytics import (
@@ -44,11 +44,7 @@ from sparkth.plugins.compose.llm import complete_turn
 from sparkth.plugins.compose.models import Conversation
 from sparkth.plugins.compose.permissions import CONVERSATION, CONVERSATION_WRITE
 from sparkth.plugins.compose.planner import PlannerSetup
-from sparkth.plugins.compose.routes.dependencies import (
-    get_attachable_document_ids,
-    get_conversation,
-    get_turn_conversation,
-)
+from sparkth.plugins.compose.routes.dependencies import get_attachable_document_ids, get_conversation
 from sparkth.plugins.compose.routes.utils import get_existing_plan_or_none
 from sparkth.plugins.compose.routes.utils.live_turns import (
     claim_conversation,
@@ -426,27 +422,26 @@ async def run_turn(
     "/completions",
     response_model=None,
     responses=TURN_RESPONSES,
-    dependencies=[Depends(CONVERSATION_WRITE.require_for_object(CONVERSATION, get_turn_conversation))],
+    dependencies=[Depends(CONVERSATION_WRITE.require_for_object(USER, get_current_user_id))],
 )
 async def compose_completion(
     request: ChatCompletionRequest,
     background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
-    turn_conversation: Conversation = Depends(get_turn_conversation),
     session: AsyncSession = Depends(get_async_session),
     service: ComposeService = Depends(get_compose_service),
     llm_service: LLMConfigService = Depends(get_llm_service),
     config: ComposeSettings = Depends(get_compose_settings),
     disabled_plugins: set[str] = Depends(get_disabled_plugins),
 ) -> ChatCompletionResponse | StreamingResponse:
-    """Run a turn in the conversation the request names, or start a conversation with it.
+    """Start a conversation owned by the caller with its first turn.
 
     Returns the whole reply, or an event stream of it when the request asks for one.
     """
     return await run_turn(
         request,
-        request.conversation_id,
-        turn_conversation.user_id,
+        None,
+        cast(int, current_user.id),
         current_user,
         session,
         service,
