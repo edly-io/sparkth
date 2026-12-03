@@ -136,9 +136,8 @@ def test_a_frame_cannot_escalate_its_own_permission(
 
     state_response = ws_client.get("/api/v1/pxc/state", params={"token": token})
 
-    # Status before reading. read_state re-raises a sandbox failure as PxcSandboxFailure, which
-    # plugin.py registers to 422, so the body would hold no state and reading it would fail with
-    # an opaque KeyError instead of naming the real cause.
+    # Status first: a sandbox failure answers 422 with only a detail, where .get("question") is
+    # None and the check below would pass without any state.
     assert state_response.status_code == status.HTTP_200_OK
     assert state_response.json().get("question") != "Owned?"
 
