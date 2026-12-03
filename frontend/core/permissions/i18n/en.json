@@ -226,6 +226,25 @@
         "limitReached": "You've added {max, number} users, the most one assignment can take.",
         "selectedLabel": "Selected users"
       },
+      "groups": {
+        "label": "Find groups",
+        "placeholder": "Search groups by name or description",
+        "listLabel": "Matching groups",
+        "showAll": "Show all groups",
+        "noMatches": "No group matches “{search}”.",
+        "selectedLabel": "Selected groups"
+      },
+      "roles": {
+        "label": "Find a role",
+        "placeholder": "Search roles by name or what they do",
+        "listLabel": "Matching roles",
+        "showAll": "Show all roles",
+        "noMatches": "No role matches “{search}”.",
+        "permissionCount": "{count, plural, one {# permission} other {# permissions}}",
+        "selected": "Selected role",
+        "view": "View role",
+        "opensInNewTab": "(opens in a new tab)"
+      },
       "selection": {
         "title": "Selected ({count, number})",
         "removeLabel": "Remove {name} from the list",
