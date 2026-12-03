@@ -36,7 +36,7 @@ const ASSIGN_ROLE_CHECKS: PermissionCheckQuery[] = [
 ];
 
 /** The steps of giving a role, in order. */
-const STEPS = ["who", "where", "done"] as const;
+const STEPS = ["assignee", "scope", "done"] as const;
 
 /**
  * Picks who gets a role, several users or several groups, and which role they get. Shows the no-access
@@ -50,7 +50,7 @@ export default function AssignRolePage() {
   const access = usePermissionChecks(token, ASSIGN_ROLE_CHECKS);
   const { canCreate } = useRoleAccess(token);
   const rolesAndGroups = useRolesAndGroups();
-  const [step, setStep] = useState<(typeof STEPS)[number]>("who");
+  const [step, setStep] = useState<(typeof STEPS)[number]>("assignee");
   const [assignTo, setAssignTo] = useState<"users" | "groups">("users");
   const [users, setUsers] = useState<UserSummary[]>([]);
   const [groups, setGroups] = useState<GroupResponse[]>([]);
@@ -132,7 +132,7 @@ export default function AssignRolePage() {
         ))}
       </ol>
 
-      {step === "who" && (
+      {step === "assignee" && (
         <>
           <section aria-labelledby="assign-who" className="mt-7 space-y-4">
             <h2 id="assign-who" className="text-lg font-semibold text-foreground">
@@ -210,18 +210,18 @@ export default function AssignRolePage() {
         <Button asChild variant="ghost" size="sm" className="border border-border">
           <Link href={PEOPLE_PATH}>{tPermissions("roles.cancel")}</Link>
         </Button>
-        {step === "who" ? (
+        {step === "assignee" ? (
           <Button
             key="next"
             size="sm"
             className="ml-auto"
             disabled={!hasAssignee || role === null}
-            onClick={() => setStep("where")}
+            onClick={() => setStep("scope")}
           >
             {t("next")}
           </Button>
         ) : (
-          <Button key="back" variant="ghost" size="sm" onClick={() => setStep("who")}>
+          <Button key="back" variant="ghost" size="sm" onClick={() => setStep("assignee")}>
             {t("back")}
           </Button>
         )}

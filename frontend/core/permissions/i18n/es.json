@@ -224,8 +224,8 @@
       "loadFailed": "No se pudieron cargar los roles y los grupos. Inténtalo más tarde.",
       "steps": {
         "label": "Pasos",
-        "who": "Quién recibe qué rol",
-        "where": "Dónde se aplica",
+        "assignee": "Destinatario",
+        "scope": "Ámbito",
         "done": "Listo"
       },
       "who": {
@@ -239,7 +239,7 @@
         "defaultRolesNote": "{count, plural, one {{roles} no aparece: todos lo reciben automáticamente.} other {{roles} no aparecen: todos los reciben automáticamente.}}",
         "createRole": "¿Necesitas otra cosa? <button>Crea un rol</button>."
       },
-      "next": "Siguiente: dónde se aplica",
+      "next": "Siguiente: ámbito",
       "back": "Atrás",
       "users": {
         "placeholder": "Busca por nombre, correo o nombre de usuario",

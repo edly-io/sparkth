@@ -224,8 +224,8 @@
       "loadFailed": "Couldn't load the roles and groups. Try again later.",
       "steps": {
         "label": "Steps",
-        "who": "Who gets which role",
-        "where": "Where it applies",
+        "assignee": "Assignee",
+        "scope": "Scope",
         "done": "Done"
       },
       "who": {
@@ -239,7 +239,7 @@
         "defaultRolesNote": "{count, plural, one {{roles} isn't listed: everyone gets it automatically.} other {{roles} aren't listed: everyone gets them automatically.}}",
         "createRole": "Need something else? <button>Create a role</button>."
       },
-      "next": "Next: where it applies",
+      "next": "Next: scope",
       "back": "Back",
       "users": {
         "placeholder": "Search by name, email or username",

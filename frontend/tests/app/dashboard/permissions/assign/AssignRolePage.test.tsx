@@ -86,13 +86,13 @@ describe("AssignRolePage", () => {
         name: "People & access",
       }),
     ).toHaveAttribute("href", "/dashboard/permissions/people");
-    const [who, where, done] = within(screen.getByRole("list", { name: "Steps" })).getAllByRole(
-      "listitem",
-    );
-    expect(who).toHaveTextContent("Who gets which role");
-    expect(where).toHaveTextContent("Where it applies");
+    const [assignee, scope, done] = within(
+      screen.getByRole("list", { name: "Steps" }),
+    ).getAllByRole("listitem");
+    expect(assignee).toHaveTextContent("Assignee");
+    expect(scope).toHaveTextContent("Scope");
     expect(done).toHaveTextContent("Done");
-    expect(who).toHaveAttribute("aria-current", "step");
+    expect(assignee).toHaveAttribute("aria-current", "step");
   });
 
   it("offers every role but the ones everyone gets, and says why", async () => {
@@ -132,7 +132,7 @@ describe("AssignRolePage", () => {
 
   it("goes on only once someone and a role are picked", async () => {
     await renderLoaded();
-    const next = screen.getByRole("button", { name: "Next: where it applies" });
+    const next = screen.getByRole("button", { name: "Next: scope" });
     expect(next).toBeDisabled();
 
     await userEvent.type(screen.getByRole("combobox", { name: "Find users" }), "sa");
@@ -163,7 +163,7 @@ describe("AssignRolePage", () => {
       "CS staff",
       "Math instructors",
     ]);
-    expect(screen.getByRole("button", { name: "Next: where it applies" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Next: scope" })).toBeEnabled();
   });
 
   it("keeps the users picked while the groups are looked at, and needs a group to go on", async () => {
@@ -171,7 +171,7 @@ describe("AssignRolePage", () => {
     await userEvent.type(screen.getByRole("combobox", { name: "Find users" }), "sa");
     await userEvent.click(await screen.findByRole("option", { name: /Sara Ahmed/ }));
     await pickRole(/Course author/);
-    const next = screen.getByRole("button", { name: "Next: where it applies" });
+    const next = screen.getByRole("button", { name: "Next: scope" });
 
     await userEvent.click(screen.getByRole("button", { name: "Groups" }));
     expect(next).toBeDisabled();
@@ -196,7 +196,7 @@ describe("AssignRolePage", () => {
     await pickGroup(/CS staff/);
     await pickRole(/Course author/);
 
-    await userEvent.click(screen.getByRole("button", { name: "Next: where it applies" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next: scope" }));
     expect(screen.getByRole("button", { name: "Back" })).not.toHaveFocus();
     const steps = within(screen.getByRole("list", { name: "Steps" })).getAllByRole("listitem");
     expect(steps[1]).toHaveAttribute("aria-current", "step");
