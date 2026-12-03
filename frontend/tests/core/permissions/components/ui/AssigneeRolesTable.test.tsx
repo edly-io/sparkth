@@ -157,14 +157,14 @@ describe("AssigneeRolesTable", () => {
     await userEvent.click(screen.getByRole("button", { name: "Show the roles of Sara Ahmed" }));
 
     const [admin, courseAuthor, , pluginUserBySystem] = getRoleRows("Sara Ahmed");
-    expect(within(admin).getByText("Given directly")).toBeInTheDocument();
+    expect(within(admin).getByText("Granted by a user")).toBeInTheDocument();
     expect(within(courseAuthor).getByText("Granted by a group")).toBeInTheDocument();
     expect(within(courseAuthor).getByText("CS staff")).toBeInTheDocument();
     expect(within(courseAuthor).getByText("plugin:openedx")).toBeInTheDocument();
     expect(within(pluginUserBySystem).getByText("Granted by the system")).toBeInTheDocument();
   });
 
-  it("offers to revoke the roles given directly, and says which one was chosen", async () => {
+  it("offers to revoke the roles granted by a user, and says which one was chosen", async () => {
     const onRevoke = vi.fn();
     renderWithIntl(<AssigneeRolesTable assignees={[SARA]} onRevoke={onRevoke} />);
     await userEvent.click(screen.getByRole("button", { name: "Show the roles of Sara Ahmed" }));

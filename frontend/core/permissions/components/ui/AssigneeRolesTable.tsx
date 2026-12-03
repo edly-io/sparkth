@@ -17,7 +17,7 @@ import type { RoleAssignmentResponse } from "@/core/permissions/types";
 
 /**
  * One assignee's rows: their own, and under it one per role once opened. Their own row takes
- * focus when `isFocused` turns on, and `onRevoke` adds Revoke to the roles given directly.
+ * focus when `isFocused` turns on, and `onRevoke` adds Revoke to the roles a user granted.
  */
 function AssigneeRows({
   assignee,
