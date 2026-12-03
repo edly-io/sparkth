@@ -1,5 +1,5 @@
 """Middleware that trims a planner reply or ends the turn early: one call per reply, a limit on steps,
-a limit on rejected calls, no repeat hand-off and no step after an agent's choices."""
+a limit on rejected calls, no repeat hand-off and no step after an agent's choices or a step that failed."""
 
 from collections.abc import Sequence
 from typing import Any
@@ -14,6 +14,7 @@ from sparkth.lib.log import get_logger
 from sparkth.plugins.compose.constants import (
     MAX_REJECTED_PLANNER_CALLS,
     MAX_STEPS_PER_TURN,
+    STEP_FAILED_NOTE,
     STOPPED_EARLY_NOTICE,
 )
 from sparkth.plugins.compose.enums import TurnEventType
@@ -191,3 +192,21 @@ def end_turn_after_agent_offers_choices(
         logger.info("Agent '%s' offered the author choices; the turn ends there", just_ran[0].name)
         return {"jump_to": "end"}
     return None
+
+
+@before_model(can_jump_to=["end"], name="end_turn_after_failed_step")
+def end_turn_after_failed_step(state: AgentState[Any], runtime: Runtime[AuditModelInfo]) -> dict[str, Any] | None:
+    """End the turn as it stands when the latest step failed: its agent's last tool call did not succeed.
+
+    Args:
+        state: the planner's conversation so far
+        runtime: the planner's run
+
+    Returns:
+        A jump to the end of the turn after a failed step, or None to ask the planner
+    """
+    just_ran = get_step_results(state["messages"][-1:])
+    if not just_ran or not just_ran[0].text.startswith(STEP_FAILED_NOTE):
+        return None
+    logger.info("The step of '%s' could not be done; the turn ends there", just_ran[0].name)
+    return {"jump_to": "end"}

@@ -188,16 +188,22 @@ many scopes they hold it at. Someone who holds a role only through a group adds 
 the role.
 
 `GET /api/v1/permissions/assignments` lists who holds which role, and where: the active role assignments of
-users and groups together, newest first. It returns one page (`limit` and `offset`) and `total`, the number
-across all pages. It lists only the assignments of roles the caller holds `role.read` at; a caller who holds it
-at `global` sees every role, and one who holds it at no role is refused with 403. A page past the last one is
-empty and reports a `total` of 0. `role_id`, `scope` (a scope kind) and `search` (text the person's or group's
-name contains, whatever its case) narrow the list and the total. `search` matches the name only, never the
-email or username, and a `role_id` the caller may not read lists nothing.
+users, a page of users at a time. `limit` and `offset` count users, every assignment of each user on the page
+is returned together, and `total` is the number of users across all pages. Groups are not listed themselves: a
+role a group holds is listed once for each of its members. It lists only the assignments of roles the caller
+holds `role.read` at; a caller who holds it at `global` sees every role, and one who holds it at no role is
+refused with 403. A page past the last one is empty and reports a `total` of 0. `role_id`, `scope` (a scope
+kind) and `search` (text the user's name contains, whatever its case) narrow the list and the total. `search`
+matches the name only, never the email or username, and a `role_id` the caller may not read lists nothing.
 
-Each assignment carries `source`, who gave the role: `user` when someone gave it, or `system` for the two roles
-every account is given when it is created (`sparkth_user` at its own `user` scope and `plugin_user` at `global`).
-The assignments given by the system are listed after all the others.
+Each assignment carries `source`, how the user got the role: `user` when someone gave it to them, `group` when
+they hold it through a group, or `system` for the two roles every account is given when it is created
+(`sparkth_user` at its own `user` scope and `plugin_user` at `global`). Only a `group` assignment carries
+`group_id` and `group_name`, and its `id` is the group's assignment. Reading a role's assignments therefore
+shows which of its groups a user belongs to, without `group.read` on that group.
+
+Users are ordered by their newest assignment, newest first, and users who only have system-granted roles come
+last. Each user's assignments are ordered: given by a user, then through a group, then granted by the system.
 
 A user who holds `plugin_user` at `plugin:<name>` instead of at `global` can use only those plugins.
 Every person's account holds `plugin_user` at `global`, so an assignment at a plugin changes nothing until the `global`
@@ -218,7 +224,9 @@ names; a test fails on any plugin route that is neither gated nor listed with a 
 A Compose turn is given the agents of only the plugins its caller holds `plugin.use` at. Course design is its own
 plugin, `course-design`, so a user limited to `plugin:compose` can open Compose but is offered no agent. Assign
 `plugin_user` at `course-design` too, at `rag` so Compose can read the documents they attach, and at each plugin whose
-agent the user should get in Compose.
+agent the user should get in Compose. If the planner still calls an agent it wasn't given, the call doesn't run and
+records a `permission.denied` event whose target is that agent. A call to a name no agent has records a `tool.failed`
+event naming it instead.
 
 An LMS publishing tool lists and places the content of a plugin only for a caller who holds `plugin.use` at that
 plugin. Asking by name for the content of another plugin is refused and records a `permission.denied` event;
