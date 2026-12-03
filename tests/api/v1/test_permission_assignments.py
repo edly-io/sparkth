@@ -50,7 +50,20 @@ async def test_lists_a_users_assignments_of_a_role_the_caller_may_read(
         ("user", given_to_sara.id),
         ("group", given_to_group.id),
     ]
-    through_group = body["assignments"][1]
+    given_directly, through_group = body["assignments"]
+    assert given_directly.pop("assigned_at")
+    assert given_directly == {
+        "id": given_to_sara.id,
+        "assignee_type": "user",
+        "assignee_id": sara.id,
+        "assignee_name": sara.name,
+        "assignee_username": "sara",
+        "role_id": grader.id,
+        "role_name": "grader",
+        "scope": "global",
+        "scope_object_id": None,
+        "source": "user",
+    }
     assert through_group.pop("assigned_at")
     assert through_group == {
         "id": given_to_group.id,
@@ -66,7 +79,6 @@ async def test_lists_a_users_assignments_of_a_role_the_caller_may_read(
         "group_id": group.id,
         "group_name": group.name,
     }
-    assert body["assignments"][0]["group_id"] is None and body["assignments"][0]["group_name"] is None
 
 
 async def test_leaves_out_the_assignments_of_roles_the_caller_may_not_read(

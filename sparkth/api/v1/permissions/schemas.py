@@ -4,7 +4,7 @@ Covers permission checks, role management, group management and role assignments
 """
 
 from datetime import datetime
-from typing import Self
+from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -237,10 +237,10 @@ class UserRoleAssignmentResponse(BaseModel):
         )
 
 
-class RoleAssignmentResponse(BaseModel):
-    """One role a user holds, and how they got it."""
+class RoleGrantResponse(BaseModel):
+    """One role a user holds, at one scope."""
 
-    id: int = Field(description="The id of the user's assignment, or of the group's when held through a group.")
+    id: int
     assignee_type: AssigneeType
     assignee_id: int
     assignee_name: str
@@ -249,12 +249,23 @@ class RoleAssignmentResponse(BaseModel):
     role_name: str
     scope: str
     scope_object_id: str | None
-    source: GrantSource = Field(
-        description="How the user got the role: from a user, from the system at sign-up, or through a group."
-    )
-    group_id: int | None = Field(default=None, description="The group the role is held through, when it is.")
-    group_name: str | None = Field(default=None, description="That group's name.")
     assigned_at: datetime
+
+
+class UserRoleGrantResponse(RoleGrantResponse):
+    """A role given to the user themselves, by a user or by the system."""
+
+    source: Literal[GrantSource.GRANTED_BY_USER, GrantSource.GRANTED_BY_SYSTEM] = Field(
+        description="Who gave the role: a user, or the system when the account was created."
+    )
+
+
+class GroupRoleGrantResponse(RoleGrantResponse):
+    """A role the user holds through a group they belong to; its id is the group's assignment."""
+
+    source: Literal[GrantSource.GRANTED_BY_GROUP]
+    group_id: int = Field(description="The group the role is held through.")
+    group_name: str = Field(description="That group's name.")
 
 
 class RoleAssignmentListQuery(BaseModel):
@@ -279,5 +290,5 @@ class RoleAssignmentListQuery(BaseModel):
 class RoleAssignmentListResponse(BaseModel):
     """The role assignments of one page of users, with how many users there are across all pages."""
 
-    assignments: list[RoleAssignmentResponse]
+    assignments: list[Annotated[UserRoleGrantResponse | GroupRoleGrantResponse, Field(discriminator="source")]]
     total: int

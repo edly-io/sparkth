@@ -12,7 +12,6 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.api.v1.permissions.schemas import (
     RoleAssignmentListQuery,
     RoleAssignmentListResponse,
-    RoleAssignmentResponse,
 )
 from sparkth.core.permissions import grants as grant_engine
 from sparkth.lib.db import get_async_session
@@ -30,8 +29,9 @@ async def list_role_assignments(
 ) -> RoleAssignmentListResponse:
     """List the active role assignments of one page of users.
 
-    Each user's assignments come together: those given to them, those the system granted and those they hold
-    through a group. Only the assignments of roles the caller may read are listed.
+    Role grants come from three sources: granted by a user, by the system or by a group. Each user's grants
+    come together: grants by users are listed first, then grants by groups, then grants by the system. Only
+    the assignments of roles the caller may read are listed.
 
     Returns:
         The assignments of the users on the page, and the total number of users. A page past the last one
@@ -43,7 +43,6 @@ async def list_role_assignments(
     page = await grant_engine.get_role_grants_by_user(
         role_ids, session, scope=query.scope, search=query.search, limit=query.limit, offset=query.offset
     )
-    return RoleAssignmentListResponse(
-        assignments=[RoleAssignmentResponse.model_validate(grant, from_attributes=True) for grant in page.grants],
-        total=page.total,
+    return RoleAssignmentListResponse.model_validate(
+        {"assignments": page.grants, "total": page.total}, from_attributes=True
     )

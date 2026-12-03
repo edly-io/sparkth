@@ -198,7 +198,7 @@ matches the name only, never the email or username, and a `role_id` the caller m
 
 Each assignment carries `source`, how the user got the role: `user` when someone gave it to them, `group` when
 they hold it through a group, or `system` for the two roles every account is given when it is created
-(`sparkth_user` at its own `user` scope and `plugin_user` at `global`). A `group` assignment also carries
+(`sparkth_user` at its own `user` scope and `plugin_user` at `global`). Only a `group` assignment carries
 `group_id` and `group_name`, and its `id` is the group's assignment. Reading a role's assignments therefore
 shows which of its groups a user belongs to, without `group.read` on that group.
 

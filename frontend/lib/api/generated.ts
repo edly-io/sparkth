@@ -1027,8 +1027,9 @@ export interface paths {
          * List Role Assignments
          * @description List the active role assignments of one page of users.
          *
-         *     Each user's assignments come together: those given to them, those the system granted and those they hold
-         *     through a group. Only the assignments of roles the caller may read are listed.
+         *     Role grants come from three sources: granted by a user, by the system or by a group. Each user's grants
+         *     come together: grants by users are listed first, then grants by groups, then grants by the system. Only
+         *     the assignments of roles the caller may read are listed.
          *
          *     Returns:
          *         The assignments of the users on the page, and the total number of users. A page past the last one
@@ -2682,12 +2683,6 @@ export interface components {
             /** Expires At */
             expires_at?: string | null;
         };
-        /**
-         * GrantSource
-         * @description How a user got a role.
-         * @enum {string}
-         */
-        GrantSource: "user" | "system" | "group";
         /** GroupCreate */
         GroupCreate: {
             /** Description */
@@ -2771,6 +2766,49 @@ export interface components {
              * @description The object the scope names. Leave it out for a scope without objects.
              */
             scope_object_id?: string | null;
+        };
+        /**
+         * GroupRoleGrantResponse
+         * @description A role the user holds through a group they belong to; its id is the group's assignment.
+         */
+        GroupRoleGrantResponse: {
+            /**
+             * Assigned At
+             * Format: date-time
+             */
+            assigned_at: string;
+            /** Assignee Id */
+            assignee_id: number;
+            /** Assignee Name */
+            assignee_name: string;
+            assignee_type: components["schemas"]["AssigneeType"];
+            /** Assignee Username */
+            assignee_username: string;
+            /**
+             * Group Id
+             * @description The group the role is held through.
+             */
+            group_id: number;
+            /**
+             * Group Name
+             * @description That group's name.
+             */
+            group_name: string;
+            /** Id */
+            id: number;
+            /** Role Id */
+            role_id: number;
+            /** Role Name */
+            role_name: string;
+            /** Scope */
+            scope: string;
+            /** Scope Object Id */
+            scope_object_id: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            source: "group";
         };
         /** GroupUpdate */
         GroupUpdate: {
@@ -3245,52 +3283,9 @@ export interface components {
          */
         RoleAssignmentListResponse: {
             /** Assignments */
-            assignments: components["schemas"]["RoleAssignmentResponse"][];
+            assignments: (components["schemas"]["UserRoleGrantResponse"] | components["schemas"]["GroupRoleGrantResponse"])[];
             /** Total */
             total: number;
-        };
-        /**
-         * RoleAssignmentResponse
-         * @description One role a user holds, and how they got it.
-         */
-        RoleAssignmentResponse: {
-            /**
-             * Assigned At
-             * Format: date-time
-             */
-            assigned_at: string;
-            /** Assignee Id */
-            assignee_id: number;
-            /** Assignee Name */
-            assignee_name: string;
-            assignee_type: components["schemas"]["AssigneeType"];
-            /** Assignee Username */
-            assignee_username: string;
-            /**
-             * Group Id
-             * @description The group the role is held through, when it is.
-             */
-            group_id?: number | null;
-            /**
-             * Group Name
-             * @description That group's name.
-             */
-            group_name?: string | null;
-            /**
-             * Id
-             * @description The id of the user's assignment, or of the group's when held through a group.
-             */
-            id: number;
-            /** Role Id */
-            role_id: number;
-            /** Role Name */
-            role_name: string;
-            /** Scope */
-            scope: string;
-            /** Scope Object Id */
-            scope_object_id: string | null;
-            /** @description How the user got the role: from a user, from the system at sign-up, or through a group. */
-            source: components["schemas"]["GrantSource"];
         };
         /**
          * RoleAssignmentsRevoke
@@ -3623,6 +3618,39 @@ export interface components {
             scope_object_id?: string | null;
             /** User Ids */
             user_ids: number[];
+        };
+        /**
+         * UserRoleGrantResponse
+         * @description A role given to the user themselves, by a user or by the system.
+         */
+        UserRoleGrantResponse: {
+            /**
+             * Assigned At
+             * Format: date-time
+             */
+            assigned_at: string;
+            /** Assignee Id */
+            assignee_id: number;
+            /** Assignee Name */
+            assignee_name: string;
+            assignee_type: components["schemas"]["AssigneeType"];
+            /** Assignee Username */
+            assignee_username: string;
+            /** Id */
+            id: number;
+            /** Role Id */
+            role_id: number;
+            /** Role Name */
+            role_name: string;
+            /** Scope */
+            scope: string;
+            /** Scope Object Id */
+            scope_object_id: string | null;
+            /**
+             * @description Who gave the role: a user, or the system when the account was created. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            source: "system" | "user";
         };
         /**
          * UserSummary
