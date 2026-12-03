@@ -71,8 +71,11 @@ PXC_AUTHOR_ONLY_EXCEPTIONS = (PxcLaunchNotConfigured, PxcDuplicateActivityName)
 
 # The message of the page the embed answers a refusal with, by the refusal.
 PXC_EMBED_REFUSALS: dict[type[Exception], LazyString] = {
-    PxcInvalidLaunchToken: lazy_gettext("This activity link is no longer valid. Reload the page to continue."),
-    PxcActivityNotPermitted: lazy_gettext("You do not have permission to open this activity."),
+    PxcInvalidLaunchToken: lazy_gettext(
+        "This activity link is no longer valid. "
+        "Reload the page to try again, and tell your instructor if it keeps happening."
+    ),
+    PxcActivityNotPermitted: lazy_gettext("You do not have permission to do this."),
     PxcActivityNotFound: lazy_gettext("This activity is no longer available."),
 }
 
