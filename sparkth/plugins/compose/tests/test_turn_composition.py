@@ -39,6 +39,7 @@ from sparkth.plugins.compose.tests.helpers import (
     OPENEDX_CONFIG,
     STREAM_TURN,
     answering_model,
+    build_conversation_turn_url,
     planning,
     refusal,
 )
@@ -105,9 +106,8 @@ async def _turn(
         "messages": [{"role": "user", "content": "Build it"}],
         "stream": stream,
     }
-    if conversation_uuid:
-        body["conversation_id"] = conversation_uuid
-    return await client.post(COMPLETIONS_URL, json=body)
+    url = build_conversation_turn_url(conversation_uuid) if conversation_uuid else COMPLETIONS_URL
+    return await client.post(url, json=body)
 
 
 class TestThePlannersModel:
