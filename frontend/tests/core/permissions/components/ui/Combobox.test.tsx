@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { Combobox } from "@/core/components/ui/Combobox";
+import { Combobox } from "@/core/permissions/components/ui/Combobox";
 
 const FRUITS = ["Apple", "Banana", "Cherry"];
 
