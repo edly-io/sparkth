@@ -19,13 +19,14 @@ from fastapi import APIRouter, Depends, Query, Request, Response, WebSocket, sta
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from starlette.websockets import WebSocketDisconnect
 
-from sparkth.lib.i18n import get_locale
+from sparkth.lib.i18n import _, get_locale
 from sparkth.lib.log import get_logger
 from sparkth.plugins.pxc.actions import perform_action
-from sparkth.plugins.pxc.activities import asset_path
+from sparkth.plugins.pxc.activities import asset_path, get_manifest
 from sparkth.plugins.pxc.constants import (
     PXC_CLIENT_SCRIPT_HEADERS,
     PXC_CORS_HEADERS,
+    PXC_EMBED_PAGE_STYLE,
     PXC_EMBED_REFUSALS,
     PXC_EXCEPTION_STATUSES,
     PXC_PREFLIGHT_HEADERS,
@@ -77,8 +78,8 @@ _CLIENT_FILES = {
 async def embed_activity(request: Request, token: str = Query()) -> HTMLResponse:
     """The document an LMS iframes to show one activity to one learner.
 
-    The activity's configuration is inlined as a JSON script element, so the client reads it
-    without a request of its own.
+    The activity's configuration is inlined as a JSON script element. It leaves out the state,
+    which the client fetches from the state route, so the page answers without running the sandbox.
 
     A refused launch (a bad token, a launch the account may not make, a missing activity) gets a
     short page saying so in the request's language, with the refusal's status, rather than the JSON
@@ -89,13 +90,13 @@ async def embed_activity(request: Request, token: str = Query()) -> HTMLResponse
     """
     try:
         claims = await get_launch_claims(token)
-        return await _build_embed_page(claims, token, request)
+        return _build_embed_page(claims, token, request)
     except tuple(PXC_EMBED_REFUSALS) as err:
         logger.warning("Refused a PXC embed with %s: %s", type(err).__name__, err)
         return _build_refusal_page(err)
 
 
-async def _build_embed_page(claims: LaunchClaims, token: str, request: Request) -> HTMLResponse:
+def _build_embed_page(claims: LaunchClaims, token: str, request: Request) -> HTMLResponse:
     """The page that renders the activity for this launch.
 
     Raises:
@@ -106,12 +107,15 @@ async def _build_embed_page(claims: LaunchClaims, token: str, request: Request) 
     if revision is not None:
         token = pin_launch_token(token, revision)
         claims = replace(claims, revision=revision)
-    config_json = (await _activity_config(claims, token, request)).model_dump_json().replace("<", "\\u003c")
+    config_json = _build_activity_config(claims, token, request).model_dump_json().replace("<", "\\u003c")
     client_url = request.url_for("client_script", file_name="sparkth-pxc.js")
+    # The client takes the loading indicator down once the activity has rendered.
+    loading_label = html.escape(_("Loading activity"))
     return HTMLResponse(
         "<!DOCTYPE html>"
-        '<html><head><meta charset="utf-8"><style>body{margin:0}</style></head>'
+        f'<html lang="{get_locale()}"><head><meta charset="utf-8"><style>{PXC_EMBED_PAGE_STYLE}</style></head>'
         "<body>"
+        f'<div data-pxc-loading role="status" aria-label="{loading_label}"></div>'
         f'<pxc-activity data-pxc-token="{token}">'
         f'<script type="application/json">{config_json}</script></pxc-activity>'
         f'<script type="module" src="{client_url}"></script>'
@@ -136,22 +140,23 @@ def _build_refusal_page(err: Exception) -> HTMLResponse:
     )
 
 
-async def _activity_config(claims: LaunchClaims, token: str, request: Request) -> ActivityConfig:
-    """This activity's state, context and asset URLs for the launching learner.
+def _build_activity_config(claims: LaunchClaims, token: str, request: Request) -> ActivityConfig:
+    """This activity's context and URLs for the launching learner, read from its manifest without the sandbox.
 
     Takes the raw token as well as the claims, because the URLs it hands back carry it.
+
+    Raises:
+        PxcActivityNotFound: if the activity, or the revision the launch reads, is not on disk.
     """
-    runtime = await asyncio.to_thread(build_runtime, claims)
-    state = await asyncio.to_thread(read_state, runtime)
+    ui_path = get_manifest(launch_dir(claims)).ui
     base = str(request.url_for("embed_activity")).rsplit("/embed", 1)[0]
     # ui_url, state_url and ws_url carry the token; the two base URLs do not, because the client
     # appends the page's data-pxc-token itself in SparkthPXC's methods.
     return ActivityConfig(
         activity=claims.activity,
         context=LaunchContext(activity_id=claims.activity_instance, course_id=claims.course_id, user_id=claims.user_id),
-        permission=runtime.permission.value,
-        state=dict(state),
-        ui_url=f"{base}/assets/{runtime.ui_path}?token={token}",
+        permission=claims.permission.value,
+        ui_url=f"{base}/assets/{ui_path}?token={token}",
         state_url=f"{request.url_for('get_activity_state')}?token={token}",
         asset_base_url=f"{base}/assets",
         action_base_url=f"{base}/actions",

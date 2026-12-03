@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sparkth 0.1.11\n"
 "Report-Msgid-Bugs-To: https://github.com/edly-io/sparkth/issues\n"
-"POT-Creation-Date: 2026-12-02 15:03+0500\n"
+"POT-Creation-Date: 2026-12-02 15:17+0500\n"
 "PO-Revision-Date: 2026-09-07 20:12+0500\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -117,4 +117,9 @@ msgstr "Actividades de aprendizaje portátiles y aisladas alojadas en Sparkth"
 #: sparkth/plugins/pxc/plugin.py:86
 msgid "Activities"
 msgstr "Actividades"
+
+# Machine-generated translation (LLM), not yet reviewed by a native speaker.
+#: sparkth/plugins/pxc/routes/__init__.py:111
+msgid "Loading activity"
+msgstr "Cargando actividad"
 

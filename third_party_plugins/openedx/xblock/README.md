@@ -212,8 +212,9 @@ keeps its action queue in memory.
 
 The page needs nothing from Sparkth's origin. Every route it uses authenticates by the launch
 token in the query string, never by cookie. The activity configuration is inlined in the embed
-page, and the client scripts, the activity assets, the activity state and the action POSTs
-answer with `Access-Control-Allow-Origin: *` (the POSTs also answer their preflight).
+page without the state, which the client fetches from the state route. The client scripts, the
+activity assets, the activity state and the action POSTs answer with
+`Access-Control-Allow-Origin: *` (the POSTs also answer their preflight).
 
 The plugin's own errors, such as a 401 for an expired token, carry the same header, so the
 client reads the status and shows the same notices as the socket. FastAPI's 422 for a malformed

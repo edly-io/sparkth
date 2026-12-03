@@ -79,6 +79,14 @@ PXC_EMBED_REFUSALS: dict[type[Exception], LazyString] = {
     PxcActivityNotFound: lazy_gettext("This activity is no longer available."),
 }
 
+# The embed page's look: a small spinning ring while the activity loads.
+PXC_EMBED_PAGE_STYLE = (
+    "body{margin:0}"
+    "[data-pxc-loading]{width:2rem;height:2rem;margin:2rem auto;border:3px solid #e5e7eb;"
+    "border-top-color:#6b7280;border-radius:50%;animation:pxc-spin 0.8s linear infinite}"
+    "@keyframes pxc-spin{to{transform:rotate(360deg)}}"
+)
+
 # The refusal page's look, matching the notices the embed script shows.
 PXC_REFUSAL_PAGE_STYLE = (
     "body{margin:0;font-family:sans-serif}"
