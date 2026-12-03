@@ -16,6 +16,7 @@ from sparkth.plugins.compose.constants import (
     REJECT_SECOND_PLAN,
     REJECT_STEP_AFTER_PLAN,
     REJECT_STEP_NOT_NEXT,
+    STEP_FAILED_NOTE,
 )
 from sparkth.plugins.compose.enums import TurnEventType
 from sparkth.plugins.compose.lib.constants import REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
@@ -99,10 +100,13 @@ async def _run_and_report_step(
     request: ToolCallRequest, handler: ToolCallHandler, step_number: int
 ) -> ToolMessage | Command[Any]:
     """Run the call for step ``step_number``, reporting the step on the stream as started, and as run
-    once it has returned without an error."""
+    once it has returned without an error. If an agent's last tool call failed, the respective step is not
+    reported as run."""
     request.runtime.stream_writer({"type": TurnEventType.PLAN_STEP, "number": step_number, "ran": False})
     result = await handler(request)
-    if isinstance(result, ToolMessage) and result.status != "error":
+    if not isinstance(result, ToolMessage) or result.status == "error":
+        return result
+    if not result.text.startswith(STEP_FAILED_NOTE):
         request.runtime.stream_writer({"type": TurnEventType.PLAN_STEP, "number": step_number, "ran": True})
     return result
 
@@ -118,7 +122,8 @@ def enforce_plan(existing_plan: ExistingPlan | None) -> AgentMiddleware[Any, Any
     - With a plan, every hand-off names the step it carries out. The steps run in order, each by the
       agent the plan gave it to.
     - An agent carrying out a step of a plan is told which step it is and its task, and to do only that step.
-    - Each step of a plan is reported on the stream when it starts, and again once it has run.
+    - Each step of a plan is reported on the stream when it starts, and again once it has run. If an
+      agent's last tool call failed, the respective step is not reported as run.
     """
 
     @wrap_tool_call(name="enforce_plan")

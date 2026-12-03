@@ -35,7 +35,11 @@ from sparkth.lib.llm import BaseChatProvider, to_langchain_messages
 from sparkth.lib.log import get_logger
 from sparkth.lib.mcp.exceptions import ToolFailure
 from sparkth.lib.plugins import PluginConfigInvalidError, PluginNotConfiguredError
-from sparkth.plugins.compose.constants import STOPPED_EARLY_NOTICE, TOOL_FAILED_UNEXPECTEDLY
+from sparkth.plugins.compose.constants import (
+    STOPPED_EARLY_NOTICE,
+    TOOL_FAILED_UNEXPECTEDLY,
+    TOOL_FAILURE_METADATA_KEY,
+)
 from sparkth.plugins.compose.enums import TurnEventType
 from sparkth.plugins.compose.lib.constants import REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.plugins.compose.planner import (
@@ -179,7 +183,7 @@ async def _chat_tool_call(request: ToolCallRequest, handler: _ToolCallHandler) -
     The call waits after reporting its start until the reader of the stream asks for the next
     event, so a reader that stops there keeps the tool from ever running. It runs inside an
     ``ai_audit_context`` so the audited tool wrapper attributes it to the chat surface and to
-    the model reply that requested it.
+    the model reply that requested it. The result of a call that failed keeps how it failed.
     """
     name = request.tool_call["name"]
     go = asyncio.Event()
@@ -188,6 +192,8 @@ async def _chat_tool_call(request: ToolCallRequest, handler: _ToolCallHandler) -
     model = _audit_model_info(cast(AuditModelInfo, request.runtime.context), request.state["messages"])
     with ai_audit_context(AuditSource.COMPOSE, model):
         result, failure = await _classified_tool_call(request, handler)
+    if failure is not None and isinstance(result, ToolMessage):
+        result.response_metadata[TOOL_FAILURE_METADATA_KEY] = failure
     output = result.text if isinstance(result, ToolMessage) else ""
     arguments = request.tool_call["args"]
     request.runtime.stream_writer(

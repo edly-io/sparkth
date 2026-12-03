@@ -8,7 +8,9 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemM
 from langchain_core.tools import StructuredTool
 
 from sparkth.core.i18n import locale_context
+from sparkth.lib.audit.callbacks import AUDIT_AT_HANDLER_TAG
 from sparkth.lib.audit.events import AuditModelInfo
+from sparkth.lib.mcp.exceptions import ToolFailure
 from sparkth.lib.testing import AddTranslation, AuditEventsFetcher, ScriptedChatModel
 from sparkth.plugins.compose.constants import (
     MAX_PLAN_STEPS,
@@ -704,6 +706,25 @@ def _both_agents(
     ]
 
 
+def _publishing_agent(*outcomes: ToolFailure | None) -> AgentGraph:
+    """The stub agent with a ``publish`` tool it calls once per outcome, a failure the tool raises or None for
+    a call that works, before it replies."""
+    left = iter(outcomes)
+
+    def publish() -> str:
+        """Publish the lesson."""
+        failure = next(left)
+        if failure is not None:
+            raise failure
+        return "Published."
+
+    call = {"name": "publish", "args": {}}
+    replies = [AIMessage("", tool_calls=[{**call, "id": f"publish_{n}"}]) for n in range(len(outcomes))]
+    model = ScriptedChatModel(messages=iter([*replies, AIMessage("That is all I could do.")]), disable_streaming=True)
+    tool = StructuredTool.from_function(func=publish, name="publish", tags=[AUDIT_AT_HANDLER_TAG])
+    return AgentGraph(STUB_AGENT, build_turn_agent(model, [tool], "Agent prompt.", 50, name=STUB_AGENT.name))
+
+
 class TestAPlanFromAnEarlierMessage:
     async def test_its_remaining_steps_run_under_their_numbers(self) -> None:
         """The author answered the agent's question, so its step carries on and the next step follows it."""
@@ -780,6 +801,44 @@ class TestAPlanFromAnEarlierMessage:
             await _run(planner_model, *_both_agents(), existing_plan=WRITE_THEN_BUILD, reported=reported)
 
         assert _plan_steps(reported) == [(1, False)]
+
+    async def test_a_step_whose_last_tool_call_failed_has_not_run_and_ends_the_turn(self) -> None:
+        """The author has read why the step couldn't be done, and the steps after it wait."""
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Publish the lesson", step=1)]),
+            AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "Build the activity", "call_2", step=2)]),
+        )
+        publishing = _publishing_agent(ToolFailure("Moodle isn't connected."))
+        other_model = RecordingChatModel(messages=iter([AIMessage("Here is the activity.")]))
+        reported: list[dict[str, Any]] = []
+
+        await _run(
+            planner_model,
+            publishing,
+            _agent_graph(OTHER_AGENT, other_model),
+            existing_plan=WRITE_THEN_BUILD,
+            reported=reported,
+        )
+
+        assert _plan_steps(reported) == [(1, False)]
+        assert len(planner_model.seen) == 1
+        assert other_model.seen == []
+
+    async def test_a_step_that_tried_again_after_a_failed_tool_call_has_run(self) -> None:
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Publish the lesson", step=1)]),
+        )
+        reported: list[dict[str, Any]] = []
+
+        await _run(
+            planner_model,
+            _publishing_agent(ToolFailure("Try again."), None),
+            _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([]))),
+            existing_plan=WRITE_THEN_BUILD,
+            reported=reported,
+        )
+
+        assert _plan_steps(reported) == [(1, False), (1, True)]
 
     async def test_a_rejected_call_and_a_step_outside_it_are_not_reported(self) -> None:
         planner_model = _planner_model(
