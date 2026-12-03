@@ -1,4 +1,4 @@
-"""Tests for the API that lists role assignments across roles."""
+"""Tests for the API that lists the role assignments of users across roles."""
 
 from httpx import AsyncClient
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -6,10 +6,10 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.api.v1.permissions.constants import MAX_ASSIGNMENT_PAGE_SIZE
 from sparkth.core.models.user import User
 from sparkth.core.permissions.grants import assign_default_roles
-from sparkth.core.permissions.models import Role
+from sparkth.core.permissions.models import Group, Role
 from sparkth.lib.testing import (
-    add_group_role_assignment,
     add_role_assignment,
+    assign_through_group,
     grant_permissions,
     make_role,
     make_user,
@@ -29,37 +29,55 @@ async def allow_reading_role(session: AsyncSession, user: User, role: Role) -> N
     await grant_permissions(session, user, ["role.read"], "role", str(role.id))
 
 
-async def test_lists_the_assignments_of_a_role_the_caller_may_read(
+async def test_lists_a_users_assignments_of_a_role_the_caller_may_read(
     client: AsyncClient, session: AsyncSession, current_user: User
 ) -> None:
     grader = await make_role(session, "grader", [])
     await allow_reading_role(session, current_user, grader)
     sara = await make_user(session, "sara")
-    user_assignment = await add_role_assignment(session, sara, grader, "global", None)
-    group_assignment = await add_group_role_assignment(session, "cs-staff", grader, "plugin", "pxc")
+    given_to_sara = await add_role_assignment(session, sara, grader, "global", None)
+    membership, given_to_group = await assign_through_group(session, sara, grader, "plugin", "pxc")
+    group = await session.get(Group, membership.group_id)
+    assert group is not None
     await session.commit()
 
     response = await client.get(ASSIGNMENTS_URL)
 
     assert response.status_code == 200
     body = response.json()
-    assert body["total"] == 2
-    assert {(assignment["assignee_type"], assignment["id"]) for assignment in body["assignments"]} == {
-        ("user", user_assignment.id),
-        ("group", group_assignment.id),
+    assert body["total"] == 1
+    assert [(assignment["source"], assignment["id"]) for assignment in body["assignments"]] == [
+        ("user", given_to_sara.id),
+        ("group", given_to_group.id),
+    ]
+    given_directly, through_group = body["assignments"]
+    assert given_directly.pop("assigned_at")
+    assert given_directly == {
+        "id": given_to_sara.id,
+        "assignee_type": "user",
+        "assignee_id": sara.id,
+        "assignee_name": sara.name,
+        "assignee_username": "sara",
+        "role_id": grader.id,
+        "role_name": "grader",
+        "scope": "global",
+        "scope_object_id": None,
+        "source": "user",
     }
-    group_row = next(assignment for assignment in body["assignments"] if assignment["assignee_type"] == "group")
-    assert group_row.pop("assigned_at")
-    assert group_row == {
-        "id": group_assignment.id,
-        "assignee_type": "group",
-        "assignee_id": group_assignment.group_id,
-        "assignee_name": "cs-staff",
+    assert through_group.pop("assigned_at")
+    assert through_group == {
+        "id": given_to_group.id,
+        "assignee_type": "user",
+        "assignee_id": sara.id,
+        "assignee_name": sara.name,
+        "assignee_username": "sara",
         "role_id": grader.id,
         "role_name": "grader",
         "scope": "plugin",
         "scope_object_id": "pxc",
-        "source": "user",
+        "source": "group",
+        "group_id": group.id,
+        "group_name": group.name,
     }
 
 
@@ -94,19 +112,22 @@ async def test_lists_every_role_for_a_caller_who_may_read_roles_globally(
     assert {"grader", "editor"} <= {assignment["role_name"] for assignment in body["assignments"]}
 
 
-async def test_returns_one_page_with_the_total_of_all_pages(
+async def test_returns_one_page_of_users_with_the_total_of_users(
     client: AsyncClient, session: AsyncSession, current_user: User
 ) -> None:
     grader = await make_role(session, "grader", [])
     await allow_reading_role(session, current_user, grader)
     for username in ("first", "second", "third"):
-        await add_role_assignment(session, await make_user(session, username), grader, "global", None)
+        user = await make_user(session, username)
+        await add_role_assignment(session, user, grader, "global", None)
+        await add_role_assignment(session, user, grader, "plugin", "pxc")
     await session.commit()
 
     body = (await client.get(ASSIGNMENTS_URL, params={"limit": 2, "offset": 2})).json()
 
     assert body["total"] == 3
-    assert len(body["assignments"]) == 1
+    assert len(body["assignments"]) == 2
+    assert len({assignment["assignee_id"] for assignment in body["assignments"]}) == 1
 
 
 async def test_refuses_a_caller_who_may_read_no_role(client: AsyncClient, current_user: User) -> None:
@@ -164,15 +185,20 @@ async def test_keeps_only_the_assignments_matching_the_scope_and_the_search(
 ) -> None:
     grader = await make_role(session, "grader", [])
     await allow_reading_role(session, current_user, grader)
-    await add_group_role_assignment(session, "cs-staff", grader, "plugin", "pxc")
-    await add_group_role_assignment(session, "cs-interns", grader, "global", None)
-    await add_group_role_assignment(session, "maths-staff", grader, "plugin", "pxc")
+    for name, scope, scope_object_id in (
+        ("cs-lead", "plugin", "pxc"),
+        ("cs-intern", "global", None),
+        ("maths-lead", "plugin", "pxc"),
+    ):
+        user = await make_user(session, name)
+        user.name = name
+        await add_role_assignment(session, user, grader, scope, scope_object_id)
     await session.commit()
 
     body = (await client.get(ASSIGNMENTS_URL, params={"scope": "plugin", "search": "cs"})).json()
 
     assert body["total"] == 1
-    assert [assignment["assignee_name"] for assignment in body["assignments"]] == ["cs-staff"]
+    assert [assignment["assignee_name"] for assignment in body["assignments"]] == ["cs-lead"]
 
 
 async def test_rejects_a_role_id_below_one(client: AsyncClient, session: AsyncSession, current_user: User) -> None:

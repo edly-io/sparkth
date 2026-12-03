@@ -19,6 +19,7 @@ const SARA_AS_ADMIN: RoleAssignmentResponse = {
   assignee_type: "user",
   assignee_id: 17,
   assignee_name: "Sara Ahmed",
+  assignee_username: "sara",
   role_id: 2,
   role_name: "admin",
   scope: "global",

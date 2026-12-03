@@ -4,7 +4,7 @@ Covers permission checks, role management, group management and role assignments
 """
 
 from datetime import datetime
-from typing import Self
+from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -237,23 +237,39 @@ class UserRoleAssignmentResponse(BaseModel):
         )
 
 
-class RoleAssignmentResponse(BaseModel):
-    """A role a user or a group holds: the assignee, the role, the scope it is held at and when it was given."""
+class RoleGrantResponse(BaseModel):
+    """One role a user holds, at one scope."""
 
-    id: int = Field(description="The assignment's id, unique among assignments of the same assignee type.")
+    id: int
     assignee_type: AssigneeType
     assignee_id: int
     assignee_name: str
+    assignee_username: str
     role_id: int
     role_name: str
     scope: str
     scope_object_id: str | None
-    source: GrantSource = Field(description="Who gave the role: a user, or the system at sign-up.")
     assigned_at: datetime
 
 
+class UserRoleGrantResponse(RoleGrantResponse):
+    """A role given to the user themselves, by a user or by the system."""
+
+    source: Literal[GrantSource.GRANTED_BY_USER, GrantSource.GRANTED_BY_SYSTEM] = Field(
+        description="Who gave the role: a user, or the system when the account was created."
+    )
+
+
+class GroupRoleGrantResponse(RoleGrantResponse):
+    """A role the user holds through a group they belong to; its id is the group's assignment."""
+
+    source: Literal[GrantSource.GRANTED_BY_GROUP]
+    group_id: int = Field(description="The group the role is held through.")
+    group_name: str = Field(description="That group's name.")
+
+
 class RoleAssignmentListQuery(BaseModel):
-    """The filters and the page of a role assignment listing; every filter is optional and they combine with AND."""
+    """Which role assignments to list: optional filters, and which page of users."""
 
     role_id: int | None = Field(default=None, ge=1, description="Keep the assignments of this role.")
     scope: str | None = Field(
@@ -263,14 +279,16 @@ class RoleAssignmentListQuery(BaseModel):
         default=None,
         min_length=1,
         max_length=MAX_ASSIGNMENT_SEARCH_LENGTH,
-        description="Keep the assignees whose name contains this text.",
+        description="Keep the users whose name contains this text.",
     )
-    limit: int = Field(default=DEFAULT_ASSIGNMENT_PAGE_SIZE, ge=1, le=MAX_ASSIGNMENT_PAGE_SIZE)
-    offset: int = Field(default=0, ge=0)
+    limit: int = Field(
+        default=DEFAULT_ASSIGNMENT_PAGE_SIZE, ge=1, le=MAX_ASSIGNMENT_PAGE_SIZE, description="The most users to list."
+    )
+    offset: int = Field(default=0, ge=0, description="How many users to skip.")
 
 
 class RoleAssignmentListResponse(BaseModel):
-    """A page of role assignments, with how many there are across all pages."""
+    """The role assignments of one page of users, with how many users there are across all pages."""
 
-    assignments: list[RoleAssignmentResponse]
+    assignments: list[Annotated[UserRoleGrantResponse | GroupRoleGrantResponse, Field(discriminator="source")]]
     total: int

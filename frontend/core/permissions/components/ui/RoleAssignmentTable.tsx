@@ -60,7 +60,7 @@ export function RoleAssignmentTable({
         <tbody>
           {rows.map((row) => (
             <tr
-              key={`${row.assignee_type}-${row.id}`}
+              key={`${row.assignee_type}-${row.assignee_id}-${row.source}-${row.id}`}
               ref={row === focusedRow ? focusedRowElement : undefined}
               tabIndex={-1}
               className="border-t border-border"

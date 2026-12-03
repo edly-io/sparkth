@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 
+from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.models.user import User
@@ -274,6 +275,38 @@ async def test_keeps_only_the_people_whose_name_contains_the_search(session: Asy
 
     assert [grant.assignee_name for grant in page.grants] == ["Sara Ahmed"]
     assert page.total == 1
+
+
+async def test_search_matches_a_percent_sign_literally(session: AsyncSession) -> None:
+    grader = await make_role(session, "grader", [])
+    remote = await make_user(session, "remote")
+    remote.name = "100% remote"
+    await give_role_on_day(session, remote, grader, 0)
+    await give_role_on_day(session, await make_user(session, "sara"), grader, 0)
+
+    page = await get_role_grants_by_user(None, session, search="%", limit=10, offset=0)
+
+    assert [grant.assignee_name for grant in page.grants] == ["100% remote"]
+
+
+async def test_marks_only_the_roles_given_at_sign_up_as_granted_by_the_system(session: AsyncSession) -> None:
+    plugin_user = await make_default_roles(session)
+    sparkth_user = (await session.exec(select(Role).where(Role.name == SPARKTH_USER_ROLE))).one()
+    sara = await make_user(session, "sara")
+    omar = await make_user(session, "omar")
+    assert sara.id is not None
+    await assign_default_roles(sara.id, session)
+    await add_role_assignment(session, sara, sparkth_user, "user", str(omar.id))
+    await add_role_assignment(session, sara, plugin_user, "plugin", "pxc")
+
+    grants = (await get_role_grants_by_user(None, session, limit=10, offset=0)).grants
+
+    assert {(grant.role_name, grant.scope, grant.scope_object_id, grant.source) for grant in grants} == {
+        (SPARKTH_USER_ROLE, "user", str(sara.id), GrantSource.GRANTED_BY_SYSTEM),
+        (PLUGIN_USER_ROLE, "global", None, GrantSource.GRANTED_BY_SYSTEM),
+        (SPARKTH_USER_ROLE, "user", str(omar.id), GrantSource.GRANTED_BY_USER),
+        (PLUGIN_USER_ROLE, "plugin", "pxc", GrantSource.GRANTED_BY_USER),
+    }
 
 
 async def test_a_default_role_held_through_a_group_is_not_granted_by_the_system(session: AsyncSession) -> None:

@@ -9,6 +9,7 @@ const SARA_AS_ADMIN: RoleAssignmentResponse = {
   assignee_type: "user",
   assignee_id: 17,
   assignee_name: "Sara Ahmed",
+  assignee_username: "sara",
   role_id: 2,
   role_name: "admin",
   scope: "global",
@@ -22,6 +23,7 @@ const CS_STAFF_AS_COURSE_AUTHOR: RoleAssignmentResponse = {
   assignee_type: "group",
   assignee_id: 3,
   assignee_name: "CS staff",
+  assignee_username: "cs",
   role_id: 5,
   role_name: "course_author",
   scope: "plugin",
@@ -116,6 +118,25 @@ describe("RoleAssignmentTable", () => {
     );
 
     expect(screen.getByRole("row", { name: /CS staff/ })).toHaveFocus();
+  });
+
+  it("keeps two members of a group apart when they hold its role", () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const throughGroup: RoleAssignmentResponse = {
+      ...SARA_AS_ADMIN,
+      id: 9,
+      source: "group",
+      group_id: 3,
+      group_name: "CS staff",
+    };
+
+    renderTable([
+      throughGroup,
+      { ...throughGroup, assignee_id: 18, assignee_name: "Omar Farooq", assignee_username: "omar" },
+      { ...SARA_AS_ADMIN, id: 9 },
+    ]);
+
+    expect(consoleError).not.toHaveBeenCalled();
   });
 
   it("keeps a person's and a group's assignment apart when they share an id", () => {
