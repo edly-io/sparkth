@@ -188,6 +188,17 @@ describe("refreshPlugins order", () => {
     expect(result.current.plugins).toEqual(newer);
   });
 
+  it("shows an older refresh that answers first until the newer one arrives", async () => {
+    const { result, answers } = await startTwoRefreshes();
+
+    answers[0](jsonResponse(older));
+    await flush();
+    expect(result.current.plugins).toEqual(older);
+
+    answers[1](jsonResponse(newer));
+    await waitFor(() => expect(result.current.plugins).toEqual(newer));
+  });
+
   it("stays loading until the newest refresh answers", async () => {
     const { result, answers } = await startTwoRefreshes();
 
