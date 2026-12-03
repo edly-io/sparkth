@@ -216,6 +216,22 @@
       "label": "Groups",
       "empty": "No groups yet.",
       "loadFailed": "Couldn't load the groups. Try again later."
+    },
+    "assign": {
+      "users": {
+        "label": "Find users",
+        "placeholder": "Search by name, email or username",
+        "listLabel": "Matching users",
+        "hint": "Type at least {min, number} letters, then pick from the list. Add as many users as you need.",
+        "searchFailed": "Couldn't search users. Try again.",
+        "noMatches": "No user matches “{search}”. Users need a Sparkth account before they can get a role.",
+        "selectedLabel": "Selected users"
+      },
+      "selection": {
+        "title": "Selected ({count, number})",
+        "unselectLabel": "Take {name} off the list",
+        "added": "Added"
+      }
     }
   }
 }
