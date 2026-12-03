@@ -11,8 +11,8 @@ Patterns that appear across multiple files in the Sparkth codebase.
 A plugin contributes its capabilities from its `__init__` — one consistent pattern
 across all contribution types (a `PluginCollectionHook` holds many items per plugin,
 a `PluginHook` holds one; `sparkth/lib/hooks.py` also defines a `KeyedItemHook` — a flat
-registry keyed by a function of each item, not grouped by plugin — used for the permission,
-scope, audit-event, analytics-event, exception-handler, locale and summary-figure registries):
+registry keyed by a function of each item, not grouped by plugin — used for registries such as
+permissions and audit event types):
 
 ```
 SparkthPlugin.__init__          # super().__init__("myapp") declares the plugin name
