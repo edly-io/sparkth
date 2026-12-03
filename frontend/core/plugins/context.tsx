@@ -118,7 +118,8 @@ export function PluginProvider({ children, token }: PluginProviderProps) {
   });
 
   // A response newer than the last one applied replaces the list, so a slow, older response cannot undo a
-  // newer one; only the newest request ends the loading state or reports a failure.
+  // newer one; only the newest request ends the loading state or reports a failure, and its failure counts as
+  // applied.
   const latestRequest = useRef(0);
   const appliedRequest = useRef(0);
 
@@ -148,6 +149,7 @@ export function PluginProvider({ children, token }: PluginProviderProps) {
       });
     } catch (error) {
       if (request !== latestRequest.current) return;
+      appliedRequest.current = request;
       console.error("Failed to load plugins:", error);
       setState((prev) => ({
         ...prev,
