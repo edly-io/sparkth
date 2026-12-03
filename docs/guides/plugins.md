@@ -696,7 +696,7 @@ from its `__init__`, keyed by the plugin instance.
 An `Agent` has seven fields:
 
 - `name` identifies the agent: lowercase letters, digits and underscores, starting with a letter.
-  `compose`, `show_plan` and `refuse` are reserved.
+  `compose`, `show_plan`, `drop_plan` and `refuse` are reserved.
 - `title` is the heading the agent appears under, both in the system prompt and in the planner's
   list.
 - `description` is the text the planner reads to decide whether a message is this agent's.
@@ -771,7 +771,7 @@ is harmless: the loader and a plugin's own tests each build an instance, and equ
 one. `register_agent` raises, from `sparkth.plugins.compose.lib.exceptions`:
 
 - `InvalidAgentName` for a name that breaks the pattern above;
-- `ReservedAgentName` for `compose`, `show_plan` or `refuse`;
+- `ReservedAgentName` for `compose`, `show_plan`, `drop_plan` or `refuse`;
 - `DuplicateAgentName` when another agent, another plugin or a registered MCP tool already holds the name;
 - `DuplicateAgentTool` when two of the agent's tools share a name.
 
