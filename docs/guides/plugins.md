@@ -821,9 +821,9 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   something or the turn was stopped or failed, is kept with the reply until its last step has run.
   A later message carries it on from the step it is at: that step again or the one after it when it
   has run, since only the planner can tell whether its agent finished, and that step itself when it
-  hasn't. A message that runs to its end
-  without carrying the plan on, such as one about something else or one asking to stop, ends the
-  plan; one that was stopped or failed before it carried the plan on leaves it as it was. No message
+  hasn't. A message that doesn't carry the plan on, such as one about something else, leaves it as
+  it was, for a later message to carry on. The plan ends only when the author asks to stop it, which
+  the planner does with its `drop_plan` tool. No message
   carries the plan on while a step left is for an agent that is no longer enabled. A message that
   reaches its limit as the planner asks for the plan's next step ends with a note
   Compose writes, not the planner: the tasks done, the tasks left, and the choices to continue or to
