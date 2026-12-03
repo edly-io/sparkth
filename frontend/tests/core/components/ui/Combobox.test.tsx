@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
 import { Combobox } from "@/core/components/ui/Combobox";
+import { useOptionFilter } from "@/core/components/ui/hooks";
 
 const FRUITS = ["Apple", "Banana", "Cherry"];
 
-/** A fruit combobox that keeps its own search text and lists the fruits that contain it. */
+/** A fruit combobox that lists the fruits containing its search text. */
 function FruitCombobox({
   onChoose = () => {},
   multiple,
@@ -16,7 +16,7 @@ function FruitCombobox({
   multiple?: boolean;
   isDisabled?: (fruit: string) => boolean;
 }) {
-  const [search, setSearch] = useState("");
+  const { search, setSearch, matching } = useOptionFilter(FRUITS, (fruit) => fruit);
   return (
     <>
       <input aria-label="Elsewhere" />
@@ -26,7 +26,7 @@ function FruitCombobox({
         placeholder="Search fruits"
         search={search}
         onSearchChange={setSearch}
-        options={FRUITS.filter((fruit) => fruit.toLowerCase().includes(search.toLowerCase()))}
+        options={matching}
         getOptionKey={(fruit) => fruit}
         renderOption={(fruit) => fruit}
         onChoose={onChoose}
@@ -34,6 +34,7 @@ function FruitCombobox({
         multiple={multiple}
         showAllLabel="Show all fruits"
         description="Pick the one you like."
+        noMatchesMessage={`No fruit matches “${search.trim()}”.`}
       />
     </>
   );
@@ -188,5 +189,14 @@ describe("Combobox", () => {
     expect(screen.getAllByRole("option")).toHaveLength(3);
     expect(showAll).toHaveAttribute("aria-expanded", "true");
     expect(showAll).toHaveAttribute("aria-controls", screen.getByRole("listbox").id);
+  });
+  it("says when nothing matches the search, and not before anything is typed", async () => {
+    render(<FruitCombobox />);
+    await userEvent.click(getSearch());
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+    await userEvent.type(getSearch(), "zz");
+
+    expect(screen.getByRole("status")).toHaveTextContent("No fruit matches “zz”.");
   });
 });

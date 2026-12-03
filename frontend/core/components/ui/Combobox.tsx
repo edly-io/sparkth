@@ -28,6 +28,8 @@ interface ComboboxProps<T> {
   showAllLabel?: string;
   /** Text under the search box that screen readers read with it. */
   description?: ReactNode;
+  /** Said under the search box when something is typed but no option is listed. */
+  noMatchesMessage?: string;
   maxLength?: number;
   inputRef?: Ref<HTMLInputElement>;
 }
@@ -47,6 +49,7 @@ export function Combobox<T>({
   multiple = false,
   showAllLabel,
   description,
+  noMatchesMessage,
   maxLength,
   inputRef,
 }: ComboboxProps<T>) {
@@ -200,6 +203,11 @@ export function Combobox<T>({
           </ul>
         )}
       </div>
+      {noMatchesMessage && search.trim() && options.length === 0 && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {noMatchesMessage}
+        </p>
+      )}
       {description && (
         <p id={descriptionId} className="text-[13px] text-muted-foreground">
           {description}
