@@ -14,6 +14,18 @@ export function isPluginUsable(plugin: PluginState): boolean {
   return plugin.enabled && plugin.system_enabled;
 }
 
+/**
+ * Where a plugin stands for the user: switched off system-wide (`blocked`), whatever the user's own switch
+ * says; else on or off by the user's own switch.
+ */
+export type PluginStatus = "enabled" | "disabled" | "blocked";
+
+/** The plugin's status: `blocked` when off system-wide, else `enabled` or `disabled` by the user's switch. */
+export function getPluginStatus(plugin: PluginState): PluginStatus {
+  if (!plugin.system_enabled) return "blocked";
+  return plugin.enabled ? "enabled" : "disabled";
+}
+
 /** The backend-declared display name, falling back to the plugin name. */
 export function displayNameOf(plugin: PluginState): string {
   return plugin.display?.display_name ?? plugin.plugin_name;

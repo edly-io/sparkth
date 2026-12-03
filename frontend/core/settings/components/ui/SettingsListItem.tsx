@@ -2,11 +2,22 @@
 
 import { useTranslations } from "next-intl";
 import { Sliders } from "lucide-react";
-import { displayNameOf, isPluginUsable } from "@/core/plugins/metadata";
+import {
+  displayNameOf,
+  getPluginStatus,
+  isPluginUsable,
+  type PluginStatus,
+} from "@/core/plugins/metadata";
 import type { SettingsListItemProps } from "@/lib/settings/slots";
 import { Button } from "@/core/components/ui/Button";
 import { Spinner } from "@/core/components/ui/Spinner";
 import { SettingsRow } from "@/core/settings/components/ui/SettingsRow";
+
+/** The label the settings page shows for each plugin status. */
+export function usePluginStatusLabels(): Record<PluginStatus, string> {
+  const t = useTranslations("plugins");
+  return { enabled: t("enabled"), disabled: t("disabled"), blocked: t("disabledByAdmin") };
+}
 
 /**
  * A plugin's row on the settings page: its name, description, masked keys, status and on/off
@@ -24,15 +35,12 @@ export function SettingsListItem({
   configuring,
 }: SettingsListItemProps) {
   const t = useTranslations("plugins");
+  const statusLabels = usePluginStatusLabels();
   const name = displayNameOf(plugin);
   const masked = Object.entries(plugin.masked_secrets);
   const systemEnabled = plugin.system_enabled;
   const usable = isPluginUsable(plugin);
-  const statusLabel = !systemEnabled
-    ? t("disabledByAdmin")
-    : plugin.enabled
-      ? t("enabled")
-      : t("disabled");
+  const statusLabel = statusLabels[getPluginStatus(plugin)];
 
   return (
     <SettingsRow
