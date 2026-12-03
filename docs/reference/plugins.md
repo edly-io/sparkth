@@ -39,7 +39,13 @@ guide](../guides/plugins.md) for the how-to; this page is the generated referenc
 
 ## Compose agent hooks
 
-::: sparkth.plugins.compose.lib.hooks
+::: sparkth.plugins.compose.lib.hooks.agents
+
+## Compose context sources
+
+::: sparkth.plugins.compose.lib.context_source
+
+::: sparkth.plugins.compose.lib.hooks.context_sources
 
 ## Compose agent constants
 

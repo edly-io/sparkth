@@ -23,6 +23,8 @@ class ComposeSettings(BaseSettings):
     stream_heartbeat_seconds: float = 15
     # How long a conversation stays claimed by a reply that never frees it, in seconds.
     conversation_claim_seconds: float = 600
+    # The most tokens of context one model call may read: the caps of every context source together.
+    context_token_budget: int = 32000
     title_max_length: int = 60
     title_prompt_max_chars: int = 500
     title_llm_max_tokens: int = 20

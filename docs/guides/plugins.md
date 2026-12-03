@@ -838,6 +838,45 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   which lists the agents its steps went to; when a step fails, what was written before it is kept as
   a reply marked as interrupted, followed by the error.
 
+## Compose context sources
+
+A *context source* is one kind of content Compose sends to the model with a message, besides the
+conversation itself, such as the text of the files an author uploaded.
+
+A plugin contributes a source by subclassing `ContextSource` from `sparkth.plugins.compose.lib.context_source`
+and registering the class with `register_context_source` from `sparkth.plugins.compose.lib.hooks`, from
+its `__init__`. A subclass defines:
+
+- `name`, which identifies the source in what a reply saves;
+- `get_token_cap()`, which returns the source's cap in tokens;
+- `load(turn)`, which builds the source for one turn from a `TurnInput`: what the source saved with the
+  latest reply, and the conversation's uploaded files;
+- `format()`, which returns the text the model reads, or an empty string when the source holds nothing.
+
+```python
+# sparkth/plugins/myappplugin/plugin.py
+from sparkth.lib.plugins import SparkthPlugin
+from sparkth.plugins.compose.lib.hooks import register_context_source
+from sparkth.plugins.myappplugin.context import MyAppContext
+
+
+class MyAppPlugin(SparkthPlugin):
+    def __init__(self) -> None:
+        super().__init__("myapp")
+        register_context_source(self, MyAppContext)
+```
+
+Each source keeps its own context within its own cap. Compose owns the overall budget,
+`COMPOSE_CONTEXT_TOKEN_BUDGET`, which bounds what a message costs: the caps of every registered source
+together must not exceed it. `register_context_source` raises, from
+`sparkth.plugins.compose.lib.exceptions`:
+
+- `DuplicateContextSource` when another source already holds the name;
+- `ContextSourcesOverBudget` when the source takes the caps' total over the budget.
+
+The loader logs the failed construction and skips that plugin. Constructing a plugin again is harmless:
+the same class arriving twice is registered once.
+
 ## Reacting to a deleted document
 
 A plugin that stores rows referencing a core `Document` has to clear them when the document
