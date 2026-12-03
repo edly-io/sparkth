@@ -346,7 +346,7 @@ export function useChatStream({
       ]);
 
       try {
-        const res = await requestChatCompletionStream(token, {
+        const res = await requestChatCompletionStream(token, conversationId, {
           // Callers run the AI-key guard first; if it is still undefined, the backend 422s and
           // the catch below surfaces its message.
           llm_config_id: llmConfigId as number,
@@ -356,7 +356,6 @@ export function useChatStream({
           stream: true,
           temperature: 0.7,
           turn_id: turnId,
-          ...(conversationId && { conversation_id: conversationId }),
           ...(documentIds && documentIds.length > 0 && { document_ids: documentIds }),
         });
 

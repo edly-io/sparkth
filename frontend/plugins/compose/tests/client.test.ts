@@ -40,10 +40,22 @@ beforeEach(() => {
 });
 
 describe("requestChatCompletionStream", () => {
-  it("POSTs the typed payload to /api/v1/compose/completions and returns the raw Response", async () => {
+  it("POSTs a turn into a conversation to that conversation's route", async () => {
     const spy = mockFetch("data: {}\n\n");
 
-    const res = await requestChatCompletionStream(TOKEN, COMPLETION_BODY);
+    await requestChatCompletionStream(TOKEN, "conv-1", COMPLETION_BODY);
+
+    const request = sentRequest(spy);
+    expect(new URL(request.url).pathname).toBe("/api/v1/compose/conversations/conv-1/completions");
+    expect(request.method).toBe("POST");
+    expect(request.headers.get("authorization")).toBe("Bearer test-token");
+    await expect(request.clone().json()).resolves.toEqual(COMPLETION_BODY);
+  });
+
+  it("POSTs a first message to /api/v1/compose/completions and returns the raw Response", async () => {
+    const spy = mockFetch("data: {}\n\n");
+
+    const res = await requestChatCompletionStream(TOKEN, null, COMPLETION_BODY);
 
     const request = sentRequest(spy);
     expect(new URL(request.url).pathname).toBe("/api/v1/compose/completions");
@@ -58,7 +70,7 @@ describe("requestChatCompletionStream", () => {
   it("throws ApiRequestError carrying status and detail on non-ok responses", async () => {
     mockFetch({ detail: "No AI Key found for the current user." }, 404);
 
-    const error = await requestChatCompletionStream(TOKEN, COMPLETION_BODY).catch(
+    const error = await requestChatCompletionStream(TOKEN, null, COMPLETION_BODY).catch(
       (e: unknown) => e,
     );
 
@@ -70,7 +82,7 @@ describe("requestChatCompletionStream", () => {
   it("wraps a network failure into a readable Error", async () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
 
-    await expect(requestChatCompletionStream(TOKEN, COMPLETION_BODY)).rejects.toThrow(
+    await expect(requestChatCompletionStream(TOKEN, null, COMPLETION_BODY)).rejects.toThrow(
       /Network error.*Failed to fetch/,
     );
   });
