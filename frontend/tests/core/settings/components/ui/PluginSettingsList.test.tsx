@@ -1,8 +1,10 @@
 import type { ComponentType } from "react";
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 import { PluginSettingsList } from "@/core/settings/components/ui/PluginSettingsList";
+import { SettingsListItem } from "@/core/settings/components/ui/SettingsListItem";
 import type { PluginState } from "@/core/plugins/types";
 import {
   SETTINGS_ITEMS,
@@ -176,5 +178,100 @@ describe("PluginSettingsList", () => {
     expect(await screen.findByText("chunk failed")).toBeDefined();
     expect(screen.getByText("Row for example")).toBeDefined();
     consoleError.mockRestore();
+  });
+});
+
+// A plugin with a display name and, optionally, its two switches set.
+function named(
+  pluginName: string,
+  displayName: string,
+  flags: Partial<Pick<PluginState, "enabled" | "system_enabled">> = {},
+): PluginState {
+  return {
+    ...state(pluginName),
+    ...flags,
+    display: { display_name: displayName, description: "", icon: "plug" },
+  };
+}
+
+// Shows the real settings rows for `plugins` and returns the filter bar.
+function showPlugins(...plugins: PluginState[]) {
+  for (const plugin of plugins) {
+    SETTINGS_ITEMS.set(plugin.plugin_name, { listItem: SettingsListItem });
+  }
+  context.plugins = plugins;
+  const user = userEvent.setup();
+  renderWithIntl(<PluginSettingsList />);
+  return { user, bar: screen.getByRole("combobox", { name: "Filter plugins" }) };
+}
+
+function headings(): string[] {
+  return screen.queryAllByRole("heading", { level: 3 }).map((heading) => heading.textContent ?? "");
+}
+
+const STATUS_PLUGINS = [
+  named("a-on", "On"),
+  named("b-off", "Off", { enabled: false }),
+  named("c-blocked", "Blocked", { enabled: false, system_enabled: false }),
+  named("d-blocked-on", "Blocked on", { system_enabled: false }),
+];
+
+describe("PluginSettingsList filter", () => {
+  afterEach(() => {
+    SETTINGS_ITEMS.clear();
+    context.plugins = [];
+  });
+
+  it("narrows the rows to plugins whose name has the typed words", async () => {
+    const { user, bar } = showPlugins(named("canvas", "Canvas LMS"), named("moodle", "Moodle"));
+    await user.type(bar, "canv");
+
+    expect(headings()).toEqual(["Canvas LMS"]);
+  });
+
+  it.each([
+    ["is:enabled", ["On"]],
+    ["is:disabled", ["Off"]],
+    ["is:blocked", ["Blocked", "Blocked on"]],
+    ["is:enabled,disabled", ["On", "Off"]],
+    ["is:foo", []],
+  ])("filters %s by status", async (query, expected) => {
+    const { user, bar } = showPlugins(...STATUS_PLUGINS);
+    await user.type(bar, query);
+
+    expect(headings()).toEqual(expected);
+  });
+
+  it("offers the status values with their labels", async () => {
+    const { user, bar } = showPlugins(...STATUS_PLUGINS);
+    await user.type(bar, "is:");
+
+    const blocked = screen.getAllByRole("option")[2];
+    expect(within(blocked).getByText("is:blocked")).toBeDefined();
+    expect(within(blocked).getByText("Switched off by an administrator")).toBeDefined();
+  });
+
+  it("says how many plugins match", async () => {
+    const { user, bar } = showPlugins(...STATUS_PLUGINS);
+    await user.type(bar, "is:enabled");
+
+    expect(screen.getByRole("status")).toHaveTextContent("1 plugin matches");
+  });
+
+  it("says no plugins match and shows them all again on request", async () => {
+    const { user, bar } = showPlugins(named("canvas", "Canvas LMS"), named("moodle", "Moodle"));
+    await user.type(bar, "zzz");
+
+    expect(screen.getByText("No plugins match this filter")).toBeDefined();
+    await user.click(screen.getByRole("button", { name: "Show all plugins" }));
+
+    expect(bar).toHaveValue("");
+    expect(headings()).toEqual(["Canvas LMS", "Moodle"]);
+  });
+
+  it("shows no filter bar when there are no plugins", () => {
+    renderWithIntl(<PluginSettingsList />);
+
+    expect(screen.queryByRole("combobox")).toBeNull();
   });
 });
