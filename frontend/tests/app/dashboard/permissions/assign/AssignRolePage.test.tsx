@@ -42,6 +42,13 @@ const SPARKTH_USER: RoleResponse = {
   is_default: true,
 };
 const CS_STAFF: GroupResponse = { id: 3, name: "CS staff", description: "Computer science" };
+const MATH: GroupResponse = { id: 4, name: "Math instructors", description: null };
+
+/** Picks a group from the group search's list. */
+async function pickGroup(name: RegExp) {
+  await userEvent.click(screen.getByRole("combobox", { name: "Find groups" }));
+  await userEvent.click(screen.getByRole("option", { name }));
+}
 
 /** Picks a role from the role search's list. */
 async function pickRole(name: RegExp) {
@@ -58,7 +65,7 @@ async function renderLoaded() {
 describe("AssignRolePage", () => {
   beforeEach(() => {
     listRoles.mockReset().mockResolvedValue([COURSE_AUTHOR, SPARKTH_USER]);
-    listGroups.mockReset().mockResolvedValue([CS_STAFF]);
+    listGroups.mockReset().mockResolvedValue([CS_STAFF, MATH]);
     createRole.mockReset();
     checkPermissions.mockReset();
     answerChecks();
@@ -128,7 +135,7 @@ describe("AssignRolePage", () => {
     const next = screen.getByRole("button", { name: "Next: where it applies" });
     expect(next).toBeDisabled();
 
-    await userEvent.type(screen.getByRole("combobox", { name: "Find people" }), "sa");
+    await userEvent.type(screen.getByRole("combobox", { name: "Find users" }), "sa");
     await userEvent.click(await screen.findByRole("option", { name: /Sara Ahmed/ }));
     expect(next).toBeDisabled();
     await pickRole(/Course author/);
@@ -136,26 +143,32 @@ describe("AssignRolePage", () => {
     expect(next).toBeEnabled();
   });
 
-  it("gives the role to a group instead of users when asked", async () => {
+  it("gives the role to several groups instead of users when asked", async () => {
     await renderLoaded();
 
     await userEvent.click(screen.getByRole("button", { name: "Groups" }));
     expect(screen.getByRole("button", { name: "Groups" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.queryByRole("combobox", { name: "Find people" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Find users" })).not.toBeInTheDocument();
     expect(
       screen.getByText(
-        "Everyone in the group gets the role. People who join later get it too; people who leave lose it.",
+        "Everyone in the groups gets the role. Users who join a group later get it too; users who leave lose it.",
       ),
     ).toBeInTheDocument();
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Group" }), "CS staff");
+    await pickGroup(/CS staff/);
+    await pickGroup(/Math instructors/);
     await pickRole(/Course author/);
 
+    const picked = within(screen.getByRole("list", { name: "Selected groups" }));
+    expect(picked.getAllByRole("listitem").map((group) => group.textContent)).toEqual([
+      "CS staff",
+      "Math instructors",
+    ]);
     expect(screen.getByRole("button", { name: "Next: where it applies" })).toBeEnabled();
   });
 
-  it("keeps the users picked while a group is looked at, and needs a group to go on", async () => {
+  it("keeps the users picked while the groups are looked at, and needs a group to go on", async () => {
     await renderLoaded();
-    await userEvent.type(screen.getByRole("combobox", { name: "Find people" }), "sa");
+    await userEvent.type(screen.getByRole("combobox", { name: "Find users" }), "sa");
     await userEvent.click(await screen.findByRole("option", { name: /Sara Ahmed/ }));
     await pickRole(/Course author/);
     const next = screen.getByRole("button", { name: "Next: where it applies" });
@@ -164,7 +177,7 @@ describe("AssignRolePage", () => {
     expect(next).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "Users" }));
 
-    expect(screen.getByRole("list", { name: "Selected people" })).toHaveTextContent("Sara Ahmed");
+    expect(screen.getByRole("list", { name: "Selected users" })).toHaveTextContent("Sara Ahmed");
     expect(next).toBeEnabled();
   });
 
@@ -180,7 +193,7 @@ describe("AssignRolePage", () => {
   it("moves to the second step, and back with what was picked kept", async () => {
     await renderLoaded();
     await userEvent.click(screen.getByRole("button", { name: "Groups" }));
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Group" }), "CS staff");
+    await pickGroup(/CS staff/);
     await pickRole(/Course author/);
 
     await userEvent.click(screen.getByRole("button", { name: "Next: where it applies" }));
@@ -190,7 +203,7 @@ describe("AssignRolePage", () => {
     expect(screen.queryByRole("combobox", { name: "Find a role" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
 
-    expect(screen.getByRole("combobox", { name: "Group" })).toHaveDisplayValue("CS staff");
+    expect(screen.getByRole("list", { name: "Selected groups" })).toHaveTextContent("CS staff");
     expect(screen.getByRole("region", { name: "Selected role" })).toHaveTextContent(
       "Course author",
     );

@@ -232,9 +232,7 @@
         "heading": "Who",
         "users": "Users",
         "groups": "Groups",
-        "groupLabel": "Group",
-        "groupPlaceholder": "Choose a group",
-        "groupNote": "Everyone in the group gets the role. People who join later get it too; people who leave lose it."
+        "groupNote": "Everyone in the groups gets the role. Users who join a group later get it too; users who leave lose it."
       },
       "role": {
         "heading": "Role",

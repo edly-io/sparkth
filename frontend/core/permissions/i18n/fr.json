@@ -232,9 +232,7 @@
         "heading": "Qui",
         "users": "Des utilisateurs",
         "groups": "Des groupes",
-        "groupLabel": "Groupe",
-        "groupPlaceholder": "Choisissez un groupe",
-        "groupNote": "Tous les membres du groupe reçoivent le rôle. Ceux qui le rejoignent plus tard le reçoivent aussi ; ceux qui le quittent le perdent."
+        "groupNote": "Tous les membres des groupes reçoivent le rôle. Les utilisateurs qui rejoignent un groupe plus tard le reçoivent aussi ; ceux qui le quittent le perdent."
       },
       "role": {
         "heading": "Rôle",

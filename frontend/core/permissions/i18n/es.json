@@ -232,9 +232,7 @@
         "heading": "Quién",
         "users": "Usuarios",
         "groups": "Grupos",
-        "groupLabel": "Grupo",
-        "groupPlaceholder": "Elige un grupo",
-        "groupNote": "Todos los miembros del grupo reciben el rol. Quienes se unan después también lo reciben; quienes salgan lo pierden."
+        "groupNote": "Todos los miembros de los grupos reciben el rol. Los usuarios que se unan a un grupo después también lo reciben; quienes salgan lo pierden."
       },
       "role": {
         "heading": "Rol",

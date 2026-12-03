@@ -7,11 +7,11 @@ import { useAuth } from "@/core/auth/hooks";
 import { Forbidden } from "@/core/components/layout/Forbidden";
 import { Alert } from "@/core/components/ui/Alert";
 import { Button } from "@/core/components/ui/Button";
-import { Select } from "@/core/components/ui/Select";
 import { Spinner } from "@/core/components/ui/Spinner";
 import { createRole } from "@/core/permissions/client";
 import { PermissionsBreadcrumb } from "@/core/permissions/components/layout/PermissionsBreadcrumb";
 import { CreateRoleDialog } from "@/core/permissions/components/ui/CreateRoleDialog";
+import { GroupPicker } from "@/core/permissions/components/ui/GroupPicker";
 import { RolePicker } from "@/core/permissions/components/ui/RolePicker";
 import { UserPicker } from "@/core/permissions/components/ui/UserPicker";
 import { useRoleAccess } from "@/core/permissions/hooks";
@@ -44,7 +44,7 @@ const SELECTED_SEGMENT =
   "min-h-8 rounded-md bg-card px-3 text-sm font-semibold text-foreground shadow-sm";
 
 /**
- * Picks who gets a role, several users or one group, and which role they get. Shows the no-access
+ * Picks who gets a role, several users or several groups, and which role they get. Shows the no-access
  * page to anyone without the permissions it needs.
  */
 export default function AssignRolePage() {
@@ -58,7 +58,7 @@ export default function AssignRolePage() {
   const [step, setStep] = useState<(typeof STEPS)[number]>("who");
   const [assignTo, setAssignTo] = useState<"users" | "groups">("users");
   const [users, setUsers] = useState<UserSummary[]>([]);
-  const [group, setGroup] = useState<GroupResponse | null>(null);
+  const [groups, setGroups] = useState<GroupResponse[]>([]);
   const [role, setRole] = useState<RoleResponse | null>(null);
   const [creatingRole, setCreatingRole] = useState(false);
   const [createdRoles, setCreatedRoles] = useState<RoleResponse[]>([]);
@@ -81,8 +81,7 @@ export default function AssignRolePage() {
   const defaultRoleNames = roles
     .filter((offered) => offered.is_default)
     .map((offered) => formatRoleName(offered.name));
-  const { groups } = rolesAndGroups;
-  const hasAssignee = assignTo === "users" ? users.length > 0 : group !== null;
+  const hasAssignee = assignTo === "users" ? users.length > 0 : groups.length > 0;
 
   const create = async (newRole: RoleCreate) => {
     if (!token) throw new Error("not signed in");
@@ -168,20 +167,16 @@ export default function AssignRolePage() {
             </div>
             {assignTo === "users" ? (
               <UserPicker selected={users} onChange={setUsers} />
-            ) : groups.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{tPermissions("groups.empty")}</p>
             ) : (
-              <div className="max-w-xl space-y-1.5">
-                <Select
-                  label={t("who.groupLabel")}
-                  placeholder={t("who.groupPlaceholder")}
-                  options={groups.map((each) => ({ value: String(each.id), label: each.name }))}
-                  value={group ? String(group.id) : ""}
-                  onChange={(event) =>
-                    setGroup(groups.find((each) => String(each.id) === event.target.value) ?? null)
-                  }
+              <div className="space-y-2">
+                <GroupPicker
+                  groups={rolesAndGroups.groups}
+                  selected={groups}
+                  onChange={setGroups}
                 />
-                <p className="text-sm text-muted-foreground">{t("who.groupNote")}</p>
+                {rolesAndGroups.groups.length > 0 && (
+                  <p className="max-w-xl text-[13px] text-muted-foreground">{t("who.groupNote")}</p>
+                )}
               </div>
             )}
           </section>
