@@ -503,7 +503,7 @@ class TestAPlannedTurn:
         assert "plan" not in _stored_replies(processor)[-1]["metadata"]
 
     @pytest.mark.asyncio
-    async def test_a_reply_that_did_not_carry_on_an_earlier_plan_ends_it(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def test_a_reply_that_left_an_earlier_plan_aside_keeps_it(self, monkeypatch: pytest.MonkeyPatch) -> None:
         events = [routed(STUB_AGENT.name), {"type": "token", "content": "Here is a quiz instead."}]
         monkeypatch.setattr(STREAM_TURN, partial(replay_turn, events))
         processor = _make_processor(existing_plan=FIRST_IN_PROGRESS)
@@ -511,7 +511,19 @@ class TestAPlannedTurn:
         async for _ in processor.stream():
             pass
 
-        assert "plan" not in _stored_replies(processor)[-1]["metadata"]
+        assert _stored_replies(processor)[-1]["metadata"]["plan"] == asdict(FIRST_IN_PROGRESS)
+
+    @pytest.mark.asyncio
+    async def test_a_reply_whose_planner_dropped_an_earlier_plan_ends_it(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        events = [{"type": "plan_dropped"}, {"type": "token", "content": "I've stopped there."}]
+        monkeypatch.setattr(STREAM_TURN, partial(replay_turn, events))
+        processor = _make_processor(existing_plan=FIRST_IN_PROGRESS)
+
+        async for _ in processor.stream():
+            pass
+
+        # A reply with nothing to note stores no metadata.
+        assert _stored_replies(processor)[-1]["metadata"] is None
 
     @pytest.mark.asyncio
     async def test_a_failed_turn_keeps_the_plan_with_what_was_written(self, monkeypatch: pytest.MonkeyPatch) -> None:

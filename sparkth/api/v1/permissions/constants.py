@@ -9,7 +9,7 @@ MAX_GROUP_MEMBER_CHANGES = 100
 # The most users one request may give a role to, or the most assignments it may take away.
 MAX_ROLE_ASSIGNMENT_CHANGES = 100
 
-# How many role assignments one page of GET /permissions/assignments holds by default, and at most.
+# How many users one page of GET /permissions/assignments holds by default, and at most.
 DEFAULT_ASSIGNMENT_PAGE_SIZE = 50
 MAX_ASSIGNMENT_PAGE_SIZE = 200
 

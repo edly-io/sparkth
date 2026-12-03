@@ -17,7 +17,6 @@ from sqlalchemy import (
     cast,
     delete,
     func,
-    literal,
     null,
     or_,
     union_all,
@@ -30,15 +29,13 @@ from sqlmodel.sql.expression import Select
 
 from sparkth.core.models.user import User
 from sparkth.core.permissions.constants import PLUGIN_USER_ROLE, SPARKTH_USER_ROLE
-from sparkth.core.permissions.enums import AssigneeType, GrantSource
+from sparkth.core.permissions.enums import GrantSource
 from sparkth.core.permissions.exceptions import RoleAssignmentNotFound, RoleNotFound
 from sparkth.core.permissions.models import Group, GroupMembership, GroupRoleAssignment, Role, RoleAssignment
 from sparkth.core.permissions.scopes import GLOBAL, PLUGIN, USER, PermissionScope
 from sparkth.core.permissions.types import (
     GroupRoleGrant,
     RoleAssignmentWithUser,
-    RoleGrant,
-    RoleGrantPage,
     RoleGrantsByUserPage,
     UserRoleGrant,
 )
@@ -315,7 +312,6 @@ def _select_active_user_grants() -> Select[Any]:
     return (
         Select(
             col(RoleAssignment.id),
-            literal(AssigneeType.USER.value).label("assignee_type"),
             col(RoleAssignment.user_id).label("assignee_id"),
             col(User.name).label("assignee_name"),
             col(RoleAssignment.role_id),
@@ -325,28 +321,6 @@ def _select_active_user_grants() -> Select[Any]:
         )
         .join(User, col(User.id) == col(RoleAssignment.user_id))
         .where(col(RoleAssignment.is_deleted) == False, col(User.is_deleted) == False)
-    )
-
-
-def _select_active_group_grants() -> Select[Any]:
-    """Select the active role assignments of groups.
-
-    Returns:
-        A select with one row per grant, in the same columns as the users' grants.
-    """
-    return (
-        Select(
-            col(GroupRoleAssignment.id),
-            literal(AssigneeType.GROUP.value),
-            col(GroupRoleAssignment.group_id),
-            col(Group.name),
-            col(GroupRoleAssignment.role_id),
-            col(GroupRoleAssignment.scope),
-            col(GroupRoleAssignment.scope_object_id),
-            col(GroupRoleAssignment.created_at),
-        )
-        .join(Group, col(Group.id) == col(GroupRoleAssignment.group_id))
-        .where(col(GroupRoleAssignment.is_deleted) == False)
     )
 
 
@@ -365,72 +339,7 @@ def _is_granted_by_system(permission_grants: Subquery) -> ColumnElement[bool]:
         permission_grants.c.scope_object_id == cast(permission_grants.c.assignee_id, String),
     )
     is_plugin_user_role = and_(col(Role.name) == PLUGIN_USER_ROLE, permission_grants.c.scope == GLOBAL.name)
-    return and_(
-        permission_grants.c.assignee_type == AssigneeType.USER.value, or_(is_own_user_role, is_plugin_user_role)
-    )
-
-
-async def get_role_grant_page(
-    role_ids: set[int] | None,
-    session: AsyncSession,
-    *,
-    scope: str | None = None,
-    search: str | None = None,
-    limit: int,
-    offset: int,
-) -> RoleGrantPage:
-    """Read a page of the active role grants of users and groups together, and their total, in one query.
-
-    Args:
-        role_ids: The roles whose grants to list, or ``None`` for every role.
-        session: The database session to read with.
-        scope: The scope kind whose grants to keep, or ``None`` for every kind.
-        search: Text the assignee's name must contain, whatever its case, or ``None`` for every assignee.
-        limit: The most grants to return.
-        offset: How many grants to skip.
-
-    Returns:
-        The grants, newest first. User-granted permission grants are listed first, then the system-granted
-        permission grants. Grants for deleted users are not counted.
-    """
-    grants = union_all(_select_active_user_grants(), _select_active_group_grants()).subquery()
-    # A condition that cannot be decided counts as false, so the label and the order always agree.
-    is_granted_by_system = _is_granted_by_system(grants).is_(True)
-    statement: Select[Any] = Select(
-        grants,
-        col(Role.name).label("role_name"),
-        case(
-            (is_granted_by_system, GrantSource.GRANTED_BY_SYSTEM.value), else_=GrantSource.GRANTED_BY_USER.value
-        ).label("source"),
-        func.count().over().label("total"),
-    ).join(Role, col(Role.id) == grants.c.role_id)
-    if role_ids is not None:
-        statement = statement.where(grants.c.role_id.in_(role_ids))
-    if scope is not None:
-        statement = statement.where(grants.c.scope == scope)
-    if search is not None:
-        statement = statement.where(grants.c.assignee_name.icontains(search, autoescape=True))
-    newest_first = (grants.c.assigned_at.desc(), grants.c.assignee_type, grants.c.id.desc())
-    ordered = statement.order_by(is_granted_by_system, *newest_first)
-    rows = (await session.exec(ordered.limit(limit).offset(offset))).all()
-    return RoleGrantPage(
-        grants=[
-            RoleGrant(
-                id=row.id,
-                assignee_type=AssigneeType(row.assignee_type),
-                assignee_id=row.assignee_id,
-                assignee_name=row.assignee_name,
-                role_id=row.role_id,
-                role_name=row.role_name,
-                scope=row.scope,
-                scope_object_id=row.scope_object_id,
-                source=GrantSource(row.source),
-                assigned_at=row.assigned_at,
-            )
-            for row in rows
-        ],
-        total=rows[0].total if rows else 0,
-    )
+    return or_(is_own_user_role, is_plugin_user_role)
 
 
 def _select_active_member_grants() -> Select[Any]:
@@ -446,7 +355,6 @@ def _select_active_member_grants() -> Select[Any]:
     return (
         Select(
             col(GroupRoleAssignment.id),
-            literal(AssigneeType.USER.value),
             col(GroupMembership.user_id),
             col(User.name),
             col(GroupRoleAssignment.role_id),
@@ -564,7 +472,6 @@ def _get_user_or_group_role_grant(row: Row[Any]) -> UserRoleGrant | GroupRoleGra
     """
     grant: dict[str, Any] = {
         "id": row.id,
-        "assignee_type": AssigneeType.USER,
         "assignee_id": row.assignee_id,
         "assignee_name": row.assignee_name,
         "assignee_username": row.assignee_username,

@@ -1,4 +1,4 @@
-"""The planner's tools: one hand-off per agent, the plan and the refuse tool."""
+"""The planner's tools: one hand-off per agent, the plan tools and the refuse tool."""
 
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
@@ -19,11 +19,13 @@ from sparkth.plugins.compose.constants import (
     PLAN_TASK_MAX_CHARS,
     PLAN_TASK_PATTERN,
     REFUSAL_MESSAGE,
+    STEP_FAILED_NOTE,
     STEP_RESULT_HEADING,
     STEP_RESULT_TAIL_CHARS,
+    TOOL_FAILURE_METADATA_KEY,
 )
 from sparkth.plugins.compose.enums import TurnEventType
-from sparkth.plugins.compose.lib.constants import REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
+from sparkth.plugins.compose.lib.constants import DROP_PLAN_TOOL_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.plugins.compose.planner.types import AgentGraph, PlannedStep, TurnRouting
 
 
@@ -90,7 +92,8 @@ def _graph_runner(
     mid-reply still records who was answering it. The graph runs only once the reader of the stream
     asks for the next event, so a reader that stops there keeps the step from ever starting. A
     structured response is reported as a ``structured_reply`` event, and a graph that gives none
-    replies nothing. The number of the plan's step a call carries out plays no part in running it.
+    replies nothing. A step whose agent's last tool call failed returns ``STEP_FAILED_NOTE`` before
+    its reply. The number of the plan's step a call carries out plays no part in running it.
 
     Args:
         graph: the agent's graph to run
@@ -123,11 +126,15 @@ def _graph_runner(
                 runtime.stream_writer({"type": TurnEventType.STRUCTURED_REPLY, "agent": name, "reply": structured})
                 reply = await build_context(structured)
 
+        tool_results = [message for message in result["messages"] if isinstance(message, ToolMessage)]
+        failed = bool(tool_results) and TOOL_FAILURE_METADATA_KEY in tool_results[-1].response_metadata
+        note = f"{STEP_FAILED_NOTE}\n" if failed else ""
+
         if not reply:
-            return "", ""
+            return note, ""
         if len(reply) > STEP_RESULT_TAIL_CHARS:
-            return _format_agent_reply_as_data(f"…{reply[-STEP_RESULT_TAIL_CHARS:]}"), reply
-        return _format_agent_reply_as_data(reply), reply
+            return note + _format_agent_reply_as_data(f"…{reply[-STEP_RESULT_TAIL_CHARS:]}"), reply
+        return note + _format_agent_reply_as_data(reply), reply
 
     return run
 
@@ -199,6 +206,27 @@ def show_plan_tool(agents: Sequence[str]) -> BaseTool:
         tags=[AUDIT_SKIP_TAG],
     )
 
+
+def _drop_plan(runtime: ToolRuntime[AuditModelInfo, AgentState[Any]]) -> str:
+    """Report the existing plan as dropped.
+
+    Args:
+        runtime: the planner's run, whose stream the drop is reported on
+
+    Returns:
+        What the planner reads before it answers the author
+    """
+    runtime.stream_writer({"type": TurnEventType.PLAN_DROPPED})
+    return "The plan is dropped. Answer the author's message."
+
+
+# Drops the plan from an earlier message. Only a planner that is shown one has it.
+DROP_PLAN_TOOL = StructuredTool.from_function(
+    func=_drop_plan,
+    name=DROP_PLAN_TOOL_NAME,
+    description="Drop the existing plan when the author asks to stop it or no longer wants it.",
+    tags=[AUDIT_SKIP_TAG],
+)
 
 # Answers a refused message with the refusal sentence in the request's locale.
 REFUSAL_TOOL = StructuredTool.from_function(

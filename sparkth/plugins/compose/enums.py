@@ -37,6 +37,7 @@ class TurnEventType(StrEnum):
     ROUTED = "routed"
     PLAN = "plan"
     PLAN_STEP = "plan_step"
+    PLAN_DROPPED = "plan_dropped"
     TOKEN = "token"
     TOOL_START = "tool_start"
     TOOL_END = "tool_end"
