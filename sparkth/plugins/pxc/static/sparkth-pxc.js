@@ -125,21 +125,20 @@ export class SparkthPXC extends PXC {
 
   // Sets this.state from the state route. Resolves to whether it did; a failure shows a notice.
   async _fetchState() {
-    let response;
     try {
-      response = await fetch(this._stateUrl);
-      if (response.ok) {
-        this.state = await response.json();
-        return true;
+      const response = await fetch(this._stateUrl);
+      if (!response.ok) {
+        console.error("Failed to fetch activity state:", response.status);
+        this._showNotice(REFUSAL_NOTICES[response.status] ?? LOAD_FAILED_NOTICE);
+        return false;
       }
+      this.state = await response.json();
+      return true;
     } catch (error) {
       console.error("Failed to fetch activity state:", error);
       this._showNotice(LOAD_FAILED_NOTICE);
       return false;
     }
-    console.error("Failed to fetch activity state:", response.status);
-    this._showNotice(REFUSAL_NOTICES[response.status] ?? LOAD_FAILED_NOTICE);
-    return false;
   }
 
   // Overrides PXC's own _loadScript(), which neither awaits setup nor tells the viewer when the
