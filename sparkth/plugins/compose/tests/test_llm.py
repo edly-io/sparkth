@@ -812,6 +812,30 @@ async def test_a_turn_that_finishes_an_existing_plan_saves_none(monkeypatch: pyt
     assert response["metadata"]["agents"] == [OTHER_AGENT.name]
 
 
+async def test_a_turn_about_something_else_leaves_the_existing_plan_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
+    provider = _provider(ScriptedChatModel(messages=iter([])), monkeypatch)
+    existing_plan = ExistingPlan(WRITE_THEN_BUILD, current_step=1)
+    turn = _planned_turn(AIMessage("Call it Biscuit."), existing_plan=existing_plan)
+
+    response = await complete_turn(TURN, provider, 50, planner_setup=turn)
+
+    assert response["metadata"]["plan"] == asdict(existing_plan)
+
+
+async def test_a_turn_whose_planner_drops_the_existing_plan_saves_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    provider = _provider(ScriptedChatModel(messages=iter([])), monkeypatch)
+    turn = _planned_turn(
+        _calling(DROP_PLAN_TOOL_NAME, {}),
+        AIMessage("I've stopped there."),
+        existing_plan=ExistingPlan(WRITE_THEN_BUILD, current_step=1),
+    )
+
+    response = await complete_turn(TURN, provider, 50, planner_setup=turn)
+
+    assert "plan" not in response["metadata"]
+    assert response["content"] == "I've stopped there."
+
+
 async def test_a_streamed_turn_reports_the_plan_its_planner_dropped(monkeypatch: pytest.MonkeyPatch) -> None:
     provider = _provider(ScriptedChatModel(messages=iter([])), monkeypatch)
     turn = _planned_turn(

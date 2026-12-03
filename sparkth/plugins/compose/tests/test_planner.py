@@ -985,9 +985,15 @@ class TestTurnActivity:
     def test_a_plan_none_of_whose_steps_started_is_closed(self) -> None:
         assert self._recorded(None, shown_plan(self.STEPS)).get_plan_in_progress() is None
 
-    def test_an_existing_plan_the_turn_did_not_carry_on_is_dropped(self) -> None:
-        """A message about something else, or one asking to stop, ends the plan."""
+    def test_an_existing_plan_the_turn_did_not_carry_on_is_kept_as_it_was(self) -> None:
+        """A message about something else leaves the plan waiting."""
         turn_activity = self._recorded(WRITE_THEN_BUILD, routed(STUB_AGENT.name))
+
+        assert turn_activity.get_plan_in_progress() == WRITE_THEN_BUILD
+
+    def test_an_existing_plan_the_planner_dropped_is_closed(self) -> None:
+        """The author asked to stop the plan."""
+        turn_activity = self._recorded(WRITE_THEN_BUILD, {"type": TurnEventType.PLAN_DROPPED})
 
         assert turn_activity.get_plan_in_progress() is None
 
