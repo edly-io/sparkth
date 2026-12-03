@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 
 import { PluginProvider, usePluginContext } from "@/core/plugins/context";
+import type { PluginState } from "@/core/plugins/types";
 
 vi.mock("@/core/auth/tokens", () => ({
   getStoredToken: vi.fn().mockReturnValue(null),
@@ -122,5 +123,92 @@ describe("plugin context callApi", () => {
     await result.current.createPluginContext("slack").callApi("logs");
 
     expect(sentHeaders(spy).has("authorization")).toBe(false);
+  });
+});
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status });
+}
+
+/** Answers the mount fetch with no plugins and holds every later fetch until the test answers it. */
+function holdRefreshes(): Array<(response: Response) => void> {
+  const answers: Array<(response: Response) => void> = [];
+  vi.spyOn(globalThis, "fetch")
+    .mockImplementationOnce(async () => jsonResponse([]))
+    .mockImplementation(() => new Promise<Response>((resolve) => answers.push(resolve)));
+  return answers;
+}
+
+/** Lets every pending promise settle. */
+function flush(): Promise<void> {
+  return act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+}
+
+function pluginState(enabled: boolean): PluginState {
+  return {
+    plugin_name: "a",
+    enabled,
+    system_enabled: true,
+    config: {},
+    config_schema: {},
+    is_core: true,
+    display: null,
+    sidebar: null,
+    has_frontend: false,
+    secrets_set: [],
+    masked_secrets: {},
+  };
+}
+
+const older = [pluginState(false)];
+const newer = [pluginState(true)];
+
+async function startTwoRefreshes() {
+  const answers = holdRefreshes();
+  const { result } = renderHook(() => usePluginContext(), { wrapper });
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  act(() => {
+    void result.current.refreshPlugins();
+    void result.current.refreshPlugins();
+  });
+  await waitFor(() => expect(answers).toHaveLength(2));
+  return { result, answers };
+}
+
+describe("refreshPlugins order", () => {
+  it("keeps the newest refresh when an older one answers last", async () => {
+    const { result, answers } = await startTwoRefreshes();
+
+    answers[1](jsonResponse(newer));
+    await flush();
+    answers[0](jsonResponse(older));
+    await flush();
+
+    expect(result.current.loading).toBe(false);
+    expect(result.current.plugins).toEqual(newer);
+  });
+
+  it("stays loading until the newest refresh answers", async () => {
+    const { result, answers } = await startTwoRefreshes();
+
+    answers[0](jsonResponse(older));
+    await flush();
+    expect(result.current.loading).toBe(true);
+
+    answers[1](jsonResponse(newer));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.plugins).toEqual(newer);
+  });
+
+  it("ignores an older refresh that fails after a newer one succeeded", async () => {
+    const { result, answers } = await startTwoRefreshes();
+
+    answers[1](jsonResponse(newer));
+    await flush();
+    answers[0](jsonResponse({ detail: "boom" }, 500));
+    await flush();
+
+    expect(result.current.error).toBeNull();
+    expect(result.current.plugins).toEqual(newer);
   });
 });

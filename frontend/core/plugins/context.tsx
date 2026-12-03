@@ -7,6 +7,7 @@ import {
   useEffect,
   useCallback,
   useMemo,
+  useRef,
   ReactNode,
 } from "react";
 import { api, ApiRequestError, bearer } from "@/lib/api";
@@ -116,7 +117,11 @@ export function PluginProvider({ children, token }: PluginProviderProps) {
     error: null,
   });
 
+  // Only the newest refresh may change the state, so a slow, older response cannot undo a newer one.
+  const latestRequest = useRef(0);
+
   const refreshPlugins = useCallback(async () => {
+    const request = ++latestRequest.current;
     if (!token) {
       setState((prev) => ({
         ...prev,
@@ -130,6 +135,7 @@ export function PluginProvider({ children, token }: PluginProviderProps) {
 
     try {
       const plugins = await fetchPlugins(token);
+      if (request !== latestRequest.current) return;
 
       setState({
         plugins,
@@ -137,6 +143,7 @@ export function PluginProvider({ children, token }: PluginProviderProps) {
         error: null,
       });
     } catch (error) {
+      if (request !== latestRequest.current) return;
       console.error("Failed to load plugins:", error);
       setState((prev) => ({
         ...prev,
