@@ -10,7 +10,6 @@ import type { RoleAssignmentResponse } from "@/core/permissions/types";
 
 const SARA_AS_ADMIN: RoleAssignmentResponse = {
   id: 1,
-  assignee_type: "user",
   assignee_id: 17,
   assignee_name: "Sara Ahmed",
   assignee_username: "sara",

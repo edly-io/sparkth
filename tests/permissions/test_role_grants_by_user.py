@@ -7,7 +7,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.models.user import User
 from sparkth.core.permissions.constants import PLUGIN_USER_ROLE, SPARKTH_USER_ROLE
-from sparkth.core.permissions.enums import AssigneeType, GrantSource
+from sparkth.core.permissions.enums import GrantSource
 from sparkth.core.permissions.grants import assign_default_roles, get_role_grants_by_user
 from sparkth.core.permissions.models import Group, Role, RoleAssignment
 from sparkth.core.permissions.types import GroupRoleGrant, UserRoleGrant
@@ -74,7 +74,6 @@ async def test_lists_a_role_given_to_a_person_and_one_held_through_a_group(sessi
     assert page.grants == [
         UserRoleGrant(
             id=direct.id,
-            assignee_type=AssigneeType.USER,
             assignee_id=sara.id,
             assignee_name=sara.name,
             assignee_username="sara",
@@ -87,7 +86,6 @@ async def test_lists_a_role_given_to_a_person_and_one_held_through_a_group(sessi
         ),
         GroupRoleGrant(
             id=group_assignment.id,
-            assignee_type=AssigneeType.USER,
             assignee_id=sara.id,
             assignee_name=sara.name,
             assignee_username="sara",

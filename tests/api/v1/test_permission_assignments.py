@@ -54,7 +54,6 @@ async def test_lists_a_users_assignments_of_a_role_the_caller_may_read(
     assert given_directly.pop("assigned_at")
     assert given_directly == {
         "id": given_to_sara.id,
-        "assignee_type": "user",
         "assignee_id": sara.id,
         "assignee_name": sara.name,
         "assignee_username": "sara",
@@ -67,7 +66,6 @@ async def test_lists_a_users_assignments_of_a_role_the_caller_may_read(
     assert through_group.pop("assigned_at")
     assert through_group == {
         "id": given_to_group.id,
-        "assignee_type": "user",
         "assignee_id": sara.id,
         "assignee_name": sara.name,
         "assignee_username": "sara",

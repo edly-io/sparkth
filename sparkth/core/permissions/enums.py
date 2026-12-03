@@ -15,13 +15,6 @@ class PermissionRisk(StrEnum):
     DELETES = "deletes"
 
 
-class AssigneeType(StrEnum):
-    """What a role is assigned to."""
-
-    USER = "user"
-    GROUP = "group"
-
-
 class GrantSource(StrEnum):
     """How a user got a role."""
 

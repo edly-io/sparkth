@@ -24,7 +24,6 @@ import { ASSIGNMENTS_PAGE_SIZE } from "@/core/permissions/constants";
 
 const SARA_AS_ADMIN: RoleAssignmentResponse = {
   id: 1,
-  assignee_type: "user",
   assignee_id: 17,
   assignee_name: "Sara Ahmed",
   assignee_username: "sara",

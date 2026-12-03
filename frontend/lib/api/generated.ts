@@ -2076,12 +2076,6 @@ export interface components {
             name?: string | null;
         };
         /**
-         * AssigneeType
-         * @description What a role is assigned to.
-         * @enum {string}
-         */
-        AssigneeType: "user" | "group";
-        /**
          * AttachedDocumentResponse
          * @description Document info returned by the list-attachments endpoint.
          */
@@ -2810,7 +2804,6 @@ export interface components {
             assignee_id: number;
             /** Assignee Name */
             assignee_name: string;
-            assignee_type: components["schemas"]["AssigneeType"];
             /** Assignee Username */
             assignee_username: string;
             /**
@@ -3662,7 +3655,6 @@ export interface components {
             assignee_id: number;
             /** Assignee Name */
             assignee_name: string;
-            assignee_type: components["schemas"]["AssigneeType"];
             /** Assignee Username */
             assignee_username: string;
             /** Id */
