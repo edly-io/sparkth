@@ -6,7 +6,6 @@ from sparkth.lib.hooks import (
     KeyedItemHook,
     PluginCollectionHook,
     PluginHook,
-    SingleNamedItemHook,
 )
 from sparkth.lib.plugins import SparkthPlugin
 
@@ -15,15 +14,8 @@ def _plugin(name: str) -> SparkthPlugin:
     return SparkthPlugin(name)
 
 
-class _Named:
-    """Minimal item satisfying the hook's HasName bound."""
-
-    def __init__(self, name: str) -> None:
-        self.name = name
-
-
 class _Keyed:
-    """Minimal item for KeyedItemHook, keyed by a composite ``(kind, version)``."""
+    """Minimal item keyed by a composite ``(kind, version)``."""
 
     def __init__(self, kind: str, version: int) -> None:
         self.kind = kind
@@ -97,88 +89,6 @@ def test_hook_drops_items_when_plugin_is_garbage_collected() -> None:
     assert list(hook.iter_items()) == []
 
 
-def test_single_named_item_hook_yields_added_items() -> None:
-    hook: SingleNamedItemHook[_Named] = SingleNamedItemHook()
-    first = _Named("a")
-    second = _Named("b")
-
-    hook.add_item(first)
-    hook.add_item(second)
-
-    assert list(hook.iter_values()) == [first, second]
-
-
-def test_single_named_item_hook_iter_items_yields_name_value_pairs() -> None:
-    hook: SingleNamedItemHook[_Named] = SingleNamedItemHook()
-    first = _Named("a")
-    second = _Named("b")
-
-    hook.add_item(first)
-    hook.add_item(second)
-
-    assert list(hook.iter_items()) == [("a", first), ("b", second)]
-
-
-def test_single_named_item_hook_preserves_insertion_order() -> None:
-    # Insertion order (not alphabetic) so hierarchical items reach consumers
-    # parent-before-child — here "course" must precede its child "course.module".
-    hook: SingleNamedItemHook[_Named] = SingleNamedItemHook()
-    parent = _Named("course")
-    child = _Named("course.module")
-
-    hook.add_item(parent)
-    hook.add_item(child)
-
-    assert list(hook.iter_values()) == [parent, child]
-
-
-def test_single_named_item_hook_rejects_duplicate_name() -> None:
-    hook: SingleNamedItemHook[_Named] = SingleNamedItemHook()
-    hook.add_item(_Named("course.grade"))
-
-    with pytest.raises(ValueError, match="course.grade"):
-        hook.add_item(_Named("course.grade"))
-
-
-def test_single_named_item_hook_get_returns_item_by_name() -> None:
-    hook: SingleNamedItemHook[_Named] = SingleNamedItemHook()
-    item = _Named("a")
-    hook.add_item(item)
-
-    assert hook.get("a") is item
-
-
-def test_single_named_item_hook_get_returns_none_for_unknown_name() -> None:
-    hook: SingleNamedItemHook[_Named] = SingleNamedItemHook()
-
-    assert hook.get("missing") is None
-
-
-def test_single_named_item_hook_get_returns_default_for_unknown_name() -> None:
-    hook: SingleNamedItemHook[_Named] = SingleNamedItemHook()
-    fallback = _Named("fallback")
-
-    assert hook.get("missing", fallback) is fallback
-
-
-def test_single_named_item_hook_remove_deletes_item() -> None:
-    hook: SingleNamedItemHook[_Named] = SingleNamedItemHook()
-    hook.add_item(_Named("course.grade"))
-
-    hook.remove("course.grade")
-
-    assert hook.get("course.grade") is None
-    # Removal frees the name, so the same name can be registered again.
-    hook.add_item(_Named("course.grade"))
-
-
-def test_single_named_item_hook_remove_is_noop_for_unknown_name() -> None:
-    hook: SingleNamedItemHook[_Named] = SingleNamedItemHook()
-
-    # No KeyError for a name that was never registered.
-    hook.remove("missing")
-
-
 def test_keyed_item_hook_get_returns_added_item() -> None:
     hook = _keyed_hook()
     item = _Keyed("thing_happened", 1)
@@ -231,8 +141,9 @@ def test_keyed_item_hook_remove_is_noop_for_unknown_key() -> None:
 
 def test_keyed_item_hook_iter_values_yields_added_items_in_insertion_order() -> None:
     hook = _keyed_hook()
-    first = _Keyed("a", 1)
-    second = _Keyed("b", 1)
+    # Added out of key order, so a hook that sorted by key would fail here.
+    first = _Keyed("b", 1)
+    second = _Keyed("a", 1)
     hook.add_item(first)
     hook.add_item(second)
 

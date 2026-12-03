@@ -1,16 +1,8 @@
 import weakref
-from typing import Callable, Generic, Iterator, Protocol, TypeVar
+from typing import Callable, Generic, Iterator, TypeVar
 
 from sparkth.lib.plugins import SparkthPlugin
 
-
-class HasName(Protocol):
-    # Structural bound for SingleNamedItemHook; a read-only property so frozen-dataclass items satisfy it too.
-    @property
-    def name(self) -> str: ...
-
-
-N = TypeVar("N", bound=HasName)
 T = TypeVar("T")
 K = TypeVar("K")
 
@@ -55,48 +47,17 @@ class PluginCollectionHook(BasePluginHook[list[T]]):
                 yield plugin, plugin_item
 
 
-class SingleNamedItemHook(Generic[N]):
-    """A flat hook holding items identified by a unique ``name``.
-
-    Each item is added directly and keyed by its ``name``. Adding a second item whose
-    name is already present raises ``ValueError``.
-    """
-
-    def __init__(self) -> None:
-        self._items: dict[str, N] = {}
-
-    def add_item(self, item: N) -> None:
-        if item.name in self._items:
-            raise ValueError(f"Duplicate hook item: {item.name}")
-        self._items[item.name] = item
-
-    def iter_values(self) -> Iterator[N]:
-        yield from self._items.values()
-
-    def iter_items(self) -> Iterator[tuple[str, N]]:
-        yield from self._items.items()
-
-    def get(self, name: str, default: N | None = None) -> N | None:
-        """Return the item registered under ``name``, or ``default`` if none is registered."""
-        return self._items.get(name, default)
-
-    def remove(self, name: str) -> None:
-        """Remove the item registered under ``name`` if present; a no-op otherwise.
-
-        Lets callers undo a registration (e.g. test cleanup) without reaching into
-        the hook's internal storage.
-        """
-        self._items.pop(name, None)
-
-
 class KeyedItemHook(Generic[K, T]):
-    """A flat hook keyed by a caller-supplied key function.
+    """A flat hook, not grouped by plugin, that holds each item under a key derived from the item.
 
-    Generalizes :class:`SingleNamedItemHook` (which keys by ``item.name``) to any
-    hashable key — e.g. a composite ``(event_type, version)``, or a field of the item
-    such as the ``exc_type`` in an ``(exc_type, handler)`` entry. Adding the same item again
-    is a no-op, so a module imported twice stays harmless. Adding a different item under a
-    key already taken raises ``ValueError``, which a caller that wants its own error translates.
+    Adding the same item again is a no-op, so a module imported twice stays harmless. A caller that
+    wants its own error catches the ValueError and raises that error in its place.
+
+    Args:
+        key: function that derives an item's key, such as its name or its event type and version
+
+    Raises:
+        ValueError: an item is added under a key that a different item already holds
     """
 
     def __init__(self, key: Callable[[T], K]) -> None:

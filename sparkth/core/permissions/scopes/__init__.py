@@ -1,6 +1,6 @@
 from sparkth.core.permissions.constants import SCOPE_PATH_SEPARATOR, SCOPE_SEGMENT_SEPARATOR
 from sparkth.core.permissions.exceptions import InvalidScopeObjectId, PermissionScopeNotFound
-from sparkth.lib.hooks import SingleNamedItemHook
+from sparkth.lib.hooks import KeyedItemHook
 from sparkth.lib.log import get_logger
 
 logger = get_logger(__name__)
@@ -172,7 +172,7 @@ def build_scope_path(scope: PermissionScope, scope_id: str, parent_path: str | N
 
 # Every scope kind the platform knows; <class>.create() registers each one here.
 # This hook is the single source of truth — get_permission_scope() resolves names against it.
-PERMISSION_SCOPES: SingleNamedItemHook[PermissionScope] = SingleNamedItemHook()
+PERMISSION_SCOPES: KeyedItemHook[str, PermissionScope] = KeyedItemHook(lambda permission_scope: permission_scope.name)
 
 
 def get_permission_scope(name: str) -> PermissionScope:
