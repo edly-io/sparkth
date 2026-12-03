@@ -50,14 +50,14 @@ class PluginCollectionHook(BasePluginHook[list[T]]):
 class KeyedItemHook(Generic[K, T]):
     """A flat hook, not grouped by plugin, that holds each item under a key derived from the item.
 
-    A caller that wants its own error, or a no-op when the same item is added again, looks the key up
-    before adding the item.
+    Adding the same item again is a no-op, so a module imported twice stays harmless. A caller that
+    wants its own error catches the ValueError and raises that error in its place.
 
     Args:
         key: function that derives an item's key, such as its name or its event type and version
 
     Raises:
-        ValueError: an item is added under a key that another item already holds
+        ValueError: an item is added under a key that a different item already holds
     """
 
     def __init__(self, key: Callable[[T], K]) -> None:
@@ -66,7 +66,7 @@ class KeyedItemHook(Generic[K, T]):
 
     def add_item(self, item: T) -> None:
         key = self._key(item)
-        if key in self._items:
+        if key in self._items and self._items[key] is not item:
             raise ValueError(f"Duplicate hook item for key {key!r}")
         self._items[key] = item
 

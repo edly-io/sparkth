@@ -266,18 +266,16 @@ def register_event_schema(plugin: SparkthPlugin, schema: type[AnalyticsEventSche
         )
         raise EventNamespaceError(plugin.name, schema.event_type)
 
-    registered = ANALYTICS_EVENTS.get((schema.event_type, schema.version))
-    if registered is schema:
-        return
-    if registered is not None:
+    try:
+        ANALYTICS_EVENTS.add_item(schema)
+    except ValueError as err:
         logger.error(
             "Plugin '%s' analytics event '%s' v%s collides with an already-registered schema",
             plugin.name,
             schema.event_type,
             schema.version,
         )
-        raise DuplicateEventTypeError(schema.event_type, schema.version)
-    ANALYTICS_EVENTS.add_item(schema)
+        raise DuplicateEventTypeError(schema.event_type, schema.version) from err
     logger.info(
         "Registered analytics event '%s' v%s from plugin '%s'",
         schema.event_type,

@@ -20,6 +20,9 @@ from sparkth.core.audit.enums import AuditOutcome
 from sparkth.core.audit.exceptions import DuplicateAuditEventTypeError, UnknownAuditEventTypeError
 from sparkth.core.audit.types import AuditActor, AuditChange, AuditModelInfo, AuditTarget, AuditToolCall
 from sparkth.lib.hooks import KeyedItemHook
+from sparkth.lib.log import get_logger
+
+logger = get_logger(__name__)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -87,33 +90,35 @@ E = TypeVar("E", bound=BaseAuditEvent)
 
 
 class AuditEventTypeHook(KeyedItemHook[str, type[BaseAuditEvent]]):
-    """Hook mapping event types to their event classes.
+    """Hook that maps each audit event type to the event class registered for it."""
 
-    Each class is keyed by its ``event_type``. On top of the plain keyed registry,
-    the hook checks the ``category.action`` format, treats re-registering the same
-    class as a no-op, and raises the audit exception types.
-    """
+    def __init__(self) -> None:
+        super().__init__(lambda event_cls: event_cls.event_type)
 
     def register(self, event_cls: type[E]) -> type[E]:
-        """Register ``event_cls`` under its event type; usable as a decorator.
+        """Register an event class under its event type, for use as a decorator.
 
-        Re-registering the same class is a no-op, so a module imported twice stays harmless.
+        Registering the same class again is a no-op, so a module imported twice stays harmless.
+
+        Args:
+            event_cls: the event class to register
+
+        Returns:
+            the same event class, so the decorated class keeps its name
 
         Raises:
-            ValueError: ``event_type`` is not ``category.action``.
-            DuplicateAuditEventTypeError: A different class already claims
-                the event type.
+            ValueError: the event type is not written as category.action
+            DuplicateAuditEventTypeError: a different class already holds the event type
         """
         event_type = event_cls.event_type
         category, _, action = event_type.partition(".")
         if not category or not action:
             raise ValueError(f"Audit event type must be 'category.action', got '{event_type}'")
-        registered = self.get(event_type)
-        if registered is event_cls:
-            return event_cls
-        if registered is not None:
-            raise DuplicateAuditEventTypeError(event_type)
-        self.add_item(event_cls)
+        try:
+            self.add_item(event_cls)
+        except ValueError as err:
+            logger.error("Audit event type '%s' is already registered to a different class", event_type)
+            raise DuplicateAuditEventTypeError(event_type) from err
         return event_cls
 
     def resolve(self, event_type: str) -> type[BaseAuditEvent]:
@@ -138,7 +143,7 @@ class AuditEventTypeHook(KeyedItemHook[str, type[BaseAuditEvent]]):
             raise UnknownAuditEventTypeError(event_cls.event_type)
 
 
-AUDIT_EVENTS: AuditEventTypeHook = AuditEventTypeHook(lambda event_cls: event_cls.event_type)
+AUDIT_EVENTS: AuditEventTypeHook = AuditEventTypeHook()
 
 
 @AUDIT_EVENTS.register

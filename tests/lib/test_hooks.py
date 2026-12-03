@@ -105,6 +105,16 @@ def test_keyed_item_hook_rejects_duplicate_key() -> None:
         hook.add_item(_Keyed("thing_happened", 1))
 
 
+def test_keyed_item_hook_ignores_the_same_item_added_again() -> None:
+    hook = _keyed_hook()
+    item = _Keyed("thing_happened", 1)
+    hook.add_item(item)
+
+    hook.add_item(item)
+
+    assert list(hook.iter_values()) == [item]
+
+
 def test_keyed_item_hook_get_returns_none_for_unknown_key() -> None:
     hook = _keyed_hook()
 
