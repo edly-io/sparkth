@@ -14,8 +14,8 @@ from sparkth.plugins.compose.constants import (
     MAX_COMBINED_UPLOAD_MB,
     UPLOADED_FILES_TTL_SECONDS,
 )
+from sparkth.plugins.compose.context.files import UploadedFile
 from sparkth.plugins.compose.exceptions import UploadedFilesTooLarge
-from sparkth.plugins.compose.schemas import UploadedFile
 
 
 def _get_cache() -> CacheService:

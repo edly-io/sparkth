@@ -7,8 +7,7 @@ import pytest
 from sparkth.plugins.compose.config import get_compose_settings
 from sparkth.plugins.compose.constants import CONTEXT_HEADING
 from sparkth.plugins.compose.context import Context
-from sparkth.plugins.compose.context.files import FileContext
-from sparkth.plugins.compose.schemas import UploadedFile
+from sparkth.plugins.compose.context.files import FileContext, UploadedFile
 
 NOTES = UploadedFile(name="notes.txt", text="Cells divide.")
 OUTLINE = UploadedFile(name="outline.md", text="Week 1: cells.")

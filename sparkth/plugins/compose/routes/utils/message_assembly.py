@@ -11,8 +11,9 @@ from typing import Any
 
 from sparkth.lib.documents import Document
 from sparkth.plugins.compose.constants import ATTACHED_DOCUMENTS_HEADING
+from sparkth.plugins.compose.context.files import UploadedFile
 from sparkth.plugins.compose.models import Message
-from sparkth.plugins.compose.schemas import ChatCompletionRequest, UploadedFile
+from sparkth.plugins.compose.schemas import ChatCompletionRequest
 
 
 def _build_attached_documents_turn(documents: Sequence[Document]) -> dict[str, Any]:
