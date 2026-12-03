@@ -1,10 +1,7 @@
 from logging.config import fileConfig
-from typing import Any
 
 from alembic import context
-from alembic.runtime.migration import MigrationContext
-from sqlalchemy import Column, Enum, engine_from_config, pool
-from sqlalchemy.types import TypeEngine
+from sqlalchemy import engine_from_config, pool
 from sqlmodel import SQLModel
 
 # Imported so SQLModel.metadata carries the saved views and audit tables for autogenerate.
@@ -19,6 +16,7 @@ from sparkth.core.permissions.models import (  # noqa: F401
     RoleAssignment,
     RolePermission,
 )
+from sparkth.core.schema_compare import compare_type
 from sparkth.lib.plugins import get_plugin_loader
 
 settings = get_settings()
@@ -47,26 +45,6 @@ target_metadata = SQLModel.metadata
 # can be acquired:
 # my_important_option = config.get_main_option("my_important_option")
 # ... etc.
-
-
-def compare_type(
-    migration_context: MigrationContext,
-    inspected_column: Column[Any],
-    metadata_column: Column[Any],
-    inspected_type: TypeEngine[Any],
-    metadata_type: TypeEngine[Any],
-) -> bool | None:
-    """Report a type change when the database's enum lacks a value the model's enum declares.
-
-    Every other column is left to the default comparison.
-    """
-    if (
-        isinstance(inspected_type, Enum)
-        and isinstance(metadata_type, Enum)
-        and not set(metadata_type.enums).issubset(inspected_type.enums)
-    ):
-        return True
-    return None
 
 
 def run_migrations_offline() -> None:

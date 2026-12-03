@@ -174,9 +174,8 @@ type lacks. `make test.backend.schema-drift` migrates two fresh scratch database
 Start the service with `make services.up` first: the target never starts containers. The scratch databases stay
 after a run for inspection, and the next run replaces them. A failure means a model change has no matching
 migration, or a migration does not match its model: add a new migration (see the
-[`database-migrations`](.claude/skills/database-migrations/SKILL.md) skill). Autogenerate cannot add a value to a
-PostgreSQL enum: write that migration by hand with `ALTER TYPE ... ADD VALUE IF NOT EXISTS`. In CI the lane runs
-in the `schema-drift` job on every non-draft PR.
+[`database-migrations`](.claude/skills/database-migrations/SKILL.md) skill). In CI the lane runs in the
+`schema-drift` job on every non-draft PR.
 
 ## Naming
 
