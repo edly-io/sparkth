@@ -89,14 +89,14 @@ E = TypeVar("E", bound=BaseAuditEvent)
 class AuditEventTypeHook(KeyedItemHook[str, type[BaseAuditEvent]]):
     """Hook that maps each audit event type to the event class registered for it.
 
-    Args:
-        key: function that derives a class's key, which is its event type
-
     Raises:
         ValueError: an event class is registered with an event type not written as category.action
         DuplicateAuditEventTypeError: a different class is registered under an event type already taken
         UnknownAuditEventTypeError: an event type or class is looked up that was never registered
     """
+
+    def __init__(self) -> None:
+        super().__init__(lambda event_cls: event_cls.event_type)
 
     def register(self, event_cls: type[E]) -> type[E]:
         """Register an event class under its event type, for use as a decorator.
@@ -147,7 +147,7 @@ class AuditEventTypeHook(KeyedItemHook[str, type[BaseAuditEvent]]):
             raise UnknownAuditEventTypeError(event_cls.event_type)
 
 
-AUDIT_EVENTS: AuditEventTypeHook = AuditEventTypeHook(lambda event_cls: event_cls.event_type)
+AUDIT_EVENTS: AuditEventTypeHook = AuditEventTypeHook()
 
 
 @AUDIT_EVENTS.register
