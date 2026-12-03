@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
+import { twMerge } from "tailwind-merge";
 import { useAuth } from "@/core/auth/hooks";
 import { Forbidden } from "@/core/components/layout/Forbidden";
 import { Alert } from "@/core/components/ui/Alert";
@@ -36,12 +37,6 @@ const ASSIGN_ROLE_CHECKS: PermissionCheckQuery[] = [
 
 /** The steps of giving a role, in order. */
 const STEPS = ["who", "where", "done"] as const;
-
-/** The Users / Groups switch's buttons, unselected and selected. */
-const SEGMENT =
-  "min-h-8 rounded-md px-3 text-sm font-medium text-muted-foreground hover:text-foreground";
-const SELECTED_SEGMENT =
-  "min-h-8 rounded-md bg-card px-3 text-sm font-semibold text-foreground shadow-sm";
 
 /**
  * Picks who gets a role, several users or several groups, and which role they get. Shows the no-access
@@ -148,22 +143,27 @@ export default function AssignRolePage() {
               aria-label={t("who.heading")}
               className="inline-flex gap-1 rounded-lg bg-surface-variant p-0.5"
             >
-              <button
-                type="button"
-                aria-pressed={assignTo === "users"}
-                onClick={() => setAssignTo("users")}
-                className={assignTo === "users" ? SELECTED_SEGMENT : SEGMENT}
-              >
-                {t("who.users")}
-              </button>
-              <button
-                type="button"
-                aria-pressed={assignTo === "groups"}
-                onClick={() => setAssignTo("groups")}
-                className={assignTo === "groups" ? SELECTED_SEGMENT : SEGMENT}
-              >
-                {t("who.groups")}
-              </button>
+              {(
+                [
+                  { kind: "users", label: t("who.users") },
+                  { kind: "groups", label: t("who.groups") },
+                ] as const
+              ).map(({ kind, label }) => (
+                <button
+                  key={kind}
+                  type="button"
+                  aria-pressed={assignTo === kind}
+                  onClick={() => setAssignTo(kind)}
+                  className={twMerge(
+                    "min-h-8 rounded-md px-3 text-sm font-medium text-muted-foreground",
+                    assignTo === kind
+                      ? "bg-card font-semibold text-foreground shadow-sm"
+                      : "hover:text-foreground",
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
             {assignTo === "users" ? (
               <UserPicker selected={users} onChange={setUsers} />
