@@ -63,7 +63,7 @@ from sparkth.plugins.compose.schemas import (
     ChatMessage,
 )
 from sparkth.plugins.compose.service import ComposeService, get_compose_service
-from sparkth.plugins.compose.uploaded_files import add_uploaded_files
+from sparkth.plugins.compose.uploaded_files import add_uploaded_files_with_notices
 
 logger = get_logger(__name__)
 
@@ -203,6 +203,7 @@ async def compose_completion(
         raise ConversationBusy(_("A reply is still being generated in this conversation. Wait for it to finish."))
     # A streamed turn frees the conversation itself, when its stream task ends.
     stream_owns_claim = False
+    upload_notices: list[str] = []
     try:
         if request.document_ids and not attachable_document_ids:
             # The caller may not add documents here, so all of them are dropped and the turn runs without them.
@@ -231,7 +232,7 @@ async def compose_completion(
                     occurred_at=datetime.now(timezone.utc),
                 )
         # Before the turn is stored, so the typed turn of a request refused for its files isn't saved.
-        uploaded_files = await add_uploaded_files(conversation.uuid, request.files)
+        uploaded_files, upload_notices = await add_uploaded_files_with_notices(conversation.uuid, request.files)
         incoming_messages = await service.add_incoming_messages(session, conversation_id, request.messages)
         for stored in incoming_messages:
             # Instructor turns only: an assistant turn in the request is history the client
@@ -298,6 +299,7 @@ async def compose_completion(
                 turn_id=turn_key,
                 max_tool_executions=config.max_tool_executions,
                 planner_setup=planner_setup,
+                upload_notices=upload_notices,
             )
             stream_owns_claim = True
             return StreamingResponse(
@@ -317,18 +319,21 @@ async def compose_completion(
             tokens_used = response.get("metadata", {}).get("usage_metadata", {}).get("total_tokens")
             tool_calls = response.get("tool_calls")
 
+            response_metadata = dict(response.get("metadata") or {})
+            if upload_notices:
+                response_metadata["upload_notices"] = upload_notices
             assistant_message = await service.add_message(
                 session=session,
                 conversation_id=conversation_id,
                 role="assistant",
                 content=response["content"],
                 tokens_used=tokens_used,
-                metadata=response.get("metadata"),
+                metadata=response_metadata or None,
             )
 
             # Executions live under metadata: response["tool_calls"] is always None, so reading
             # it would count zero forever.
-            response_metadata = response.get("metadata") or {}
+            response_metadata = dict(response_metadata)
             executions = response_metadata.get("tool_executions") or []
             turn_analytics.schedule_completion(
                 rag_used=bool(response.get("section_selections")),
@@ -356,7 +361,7 @@ async def compose_completion(
                 provider=provider_name,
                 tokens_used=tokens_used,
                 tool_calls=tool_calls,
-                metadata=response.get("metadata", {}),
+                metadata=response_metadata,
             )
 
     except LLM_PROVIDER_API_ERRORS as exc:
@@ -370,6 +375,7 @@ async def compose_completion(
             role="assistant",
             content=detail,
             is_error=True,
+            metadata={"upload_notices": upload_notices} if upload_notices else None,
         )
         record_turn_failed(
             conversation_id=str(conversation.uuid),
@@ -382,6 +388,16 @@ async def compose_completion(
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=detail) from exc
     except (ValueError, RuntimeError, ValidationError, LangChainException) as e:
         logger.error("Chat completion failed: %s", e)
+        detail = _("Chat completion failed")
+        if upload_notices:
+            await service.add_message(
+                session=session,
+                conversation_id=conversation_id,
+                role="assistant",
+                content=detail,
+                is_error=True,
+                metadata={"upload_notices": upload_notices},
+            )
         record_turn_failed(
             conversation_id=str(conversation.uuid),
             provider=provider_name,
@@ -392,7 +408,7 @@ async def compose_completion(
         )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=_("Chat completion failed"),
+            detail=detail,
         ) from e
     finally:
         if not stream_owns_claim:

@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from "react";
+import { ApiRequestError } from "@/lib/api";
 import { requestChatCompletionStream, stopChatTurn } from "@/plugins/compose/src/client";
 import {
   ChatMessage,
@@ -147,7 +148,7 @@ async function readStream(
   assistantId: string,
   conversationId: string | null,
   setMessages: UseChatStreamOptions["setMessages"],
-  onFail: (text: string) => void,
+  onFail: (text: string, notices?: string[]) => void,
 ) {
   const reader = body.getReader();
   const decoder = new TextDecoder("utf-8");
@@ -157,6 +158,7 @@ async function readStream(
   let hasError = false;
   let doneRagSections: { type: string; name: string; source?: string }[] | null = null;
   let doneToolCalls: ToolCall[] | null = null;
+  let doneUploadNotices: string[] | null = null;
   let doneStopped = false;
   let finalPlan: PlanSnapshot | null = null;
   let lastSaveTime = 0;
@@ -180,7 +182,16 @@ async function readStream(
         const parsed = JSON.parse(payload);
 
         if (parsed.error !== undefined) {
-          onFail(parsed.error || "An error occurred.");
+          if (typeof parsed.conversation_id === "string" && parsed.conversation_id) {
+            newConversationId = parsed.conversation_id;
+          }
+          const notices = parsed.upload_notices;
+          onFail(
+            parsed.error || "An error occurred.",
+            Array.isArray(notices) && notices.every((notice) => typeof notice === "string")
+              ? notices
+              : undefined,
+          );
           hasError = true;
           break outer;
         }
@@ -226,6 +237,14 @@ async function readStream(
           if (Array.isArray(toolCallsFromDone) && toolCallsFromDone.length > 0) {
             doneToolCalls = toolCallsFromDone as ToolCall[];
           }
+          const uploadNotices = (parsed.message as Record<string, unknown> | undefined)
+            ?.upload_notices;
+          if (
+            Array.isArray(uploadNotices) &&
+            uploadNotices.every((notice) => typeof notice === "string")
+          ) {
+            doneUploadNotices = uploadNotices;
+          }
           finalPlan = ((parsed.message as Record<string, unknown> | undefined)?.plan ??
             null) as PlanSnapshot | null;
           doneStopped = parsed.stopped === true;
@@ -248,6 +267,7 @@ async function readStream(
     hasError,
     doneRagSections,
     doneToolCalls,
+    doneUploadNotices,
     doneStopped,
     finalPlan,
   };
@@ -272,6 +292,13 @@ export function useChatStream({
   const [isStopping, setIsStopping] = useState(false);
   // A ref, not state: sends fired before the next render must all see the turn that just started.
   const liveTurnRef = useRef<{ turnId: string; conversationId: string | null } | null>(null);
+  const currentConversation = useRef({ id: conversationId, generation: 0 });
+  if (currentConversation.current.id !== conversationId) {
+    currentConversation.current = {
+      id: conversationId,
+      generation: currentConversation.current.generation + 1,
+    };
+  }
 
   const isTurnLive = useCallback(
     () => liveTurnRef.current !== null && liveTurnRef.current.conversationId === conversationId,
@@ -281,7 +308,7 @@ export function useChatStream({
   // A failure after text was written keeps that text as a reply of its own and shows the error
   // after it, as the server stores them.
   const failAssistantMessage = useCallback(
-    (id: string, errorText: string) => {
+    (id: string, errorText: string, notices?: string[]) => {
       setMessages((prev) =>
         prev.flatMap((msg) => {
           if (msg.id !== id) return [msg];
@@ -296,10 +323,24 @@ export function useChatStream({
               tool.status === "running" ? { ...tool, status: "done" as const } : tool,
             ),
           };
-          if (!msg.streamedContent) return [{ ...ended, content: errorText, isError: true }];
+          if (!msg.streamedContent)
+            return [
+              {
+                ...ended,
+                content: errorText,
+                isError: true,
+                ...(notices && { uploadNotices: notices }),
+              },
+            ];
           return [
             { ...ended, content: msg.streamedContent },
-            { id: `${id}-error`, role: "assistant" as const, content: errorText, isError: true },
+            {
+              id: `${id}-error`,
+              role: "assistant" as const,
+              content: errorText,
+              isError: true,
+              ...(notices && { uploadNotices: notices }),
+            },
           ];
         }),
       );
@@ -308,9 +349,16 @@ export function useChatStream({
   );
 
   const handleSend = useCallback(
-    async ({ message, attachments, documentIds }: SendPayload) => {
-      if (isTurnLive()) return;
+    async (
+      { message, attachments, documentIds }: SendPayload,
+      onAcceptance?: (accepted: boolean, reason?: string) => void,
+    ) => {
+      if (isTurnLive()) {
+        onAcceptance?.(false);
+        return;
+      }
       const turnId = crypto.randomUUID();
+      const conversationGeneration = currentConversation.current.generation;
       liveTurnRef.current = { turnId, conversationId };
       setIsStopping(false);
 
@@ -345,6 +393,7 @@ export function useChatStream({
         },
       ]);
 
+      let accepted = false;
       try {
         const res = await requestChatCompletionStream(token, {
           // Callers run the AI-key guard first; if it is still undefined, the backend 422s and
@@ -359,6 +408,8 @@ export function useChatStream({
           ...(conversationId && { conversation_id: conversationId }),
           ...(documentIds && documentIds.length > 0 && { document_ids: documentIds }),
         });
+        accepted = true;
+        onAcceptance?.(true);
 
         if (!res.body) {
           failAssistantMessage(assistantId, "No response body received.");
@@ -371,10 +422,11 @@ export function useChatStream({
           hasError,
           doneRagSections,
           doneToolCalls,
+          doneUploadNotices,
           doneStopped,
           finalPlan,
-        } = await readStream(res.body, assistantId, conversationId, setMessages, (text) =>
-          failAssistantMessage(assistantId, text),
+        } = await readStream(res.body, assistantId, conversationId, setMessages, (text, notices) =>
+          failAssistantMessage(assistantId, text, notices),
         );
 
         if (!hasError) {
@@ -396,21 +448,38 @@ export function useChatStream({
                       })),
                     }),
                     ...(doneToolCalls && { toolCalls: doneToolCalls }),
+                    ...(doneUploadNotices && { uploadNotices: doneUploadNotices }),
                     ...(doneStopped && { stopped: true }),
                   }
                 : msg,
             ),
           );
+        }
 
-          if (!conversationId && newConversationId) {
-            onNewConversation(newConversationId);
-          }
+        if (
+          !conversationId &&
+          newConversationId &&
+          currentConversation.current.generation === conversationGeneration &&
+          liveTurnRef.current?.turnId === turnId
+        ) {
+          onNewConversation(newConversationId);
         }
       } catch (err) {
         clearStreamProgress(conversationId);
         // ApiRequestError extends Error, so its message — the API's own text — flows straight
         // through; the guard now catches the no-key case before a request is ever made.
         const errorMsg = err instanceof Error ? err.message : "Something went wrong.";
+        const uploadLimitRefusal =
+          err instanceof ApiRequestError &&
+          (err.status === 413 || (err.status === 422 && err.fieldErrors.files?.includes("100 KB")));
+        if (!accepted && uploadLimitRefusal) {
+          setMessages((prev) =>
+            prev.filter((msg) => msg.id !== userMessage.id && msg.id !== assistantId),
+          );
+          onAcceptance?.(false, errorMsg);
+          return;
+        }
+        if (!accepted) onAcceptance?.(true);
         failAssistantMessage(assistantId, errorMsg);
       } finally {
         // A turn started since, in another conversation, stays live.

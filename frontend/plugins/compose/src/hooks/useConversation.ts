@@ -165,6 +165,7 @@ export function useConversation(
                 }))
               : undefined,
             toolCalls: m.tool_calls ?? undefined,
+            uploadNotices: m.upload_notices ?? undefined,
             plan: m.plan ?? undefined,
             isError: m.is_error ?? false,
             stopped: m.stopped ?? false,
@@ -312,6 +313,7 @@ export function useConversation(
                   }))
                 : undefined,
               toolCalls: lastApiMsg.tool_calls ?? undefined,
+              uploadNotices: lastApiMsg.upload_notices ?? undefined,
               plan: lastApiMsg.plan ?? undefined,
               isError: lastApiMsg.is_error ?? false,
               stopped: lastApiMsg.stopped ?? false,

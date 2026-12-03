@@ -2923,6 +2923,8 @@ export interface components {
             tokens_used: number | null;
             /** Tool Calls */
             tool_calls?: components["schemas"]["PersistedToolCall"][] | null;
+            /** Upload Notices */
+            upload_notices?: string[] | null;
         };
         /** PaginatedResponse[DriveFileResponse] */
         PaginatedResponse_DriveFileResponse_: {

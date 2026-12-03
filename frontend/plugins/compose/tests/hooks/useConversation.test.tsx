@@ -54,6 +54,19 @@ describe("useConversation — loading history", () => {
   });
 });
 
+it("restores upload notices with the reply on reload", async () => {
+  const notice = "notes.txt: 2,000 tokens used; the end was left out.";
+  vi.mocked(getConversation).mockResolvedValueOnce({
+    messages: [
+      turn(1, "user", "hello"),
+      { ...turn(2, "assistant", "answer"), upload_notices: [notice] },
+    ],
+  } as Awaited<ReturnType<typeof getConversation>>);
+  const { result } = renderHook(() => useConversation("conv-1", "test-token"));
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  expect(result.current.messages[1].uploadNotices).toEqual([notice]);
+});
+
 describe("useConversation — a reply's plan", () => {
   const shown = {
     tasks: ["Write the lesson", "Build the activity"],

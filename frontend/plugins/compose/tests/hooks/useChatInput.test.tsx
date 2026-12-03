@@ -282,6 +282,62 @@ describe("useChatInput — files uploaded from the computer", () => {
     expect(result.current.uploadError).toBeNull();
   });
 
+  it.each(["success", "failure"])(
+    "does not let an old upload %s change the new conversation",
+    async (outcome) => {
+      let finish!: (response: UploadResponse) => void;
+      let fail!: (error: Error) => void;
+      vi.mocked(uploadFile).mockReturnValueOnce(
+        new Promise((resolve, reject) => {
+          finish = resolve;
+          fail = reject;
+        }),
+      );
+      const { result, rerender } = renderHook(
+        ({ conversationId }: { conversationId: string }) => {
+          const [attachments, setAttachments] = useState<TextAttachment[]>([]);
+          return {
+            attachments,
+            setAttachments,
+            ...useChatInput({
+              message: "",
+              setMessage: vi.fn(),
+              token: "test-token",
+              conversationId,
+              attachments,
+              setAttachments,
+              onSend: vi.fn().mockResolvedValue(true),
+            }),
+          };
+        },
+        { wrapper, initialProps: { conversationId: "first" } },
+      );
+      let upload!: Promise<void>;
+      act(() => {
+        upload = result.current.handleUploadFromComputer([new File(["old"], "old.pdf")]);
+      });
+      const signal = vi.mocked(uploadFile).mock.calls[0][2];
+      act(() => {
+        rerender({ conversationId: "second" });
+        result.current.setAttachments([]);
+      });
+      await act(async () => {
+        if (outcome === "success") finish({ filename: "old.pdf", length: 3, text: "old" });
+        else fail(new Error("old request failed"));
+        await upload;
+      });
+
+      expect(signal?.aborted).toBe(true);
+      expect(result.current.attachments).toEqual([]);
+      expect(result.current.uploadError).toBeNull();
+      await act(async () => {
+        await result.current.handleUploadFromComputer([new File(["new"], "new.pdf")]);
+      });
+      expect(result.current.attachments).toMatchObject([{ name: "new.pdf", text: "Week 1" }]);
+      expect(result.current.uploadError).toBeNull();
+    },
+  );
+
   it("removes a file whose upload fails and reports the error", async () => {
     vi.mocked(uploadFile).mockRejectedValueOnce(
       new Error("Only .txt and .pdf files are supported"),
@@ -386,35 +442,90 @@ describe("useChatInput — picking several files from the computer", () => {
     ]);
   });
 
-  it("rejects the whole selection when it goes over 3 MB", async () => {
+  it("accepts a large PDF whose extracted text is under the limit", async () => {
+    const { result } = setupWithAttachments(null);
+
+    await act(async () => {
+      await result.current.handleUploadFromComputer([fileOfSize("week1.pdf", 2 * MB)]);
+    });
+
+    expect(uploadFile).toHaveBeenCalledOnce();
+    expect(result.current.attachments).toMatchObject([{ name: "week1.pdf", text: "Week 1" }]);
+    expect(result.current.uploadError).toBeNull();
+  });
+
+  it("rejects extracted text over the limit in UTF-8 bytes", async () => {
+    vi.mocked(uploadFile).mockResolvedValueOnce({
+      filename: "week1.pdf",
+      length: 35_000,
+      text: "界".repeat(35_000),
+    });
+    const { result } = setupWithAttachments(null);
+
+    await act(async () => {
+      await result.current.handleUploadFromComputer([fileOfSize("week1.pdf", 1024)]);
+    });
+
+    expect(uploadFile).toHaveBeenCalledOnce();
+    expect(result.current.attachments).toEqual([]);
+    expect(result.current.uploadError).toBe(
+      "These files would take the conversation over its 100 KB text limit.",
+    );
+  });
+
+  it("counts other extracted uploads even when concurrent uploads resolve before a render", async () => {
+    const extracted = "x".repeat(60 * 1024);
+    vi.mocked(uploadFile)
+      .mockResolvedValueOnce({ filename: "week1.pdf", length: extracted.length, text: extracted })
+      .mockResolvedValueOnce({ filename: "week2.pdf", length: extracted.length, text: extracted });
     const { result } = setupWithAttachments(null);
 
     await act(async () => {
       await result.current.handleUploadFromComputer([
-        fileOfSize("week1.pdf", 2 * MB),
-        fileOfSize("week2.pdf", 2 * MB),
+        fileOfSize("week1.pdf", 1024),
+        fileOfSize("week2.pdf", 1024),
       ]);
     });
 
-    expect(uploadFile).not.toHaveBeenCalled();
-    expect(result.current.attachments).toEqual([]);
+    expect(uploadFile).toHaveBeenCalledTimes(2);
+    expect(result.current.attachments).toHaveLength(1);
     expect(result.current.uploadError).toBe(
-      "These files would take the conversation over its 3 MB limit.",
+      "These files would take the conversation over its 100 KB text limit.",
     );
   });
 
-  it("counts uploads already sent toward the limit", async () => {
+  it("leaves unknown sent-file text sizes to the server", async () => {
     const { result } = setupWithAttachments(null, [
-      { ...listedFile("week1.pdf", 2 * MB), isSent: true },
+      { name: "week1.pdf", size: 2 * MB, uploadId: "sent", isSent: true },
     ]);
 
     await act(async () => {
-      await result.current.handleUploadFromComputer([fileOfSize("week2.pdf", 2 * MB)]);
+      await result.current.handleUploadFromComputer([fileOfSize("week2.pdf", 60 * 1024)]);
     });
 
-    expect(uploadFile).not.toHaveBeenCalled();
+    expect(uploadFile).toHaveBeenCalledOnce();
+    expect(result.current.uploadError).toBeNull();
+  });
+
+  it("counts existing unsent extracted text rather than file size", async () => {
+    const extracted = "x".repeat(45 * 1024);
+    vi.mocked(uploadFile).mockResolvedValueOnce({
+      filename: "week2.pdf",
+      length: extracted.length,
+      text: extracted,
+    });
+    const { result } = setupWithAttachments(null, [
+      { ...listedFile("week1.pdf", 1), text: "x".repeat(60 * 1024) },
+    ]);
+
+    await act(async () => {
+      await result.current.handleUploadFromComputer([fileOfSize("week2.pdf", 1)]);
+    });
+
+    expect(uploadFile).toHaveBeenCalledOnce();
+    expect(result.current.attachments.map((a) => a.name)).toEqual(["week1.pdf"]);
     expect(result.current.uploadError).toBe(
-      "These files would take the conversation over its 3 MB limit.",
+      "These files would take the conversation over its 100 KB text limit.",
     );
   });
 
@@ -424,7 +535,7 @@ describe("useChatInput — picking several files from the computer", () => {
     ]);
 
     await act(async () => {
-      await result.current.handleUploadFromComputer([fileOfSize("week2.pdf", 2 * MB)]);
+      await result.current.handleUploadFromComputer([fileOfSize("week2.pdf", 60 * 1024)]);
     });
 
     expect(uploadFile).toHaveBeenCalledOnce();
@@ -516,6 +627,57 @@ describe("useChatInput — sending computer uploads", () => {
     });
 
     expect(onSend).toHaveBeenLastCalledWith({ message: "Summarise this", attachments: [] });
+  });
+
+  it("does not clear a new draft when an earlier send resolves after switching away and back", async () => {
+    let accept!: (accepted: boolean) => void;
+    const onSend = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          accept = resolve;
+        }),
+    );
+    const { result, rerender } = renderHook(
+      ({ conversationId }: { conversationId: string }) => {
+        const [message, setMessage] = useState("First draft");
+        const [attachments, setAttachments] = useState<TextAttachment[]>([uploadedNotes]);
+        return {
+          message,
+          setMessage,
+          attachments,
+          setAttachments,
+          ...useChatInput({
+            message,
+            setMessage,
+            token: "token",
+            conversationId,
+            attachments,
+            setAttachments,
+            onSend,
+          }),
+        };
+      },
+      { wrapper, initialProps: { conversationId: "first" } },
+    );
+    let sending!: Promise<void>;
+    act(() => {
+      sending = result.current.handleSend();
+    });
+    act(() => {
+      rerender({ conversationId: "second" });
+    });
+    act(() => {
+      rerender({ conversationId: "first" });
+      result.current.setMessage("New draft");
+      result.current.setAttachments([{ ...uploadedNotes, text: "new text" }]);
+    });
+    await act(async () => {
+      accept(true);
+      await sending;
+    });
+    expect(result.current.message).toBe("New draft");
+    expect(result.current.attachments).toMatchObject([{ text: "new text" }]);
+    expect(result.current.attachments[0].isSent).toBeUndefined();
   });
 });
 

@@ -73,5 +73,6 @@ export interface ChatMessage {
     state: "scanning" | "confirmed";
   }[];
   toolCalls?: ToolCall[];
+  uploadNotices?: string[];
   stopped?: boolean;
 }

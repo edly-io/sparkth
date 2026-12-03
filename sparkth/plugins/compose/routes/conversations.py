@@ -40,6 +40,7 @@ def _message_response(msg: Message) -> MessageResponse:
             "attachment_size": msg.attachment_size,
             "rag_sections": parse_metadata_list(msg.model_metadata, "rag_sections"),
             "tool_calls": parse_metadata_list(msg.model_metadata, "tool_calls"),
+            "upload_notices": parse_metadata_list(msg.model_metadata, "upload_notices"),
             "plan": parse_metadata_value(msg.model_metadata, "plan_snapshot"),
             "is_error": msg.is_error,
             "stopped": parse_metadata_flag(msg.model_metadata, "stopped"),

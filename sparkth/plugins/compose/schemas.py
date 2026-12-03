@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 
-from sparkth.plugins.compose.constants import MAX_COMBINED_UPLOAD_MB
+from sparkth.plugins.compose.constants import MAX_COMBINED_UPLOAD_BYTES
 from sparkth.plugins.compose.enums import (
     DocumentSectionProcessingStatus,
     ResponseGenerationStatus,
@@ -61,8 +61,8 @@ class UploadedFile(BaseModel):
     """A file uploaded from the computer, as the text read from it."""
 
     name: str = Field(max_length=255)
-    # A file with more text than a conversation may keep can never be accepted.
-    text: str = Field(max_length=MAX_COMBINED_UPLOAD_MB * 1024 * 1024)
+    # Retain compatibility with files cached before the upload limit was lowered.
+    text: str = Field(max_length=3 * 1024 * 1024)
 
 
 class ToolCall(BaseModel):
@@ -98,6 +98,15 @@ class ChatCompletionRequest(BaseModel):
         default_factory=list,
         description="The files uploaded from the computer with this turn. Kept for later turns, never in the database.",
     )
+
+    @field_validator("files", mode="before")
+    @classmethod
+    def validate_new_file_size(cls, value: Any) -> Any:
+        if isinstance(value, list):
+            texts = [item.get("text") for item in value if isinstance(item, dict)]
+            if sum(len(text.encode("utf-8")) for text in texts if isinstance(text, str)) > MAX_COMBINED_UPLOAD_BYTES:
+                raise ValueError("The files in this conversation can total at most 100 KB.")
+        return value
 
     @field_validator("messages")
     @classmethod
@@ -197,6 +206,7 @@ class MessageResponse(BaseModel):
     attachment_size: int | None
     rag_sections: list[RagSection] | None = None
     tool_calls: list[PersistedToolCall] | None = None
+    upload_notices: list[str] | None = None
     plan: PlanSnapshot | None = None
     is_error: bool = False
     stopped: bool = False

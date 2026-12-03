@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+import { ApiRequestError } from "@/lib/api";
 import { getRestoredStreamData, useChatStream } from "@/plugins/compose/src/hooks/useChatStream";
 import type { ChatMessage, TextAttachment } from "@/plugins/compose/src/types";
 
@@ -28,10 +29,11 @@ function sseBody(payloads: Record<string, unknown>[]): ReadableStream<Uint8Array
 
 type AssistantSnapshot = Pick<ChatMessage, "statusPhase" | "streamedContent" | "stepLabel">;
 
-function runStream(payloads: Record<string, unknown>[]) {
+function runStream(payloads: Record<string, unknown>[], conversationId: string | null = "conv-1") {
   requestChatCompletionStream.mockResolvedValue({ body: sseBody(payloads) });
   let messages: ChatMessage[] = [];
   const snapshots: AssistantSnapshot[] = [];
+  const onNewConversation = vi.fn();
   const setMessages = (updater: ChatMessage[] | ((prev: ChatMessage[]) => ChatMessage[])) => {
     messages = typeof updater === "function" ? updater(messages) : updater;
     // The hook clears the phase once the turn finishes, so the final message never
@@ -49,9 +51,9 @@ function runStream(payloads: Record<string, unknown>[]) {
     useChatStream({
       token: "test-token",
       llmConfigId: 1,
-      conversationId: "conv-1",
+      conversationId,
       setMessages,
-      onNewConversation: vi.fn(),
+      onNewConversation,
     }),
   );
   return {
@@ -62,6 +64,7 @@ function runStream(payloads: Record<string, unknown>[]) {
     snapshots: () => snapshots,
     assistant: () => messages.find((m) => m.role === "assistant"),
     replies: () => messages.filter((m) => m.role === "assistant"),
+    onNewConversation,
   };
 }
 
@@ -81,6 +84,98 @@ function renderConversationHook(conversationId: string) {
 }
 
 const DONE = { token: "", done: true, conversation_id: "conv-1" };
+
+it.each([
+  [413, {}],
+  [422, { files: "Value error, The files in this conversation can total at most 100 KB." }],
+])(
+  "refuses an oversized upload on HTTP %s without retaining an optimistic message",
+  async (status, fieldErrors) => {
+    requestChatCompletionStream.mockRejectedValueOnce(
+      new ApiRequestError({ message: "100 KB limit", fieldErrors }, status),
+    );
+    let messages: ChatMessage[] = [];
+    const acceptance = vi.fn();
+    const { result } = renderHook(() =>
+      useChatStream({
+        token: "test-token",
+        llmConfigId: 1,
+        conversationId: "conv-1",
+        setMessages: (update) => {
+          messages = typeof update === "function" ? update(messages) : update;
+        },
+        onNewConversation: vi.fn(),
+      }),
+    );
+    await act(async () => {
+      await result.current.handleSend({ message: "try", attachments: [] }, acceptance);
+    });
+    expect(acceptance).toHaveBeenCalledOnce();
+    expect(acceptance).toHaveBeenCalledWith(false, "100 KB limit");
+    expect(messages).toEqual([]);
+  },
+);
+
+it("keeps the existing error behavior for an unrelated validation failure", async () => {
+  requestChatCompletionStream.mockRejectedValueOnce(
+    new ApiRequestError(
+      { message: "Invalid model", fieldErrors: { llm_config_id: "Invalid model" } },
+      422,
+    ),
+  );
+  let messages: ChatMessage[] = [];
+  const acceptance = vi.fn();
+  const { result } = renderHook(() =>
+    useChatStream({
+      token: "test-token",
+      llmConfigId: 1,
+      conversationId: "conv-1",
+      setMessages: (update) => {
+        messages = typeof update === "function" ? update(messages) : update;
+      },
+      onNewConversation: vi.fn(),
+    }),
+  );
+  await act(async () => {
+    await result.current.handleSend({ message: "try", attachments: [] }, acceptance);
+  });
+  expect(acceptance).toHaveBeenCalledWith(true);
+  expect(messages).toHaveLength(2);
+  expect(messages[1]).toMatchObject({ content: "Invalid model", isError: true });
+});
+
+it("acknowledges a request while its reply is still streaming", async () => {
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  requestChatCompletionStream.mockResolvedValueOnce({
+    body: new ReadableStream<Uint8Array>({
+      start: (value) => {
+        controller = value;
+      },
+    }),
+  });
+  const acceptance = vi.fn();
+  const { result } = renderConversationHook("conv-1");
+  let completion!: Promise<void>;
+  await act(async () => {
+    completion = result.current.handleSend({ message: "try", attachments: [] }, acceptance);
+    await Promise.resolve();
+  });
+  expect(acceptance).toHaveBeenCalledWith(true);
+  expect(result.current.isTurnLive()).toBe(true);
+  await act(async () => {
+    controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(DONE)}\n\n`));
+    controller.close();
+    await completion;
+  });
+  expect(result.current.isTurnLive()).toBe(false);
+});
+
+it("keeps the upload notice delivered with the finished reply", async () => {
+  const notice = "notes.txt: 2,000 tokens used; the end was left out.";
+  const stream = runStream([{ ...DONE, message: { upload_notices: [notice] } }]);
+  await act(async () => stream.send());
+  await waitFor(() => expect(stream.assistant()?.uploadNotices).toEqual([notice]));
+});
 
 describe("useChatStream — status phases", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -191,6 +286,96 @@ describe("useChatStream — a failure partway through", () => {
     expect(written.isError).toBeFalsy();
     expect(written.stepLabel).toBeUndefined();
     expect(failed).toMatchObject({ content: "Canvas could not be reached.", isError: true });
+  });
+
+  it.each([false, true])("shows upload notices on an error reply (partial=%s)", async (partial) => {
+    const notice = "notes.txt: 100 tokens used; the end was left out.";
+    const stream = runStream([
+      ...(partial ? [{ token: "Partial reply", done: false }] : []),
+      { error: "Provider failed.", upload_notices: [notice], done: true },
+    ]);
+    await act(async () => stream.send());
+    const failed = stream.replies().find((reply) => reply.isError);
+    expect(failed).toMatchObject({ content: "Provider failed.", uploadNotices: [notice] });
+    if (partial) expect(stream.replies()[0]).toMatchObject({ content: "Partial reply" });
+  });
+
+  it.each([false, true])(
+    "opens a newly created conversation after a provider error (partial=%s)",
+    async (partial) => {
+      const notice = "notes.txt: 100 tokens used; the end was left out.";
+      const stream = runStream(
+        [
+          ...(partial ? [{ token: "Partial reply", done: false }] : []),
+          {
+            error: "Provider failed.",
+            conversation_id: "new-conversation",
+            upload_notices: [notice],
+            done: true,
+          },
+        ],
+        null,
+      );
+      await act(async () => stream.send());
+      expect(stream.onNewConversation).toHaveBeenCalledExactlyOnceWith("new-conversation");
+      expect(stream.replies().find((reply) => reply.isError)).toMatchObject({
+        content: "Provider failed.",
+        uploadNotices: [notice],
+      });
+      if (partial) expect(stream.replies()[0]).toMatchObject({ content: "Partial reply" });
+    },
+  );
+
+  it("does not switch an existing conversation when an error contains an id", async () => {
+    const stream = runStream([{ ...FAILURE, conversation_id: "other-conversation" }]);
+    await act(async () => stream.send());
+    expect(stream.onNewConversation).not.toHaveBeenCalled();
+    expect(stream.assistant()).toMatchObject({ content: FAILURE.error, isError: true });
+  });
+
+  it("does not open a conversation for a malformed error id", async () => {
+    const stream = runStream([{ ...FAILURE, conversation_id: 123 }], null);
+    await act(async () => stream.send());
+    expect(stream.onNewConversation).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { ...FAILURE, conversation_id: "new-conversation" },
+    { ...DONE, conversation_id: "new-conversation" },
+  ])("does not navigate after the user leaves and returns to a new chat", async (payload) => {
+    let controller!: ReadableStreamDefaultController<Uint8Array>;
+    requestChatCompletionStream.mockResolvedValueOnce({
+      body: new ReadableStream<Uint8Array>({
+        start: (value) => {
+          controller = value;
+        },
+      }),
+    });
+    const onNewConversation = vi.fn();
+    const { result, rerender } = renderHook(
+      ({ conversationId }: { conversationId: string | null }) =>
+        useChatStream({
+          token: "test-token",
+          llmConfigId: 1,
+          conversationId,
+          setMessages: vi.fn(),
+          onNewConversation,
+        }),
+      { initialProps: { conversationId: null as string | null } },
+    );
+    let completion!: Promise<void>;
+    await act(async () => {
+      completion = result.current.handleSend({ message: "hello", attachments: [] });
+      await Promise.resolve();
+    });
+    rerender({ conversationId: "another-conversation" });
+    rerender({ conversationId: null });
+    await act(async () => {
+      controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(payload)}\n\n`));
+      controller.close();
+      await completion;
+    });
+    expect(onNewConversation).not.toHaveBeenCalled();
   });
 
   it("keeps the plan the written part showed", async () => {

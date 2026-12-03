@@ -91,6 +91,7 @@ def _agent_reply_metadata(
     plan_snapshot: PlanSnapshot | None,
     stopped: bool,
     interrupted: bool,
+    upload_notices: Sequence[str] = (),
 ) -> dict[str, Any]:
     """What an agent's stored reply notes besides its text, leaving out what it doesn't have: the sections
     it drew on, its tool calls, the agents its steps went to, the plan still in progress, the plan it showed,
@@ -110,6 +111,8 @@ def _agent_reply_metadata(
         metadata["stopped"] = True
     if interrupted:
         metadata["interrupted"] = True
+    if upload_notices:
+        metadata["upload_notices"] = list(upload_notices)
     return metadata
 
 
@@ -268,9 +271,11 @@ class ComposeStreamProcessor:
         max_tool_executions: int | None = None,
         *,
         planner_setup: PlannerSetup,
+        upload_notices: Sequence[str] = (),
     ) -> None:
         self.provider = provider
         self.planner_setup = planner_setup
+        self.upload_notices = list(upload_notices)
         self.messages = messages
         self.service = service
         self.user_id = user_id
@@ -384,8 +389,12 @@ class ComposeStreamProcessor:
             role="assistant",
             content=error_text,
             is_error=True,
+            metadata={"upload_notices": self.upload_notices} if self.upload_notices else None,
         )
-        await self._emit({"error": error_text, "done": True})
+        payload: dict[str, Any] = {"error": error_text, "done": True, "conversation_id": self.conversation_uuid}
+        if self.upload_notices:
+            payload["upload_notices"] = self.upload_notices
+        await self._emit(payload)
         if self.analytics is not None:
             record_turn_failed(
                 conversation_id=self.conversation_uuid,
@@ -610,6 +619,7 @@ class ComposeStreamProcessor:
             plan_snapshot=plan_snapshot,
             stopped=stopped,
             interrupted=False,
+            upload_notices=self.upload_notices,
         )
         assistant_message = await self.service.add_message(
             session=bg_session,
@@ -635,6 +645,7 @@ class ComposeStreamProcessor:
                     "tool_calls": tool_calls or None,
                     "plan": asdict(plan_snapshot) if plan_snapshot is not None else None,
                     "stopped": stopped,
+                    "upload_notices": self.upload_notices or None,
                 },
             }
         )

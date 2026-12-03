@@ -55,6 +55,16 @@ describe("AssistantMessage — pending indicator", () => {
   });
 });
 
+it("shows upload truncation notices under the reply", () => {
+  renderMessage({
+    content: "A reply",
+    uploadNotices: ["notes.txt: 2,000 tokens used; the end was left out."],
+  });
+  expect(
+    screen.getByText("notes.txt: 2,000 tokens used; the end was left out."),
+  ).toBeInTheDocument();
+});
+
 describe("AssistantMessage — status sentence", () => {
   beforeEach(() => vi.clearAllMocks());
 

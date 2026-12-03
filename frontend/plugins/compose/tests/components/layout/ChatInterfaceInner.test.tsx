@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 import ChatInterfaceInner from "@/plugins/compose/src/components/layout/ChatInterfaceInner";
 import composeEn from "@/plugins/compose/src/i18n/en.json";
-import type { ConversationLoadError } from "@/plugins/compose/src/types";
+import type { ConversationLoadError, TextAttachment } from "@/plugins/compose/src/types";
 import { IntlTestProvider } from "@/lib/testing/intl";
 import { fetchLLMConfigs } from "@/lib/llm/client";
 
@@ -12,6 +12,7 @@ import { fetchLLMConfigs } from "@/lib/llm/client";
 let pluginConfig: Record<string, unknown> = {};
 // useConversation is mocked to read this directly, so a test sets it before rendering.
 let loadError: ConversationLoadError | null = null;
+let initialAttachments: TextAttachment[] = [];
 
 vi.mock("@/lib/auth/hooks", () => ({
   useAuth: () => ({ token: "test-token" }),
@@ -31,18 +32,20 @@ vi.mock("@/plugins/compose/src/hooks/useConversation", async () => {
   return {
     useConversation: () => {
       const [inputMessage, setInputMessage] = useState("");
+      const [inputAttachments, setInputAttachments] = useState(initialAttachments);
+      const [error, setError] = useState<string | null>(null);
       return {
         loading: false,
         messages: [],
         loadError,
-        error: null,
-        setError: vi.fn(),
+        error,
+        setError,
         inputMessage,
         setInputMessage,
-        inputAttachments: [],
-        setInputAttachments: vi.fn(),
+        inputAttachments,
+        setInputAttachments,
         setMessages: vi.fn(),
-        clearError: vi.fn(),
+        clearError: () => setError(null),
         skipNextLoadRef: { current: false },
       };
     },
@@ -74,6 +77,14 @@ vi.mock("@/plugins/compose/src/components/ui/messages/ChatMessages", () => ({
 }));
 
 const mockedFetchLLMConfigs = vi.mocked(fetchLLMConfigs);
+
+beforeEach(() => {
+  initialAttachments = [];
+  mockHandleSend.mockImplementation((_payload, onAcceptance: (accepted: boolean) => void) => {
+    onAcceptance(true);
+    return Promise.resolve();
+  });
+});
 
 // jsdom has no scrollIntoView implementation; ChatMessages calls it on mount.
 Element.prototype.scrollIntoView = vi.fn();
@@ -194,6 +205,35 @@ describe("ChatInterfaceInner — AI key guidance", () => {
     expect(screen.getByPlaceholderText(composeEn.compose.inputPlaceholder)).toHaveValue(
       "a second message",
     );
+  });
+
+  it("keeps the draft and unsent upload when the server refuses the combined size", async () => {
+    pluginConfig = { llm_config_id: 1 };
+    initialAttachments = [{ name: "new.txt", text: "new text", size: 8, uploadId: "new" }];
+    mockHandleSend.mockImplementationOnce(
+      (_payload, onAcceptance: (accepted: boolean, reason?: string) => void) => {
+        onAcceptance(false, "The files in this conversation can total at most 100 KB.");
+        return Promise.resolve();
+      },
+    );
+    renderChat();
+    await sendFromInput("Try this upload");
+
+    expect(screen.getByPlaceholderText(composeEn.compose.inputPlaceholder)).toHaveValue(
+      "Try this upload",
+    );
+    expect(
+      screen.getByText("The files in this conversation can total at most 100 KB."),
+    ).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.keyDown(screen.getByPlaceholderText(composeEn.compose.inputPlaceholder), {
+        key: "Enter",
+      });
+    });
+    expect(mockHandleSend.mock.calls[1][0]).toMatchObject({
+      message: "Try this upload",
+      attachments: [{ name: "new.txt", text: "new text", uploadId: "new" }],
+    });
   });
 
   it("puts a checked option into the message box", async () => {

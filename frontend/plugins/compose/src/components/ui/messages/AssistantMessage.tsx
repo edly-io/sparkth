@@ -297,6 +297,14 @@ export function AssistantMessage({
             )}
           </Card>
         )}
+        {message.uploadNotices?.map((notice, index) => (
+          <p
+            key={index}
+            className="px-1 text-xs text-neutral-500 dark:text-neutral-400 break-words"
+          >
+            {notice}
+          </p>
+        ))}
       </div>
     </div>
   );

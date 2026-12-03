@@ -6,12 +6,15 @@ that, so it never enters the database, and forgets it when the conversation goes
 
 from uuid import UUID
 
+import tiktoken
+
 from sparkth.lib.cache import CacheService, get_cache_service
 from sparkth.lib.i18n import _
 from sparkth.lib.settings import get_settings
 from sparkth.plugins.compose.constants import (
     COMPOSE_PLUGIN_NAME,
-    MAX_COMBINED_UPLOAD_MB,
+    MAX_COMBINED_UPLOAD_BYTES,
+    MAX_COMBINED_UPLOAD_TOKENS,
     UPLOADED_FILES_TTL_SECONDS,
 )
 from sparkth.plugins.compose.exceptions import UploadedFilesTooLarge
@@ -27,13 +30,24 @@ def _get_cache_key(conversation_uuid: UUID) -> str:
     return _get_cache().make_key(COMPOSE_PLUGIN_NAME, "files", str(conversation_uuid))
 
 
+class _CachedUploadedFile(UploadedFile):
+    original_size: int | None = None
+
+    def upload_size(self) -> int:
+        return self.original_size if self.original_size is not None else len(self.text.encode("utf-8"))
+
+
+async def _get_cached_files(conversation_uuid: UUID) -> list[_CachedUploadedFile]:
+    cached_files = await _get_cache().get_json(_get_cache_key(conversation_uuid)) or []
+    return [_CachedUploadedFile.model_validate(file) for file in cached_files]
+
+
 async def get_uploaded_files(conversation_uuid: UUID) -> list[UploadedFile]:
     """Return the conversation's uploaded files, oldest first.
 
     There are none once they have expired, or when the cache can't be reached.
     """
-    cached_files = await _get_cache().get_json(_get_cache_key(conversation_uuid)) or []
-    return [UploadedFile.model_validate(file) for file in cached_files]
+    return [UploadedFile(name=file.name, text=file.text) for file in await _get_cached_files(conversation_uuid)]
 
 
 async def add_uploaded_files(conversation_uuid: UUID, new_files: list[UploadedFile]) -> list[UploadedFile]:
@@ -48,18 +62,54 @@ async def add_uploaded_files(conversation_uuid: UUID, new_files: list[UploadedFi
         UploadedFilesTooLarge: ``new_files`` would take the conversation's files' text over the limit. Nothing
             is kept.
     """
-    existing_files = await get_uploaded_files(conversation_uuid)
+    files, _ = await add_uploaded_files_with_notices(conversation_uuid, new_files)
+    return files
+
+
+async def add_uploaded_files_with_notices(
+    conversation_uuid: UUID, new_files: list[UploadedFile]
+) -> tuple[list[UploadedFile], list[str]]:
+    """Store new files and return the files plus durable notices for token-truncated inputs."""
+    existing_files = await _get_cached_files(conversation_uuid)
+    if not new_files:
+        if existing_files:
+            await _get_cache().set_json(
+                _get_cache_key(conversation_uuid),
+                [file.model_dump() for file in existing_files],
+                UPLOADED_FILES_TTL_SECONDS,
+            )
+        return [UploadedFile(name=file.name, text=file.text) for file in existing_files], []
     new_names = {file.name for file in new_files}
-    files = [file for file in existing_files if file.name not in new_names] + new_files
-    if new_files and sum(len(file.text) for file in files) > MAX_COMBINED_UPLOAD_MB * 1024 * 1024:
-        raise UploadedFilesTooLarge(
-            _("The files in this conversation can total at most {limit_mb} MB.").format(limit_mb=MAX_COMBINED_UPLOAD_MB)
-        )
+    retained = [file for file in existing_files if file.name not in new_names]
+    total_bytes = sum(file.upload_size() for file in retained) + sum(
+        len(file.text.encode("utf-8")) for file in new_files
+    )
+    if total_bytes > MAX_COMBINED_UPLOAD_BYTES:
+        raise UploadedFilesTooLarge(_("The files in this conversation can total at most 100 KB."))
+    encoding = tiktoken.get_encoding("cl100k_base")
+    used = sum(len(encoding.encode_ordinary(file.text)) for file in existing_files if file.name not in new_names)
+    notices: list[str] = []
+    adjusted: list[_CachedUploadedFile] = []
+    for file in new_files:
+        original_size = len(file.text.encode("utf-8"))
+        tokens = encoding.encode_ordinary(file.text)
+        remaining = max(0, MAX_COMBINED_UPLOAD_TOKENS - used)
+        if len(tokens) > remaining:
+            kept = encoding.decode_bytes(tokens[:remaining]).decode("utf-8", errors="ignore")
+            kept_tokens = len(encoding.encode_ordinary(kept))
+            while kept_tokens > remaining:
+                kept = kept[:-1]
+                kept_tokens = len(encoding.encode_ordinary(kept))
+            notices.append(f"{file.name}: {kept_tokens:,} tokens used; the end was left out.")
+            file = UploadedFile(name=file.name, text=kept)
+        used += len(encoding.encode_ordinary(file.text))
+        adjusted.append(_CachedUploadedFile(name=file.name, text=file.text, original_size=original_size))
+    files = retained + adjusted
     if files:
         await _get_cache().set_json(
             _get_cache_key(conversation_uuid), [file.model_dump() for file in files], UPLOADED_FILES_TTL_SECONDS
         )
-    return files
+    return [UploadedFile(name=file.name, text=file.text) for file in files], notices
 
 
 async def remove_uploaded_file(conversation_uuid: UUID, file_name: str) -> None:
@@ -68,7 +118,7 @@ async def remove_uploaded_file(conversation_uuid: UUID, file_name: str) -> None:
     Nothing happens when the conversation has no file of that name.
     """
     cache, key = _get_cache(), _get_cache_key(conversation_uuid)
-    remaining_files = [file for file in await get_uploaded_files(conversation_uuid) if file.name != file_name]
+    remaining_files = [file for file in await _get_cached_files(conversation_uuid) if file.name != file_name]
     if remaining_files:
         await cache.set_json(key, [file.model_dump() for file in remaining_files], UPLOADED_FILES_TTL_SECONDS)
     else:

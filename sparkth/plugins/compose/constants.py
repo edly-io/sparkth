@@ -14,7 +14,9 @@ COMPOSE_PLUGIN_NAME = "compose"
 
 # How many megabytes of uploaded files' text one conversation can keep. The frontend limits the files' sizes to
 # the same number.
-MAX_COMBINED_UPLOAD_MB = 3
+MAX_COMBINED_UPLOAD_BYTES = 100 * 1024
+MAX_COMBINED_UPLOAD_TOKENS = 16_000
+MAX_COMBINED_UPLOAD_MB = 0.1  # legacy name retained for existing settings and migrations
 
 # How long a conversation's uploaded files are kept after its last turn.
 UPLOADED_FILES_TTL_SECONDS = 24 * 60 * 60

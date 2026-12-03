@@ -78,6 +78,13 @@ export default function ChatInterfaceInner({ conversationId }: { conversationId:
   const router = useRouter();
   const [aiKeyProblem, setAiKeyProblem] = useState<AiKeyProblem | null>(null);
   const inFlightCheckRef = useRef<Promise<AiKeyProblem | null> | null>(null);
+  const currentConversation = useRef({ id: conversationId, generation: 0 });
+  if (currentConversation.current.id !== conversationId) {
+    currentConversation.current = {
+      id: conversationId,
+      generation: currentConversation.current.generation + 1,
+    };
+  }
 
   // A concurrent second send shares this in-flight check instead of starting its own —
   // otherwise both could observe "ready" from a config that just landed and both dispatch.
@@ -140,23 +147,40 @@ export default function ChatInterfaceInner({ conversationId }: { conversationId:
   // Every send path runs through this, and it resolves false when it refuses the send.
   // A refused send keeps the typed message, so a send while a reply is running loses nothing.
   const sendIfAiKeyReady = useCallback(
-    async (dispatch: () => void): Promise<boolean> => {
+    async (dispatch: () => Promise<boolean>): Promise<boolean> => {
+      const sendGeneration = currentConversation.current.generation;
       const problem = await checkAiKeyReady();
+      if (currentConversation.current.generation !== sendGeneration) return false;
       if (problem) {
         setAiKeyProblem(problem);
         return false;
       }
       if (isTurnLive()) return false;
-      dispatch();
-      return true;
+      return dispatch();
     },
     [checkAiKeyReady, isTurnLive],
   );
 
   const handleGuardedSend = useCallback(
-    (payload: { message: string; attachments: TextAttachment[]; documentIds?: number[] }) =>
-      sendIfAiKeyReady(() => handleSend(payload)),
-    [sendIfAiKeyReady, handleSend],
+    (payload: { message: string; attachments: TextAttachment[]; documentIds?: number[] }) => {
+      const sendGeneration = currentConversation.current.generation;
+      return sendIfAiKeyReady(
+        () =>
+          new Promise<boolean>((resolve) => {
+            setError(null);
+            void handleSend(payload, (accepted, reason) => {
+              if (reason && currentConversation.current.generation === sendGeneration)
+                setError(reason);
+              resolve(accepted);
+            }).catch((err: unknown) => {
+              if (currentConversation.current.generation === sendGeneration)
+                setError(err instanceof Error ? err.message : "Something went wrong.");
+              resolve(false);
+            });
+          }),
+      );
+    },
+    [sendIfAiKeyReady, handleSend, setError],
   );
 
   const handleOptionCheck = useCallback(

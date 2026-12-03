@@ -1,6 +1,6 @@
 "use client";
 
-import { Dispatch, SetStateAction, useRef, useState } from "react";
+import { Dispatch, SetStateAction, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { isUnsentUpload, TextAttachment } from "@/plugins/compose/src/types";
 import {
@@ -9,7 +9,7 @@ import {
   removeConversationUploadedFile,
 } from "@/plugins/compose/src/client";
 import { uploadFile, UploadResponse } from "@/plugins/compose/src/upload";
-import { MAX_COMBINED_UPLOAD_BYTES, MAX_COMBINED_UPLOAD_MB } from "@/plugins/compose/src/constants";
+import { MAX_COMBINED_UPLOAD_BYTES } from "@/plugins/compose/src/constants";
 import type { AttachedDocument, AttachmentSource } from "@/plugins/compose/src/slots/attachments";
 
 interface UseChatInputProps {
@@ -41,8 +41,27 @@ export function useChatInput({
   const t = useTranslations("compose");
   // Each upload in progress, by upload ID, so removing its file can cancel it.
   const uploadsInProgress = useRef(new Map<string, AbortController>());
+  // Completed uploads can resolve before React has rendered their attachment state.
+  const uploadedTextBytes = useRef(new Map<string, number>());
+  const currentAttachments = useRef(attachments);
+  const currentConversation = useRef({ id: conversationId, generation: 0 });
+  currentAttachments.current = attachments;
+  if (currentConversation.current.id !== conversationId) {
+    currentConversation.current = {
+      id: conversationId,
+      generation: currentConversation.current.generation + 1,
+    };
+  }
+  useEffect(() => {
+    return () => {
+      for (const controller of uploadsInProgress.current.values()) controller.abort();
+      uploadsInProgress.current.clear();
+      uploadedTextBytes.current.clear();
+    };
+  }, [conversationId]);
 
   const uploadComputerFile = async (file: File) => {
+    const uploadGeneration = currentConversation.current.generation;
     // Listed straight away, so the user sees the file while it uploads.
     const uploadId = crypto.randomUUID();
     setAttachments((prev) => [
@@ -62,6 +81,34 @@ export function useChatInput({
         cancelUpload.signal,
       );
 
+      if (
+        cancelUpload.signal.aborted ||
+        currentConversation.current.generation !== uploadGeneration
+      )
+        return;
+      const known = new Map(uploadedTextBytes.current);
+      for (const attachment of currentAttachments.current) {
+        if (
+          !attachment.isSent &&
+          attachment.documentId === undefined &&
+          attachment.text !== undefined
+        ) {
+          known.set(
+            attachment.uploadId ?? attachment.name,
+            new TextEncoder().encode(attachment.text).length,
+          );
+        }
+      }
+      const textBytes = new TextEncoder().encode(data.text).length;
+      const totalBytes =
+        Array.from(known.values()).reduce((total, bytes) => total + bytes, 0) + textBytes;
+      if (totalBytes > MAX_COMBINED_UPLOAD_BYTES) {
+        setAttachments((prev) => prev.filter((a) => a.uploadId !== uploadId));
+        setUploadError(t("uploadLimitExceeded"));
+        return;
+      }
+      uploadedTextBytes.current.set(uploadId, textBytes);
+
       setAttachments((prev) =>
         prev.map((a) =>
           a.uploadId === uploadId ? { ...a, text: data.text, isUploading: false } : a,
@@ -69,7 +116,11 @@ export function useChatInput({
       );
     } catch (error) {
       // A cancelled upload's file was already removed by the user.
-      if (cancelUpload.signal.aborted) return;
+      if (
+        cancelUpload.signal.aborted ||
+        currentConversation.current.generation !== uploadGeneration
+      )
+        return;
       setAttachments((prev) => prev.filter((a) => a.uploadId !== uploadId));
       const reason = error instanceof Error ? error.message : String(error);
       setUploadError(t("uploadFailed", { name: file.name, reason }));
@@ -89,13 +140,6 @@ export function useChatInput({
 
     if (duplicateFiles.length > 0) {
       setUploadError(t("uploadSkippedDuplicates", { count: duplicateFiles.length }));
-    }
-
-    const listedBytes = listedUploads.reduce((total, a) => total + a.size, 0);
-    const newBytes = newFiles.reduce((total, file) => total + file.size, 0);
-    if (listedBytes + newBytes > MAX_COMBINED_UPLOAD_BYTES) {
-      setUploadError(t("uploadLimitExceeded", { limitMb: MAX_COMBINED_UPLOAD_MB }));
-      return;
     }
 
     await Promise.all(newFiles.map(uploadComputerFile));
@@ -156,6 +200,7 @@ export function useChatInput({
     const { documentId, uploadId } = removed;
     if (documentId === undefined) {
       if (uploadId !== undefined) uploadsInProgress.current.get(uploadId)?.abort();
+      if (uploadId !== undefined) uploadedTextBytes.current.delete(uploadId);
       setAttachments((prev) => prev.filter((a) => a.uploadId !== uploadId));
       // The server keeps a sent upload for the conversation, so it has to forget it too.
       if (removed.isSent && conversationId) {
@@ -183,6 +228,7 @@ export function useChatInput({
 
   const handleSend = async () => {
     if (!canSend) return;
+    const sendGeneration = currentConversation.current.generation;
 
     const unsentUploads = attachments.filter(isUnsentUpload);
 
@@ -198,12 +244,15 @@ export function useChatInput({
       // (critical for new conversations where they haven't been persisted yet)
       ...(documentIds.length > 0 && { documentIds }),
     });
-    if (!accepted) return;
+    if (!accepted || currentConversation.current.generation !== sendGeneration) return;
 
     setMessage("");
     // Every file stays listed: documents remain attached, and the server keeps a sent upload for the
     // conversation.
     const sentUploadIds = new Set(unsentUploads.map((a) => a.uploadId));
+    for (const uploadId of sentUploadIds) {
+      if (uploadId !== undefined) uploadedTextBytes.current.delete(uploadId);
+    }
     setAttachments((prev) =>
       prev.map((a) =>
         a.uploadId !== undefined && sentUploadIds.has(a.uploadId) ? { ...a, isSent: true } : a,
