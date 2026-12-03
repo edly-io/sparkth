@@ -54,13 +54,17 @@ class LaunchContext(BaseModel):
 
 
 class ActivityConfig(BaseModel):
-    """Everything the embed shell needs to render one activity for one learner, inlined into its page."""
+    """Everything the embed shell needs to render one activity for one learner, inlined into its page.
+
+    ``state_url`` answers the same state again, for a page that fetches it instead of reading it here.
+    """
 
     activity: str
     context: LaunchContext
     permission: str
     state: dict[str, Any]
     ui_url: str
+    state_url: str
     asset_base_url: str
     action_base_url: str
     ws_url: str

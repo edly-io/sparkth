@@ -171,8 +171,8 @@ for a launch from a course, because only the LMS knows who may author the course
 preview, after checking that the previewing user may open the activity at that level. Sparkth serves the level
 only when the account the launch is checked for holds a permission that allows it.
 
-The embed page, each of its assets, each action POST, and the socket (when it opens and on every action it
-sends) are checked against the token's level:
+The embed page, each of its assets, its state, each action POST, and the socket (when it opens and on every
+action it sends) are checked against the token's level:
 
 - A preview token is checked for the Sparkth user it names.
 - Any other token is checked for the built-in `pxc_lms` account, which stands for the connected LMS.
@@ -319,7 +319,7 @@ else its own.
 Any other deployment behind a TLS-terminating proxy or ingress must set `FORWARDED_ALLOW_IPS`
 to the proxy's address, and the proxy must send `X-Forwarded-Proto`. Otherwise an HTTPS
 learner is seen as `http`, the inline configuration's `ws_url` comes back `ws://`, and the
-browser refuses it as mixed content. This is not unique to the socket: `ui_url`,
+browser refuses it as mixed content. This is not unique to the socket: `ui_url`, `state_url`,
 `asset_base_url` and `action_base_url` are all built from `request.url_for` and share the same
 dependency. It matters more here, because a blocked WebSocket kills the activity outright
 rather than one asset.
@@ -368,11 +368,13 @@ keeps its action queue in memory.
 
 The page needs nothing from Sparkth's origin. Every route it uses authenticates by the launch
 token in the query string, never by cookie. The activity configuration is inlined in the embed
-page, and the client scripts, the activity assets and the action POSTs answer with
+page, and the client scripts, the activity assets, the activity state and the action POSTs answer with
 `Access-Control-Allow-Origin: *` (the POSTs also answer their preflight).
 
 The plugin's own errors, such as a 401 for an expired token or a 403 for a refused launch, carry
-the same header, so the client reads the status and shows the same notices as the socket. FastAPI's
+the same header, so the client reads the status and shows the same notices as the socket. The embed
+page itself answers those refusals, and a missing activity, with a short HTML page in the request's
+language instead of a JSON body, under the same sandbox policy and header, since a person reads it. FastAPI's
 422 for a malformed request, an unhandled 500 and the 403 for a disabled plugin carry no CORS
 header, so the browser reports them as a network failure. Each of those leaves the action queued,
 as does any network failure. The plugin's 422 for an action that cannot run drops it instead (see

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sparkth 0.1.11\n"
 "Report-Msgid-Bugs-To: https://github.com/edly-io/sparkth/issues\n"
-"POT-Creation-Date: 2026-10-07 13:46+0500\n"
+"POT-Creation-Date: 2026-12-02 15:03+0500\n"
 "PO-Revision-Date: 2026-09-07 20:12+0500\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: fr\n"
@@ -18,79 +18,105 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
 
-#: sparkth/plugins/pxc/permissions.py:15 sparkth/plugins/pxc/plugin.py:85
-msgid "PXC Activities"
-msgstr "Activités PXC"
-
-#: sparkth/plugins/pxc/plugin.py:86
-msgid "Portable, sandboxed learning activities hosted by Sparkth"
-msgstr "Activités d'apprentissage portables et isolées hébergées par Sparkth"
-
-#: sparkth/plugins/pxc/plugin.py:89
-msgid "Activities"
-msgstr "Activités"
-
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
 #: sparkth/plugins/pxc/agent.py:17
 msgid "Working on your activity…"
 msgstr "Travail en cours sur votre activité…"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/pxc/permissions.py:20
+#: sparkth/plugins/pxc/constants.py:75
+msgid ""
+"This activity link is no longer valid. Reload the page to try again, and "
+"tell your instructor if it keeps happening."
+msgstr ""
+"Ce lien d'activité n'est plus valide. Rechargez la page pour réessayer "
+"et prévenez votre enseignant si le problème persiste."
+
+# Machine-generated translation (LLM), not yet reviewed by a native speaker.
+#: sparkth/plugins/pxc/constants.py:78
+msgid "You do not have permission to do this."
+msgstr "Vous n'avez pas l'autorisation de faire cela."
+
+# Machine-generated translation (LLM), not yet reviewed by a native speaker.
+#: sparkth/plugins/pxc/constants.py:79
+msgid "This activity is no longer available."
+msgstr "Cette activité n'est plus disponible."
+
+#: sparkth/plugins/pxc/permissions.py:25 sparkth/plugins/pxc/plugin.py:82
+msgid "PXC Activities"
+msgstr "Activités PXC"
+
+# Machine-generated translation (LLM), not yet reviewed by a native speaker.
+#: sparkth/plugins/pxc/permissions.py:30
 msgid "See activities"
 msgstr "Voir les activités"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/pxc/permissions.py:21
+#: sparkth/plugins/pxc/permissions.py:31
 msgid "List activities and read their files."
 msgstr "Lister les activités et lire leurs fichiers."
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/pxc/permissions.py:26
+#: sparkth/plugins/pxc/permissions.py:36
 msgid "Edit activities"
 msgstr "Modifier les activités"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/pxc/permissions.py:27
+#: sparkth/plugins/pxc/permissions.py:37
 msgid "Change activities from chat."
 msgstr "Modifier les activités depuis le chat."
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/pxc/permissions.py:32
+#: sparkth/plugins/pxc/permissions.py:42
 msgid "Delete activities"
 msgstr "Supprimer les activités"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/pxc/permissions.py:33
-msgid "Delete activities, with their learners' data, from every course that uses them."
-msgstr "Supprimer les activités, avec les données de leurs étudiants, de tous les cours qui les utilisent."
+#: sparkth/plugins/pxc/permissions.py:43
+msgid ""
+"Delete activities, with their learners' data, from every course that uses"
+" them."
+msgstr ""
+"Supprimer les activités, avec les données de leurs étudiants, de tous les"
+" cours qui les utilisent."
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/pxc/permissions.py:39
+#: sparkth/plugins/pxc/permissions.py:49
 msgid "Place activities"
 msgstr "Placer les activités"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/pxc/permissions.py:40
+#: sparkth/plugins/pxc/permissions.py:50
 msgid "Put activities into LMS courses."
 msgstr "Placer les activités dans des cours du LMS."
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/pxc/permissions.py:53
+#: sparkth/plugins/pxc/permissions.py:57
 msgid "Play activities"
 msgstr "Lancer les activités"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/pxc/permissions.py:54
+#: sparkth/plugins/pxc/permissions.py:58
 msgid "Open activities as a learner."
 msgstr "Ouvrir les activités en tant qu'apprenant."
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/pxc/permissions.py:59
+#: sparkth/plugins/pxc/permissions.py:63
 msgid "Edit activities as an author"
 msgstr "Modifier les activités en tant qu'auteur"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/pxc/permissions.py:60
+#: sparkth/plugins/pxc/permissions.py:64
 msgid "Open activities as their author, which also opens them as a learner."
-msgstr "Ouvrir les activités en tant qu'auteur, ce qui les ouvre aussi en tant qu'apprenant."
+msgstr ""
+"Ouvrir les activités en tant qu'auteur, ce qui les ouvre aussi en tant "
+"qu'apprenant."
+
+#: sparkth/plugins/pxc/plugin.py:83
+msgid "Portable, sandboxed learning activities hosted by Sparkth"
+msgstr "Activités d'apprentissage portables et isolées hébergées par Sparkth"
+
+#: sparkth/plugins/pxc/plugin.py:86
+msgid "Activities"
+msgstr "Activités"
+

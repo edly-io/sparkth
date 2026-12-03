@@ -10,8 +10,10 @@ This guide covers only what the pxc plugin does for Open edX.
 `PXC_LAUNCH_SECRET` must hold the same value as the XBlock's `SPARKTH_PXC_LAUNCH_SECRET`. Set it
 in `.env.local`, or in an environment variable of the same name.
 
-An empty secret fails closed: every launch gets `401 Launch tokens are not configured`. A secret
-that does not match gives `401 Bad launch token signature`.
+An empty secret fails closed: Sparkth refuses every launch with a 401, and the embed shows the
+learner a page saying the link is no longer valid. Sparkth's log names the cause:
+`Launch tokens are not configured` for an empty secret, `Bad launch token signature` for one that
+does not match.
 
 ## Launch tokens
 

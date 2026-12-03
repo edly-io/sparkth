@@ -10,20 +10,26 @@ loop for every other request in the process.
 """
 
 import asyncio
+import html
 from dataclasses import replace
 from pathlib import Path
 
 import pxc.lib
 from fastapi import APIRouter, Depends, Query, Request, Response, WebSocket, status
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from starlette.websockets import WebSocketDisconnect
 
+from sparkth.lib.i18n import get_locale
 from sparkth.lib.log import get_logger
 from sparkth.plugins.pxc.actions import perform_action
 from sparkth.plugins.pxc.activities import asset_path
 from sparkth.plugins.pxc.constants import (
+    PXC_CLIENT_SCRIPT_HEADERS,
     PXC_CORS_HEADERS,
+    PXC_EMBED_REFUSALS,
+    PXC_EXCEPTION_STATUSES,
     PXC_PREFLIGHT_HEADERS,
+    PXC_REFUSAL_PAGE_STYLE,
     PXC_SANDBOX_HEADERS,
 )
 from sparkth.plugins.pxc.event_bus import EVENT_BUS, subscribe_socket
@@ -68,16 +74,32 @@ _CLIENT_FILES = {
 
 
 @router.get("/embed", response_class=HTMLResponse)
-async def embed_activity(
-    request: Request, claims: LaunchClaims = Depends(get_launch_claims), token: str = Query()
-) -> HTMLResponse:
+async def embed_activity(request: Request, token: str = Query()) -> HTMLResponse:
     """The document an LMS iframes to show one activity to one learner.
 
     The activity's configuration is inlined as a JSON script element, so the client reads it
     without a request of its own.
 
+    A refused launch (a bad token, a launch the account may not make, a missing activity) gets a
+    short page saying so in the request's language, with the refusal's status, rather than the JSON
+    body the other learner routes answer with: a person reads this document, not a script.
+
     Served under a sandbox CSP, so the document has an opaque origin however it is opened, and
     activity code in it cannot reach Sparkth's own storage.
+    """
+    try:
+        claims = await get_launch_claims(token)
+        return await _build_embed_page(claims, token, request)
+    except tuple(PXC_EMBED_REFUSALS) as err:
+        logger.warning("Refused a PXC embed with %s: %s", type(err).__name__, err)
+        return _build_refusal_page(err)
+
+
+async def _build_embed_page(claims: LaunchClaims, token: str, request: Request) -> HTMLResponse:
+    """The page that renders the activity for this launch.
+
+    Raises:
+        PxcActivityNotFound: if the activity, or the revision the launch reads, is not on disk.
     """
     # Every request this page makes reads the revision live now, so an update cannot mix two revisions.
     revision = live_revision(claims.activity)
@@ -98,6 +120,22 @@ async def embed_activity(
     )
 
 
+def _build_refusal_page(err: Exception) -> HTMLResponse:
+    """A short page telling a person why the embed refused them, with the refusal's status.
+
+    A subclass of a mapped refusal gets the page of the class it extends.
+    """
+    refusal_type = next(refusal_type for refusal_type in PXC_EMBED_REFUSALS if isinstance(err, refusal_type))
+    message = PXC_EMBED_REFUSALS[refusal_type]
+    return HTMLResponse(
+        "<!DOCTYPE html>"
+        f'<html lang="{get_locale()}"><head><meta charset="utf-8"><style>{PXC_REFUSAL_PAGE_STYLE}</style></head>'
+        f'<body><p role="alert">{html.escape(str(message))}</p></body></html>',
+        PXC_EXCEPTION_STATUSES[refusal_type],
+        PXC_SANDBOX_HEADERS | PXC_CORS_HEADERS,
+    )
+
+
 async def _activity_config(claims: LaunchClaims, token: str, request: Request) -> ActivityConfig:
     """This activity's state, context and asset URLs for the launching learner.
 
@@ -106,23 +144,38 @@ async def _activity_config(claims: LaunchClaims, token: str, request: Request) -
     runtime = await asyncio.to_thread(build_runtime, claims)
     state = await asyncio.to_thread(read_state, runtime)
     base = str(request.url_for("embed_activity")).rsplit("/embed", 1)[0]
-    # ui_url and ws_url carry the token; the two base URLs do not, because the client appends the
-    # page's data-pxc-token itself in SparkthPXC's methods.
+    # ui_url, state_url and ws_url carry the token; the two base URLs do not, because the client
+    # appends the page's data-pxc-token itself in SparkthPXC's methods.
     return ActivityConfig(
         activity=claims.activity,
         context=LaunchContext(activity_id=claims.activity_instance, course_id=claims.course_id, user_id=claims.user_id),
         permission=runtime.permission.value,
         state=dict(state),
         ui_url=f"{base}/assets/{runtime.ui_path}?token={token}",
+        state_url=f"{request.url_for('get_activity_state')}?token={token}",
         asset_base_url=f"{base}/assets",
         action_base_url=f"{base}/actions",
         ws_url=f"{request.url_for('activity_socket')}?token={token}",
     )
 
 
+@router.get("/state")
+async def get_activity_state(claims: LaunchClaims = Depends(get_launch_claims)) -> JSONResponse:
+    """Answer the activity state for the launching learner.
+
+    Raises:
+        PxcSandboxFailure: if the activity's sandbox fails to produce the state.
+    """
+    runtime = await asyncio.to_thread(build_runtime, claims)
+    state = await asyncio.to_thread(read_state, runtime)
+    return JSONResponse(state, headers=PXC_CORS_HEADERS)
+
+
 @router.get("/client/{file_name}")
 async def client_script(file_name: str) -> FileResponse:
     """Serve one of the client scripts the activity page loads.
+
+    A browser revalidates its cached copy before reusing it, so a script always matches the embed page it runs on.
 
     Raises:
         PxcAssetNotFound: if ``file_name`` is not one of them.
@@ -130,7 +183,7 @@ async def client_script(file_name: str) -> FileResponse:
     path = _CLIENT_FILES.get(file_name)
     if path is None:
         raise PxcAssetNotFound(f"Unknown client script: {file_name}")
-    return FileResponse(path, media_type="text/javascript", headers=PXC_CORS_HEADERS)
+    return FileResponse(path, media_type="text/javascript", headers=PXC_CLIENT_SCRIPT_HEADERS)
 
 
 @router.get("/assets/{file_path:path}")
