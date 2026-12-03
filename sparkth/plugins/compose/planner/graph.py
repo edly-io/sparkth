@@ -22,6 +22,7 @@ from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.planner.middleware import (
     end_at_repeat_hand_off,
     end_turn_after_agent_offers_choices,
+    end_turn_after_failed_step,
     enforce_plan,
     enforce_rejected_call_limit,
     enforce_step_limit,
@@ -101,9 +102,10 @@ def build_planner(
         plan_tools.append(DROP_PLAN_TOOL)
     tools = [*(build_handoff_tool(agent) for agent in agents), *plan_tools, REFUSAL_TOOL]
     # After-model hooks run in reverse order: a reply is trimmed to one call, checked against each limit,
-    # then checked for a repeat hand-off. The before-model hook runs each time before the planner is asked.
+    # then checked for a repeat hand-off. The before-model hooks run each time before the planner is asked.
     middleware: list[AgentMiddleware[Any, Any, Any]] = [
         end_turn_after_agent_offers_choices,
+        end_turn_after_failed_step,
         end_at_repeat_hand_off(existing_plan),
         enforce_step_limit(existing_plan),
         enforce_rejected_call_limit(existing_plan),

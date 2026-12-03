@@ -829,8 +829,10 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   Compose writes, not the planner: the tasks done, the tasks left, and the choices to continue or to
   stop here. The plan then waits at that step.
 - **Replies.** Each agent's reply streams as it is written, and a later step reads what earlier steps
-  returned. Once a tool call of a step has failed, what its agent writes before calling a tool again
-  never shows, and the rest of its reply shows a message at a time. An agent's question or choices
+  returned. A step whose agent's last tool call failed could not be done: the turn ends after the
+  agent's reply. On failure, the plan stays at that step as it is not done, and the next message that
+  carries the plan on runs it again. After a tool call fails in a step, the author doesn't see what
+  the agent writes while it tries again. The rest of the agent's reply shows one whole message at a time. An agent's question or choices
   are the last thing the author reads, and their answer continues that work: a reply that ends with
   choices ends the turn, whatever was left to run. All of a turn's replies are stored as one reply,
   which lists the agents its steps went to; when a step fails, what was written before it is kept as
