@@ -9,6 +9,7 @@ import {
   useState,
   useTransition,
   type FocusEvent,
+  type ReactElement,
   type RefObject,
 } from "react";
 import { useTranslations } from "next-intl";
@@ -124,7 +125,7 @@ function PluginListEmpty({
 }: {
   hasPlugins: boolean;
   onShowAll: () => void;
-}) {
+}): ReactElement {
   const t = useTranslations("plugins");
   if (!hasPlugins) return <p className="text-muted-foreground">{t("empty")}</p>;
   return (

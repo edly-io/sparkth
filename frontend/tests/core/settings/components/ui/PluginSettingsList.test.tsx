@@ -294,7 +294,7 @@ describe("PluginSettingsList filter", () => {
   });
 });
 
-// Twelve plugins, "p01" to "p12", named "Plugin 01" to "Plugin 12"; `blocked` ones are off system-wide.
+// `count` plugins from "p01", named "Plugin 01" onwards; the `blocked` numbers are off system-wide.
 function numbered(count: number, blocked: number[] = []): PluginState[] {
   return Array.from({ length: count }, (_, index) => {
     const number = String(index + 1).padStart(2, "0");
