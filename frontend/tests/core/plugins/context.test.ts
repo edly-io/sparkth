@@ -222,4 +222,17 @@ describe("refreshPlugins order", () => {
     expect(result.current.error).toBeNull();
     expect(result.current.plugins).toEqual(newer);
   });
+
+  it("keeps the newest failure when an older refresh succeeds after it", async () => {
+    const { result, answers } = await startTwoRefreshes();
+
+    answers[1](jsonResponse({ detail: "boom" }, 500));
+    await flush();
+    answers[0](jsonResponse(older));
+    await flush();
+
+    expect(result.current.loading).toBe(false);
+    expect(result.current.error).toBe("Failed to fetch plugins: boom");
+    expect(result.current.plugins).toEqual([]);
+  });
 });
