@@ -424,7 +424,8 @@ async def _turn_events(
     started runs only once this generator is asked for its next event. A refusal arrives as the
     refusal sentence. Yields ``plan`` with the steps of a plan the turn makes, and ``plan_step``
     with the number of each step of that plan or of ``planner_setup``'s existing plan, when the step
-    starts, once it has run, or when the plan waits at it.
+    starts, once it has run, or when the plan waits at it. Yields ``plan_dropped`` when the planner
+    drops that existing plan.
     """
     planner = _planner_for_turn(planner_setup, provider, max_tool_executions)
     # A structured reply is data for later steps, so the author never sees it.
@@ -565,6 +566,7 @@ async def stream_turn(
       {"type": "plan_step", "number": int, "ran": bool}
                                                — a step of that plan, or of ``planner_setup``'s
                                                  existing plan, starting, or having run
+      {"type": "plan_dropped"}                 — the planner dropped ``planner_setup``'s existing plan
       {"type": "token",     "content": str}   — text to display
       {"type": "tool_start","name": str}       — tool execution beginning
       {"type": "tool_end",  "name": str, "failure": ToolFailureKind | None}
@@ -584,6 +586,7 @@ async def stream_turn(
                     TurnEventType.ROUTED
                     | TurnEventType.PLAN
                     | TurnEventType.PLAN_STEP
+                    | TurnEventType.PLAN_DROPPED
                     | TurnEventType.TOKEN
                     | TurnEventType.TOOL_START
                     | TurnEventType.STRUCTURED_REPLY

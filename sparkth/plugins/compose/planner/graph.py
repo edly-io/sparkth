@@ -29,6 +29,7 @@ from sparkth.plugins.compose.planner.middleware import (
     record_denied_agent_calls,
 )
 from sparkth.plugins.compose.planner.tools import (
+    DROP_PLAN_TOOL,
     REFUSAL_TOOL,
     build_handoff_tool,
     show_plan_tool,
@@ -96,6 +97,8 @@ def build_planner(
     # Nobody to give a step to means nothing to plan.
     plan_tools = [show_plan_tool(agent_names)] if agent_names else []
     existing_plan = _get_plan_or_none(existing_plan, agent_names)
+    if existing_plan is not None:
+        plan_tools.append(DROP_PLAN_TOOL)
     tools = [*(build_handoff_tool(agent) for agent in agents), *plan_tools, REFUSAL_TOOL]
     # After-model hooks run in reverse order: a reply is trimmed to one call, checked against each limit,
     # then checked for a repeat hand-off. The before-model hook runs each time before the planner is asked.

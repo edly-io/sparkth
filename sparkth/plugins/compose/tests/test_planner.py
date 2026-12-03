@@ -27,7 +27,7 @@ from sparkth.plugins.compose.constants import (
     STOPPED_EARLY_NOTICE,
 )
 from sparkth.plugins.compose.enums import TurnEventType
-from sparkth.plugins.compose.lib.constants import REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
+from sparkth.plugins.compose.lib.constants import DROP_PLAN_TOOL_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.plugins.compose.lib.enums import OptionsFence
 from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.llm import build_turn_agent
@@ -719,6 +719,27 @@ class TestAPlanFromAnEarlierMessage:
 
         assert _step_results(messages) == [_step("Here is the lesson."), _step("Here is the activity.")]
         assert messages[-1].text == "Both are done."
+
+    async def test_dropping_it_is_not_a_step(self) -> None:
+        """A new plan may still follow, which no plan may after a step."""
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[{"name": DROP_PLAN_TOOL_NAME, "args": {}, "id": "drop"}]),
+            AIMessage("", tool_calls=[_plan((STUB_AGENT.name, "Write a quiz"), (OTHER_AGENT.name, "Build it"))]),
+        )
+
+        messages = await _run(planner_model, *_both_agents(), existing_plan=WRITE_THEN_BUILD)
+
+        assert _rejected(messages, SHOW_PLAN_TOOL_NAME) == []
+        assert _rejected(messages, DROP_PLAN_TOOL_NAME) == []
+
+    async def test_there_is_none_to_drop_without_one(self) -> None:
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[{"name": DROP_PLAN_TOOL_NAME, "args": {}, "id": "drop"}]),
+        )
+
+        messages = await _run(planner_model, *_both_agents())
+
+        assert len(_rejected(messages, DROP_PLAN_TOOL_NAME)) == 1
 
     async def test_it_is_dropped_when_a_step_left_is_for_someone_the_turn_does_not_have(self) -> None:
         """The plan can't be finished, so the planner isn't shown it and its numbers bind nothing."""
