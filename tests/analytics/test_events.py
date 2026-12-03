@@ -48,11 +48,9 @@ def test_add_item_registers_by_identity() -> None:
     assert get_event_schema("sample.event", 7) is _SampleEvent
 
 
-def test_add_item_same_class_twice_raises() -> None:
-    # Re-adding the same object under an already-registered key raises
+def test_add_item_same_class_twice_is_a_noop() -> None:
     ANALYTICS_EVENTS.add_item(_SampleEvent)
-    with pytest.raises(ValueError):
-        ANALYTICS_EVENTS.add_item(_SampleEvent)
+    ANALYTICS_EVENTS.add_item(_SampleEvent)
     assert get_event_schema("sample.event", 7) is _SampleEvent
 
 

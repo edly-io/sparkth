@@ -94,9 +94,9 @@ class KeyedItemHook(Generic[K, T]):
 
     Generalizes :class:`SingleNamedItemHook` (which keys by ``item.name``) to any
     hashable key — e.g. a composite ``(event_type, version)``, or a field of the item
-    such as the ``exc_type`` in an ``(exc_type, handler)`` entry. Adding a second item
-    whose key is already present raises ``ValueError``. Callers that want a domain-specific
-    error validate before / translate around ``add_item`` (as the analytics factory does).
+    such as the ``exc_type`` in an ``(exc_type, handler)`` entry. Adding the same item again
+    is a no-op, so a module imported twice stays harmless. Adding a different item under a
+    key already taken raises ``ValueError``, which a caller that wants its own error translates.
     """
 
     def __init__(self, key: Callable[[T], K]) -> None:
@@ -105,7 +105,7 @@ class KeyedItemHook(Generic[K, T]):
 
     def add_item(self, item: T) -> None:
         key = self._key(item)
-        if key in self._items:
+        if key in self._items and self._items[key] is not item:
             raise ValueError(f"Duplicate hook item for key {key!r}")
         self._items[key] = item
 

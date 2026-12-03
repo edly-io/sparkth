@@ -20,6 +20,9 @@ from sparkth.core.audit.enums import AuditOutcome
 from sparkth.core.audit.exceptions import DuplicateAuditEventTypeError, UnknownAuditEventTypeError
 from sparkth.core.audit.types import AuditActor, AuditChange, AuditModelInfo, AuditTarget, AuditToolCall
 from sparkth.lib.hooks import KeyedItemHook
+from sparkth.lib.log import get_logger
+
+logger = get_logger(__name__)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -117,12 +120,11 @@ class AuditEventTypeHook(KeyedItemHook[str, type[BaseAuditEvent]]):
         category, _, action = event_type.partition(".")
         if not category or not action:
             raise ValueError(f"Audit event type must be 'category.action', got '{event_type}'")
-        registered = self.get(event_type)
-        if registered is event_cls:
-            return event_cls
-        if registered is not None:
-            raise DuplicateAuditEventTypeError(event_type)
-        self.add_item(event_cls)
+        try:
+            self.add_item(event_cls)
+        except ValueError as err:
+            logger.error("Audit event type '%s' is already registered to a different class", event_type)
+            raise DuplicateAuditEventTypeError(event_type) from err
         return event_cls
 
     def resolve(self, event_type: str) -> type[BaseAuditEvent]:
