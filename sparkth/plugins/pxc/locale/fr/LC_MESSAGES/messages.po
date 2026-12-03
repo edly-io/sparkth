@@ -24,17 +24,21 @@ msgid "Working on your activity…"
 msgstr "Travail en cours sur votre activité…"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/pxc/constants.py:42
-msgid "This activity link is no longer valid. Reload the page to continue."
-msgstr "Ce lien d'activité n'est plus valide. Rechargez la page pour continuer."
+#: sparkth/plugins/pxc/constants.py:75
+msgid ""
+"This activity link is no longer valid. Reload the page to try again, and "
+"tell your instructor if it keeps happening."
+msgstr ""
+"Ce lien d'activité n'est plus valide. Rechargez la page pour réessayer "
+"et prévenez votre enseignant si le problème persiste."
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/pxc/constants.py:44
-msgid "You do not have permission to open this activity."
-msgstr "Vous n'avez pas l'autorisation d'ouvrir cette activité."
+#: sparkth/plugins/pxc/constants.py:78
+msgid "You do not have permission to do this."
+msgstr "Vous n'avez pas l'autorisation de faire cela."
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/pxc/constants.py:45
+#: sparkth/plugins/pxc/constants.py:79
 msgid "This activity is no longer available."
 msgstr "Cette activité n'est plus disponible."
 

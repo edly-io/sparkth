@@ -7,7 +7,7 @@ than a repeat of the same one. The Compose agent and the MCP tools are per plugi
 so they register in ``__init__``.
 """
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends
 
 from sparkth.lib.content.hooks import ContentContributor, register_content_contributor
 from sparkth.lib.exceptions.handlers import register_exception_handler
@@ -27,38 +27,21 @@ from sparkth.lib.plugins import SparkthPlugin
 from sparkth.lib.routes import register_router
 from sparkth.plugins.compose.lib.hooks import register_agent
 from sparkth.plugins.pxc.agent import PXC_ACTIVITY_BUILDER
-from sparkth.plugins.pxc.constants import PXC_CORS_HEADERS, PXC_PLUGIN_NAME
-from sparkth.plugins.pxc.contributor import build_pxc_block, list_pxc_options, record_pxc_placement
-from sparkth.plugins.pxc.exceptions import (
-    PxcActionRejected,
-    PxcActivityNotFound,
-    PxcActivityNotPermitted,
-    PxcAssetNotFound,
-    PxcDuplicateActivityName,
-    PxcInvalidLaunchToken,
-    PxcLaunchNotConfigured,
-    PxcSandboxFailure,
+from sparkth.plugins.pxc.constants import (
+    PXC_AUTHOR_ONLY_EXCEPTIONS,
+    PXC_CORS_HEADERS,
+    PXC_EXCEPTION_STATUSES,
+    PXC_PLUGIN_NAME,
 )
+from sparkth.plugins.pxc.contributor import build_pxc_block, list_pxc_options, record_pxc_placement
 from sparkth.plugins.pxc.routes import router as learner_router
 from sparkth.plugins.pxc.routes.activities import router as activity_router
 from sparkth.plugins.pxc.tools import PXC_TOOLS
 
-# A bad launch token is 401: the token is the learner's only credential here, and the caller
-# can get a fresh one by reloading the page. A missing permission is 403: the request is
-# understood and refused. A duplicate activity name is 500 — it is a broken deployment, not a
-# bad request. An unconfigured launch secret is 503: the author's request is fine and the
-# deployment is not. A sandbox failure is 422, like a refused action: the request was fine but
-# the activity could not process it, and unlike a 5xx a proxy never sends it, so the embed page
-# can drop that action without dropping one a redeploy refused. Errors the embed page can hit
-# carry CORS headers so it can read them.
-register_exception_handler(PxcActivityNotFound, status.HTTP_404_NOT_FOUND, PXC_CORS_HEADERS)
-register_exception_handler(PxcActivityNotPermitted, status.HTTP_403_FORBIDDEN, PXC_CORS_HEADERS)
-register_exception_handler(PxcAssetNotFound, status.HTTP_404_NOT_FOUND, PXC_CORS_HEADERS)
-register_exception_handler(PxcInvalidLaunchToken, status.HTTP_401_UNAUTHORIZED, PXC_CORS_HEADERS)
-register_exception_handler(PxcActionRejected, status.HTTP_422_UNPROCESSABLE_CONTENT, PXC_CORS_HEADERS)
-register_exception_handler(PxcLaunchNotConfigured, status.HTTP_503_SERVICE_UNAVAILABLE)
-register_exception_handler(PxcSandboxFailure, status.HTTP_422_UNPROCESSABLE_CONTENT, PXC_CORS_HEADERS)
-register_exception_handler(PxcDuplicateActivityName, status.HTTP_500_INTERNAL_SERVER_ERROR)
+# Errors the embed page can hit carry CORS headers so it can read them.
+for exc_type, status_code in PXC_EXCEPTION_STATUSES.items():
+    headers = None if issubclass(exc_type, PXC_AUTHOR_ONLY_EXCEPTIONS) else PXC_CORS_HEADERS
+    register_exception_handler(exc_type, status_code, headers)
 
 # PLUGIN_ROUTERS keeps one router per plugin, so both surfaces go in under one parent.
 pxc_router = APIRouter()
