@@ -1,0 +1,157 @@
+"use client";
+
+import { useId, useMemo, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
+import { twMerge } from "tailwind-merge";
+import { Alert } from "@/core/components/ui/Alert";
+import { Combobox } from "@/core/permissions/components/ui/Combobox";
+import { useOptionFilter } from "@/core/permissions/hooks";
+import { formatRoleName } from "@/core/permissions/roleDisplay";
+import type {
+  GroupResponse,
+  RoleResponse,
+  Scope,
+  ScopeChoice,
+  ScopeObject,
+} from "@/core/permissions/types";
+
+/** The scopes a role can be given at, in the order the picker shows them. */
+const OFFERED_SCOPES = ["group", "role", "whitelist", "global"] as const satisfies readonly Scope[];
+
+/**
+ * Lets the user choose where a role applies: a scope and, for one group or one role, which
+ * one. Warns that the whole platform applies everywhere.
+ */
+export function ScopePicker({
+  roles,
+  groups,
+  value,
+  onChange,
+}: {
+  roles: RoleResponse[];
+  groups: GroupResponse[];
+  value: ScopeChoice | null;
+  onChange: (choice: ScopeChoice) => void;
+}) {
+  const t = useTranslations("permissions.assign");
+  const warningId = useId();
+  // Built once per list, so the search sees the same options on every render and keeps its highlight.
+  const groupObjects = useMemo(
+    () => groups.map((group) => ({ id: String(group.id), name: group.name })),
+    [groups],
+  );
+  const roleObjects = useMemo(
+    () => roles.map((role) => ({ id: String(role.id), name: formatRoleName(role.name) })),
+    [roles],
+  );
+
+  return (
+    <div className="space-y-4">
+      <fieldset className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2.5">
+        <legend className="sr-only">{t("steps.scope")}</legend>
+        {OFFERED_SCOPES.map((scope) => (
+          <label
+            key={scope}
+            className={twMerge(
+              "cursor-pointer rounded-xl border bg-card px-4 py-3 focus-within:ring-2 focus-within:ring-primary-500",
+              value?.scope === scope
+                ? "border-primary-500 bg-primary-50 ring-1 ring-primary-500 dark:bg-primary-500/10"
+                : "border-border hover:border-primary-300",
+            )}
+          >
+            <input
+              type="radio"
+              name="scope"
+              className="sr-only"
+              checked={value?.scope === scope}
+              onChange={() => onChange({ scope, object: null })}
+              aria-describedby={
+                scope === "global" && value?.scope === "global" ? warningId : undefined
+              }
+            />
+            <span className="block text-[15px] font-semibold text-foreground">
+              {t(`where.${scope}.title`)}
+            </span>
+            <span className="mt-1 block text-[13px] text-muted-foreground">
+              {t(`where.${scope}.description`)}
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      {value?.scope === "group" && (
+        <ObjectSearch
+          kind="groups"
+          options={groupObjects}
+          value={value.object}
+          onChange={(object) => onChange({ scope: "group", object })}
+        />
+      )}
+      {value?.scope === "role" && (
+        <ObjectSearch
+          kind="roles"
+          options={roleObjects}
+          value={value.object}
+          onChange={(object) => onChange({ scope: "role", object })}
+        />
+      )}
+      {value?.scope === "global" && (
+        <Alert id={warningId} severity="warning" role="note" className="max-w-xl">
+          {t.rich("where.global.warning", { strong })}
+        </Alert>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A search over the groups or the roles that chooses one; changing the search forgets the one
+ * chosen.
+ */
+function ObjectSearch({
+  kind,
+  options,
+  value,
+  onChange,
+}: {
+  kind: "groups" | "roles";
+  options: ScopeObject[];
+  value: ScopeObject | null;
+  onChange: (object: ScopeObject | null) => void;
+}) {
+  const t = useTranslations("permissions.assign");
+  const { search, setSearch, matching } = useOptionFilter(
+    options,
+    (option) => option.name,
+    value?.name,
+  );
+
+  return (
+    <div className="max-w-xl">
+      <Combobox
+        label={t(`where.${kind}.which`)}
+        listLabel={t(`${kind}.listLabel`)}
+        placeholder={t(`where.${kind}.placeholder`)}
+        search={search}
+        onSearchChange={(text) => {
+          setSearch(text);
+          if (value) onChange(null);
+        }}
+        options={matching}
+        getOptionKey={(option) => option.id}
+        renderOption={(option) => (
+          <span className="text-sm font-medium text-foreground">{option.name}</span>
+        )}
+        onChoose={(option) => {
+          setSearch(option.name);
+          onChange(option);
+        }}
+        showAllLabel={t(`${kind}.showAll`)}
+        noMatchesMessage={t(`${kind}.noMatches`, { search: search.trim() })}
+      />
+    </div>
+  );
+}
+
+function strong(chunks: ReactNode) {
+  return <strong className="font-semibold">{chunks}</strong>;
+}

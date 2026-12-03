@@ -244,14 +244,15 @@ export function useUserSearch(token: string | null): {
 }
 
 /**
- * The search text of a picker over options already loaded, and the options whose text contains it,
- * ignoring case and spaces around the search.
+ * The search text of a picker over options already loaded, starting from `initialSearch`, and the
+ * options whose text contains it, ignoring case and spaces around the search.
  */
 export function useOptionFilter<T>(
   options: readonly T[],
   getText: (option: T) => string,
+  initialSearch = "",
 ): { search: string; setSearch: (search: string) => void; matching: T[] } {
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch);
   const searchText = search.trim().toLocaleLowerCase();
   const matching = options.filter((option) =>
     getText(option).toLocaleLowerCase().includes(searchText),

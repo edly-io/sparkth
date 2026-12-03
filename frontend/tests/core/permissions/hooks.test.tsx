@@ -352,4 +352,13 @@ describe("useOptionFilter", () => {
     expect(result.current.search).toBe("  AN ");
     expect(result.current.matching).toEqual(["Banana"]);
   });
+
+  it("can start from a search already typed", () => {
+    const { result } = renderHook(() =>
+      useOptionFilter(["Apple", "Banana"], (fruit) => fruit, "ban"),
+    );
+
+    expect(result.current.search).toBe("ban");
+    expect(result.current.matching).toEqual(["Banana"]);
+  });
 });
