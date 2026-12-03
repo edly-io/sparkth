@@ -27,7 +27,7 @@
     "people": {
       "loading": "Loading who has access…",
       "loadFailed": "Couldn't load who has access. Try again later.",
-      "search": "Search people or groups",
+      "search": "Search people",
       "empty": "No roles have been given to anyone yet.",
       "noMatches": "No matching assignments found.",
       "allRoles": "All roles",
@@ -45,7 +45,12 @@
       "actions": "Actions",
       "revoke": {
         "button": "Revoke",
-        "label": "Revoke {role} from {name}"
+        "label": "Revoke {role} from {name}",
+        "title": "Revoke {role} from {name}?",
+        "description": "{name} will no longer have this role at: {where}. This takes effect right away.",
+        "pending": "Revoking…",
+        "failed": "Couldn't revoke the role. Try again.",
+        "ownAccess": "This is your own access. You may not be able to manage roles afterwards."
       },
       "roleDetails": "Role details",
       "roleScopes": "{role} · {count, number} places",
@@ -53,10 +58,8 @@
       "hideRoles": "Hide the roles of {name}",
       "sources": {
         "user": "Given directly",
-        "system": "Granted by the system",
         "group": "Granted by a group"
       },
-      "group": "Group",
       "scopes": {
         "global": "Whole platform",
         "plugin": "Plugin",

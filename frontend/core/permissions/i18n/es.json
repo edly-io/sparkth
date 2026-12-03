@@ -27,7 +27,7 @@
     "people": {
       "loading": "Cargando quién tiene acceso…",
       "loadFailed": "No se pudo cargar quién tiene acceso. Inténtalo más tarde.",
-      "search": "Buscar personas o grupos",
+      "search": "Buscar personas",
       "empty": "Aún no se ha dado ningún rol a nadie.",
       "noMatches": "No se encontraron asignaciones.",
       "allRoles": "Todos los roles",
@@ -45,7 +45,12 @@
       "actions": "Acciones",
       "revoke": {
         "button": "Revocar",
-        "label": "Revocar {role} a {name}"
+        "label": "Revocar {role} a {name}",
+        "title": "¿Revocar {role} a {name}?",
+        "description": "{name} dejará de tener este rol en: {where}. Tiene efecto de inmediato.",
+        "pending": "Revocando…",
+        "failed": "No se pudo revocar el rol. Inténtalo de nuevo.",
+        "ownAccess": "Este es tu propio acceso. Puede que después no puedas gestionar los roles."
       },
       "roleDetails": "Detalle de los roles",
       "roleScopes": "{role} · {count, number} lugares",
@@ -53,10 +58,8 @@
       "hideRoles": "Ocultar los roles de {name}",
       "sources": {
         "user": "Dado directamente",
-        "system": "Dado por el sistema",
         "group": "Dado por un grupo"
       },
-      "group": "Grupo",
       "scopes": {
         "global": "Toda la plataforma",
         "plugin": "Plugin",
