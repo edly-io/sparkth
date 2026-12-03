@@ -3,9 +3,12 @@
 import { useId, useMemo, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { twMerge } from "tailwind-merge";
+import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
 import { Combobox } from "@/core/permissions/components/ui/Combobox";
-import { useOptionFilter } from "@/core/permissions/hooks";
+import { UserOption } from "@/core/permissions/components/ui/UserOption";
+import { MAX_USER_SEARCH_LENGTH, MIN_USER_SEARCH_LENGTH } from "@/core/permissions/constants";
+import { useOptionFilter, useUserSearch } from "@/core/permissions/hooks";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import { displayNameOf } from "@/core/plugins/metadata";
 import type { PluginState } from "@/core/plugins/types";
@@ -22,12 +25,13 @@ const OFFERED_SCOPES = [
   "plugin",
   "group",
   "role",
+  "user",
   "whitelist",
   "global",
 ] as const satisfies readonly Scope[];
 
 /**
- * Lets the user choose where a role applies: a scope and, for one plugin, group or role, which
+ * Lets the user choose where a role applies: a scope and, for one plugin, group, role or user, which
  * one. Warns that the whole platform applies everywhere.
  */
 export function ScopePicker({
@@ -117,6 +121,12 @@ export function ScopePicker({
           onChange={(object) => onChange({ scope: "role", object })}
         />
       )}
+      {value?.scope === "user" && (
+        <UserSearch
+          value={value.object}
+          onChange={(object) => onChange({ scope: "user", object })}
+        />
+      )}
       {value?.scope === "global" && (
         <Alert id={warningId} severity="warning" role="note" className="max-w-xl">
           {t.rich("scope.global.warning", { strong })}
@@ -169,6 +179,47 @@ function ObjectSearch({
         showAllLabel={t(`${kind}.showAll`)}
         emptyMessage={t(`${kind}.noMatches`, { search: search.trim() })}
       />
+    </div>
+  );
+}
+
+/**
+ * A search over the users that chooses one. The box shows the user chosen without searching for
+ * them again; typing starts a new search and forgets the choice.
+ */
+function UserSearch({
+  value,
+  onChange,
+}: {
+  value: ScopeObject | null;
+  onChange: (object: ScopeObject | null) => void;
+}) {
+  const t = useTranslations("permissions.assign");
+  const { token } = useAuth();
+  const { search, setSearch, matching, isAnswered, hasFailed } = useUserSearch(token);
+
+  return (
+    <div className="max-w-xl space-y-2">
+      <Combobox
+        label={t("where.users.which")}
+        listLabel={t("users.listLabel")}
+        placeholder={t("users.placeholder")}
+        search={value?.name ?? search}
+        onSearchChange={(text) => {
+          setSearch(text);
+          if (value) onChange(null);
+        }}
+        options={value ? [] : matching}
+        getOptionKey={(user) => user.id}
+        renderOption={(user) => <UserOption user={user} />}
+        onChoose={(user) => onChange({ id: String(user.id), name: user.name })}
+        description={t("where.users.hint", { min: MIN_USER_SEARCH_LENGTH })}
+        noMatchesMessage={
+          !value && isAnswered ? t("users.noMatches", { search: search.trim() }) : undefined
+        }
+        maxLength={MAX_USER_SEARCH_LENGTH}
+      />
+      {!value && hasFailed && <Alert severity="error">{t("users.searchFailed")}</Alert>}
     </div>
   );
 }

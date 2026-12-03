@@ -254,6 +254,10 @@
           "title": "Un rol",
           "description": "Gestionar un solo rol y quién lo tiene."
         },
+        "user": {
+          "title": "Los registros de un usuario",
+          "description": "Solo lo que pertenece a ese usuario, como sus conversaciones."
+        },
         "whitelist": {
           "title": "Lista blanca de registro",
           "description": "Quién puede registrarse en Sparkth."
@@ -274,6 +278,10 @@
         "roles": {
           "which": "Qué rol",
           "placeholder": "Busca roles por nombre"
+        },
+        "users": {
+          "which": "Qué usuario",
+          "hint": "Escribe al menos {min, number} letras y elige un usuario."
         }
       },
       "next": "Siguiente: ámbito",

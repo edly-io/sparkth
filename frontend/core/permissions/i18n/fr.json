@@ -254,6 +254,10 @@
           "title": "Un rôle",
           "description": "Gérer un seul rôle et qui le détient."
         },
+        "user": {
+          "title": "Les données d'un utilisateur",
+          "description": "Seulement ce qui appartient à cet utilisateur, comme ses conversations."
+        },
         "whitelist": {
           "title": "Liste blanche d'inscription",
           "description": "Qui peut s'inscrire à Sparkth."
@@ -274,6 +278,10 @@
         "roles": {
           "which": "Quel rôle",
           "placeholder": "Rechercher un rôle par nom"
+        },
+        "users": {
+          "which": "Quel utilisateur",
+          "hint": "Tapez au moins {min, number} lettres, puis choisissez un utilisateur."
         }
       },
       "next": "Suivant : portée",
