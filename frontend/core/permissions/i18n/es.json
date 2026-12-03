@@ -1,6 +1,7 @@
 {
   "permissions": {
     "title": "Acceso y permisos",
+    "breadcrumb": "Ruta de navegación",
     "subtitle": "Consulta y gestiona quién puede hacer qué en Sparkth.",
     "picker": {
       "search": "Buscar permisos",
@@ -146,7 +147,6 @@
         "failed": "No se pudo eliminar el rol. Inténtalo de nuevo."
       },
       "detail": {
-        "breadcrumb": "Ruta de navegación",
         "notFound": "Este rol no existe.",
         "loadFailed": "No se pudo cargar el rol. Inténtalo de nuevo más tarde.",
         "permissionsLoading": "Cargando los permisos…",
@@ -218,6 +218,31 @@
       "loadFailed": "No se pudieron cargar los grupos. Inténtalo más tarde."
     },
     "assign": {
+      "title": "Asignar rol",
+      "subtitle": "Elige quién recibe acceso, qué rol recibe y dónde se aplica.",
+      "loading": "Cargando los roles y los grupos…",
+      "loadFailed": "No se pudieron cargar los roles y los grupos. Inténtalo más tarde.",
+      "steps": {
+        "label": "Pasos",
+        "who": "Quién recibe qué rol",
+        "where": "Dónde se aplica",
+        "done": "Listo"
+      },
+      "who": {
+        "heading": "Quién",
+        "users": "Usuarios",
+        "groups": "Grupos",
+        "groupLabel": "Grupo",
+        "groupPlaceholder": "Elige un grupo",
+        "groupNote": "Todos los miembros del grupo reciben el rol. Quienes se unan después también lo reciben; quienes salgan lo pierden."
+      },
+      "role": {
+        "heading": "Rol",
+        "defaultRolesNote": "{count, plural, one {{roles} no aparece: todos lo reciben automáticamente.} other {{roles} no aparecen: todos los reciben automáticamente.}}",
+        "createRole": "¿Necesitas otra cosa? <button>Crea un rol</button>."
+      },
+      "next": "Siguiente: dónde se aplica",
+      "back": "Atrás",
       "users": {
         "placeholder": "Busca por nombre, correo o nombre de usuario",
         "listLabel": "Usuarios que coinciden",

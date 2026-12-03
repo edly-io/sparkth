@@ -1,6 +1,7 @@
 {
   "permissions": {
     "title": "Access & permissions",
+    "breadcrumb": "Breadcrumb",
     "subtitle": "See and manage who can do what in Sparkth.",
     "picker": {
       "search": "Search permissions",
@@ -146,7 +147,6 @@
         "failed": "Couldn't delete the role. Try again."
       },
       "detail": {
-        "breadcrumb": "Breadcrumb",
         "notFound": "This role doesn't exist.",
         "loadFailed": "Couldn't load the role. Try again later.",
         "permissionsLoading": "Loading the permissions…",
@@ -218,6 +218,31 @@
       "loadFailed": "Couldn't load the groups. Try again later."
     },
     "assign": {
+      "title": "Assign role",
+      "subtitle": "Choose who gets access, which role they get, and where it applies.",
+      "loading": "Loading the roles and groups…",
+      "loadFailed": "Couldn't load the roles and groups. Try again later.",
+      "steps": {
+        "label": "Steps",
+        "who": "Who gets which role",
+        "where": "Where it applies",
+        "done": "Done"
+      },
+      "who": {
+        "heading": "Who",
+        "users": "Users",
+        "groups": "Groups",
+        "groupLabel": "Group",
+        "groupPlaceholder": "Choose a group",
+        "groupNote": "Everyone in the group gets the role. People who join later get it too; people who leave lose it."
+      },
+      "role": {
+        "heading": "Role",
+        "defaultRolesNote": "{count, plural, one {{roles} isn't listed: everyone gets it automatically.} other {{roles} aren't listed: everyone gets them automatically.}}",
+        "createRole": "Need something else? <button>Create a role</button>."
+      },
+      "next": "Next: where it applies",
+      "back": "Back",
       "users": {
         "placeholder": "Search by name, email or username",
         "listLabel": "Matching users",

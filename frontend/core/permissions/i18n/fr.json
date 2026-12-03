@@ -1,6 +1,7 @@
 {
   "permissions": {
     "title": "Accès et autorisations",
+    "breadcrumb": "Fil d'Ariane",
     "subtitle": "Consultez et gérez qui peut faire quoi dans Sparkth.",
     "picker": {
       "search": "Rechercher des permissions",
@@ -146,7 +147,6 @@
         "failed": "Impossible de supprimer le rôle. Réessayez."
       },
       "detail": {
-        "breadcrumb": "Fil d'Ariane",
         "notFound": "Ce rôle n'existe pas.",
         "loadFailed": "Impossible de charger le rôle. Réessayez plus tard.",
         "permissionsLoading": "Chargement des permissions…",
@@ -218,6 +218,31 @@
       "loadFailed": "Impossible de charger les groupes. Réessayez plus tard."
     },
     "assign": {
+      "title": "Attribuer un rôle",
+      "subtitle": "Choisissez qui reçoit l'accès, quel rôle, et où il s'applique.",
+      "loading": "Chargement des rôles et des groupes…",
+      "loadFailed": "Impossible de charger les rôles et les groupes. Réessayez plus tard.",
+      "steps": {
+        "label": "Étapes",
+        "who": "Qui reçoit quel rôle",
+        "where": "Où il s'applique",
+        "done": "Terminé"
+      },
+      "who": {
+        "heading": "Qui",
+        "users": "Des utilisateurs",
+        "groups": "Des groupes",
+        "groupLabel": "Groupe",
+        "groupPlaceholder": "Choisissez un groupe",
+        "groupNote": "Tous les membres du groupe reçoivent le rôle. Ceux qui le rejoignent plus tard le reçoivent aussi ; ceux qui le quittent le perdent."
+      },
+      "role": {
+        "heading": "Rôle",
+        "defaultRolesNote": "{count, plural, one {{roles} n'est pas proposé : tout le monde le reçoit automatiquement.} other {{roles} ne sont pas proposés : tout le monde les reçoit automatiquement.}}",
+        "createRole": "Besoin d'autre chose ? <button>Créez un rôle</button>."
+      },
+      "next": "Suivant : où il s'applique",
+      "back": "Retour",
       "users": {
         "placeholder": "Rechercher par nom, e-mail ou nom d'utilisateur",
         "listLabel": "Utilisateurs correspondants",
