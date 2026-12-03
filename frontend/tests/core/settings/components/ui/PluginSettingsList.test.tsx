@@ -336,6 +336,13 @@ describe("PluginSettingsList paging and focus", () => {
     expect(screen.getAllByRole("listitem")[10]).toHaveFocus();
   });
 
+  it("names a focused row by its plugin, so a screen reader says where focus went", async () => {
+    const { user } = showPlugins(...numbered(12));
+    await user.click(screen.getByRole("button", { name: "Load more" }));
+
+    expect(screen.getAllByRole("listitem")[10]).toHaveAccessibleName("Plugin 11");
+  });
+
   it("shows no Load more when ten or fewer rows match", () => {
     showPlugins(...numbered(10));
 

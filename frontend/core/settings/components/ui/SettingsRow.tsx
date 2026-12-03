@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Switch } from "@/core/components/ui/Switch";
 
 // The row's on/off status, coloured by whether it's on.
@@ -26,7 +26,7 @@ function StatusBadge({ active, label }: { active: boolean; label: string }) {
  * `toggleErrorMessage` inside the row. `active` colours the status badge and,
  * unless `toggleChecked` says otherwise, sets the switch position. `toggleDisabled` keeps the
  * switch off-limits for a row that cannot be toggled. The row itself can take focus from code, so
- * focus can land on it even when none of its controls can be used.
+ * focus can land on it even when none of its controls can be used, and `name` is its accessible name.
  */
 export function SettingsRow({
   name,
@@ -55,6 +55,7 @@ export function SettingsRow({
   toggleErrorMessage: (error: unknown, checked: boolean) => string;
   actions: ReactNode;
 }) {
+  const nameId = useId();
   const [toggling, setToggling] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -74,12 +75,15 @@ export function SettingsRow({
   return (
     <div
       role="listitem"
+      aria-labelledby={nameId}
       tabIndex={-1}
       className="flex flex-col sm:flex-row sm:items-center gap-3 px-4 py-4 border-b border-border last:border-b-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-600"
     >
       <div className="flex-1 min-w-0">
         <div className="flex flex-wrap items-center gap-2 mb-1">
-          <h3 className="font-medium text-foreground truncate">{name}</h3>
+          <h3 id={nameId} className="font-medium text-foreground truncate">
+            {name}
+          </h3>
           {badges}
           <StatusBadge active={active} label={statusLabel} />
         </div>

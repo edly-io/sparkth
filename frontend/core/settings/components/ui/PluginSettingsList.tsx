@@ -9,6 +9,7 @@ import {
   useState,
   useTransition,
   type FocusEvent,
+  type RefObject,
 } from "react";
 import { useTranslations } from "next-intl";
 
@@ -36,6 +37,13 @@ const STATUSES: PluginStatus[] = ["enabled", "disabled", "blocked"];
 const PAGE_SIZE = 10;
 const ROW_SELECTOR = '[role="listitem"]';
 
+interface RowFocus {
+  containerRef: RefObject<HTMLDivElement | null>;
+  recordFocus: (event: FocusEvent<HTMLDivElement>) => void;
+  /** A row index to focus after the next render, as "Load more" sets for the first new row. */
+  pendingIndex: RefObject<number | null>;
+}
+
 /** Moves focus to the filter bar inside `container`. */
 function focusQueryBar(container: HTMLElement): void {
   container.querySelector<HTMLElement>('[role="combobox"]')?.focus();
@@ -59,7 +67,7 @@ function isFocusLost(): boolean {
  * row. When the focused row drops out, for example after its plugin is switched off under `is:enabled`, focus
  * moves to the row now in its place, else the previous row, else the filter bar.
  */
-function useRowFocus(shownNames: string[]) {
+function useRowFocus(shownNames: string[]): RowFocus {
   const containerRef = useRef<HTMLDivElement>(null);
   const focusedRow = useRef<{ index: number; name: string } | null>(null);
   const pendingIndex = useRef<number | null>(null);
@@ -85,11 +93,7 @@ function useRowFocus(shownNames: string[]) {
     focusedRow.current = index >= 0 ? { index, name: shownNames[index] } : null;
   };
 
-  const focusRowAfterRender = (index: number) => {
-    pendingIndex.current = index;
-  };
-
-  return { containerRef, recordFocus, focusRowAfterRender };
+  return { containerRef, recordFocus, pendingIndex };
 }
 
 /** The row each plugin set in `SETTINGS_ITEMS`, for every plugin the API returned, in plugin-name order. */
@@ -110,6 +114,26 @@ function filterPluginRows(rows: PluginRow[], query: string): PluginRow[] {
     ({ plugin }) =>
       matchesWords(displayNameOf(plugin), words) &&
       (!statuses || statuses.has(getPluginStatus(plugin))),
+  );
+}
+
+/** What the list shows with no rows: that there are no plugins, or that none match and how to show all. */
+function PluginListEmpty({
+  hasPlugins,
+  onShowAll,
+}: {
+  hasPlugins: boolean;
+  onShowAll: () => void;
+}) {
+  const t = useTranslations("plugins");
+  if (!hasPlugins) return <p className="text-muted-foreground">{t("empty")}</p>;
+  return (
+    <div className="space-y-3">
+      <p className="text-muted-foreground">{t("filter.noMatches")}</p>
+      <Button variant="outline" size="sm" onClick={onShowAll}>
+        {t("filter.showAll")}
+      </Button>
+    </div>
   );
 }
 
@@ -190,12 +214,16 @@ export function PluginSettingsList() {
   const rows = getPluginRows(plugins);
   const matching = filterPluginRows(rows, query);
   const shown = matching.slice(0, shownCount);
-  const { containerRef, recordFocus, focusRowAfterRender } = useRowFocus(
+  const { containerRef, recordFocus, pendingIndex } = useRowFocus(
     shown.map(({ plugin }) => plugin.plugin_name),
   );
   const changeQuery = (next: string) => {
     setQuery(next);
     setShownCount(PAGE_SIZE);
+  };
+  const showAll = () => {
+    changeQuery("");
+    if (containerRef.current) focusQueryBar(containerRef.current);
   };
   const qualifiers: QueryQualifier[] = [
     {
@@ -204,25 +232,6 @@ export function PluginSettingsList() {
       values: STATUSES.map((status) => ({ value: status, description: statusLabels[status] })),
     },
   ];
-
-  const empty =
-    rows.length === 0 ? (
-      <p className="text-muted-foreground">{t("empty")}</p>
-    ) : (
-      <div className="space-y-3">
-        <p className="text-muted-foreground">{t("filter.noMatches")}</p>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            changeQuery("");
-            if (containerRef.current) focusQueryBar(containerRef.current);
-          }}
-        >
-          {t("filter.showAll")}
-        </Button>
-      </div>
-    );
 
   return (
     <div ref={containerRef} onFocusCapture={recordFocus} className="space-y-4">
@@ -242,7 +251,7 @@ export function PluginSettingsList() {
           </p>
         </>
       )}
-      <SettingsList empty={empty}>
+      <SettingsList empty={<PluginListEmpty hasPlugins={rows.length > 0} onShowAll={showAll} />}>
         {shown.map(({ plugin, item }) => (
           <PluginSettingsRow key={plugin.plugin_name} plugin={plugin} item={item} />
         ))}
@@ -252,7 +261,7 @@ export function PluginSettingsList() {
           variant="outline"
           size="sm"
           onClick={() => {
-            focusRowAfterRender(shownCount);
+            pendingIndex.current = shownCount;
             setShownCount(shownCount + PAGE_SIZE);
           }}
         >
