@@ -22,7 +22,7 @@ from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.models import Conversation
 from sparkth.plugins.compose.prompt import render_system_prompt
 from sparkth.plugins.compose.tests.conftest import STUB_AGENT
-from sparkth.plugins.compose.tests.helpers import answering_model, hand_off, planning
+from sparkth.plugins.compose.tests.helpers import answering_model, build_conversation_turn_url, hand_off, planning
 from sparkth.plugins.compose.types import ConversationDocuments
 
 
@@ -96,11 +96,10 @@ async def _agent_prompts_for_one_request(client: AsyncClient, seed: _Seeded, age
         ),
     ):
         response = await client.post(
-            "/api/v1/compose/completions",
+            build_conversation_turn_url(seed.conversation_uuid),
             json={
                 "llm_config_id": seed.llm_config_id,
                 "messages": [{"role": "user", "content": "Create a course on data privacy"}],
-                "conversation_id": seed.conversation_uuid,
                 "stream": False,
             },
         )

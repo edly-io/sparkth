@@ -1,4 +1,4 @@
-"""End-to-end analytics producer tests through POST /api/v1/compose/completions.
+"""End-to-end analytics producer tests through the Compose turn routes.
 
 Every test drives the real endpoint and asserts on rows that actually landed in the
 analytics database, rather than on a mocked emit helper — the thing worth protecting
@@ -43,6 +43,7 @@ from sparkth.plugins.compose.tests.conftest import STUB_AGENT, registered_agent
 from sparkth.plugins.compose.tests.helpers import (
     STREAM_TURN,
     answering_model,
+    build_conversation_turn_url,
     hand_off,
     planning,
     replay_turn,
@@ -207,10 +208,9 @@ async def test_continuing_a_conversation_does_not_re_emit_conversation_started(
         patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_non_streaming_provider()),
     ):
         response = await client.post(
-            COMPLETIONS_URL,
+            build_conversation_turn_url(conversation_uuid),
             json={
                 "llm_config_id": config_id,
-                "conversation_id": conversation_uuid,
                 "messages": [{"role": "user", "content": "Add a module on consent"}],
                 "stream": False,
             },
@@ -274,10 +274,9 @@ async def test_only_the_turn_a_file_is_sent_with_emits_message_sent_with_has_att
     ):
         for text, files in turns:
             response = await client.post(
-                COMPLETIONS_URL,
+                build_conversation_turn_url(conversation_uuid),
                 json={
                     "llm_config_id": config_id,
-                    "conversation_id": conversation_uuid,
                     "messages": [{"role": "user", "content": text}],
                     "files": files,
                     "stream": False,
@@ -341,10 +340,9 @@ async def test_assistant_turns_in_the_request_do_not_emit_message_sent(
         patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_non_streaming_provider()),
     ):
         response = await client.post(
-            COMPLETIONS_URL,
+            build_conversation_turn_url(conversation_uuid),
             json={
                 "llm_config_id": config_id,
-                "conversation_id": conversation_uuid,
                 "messages": [
                     {"role": "assistant", "content": "Here is the outline so far."},
                     {"role": "user", "content": "Add a consent module"},
