@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { Combobox } from "@/core/components/ui/Combobox";
-import { useOptionFilter } from "@/core/components/ui/hooks";
 
 const FRUITS = ["Apple", "Banana", "Cherry"];
 
@@ -16,7 +16,7 @@ function FruitCombobox({
   multiple?: boolean;
   isDisabled?: (fruit: string) => boolean;
 }) {
-  const { search, setSearch, matching } = useOptionFilter(FRUITS, (fruit) => fruit);
+  const [search, setSearch] = useState("");
   return (
     <>
       <input aria-label="Elsewhere" />
@@ -26,7 +26,9 @@ function FruitCombobox({
         placeholder="Search fruits"
         search={search}
         onSearchChange={setSearch}
-        options={matching}
+        options={FRUITS.filter((fruit) =>
+          fruit.toLowerCase().includes(search.trim().toLowerCase()),
+        )}
         getOptionKey={(fruit) => fruit}
         renderOption={(fruit) => fruit}
         onChoose={onChoose}
