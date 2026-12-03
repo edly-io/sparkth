@@ -1,5 +1,6 @@
 import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
-import { screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 const ctx = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 vi.mock("@/core/plugins/context", () => ({ usePluginContext: () => ctx.value }));
@@ -7,6 +8,7 @@ vi.mock("@/core/plugins/context", () => ({ usePluginContext: () => ctx.value }))
 import PluginsSettings from "@/app/dashboard/settings/page";
 import type { PluginState } from "@/core/plugins/types";
 import { SETTINGS_ITEMS, type SettingsListItemProps } from "@/lib/settings/slots";
+import { IntlTestProvider } from "@/lib/testing/intl";
 import { renderWithIntl } from "@/tests/intl";
 
 const base = {
@@ -77,5 +79,22 @@ describe("Settings page", () => {
     renderWithIntl(<PluginsSettings />);
     expect(screen.queryByText("Loading plugins...")).toBeNull();
     expect(screen.getByText("Row for example")).toBeDefined();
+  });
+
+  it("keeps a typed query while plugins refresh", async () => {
+    const tree = () => (
+      <IntlTestProvider>
+        <PluginsSettings />
+      </IntlTestProvider>
+    );
+    ctx.value = { ...base, plugins: [state("example")] };
+    const user = userEvent.setup();
+    const view = render(tree());
+    await user.type(screen.getByRole("combobox", { name: "Filter plugins" }), "ex");
+
+    ctx.value = { ...ctx.value, loading: true };
+    view.rerender(tree());
+
+    expect(screen.getByRole("combobox", { name: "Filter plugins" })).toHaveValue("ex");
   });
 });

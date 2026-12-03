@@ -1,6 +1,15 @@
 "use client";
 
-import { lazy, Suspense, useMemo, useState, useTransition } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+  type FocusEvent,
+} from "react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/core/components/ui/Button";
@@ -23,6 +32,65 @@ interface PluginRow {
 /** The qualifier key that filters by plugin status, as in `is:enabled`. */
 const STATUS_KEY = "is";
 const STATUSES: PluginStatus[] = ["enabled", "disabled", "blocked"];
+/** How many rows the list shows at first, and how many more each "Load more" adds. */
+const PAGE_SIZE = 10;
+const ROW_SELECTOR = '[role="listitem"]';
+
+/** Moves focus to the filter bar inside `container`. */
+function focusQueryBar(container: HTMLElement): void {
+  container.querySelector<HTMLElement>('[role="combobox"]')?.focus();
+}
+
+/** Focuses the row at `index`, the last row when fewer exist, or the filter bar when none do. */
+function focusRowOrBar(container: HTMLElement, index: number): void {
+  const rows = container.querySelectorAll<HTMLElement>(ROW_SELECTOR);
+  if (rows.length === 0) focusQueryBar(container);
+  else rows[Math.min(index, rows.length - 1)].focus();
+}
+
+/** Whether focus has fallen out of the page, as it does when the focused element is removed. */
+function isFocusLost(): boolean {
+  const active = document.activeElement;
+  return !active || active === document.body || !active.isConnected;
+}
+
+/**
+ * Keeps keyboard focus on the list while its rows change. After "Load more" focus moves to the first new
+ * row. When the focused row drops out, for example after its plugin is switched off under `is:enabled`, focus
+ * moves to the row now in its place, else the previous row, else the filter bar.
+ */
+function useRowFocus(shownNames: string[]) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const focusedRow = useRef<{ index: number; name: string } | null>(null);
+  const pendingIndex = useRef<number | null>(null);
+  const shownKey = shownNames.join("\n");
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    if (pendingIndex.current !== null) {
+      focusRowOrBar(container, pendingIndex.current);
+      pendingIndex.current = null;
+      return;
+    }
+    const focused = focusedRow.current;
+    if (focused && !shownKey.split("\n").includes(focused.name) && isFocusLost()) {
+      focusRowOrBar(container, focused.index);
+    }
+  }, [shownKey]);
+
+  const recordFocus = (event: FocusEvent<HTMLDivElement>) => {
+    const row = event.target instanceof Element ? event.target.closest(ROW_SELECTOR) : null;
+    const index = row ? [...event.currentTarget.querySelectorAll(ROW_SELECTOR)].indexOf(row) : -1;
+    focusedRow.current = index >= 0 ? { index, name: shownNames[index] } : null;
+  };
+
+  const focusRowAfterRender = (index: number) => {
+    pendingIndex.current = index;
+  };
+
+  return { containerRef, recordFocus, focusRowAfterRender };
+}
 
 /** The row each plugin set in `SETTINGS_ITEMS`, for every plugin the API returned, in plugin-name order. */
 function getPluginRows(plugins: PluginState[]): PluginRow[] {
@@ -110,15 +178,25 @@ function PluginSettingsRow({ plugin, item }: PluginSettingsRowProps) {
  * plugin the API returned, in plugin-name order.
  *
  * A filter bar above the list narrows it by display name and by `is:enabled`, `is:disabled` or
- * `is:blocked`, and a screen reader hears how many plugins match.
+ * `is:blocked`, and a screen reader hears how many plugins match. The list shows 10 matching rows at a
+ * time, with "Load more" for the rest, and keeps keyboard focus on it as rows come and go.
  */
 export function PluginSettingsList() {
   const t = useTranslations("plugins");
   const statusLabels = usePluginStatusLabels();
   const { plugins } = usePluginContext();
   const [query, setQuery] = useState("");
+  const [shownCount, setShownCount] = useState(PAGE_SIZE);
   const rows = getPluginRows(plugins);
   const matching = filterPluginRows(rows, query);
+  const shown = matching.slice(0, shownCount);
+  const { containerRef, recordFocus, focusRowAfterRender } = useRowFocus(
+    shown.map(({ plugin }) => plugin.plugin_name),
+  );
+  const changeQuery = (next: string) => {
+    setQuery(next);
+    setShownCount(PAGE_SIZE);
+  };
   const qualifiers: QueryQualifier[] = [
     {
       key: STATUS_KEY,
@@ -133,19 +211,26 @@ export function PluginSettingsList() {
     ) : (
       <div className="space-y-3">
         <p className="text-muted-foreground">{t("filter.noMatches")}</p>
-        <Button variant="outline" size="sm" onClick={() => setQuery("")}>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            changeQuery("");
+            if (containerRef.current) focusQueryBar(containerRef.current);
+          }}
+        >
           {t("filter.showAll")}
         </Button>
       </div>
     );
 
   return (
-    <div className="space-y-4">
+    <div ref={containerRef} onFocusCapture={recordFocus} className="space-y-4">
       {rows.length > 0 && (
         <>
           <QueryFilterBar
             value={query}
-            onChange={setQuery}
+            onChange={changeQuery}
             qualifiers={qualifiers}
             label={t("filter.label")}
             placeholder={t("filter.placeholder")}
@@ -158,10 +243,22 @@ export function PluginSettingsList() {
         </>
       )}
       <SettingsList empty={empty}>
-        {matching.map(({ plugin, item }) => (
+        {shown.map(({ plugin, item }) => (
           <PluginSettingsRow key={plugin.plugin_name} plugin={plugin} item={item} />
         ))}
       </SettingsList>
+      {matching.length > shownCount && (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            focusRowAfterRender(shownCount);
+            setShownCount(shownCount + PAGE_SIZE);
+          }}
+        >
+          {t("loadMore")}
+        </Button>
+      )}
     </div>
   );
 }

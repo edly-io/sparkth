@@ -34,6 +34,7 @@
       "noMatches": "Aucun plugin ne correspond à ce filtre",
       "showAll": "Afficher tous les plugins",
       "matches": "{count, plural, one {# plugin correspond} other {# plugins correspondent}}"
-    }
+    },
+    "loadMore": "Charger plus"
   }
 }
