@@ -55,41 +55,6 @@ class PluginCollectionHook(BasePluginHook[list[T]]):
                 yield plugin, plugin_item
 
 
-class KeyedClassHook(Generic[T]):
-    """A flat hook holding classes keyed by an explicit string.
-
-    Unlike :class:`SingleNamedItemHook` (instances keyed by their ``name``),
-    this hook stores *classes* under a caller-derived key, and re-adding the
-    same class under its key is a no-op so module re-imports stay idempotent.
-    Only a *different* class claiming an occupied key is a collision, reported
-    by ``add_class`` returning ``False`` so domain hooks can raise their own
-    exception type.
-    """
-
-    def __init__(self) -> None:
-        self._classes: dict[str, type[T]] = {}
-
-    def add_class(self, key: str, item_cls: type[T]) -> bool:
-        """Store ``item_cls`` under ``key``.
-
-        Returns ``True`` if stored (or already stored), ``False`` when a
-        different class already claims ``key`` (the stored class is kept).
-        """
-        existing = self._classes.get(key)
-        if existing is not None and existing is not item_cls:
-            return False
-        self._classes[key] = item_cls
-        return True
-
-    def get(self, key: str) -> type[T] | None:
-        """Return the class stored under ``key``, or ``None`` if the key is free."""
-        return self._classes.get(key)
-
-    def iter_keys(self) -> Iterator[str]:
-        """Yield every key a class is stored under, in registration order."""
-        yield from self._classes
-
-
 class SingleNamedItemHook(Generic[N]):
     """A flat hook holding items identified by a unique ``name``.
 
@@ -129,9 +94,9 @@ class KeyedItemHook(Generic[K, T]):
 
     Generalizes :class:`SingleNamedItemHook` (which keys by ``item.name``) to any
     hashable key — e.g. a composite ``(event_type, version)``, or a field of the item
-    such as the ``exc_type`` in an ``(exc_type, handler)`` entry. Adding a second item
-    whose key is already present raises ``ValueError``. Callers that want a domain-specific
-    error validate before / translate around ``add_item`` (as the analytics factory does).
+    such as the ``exc_type`` in an ``(exc_type, handler)`` entry. Adding the same item again
+    is a no-op, so a module imported twice stays harmless. Adding a different item under a
+    key already taken raises ``ValueError``, which a caller that wants its own error translates.
     """
 
     def __init__(self, key: Callable[[T], K]) -> None:
@@ -140,7 +105,7 @@ class KeyedItemHook(Generic[K, T]):
 
     def add_item(self, item: T) -> None:
         key = self._key(item)
-        if key in self._items:
+        if key in self._items and self._items[key] is not item:
             raise ValueError(f"Duplicate hook item for key {key!r}")
         self._items[key] = item
 

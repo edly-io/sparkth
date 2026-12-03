@@ -83,8 +83,7 @@ def test_register_event_schema_re_registering_the_same_class_is_a_no_op() -> Non
     A plugin registers from ``__init__``, and constructing one a second time is a supported
     pattern (every plugin's own ``test_plugin.py`` does it). The collision guard exists to stop
     a plugin squatting a name another class already claims, which re-adding the identical class
-    cannot do. This mirrors ``KeyedClassHook``'s documented rule that re-adding the same class
-    is a no-op, which the audit event registry already follows.
+    cannot do. The audit event registry follows the same rule.
     """
     plugin = SparkthPlugin(PLUGIN_NAME)
     register_event_schema(plugin, _PluginEvent)

@@ -3,7 +3,6 @@ import gc
 import pytest
 
 from sparkth.lib.hooks import (
-    KeyedClassHook,
     KeyedItemHook,
     PluginCollectionHook,
     PluginHook,
@@ -196,6 +195,16 @@ def test_keyed_item_hook_rejects_duplicate_key() -> None:
         hook.add_item(_Keyed("thing_happened", 1))
 
 
+def test_keyed_item_hook_ignores_the_same_item_added_again() -> None:
+    hook = _keyed_hook()
+    item = _Keyed("thing_happened", 1)
+    hook.add_item(item)
+
+    hook.add_item(item)
+
+    assert list(hook.iter_values()) == [item]
+
+
 def test_keyed_item_hook_get_returns_none_for_unknown_key() -> None:
     hook = _keyed_hook()
 
@@ -234,11 +243,3 @@ def test_keyed_item_hook_iter_values_is_empty_when_unused() -> None:
     hook = _keyed_hook()
 
     assert list(hook.iter_values()) == []
-
-
-def test_keyed_class_hook_iter_keys_yields_every_stored_key() -> None:
-    hook: KeyedClassHook[object] = KeyedClassHook()
-    hook.add_class("b.key", int)
-    hook.add_class("a.key", str)
-
-    assert sorted(hook.iter_keys()) == ["a.key", "b.key"]

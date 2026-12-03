@@ -255,9 +255,8 @@ def register_event_schema(plugin: SparkthPlugin, schema: type[AnalyticsEventSche
     - **Collision.** A *different* class claiming an already-registered
       ``(event_type, version)`` raises ``DuplicateEventTypeError``. Re-registering the
       identical class is a no-op, so constructing a plugin more than once — a module
-      re-import, or a test building its own instance — is not a collision. This follows
-      ``KeyedClassHook``'s rule for class registries; only a different class can squat a
-      name, which is what the guard is for.
+      re-import, or a test building its own instance — is not a collision. Only a
+      different class can squat a name, which is what the guard is for.
     """
     if not schema.event_type.startswith(f"{plugin.name}."):
         logger.error(
@@ -267,18 +266,16 @@ def register_event_schema(plugin: SparkthPlugin, schema: type[AnalyticsEventSche
         )
         raise EventNamespaceError(plugin.name, schema.event_type)
 
-    registered = ANALYTICS_EVENTS.get((schema.event_type, schema.version))
-    if registered is schema:
-        return
-    if registered is not None:
+    try:
+        ANALYTICS_EVENTS.add_item(schema)
+    except ValueError as err:
         logger.error(
             "Plugin '%s' analytics event '%s' v%s collides with an already-registered schema",
             plugin.name,
             schema.event_type,
             schema.version,
         )
-        raise DuplicateEventTypeError(schema.event_type, schema.version)
-    ANALYTICS_EVENTS.add_item(schema)
+        raise DuplicateEventTypeError(schema.event_type, schema.version) from err
     logger.info(
         "Registered analytics event '%s' v%s from plugin '%s'",
         schema.event_type,
