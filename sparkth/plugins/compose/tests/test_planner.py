@@ -8,7 +8,9 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemM
 from langchain_core.tools import StructuredTool
 
 from sparkth.core.i18n import locale_context
+from sparkth.lib.audit.callbacks import AUDIT_AT_HANDLER_TAG
 from sparkth.lib.audit.events import AuditModelInfo
+from sparkth.lib.mcp.exceptions import ToolFailure
 from sparkth.lib.testing import AddTranslation, AuditEventsFetcher, ScriptedChatModel
 from sparkth.plugins.compose.constants import (
     MAX_PLAN_STEPS,
@@ -27,7 +29,7 @@ from sparkth.plugins.compose.constants import (
     STOPPED_EARLY_NOTICE,
 )
 from sparkth.plugins.compose.enums import TurnEventType
-from sparkth.plugins.compose.lib.constants import REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
+from sparkth.plugins.compose.lib.constants import DROP_PLAN_TOOL_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.plugins.compose.lib.enums import OptionsFence
 from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.llm import build_turn_agent
@@ -704,6 +706,25 @@ def _both_agents(
     ]
 
 
+def _publishing_agent(*outcomes: ToolFailure | None) -> AgentGraph:
+    """The stub agent with a ``publish`` tool it calls once per outcome, a failure the tool raises or None for
+    a call that works, before it replies."""
+    left = iter(outcomes)
+
+    def publish() -> str:
+        """Publish the lesson."""
+        failure = next(left)
+        if failure is not None:
+            raise failure
+        return "Published."
+
+    call = {"name": "publish", "args": {}}
+    replies = [AIMessage("", tool_calls=[{**call, "id": f"publish_{n}"}]) for n in range(len(outcomes))]
+    model = ScriptedChatModel(messages=iter([*replies, AIMessage("That is all I could do.")]), disable_streaming=True)
+    tool = StructuredTool.from_function(func=publish, name="publish", tags=[AUDIT_AT_HANDLER_TAG])
+    return AgentGraph(STUB_AGENT, build_turn_agent(model, [tool], "Agent prompt.", 50, name=STUB_AGENT.name))
+
+
 class TestAPlanFromAnEarlierMessage:
     async def test_its_remaining_steps_run_under_their_numbers(self) -> None:
         """The author answered the agent's question, so its step carries on and the next step follows it."""
@@ -719,6 +740,27 @@ class TestAPlanFromAnEarlierMessage:
 
         assert _step_results(messages) == [_step("Here is the lesson."), _step("Here is the activity.")]
         assert messages[-1].text == "Both are done."
+
+    async def test_dropping_it_is_not_a_step(self) -> None:
+        """A new plan may still follow, which no plan may after a step."""
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[{"name": DROP_PLAN_TOOL_NAME, "args": {}, "id": "drop"}]),
+            AIMessage("", tool_calls=[_plan((STUB_AGENT.name, "Write a quiz"), (OTHER_AGENT.name, "Build it"))]),
+        )
+
+        messages = await _run(planner_model, *_both_agents(), existing_plan=WRITE_THEN_BUILD)
+
+        assert _rejected(messages, SHOW_PLAN_TOOL_NAME) == []
+        assert _rejected(messages, DROP_PLAN_TOOL_NAME) == []
+
+    async def test_there_is_none_to_drop_without_one(self) -> None:
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[{"name": DROP_PLAN_TOOL_NAME, "args": {}, "id": "drop"}]),
+        )
+
+        messages = await _run(planner_model, *_both_agents())
+
+        assert len(_rejected(messages, DROP_PLAN_TOOL_NAME)) == 1
 
     async def test_it_is_dropped_when_a_step_left_is_for_someone_the_turn_does_not_have(self) -> None:
         """The plan can't be finished, so the planner isn't shown it and its numbers bind nothing."""
@@ -759,6 +801,44 @@ class TestAPlanFromAnEarlierMessage:
             await _run(planner_model, *_both_agents(), existing_plan=WRITE_THEN_BUILD, reported=reported)
 
         assert _plan_steps(reported) == [(1, False)]
+
+    async def test_a_step_whose_last_tool_call_failed_has_not_run_and_ends_the_turn(self) -> None:
+        """The author has read why the step couldn't be done, and the steps after it wait."""
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Publish the lesson", step=1)]),
+            AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "Build the activity", "call_2", step=2)]),
+        )
+        publishing = _publishing_agent(ToolFailure("Moodle isn't connected."))
+        other_model = RecordingChatModel(messages=iter([AIMessage("Here is the activity.")]))
+        reported: list[dict[str, Any]] = []
+
+        await _run(
+            planner_model,
+            publishing,
+            _agent_graph(OTHER_AGENT, other_model),
+            existing_plan=WRITE_THEN_BUILD,
+            reported=reported,
+        )
+
+        assert _plan_steps(reported) == [(1, False)]
+        assert len(planner_model.seen) == 1
+        assert other_model.seen == []
+
+    async def test_a_step_that_tried_again_after_a_failed_tool_call_has_run(self) -> None:
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Publish the lesson", step=1)]),
+        )
+        reported: list[dict[str, Any]] = []
+
+        await _run(
+            planner_model,
+            _publishing_agent(ToolFailure("Try again."), None),
+            _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([]))),
+            existing_plan=WRITE_THEN_BUILD,
+            reported=reported,
+        )
+
+        assert _plan_steps(reported) == [(1, False), (1, True)]
 
     async def test_a_rejected_call_and_a_step_outside_it_are_not_reported(self) -> None:
         planner_model = _planner_model(
@@ -964,9 +1044,15 @@ class TestTurnActivity:
     def test_a_plan_none_of_whose_steps_started_is_closed(self) -> None:
         assert self._recorded(None, shown_plan(self.STEPS)).get_plan_in_progress() is None
 
-    def test_an_existing_plan_the_turn_did_not_carry_on_is_dropped(self) -> None:
-        """A message about something else, or one asking to stop, ends the plan."""
+    def test_an_existing_plan_the_turn_did_not_carry_on_is_kept_as_it_was(self) -> None:
+        """A message about something else leaves the plan waiting."""
         turn_activity = self._recorded(WRITE_THEN_BUILD, routed(STUB_AGENT.name))
+
+        assert turn_activity.get_plan_in_progress() == WRITE_THEN_BUILD
+
+    def test_an_existing_plan_the_planner_dropped_is_closed(self) -> None:
+        """The author asked to stop the plan."""
+        turn_activity = self._recorded(WRITE_THEN_BUILD, {"type": TurnEventType.PLAN_DROPPED})
 
         assert turn_activity.get_plan_in_progress() is None
 
@@ -1042,6 +1128,48 @@ class TestThePlannersOwnReplies:
         planner_model = _planner_model(AIMessage("", tool_calls=[{"name": REFUSAL_TOOL_NAME, "args": {}, "id": "c1"}]))
 
         await _run(planner_model, _agent_graph(STUB_AGENT, ScriptedChatModel(messages=iter([]))))
+
+        assert await audit_events() == []
+
+
+class TestCallsToAgentsItWasNotGiven:
+    @staticmethod
+    async def _call(name: str) -> list[AnyMessage]:
+        """Run a planner given only the stub agent that calls ``name``, and check it reads that ``name`` isn't one
+        of its tools."""
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(name, "List my courses.")]))
+
+        messages = await _run(planner_model, _agent_graph(STUB_AGENT, ScriptedChatModel(messages=iter([]))))
+
+        assert _rejected(messages, name) == [
+            f"Error: {name} is not a valid tool, try one of [{STUB_AGENT.name}, {SHOW_PLAN_TOOL_NAME}, "
+            f"{REFUSAL_TOOL_NAME}]."
+        ]
+        return messages
+
+    async def test_a_call_to_an_agent_it_was_not_given_records_a_denial(
+        self, other_agent: Agent, audit_events: AuditEventsFetcher
+    ) -> None:
+        await self._call(other_agent.name)
+
+        assert [(e.category, e.action, e.target_type, e.target_id) for e in await audit_events()] == [
+            ("permission", "denied", "agent", other_agent.name)
+        ]
+
+    async def test_a_call_to_a_name_no_agent_has_records_a_failed_tool_call(
+        self, audit_events: AuditEventsFetcher
+    ) -> None:
+        await self._call("made_up")
+
+        assert [(e.category, e.action, e.outcome, e.tool_name, e.error_detail) for e in await audit_events()] == [
+            ("tool", "failed", "failure", "made_up", "unknown agent")
+        ]
+
+    async def test_a_call_to_an_agent_it_was_given_records_nothing(self, audit_events: AuditEventsFetcher) -> None:
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "An outline")]))
+        agent_model = ScriptedChatModel(messages=iter([AIMessage("Here is the outline.")]))
+
+        await _run(planner_model, _agent_graph(STUB_AGENT, agent_model))
 
         assert await audit_events() == []
 

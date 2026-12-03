@@ -27,7 +27,7 @@
     "people": {
       "loading": "Chargement des accès…",
       "loadFailed": "Impossible de charger les accès. Réessayez plus tard.",
-      "search": "Rechercher des personnes ou des groupes",
+      "search": "Rechercher des personnes",
       "empty": "Aucun rôle n'a encore été attribué.",
       "noMatches": "Aucune attribution correspondante.",
       "allRoles": "Tous les rôles",
@@ -41,11 +41,25 @@
       "where": "Où il s'applique",
       "how": "Mode d'attribution",
       "since": "Depuis",
-      "sources": {
-        "user": "Attribué directement",
-        "system": "Attribué par le système"
+      "roles": "Rôles",
+      "actions": "Actions",
+      "revoke": {
+        "button": "Révoquer",
+        "label": "Révoquer {role} pour {name}",
+        "title": "Révoquer {role} pour {name} ?",
+        "description": "{name} n'aura plus ce rôle sur : {where}. L'effet est immédiat.",
+        "pending": "Révocation…",
+        "failed": "Impossible de révoquer le rôle. Réessayez.",
+        "ownAccess": "Il s'agit de votre propre accès. Vous ne pourrez peut-être plus gérer les rôles ensuite."
       },
-      "group": "Groupe",
+      "roleDetails": "Détail des rôles",
+      "roleScopes": "{role} · {count, number} endroits",
+      "showRoles": "Afficher les rôles de {name}",
+      "hideRoles": "Masquer les rôles de {name}",
+      "sources": {
+        "user": "Attribué par un utilisateur",
+        "group": "Attribué par un groupe"
+      },
       "scopes": {
         "global": "Toute la plateforme",
         "plugin": "Plugin",

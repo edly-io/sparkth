@@ -4,21 +4,22 @@ from typing import Any
 
 from langchain_core.messages import AIMessage, AnyMessage, ToolCall, ToolMessage
 
-from sparkth.plugins.compose.lib.constants import REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
+from sparkth.plugins.compose.lib.constants import DROP_PLAN_TOOL_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.plugins.compose.planner.types import PlannedStep
 
 
 def get_step_results(messages: list[AnyMessage]) -> list[ToolMessage]:
     """The results of the steps the turn has run, each an agent's work, in order.
 
-    A call that was rejected ran nothing, and showing the plan or refusing the message is not a step.
+    A call that was rejected ran nothing, and showing a plan, dropping one or refusing the message is
+    not a step.
     """
     return [
         message
         for message in messages
         if isinstance(message, ToolMessage)
         and message.status != "error"
-        and message.name not in (SHOW_PLAN_TOOL_NAME, REFUSAL_TOOL_NAME)
+        and message.name not in (SHOW_PLAN_TOOL_NAME, DROP_PLAN_TOOL_NAME, REFUSAL_TOOL_NAME)
     ]
 
 
