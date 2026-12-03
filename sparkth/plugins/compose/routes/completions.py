@@ -44,7 +44,11 @@ from sparkth.plugins.compose.llm import complete_turn
 from sparkth.plugins.compose.models import Conversation
 from sparkth.plugins.compose.permissions import CONVERSATION, CONVERSATION_WRITE
 from sparkth.plugins.compose.planner import PlannerSetup
-from sparkth.plugins.compose.routes.dependencies import get_attachable_document_ids, get_turn_conversation
+from sparkth.plugins.compose.routes.dependencies import (
+    get_attachable_document_ids,
+    get_conversation,
+    get_turn_conversation,
+)
 from sparkth.plugins.compose.routes.utils import get_existing_plan_or_none
 from sparkth.plugins.compose.routes.utils.live_turns import (
     claim_conversation,
@@ -86,36 +90,58 @@ def _unusable_status(document: Document) -> Literal["queued", "processing", "fai
             assert_never(unhandled)
 
 
-# The handler returns ChatCompletionResponse (stream=false) or an SSE
+# A turn returns ChatCompletionResponse (stream=false) or an SSE
 # StreamingResponse (stream=true); response_model alone cannot express that
 # union, so the 200 response declares both content types explicitly. The event
 # stream's schema covers its status events only, not the reply's text, the final event or errors;
 # the frontend's status types are generated from it.
-@router.post(
-    "/completions",
-    response_model=None,
-    responses={
-        200: {
-            "model": ChatCompletionResponse,
-            "content": {"text/event-stream": {"schema": get_stream_status_schema()}},
-        }
-    },
-    dependencies=[Depends(CONVERSATION_WRITE.require_for_object(CONVERSATION, get_turn_conversation))],
-)
-async def compose_completion(
+TURN_RESPONSES: dict[int | str, dict[str, Any]] = {
+    200: {
+        "model": ChatCompletionResponse,
+        "content": {"text/event-stream": {"schema": get_stream_status_schema()}},
+    }
+}
+
+
+async def run_turn(
     request: ChatCompletionRequest,
+    conversation_uuid: UUID | None,
+    owner_id: int,
+    current_user: User,
+    session: AsyncSession,
+    service: ComposeService,
+    llm_service: LLMConfigService,
+    config: ComposeSettings,
+    disabled_plugins: set[str],
     background_tasks: BackgroundTasks,
-    current_user: User = Depends(get_current_user),
-    turn_conversation: Conversation = Depends(get_turn_conversation),
-    attachable_document_ids: list[int] = Depends(get_attachable_document_ids),
-    session: AsyncSession = Depends(get_async_session),
-    service: ComposeService = Depends(get_compose_service),
-    llm_service: LLMConfigService = Depends(get_llm_service),
-    config: ComposeSettings = Depends(get_compose_settings),
-    disabled_plugins: set[str] = Depends(get_disabled_plugins),
-) -> Any:
-    # The caller runs the turn; the conversation and what it stores belong to the conversation's owner.
+) -> ChatCompletionResponse | StreamingResponse:
+    """Run one turn of a conversation and return its reply.
+
+    The caller's AI key and plugins run the turn. The conversation and what the turn stores belong to its owner.
+
+    Args:
+        request: The turn's messages, files, documents and model settings.
+        conversation_uuid: The conversation the turn goes into, or None to start one.
+        owner_id: The id of the user who owns the conversation, or will own the one started.
+        current_user: The user sending the turn.
+        session: The database session of the request.
+        service: The conversation store.
+        llm_service: The resolver of the caller's AI key.
+        config: The Compose settings.
+        disabled_plugins: The names of the plugins switched off for the caller.
+        background_tasks: The queue for work that runs after the response.
+
+    Returns:
+        The whole reply, or an event stream of it when the request asks for one.
+
+    Raises:
+        HTTPException: The AI key is unusable, the provider failed the turn, or the turn failed unexpectedly.
+        ConversationBusy: A reply is still being generated in the conversation.
+        ConversationNotFound: No conversation has the given uuid.
+        UploadedFilesTooLarge: The turn's files take the conversation over the size it may keep.
+    """
     user_id: int = cast(int, current_user.id)
+    attachable_document_ids = await get_attachable_document_ids(request.document_ids, owner_id, current_user, session)
     try:
         llm_config, api_key = await llm_service.resolve(
             session=session,
@@ -140,9 +166,9 @@ async def compose_completion(
         logger.warning(
             "LLMConfig %s unusable for user %s: %s: %s", request.llm_config_id, user_id, type(exc).__name__, exc
         )
-        await service.record_error_message(session, request.conversation_id, detail)
+        await service.record_error_message(session, conversation_uuid, detail)
         record_turn_failed(
-            conversation_id=str(request.conversation_id) if request.conversation_id else None,
+            conversation_id=str(conversation_uuid) if conversation_uuid else None,
             provider=None,
             model=None,
             cause=TurnFailureCause.LLM_CONFIG_UNUSABLE,
@@ -153,14 +179,13 @@ async def compose_completion(
 
     provider_name = llm_config.provider
     model = request.model_override or llm_config.model
-    conversation_uuid = request.conversation_id
     allowed_plugins = await get_accessible_scope_object_ids(current_user, PLUGIN_USE, PLUGIN, session)
     agents = enabled_agents(disabled_plugins, allowed_plugins)
 
     conversation, conversation_was_created = await service.get_or_create_conversation(
         session,
         conversation_uuid=conversation_uuid,
-        user_id=turn_conversation.user_id,
+        user_id=owner_id,
         llm_config_id=request.llm_config_id,
         provider=provider_name,
         model=model,
@@ -184,7 +209,7 @@ async def compose_completion(
             background_tasks,
             service,
             conversation_id=conversation_id,
-            user_id=turn_conversation.user_id,
+            user_id=owner_id,
             messages=request.messages,
             provider_name=provider_name,
             api_key=api_key,
@@ -212,9 +237,7 @@ async def compose_completion(
                 occurred_at=datetime.now(timezone.utc),
             )
         if attachable_document_ids:
-            attached = await service.attach_owned_documents(
-                session, conversation_id, attachable_document_ids, turn_conversation.user_id
-            )
+            attached = await service.attach_owned_documents(session, conversation_id, attachable_document_ids, owner_id)
             for attachment in attached.created:
                 attachment_analytics.schedule_document_attached(
                     document_id=attachment.document_id,
@@ -397,6 +420,76 @@ async def compose_completion(
     finally:
         if not stream_owns_claim:
             release_conversation(str(conversation.uuid))
+
+
+@router.post(
+    "/completions",
+    response_model=None,
+    responses=TURN_RESPONSES,
+    dependencies=[Depends(CONVERSATION_WRITE.require_for_object(CONVERSATION, get_turn_conversation))],
+)
+async def compose_completion(
+    request: ChatCompletionRequest,
+    background_tasks: BackgroundTasks,
+    current_user: User = Depends(get_current_user),
+    turn_conversation: Conversation = Depends(get_turn_conversation),
+    session: AsyncSession = Depends(get_async_session),
+    service: ComposeService = Depends(get_compose_service),
+    llm_service: LLMConfigService = Depends(get_llm_service),
+    config: ComposeSettings = Depends(get_compose_settings),
+    disabled_plugins: set[str] = Depends(get_disabled_plugins),
+) -> ChatCompletionResponse | StreamingResponse:
+    """Run a turn in the conversation the request names, or start a conversation with it.
+
+    Returns the whole reply, or an event stream of it when the request asks for one.
+    """
+    return await run_turn(
+        request,
+        request.conversation_id,
+        turn_conversation.user_id,
+        current_user,
+        session,
+        service,
+        llm_service,
+        config,
+        disabled_plugins,
+        background_tasks,
+    )
+
+
+@router.post(
+    "/conversations/{conversation_id}/completions",
+    response_model=None,
+    responses=TURN_RESPONSES,
+    dependencies=[Depends(CONVERSATION_WRITE.require_for_object(CONVERSATION, get_conversation))],
+)
+async def compose_conversation_completion(
+    request: ChatCompletionRequest,
+    background_tasks: BackgroundTasks,
+    conversation: Conversation = Depends(get_conversation),
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_async_session),
+    service: ComposeService = Depends(get_compose_service),
+    llm_service: LLMConfigService = Depends(get_llm_service),
+    config: ComposeSettings = Depends(get_compose_settings),
+    disabled_plugins: set[str] = Depends(get_disabled_plugins),
+) -> ChatCompletionResponse | StreamingResponse:
+    """Run a turn in the conversation named in the path.
+
+    Returns the whole reply, or an event stream of it when the request asks for one.
+    """
+    return await run_turn(
+        request,
+        conversation.uuid,
+        conversation.user_id,
+        current_user,
+        session,
+        service,
+        llm_service,
+        config,
+        disabled_plugins,
+        background_tasks,
+    )
 
 
 @router.post("/turns/{turn_id}/stop", status_code=status.HTTP_204_NO_CONTENT)

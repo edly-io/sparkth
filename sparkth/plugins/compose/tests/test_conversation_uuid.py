@@ -50,6 +50,7 @@ from sparkth.plugins.compose.service import ComposeService, get_compose_service
 from sparkth.plugins.compose.tests.conftest import STUB_AGENT, registered_agent
 from sparkth.plugins.compose.tests.helpers import (
     answering_model,
+    build_conversation_turn_url,
     hand_off,
     planning,
     seed_llm_config,
@@ -331,11 +332,10 @@ class TestConversationUUIDRoutes:
             mock_add_message.return_value = mock_message
 
             response = await client.post(
-                "/api/v1/compose/completions",
+                build_conversation_turn_url(conv_uuid),
                 json={
                     "llm_config_id": 1,
                     "messages": [{"role": "user", "content": "hello again"}],
-                    "conversation_id": str(conv_uuid),
                 },
             )
 
@@ -350,24 +350,22 @@ class TestConversationUUIDRoutes:
         session: "AsyncSession",
     ) -> None:
         response = await client.post(
-            "/api/v1/compose/completions",
+            build_conversation_turn_url(uuid4()),
             json={
                 "llm_config_id": 1,
                 "messages": [{"role": "user", "content": "hi"}],
-                "conversation_id": str(uuid4()),
             },
         )
-        assert response.status_code == 404
+        assert (response.status_code, response.json()) == (404, {"detail": "Conversation not found"})
 
     async def test_completions_with_integer_conversation_id_returns_422(
         self, client: "httpx.AsyncClient", current_user: MagicMock
     ) -> None:
         response = await client.post(
-            "/api/v1/compose/completions",
+            build_conversation_turn_url("123"),
             json={
                 "llm_config_id": 1,
                 "messages": [{"role": "user", "content": "hi"}],
-                "conversation_id": 123,
             },
         )
         assert response.status_code == 422
@@ -573,15 +571,12 @@ WRITE = "compose.conversation.write"
 COMPLETIONS_URL = "/api/v1/compose/completions"
 
 
-def _turn(llm_config_id: int, conversation_uuid: UUID | None = None, stream: bool = False) -> dict[str, Any]:
-    body: dict[str, Any] = {
+def _turn(llm_config_id: int, stream: bool = False) -> dict[str, Any]:
+    return {
         "llm_config_id": llm_config_id,
         "messages": [{"role": "user", "content": "Add a module on consent"}],
         "stream": stream,
     }
-    if conversation_uuid is not None:
-        body["conversation_id"] = str(conversation_uuid)
-    return body
 
 
 def _answering_provider() -> MagicMock:
@@ -649,7 +644,7 @@ class TestTurnWriteGate:
         conv_uuid = await _owned_by(session, OWNER_ID)
         config_id = await seed_llm_config(session, 1)
 
-        response = await client.post(COMPLETIONS_URL, json=_turn(config_id, conv_uuid))
+        response = await client.post(build_conversation_turn_url(conv_uuid), json=_turn(config_id))
 
         assert response.status_code == 403
         assert await stored_messages(session, str(conv_uuid)) == []
@@ -667,11 +662,27 @@ class TestTurnWriteGate:
         await session.commit()
 
         with patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_answering_provider()):
-            response = await client.post(COMPLETIONS_URL, json=_turn(config_id, conv_uuid))
+            response = await client.post(build_conversation_turn_url(conv_uuid), json=_turn(config_id))
 
         assert response.status_code == 200
         assert await stored_messages(session, str(conv_uuid))
         assert (await session.exec(select(Conversation))).one().user_id == OWNER_ID
+
+    async def test_the_path_names_the_conversation_a_turn_goes_into(
+        self, client: httpx.AsyncClient, current_user: MagicMock, session: AsyncSession
+    ) -> None:
+        target = await _owned_by(session, 1)
+        other = await _owned_by(session, 1)
+        config_id = await seed_llm_config(session, 1)
+
+        with patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_answering_provider()):
+            response = await client.post(
+                build_conversation_turn_url(target), json={**_turn(config_id), "conversation_id": str(other)}
+            )
+
+        assert response.status_code == 200
+        assert response.json()["conversation_id"] == str(target)
+        assert await stored_messages(session, str(other)) == []
 
     async def test_read_grant_at_the_conversation_cannot_send_a_turn(
         self, client: httpx.AsyncClient, current_user: MagicMock, session: AsyncSession
@@ -681,7 +692,7 @@ class TestTurnWriteGate:
         await grant_permission_at_scope(session, 1, READ, CONVERSATION, str(conv_uuid))
         await session.commit()
 
-        response = await client.post(COMPLETIONS_URL, json=_turn(config_id, conv_uuid))
+        response = await client.post(build_conversation_turn_url(conv_uuid), json=_turn(config_id))
 
         assert response.status_code == 403
         assert await stored_messages(session, str(conv_uuid)) == []
@@ -716,7 +727,7 @@ class TestTurnWriteGate:
         await grant_permission_at_scope(session, 1, permission, GLOBAL if scope_id is None else USER, scope_id)
         await session.commit()
 
-        response = await client.post(COMPLETIONS_URL, json=_turn(config_id, conv_uuid))
+        response = await client.post(build_conversation_turn_url(conv_uuid), json=_turn(config_id))
 
         assert response.status_code == 403
         assert await stored_messages(session, str(conv_uuid)) == []
@@ -750,7 +761,7 @@ class TestTurnWriteGate:
                 side_effect=planning(provider, hand_off(agent)),
             ),
         ):
-            response = await client.post(COMPLETIONS_URL, json=_turn(config_id, conv_uuid, stream))
+            response = await client.post(build_conversation_turn_url(conv_uuid), json=_turn(config_id, stream))
             await response.aread()
             await join_live_tasks()
 
@@ -792,7 +803,7 @@ class TestTurnWriteGate:
             patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_answering_provider()),
         ):
             response = await client.post(
-                COMPLETIONS_URL, json={**_turn(config_id, conv_uuid), "document_ids": named_ids}
+                build_conversation_turn_url(conv_uuid), json={**_turn(config_id), "document_ids": named_ids}
             )
 
         conversation = (await session.exec(select(Conversation))).one()
@@ -860,7 +871,8 @@ class TestTurnWriteGate:
             patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_answering_provider()),
         ):
             response = await client.post(
-                COMPLETIONS_URL, json={**_turn(config_id, conv_uuid), "document_ids": [owner_doc_id, caller_doc_id]}
+                build_conversation_turn_url(conv_uuid),
+                json={**_turn(config_id), "document_ids": [owner_doc_id, caller_doc_id]},
             )
 
         assert response.status_code == 200
@@ -879,7 +891,7 @@ class TestTurnWriteGate:
         await grant_permission_at_scope(session, 1, WRITE, GLOBAL)
         await session.commit()
 
-        response = await client.post(COMPLETIONS_URL, json=_turn(999999, conv_uuid))
+        response = await client.post(build_conversation_turn_url(conv_uuid), json=_turn(999999))
 
         assert response.status_code == 404
         assert [(m.role, m.is_error) for m in await stored_messages(session, str(conv_uuid))] == [("assistant", True)]
@@ -894,7 +906,7 @@ class TestTurnWriteGate:
         config_id = await seed_llm_config(session, 1)
         await _drop_caller_assignment(session)
 
-        response = await client.post(COMPLETIONS_URL, json=_turn(config_id, uuid4()))
+        response = await client.post(build_conversation_turn_url(uuid4()), json=_turn(config_id))
 
-        assert response.status_code == 404
+        assert (response.status_code, response.json()) == (404, {"detail": "Conversation not found"})
         assert await audit_events() == []
