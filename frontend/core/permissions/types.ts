@@ -8,5 +8,6 @@ export type PermissionResponse = Schema<"PermissionResponse">;
 export type PermissionRisk = Schema<"PermissionRisk">;
 export type UserRoleAssignmentResponse = Schema<"UserRoleAssignmentResponse">;
 export type GroupRoleAssignmentResponse = Schema<"GroupRoleAssignmentResponse">;
-export type RoleAssignmentResponse = Schema<"RoleAssignmentResponse">;
 export type RoleAssignmentListResponse = Schema<"RoleAssignmentListResponse">;
+/** One role a user holds, given to them or held through a group; `source` tells which. */
+export type RoleAssignmentResponse = RoleAssignmentListResponse["assignments"][number];

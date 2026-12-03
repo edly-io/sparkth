@@ -15,17 +15,10 @@ class PermissionRisk(StrEnum):
     DELETES = "deletes"
 
 
-class AssigneeType(StrEnum):
-    """What a role is assigned to."""
-
-    USER = "user"
-    GROUP = "group"
-
-
 class GrantSource(StrEnum):
-    """Who gave an assignee a role."""
+    """How a user got a role."""
 
-    # Given to that person or group by a user.
+    # Given to that person by a user.
     GRANTED_BY_USER = "user"
     # Given to the account by the system when it was created.
     GRANTED_BY_SYSTEM = "system"
