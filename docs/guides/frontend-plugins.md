@@ -536,6 +536,11 @@ The **Settings** page lists the one row each plugin sets in the `SETTINGS_ITEMS`
 its plugin's state and the actions to turn it on or off, and knows nothing about any plugin. A backend plugin whose
 frontend part sets no row does not appear on the page.
 
+A filter bar above the list narrows the rows by the plugin's display name and by status (`is:enabled`,
+`is:disabled`, `is:blocked`), and the list shows ten rows at a time with **Load more**. The page moves keyboard
+focus between rows as they come and go, so a row component renders exactly one element with `role="listitem"`, as
+`SettingsListItem` does.
+
 A row is a `listItem` component and, when the plugin has config, a `loadConfigModal` that loads the modal editing it.
 Core ships both: `SettingsListItem` (`@/lib/components/settings/SettingsListItem`) shows the plugin's name,
 description and on/off switch, and the config modal (`@/lib/components/settings/ConfigModal`) builds its form from the
