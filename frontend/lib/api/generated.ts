@@ -1700,7 +1700,7 @@ export interface paths {
         };
         /**
          * Get Activity State
-         * @description Answer the activity state for the launching learner.
+         * @description Answer the activity state for the launching learner, which the embed page fetches before it runs the activity.
          *
          *     Raises:
          *         PxcSandboxFailure: if the activity's sandbox fails to produce the state.

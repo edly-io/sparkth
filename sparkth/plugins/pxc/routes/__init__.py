@@ -161,7 +161,7 @@ async def _activity_config(claims: LaunchClaims, token: str, request: Request) -
 
 @router.get("/state")
 async def get_activity_state(claims: LaunchClaims = Depends(get_launch_claims)) -> JSONResponse:
-    """Answer the activity state for the launching learner.
+    """Answer the activity state for the launching learner, which the embed page fetches before it runs the activity.
 
     Raises:
         PxcSandboxFailure: if the activity's sandbox fails to produce the state.

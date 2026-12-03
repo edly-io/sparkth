@@ -30,8 +30,13 @@
 // A sixth: inside another page's iframe, it posts its content height to that page as
 // { type: "pxc:resize", height }, so the page can size the iframe to fit and nothing scrolls.
 //
+// A seventh: loading shows. The element renders nothing of its own ("Empty activity" in pxc.js),
+// the page's loading indicator stays up until the activity's setup has run, and a state request
+// or a UI script that fails replaces it with a notice asking for a reload. pxc.js only logs a
+// failed UI script, so the frame would stay blank.
+//
 // The configuration is a <script type="application/json"> child of the element, written by the
-// embed route; nothing is fetched for it.
+// embed route. The state is fetched from the state route it names, before the UI script loads.
 //
 // data-pxc-token is one _initFromAttrs() already reads, into this._pxcToken. Every route this
 // class calls requires it as a query parameter, so both _postAction() and the getAssetUrl()
@@ -53,7 +58,7 @@ const WS_PAYLOAD_MAX = 512 * 1024;
 // What to tell the viewer when the server refuses, by HTTP status. A refused socket closes with
 // 4000 plus the same status.
 const REFUSAL_NOTICES = {
-  401: "Your session has expired. Reload this page to continue.",
+  401: "This activity link is no longer valid. Reload the page to try again, and tell your instructor if it keeps happening.",
   403: "You do not have permission to do this.",
   404: "This activity is no longer available.",
 };
@@ -64,6 +69,12 @@ const DISCONNECTED_NOTICE =
 
 const ACTION_NOTICE =
   "Your last action did not go through. Try again, and tell your instructor if it keeps happening.";
+
+const LOAD_FAILED_NOTICE =
+  "This activity could not be loaded. Reload the page to try again, and tell your instructor if it keeps happening.";
+
+// The loading indicator the embed page shows until the activity has rendered.
+const LOADING_SELECTOR = "[data-pxc-loading]";
 
 // The message that tells an embedding page how tall this page's content is, in pixels.
 const RESIZE_MESSAGE = "pxc:resize";
@@ -87,19 +98,62 @@ export class SparkthPXC extends PXC {
     this._initFromAttrs();
     const config = JSON.parse(this.querySelector('script[type="application/json"]').textContent);
     this.context = config.context;
-    this.state = config.state;
     this.permission = config.permission;
     this._assetBaseUrl = config.asset_base_url;
     this._actionUrl = config.action_base_url;
     this._wsUrl = config.ws_url;
+    this._stateUrl = config.state_url;
 
+    // No render(): pxc.js's "Empty activity" placeholder would show; the page's loading indicator covers that time.
     this._initShadow();
-    this.render();
     this._watchHeight();
     // Before _loadScript: _pushAction reads this._ws.readyState, which throws if the
     // activity's own script calls sendAction before a socket object exists.
     this._connectWebSocket();
-    await this._loadScript(config.ui_url);
+    await this._loadActivity(config.ui_url);
+  }
+
+  // Fetches the state, then loads the activity's UI script, which renders from it. The page's
+  // loading indicator comes down once that is done or has failed with a notice, which then stays.
+  async _loadActivity(uiUrl) {
+    try {
+      this._loadFailed = !((await this._fetchState()) && (await this._loadScript(uiUrl)));
+    } finally {
+      document.querySelector(LOADING_SELECTOR)?.remove();
+    }
+  }
+
+  // Sets this.state from the state route. Resolves to whether it did; a failure shows a notice.
+  async _fetchState() {
+    try {
+      const response = await fetch(this._stateUrl);
+      if (!response.ok) {
+        console.error("Failed to fetch activity state:", response.status);
+        this._showNotice(REFUSAL_NOTICES[response.status] ?? LOAD_FAILED_NOTICE);
+        return false;
+      }
+      this.state = await response.json();
+      return true;
+    } catch (error) {
+      console.error("Failed to fetch activity state:", error);
+      this._showNotice(LOAD_FAILED_NOTICE);
+      return false;
+    }
+  }
+
+  // Overrides PXC's own _loadScript(), which neither awaits setup nor tells the viewer when the
+  // script fails. A module without a setup fails too: it would render nothing. Resolves to whether
+  // setup ran; a failure shows a notice.
+  async _loadScript(url) {
+    try {
+      const module = await import(url);
+      await module.setup(this);
+      return true;
+    } catch (error) {
+      console.error("Failed to load activity script:", error);
+      this._showNotice(LOAD_FAILED_NOTICE);
+      return false;
+    }
   }
 
   // Reports the page's height to the page embedding it, now and whenever it changes. Does
@@ -209,10 +263,11 @@ export class SparkthPXC extends PXC {
   }
 
   // A socket that opens means the queue is draining again, so the count starts over and the
-  // notice comes down. Reached only on a real handshake: a refused one closes without opening.
+  // notice comes down, unless the activity failed to load. Reached only on a real
+  // handshake: a refused one closes without opening.
   _onSocketOpen() {
     this._reconnectAttempts = 0;
-    this._removeNotice();
+    if (!this._loadFailed) this._removeNotice();
   }
 
   // Overrides PXC's own _scheduleReconnect(), which retries without a ceiling.
