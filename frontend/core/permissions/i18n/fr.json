@@ -216,6 +216,22 @@
       "label": "Groupes",
       "empty": "Aucun groupe pour l'instant.",
       "loadFailed": "Impossible de charger les groupes. Réessayez plus tard."
+    },
+    "assign": {
+      "users": {
+        "label": "Trouver des utilisateurs",
+        "placeholder": "Rechercher par nom, e-mail ou nom d'utilisateur",
+        "listLabel": "Utilisateurs correspondants",
+        "hint": "Tapez au moins {min, number} lettres, puis choisissez dans la liste. Ajoutez autant d'utilisateurs que nécessaire.",
+        "searchFailed": "Impossible de rechercher des utilisateurs. Réessayez.",
+        "noMatches": "Aucun utilisateur ne correspond à « {search} ». Un utilisateur a besoin d'un compte Sparkth pour recevoir un rôle.",
+        "selectedLabel": "Utilisateurs choisis"
+      },
+      "selection": {
+        "title": "Sélection ({count, number})",
+        "unselectLabel": "Retirer {name} de la liste",
+        "added": "Déjà dans la liste"
+      }
     }
   }
 }

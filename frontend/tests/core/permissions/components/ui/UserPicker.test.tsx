@@ -1,0 +1,194 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { renderWithIntl } from "@/tests/intl";
+import type { UserSummary } from "@/core/users/client";
+
+vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token" }) }));
+const listUsers = vi.hoisted(() => vi.fn());
+vi.mock("@/core/users/client", () => ({ listUsers }));
+
+import { UserPicker } from "@/core/permissions/components/ui/UserPicker";
+
+const SARA: UserSummary = {
+  id: 17,
+  name: "Sara Ahmed",
+  username: "sara",
+  email: "sara@example.com",
+};
+const OMAR: UserSummary = {
+  id: 18,
+  name: "Omar Farooq",
+  username: "omar",
+  email: "omar@example.com",
+};
+
+/** Types `text` into the user search. */
+async function search(text: string) {
+  await userEvent.type(screen.getByRole("combobox", { name: "Find users" }), text);
+}
+
+describe("UserPicker", () => {
+  beforeEach(() => {
+    listUsers.mockReset();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  it("searches once two letters are typed, and lists the users found under the box", async () => {
+    listUsers.mockResolvedValue([SARA, OMAR]);
+    renderWithIntl(<UserPicker selected={[]} onChange={() => {}} />);
+    expect(
+      screen.getByText(
+        "Type at least 2 letters, then pick from the list. Add as many users as you need.",
+      ),
+    ).toBeInTheDocument();
+
+    await search("s");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    await search("a");
+
+    const results = await screen.findByRole("listbox", { name: "Matching users" });
+    expect(
+      within(results)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual([
+      expect.stringContaining("sara@example.com · sara"),
+      expect.stringContaining("omar@example.com · omar"),
+    ]);
+    expect(listUsers).toHaveBeenCalledExactlyOnceWith("test-token", {
+      identifier: "sa",
+      limit: 10,
+    });
+  });
+
+  it("adds a user when their result is clicked, and marks one already added", async () => {
+    listUsers.mockResolvedValue([SARA, OMAR]);
+    const onChange = vi.fn();
+    renderWithIntl(<UserPicker selected={[OMAR]} onChange={onChange} />);
+
+    await search("ah");
+    await userEvent.click(await screen.findByRole("option", { name: /Sara Ahmed/ }));
+
+    expect(onChange).toHaveBeenCalledExactlyOnceWith([OMAR, SARA]);
+    const omar = screen.getByRole("option", { name: /Omar Farooq/ });
+    expect(omar).toHaveAttribute("aria-disabled", "true");
+    expect(omar).toHaveTextContent("Added");
+  });
+
+  it("adds the highlighted user with the keyboard, keeping focus in the search", async () => {
+    listUsers.mockResolvedValue([SARA, OMAR]);
+    const onChange = vi.fn();
+    renderWithIntl(<UserPicker selected={[]} onChange={onChange} />);
+
+    await search("ah");
+    await screen.findByRole("listbox");
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+
+    expect(onChange).toHaveBeenCalledExactlyOnceWith([OMAR]);
+    expect(screen.getByRole("combobox", { name: "Find users" })).toHaveFocus();
+  });
+
+  it("lists the users added, and takes one off the list, moving focus to the search", async () => {
+    const onChange = vi.fn();
+    renderWithIntl(<UserPicker selected={[SARA, OMAR]} onChange={onChange} />);
+
+    expect(screen.getByText("Selected (2)")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Take Sara Ahmed off the list" }));
+
+    expect(onChange).toHaveBeenCalledExactlyOnceWith([OMAR]);
+    expect(screen.getByRole("combobox", { name: "Find users" })).toHaveFocus();
+  });
+
+  it("shows no selected list until someone is added", () => {
+    renderWithIntl(<UserPicker selected={[]} onChange={() => {}} />);
+
+    expect(screen.queryByText(/Selected/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Selected users" })).not.toBeInTheDocument();
+  });
+
+  it("says when no user matches the search", async () => {
+    listUsers.mockResolvedValue([]);
+    renderWithIntl(<UserPicker selected={[]} onChange={() => {}} />);
+
+    await search("zz");
+
+    expect(
+      await screen.findByText(
+        "No user matches “zz”. Users need a Sparkth account before they can get a role.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("says so when the search fails", async () => {
+    listUsers.mockRejectedValue(new Error("boom"));
+    renderWithIntl(<UserPicker selected={[]} onChange={() => {}} />);
+
+    await search("sa");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't search users. Try again.");
+  });
+
+  it("keeps the search within the length the server accepts", () => {
+    renderWithIntl(<UserPicker selected={[]} onChange={() => {}} />);
+
+    expect(screen.getByRole("combobox", { name: "Find users" })).toHaveAttribute("maxLength", "50");
+  });
+
+  it("keeps the last results while the next search loads, then shows the new ones", async () => {
+    let answerLater!: (users: UserSummary[]) => void;
+    listUsers
+      .mockResolvedValueOnce([SARA])
+      .mockReturnValueOnce(new Promise((resolve) => (answerLater = resolve)));
+    renderWithIntl(<UserPicker selected={[]} onChange={() => {}} />);
+
+    await search("sa");
+    await screen.findByRole("option", { name: /Sara Ahmed/ });
+    await search("r");
+    await waitFor(() => expect(listUsers).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("option", { name: /Sara Ahmed/ })).toBeInTheDocument();
+    answerLater([OMAR]);
+
+    expect(await screen.findByRole("option", { name: /Omar Farooq/ })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Sara Ahmed/ })).not.toBeInTheDocument();
+  });
+
+  it("waits for typing to pause, then searches once for the whole text", async () => {
+    listUsers.mockResolvedValue([SARA]);
+    renderWithIntl(<UserPicker selected={[]} onChange={() => {}} />);
+
+    await search("sara");
+    await screen.findByRole("option", { name: /Sara Ahmed/ });
+
+    expect(listUsers).toHaveBeenCalledOnce();
+    expect(listUsers).toHaveBeenCalledWith("test-token", { identifier: "sara", limit: 10 });
+  });
+
+  it("drops an older answer that comes after a newer one", async () => {
+    let answerFirst!: (users: UserSummary[]) => void;
+    listUsers
+      .mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
+      .mockResolvedValueOnce([OMAR]);
+    renderWithIntl(<UserPicker selected={[]} onChange={() => {}} />);
+
+    await search("sa");
+    await waitFor(() => expect(listUsers).toHaveBeenCalledOnce());
+    await search("r");
+    await screen.findByRole("option", { name: /Omar Farooq/ });
+    answerFirst([SARA]);
+
+    await waitFor(() => expect(screen.queryByRole("option", { name: /Sara Ahmed/ })).toBeNull());
+    expect(screen.getByRole("option", { name: /Omar Farooq/ })).toBeInTheDocument();
+  });
+
+  it("says no user matches only for the text that found no one", async () => {
+    listUsers.mockResolvedValueOnce([]).mockReturnValueOnce(new Promise(() => {}));
+    renderWithIntl(<UserPicker selected={[]} onChange={() => {}} />);
+
+    await search("zzx");
+    expect(await screen.findByRole("status")).toHaveTextContent("No user matches “zzx”.");
+    await userEvent.keyboard("{Backspace}");
+
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+});
