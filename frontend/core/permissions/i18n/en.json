@@ -41,9 +41,20 @@
       "where": "Where it applies",
       "how": "How they got it",
       "since": "Since",
+      "roles": "Roles",
+      "actions": "Actions",
+      "revoke": {
+        "button": "Revoke",
+        "label": "Revoke {role} from {name}"
+      },
+      "roleDetails": "Role details",
+      "roleScopes": "{role} · {count, number} places",
+      "showRoles": "Show the roles of {name}",
+      "hideRoles": "Hide the roles of {name}",
       "sources": {
         "user": "Given directly",
-        "system": "Granted by the system"
+        "system": "Granted by the system",
+        "group": "Granted by a group"
       },
       "group": "Group",
       "scopes": {
