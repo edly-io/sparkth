@@ -19,6 +19,7 @@ import { ScopePicker } from "@/core/permissions/components/ui/ScopePicker";
 import { UserPicker, type ChosenUser } from "@/core/permissions/components/ui/UserPicker";
 import { useRoleAccess } from "@/core/permissions/hooks";
 import { MAX_ASSIGNEES, MIN_USER_SEARCH_LENGTH } from "@/core/permissions/constants";
+import { isScopeComplete } from "@/core/permissions/scopes";
 import { PEOPLE_PATH } from "@/core/permissions/paths";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
@@ -30,7 +31,7 @@ import type {
 } from "@/core/permissions/types";
 import { usePluginContext } from "@/core/plugins/context";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
-import { useRolesAndGroups, type AssignTo } from "./hooks";
+import { useAssignRole, useRolesAndGroups, type AssignTo } from "./hooks";
 
 /** The steps of giving a role, in order. */
 const STEPS = ["assignee", "scope", "done"] as const;
@@ -46,6 +47,7 @@ export default function AssignRolePage() {
   const access = usePermissionChecks(token, ASSIGN_ROLE_CHECKS);
   const { canCreate } = useRoleAccess(token);
   const rolesAndGroups = useRolesAndGroups();
+  const assignment = useAssignRole();
   const pluginList = usePluginContext();
   const [step, setStep] = useState<(typeof STEPS)[number]>("assignee");
   const [assignTo, setAssignTo] = useState<AssignTo>("users");
@@ -88,6 +90,12 @@ export default function AssignRolePage() {
     .filter((offered) => offered.is_default)
     .map((offered) => formatRoleName(offered.name));
   const hasAssignee = assignTo === "users" ? users.length > 0 : groups.length > 0;
+
+  const submit = async () => {
+    if (!role || !scope) return;
+    const ids = assignTo === "users" ? users.map(({ id }) => id) : groups.map(({ id }) => id);
+    if (await assignment.assign(role.id, assignTo, ids, scope)) setStep("done");
+  };
 
   const create = async (newRole: RoleCreate) => {
     if (!token) throw new Error("not signed in");
@@ -259,31 +267,100 @@ export default function AssignRolePage() {
             groups={rolesAndGroups.groups}
             plugins={pluginList.plugins}
             value={scope}
-            onChange={setScope}
+            onChange={(choice) => {
+              setScope(choice);
+              assignment.reset();
+            }}
           />
         </section>
       )}
 
-      <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-border pt-5">
-        <Button asChild variant="ghost" size="sm" className="border border-border">
-          <Link href={PEOPLE_PATH}>{t("assign.cancel")}</Link>
-        </Button>
-        {step === "assignee" ? (
-          <Button
-            key="next"
-            size="sm"
-            className="ml-auto"
-            disabled={!hasAssignee || role === null}
-            onClick={() => setStep("scope")}
-          >
-            {t("assign.next")}
+      {step === "done" && role && (
+        <div
+          role="status"
+          className="mt-7 flex gap-3 rounded-xl border border-success-100 bg-success-50 px-4 py-4 dark:border-success-700/40 dark:bg-success-700/15"
+        >
+          <Check className="mt-0.5 h-5 w-5 shrink-0 text-success-700" aria-hidden="true" />
+          <div className="space-y-1">
+            <h2
+              ref={stepHeading}
+              tabIndex={-1}
+              className="font-semibold text-foreground outline-none"
+            >
+              {t("assign.done.title", {
+                role: formatRoleName(role.name),
+                assignees: format.list(
+                  assignTo === "users"
+                    ? users.map(({ name }) => name)
+                    : groups.map(({ name }) => name),
+                ),
+                scope: scope?.scope ?? "other",
+                name: scope?.object?.name ?? "",
+              })}
+            </h2>
+            <p className="text-sm text-muted-foreground">{t("assign.done.note")}</p>
+            <Link
+              href={PEOPLE_PATH}
+              className="inline-block pt-1 text-sm font-semibold text-primary-700 underline hover:text-primary-800"
+            >
+              {t("assign.done.back")}
+            </Link>
+          </div>
+        </div>
+      )}
+
+      {step === "scope" && assignment.status === "failed" && (
+        <Alert severity="error" className="mt-6">
+          {t("assign.submitFailed")}
+        </Alert>
+      )}
+      {step === "scope" && assignment.status === "outdated" && (
+        <Alert severity="error" className="mt-6">
+          {t("assign.submitOutdated")}
+        </Alert>
+      )}
+      {step !== "done" && (
+        <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-border pt-5">
+          <Button asChild variant="ghost" size="sm" className="border border-border">
+            <Link href={PEOPLE_PATH}>{t("assign.cancel")}</Link>
           </Button>
-        ) : (
-          <Button key="back" variant="ghost" size="sm" onClick={() => setStep("assignee")}>
-            {t("assign.back")}
-          </Button>
-        )}
-      </div>
+          {step === "assignee" ? (
+            <Button
+              key="next"
+              size="sm"
+              className="ml-auto"
+              disabled={!hasAssignee || role === null}
+              onClick={() => setStep("scope")}
+            >
+              {t("assign.next")}
+            </Button>
+          ) : (
+            <>
+              <Button
+                key="back"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  assignment.reset();
+                  setStep("assignee");
+                }}
+              >
+                {t("assign.back")}
+              </Button>
+              <Button
+                key="assign"
+                size="sm"
+                className="ml-auto"
+                disabled={!isScopeComplete(scope)}
+                loading={assignment.status === "saving"}
+                onClick={submit}
+              >
+                {t("assign.title")}
+              </Button>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

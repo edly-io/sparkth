@@ -2,8 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { useAuth } from "@/core/auth/hooks";
-import { listGroups, listRoles } from "@/core/permissions/client";
-import type { GroupResponse, RoleResponse } from "@/core/permissions/types";
+import {
+  assignRoleToGroups,
+  assignRoleToUsers,
+  listGroups,
+  listRoles,
+} from "@/core/permissions/client";
+import type { GroupResponse, RoleResponse, ScopeChoice } from "@/core/permissions/types";
+import { isNotFoundError } from "@/lib/api/errors";
 
 /** Who a role is given to: several users or several groups. */
 export type AssignTo = "users" | "groups";
@@ -36,4 +42,46 @@ export function useRolesAndGroups(): RolesAndGroupsState {
   }, [token]);
 
   return rolesAndGroups;
+}
+
+/** Who a role is given to: several users or several groups. */
+export type AssignTo = "users" | "groups";
+
+/** Where giving a role stands; `outdated` means something picked has changed or no longer exists. */
+type AssignStatus = "idle" | "saving" | "failed" | "outdated";
+
+/** Gives a role to users or to groups at one scope; `assign` answers whether it worked. */
+export function useAssignRole(): {
+  status: AssignStatus;
+  assign: (
+    roleId: number,
+    assignTo: AssignTo,
+    ids: number[],
+    scope: ScopeChoice,
+  ) => Promise<boolean>;
+  reset: () => void;
+} {
+  const { token } = useAuth();
+  const [status, setStatus] = useState<AssignStatus>("idle");
+
+  const assign = async (roleId: number, assignTo: AssignTo, ids: number[], scope: ScopeChoice) => {
+    setStatus("saving");
+    try {
+      if (!token) throw new Error("not signed in");
+      await (assignTo === "users" ? assignRoleToUsers : assignRoleToGroups)(
+        token,
+        roleId,
+        ids,
+        scope,
+      );
+      setStatus("idle");
+      return true;
+    } catch (error) {
+      console.error("Assigning the role failed:", error);
+      setStatus(isNotFoundError(error) ? "outdated" : "failed");
+      return false;
+    }
+  };
+
+  return { status, assign, reset: () => setStatus("idle") };
 }

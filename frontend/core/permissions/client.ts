@@ -7,6 +7,7 @@ import type {
   RoleCreate,
   RoleResponse,
   RoleUpdate,
+  ScopeChoice,
   UserRoleAssignmentResponse,
 } from "@/core/permissions/types";
 
@@ -164,6 +165,38 @@ export async function revokeGroupRoleAssignment(
     api.DELETE("/api/v1/permissions/roles/{role_id}/assignments/groups", {
       params: { path: { role_id: roleId } },
       body: { assignment_ids: [assignmentId] },
+      headers: bearer(token),
+    }),
+  );
+}
+
+/** Gives the role to users, all at one scope. */
+export async function assignRoleToUsers(
+  token: string,
+  roleId: number,
+  userIds: number[],
+  { scope, object }: ScopeChoice,
+): Promise<void> {
+  await call(() =>
+    api.POST("/api/v1/permissions/roles/{role_id}/assignments/users", {
+      params: { path: { role_id: roleId } },
+      body: { user_ids: userIds, scope, scope_object_id: object?.id ?? null },
+      headers: bearer(token),
+    }),
+  );
+}
+
+/** Gives the role to groups, all at one scope. */
+export async function assignRoleToGroups(
+  token: string,
+  roleId: number,
+  groupIds: number[],
+  { scope, object }: ScopeChoice,
+): Promise<void> {
+  await call(() =>
+    api.POST("/api/v1/permissions/roles/{role_id}/assignments/groups", {
+      params: { path: { role_id: roleId } },
+      body: { group_ids: groupIds, scope, scope_object_id: object?.id ?? null },
       headers: bearer(token),
     }),
   );
