@@ -21,8 +21,7 @@ import { UserPicker, type ChosenUser } from "@/core/permissions/components/ui/Us
 import { useRoleAccess } from "@/core/permissions/hooks";
 import { MAX_ASSIGNEES, MIN_USER_SEARCH_LENGTH } from "@/core/permissions/constants";
 import { isScopeComplete } from "@/core/permissions/scopes";
-import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
-import { PEOPLE_PATH } from "@/core/permissions/paths";
+import { getRolePath, PEOPLE_PATH } from "@/core/permissions/paths";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
 import type {
@@ -44,7 +43,9 @@ const STEPS = ["assignee", "scope", "done"] as const;
  */
 export default function AssignRolePage() {
   const t = useTranslations("permissions");
-  const searchParams = useSearchParams();
+  // The role a link names by id, such as the one from that role's own page.
+  const linkedId = Number(useSearchParams()?.get("role"));
+  const linkedRoleId = Number.isInteger(linkedId) && linkedId > 0 ? linkedId : null;
   const format = useFormatter();
   const { token } = useAuth();
   const access = usePermissionChecks(token, ASSIGN_ROLE_CHECKS);
@@ -57,9 +58,7 @@ export default function AssignRolePage() {
   const [users, setUsers] = useState<ChosenUser[]>([]);
   const [groups, setGroups] = useState<GroupResponse[]>([]);
   // The role is kept by id, so one named by the link is chosen once the roles have loaded.
-  const [roleId, setRoleId] = useState<number | null>(
-    () => Number(searchParams?.get("role")) || null,
-  );
+  const [roleId, setRoleId] = useState<number | null>(linkedRoleId);
   const [scope, setScope] = useState<ScopeChoice | null>(null);
   const [creatingRole, setCreatingRole] = useState(false);
   const [createdRoles, setCreatedRoles] = useState<RoleResponse[]>([]);
@@ -98,6 +97,14 @@ export default function AssignRolePage() {
   // The default roles are not offered, since giving them changes nothing.
   const offeredRoles = roles.filter((offered) => !offered.is_default);
   const role = offeredRoles.find((offered) => offered.id === roleId) ?? null;
+  const linkedRole = offeredRoles.find((offered) => offered.id === linkedRoleId) ?? null;
+  // From a role's page, leaving goes back there.
+  const returnTo = linkedRole
+    ? {
+        href: getRolePath(linkedRole.id),
+        label: t("assign.done.backToRole", { role: formatRoleName(linkedRole.name) }),
+      }
+    : { href: PEOPLE_PATH, label: t("assign.done.back") };
   const defaultRoleNames = roles
     .filter((offered) => offered.is_default)
     .map((offered) => formatRoleName(offered.name));
@@ -242,6 +249,11 @@ export default function AssignRolePage() {
             <h2 id="assign-role" className="text-lg font-semibold text-foreground">
               {t("assign.role.heading")}
             </h2>
+            {linkedRoleId !== null && !linkedRole && (
+              <p className="max-w-xl text-sm text-muted-foreground">
+                {t("assign.role.linkedRoleUnavailable")}
+              </p>
+            )}
             <RolePicker
               roles={offeredRoles}
               selected={role}
@@ -309,10 +321,10 @@ export default function AssignRolePage() {
             </h2>
             <p className="text-sm text-muted-foreground">{t("assign.done.note")}</p>
             <Link
-              href={PEOPLE_PATH}
+              href={returnTo.href}
               className="inline-block pt-1 text-sm font-semibold text-primary-700 underline hover:text-primary-800"
             >
-              {t("assign.done.back")}
+              {returnTo.label}
             </Link>
           </div>
         </div>
@@ -336,7 +348,7 @@ export default function AssignRolePage() {
       {step !== "done" && (
         <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-border pt-5">
           <Button asChild variant="ghost" size="sm" className="border border-border">
-            <Link href={PEOPLE_PATH}>{t("assign.cancel")}</Link>
+            <Link href={returnTo.href}>{t("assign.cancel")}</Link>
           </Button>
           {step === "assignee" ? (
             <Button

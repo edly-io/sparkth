@@ -428,11 +428,31 @@ describe("AssignRolePage", () => {
     );
   });
 
-  it("chooses no role when the link names one everyone already gets", async () => {
+  it("chooses no role when the link names one everyone already gets, and says so", async () => {
     nav.query = "role=2";
     await renderLoaded();
 
     expect(screen.queryByRole("region", { name: "Selected role" })).not.toBeInTheDocument();
+    expect(
+      screen.getByText("The role in the link can't be assigned here. Pick one below."),
+    ).toBeInTheDocument();
+  });
+
+  it("ignores a link that names no role by its id", async () => {
+    nav.query = "role=abc";
+    await renderLoaded();
+
+    expect(screen.queryByText(/The role in the link/)).not.toBeInTheDocument();
+  });
+
+  it("goes back to the role's page when it came from there", async () => {
+    nav.query = "role=5";
+    await renderLoaded();
+
+    expect(screen.getByRole("link", { name: "Cancel" })).toHaveAttribute(
+      "href",
+      "/dashboard/permissions/roles/role?id=5",
+    );
   });
 
   it("links back to People & access to cancel", async () => {

@@ -10,10 +10,15 @@ export const PERMISSIONS_SECTION_CHECKS: PermissionCheckQuery[] = [
   { permission: "group.read", scope: "group" },
 ];
 
+/** Reading the users and groups a role can be assigned to, which assigning one needs. */
+export const ASSIGNEE_READ_CHECKS: PermissionCheckQuery[] = [
+  { permission: "user.read", scope: "global" },
+  { permission: "group.read", scope: "group" },
+];
+
 /** The permissions the Assign role page needs; it opens only when every one is allowed. */
 export const ASSIGN_ROLE_CHECKS: PermissionCheckQuery[] = [
   { permission: "role.assign", scope: "role" },
   { permission: "role.read", scope: "role" },
-  { permission: "user.read", scope: "global" },
-  { permission: "group.read", scope: "group" },
+  ...ASSIGNEE_READ_CHECKS,
 ];

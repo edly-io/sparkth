@@ -7,18 +7,17 @@ import {
   MIN_USER_SEARCH_LENGTH,
   SCOPES,
 } from "@/core/permissions/constants";
-import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
+import { ASSIGN_ROLE_CHECKS, ASSIGNEE_READ_CHECKS } from "@/core/permissions/section";
 import type { PermissionResponse } from "@/core/permissions/types";
 import { listUsers, type UserSummary } from "@/core/users/client";
 import type { PermissionCheckQuery } from "@/lib/permissions/client";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
 
 /**
- * What the signed-in user may do with roles, answered by one request: create one, delete the role
- * `roleId`, change it, take it away from those it is assigned to and assign it (which also needs reading
- * users and groups, as the Assign role page does), or delete roles in general when no role is named. Creating needs `role.update` everywhere as well as `role.create`,
- * since a new role can start with permissions. Each is false until the answer arrives, and
- * `canChange`, `canRevoke` and `canAssign` stay false when no role is named.
+ * What the signed-in user may do with roles, asked in one request: create a role, and change, revoke,
+ * assign or delete the role `roleId` (or delete roles in general when none is named). Creating also
+ * needs `role.update` everywhere, since a new role can start with permissions, and assigning needs
+ * reading the users and groups it goes to. All are false until the answer arrives.
  */
 export function useRoleAccess(
   token: string | null,
@@ -41,8 +40,7 @@ export function useRoleAccess(
       { permission: "role.update", scope: "role", scopeObjectId },
       { permission: "role.revoke", scope: "role", scopeObjectId },
       { permission: "role.assign", scope: "role", scopeObjectId },
-      { permission: "user.read", scope: "global" },
-      { permission: "group.read", scope: "group" },
+      ...ASSIGNEE_READ_CHECKS,
     );
   }
   const [
@@ -52,15 +50,14 @@ export function useRoleAccess(
     changeAllowed = false,
     revokeAllowed = false,
     assignAllowed = false,
-    readUsersAllowed = false,
-    readGroupsAllowed = false,
+    ...assigneeReadsAllowed
   ] = usePermissionChecks(token, checks).map((access) => access === "allowed");
   return {
     canCreate: createAllowed && changeAllAllowed,
     canChange: changeAllowed,
     canDelete: deleteAllowed,
     canRevoke: revokeAllowed,
-    canAssign: assignAllowed && readUsersAllowed && readGroupsAllowed,
+    canAssign: assignAllowed && assigneeReadsAllowed.every(Boolean),
   };
 }
 
