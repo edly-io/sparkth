@@ -14,7 +14,7 @@ export type ToolCall = Schema<"PersistedToolCall">;
 export type PersistedAttachment = Schema<"AttachedDocumentResponse">;
 /** A file uploaded from the computer that a conversation still has, without its text. */
 export type UploadedFile = Schema<"UploadedFileResponse">;
-/** The request body of the chat completions endpoint. */
+/** The request body of a chat turn. */
 export type ChatCompletionRequestBody = Schema<"ChatCompletionRequest">;
 
 // What is missing before a course can be composed: no AI key at all, or one that exists but was
@@ -45,7 +45,7 @@ export type ChatRole = "user" | "assistant";
 
 /** A status event of a streamed reply, as the chat API sends it. */
 export type StreamStatusEvent =
-  paths["/api/v1/compose/completions"]["post"]["responses"][200]["content"]["text/event-stream"];
+  paths["/api/v1/compose/conversations"]["post"]["responses"][200]["content"]["text/event-stream"];
 
 /** The statuses shown as a line of text while the reply is on its way. */
 export const STREAM_STATUS_PHASES = [

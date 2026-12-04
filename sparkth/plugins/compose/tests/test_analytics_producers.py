@@ -1,4 +1,4 @@
-"""End-to-end analytics producer tests through POST /api/v1/compose/completions.
+"""End-to-end analytics producer tests through the Compose turn routes.
 
 Every test drives the real endpoint and asserts on rows that actually landed in the
 analytics database, rather than on a mocked emit helper — the thing worth protecting
@@ -41,14 +41,14 @@ from sparkth.plugins.compose.planner import TurnRouting
 from sparkth.plugins.compose.routes.utils.live_turns import request_stop
 from sparkth.plugins.compose.tests.conftest import STUB_AGENT, registered_agent
 from sparkth.plugins.compose.tests.helpers import (
+    START_CONVERSATION_URL,
     STREAM_TURN,
     answering_model,
+    build_conversation_turn_url,
     hand_off,
     planning,
     replay_turn,
 )
-
-COMPLETIONS_URL = "/api/v1/compose/completions"
 
 
 async def _seed_llm_config(session: AsyncSession, user_id: int) -> int:
@@ -173,7 +173,7 @@ async def test_new_conversation_emits_conversation_started(
         patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
     ):
         response = await client.post(
-            COMPLETIONS_URL,
+            START_CONVERSATION_URL,
             json={
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": "Create a course on data privacy"}],
@@ -207,10 +207,9 @@ async def test_continuing_a_conversation_does_not_re_emit_conversation_started(
         patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_non_streaming_provider()),
     ):
         response = await client.post(
-            COMPLETIONS_URL,
+            build_conversation_turn_url(conversation_uuid),
             json={
                 "llm_config_id": config_id,
-                "conversation_id": conversation_uuid,
                 "messages": [{"role": "user", "content": "Add a module on consent"}],
                 "stream": False,
             },
@@ -234,7 +233,7 @@ async def test_instructor_turn_emits_message_sent(
         patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
     ):
         response = await client.post(
-            COMPLETIONS_URL,
+            START_CONVERSATION_URL,
             json={
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": question}],
@@ -274,10 +273,9 @@ async def test_only_the_turn_a_file_is_sent_with_emits_message_sent_with_has_att
     ):
         for text, files in turns:
             response = await client.post(
-                COMPLETIONS_URL,
+                build_conversation_turn_url(conversation_uuid),
                 json={
                     "llm_config_id": config_id,
-                    "conversation_id": conversation_uuid,
                     "messages": [{"role": "user", "content": text}],
                     "files": files,
                     "stream": False,
@@ -305,7 +303,7 @@ async def test_message_sent_payload_carries_no_message_text(
         patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
     ):
         response = await client.post(
-            COMPLETIONS_URL,
+            START_CONVERSATION_URL,
             json={
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": question}],
@@ -341,10 +339,9 @@ async def test_assistant_turns_in_the_request_do_not_emit_message_sent(
         patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_non_streaming_provider()),
     ):
         response = await client.post(
-            COMPLETIONS_URL,
+            build_conversation_turn_url(conversation_uuid),
             json={
                 "llm_config_id": config_id,
-                "conversation_id": conversation_uuid,
                 "messages": [
                     {"role": "assistant", "content": "Here is the outline so far."},
                     {"role": "user", "content": "Add a consent module"},
@@ -391,7 +388,7 @@ async def test_a_completion_records_who_answered(
         patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
     ):
         response = await client.post(
-            COMPLETIONS_URL,
+            START_CONVERSATION_URL,
             json={
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": "Create a course on data privacy"}],
@@ -422,7 +419,7 @@ async def test_non_streaming_completion_emits_completion_served(
         patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
     ):
         response = await client.post(
-            COMPLETIONS_URL,
+            START_CONVERSATION_URL,
             json={
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": "Create a course on data privacy"}],
@@ -483,7 +480,7 @@ async def test_non_streaming_tool_executions_emit_tool_invoked(
         patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
     ):
         response = await client.post(
-            COMPLETIONS_URL,
+            START_CONVERSATION_URL,
             json={
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": "Create a course on data privacy"}],
@@ -533,7 +530,7 @@ async def test_each_non_streamed_section_selection_emits_a_search_of_the_section
         patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
     ):
         response = await client.post(
-            COMPLETIONS_URL,
+            START_CONVERSATION_URL,
             json={
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": "Write a lesson on cells"}],
@@ -584,7 +581,7 @@ async def test_analytics_emission_failure_propagates_from_the_completion(
         pytest.raises(RuntimeError, match="analytics exploded"),
     ):
         await client.post(
-            COMPLETIONS_URL,
+            START_CONVERSATION_URL,
             json={
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": "Create a course on data privacy"}],
@@ -648,7 +645,7 @@ async def test_streaming_completion_emits_served_and_tool_invoked(
         patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
     ):
         response = await client.post(
-            COMPLETIONS_URL,
+            START_CONVERSATION_URL,
             json={
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": "Create a quiz on data privacy"}],
@@ -697,7 +694,7 @@ async def test_streaming_completion_without_tools_emits_zero_count(
         patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
     ):
         response = await client.post(
-            COMPLETIONS_URL,
+            START_CONVERSATION_URL,
             json={
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": "Create a course on ethics"}],
@@ -735,7 +732,7 @@ async def test_a_turn_stopped_mid_stream_records_where_it_stopped(
         patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
     ):
         response = await client.post(
-            COMPLETIONS_URL,
+            START_CONVERSATION_URL,
             json={
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": "Create a course on ethics"}],
@@ -792,7 +789,7 @@ async def test_streaming_analytics_failure_does_not_corrupt_the_conversation(
         ),
     ):
         response = await client.post(
-            COMPLETIONS_URL,
+            START_CONVERSATION_URL,
             json={
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": "Create a course on ethics"}],
@@ -847,7 +844,7 @@ async def test_a_streamed_turn_timestamps_its_events_in_the_order_they_happened(
         patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
     ):
         response = await client.post(
-            COMPLETIONS_URL,
+            START_CONVERSATION_URL,
             json={
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": "Create a quiz on data privacy"}],
@@ -886,7 +883,7 @@ async def test_event_times_come_from_the_rows_they_describe(
         patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
     ):
         response = await client.post(
-            COMPLETIONS_URL,
+            START_CONVERSATION_URL,
             json={
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": "Create a course on data privacy"}],
@@ -964,7 +961,7 @@ async def test_tool_invoked_records_whether_each_call_succeeded(
         patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
     ):
         response = await client.post(
-            COMPLETIONS_URL,
+            START_CONVERSATION_URL,
             json={
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": "Create a page on data privacy"}],

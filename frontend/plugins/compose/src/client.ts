@@ -27,16 +27,25 @@ function passOrWrapNetworkError(error: unknown): never {
   throw new Error(`Network error: ${message}`);
 }
 
+/**
+ * Sends one turn and returns the raw response, whose body is the reply's event stream.
+ *
+ * A turn into an open conversation goes to that conversation's route. A first message names no
+ * conversation and starts one.
+ */
 export async function requestChatCompletionStream(
   token: string | null,
+  conversationId: string | null,
   body: ChatCompletionRequestBody,
 ): Promise<Response> {
+  const options = { body, parseAs: "stream" as const, headers: authHeader(token) };
   try {
-    const { response } = await api.POST("/api/v1/compose/completions", {
-      body,
-      parseAs: "stream",
-      headers: authHeader(token),
-    });
+    const { response } = conversationId
+      ? await api.POST("/api/v1/compose/conversations/{conversation_id}", {
+          ...options,
+          params: { path: { conversation_id: conversationId } },
+        })
+      : await api.POST("/api/v1/compose/conversations", options);
     return response;
   } catch (error) {
     passOrWrapNetworkError(error);

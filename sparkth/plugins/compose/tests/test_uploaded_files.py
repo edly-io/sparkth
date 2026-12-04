@@ -11,9 +11,13 @@ from sparkth.lib.models import User
 from sparkth.lib.testing import FakeRedis
 from sparkth.plugins.compose.constants import MAX_COMBINED_UPLOAD_MB, UPLOADED_FILES_TTL_SECONDS
 from sparkth.plugins.compose.planner import TurnRouting
-from sparkth.plugins.compose.tests.helpers import seed_conversation, seed_llm_config, stored_messages
+from sparkth.plugins.compose.tests.helpers import (
+    build_conversation_turn_url,
+    seed_conversation,
+    seed_llm_config,
+    stored_messages,
+)
 
-COMPLETIONS_URL = "/api/v1/compose/completions"
 WEEK1 = {"name": "week1.txt", "text": "Photosynthesis basics"}
 FILE_TURN = {"role": "user", "content": "[File: week1.txt]\n\nPhotosynthesis basics"}
 
@@ -28,10 +32,9 @@ async def _complete_turn(
         patch("sparkth.plugins.compose.routes.utils.turn.complete_turn", new=AsyncMock(return_value=reply)) as turn,
     ):
         response = await client.post(
-            COMPLETIONS_URL,
+            build_conversation_turn_url(conversation_uuid),
             json={
                 "llm_config_id": config_id,
-                "conversation_id": conversation_uuid,
                 "messages": [{"role": "user", "content": text}],
                 "files": files,
                 "stream": False,
@@ -153,10 +156,9 @@ async def test_a_file_outside_its_limits_is_refused_before_the_turn_starts(
     conversation_uuid = await seed_conversation(session, current_user.id or 1)
 
     response = await client.post(
-        COMPLETIONS_URL,
+        build_conversation_turn_url(conversation_uuid),
         json={
             "llm_config_id": config_id,
-            "conversation_id": conversation_uuid,
             "messages": [{"role": "user", "content": "Outline a course from this"}],
             "files": [file],
             "stream": False,
@@ -183,10 +185,9 @@ async def test_a_turn_taking_the_conversations_files_over_the_limit_is_refused_a
     kept_before = dict(fake_redis.store)
 
     response = await client.post(
-        COMPLETIONS_URL,
+        build_conversation_turn_url(conversation_uuid),
         json={
             "llm_config_id": config_id,
-            "conversation_id": conversation_uuid,
             "messages": [{"role": "user", "content": "And this one"}],
             "files": [{"name": "more.txt", "text": megabyte + "a"}],
             "stream": False,

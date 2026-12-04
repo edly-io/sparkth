@@ -36,6 +36,7 @@ from sparkth.plugins.compose.prompt import render_system_prompt
 from sparkth.plugins.compose.tests.conftest import STUB_AGENT
 from sparkth.plugins.compose.tests.helpers import (
     answering_model,
+    build_conversation_turn_url,
     planning,
     refusal,
     seed_conversation,
@@ -182,7 +183,7 @@ class TestARefusedTurn:
             patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_titling()),
         ):
             response = await client.post(
-                "/api/v1/compose/completions",
+                "/api/v1/compose/conversations",
                 json={
                     "llm_config_id": llm_config_id,
                     "messages": [{"role": "user", "content": "what is 2+2?"}],
@@ -216,11 +217,10 @@ class TestARefusedTurn:
             patch("sparkth.plugins.compose.routes.utils.turn.get_provider", side_effect=_refusing()),
         ):
             response = await client.post(
-                "/api/v1/compose/completions",
+                build_conversation_turn_url(conversation_uuid),
                 json={
                     "llm_config_id": llm_config_id,
                     "messages": [{"role": "user", "content": "what is 2+2?"}],
-                    "conversation_id": conversation_uuid,
                     "stream": True,
                 },
             )
