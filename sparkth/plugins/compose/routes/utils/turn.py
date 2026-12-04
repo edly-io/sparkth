@@ -2,7 +2,6 @@ from datetime import datetime, timezone
 from typing import Literal, assert_never, cast
 from uuid import UUID
 
-from fastapi import HTTPException, status
 from fastapi.responses import StreamingResponse
 from langchain_core.exceptions import LangChainException
 from pydantic import ValidationError
@@ -30,7 +29,15 @@ from sparkth.plugins.compose.analytics import (
 from sparkth.plugins.compose.constants import LLM_PROVIDER_API_ERRORS
 from sparkth.plugins.compose.conversation_title import extract_title_from_messages, schedule_title_generation
 from sparkth.plugins.compose.enums import PlannerModel
-from sparkth.plugins.compose.exceptions import ConversationBusy
+from sparkth.plugins.compose.exceptions import (
+    AIKeyDeactivated,
+    AIKeyHasNoModel,
+    AIKeyNotFound,
+    ConversationBusy,
+    ProviderFailedTurn,
+    TurnFailedUnexpectedly,
+    UnusableAIKey,
+)
 from sparkth.plugins.compose.lib.hooks import enabled_agents
 from sparkth.plugins.compose.llm import complete_turn
 from sparkth.plugins.compose.planner import PlannerSetup
@@ -55,7 +62,7 @@ from sparkth.plugins.compose.uploaded_files import add_uploaded_files
 logger = get_logger(__name__)
 
 
-def _unusable_status(document: Document) -> Literal["queued", "processing", "failed"]:
+def _unusable_document_status(document: Document) -> Literal["queued", "processing", "failed"]:
     """Why this turn could not read an attached document."""
     match document.status:
         case DocumentStatus.QUEUED:
@@ -91,7 +98,11 @@ async def run_turn(
         The whole reply, or an event stream of it when the request asks for one.
 
     Raises:
-        HTTPException: The AI key is unusable, the provider failed the turn, or the turn failed unexpectedly.
+        AIKeyNotFound: The caller has no AI key with the id the request names.
+        AIKeyHasNoModel: The AI key the request names has no model set.
+        AIKeyDeactivated: The AI key the request names is deactivated.
+        ProviderFailedTurn: The AI provider failed the turn.
+        TurnFailedUnexpectedly: The turn failed for a reason that is neither the AI key nor the provider.
         ConversationBusy: A reply is still being generated in the conversation.
         ConversationNotFound: No conversation has the given uuid.
         UploadedFilesTooLarge: The turn's files take the conversation over the size it may keep.
@@ -107,24 +118,28 @@ async def run_turn(
             config_id=request.llm_config_id,
         )
     except (LLMConfigNotFoundError, LLMConfigModelNotSetError, LLMConfigInactiveError) as exc:
-        # One status and one thing the user can do about it, per reason. Only the tail below is
-        # shared, which is all that was ever written three times.
+        # One exception and one thing the user can do about it, per reason. The logging, the stored
+        # error and the analytics below are shared.
+        failure: UnusableAIKey
         if isinstance(exc, LLMConfigNotFoundError):
-            status_code = status.HTTP_404_NOT_FOUND
-            detail = _("No AI Key found for the current user. Please configure an AI key in your chat plugin settings.")
+            failure = AIKeyNotFound(
+                _("No AI Key found for the current user. Please configure an AI key in your chat plugin settings.")
+            )
         elif isinstance(exc, LLMConfigModelNotSetError):
-            status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
-            detail = _("The selected AI key has no model configured. Go to AI Keys to set a model before chatting.")
+            failure = AIKeyHasNoModel(
+                _("The selected AI key has no model configured. Go to AI Keys to set a model before chatting.")
+            )
         else:
-            status_code = status.HTTP_409_CONFLICT
-            detail = _(
-                "The selected AI key is deactivated. Go to AI Keys to reactivate it, "
-                "or choose a different one in chat settings."
+            failure = AIKeyDeactivated(
+                _(
+                    "The selected AI key is deactivated. Go to AI Keys to reactivate it, "
+                    "or choose a different one in chat settings."
+                )
             )
         logger.warning(
             "LLMConfig %s unusable for user %s: %s: %s", request.llm_config_id, user_id, type(exc).__name__, exc
         )
-        await dependencies.service.record_error_message(dependencies.session, conversation_uuid, detail)
+        await dependencies.service.record_error_message(dependencies.session, conversation_uuid, str(failure))
         record_turn_failed(
             conversation_id=str(conversation_uuid) if conversation_uuid else None,
             provider=None,
@@ -133,7 +148,7 @@ async def run_turn(
             streamed=request.stream,
             actor_id=str(user_id),
         )
-        raise HTTPException(status_code=status_code, detail=detail) from exc
+        raise failure from exc
 
     provider_name = llm_config.provider
     model = request.model_override or llm_config.model
@@ -251,7 +266,7 @@ async def run_turn(
             # moment a document was passed over.
             attachment_analytics.schedule_attachment_unusable(
                 document_id=cast(int, unusable.id),
-                status=_unusable_status(unusable),
+                status=_unusable_document_status(unusable),
                 occurred_at=datetime.now(timezone.utc),
             )
 
@@ -368,7 +383,7 @@ async def run_turn(
             streamed=request.stream,
             actor_id=str(user_id),
         )
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=detail) from exc
+        raise ProviderFailedTurn(detail) from exc
     except (ValueError, RuntimeError, ValidationError, LangChainException) as e:
         logger.error("Chat completion failed: %s", e)
         record_turn_failed(
@@ -379,10 +394,7 @@ async def run_turn(
             streamed=request.stream,
             actor_id=str(user_id),
         )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=_("Chat completion failed"),
-        ) from e
+        raise TurnFailedUnexpectedly(_("Chat completion failed")) from e
     finally:
         if not stream_owns_claim:
             release_conversation(str(conversation.uuid))
