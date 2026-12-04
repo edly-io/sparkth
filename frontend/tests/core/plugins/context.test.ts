@@ -223,6 +223,27 @@ describe("refreshPlugins order", () => {
     expect(result.current.error).toBe("Failed to fetch plugins: boom");
     expect(result.current.plugins).toEqual([]);
   });
+
+  it("drops a refresh that answers after sign-out", async () => {
+    const answers = holdRefreshes();
+    let token: string | null = "test-token";
+    const { result, rerender } = renderHook(() => usePluginContext(), {
+      wrapper: ({ children }: { children: ReactNode }) =>
+        React.createElement(PluginProvider, { token, children }),
+    });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    act(() => {
+      void result.current.refreshPlugins();
+    });
+    await waitFor(() => expect(answers).toHaveLength(1));
+
+    token = null;
+    rerender();
+    answers[0](jsonResponse(newer));
+    await flush();
+
+    expect(result.current.plugins).toEqual([]);
+  });
 });
 
 describe("PluginProvider loading", () => {
