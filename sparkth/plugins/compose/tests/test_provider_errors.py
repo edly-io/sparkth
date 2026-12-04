@@ -1,4 +1,4 @@
-"""What the user reads when a provider fails the call, and what the completions route stores.
+"""What the user reads when a provider fails the call, and what the turn routes store.
 
 The wording tests hand ``streaming_error_message`` the exceptions Google's SDK raises. The route
 tests drive a real request with the chat model raising one, then read back what the conversation

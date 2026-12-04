@@ -47,6 +47,7 @@ from sparkth.plugins.compose.schemas import (
 from sparkth.plugins.compose.service import ComposeService, get_compose_service
 from sparkth.plugins.compose.tests.conftest import STUB_AGENT, registered_agent
 from sparkth.plugins.compose.tests.helpers import (
+    START_CONVERSATION_URL,
     answering_model,
     build_conversation_turn_url,
     hand_off,
@@ -224,7 +225,7 @@ class TestConversationUUIDRoutes:
         response = await client.get(f"/api/v1/compose/conversations/{conv.uuid}")
         assert response.status_code == 403
 
-    async def test_completions_returns_uuid_conversation_id(
+    async def test_first_turn_returns_uuid_conversation_id(
         self, client: "httpx.AsyncClient", current_user: MagicMock, session: "AsyncSession"
     ) -> None:
         mock_response: dict[str, Any] = {
@@ -262,7 +263,7 @@ class TestConversationUUIDRoutes:
         # conversation_id should be a valid UUID
         UUID(body["conversation_id"])
 
-    async def test_completions_with_existing_uuid_conversation(
+    async def test_turn_with_existing_uuid_conversation(
         self, client: "httpx.AsyncClient", current_user: MagicMock, session: "AsyncSession"
     ) -> None:
         conv = Conversation(
@@ -308,7 +309,7 @@ class TestConversationUUIDRoutes:
         body = response.json()
         assert UUID(body["conversation_id"]) == conv_uuid
 
-    async def test_completions_with_nonexistent_uuid_returns_404(
+    async def test_turn_with_nonexistent_uuid_returns_404(
         self,
         client: "httpx.AsyncClient",
         current_user: MagicMock,
@@ -323,7 +324,7 @@ class TestConversationUUIDRoutes:
         )
         assert (response.status_code, response.json()) == (404, {"detail": "Conversation not found"})
 
-    async def test_completions_with_integer_conversation_id_returns_422(
+    async def test_turn_with_integer_conversation_id_returns_422(
         self, client: "httpx.AsyncClient", current_user: MagicMock
     ) -> None:
         response = await client.post(
@@ -533,7 +534,6 @@ class TestConversationReadGate:
 # ===========================================================================
 
 WRITE = "compose.conversation.write"
-COMPLETIONS_URL = "/api/v1/compose/conversations"
 
 
 def _turn(llm_config_id: int, stream: bool = False) -> dict[str, Any]:
@@ -573,7 +573,7 @@ class TestTurnWriteGate:
             patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_answering_provider()),
             patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_answering_provider()),
         ):
-            response = await client.post(COMPLETIONS_URL, json=_turn(config_id))
+            response = await client.post(START_CONVERSATION_URL, json=_turn(config_id))
 
         assert response.status_code == 200
         conversation = (await session.exec(select(Conversation))).one()
@@ -589,7 +589,7 @@ class TestTurnWriteGate:
         config_id = await seed_llm_config(session, 1)
         await _drop_caller_assignment(session)
 
-        response = await client.post(COMPLETIONS_URL, json=_turn(config_id))
+        response = await client.post(START_CONVERSATION_URL, json=_turn(config_id))
 
         assert response.status_code == 403
         assert (await session.exec(select(Conversation))).all() == []
@@ -636,7 +636,7 @@ class TestTurnWriteGate:
     ) -> None:
         conv_uuid = await _owned_by(session, 1)
         config_id = await seed_llm_config(session, 1)
-        url = build_conversation_turn_url(conv_uuid) if on_conversation_route else COMPLETIONS_URL
+        url = build_conversation_turn_url(conv_uuid) if on_conversation_route else START_CONVERSATION_URL
 
         response = await client.post(url, json={**_turn(config_id), "conversation_id": str(conv_uuid)})
 
@@ -666,7 +666,7 @@ class TestTurnWriteGate:
         await grant_permission_at_scope(session, 1, WRITE, CONVERSATION, str(conv_uuid))
         await session.commit()
 
-        response = await client.post(COMPLETIONS_URL, json=_turn(config_id))
+        response = await client.post(START_CONVERSATION_URL, json=_turn(config_id))
 
         assert response.status_code == 403
         assert len((await session.exec(select(Conversation))).all()) == 1
@@ -797,7 +797,9 @@ class TestTurnWriteGate:
             patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_answering_provider()),
             patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_answering_provider()),
         ):
-            response = await client.post(COMPLETIONS_URL, json={**_turn(config_id), "document_ids": [document_id]})
+            response = await client.post(
+                START_CONVERSATION_URL, json={**_turn(config_id), "document_ids": [document_id]}
+            )
 
         conversation = (await session.exec(select(Conversation))).one()
         rows = (

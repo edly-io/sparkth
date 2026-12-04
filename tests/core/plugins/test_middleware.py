@@ -30,7 +30,7 @@ from sparkth.core.security import create_access_token
 from sparkth.lib.testing import grant_global_permission
 from sparkth.main import assemble_app
 
-COMPOSE_COMPLETIONS_PATH = "/api/v1/compose/conversations"
+COMPOSE_CONVERSATIONS_PATH = "/api/v1/compose/conversations"
 SLACK_CALLBACK_PATH = "/api/v1/slack/oauth/callback"
 ANALYTICS_READS = [
     ("compose", "/api/v1/compose/analytics/activity"),
@@ -160,7 +160,7 @@ class TestRoutePluginResolution:
     @pytest.mark.parametrize(
         "method, path, plugin_name",
         [
-            ("POST", COMPOSE_COMPLETIONS_PATH, "compose"),
+            ("POST", COMPOSE_CONVERSATIONS_PATH, "compose"),
             ("GET", "/api/v1/slack/oauth/status", "slack"),
             ("GET", "/api/v1/googledrive/oauth/status", "googledrive"),
         ],
@@ -194,7 +194,7 @@ class TestRoutePluginResolution:
         flattener = _CountingFlattener()
         monkeypatch.setattr("sparkth.core.plugins.middleware.iter_route_contexts", flattener)
 
-        first = _owner(middleware, _request(app, "POST", COMPOSE_COMPLETIONS_PATH))
+        first = _owner(middleware, _request(app, "POST", COMPOSE_CONVERSATIONS_PATH))
         second = _owner(middleware, _request(app, "GET", "/api/v1/slack/oauth/status"))
 
         assert (first, second) == ("compose", "slack")
@@ -209,7 +209,7 @@ class TestExcludedPaths:
         # there is and leave the gate enforcing nothing at all.
         middleware = PluginAccessMiddleware(assemble_app())
 
-        assert middleware._is_excluded_path(COMPOSE_COMPLETIONS_PATH) is False
+        assert middleware._is_excluded_path(COMPOSE_CONVERSATIONS_PATH) is False
 
     def test_excludes_the_configured_paths(self) -> None:
         middleware = PluginAccessMiddleware(assemble_app(), ["/api/v1/auth"])
@@ -226,7 +226,7 @@ class TestPluginAccessGate:
         await _seed_preference(session, user, plugin, False)
 
         response = await client.post(
-            COMPOSE_COMPLETIONS_PATH,
+            COMPOSE_CONVERSATIONS_PATH,
             json={"messages": []},
             headers=_auth_headers(user.username),
         )
@@ -240,7 +240,7 @@ class TestPluginAccessGate:
         await _seed_preference(session, user, plugin, True)
 
         response = await client.post(
-            COMPOSE_COMPLETIONS_PATH,
+            COMPOSE_CONVERSATIONS_PATH,
             json={"messages": []},
             headers=_auth_headers(user.username),
         )
@@ -299,7 +299,7 @@ class TestPluginAccessGate:
         await _seed_preference(session, user, plugin, True)
 
         response = await client.post(
-            COMPOSE_COMPLETIONS_PATH,
+            COMPOSE_CONVERSATIONS_PATH,
             json={"messages": []},
             headers=_auth_headers(user.username),
         )
@@ -314,7 +314,7 @@ class TestPluginAccessGate:
         await _seed_plugin(session, "compose", True)
 
         response = await client.post(
-            COMPOSE_COMPLETIONS_PATH,
+            COMPOSE_CONVERSATIONS_PATH,
             json={"messages": []},
             headers=_auth_headers(user.username),
         )
@@ -350,7 +350,7 @@ class TestPluginAccessGate:
         await _seed_plugin(session, "compose", True)
 
         response = await client.post(
-            COMPOSE_COMPLETIONS_PATH,
+            COMPOSE_CONVERSATIONS_PATH,
             json={"messages": []},
             headers=_auth_headers("no-such-user"),
         )
@@ -370,7 +370,7 @@ class TestPluginAccessGate:
         await _seed_plugin(session, "compose", False)
 
         response = await client.post(
-            COMPOSE_COMPLETIONS_PATH,
+            COMPOSE_CONVERSATIONS_PATH,
             json={"messages": []},
             headers=_auth_headers(user.username),
         )
@@ -391,7 +391,7 @@ class TestPluginAccessGate:
         await _seed_preference(session, other, plugin, False)
 
         response = await client.post(
-            COMPOSE_COMPLETIONS_PATH,
+            COMPOSE_CONVERSATIONS_PATH,
             json={"messages": []},
             headers=_auth_headers(caller.username),
         )
@@ -407,7 +407,7 @@ class TestPluginAccessGate:
         await _grant_account_defaults(session, user)
 
         response = await client.post(
-            COMPOSE_COMPLETIONS_PATH,
+            COMPOSE_CONVERSATIONS_PATH,
             json={"messages": []},
             headers=_auth_headers(user.username),
         )
@@ -424,7 +424,7 @@ class TestPluginAccessGate:
         monkeypatch.setattr("sparkth.core.plugins.middleware.get_user_by_username", _raise_operational_error)
 
         response = await client.post(
-            COMPOSE_COMPLETIONS_PATH,
+            COMPOSE_CONVERSATIONS_PATH,
             json={"messages": []},
             headers=_auth_headers(user.username),
         )
@@ -442,7 +442,7 @@ class TestPluginAccessGate:
         await _seed_preference(session, user, plugin, False)
 
         response = await client.post(
-            COMPOSE_COMPLETIONS_PATH,
+            COMPOSE_CONVERSATIONS_PATH,
             json={"messages": []},
             headers={"Authorization": "Bearer not-a-real-token"},
         )
@@ -461,7 +461,7 @@ class TestCallerIsResolvedOnce:
 
         with _counting(_UserSelectCounter()) as counter:
             await client.post(
-                COMPOSE_COMPLETIONS_PATH,
+                COMPOSE_CONVERSATIONS_PATH,
                 json={"messages": []},
                 headers=_auth_headers(user.username),
             )
@@ -477,7 +477,7 @@ class TestCallerIsResolvedOnce:
 
         with _counting(_SwitchReadCounter()) as counter:
             await client.post(
-                COMPOSE_COMPLETIONS_PATH,
+                COMPOSE_CONVERSATIONS_PATH,
                 json={"messages": []},
                 headers=_auth_headers(user.username),
             )

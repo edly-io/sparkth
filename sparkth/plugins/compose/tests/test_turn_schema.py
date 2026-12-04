@@ -1,4 +1,4 @@
-"""Schema tests for the chat completions request and response."""
+"""Schema tests for a turn's request and response."""
 
 import json
 
@@ -15,7 +15,7 @@ TURN_PATHS = [
 
 
 @pytest.mark.parametrize("path", TURN_PATHS)
-def test_completions_200_response_declares_json_and_sse_union(path: str) -> None:
+def test_turn_200_response_declares_json_and_sse_union(path: str) -> None:
     """The 200 response must advertise both the JSON and SSE bodies.
 
     A turn route returns ChatCompletionResponse when stream=false and an SSE
