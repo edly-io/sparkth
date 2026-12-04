@@ -22,6 +22,10 @@ const QUALIFIERS: QueryQualifier[] = [
   { key: "has", description: "Feature", values: [{ value: "config", description: "Has config" }] },
 ];
 
+const CAPITAL_QUALIFIERS: QueryQualifier[] = [
+  { key: "Is", description: "Status", values: [{ value: "Enabled", description: "On" }] },
+];
+
 describe("parseQuery", () => {
   it("lowercases free words and drops extra spaces", () => {
     expect(parseQuery("  Canvas   moodle ", ["is"])).toEqual({
@@ -114,6 +118,14 @@ describe("getSuggestions", () => {
         complete: true,
       },
     ]);
+  });
+
+  it("offers a key the caller wrote in capitals", () => {
+    expect(getSuggestions("i", CAPITAL_QUALIFIERS).map((s) => s.token)).toEqual(["Is:"]);
+  });
+
+  it("offers the values of a key the caller wrote in capitals", () => {
+    expect(getSuggestions("is:en", CAPITAL_QUALIFIERS).map((s) => s.token)).toEqual(["Is:Enabled"]);
   });
 
   it("offers nothing for an unknown key", () => {

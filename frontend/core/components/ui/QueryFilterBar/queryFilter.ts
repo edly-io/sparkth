@@ -95,7 +95,7 @@ export function getSuggestions(
   const colon = typed.indexOf(":");
   if (colon < 0) {
     return qualifiers
-      .filter(({ key }) => key.startsWith(typed))
+      .filter(({ key }) => key.toLowerCase().startsWith(typed))
       .map(({ key, description }) => ({
         token: `${key}:`,
         description,
@@ -103,13 +103,13 @@ export function getSuggestions(
         complete: false,
       }));
   }
-  const qualifier = qualifiers.find(({ key }) => key === typed.slice(0, colon));
+  const qualifier = qualifiers.find(({ key }) => key.toLowerCase() === typed.slice(0, colon));
   if (!qualifier) return [];
   const rest = word.slice(colon + 1);
   const prefix = rest.slice(0, rest.lastIndexOf(",") + 1);
   const partial = rest.slice(prefix.length).toLowerCase();
   return qualifier.values
-    .filter(({ value }) => value.startsWith(partial))
+    .filter(({ value }) => value.toLowerCase().startsWith(partial))
     .map(({ value, description }) => ({
       token: `${qualifier.key}:${value}`,
       description,
