@@ -74,13 +74,6 @@ describe("Settings page", () => {
     expect(screen.getByText("Loading plugins...")).toBeDefined();
   });
 
-  it("keeps the plugin list on screen while plugins refresh", () => {
-    ctx.value = { ...base, loading: true, plugins: [state("example")] };
-    renderWithIntl(<PluginsSettings />);
-    expect(screen.queryByText("Loading plugins...")).toBeNull();
-    expect(screen.getByText("Row for example")).toBeDefined();
-  });
-
   it("keeps a typed query while plugins refresh", async () => {
     const tree = () => (
       <IntlTestProvider>
@@ -92,7 +85,7 @@ describe("Settings page", () => {
     const view = render(tree());
     await user.type(screen.getByRole("combobox", { name: "Filter plugins" }), "ex");
 
-    ctx.value = { ...ctx.value, loading: true };
+    ctx.value = { ...ctx.value, plugins: [state("example")] };
     view.rerender(tree());
 
     expect(screen.getByRole("combobox", { name: "Filter plugins" })).toHaveValue("ex");

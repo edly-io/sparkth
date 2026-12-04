@@ -104,7 +104,6 @@ export function SettingsRow({
           disabled={toggleDisabled}
           // Busy, not disabled: a disabled control drops keyboard focus to the page body.
           aria-disabled={toggling || undefined}
-          className="aria-disabled:cursor-wait aria-disabled:opacity-50"
           aria-label={toggleLabel}
         />
       </div>

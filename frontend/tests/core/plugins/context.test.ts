@@ -199,18 +199,6 @@ describe("refreshPlugins order", () => {
     await waitFor(() => expect(result.current.plugins).toEqual(newer));
   });
 
-  it("stays loading until the newest refresh answers", async () => {
-    const { result, answers } = await startTwoRefreshes();
-
-    answers[0](jsonResponse(older));
-    await flush();
-    expect(result.current.loading).toBe(true);
-
-    answers[1](jsonResponse(newer));
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.plugins).toEqual(newer);
-  });
-
   it("ignores an older refresh that fails after a newer one succeeded", async () => {
     const { result, answers } = await startTwoRefreshes();
 
@@ -234,5 +222,60 @@ describe("refreshPlugins order", () => {
     expect(result.current.loading).toBe(false);
     expect(result.current.error).toBe("Failed to fetch plugins: boom");
     expect(result.current.plugins).toEqual([]);
+  });
+
+  it("drops a refresh that answers after sign-out", async () => {
+    const answers = holdRefreshes();
+    let token: string | null = "test-token";
+    const { result, rerender } = renderHook(() => usePluginContext(), {
+      wrapper: ({ children }: { children: ReactNode }) =>
+        React.createElement(PluginProvider, { token, children }),
+    });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    act(() => {
+      void result.current.refreshPlugins();
+    });
+    await waitFor(() => expect(answers).toHaveLength(1));
+
+    token = null;
+    rerender();
+    answers[0](jsonResponse(newer));
+    await flush();
+
+    expect(result.current.plugins).toEqual([]);
+  });
+});
+
+describe("PluginProvider loading", () => {
+  it("is not loading again while a refresh is pending", async () => {
+    const answers = holdRefreshes();
+    const { result } = renderHook(() => usePluginContext(), { wrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => {
+      void result.current.refreshPlugins();
+    });
+    await waitFor(() => expect(answers).toHaveLength(1));
+
+    expect(result.current.loading).toBe(false);
+  });
+
+  it("is loading again for a new token until its plugins arrive", async () => {
+    const answers = holdRefreshes();
+    let token = "first-token";
+    const { result, rerender } = renderHook(() => usePluginContext(), {
+      wrapper: ({ children }: { children: ReactNode }) =>
+        React.createElement(PluginProvider, { token, children }),
+    });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    token = "second-token";
+    rerender();
+    await waitFor(() => expect(answers).toHaveLength(1));
+    expect(result.current.loading).toBe(true);
+
+    answers[0](jsonResponse(newer));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.plugins).toEqual(newer);
   });
 });
