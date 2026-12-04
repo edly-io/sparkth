@@ -36,6 +36,8 @@ from sparkth.plugins.compose.analytics import (
 )
 from sparkth.plugins.compose.config import ComposeSettings, get_compose_settings
 from sparkth.plugins.compose.constants import LLM_PROVIDER_API_ERRORS
+from sparkth.plugins.compose.context import Context
+from sparkth.plugins.compose.context.files import FileContext
 from sparkth.plugins.compose.conversation_title import extract_title_from_messages, schedule_title_generation
 from sparkth.plugins.compose.enums import PlannerModel
 from sparkth.plugins.compose.exceptions import ConversationBusy
@@ -279,9 +281,14 @@ async def compose_completion(
         planner_model = small_model_for(provider_name) if config.planner_model == PlannerModel.SMALL else model
         planner_llm = get_provider(provider_name, api_key, planner_model, temperature=0).create_llm()
 
-        messages = assemble_provider_messages(request, conversation_messages, uploaded_files, attached_documents)
+        messages = assemble_provider_messages(request, conversation_messages, attached_documents)
 
-        planner_setup = PlannerSetup(agents, planner_llm, get_existing_plan_or_none(conversation_messages))
+        planner_setup = PlannerSetup(
+            agents,
+            planner_llm,
+            get_existing_plan_or_none(conversation_messages),
+            Context(files=FileContext(uploaded_files)),
+        )
 
         if request.stream:
             # A turn is stoppable only if the caller named it; scripts and the MCP surface do not.
