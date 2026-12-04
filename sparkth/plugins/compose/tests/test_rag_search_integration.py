@@ -100,7 +100,7 @@ def _base_patches() -> tuple[Any, ...]:
         ),
         patch("sparkth.plugins.compose.service.ComposeService.add_message", new_callable=AsyncMock),
         patch("sparkth.plugins.compose.service.ComposeService.get_conversation_messages", new_callable=AsyncMock),
-        patch("sparkth.plugins.compose.routes.completions.get_provider"),
+        patch("sparkth.plugins.compose.routes.utils.turn.get_provider"),
     )
 
 
@@ -150,7 +150,7 @@ class TestARagStep:
         )
         to_rag = AIMessage("", tool_calls=[{"name": "rag", "args": {"request": "Find the nucleus."}, "id": "rag"}])
 
-        with patch("sparkth.plugins.compose.routes.completions.get_provider", side_effect=planning(provider, to_rag)):
+        with patch("sparkth.plugins.compose.routes.utils.turn.get_provider", side_effect=planning(provider, to_rag)):
             response = await client.post(
                 build_conversation_turn_url(seeded.conv_uuid),
                 json={
@@ -209,7 +209,7 @@ class TestDocumentIdsOwnershipCheck:
                 "sparkth.plugins.compose.service.ComposeService.get_conversation_messages",
                 new_callable=AsyncMock,
             ) as mock_get_msgs,
-            patch("sparkth.plugins.compose.routes.completions.get_provider") as mock_get_provider,
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider") as mock_get_provider,
         ):
             _configure_base_mocks(mock_list, mock_add_msg, mock_get_msgs, mock_get_provider)
 
@@ -257,7 +257,7 @@ class TestDocumentIdsOwnershipCheck:
                 "sparkth.plugins.compose.service.ComposeService.get_conversation_messages",
                 new_callable=AsyncMock,
             ) as mock_get_msgs,
-            patch("sparkth.plugins.compose.routes.completions.get_provider") as mock_get_provider,
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider") as mock_get_provider,
         ):
             _configure_base_mocks(mock_list, mock_add_msg, mock_get_msgs, mock_get_provider)
 
@@ -304,7 +304,7 @@ class TestDocumentIdsOwnershipCheck:
                 "sparkth.plugins.compose.service.ComposeService.get_conversation_messages",
                 new_callable=AsyncMock,
             ) as mock_get_msgs,
-            patch("sparkth.plugins.compose.routes.completions.get_provider") as mock_get_provider,
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider") as mock_get_provider,
         ):
             _configure_base_mocks(mock_list, mock_add_msg, mock_get_msgs, mock_get_provider)
 

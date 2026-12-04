@@ -28,8 +28,8 @@ async def _complete_turn(
     """Send one turn and return the messages the model was given."""
     reply = {"content": "Here is the outline.", "metadata": {}, "routing": TurnRouting()}
     with (
-        patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=MagicMock()),
-        patch("sparkth.plugins.compose.routes.completions.complete_turn", new=AsyncMock(return_value=reply)) as turn,
+        patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=MagicMock()),
+        patch("sparkth.plugins.compose.routes.utils.turn.complete_turn", new=AsyncMock(return_value=reply)) as turn,
     ):
         response = await client.post(
             build_conversation_turn_url(conversation_uuid),

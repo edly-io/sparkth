@@ -1,14 +1,13 @@
 from datetime import datetime, timezone
-from typing import Any, Literal, assert_never, cast
+from typing import Literal, assert_never, cast
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import BackgroundTasks, HTTPException, status
 from fastapi.responses import StreamingResponse
 from langchain_core.exceptions import LangChainException
 from pydantic import ValidationError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.lib.auth import get_current_user
 from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.lib.i18n import _
 from sparkth.lib.llm import (
@@ -44,14 +43,12 @@ from sparkth.plugins.compose.routes.utils import get_existing_plan_or_none
 from sparkth.plugins.compose.routes.utils.live_turns import (
     claim_conversation,
     release_conversation,
-    request_stop,
 )
 from sparkth.plugins.compose.routes.utils.message_assembly import assemble_provider_messages
 from sparkth.plugins.compose.routes.utils.stream_processor import (
     ComposeStreamProcessor,
     streaming_error_message,
 )
-from sparkth.plugins.compose.routes.utils.stream_schema import get_stream_status_schema
 from sparkth.plugins.compose.schemas import (
     ChatCompletionRequest,
     ChatCompletionResponse,
@@ -61,8 +58,6 @@ from sparkth.plugins.compose.service import ComposeService
 from sparkth.plugins.compose.uploaded_files import add_uploaded_files
 
 logger = get_logger(__name__)
-
-router = APIRouter()
 
 
 def _unusable_status(document: Document) -> Literal["queued", "processing", "failed"]:
@@ -79,19 +74,6 @@ def _unusable_status(document: Document) -> Literal["queued", "processing", "fai
             return "failed"
         case _ as unhandled:
             assert_never(unhandled)
-
-
-# A turn returns ChatCompletionResponse (stream=false) or an SSE
-# StreamingResponse (stream=true); response_model alone cannot express that
-# union, so the 200 response declares both content types explicitly. The event
-# stream's schema covers its status events only, not the reply's text, the final event or errors;
-# the frontend's status types are generated from it.
-TURN_RESPONSES: dict[int | str, dict[str, Any]] = {
-    200: {
-        "model": ChatCompletionResponse,
-        "content": {"text/event-stream": {"schema": get_stream_status_schema()}},
-    }
-}
 
 
 async def run_turn(
@@ -411,13 +393,3 @@ async def run_turn(
     finally:
         if not stream_owns_claim:
             release_conversation(str(conversation.uuid))
-
-
-@router.post("/turns/{turn_id}/stop", status_code=status.HTTP_204_NO_CONTENT)
-async def stop_turn(turn_id: UUID, current_user: User = Depends(get_current_user)) -> None:
-    """Ask a streaming turn to stop. 404 covers both an unknown turn and another user's."""
-    if not request_stop(str(turn_id), cast(int, current_user.id)):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=_("No generation is running for this turn."),
-        )

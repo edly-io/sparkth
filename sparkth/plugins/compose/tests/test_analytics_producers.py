@@ -167,7 +167,7 @@ async def test_new_conversation_emits_conversation_started(
     config_id = await _seed_llm_config(session, current_user.id or 1)
 
     with (
-        patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_non_streaming_provider()),
+        patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_non_streaming_provider()),
         # conversation_title.py resolves its own provider for the title-generation background
         # task it schedules on the same create branch; without this it would reach out to the
         # real provider with the fake test API key.
@@ -205,7 +205,7 @@ async def test_continuing_a_conversation_does_not_re_emit_conversation_started(
     conversation_uuid = await _seed_conversation(session, current_user.id or 1, config_id)
 
     with (
-        patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_non_streaming_provider()),
+        patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_non_streaming_provider()),
     ):
         response = await client.post(
             build_conversation_turn_url(conversation_uuid),
@@ -230,7 +230,7 @@ async def test_instructor_turn_emits_message_sent(
     question = "Create a course on data privacy"
 
     with (
-        patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_non_streaming_provider()),
+        patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_non_streaming_provider()),
         patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
     ):
         response = await client.post(
@@ -270,7 +270,7 @@ async def test_only_the_turn_a_file_is_sent_with_emits_message_sent_with_has_att
     ]
 
     with (
-        patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_non_streaming_provider()),
+        patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_non_streaming_provider()),
     ):
         for text, files in turns:
             response = await client.post(
@@ -300,7 +300,7 @@ async def test_message_sent_payload_carries_no_message_text(
     question = "Draft a lesson about the Schrems II ruling"
 
     with (
-        patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_non_streaming_provider()),
+        patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_non_streaming_provider()),
         patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
     ):
         response = await client.post(
@@ -337,7 +337,7 @@ async def test_assistant_turns_in_the_request_do_not_emit_message_sent(
     conversation_uuid = await _seed_conversation(session, current_user.id or 1, config_id)
 
     with (
-        patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_non_streaming_provider()),
+        patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_non_streaming_provider()),
     ):
         response = await client.post(
             build_conversation_turn_url(conversation_uuid),
@@ -383,7 +383,7 @@ async def test_a_completion_records_who_answered(
 
     with (
         patch(
-            "sparkth.plugins.compose.routes.completions.get_provider",
+            "sparkth.plugins.compose.routes.utils.turn.get_provider",
             side_effect=planning(_non_streaming_provider("Outline ready."), reply),
         ),
         patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
@@ -414,7 +414,7 @@ async def test_non_streaming_completion_emits_completion_served(
 
     with (
         patch(
-            "sparkth.plugins.compose.routes.completions.get_provider",
+            "sparkth.plugins.compose.routes.utils.turn.get_provider",
             return_value=_non_streaming_provider("Outline ready."),
         ),
         patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
@@ -476,8 +476,8 @@ async def test_non_streaming_tool_executions_emit_tool_invoked(
     )
 
     with (
-        patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_non_streaming_provider()),
-        patch("sparkth.plugins.compose.routes.completions.complete_turn", new=turn),
+        patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_non_streaming_provider()),
+        patch("sparkth.plugins.compose.routes.utils.turn.complete_turn", new=turn),
         patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
     ):
         response = await client.post(
@@ -526,8 +526,8 @@ async def test_each_non_streamed_section_selection_emits_a_search_of_the_section
     )
 
     with (
-        patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_non_streaming_provider()),
-        patch("sparkth.plugins.compose.routes.completions.complete_turn", new=turn),
+        patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_non_streaming_provider()),
+        patch("sparkth.plugins.compose.routes.utils.turn.complete_turn", new=turn),
         patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
     ):
         response = await client.post(
@@ -571,7 +571,7 @@ async def test_analytics_emission_failure_propagates_from_the_completion(
 
     with (
         patch(
-            "sparkth.plugins.compose.routes.completions.get_provider",
+            "sparkth.plugins.compose.routes.utils.turn.get_provider",
             return_value=_non_streaming_provider("Outline ready."),
         ),
         patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
@@ -641,7 +641,7 @@ async def test_streaming_completion_emits_served_and_tool_invoked(
     )
 
     with (
-        patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=provider),
+        patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=provider),
         patch(STREAM_TURN, turn),
         patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
     ):
@@ -690,7 +690,7 @@ async def test_streaming_completion_without_tools_emits_zero_count(
     turn = partial(replay_turn, [{"type": "token", "content": "Here is an outline."}])
 
     with (
-        patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=provider),
+        patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=provider),
         patch(STREAM_TURN, turn),
         patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
     ):
@@ -728,7 +728,7 @@ async def test_a_turn_stopped_mid_stream_records_where_it_stopped(
     turn = partial(_stopping_mid_answer, turn_id, current_user.id or 1)
 
     with (
-        patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=provider),
+        patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=provider),
         patch(STREAM_TURN, turn),
         patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
     ):
@@ -781,7 +781,7 @@ async def test_streaming_analytics_failure_does_not_corrupt_the_conversation(
     attempted: list[str] = []
 
     with (
-        patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=provider),
+        patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=provider),
         patch(STREAM_TURN, turn),
         patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
         patch(
@@ -840,7 +840,7 @@ async def test_a_streamed_turn_timestamps_its_events_in_the_order_they_happened(
     )
 
     with (
-        patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=provider),
+        patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=provider),
         patch(STREAM_TURN, turn),
         patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
     ):
@@ -880,7 +880,7 @@ async def test_event_times_come_from_the_rows_they_describe(
     config_id = await _seed_llm_config(session, current_user.id or 1)
 
     with (
-        patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_non_streaming_provider()),
+        patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_non_streaming_provider()),
         patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
     ):
         response = await client.post(
@@ -957,7 +957,7 @@ async def test_tool_invoked_records_whether_each_call_succeeded(
         registered_agent("stub", agent),
         patch.object(provider, "_create_llm", lambda streaming=False, callbacks=None: llm),
         patch(
-            "sparkth.plugins.compose.routes.completions.get_provider", side_effect=planning(provider, hand_off(agent))
+            "sparkth.plugins.compose.routes.utils.turn.get_provider", side_effect=planning(provider, hand_off(agent))
         ),
         patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
     ):

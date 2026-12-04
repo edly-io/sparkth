@@ -1,4 +1,4 @@
-"""What the user reads when a provider fails the call, and what the completions route stores.
+"""What the user reads when a provider fails the call, and what the turn routes store.
 
 The wording tests hand ``streaming_error_message`` the exceptions Google's SDK raises. The route
 tests drive a real request with the chat model raising one, then read back what the conversation
@@ -99,7 +99,7 @@ class TestAGoogleChatModelFailure:
 
         with (
             locale_context("en"),
-            patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_chat_provider(failure)),
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_chat_provider(failure)),
         ):
             response = await client.post(build_conversation_turn_url(conversation_uuid), json=body)
 
