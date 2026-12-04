@@ -290,6 +290,7 @@
       "cancel": "Cancelar",
       "submitFailed": "No se pudo asignar el rol. Inténtalo de nuevo.",
       "submitOutdated": "Algo que elegiste cambió o ya no existe. Vuelve atrás y elige de nuevo.",
+      "submitRefused": "No puedes asignar este rol. Vuelve atrás y elige otro.",
       "done": {
         "title": "{role} asignado a {assignees} {scope, select, global {en toda la plataforma} whitelist {para la lista blanca de registro} plugin {en el plugin {name}} group {en el grupo {name}} role {para el rol {name}} user {en los registros de {name}} other {en {name}}}.",
         "note": "Funciona de inmediato y queda registrado en el registro de auditoría.",

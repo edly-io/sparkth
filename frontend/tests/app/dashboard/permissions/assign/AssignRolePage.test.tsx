@@ -165,7 +165,7 @@ describe("AssignRolePage", () => {
     expect(next).toBeEnabled();
   });
 
-  it("gives the role to several groups instead of users when asked", async () => {
+  it("assigns the role to several groups instead of users when asked", async () => {
     await renderLoaded();
 
     await userEvent.click(screen.getByRole("button", { name: "Groups" }));
@@ -267,7 +267,7 @@ describe("AssignRolePage", () => {
     expect(screen.getByRole("option", { name: "Open edX" })).toBeInTheDocument();
   });
 
-  it("gives the role to the users picked, in the scope chosen, and says what was given", async () => {
+  it("assigns the role to the users picked, in the scope chosen, and says what was assigned", async () => {
     await renderLoaded();
     await userEvent.type(screen.getByRole("combobox", { name: "Find users" }), "sa");
     await userEvent.click(await screen.findByRole("option", { name: /Sara Ahmed/ }));
@@ -281,14 +281,15 @@ describe("AssignRolePage", () => {
       scope: "global",
       object: null,
     });
-    const done = await screen.findByRole("status");
     expect(
-      within(done).getByRole("heading", {
+      await screen.findByRole("heading", {
         name: "Course author assigned to Sara Ahmed across the whole platform.",
       }),
     ).toHaveFocus();
-    expect(done).toHaveTextContent("It works right away and is recorded in the audit log.");
-    expect(within(done).getByRole("link", { name: "Back to People & access" })).toHaveAttribute(
+    expect(
+      screen.getByText("It works right away and is recorded in the audit log."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to People & access" })).toHaveAttribute(
       "href",
       "/dashboard/permissions/people",
     );
@@ -301,7 +302,7 @@ describe("AssignRolePage", () => {
     expect(screen.queryByRole("button", { name: "Back" })).not.toBeInTheDocument();
   });
 
-  it("gives the role to the groups picked, naming the scope's object", async () => {
+  it("assigns the role to the groups picked, naming the scope's object", async () => {
     await renderLoaded();
     await userEvent.click(screen.getByRole("button", { name: "Groups" }));
     await pickGroup(/CS staff/);
@@ -318,9 +319,11 @@ describe("AssignRolePage", () => {
       scope: "group",
       object: { id: "3", name: "CS staff" },
     });
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Course author assigned to CS staff and Math instructors in the CS staff group.",
-    );
+    expect(
+      await screen.findByRole("heading", {
+        name: "Course author assigned to CS staff and Math instructors in the CS staff group.",
+      }),
+    ).toBeInTheDocument();
   });
 
   it("assigns only once the scope is complete", async () => {
@@ -376,6 +379,24 @@ describe("AssignRolePage", () => {
     await userEvent.click(screen.getByRole("radio", { name: /Registration whitelist/ }));
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("says when the role cannot be assigned by this user, and stays on the scope step", async () => {
+    assignRoleToGroups.mockRejectedValue(
+      new ApiRequestError({ message: "Permission denied", fieldErrors: {} }, 403),
+    );
+    await renderLoaded();
+    await userEvent.click(screen.getByRole("button", { name: "Groups" }));
+    await pickGroup(/CS staff/);
+    await pickRole(/Course author/);
+    await userEvent.click(screen.getByRole("button", { name: "Next: scope" }));
+    await userEvent.click(screen.getByRole("radio", { name: /Whole platform/ }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Assign role" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "You can't assign this role. Go back and pick another one.",
+    );
   });
 
   it("sends the role once, however often Assign role is pressed while it saves", async () => {

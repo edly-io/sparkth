@@ -9,9 +9,9 @@ import {
   listRoles,
 } from "@/core/permissions/client";
 import type { GroupResponse, RoleResponse, ScopeChoice } from "@/core/permissions/types";
-import { isNotFoundError } from "@/lib/api/errors";
+import { ApiRequestError, isNotFoundError } from "@/lib/api/errors";
 
-/** Who a role is given to: several users or several groups. */
+/** Who a role is assigned to: several users or several groups. */
 export type AssignTo = "users" | "groups";
 
 /** Where loading the roles and groups stands: in flight, failed, or loaded with both lists. */
@@ -44,13 +44,13 @@ export function useRolesAndGroups(): RolesAndGroupsState {
   return rolesAndGroups;
 }
 
-/** Who a role is given to: several users or several groups. */
-export type AssignTo = "users" | "groups";
+/**
+ * Where assigning a role stands; `outdated` means something picked has changed or no longer exists,
+ * and `refused` that the signed-in user may not assign this role.
+ */
+type AssignStatus = "idle" | "saving" | "failed" | "outdated" | "refused";
 
-/** Where giving a role stands; `outdated` means something picked has changed or no longer exists. */
-type AssignStatus = "idle" | "saving" | "failed" | "outdated";
-
-/** Gives a role to users or to groups at one scope; `assign` answers whether it worked. */
+/** Assigns a role to users or to groups at one scope; `assign` answers whether it worked. */
 export function useAssignRole(): {
   status: AssignStatus;
   assign: (
@@ -78,7 +78,13 @@ export function useAssignRole(): {
       return true;
     } catch (error) {
       console.error("Assigning the role failed:", error);
-      setStatus(isNotFoundError(error) ? "outdated" : "failed");
+      if (isNotFoundError(error)) {
+        setStatus("outdated");
+      } else if (error instanceof ApiRequestError && error.status === 403) {
+        setStatus("refused");
+      } else {
+        setStatus("failed");
+      }
       return false;
     }
   };

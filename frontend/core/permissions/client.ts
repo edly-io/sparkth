@@ -170,7 +170,7 @@ export async function revokeGroupRoleAssignment(
   );
 }
 
-/** Gives the role to users, all at one scope. */
+/** Assigns the role to users, all at one scope. */
 export async function assignRoleToUsers(
   token: string,
   roleId: number,
@@ -186,7 +186,7 @@ export async function assignRoleToUsers(
   );
 }
 
-/** Gives the role to groups, all at one scope. */
+/** Assigns the role to groups, all at one scope. */
 export async function assignRoleToGroups(
   token: string,
   roleId: number,
