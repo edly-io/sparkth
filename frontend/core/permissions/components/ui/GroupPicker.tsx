@@ -3,11 +3,13 @@
 import { useRef } from "react";
 import { useTranslations } from "next-intl";
 import { Combobox } from "@/core/permissions/components/ui/Combobox";
-import { useOptionFilter } from "@/core/permissions/hooks";
+import { OptionText } from "@/core/permissions/components/ui/OptionText";
 import { AddedMark, SelectedList } from "@/core/permissions/components/ui/SelectedList";
+import { MAX_ASSIGNEES } from "@/core/permissions/constants";
+import { useOptionFilter } from "@/core/permissions/hooks";
 import type { GroupResponse } from "@/core/permissions/types";
 
-/** Lets the user search the groups and pick several, and lists the groups picked so far. */
+/** Searches the groups and adds each one chosen to a list, up to the most one assignment takes. */
 export function GroupPicker({
   groups,
   selected,
@@ -17,54 +19,52 @@ export function GroupPicker({
   selected: GroupResponse[];
   onChange: (groups: GroupResponse[]) => void;
 }) {
-  const t = useTranslations("permissions.assign.groups");
-  const tGroups = useTranslations("permissions.groups");
+  const t = useTranslations("permissions");
   const searchBox = useRef<HTMLInputElement>(null);
   const { search, setSearch, matching } = useOptionFilter(
     groups,
     (group) => `${group.name} ${group.description ?? ""}`,
   );
-  const selectedIds = new Set(selected.map(({ id }) => id));
+  const addedIds = new Set(selected.map(({ id }) => id));
+  const isAdded = (group: GroupResponse) => addedIds.has(group.id);
+  const isFull = selected.length >= MAX_ASSIGNEES;
 
   if (groups.length === 0) {
-    return <p className="text-sm text-muted-foreground">{tGroups("empty")}</p>;
+    return <p className="text-sm text-muted-foreground">{t("groups.empty")}</p>;
   }
 
   return (
     <div className="max-w-xl space-y-4">
       <Combobox
-        label={t("label")}
-        listLabel={t("listLabel")}
-        placeholder={t("placeholder")}
+        label={t("assign.groups.label")}
+        listLabel={t("assign.groups.listLabel")}
+        placeholder={t("assign.groups.placeholder")}
         search={search}
         onSearchChange={setSearch}
-        options={matching}
+        options={isFull ? [] : matching}
         getOptionKey={(group) => group.id}
         renderOption={(group) => (
           <span className="flex items-center gap-3">
-            <span className="min-w-0 flex-1 break-words">
-              <span className="block text-sm font-medium text-foreground">{group.name}</span>
-              {group.description && (
-                <span className="block text-[13px] text-muted-foreground">{group.description}</span>
-              )}
-            </span>
-            {selectedIds.has(group.id) && <AddedMark />}
+            <OptionText name={group.name} detail={group.description} />
+            {isAdded(group) && <AddedMark />}
           </span>
         )}
         onChoose={(group) => onChange([...selected, group])}
-        isOptionDisabled={(group) => selectedIds.has(group.id)}
+        isOptionSelected={isAdded}
         multiple
-        showAllLabel={t("showAll")}
-        noMatchesMessage={t("noMatches", { search: search.trim() })}
+        showAllLabel={t("assign.groups.showAll")}
+        emptyMessage={
+          isFull
+            ? t("assign.groups.limitReached", { max: MAX_ASSIGNEES })
+            : t("assign.groups.noMatches", { search: search.trim() })
+        }
         inputRef={searchBox}
       />
       <SelectedList
-        label={t("selectedLabel")}
+        label={t("assign.groups.selectedLabel")}
         items={selected}
-        onUnselect={(group) => {
-          onChange(selected.filter(({ id }) => id !== group.id));
-          searchBox.current?.focus();
-        }}
+        onChange={onChange}
+        focusAfterRemove={searchBox}
       />
     </div>
   );

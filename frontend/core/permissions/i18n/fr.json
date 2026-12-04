@@ -232,6 +232,7 @@
         "listLabel": "Groupes correspondants",
         "showAll": "Afficher tous les groupes",
         "noMatches": "Aucun groupe ne correspond à « {search} ».",
+        "limitReached": "Vous avez ajouté {max, number} groupes, le maximum pour une attribution.",
         "selectedLabel": "Groupes choisis"
       },
       "roles": {

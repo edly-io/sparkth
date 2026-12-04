@@ -43,7 +43,7 @@ describe("GroupPicker", () => {
     await userEvent.click(getSearch());
 
     const added = screen.getByRole("option", { name: /CS staff/ });
-    expect(added).toHaveAttribute("aria-disabled", "true");
+    expect(added).toHaveAttribute("aria-selected", "true");
     expect(added).toHaveTextContent("Added");
     expect(screen.getByRole("list", { name: "Selected groups" })).toHaveTextContent("CS staff");
   });
@@ -54,7 +54,7 @@ describe("GroupPicker", () => {
       <GroupPicker groups={[CS_STAFF, MATH]} selected={[CS_STAFF, MATH]} onChange={onChange} />,
     );
 
-    await userEvent.click(screen.getByRole("button", { name: "Take CS staff off the list" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove CS staff from the list" }));
 
     expect(onChange).toHaveBeenCalledWith([MATH]);
     expect(getSearch()).toHaveFocus();
@@ -72,5 +72,17 @@ describe("GroupPicker", () => {
     renderWithIntl(<GroupPicker groups={[]} selected={[]} onChange={() => {}} />);
 
     expect(screen.getByText("No groups yet.")).toBeInTheDocument();
+  });
+
+  it("stops offering groups once 100 are added, and says why", async () => {
+    const hundred = Array.from({ length: 100 }, (_, index) => ({ ...MATH, id: 1000 + index }));
+    renderWithIntl(<GroupPicker groups={[CS_STAFF]} selected={hundred} onChange={() => {}} />);
+
+    await userEvent.type(getSearch(), "cs");
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "You've added 100 groups, the most one assignment can take.",
+    );
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
   });
 });

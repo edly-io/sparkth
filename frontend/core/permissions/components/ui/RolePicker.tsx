@@ -10,45 +10,46 @@ import { getRolePath } from "@/core/permissions/paths";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type { RoleResponse } from "@/core/permissions/types";
 
-/** Lets the user search the roles and select one, and links to the selected role's page. */
+/** Searches the roles and chooses one, shown with a link to its page. */
 export function RolePicker({
   roles,
   selected,
-  onSelect,
+  onChange,
 }: {
   roles: RoleResponse[];
   selected: RoleResponse | null;
-  onSelect: (role: RoleResponse) => void;
+  onChange: (role: RoleResponse) => void;
 }) {
-  const t = useTranslations("permissions.assign.roles");
-  const tRoles = useTranslations("permissions.roles");
+  const t = useTranslations("permissions");
   const selectedLabelId = useId();
   const { search, setSearch, matching } = useOptionFilter(
     roles,
     (role) => `${formatRoleName(role.name)} ${role.description ?? ""}`,
   );
 
-  if (roles.length === 0) return <p className="text-sm text-muted-foreground">{tRoles("empty")}</p>;
+  if (roles.length === 0)
+    return <p className="text-sm text-muted-foreground">{t("roles.empty")}</p>;
 
   return (
     <div className="max-w-xl space-y-4">
       <Combobox
-        label={t("label")}
-        listLabel={t("listLabel")}
-        placeholder={t("placeholder")}
+        label={t("assign.roles.label")}
+        listLabel={t("assign.roles.listLabel")}
+        placeholder={t("assign.roles.placeholder")}
         search={search}
         onSearchChange={setSearch}
         options={matching}
         getOptionKey={(role) => role.id}
         renderOption={(role) => <RoleSummary role={role} />}
-        onChoose={onSelect}
-        showAllLabel={t("showAll")}
-        noMatchesMessage={t("noMatches", { search: search.trim() })}
+        onChoose={onChange}
+        isOptionSelected={(role) => role.id === selected?.id}
+        showAllLabel={t("assign.roles.showAll")}
+        emptyMessage={t("assign.roles.noMatches", { search: search.trim() })}
       />
       {selected && (
         <div className="space-y-2">
           <p id={selectedLabelId} className="text-sm font-medium text-foreground">
-            {t("selected")}
+            {t("assign.roles.selected")}
           </p>
           <section
             aria-labelledby={selectedLabelId}
@@ -62,7 +63,8 @@ export function RolePicker({
               target="_blank"
               className="shrink-0 text-sm font-medium text-primary-700 underline hover:text-primary-800"
             >
-              {t("view")} <span className="sr-only">{t("opensInNewTab")}</span>
+              {t("assign.roles.view")}{" "}
+              <span className="sr-only">{t("assign.roles.opensInNewTab")}</span>
             </Link>
           </section>
         </div>
@@ -71,7 +73,7 @@ export function RolePicker({
   );
 }
 
-/** A role's name, permission count, risks and description. */
+/** A role as the picker shows it. */
 function RoleSummary({ role }: { role: RoleResponse }) {
   const t = useTranslations("permissions.assign.roles");
   return (

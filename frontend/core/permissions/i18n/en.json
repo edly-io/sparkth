@@ -232,6 +232,7 @@
         "listLabel": "Matching groups",
         "showAll": "Show all groups",
         "noMatches": "No group matches “{search}”.",
+        "limitReached": "You've added {max, number} groups, the most one assignment can take.",
         "selectedLabel": "Selected groups"
       },
       "roles": {

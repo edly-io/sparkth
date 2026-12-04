@@ -232,6 +232,7 @@
         "listLabel": "Grupos que coinciden",
         "showAll": "Mostrar todos los grupos",
         "noMatches": "Ningún grupo coincide con «{search}».",
+        "limitReached": "Has añadido {max, number} grupos, el máximo para una asignación.",
         "selectedLabel": "Grupos elegidos"
       },
       "roles": {

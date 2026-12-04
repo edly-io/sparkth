@@ -34,7 +34,7 @@ function getSearch() {
 describe("RolePicker", () => {
   it("opens the roles under the search, each with its permission count, risks and description", async () => {
     renderWithIntl(
-      <RolePicker roles={[COURSE_AUTHOR, ADMIN]} selected={null} onSelect={() => {}} />,
+      <RolePicker roles={[COURSE_AUTHOR, ADMIN]} selected={null} onChange={() => {}} />,
     );
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
 
@@ -52,7 +52,7 @@ describe("RolePicker", () => {
 
   it("narrows the roles to those whose name or description contains the search", async () => {
     renderWithIntl(
-      <RolePicker roles={[COURSE_AUTHOR, ADMIN]} selected={null} onSelect={() => {}} />,
+      <RolePicker roles={[COURSE_AUTHOR, ADMIN]} selected={null} onChange={() => {}} />,
     );
 
     await userEvent.type(getSearch(), "COURSES");
@@ -63,7 +63,7 @@ describe("RolePicker", () => {
   });
 
   it("says when no role matches the search", async () => {
-    renderWithIntl(<RolePicker roles={[COURSE_AUTHOR]} selected={null} onSelect={() => {}} />);
+    renderWithIntl(<RolePicker roles={[COURSE_AUTHOR]} selected={null} onChange={() => {}} />);
 
     await userEvent.type(getSearch(), "zz");
 
@@ -71,27 +71,27 @@ describe("RolePicker", () => {
   });
 
   it("says when there are no roles at all", () => {
-    renderWithIntl(<RolePicker roles={[]} selected={null} onSelect={() => {}} />);
+    renderWithIntl(<RolePicker roles={[]} selected={null} onChange={() => {}} />);
 
     expect(screen.getByText("No roles yet.")).toBeInTheDocument();
   });
 
   it("selects a role when clicked, and closes the list", async () => {
-    const onSelect = vi.fn();
+    const onChange = vi.fn();
     renderWithIntl(
-      <RolePicker roles={[COURSE_AUTHOR, ADMIN]} selected={null} onSelect={onSelect} />,
+      <RolePicker roles={[COURSE_AUTHOR, ADMIN]} selected={null} onChange={onChange} />,
     );
 
     await userEvent.click(getSearch());
     await userEvent.click(screen.getByRole("option", { name: /Admin/ }));
 
-    expect(onSelect).toHaveBeenCalledExactlyOnceWith(ADMIN);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(ADMIN);
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 
   it("shows the selected role in full, with a link to its page in a new tab", () => {
     renderWithIntl(
-      <RolePicker roles={[COURSE_AUTHOR, ADMIN]} selected={ADMIN} onSelect={() => {}} />,
+      <RolePicker roles={[COURSE_AUTHOR, ADMIN]} selected={ADMIN} onChange={() => {}} />,
     );
 
     const selected = screen.getByRole("region", { name: "Selected role" });
