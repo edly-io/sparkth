@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Check } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { twMerge } from "tailwind-merge";
@@ -20,6 +21,7 @@ import { UserPicker, type ChosenUser } from "@/core/permissions/components/ui/Us
 import { useRoleAccess } from "@/core/permissions/hooks";
 import { MAX_ASSIGNEES, MIN_USER_SEARCH_LENGTH } from "@/core/permissions/constants";
 import { isScopeComplete } from "@/core/permissions/scopes";
+import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
 import { PEOPLE_PATH } from "@/core/permissions/paths";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
@@ -42,6 +44,7 @@ const STEPS = ["assignee", "scope", "done"] as const;
  */
 export default function AssignRolePage() {
   const t = useTranslations("permissions");
+  const searchParams = useSearchParams();
   const format = useFormatter();
   const { token } = useAuth();
   const access = usePermissionChecks(token, ASSIGN_ROLE_CHECKS);
@@ -53,8 +56,10 @@ export default function AssignRolePage() {
   const [assignTo, setAssignTo] = useState<AssignTo>("users");
   const [users, setUsers] = useState<ChosenUser[]>([]);
   const [groups, setGroups] = useState<GroupResponse[]>([]);
-  // The role is kept by id, so it is found again among the roles however they reload.
-  const [roleId, setRoleId] = useState<number | null>(null);
+  // The role is kept by id, so one named by the link is chosen once the roles have loaded.
+  const [roleId, setRoleId] = useState<number | null>(
+    () => Number(searchParams?.get("role")) || null,
+  );
   const [scope, setScope] = useState<ScopeChoice | null>(null);
   const [creatingRole, setCreatingRole] = useState(false);
   const [createdRoles, setCreatedRoles] = useState<RoleResponse[]>([]);

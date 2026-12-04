@@ -55,6 +55,38 @@ describe("PeoplePage", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
+  it("links to assigning a role to someone who may", async () => {
+    checkPermissions.mockImplementation((_token: string, checks: { permission: string }[]) =>
+      Promise.resolve(checks.map(({ permission }) => permission !== "role.revoke")),
+    );
+    listRoleAssignments.mockResolvedValue({ assignments: [], total: 0 });
+    renderWithIntl(<PeoplePage />);
+
+    expect(await screen.findByRole("link", { name: "Assign role" })).toHaveAttribute(
+      "href",
+      "/dashboard/permissions/assign",
+    );
+  });
+
+  it("offers no Assign role to someone the Assign role page would turn away", async () => {
+    checkPermissions.mockImplementation((_token: string, checks: { permission: string }[]) =>
+      Promise.resolve(checks.map(({ permission }) => permission !== "user.read")),
+    );
+    listRoleAssignments.mockResolvedValue({ assignments: [], total: 0 });
+    renderWithIntl(<PeoplePage />);
+
+    await waitFor(() => expect(checkPermissions).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("link", { name: "Assign role" })).not.toBeInTheDocument();
+  });
+
+  it("offers no Assign role to someone who may not assign roles", async () => {
+    listRoleAssignments.mockResolvedValue({ assignments: [], total: 0 });
+    renderWithIntl(<PeoplePage />);
+
+    await waitFor(() => expect(checkPermissions).toHaveBeenCalled());
+    expect(screen.queryByRole("link", { name: "Assign role" })).not.toBeInTheDocument();
+  });
+
   it("lists each person once, however many roles they hold", async () => {
     listRoleAssignments.mockResolvedValue({
       assignments: [SARA_AS_ADMIN, { ...SARA_AS_ADMIN, id: 2, role_id: 5, role_name: "editor" }],

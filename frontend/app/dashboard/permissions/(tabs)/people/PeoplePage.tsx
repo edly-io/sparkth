@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { UserPlus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
@@ -18,7 +20,13 @@ import {
   SCOPES,
 } from "@/core/permissions/constants";
 import { AssigneeRolesTable } from "@/core/permissions/components/ui/AssigneeRolesTable";
-import { usePagedList, useScopeLabel, type PageRequest } from "@/core/permissions/hooks";
+import {
+  useCanAssignRoles,
+  usePagedList,
+  useScopeLabel,
+  type PageRequest,
+} from "@/core/permissions/hooks";
+import { ASSIGN_ROLE_PATH } from "@/core/permissions/paths";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type { RoleAssignmentResponse } from "@/core/permissions/types";
 import { ApiRequestError } from "@/lib/api";
@@ -27,12 +35,15 @@ import { useRoleOptions } from "./hooks";
 
 /**
  * The People & access tab: who holds which role, where, and since when. It can be searched and
- * filtered, and a viewer who may revoke roles can revoke the ones a user granted.
+ * filtered, a viewer who may revoke roles can revoke the ones a user granted, and one who may assign
+ * roles can start assigning one.
  */
 export default function PeoplePage() {
   const t = useTranslations("permissions.people");
   const { token } = useAuth();
+  const tPermissions = useTranslations("permissions");
   const canRevoke = usePermissionCheck(token, "role.revoke", { scope: "role" }) === "allowed";
+  const canAssign = useCanAssignRoles(token);
   const [searchText, setSearchText] = useState("");
   const [search, setSearch] = useState("");
   // What is chosen in the "Where it applies" dropdown, such as "plugin"; empty means Anywhere.
@@ -92,6 +103,14 @@ export default function PeoplePage() {
             className="border py-1.5 pl-3 text-sm"
           />
         </div>
+        {canAssign && (
+          <Button asChild variant="outline" size="sm" className="py-2 sm:ml-auto">
+            <Link href={ASSIGN_ROLE_PATH}>
+              <UserPlus className="mr-1.5 h-4 w-4" aria-hidden="true" />
+              {tPermissions("assign.title")}
+            </Link>
+          </Button>
+        )}
       </div>
       {/* A new list per search, filter and revoke, so an answer to an earlier one changes nothing. */}
       <AssigneeList
