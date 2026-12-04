@@ -1,10 +1,15 @@
 """The uploaded files as context."""
 
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from sparkth.plugins.compose.config import get_compose_settings
 from sparkth.plugins.compose.context.source import ContextSource
-from sparkth.plugins.compose.schemas import UploadedFile
+
+# Imported for type checking only, because a real import is a cycle: schemas.py imports planner/types.py,
+# which imports context/__init__.py, which imports this file.
+if TYPE_CHECKING:
+    from sparkth.plugins.compose.schemas import UploadedFile
 
 
 @dataclass
