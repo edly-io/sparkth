@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useId, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { ChevronDown, Search } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 import { Input } from "@/core/components/ui/Input";
@@ -20,8 +28,8 @@ interface ComboboxProps<T> {
   getOptionKey: (option: T) => string | number;
   renderOption: (option: T) => ReactNode;
   onChoose: (option: T) => void;
-  /** Marks options that are listed but cannot be chosen. */
-  isOptionDisabled?: (option: T) => boolean;
+  /** Marks the options already chosen; they are listed as selected and cannot be chosen again. */
+  isOptionSelected?: (option: T) => boolean;
   /** Keeps the list open after a choice, so several options can be chosen. */
   multiple?: boolean;
   /** Adds a button with this label that clears the search and lists every option. */
@@ -29,9 +37,9 @@ interface ComboboxProps<T> {
   /** Text under the search box that screen readers read with it. */
   description?: ReactNode;
   /** Said under the search box when something is typed but no option is listed. */
-  noMatchesMessage?: string;
+  emptyMessage?: string;
   maxLength?: number;
-  inputRef?: Ref<HTMLInputElement>;
+  inputRef?: RefObject<HTMLInputElement | null>;
 }
 
 /** A search box with a list of options under it to choose from, by mouse or keyboard. */
@@ -45,14 +53,16 @@ export function Combobox<T>({
   getOptionKey,
   renderOption,
   onChoose,
-  isOptionDisabled = () => false,
+  isOptionSelected = () => false,
   multiple = false,
   showAllLabel,
   description,
-  noMatchesMessage,
+  emptyMessage,
   maxLength,
   inputRef,
 }: ComboboxProps<T>) {
+  const ownInput = useRef<HTMLInputElement>(null);
+  const input = inputRef ?? ownInput;
   const id = useId();
   const searchId = `${id}-search`;
   const listId = `${id}-list`;
@@ -81,7 +91,7 @@ export function Combobox<T>({
   }, [id, activeIndex]);
 
   const choose = (option: T) => {
-    if (isOptionDisabled(option)) return;
+    if (isOptionSelected(option)) return;
     onChoose(option);
     if (!multiple) setIsOpen(false);
   };
@@ -128,7 +138,7 @@ export function Combobox<T>({
           aria-hidden="true"
         />
         <Input
-          ref={inputRef}
+          ref={input}
           id={searchId}
           type="search"
           role="combobox"
@@ -148,11 +158,10 @@ export function Combobox<T>({
           onKeyDown={onKeyDown}
           onFocus={() => setIsOpen(true)}
           onBlur={() => setIsOpen(false)}
-          className={
-            showAllLabel
-              ? "h-11 border py-0 pl-10 pr-11 text-[15px] focus:ring-4 focus:ring-primary-50"
-              : "h-11 border py-0 pl-10 pr-3 text-[15px] focus:ring-4 focus:ring-primary-50"
-          }
+          className={twMerge(
+            "h-11 border py-0 pl-10 pr-3 text-[15px] focus:ring-4 focus:ring-primary-50",
+            showAllLabel && "pr-11",
+          )}
         />
         {showAllLabel && (
           <button
@@ -166,7 +175,7 @@ export function Combobox<T>({
               // A list narrowed by the search is not all of it, so the click shows everything.
               const isShowingAll = isExpanded && search === "";
               if (!isShowingAll) onSearchChange("");
-              document.getElementById(searchId)?.focus();
+              input.current?.focus();
               setIsOpen(!isShowingAll);
             }}
             className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-variant"
@@ -179,6 +188,7 @@ export function Combobox<T>({
             id={listId}
             role="listbox"
             aria-label={listLabel}
+            aria-multiselectable={multiple || undefined}
             className="absolute z-10 mt-1 max-h-80 w-full overflow-y-auto rounded-lg border border-border bg-card p-1 shadow-lg"
           >
             {shown.map((option, index) => (
@@ -186,15 +196,14 @@ export function Combobox<T>({
                 key={getOptionKey(option)}
                 id={getOptionId(index)}
                 role="option"
-                aria-selected={index === activeIndex}
-                aria-disabled={isOptionDisabled(option) || undefined}
+                aria-selected={isOptionSelected(option)}
                 // Keeps focus in the search box while the click chooses the option.
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => choose(option)}
                 className={twMerge(
                   "cursor-pointer rounded-md px-2.5 py-2 hover:bg-primary-50/60",
                   index === activeIndex && "bg-primary-50",
-                  isOptionDisabled(option) && "cursor-default opacity-60",
+                  isOptionSelected(option) && "cursor-default opacity-60",
                 )}
               >
                 {renderOption(option)}
@@ -203,11 +212,10 @@ export function Combobox<T>({
           </ul>
         )}
       </div>
-      {noMatchesMessage && search.trim() && options.length === 0 && (
-        <p role="status" className="text-sm text-muted-foreground">
-          {noMatchesMessage}
-        </p>
-      )}
+      {/* Always rendered, so screen readers announce the message when it appears. */}
+      <p role="status" className="text-sm text-muted-foreground empty:hidden">
+        {search.trim() && options.length === 0 ? emptyMessage : null}
+      </p>
       {description && (
         <p id={descriptionId} className="text-[13px] text-muted-foreground">
           {description}

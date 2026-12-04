@@ -10,11 +10,11 @@ const FRUITS = ["Apple", "Banana", "Cherry"];
 function FruitCombobox({
   onChoose = () => {},
   multiple,
-  isDisabled,
+  isSelected,
 }: {
   onChoose?: (fruit: string) => void;
   multiple?: boolean;
-  isDisabled?: (fruit: string) => boolean;
+  isSelected?: (fruit: string) => boolean;
 }) {
   const [search, setSearch] = useState("");
   return (
@@ -32,11 +32,11 @@ function FruitCombobox({
         getOptionKey={(fruit) => fruit}
         renderOption={(fruit) => fruit}
         onChoose={onChoose}
-        isOptionDisabled={isDisabled}
+        isOptionSelected={isSelected}
         multiple={multiple}
         showAllLabel="Show all fruits"
         description="Pick the one you like."
-        noMatchesMessage={`No fruit matches “${search.trim()}”.`}
+        emptyMessage={`No fruit matches “${search.trim()}”.`}
       />
     </>
   );
@@ -101,9 +101,10 @@ describe("Combobox", () => {
     await userEvent.click(getSearch());
 
     await userEvent.keyboard("{ArrowDown}{ArrowDown}");
-    const banana = screen.getByRole("option", { name: "Banana" });
-    expect(banana).toHaveAttribute("aria-selected", "true");
-    expect(getSearch()).toHaveAttribute("aria-activedescendant", banana.id);
+    expect(getSearch()).toHaveAttribute(
+      "aria-activedescendant",
+      screen.getByRole("option", { name: "Banana" }).id,
+    );
     await userEvent.keyboard("{Enter}");
 
     expect(onChoose).toHaveBeenCalledWith("Banana");
@@ -115,7 +116,10 @@ describe("Combobox", () => {
 
     await userEvent.keyboard("{ArrowUp}");
 
-    expect(screen.getByRole("option", { name: "Cherry" })).toHaveAttribute("aria-selected", "true");
+    expect(getSearch()).toHaveAttribute(
+      "aria-activedescendant",
+      screen.getByRole("option", { name: "Cherry" }).id,
+    );
   });
 
   it("scrolls the highlighted option into view", async () => {
@@ -151,17 +155,29 @@ describe("Combobox", () => {
     expect(getSearch()).toHaveValue("an");
   });
 
-  it("never chooses a disabled option", async () => {
+  it("marks the options already chosen as selected, and never chooses them again", async () => {
     const onChoose = vi.fn();
-    render(<FruitCombobox onChoose={onChoose} isDisabled={(fruit) => fruit === "Apple"} />);
+    render(<FruitCombobox onChoose={onChoose} isSelected={(fruit) => fruit === "Apple"} />);
     await userEvent.click(getSearch());
 
     const apple = screen.getByRole("option", { name: "Apple" });
-    expect(apple).toHaveAttribute("aria-disabled", "true");
+    expect(apple).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("option", { name: "Banana" })).toHaveAttribute(
+      "aria-selected",
+      "false",
+    );
     await userEvent.click(apple);
     await userEvent.keyboard("{ArrowDown}{Enter}");
 
     expect(onChoose).not.toHaveBeenCalled();
+  });
+
+  it("tells screen readers that several can be chosen", async () => {
+    render(<FruitCombobox multiple />);
+
+    await userEvent.click(getSearch());
+
+    expect(screen.getByRole("listbox")).toHaveAttribute("aria-multiselectable", "true");
   });
 
   it("lists every option from its show-all button, clearing the search, and hides them again", async () => {
@@ -179,6 +195,7 @@ describe("Combobox", () => {
 
     expect(screen.getAllByRole("option")).toHaveLength(3);
   });
+
   it("shows every option, not just the matching ones, when clicked while typing", async () => {
     render(<FruitCombobox />);
     await userEvent.type(getSearch(), "an");
@@ -192,10 +209,11 @@ describe("Combobox", () => {
     expect(showAll).toHaveAttribute("aria-expanded", "true");
     expect(showAll).toHaveAttribute("aria-controls", screen.getByRole("listbox").id);
   });
+
   it("says when nothing matches the search, and not before anything is typed", async () => {
     render(<FruitCombobox />);
     await userEvent.click(getSearch());
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
 
     await userEvent.type(getSearch(), "zz");
 
