@@ -20,6 +20,7 @@ from sparkth.core.analytics.models import raw_events
 from sparkth.lib.models import User
 from sparkth.plugins.compose.detached import join_live_tasks
 from sparkth.plugins.compose.tests.helpers import (
+    START_CONVERSATION_URL,
     STREAM_TURN,
     answering_model,
     build_conversation_turn_url,
@@ -28,7 +29,6 @@ from sparkth.plugins.compose.tests.helpers import (
     seed_llm_config,
 )
 
-COMPLETIONS_URL = "/api/v1/compose/conversations"
 _OPENAI_REQUEST = httpx.Request("POST", "https://api.openai.com/v1/chat/completions")
 
 
@@ -67,7 +67,7 @@ async def _turn(
         "messages": [{"role": "user", "content": content}],
         "stream": False,
     }
-    url = build_conversation_turn_url(conversation_uuid) if conversation_uuid else COMPLETIONS_URL
+    url = build_conversation_turn_url(conversation_uuid) if conversation_uuid else START_CONVERSATION_URL
     return await client.post(url, json=body)
 
 

@@ -37,14 +37,13 @@ from sparkth.plugins.compose.prompt import render_system_prompt
 from sparkth.plugins.compose.tests.helpers import (
     CANVAS_CONFIG,
     OPENEDX_CONFIG,
+    START_CONVERSATION_URL,
     STREAM_TURN,
     answering_model,
     build_conversation_turn_url,
     planning,
     refusal,
 )
-
-COMPLETIONS_URL = "/api/v1/compose/conversations"
 
 
 async def _seed_llm_config(session: AsyncSession, user_id: int) -> int:
@@ -106,7 +105,7 @@ async def _turn(
         "messages": [{"role": "user", "content": "Build it"}],
         "stream": stream,
     }
-    url = build_conversation_turn_url(conversation_uuid) if conversation_uuid else COMPLETIONS_URL
+    url = build_conversation_turn_url(conversation_uuid) if conversation_uuid else START_CONVERSATION_URL
     return await client.post(url, json=body)
 
 
