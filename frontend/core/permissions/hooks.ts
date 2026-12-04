@@ -196,6 +196,8 @@ export function useUserSearch(token: string | null): {
   matching: UserSummary[];
   /** The server has answered for the text now searched. */
   isAnswered: boolean;
+  isLoading: boolean;
+  /** The search for the text now searched failed. */
   hasFailed: boolean;
 } {
   const [search, setSearch] = useState("");
@@ -208,7 +210,7 @@ export function useUserSearch(token: string | null): {
   const isSearching = identifier.length >= MIN_USER_SEARCH_LENGTH;
 
   useEffect(() => {
-    if (!token || identifier.length < MIN_USER_SEARCH_LENGTH) {
+    if (!token || !isSearching) {
       setAnswer({ status: "idle", users: [], identifier: "" });
       return;
     }
@@ -229,13 +231,14 @@ export function useUserSearch(token: string | null): {
       active = false;
       clearTimeout(timer);
     };
-  }, [token, identifier]);
+  }, [token, identifier, isSearching]);
 
   return {
     search,
     setSearch,
     matching: isSearching ? answer.users : [],
     isAnswered: answer.status === "loaded" && answer.identifier === identifier,
-    hasFailed: answer.status === "failed",
+    isLoading: answer.status === "loading",
+    hasFailed: answer.status === "failed" && answer.identifier === identifier,
   };
 }

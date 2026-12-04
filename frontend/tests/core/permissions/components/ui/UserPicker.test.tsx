@@ -38,9 +38,7 @@ describe("UserPicker", () => {
     listUsers.mockResolvedValue([SARA, OMAR]);
     renderWithIntl(<UserPicker selected={[]} onChange={() => {}} />);
     expect(
-      screen.getByText(
-        "Type at least 2 letters, then pick from the list. Add as many users as you need.",
-      ),
+      screen.getByText("Type at least 2 letters, then pick from the list. Add up to 100 users."),
     ).toBeInTheDocument();
 
     await search("s");
@@ -72,7 +70,7 @@ describe("UserPicker", () => {
 
     expect(onChange).toHaveBeenCalledExactlyOnceWith([OMAR, SARA]);
     const omar = screen.getByRole("option", { name: /Omar Farooq/ });
-    expect(omar).toHaveAttribute("aria-disabled", "true");
+    expect(omar).toHaveAttribute("aria-selected", "true");
     expect(omar).toHaveTextContent("Added");
   });
 
@@ -89,12 +87,12 @@ describe("UserPicker", () => {
     expect(screen.getByRole("combobox", { name: "Find users" })).toHaveFocus();
   });
 
-  it("lists the users added, and takes one off the list, moving focus to the search", async () => {
+  it("lists the users added, and removes one, moving focus to the search", async () => {
     const onChange = vi.fn();
     renderWithIntl(<UserPicker selected={[SARA, OMAR]} onChange={onChange} />);
 
     expect(screen.getByText("Selected (2)")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Take Sara Ahmed off the list" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove Sara Ahmed from the list" }));
 
     expect(onChange).toHaveBeenCalledExactlyOnceWith([OMAR]);
     expect(screen.getByRole("combobox", { name: "Find users" })).toHaveFocus();
@@ -186,9 +184,35 @@ describe("UserPicker", () => {
     renderWithIntl(<UserPicker selected={[]} onChange={() => {}} />);
 
     await search("zzx");
-    expect(await screen.findByRole("status")).toHaveTextContent("No user matches “zzx”.");
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("No user matches “zzx”."),
+    );
     await userEvent.keyboard("{Backspace}");
 
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).not.toHaveTextContent("No user matches");
+  });
+
+  it("says it is searching while the first answer is on its way", async () => {
+    listUsers.mockReturnValue(new Promise(() => {}));
+    renderWithIntl(<UserPicker selected={[]} onChange={() => {}} />);
+
+    await search("sa");
+
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Searching…"));
+  });
+
+  it("stops offering users once 100 are added, and says why", async () => {
+    listUsers.mockResolvedValue([SARA]);
+    const hundred = Array.from({ length: 100 }, (_, index) => ({ ...OMAR, id: 1000 + index }));
+    renderWithIntl(<UserPicker selected={hundred} onChange={() => {}} />);
+
+    await search("sa");
+
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "You've added 100 users, the most one assignment can take.",
+      ),
+    );
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
   });
 });

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Avatar } from "@/core/components/ui/Avatar";
 import type { UserSummary } from "@/core/users/client";
 
-/** A user in a search's list: their avatar, name, email and username, then `children`. */
+/** A user as a search lists them, with `children` at the end. */
 export function UserOption({ user, children }: { user: UserSummary; children?: ReactNode }) {
   return (
     <span className="flex items-center gap-3">

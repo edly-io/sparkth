@@ -18,3 +18,6 @@ export const MAX_USER_SEARCH_RESULTS = 10;
 
 /** The longest search for users the API accepts. */
 export const MAX_USER_SEARCH_LENGTH = 50;
+
+/** The most users or groups one assignment can give a role to, as the API allows. */
+export const MAX_ASSIGNEES = 100;
