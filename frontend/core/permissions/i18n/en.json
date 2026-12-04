@@ -219,13 +219,10 @@
     },
     "assign": {
       "users": {
-        "label": "Find users",
         "placeholder": "Search by name, email or username",
         "listLabel": "Matching users",
-        "hint": "Type at least {min, number} letters, then pick from the list. Add up to {max, number} users.",
         "searching": "Searching…",
         "searchFailed": "Couldn't search users. Try again.",
-        "noMatches": "No user matches “{search}”. Users need a Sparkth account before they can get a role.",
         "limitReached": "You've added {max, number} users, the most one assignment can take.",
         "selectedLabel": "Selected users"
       },
