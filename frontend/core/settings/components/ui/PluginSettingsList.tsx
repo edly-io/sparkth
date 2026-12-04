@@ -246,6 +246,7 @@ export function PluginSettingsList() {
             placeholder={t("filter.placeholder")}
             clearLabel={t("filter.clear")}
             suggestionsLabel={t("filter.suggestions")}
+            resultCount={matching.length}
           />
           <p role="status" className="sr-only">
             {query.trim() ? t("filter.matches", { count: matching.length }) : ""}

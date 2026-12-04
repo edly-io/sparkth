@@ -13,8 +13,8 @@ administrator has [switched it off for everyone](#a-plugin-an-administrator-swit
 
 ## Find a plugin
 
-Type in the filter box above the list. Only the plugins whose name contains every word you type stay. Click the
-box to see what else you can filter on:
+Type in the filter box above the list. Only the plugins whose name contains every word you type stay, and a number
+beside the clear button shows how many. Click the box to see what else you can filter on:
 
 - `is:enabled` keeps the plugins you turned on, and `is:disabled` the ones you turned off.
 - `is:blocked` keeps the plugins an administrator [switched off](#a-plugin-an-administrator-switched-off). Such a

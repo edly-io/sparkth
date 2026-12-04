@@ -275,6 +275,13 @@ describe("PluginSettingsList filter", () => {
     expect(screen.getByRole("status")).toHaveTextContent("1 plugin matches");
   });
 
+  it("shows the match count in the filter bar", async () => {
+    const { user, bar } = showPlugins(named("canvas", "Canvas LMS"), named("moodle", "Moodle"));
+    await user.type(bar, "canvas");
+
+    expect(screen.getByText("1")).toBeInTheDocument();
+  });
+
   it("says no plugins match and shows them all again on request", async () => {
     const { user, bar } = showPlugins(named("canvas", "Canvas LMS"), named("moodle", "Moodle"));
     await user.type(bar, "zzz");
