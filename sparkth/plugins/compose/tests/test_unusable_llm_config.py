@@ -1,11 +1,7 @@
 """The three ways a request can name an LLM config it cannot use.
 
 Each is one status and one sentence the user can act on, and each persists that sentence
-against the conversation so a reload still shows it — which is why the handler answers them
-itself instead of leaving them to the exception registry.
-
-The suite reached this route only on its happy path, so these three answers were unasserted.
-They are pinned here so a restructure of the handler has something to be checked against.
+against the conversation before the exception is raised, so a reload still shows it.
 """
 
 from unittest.mock import AsyncMock, MagicMock
