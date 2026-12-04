@@ -1,7 +1,7 @@
 """Tests for building the message list a provider is sent.
 
-Four things get combined: the conversation's stored history, the files uploaded from the computer, the
-documents attached to the conversation, and the turns the request carried.
+Three things get combined: the conversation's stored history, the documents attached to the conversation, and
+the turns the request carried.
 """
 
 from typing import Any
@@ -10,7 +10,7 @@ from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.plugins.compose.constants import ATTACHED_DOCUMENTS_HEADING
 from sparkth.plugins.compose.models import Message
 from sparkth.plugins.compose.routes.utils.message_assembly import assemble_provider_messages
-from sparkth.plugins.compose.schemas import ChatMessage, ConversationTurnRequest, UploadedFile
+from sparkth.plugins.compose.schemas import ChatMessage, ConversationTurnRequest
 
 
 def _request(*contents: str | list[dict[str, Any]]) -> ConversationTurnRequest:
@@ -31,7 +31,7 @@ class TestHistoryAndCurrentTurns:
     def test_stored_history_precedes_the_current_turn(self) -> None:
         db_messages = [_stored("user", "hello"), _stored("assistant", "hi"), _stored("user", "what about chapter 3?")]
 
-        messages = assemble_provider_messages(_request("what about chapter 3?"), db_messages, [], [])
+        messages = assemble_provider_messages(_request("what about chapter 3?"), db_messages, [])
 
         assert [m["content"] for m in messages] == ["hello", "hi", "what about chapter 3?"]
 
@@ -39,28 +39,14 @@ class TestHistoryAndCurrentTurns:
         """The stored copy of this turn is flattened text; the request still has its content blocks."""
         blocks: list[dict[str, Any]] = [{"type": "text", "text": "summarise this"}]
 
-        messages = assemble_provider_messages(_request(blocks), [_stored("user", "summarise this")], [], [])
+        messages = assemble_provider_messages(_request(blocks), [_stored("user", "summarise this")], [])
 
         assert messages[-1]["content"] == blocks
 
     def test_a_conversation_with_no_prior_turns_sends_only_the_request(self) -> None:
-        messages = assemble_provider_messages(_request("first message"), [_stored("user", "first message")], [], [])
+        messages = assemble_provider_messages(_request("first message"), [_stored("user", "first message")], [])
 
         assert [m["content"] for m in messages] == ["first message"]
-
-    def test_uploaded_files_come_between_the_history_and_the_current_turn(self) -> None:
-        uploaded_files = [UploadedFile(name="a.txt", text="alpha"), UploadedFile(name="b.txt", text="beta")]
-        db_messages = [_stored("user", "hello"), _stored("assistant", "hi"), _stored("user", "summarise them")]
-
-        messages = assemble_provider_messages(_request("summarise them"), db_messages, uploaded_files, [])
-
-        assert [m["content"] for m in messages] == [
-            "hello",
-            "hi",
-            "[File: a.txt]\n\nalpha",
-            "[File: b.txt]\n\nbeta",
-            "summarise them",
-        ]
 
 
 class TestTheAttachedDocuments:
@@ -70,7 +56,7 @@ class TestTheAttachedDocuments:
         db_messages = [_stored("user", "hello"), _stored("assistant", "hi"), _stored("user", "summarise them")]
         documents = [_document(1, "a.pdf"), _document(2, "b.pdf")]
 
-        messages = assemble_provider_messages(_request("summarise them"), db_messages, [], documents)
+        messages = assemble_provider_messages(_request("summarise them"), db_messages, documents)
 
         assert [m["content"] for m in messages] == [
             "hello",
@@ -80,6 +66,6 @@ class TestTheAttachedDocuments:
         ]
 
     def test_a_conversation_with_none_lists_nothing(self) -> None:
-        messages = assemble_provider_messages(_request("hello"), [], [], [])
+        messages = assemble_provider_messages(_request("hello"), [], [])
 
         assert [m["content"] for m in messages] == ["hello"]
