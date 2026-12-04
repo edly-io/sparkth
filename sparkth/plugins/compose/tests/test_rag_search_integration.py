@@ -1,4 +1,4 @@
-"""Integration tests for the attached documents in the chat completion route: a step of the rag agent
+"""Integration tests for the attached documents in a turn: a step of the rag agent
 searches them, and only the caller's own documents a request names are attached."""
 
 import json
@@ -172,7 +172,7 @@ class TestARagStep:
 
 
 class TestDocumentIdsOwnershipCheck:
-    """Tests for the document_ids ownership-filter in compose_completion (routes.py:334-356).
+    """Which of the document ids a turn names are attached.
 
     Verifies: all-owned IDs are each attached, mixed owned/unowned only attaches
     owned and logs a warning, all-unowned attaches nothing and logs a warning
