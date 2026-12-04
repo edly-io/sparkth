@@ -7,14 +7,13 @@ import { usePluginContext } from "@/core/plugins/context";
 
 export default function PluginsSettings() {
   const t = useTranslations("plugins");
-  const { plugins, loading, error } = usePluginContext();
+  const { loading, error } = usePluginContext();
 
   return (
     <SettingsPage
       title={t("title")}
       subtitle={t("subtitle")}
-      // Only the first load shows the spinner; a refresh after a toggle keeps the list and its state.
-      loading={loading && plugins.length === 0}
+      loading={loading}
       loadingLabel={t("loading")}
       error={error ? t("loadError", { error }) : null}
     >
