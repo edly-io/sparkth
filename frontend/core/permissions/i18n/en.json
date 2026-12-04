@@ -240,7 +240,7 @@
         "defaultRolesNote": "{count, plural, one {{roles} isn't listed: everyone gets it automatically.} other {{roles} aren't listed: everyone gets them automatically.}}",
         "createRole": "Need something else? <button>Create a role</button>."
       },
-      "where": {
+      "scope": {
         "intro": "A role given for a bigger scope also covers everything inside it.",
         "group": {
           "title": "One group",

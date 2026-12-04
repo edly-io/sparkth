@@ -35,6 +35,7 @@ export function ScopePicker({
 }) {
   const t = useTranslations("permissions.assign");
   const warningId = useId();
+  const radioName = useId();
   // Built once per list, so the search sees the same options on every render and keeps its highlight.
   const groupObjects = useMemo(
     () => groups.map((group) => ({ id: String(group.id), name: group.name })),
@@ -61,7 +62,7 @@ export function ScopePicker({
           >
             <input
               type="radio"
-              name="scope"
+              name={radioName}
               className="sr-only"
               checked={value?.scope === scope}
               onChange={() => onChange({ scope, object: null })}
@@ -70,10 +71,10 @@ export function ScopePicker({
               }
             />
             <span className="block text-[15px] font-semibold text-foreground">
-              {t(`where.${scope}.title`)}
+              {t(`scope.${scope}.title`)}
             </span>
             <span className="mt-1 block text-[13px] text-muted-foreground">
-              {t(`where.${scope}.description`)}
+              {t(`scope.${scope}.description`)}
             </span>
           </label>
         ))}
@@ -96,7 +97,7 @@ export function ScopePicker({
       )}
       {value?.scope === "global" && (
         <Alert id={warningId} severity="warning" role="note" className="max-w-xl">
-          {t.rich("where.global.warning", { strong })}
+          {t.rich("scope.global.warning", { strong })}
         </Alert>
       )}
     </div>
@@ -119,19 +120,15 @@ function ObjectSearch({
   onChange: (object: ScopeObject | null) => void;
 }) {
   const t = useTranslations("permissions.assign");
-  const { search, setSearch, matching } = useOptionFilter(
-    options,
-    (option) => option.name,
-    value?.name,
-  );
+  const { search, setSearch, matching } = useOptionFilter(options, (option) => option.name);
 
   return (
     <div className="max-w-xl">
       <Combobox
-        label={t(`where.${kind}.which`)}
+        label={t(`scope.${kind}.which`)}
         listLabel={t(`${kind}.listLabel`)}
-        placeholder={t(`where.${kind}.placeholder`)}
-        search={search}
+        placeholder={t(`scope.${kind}.placeholder`)}
+        search={value?.name ?? search}
         onSearchChange={(text) => {
           setSearch(text);
           if (value) onChange(null);
@@ -142,11 +139,13 @@ function ObjectSearch({
           <span className="text-sm font-medium text-foreground">{option.name}</span>
         )}
         onChoose={(option) => {
-          setSearch(option.name);
+          // The one chosen is shown in the box, so the search it came from is over.
+          setSearch("");
           onChange(option);
         }}
+        isOptionSelected={(option) => option.id === value?.id}
         showAllLabel={t(`${kind}.showAll`)}
-        noMatchesMessage={t(`${kind}.noMatches`, { search: search.trim() })}
+        emptyMessage={t(`${kind}.noMatches`, { search: search.trim() })}
       />
     </div>
   );

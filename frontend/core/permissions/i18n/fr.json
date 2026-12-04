@@ -240,7 +240,7 @@
         "defaultRolesNote": "{count, plural, one {{roles} n'est pas proposé : tout le monde le reçoit automatiquement.} other {{roles} ne sont pas proposés : tout le monde les reçoit automatiquement.}}",
         "createRole": "Besoin d'autre chose ? <button>Créez un rôle</button>."
       },
-      "where": {
+      "scope": {
         "intro": "Un rôle donné pour une portée plus large couvre aussi tout ce qu'elle contient.",
         "group": {
           "title": "Un groupe",

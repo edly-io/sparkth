@@ -250,7 +250,7 @@ export default function AssignRolePage() {
             >
               {t("assign.steps.scope")}
             </h2>
-            <p className="text-sm text-muted-foreground">{t("assign.where.intro")}</p>
+            <p className="text-sm text-muted-foreground">{t("assign.scope.intro")}</p>
           </div>
           <ScopePicker
             roles={roles}

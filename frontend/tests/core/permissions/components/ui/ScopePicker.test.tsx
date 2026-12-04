@@ -137,6 +137,7 @@ describe("ScopePicker", () => {
 
     expect(screen.getByRole("status")).toHaveTextContent("No group matches “zz”.");
   });
+
   it("keeps the group picked when its scope is clicked again", async () => {
     const onChange = vi.fn();
     renderWithIntl(<Picker onChange={onChange} />);
