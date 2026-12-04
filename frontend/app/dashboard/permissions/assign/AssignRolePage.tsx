@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { Check } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { twMerge } from "tailwind-merge";
 import { useAuth } from "@/core/auth/hooks";
@@ -16,24 +17,14 @@ import { GroupPicker } from "@/core/permissions/components/ui/GroupPicker";
 import { RolePicker } from "@/core/permissions/components/ui/RolePicker";
 import { UserPicker } from "@/core/permissions/components/ui/UserPicker";
 import { useRoleAccess } from "@/core/permissions/hooks";
+import { MAX_ASSIGNEES, MIN_USER_SEARCH_LENGTH } from "@/core/permissions/constants";
 import { PEOPLE_PATH } from "@/core/permissions/paths";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
+import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
 import type { GroupResponse, RoleCreate, RoleResponse } from "@/core/permissions/types";
 import type { UserSummary } from "@/core/users/client";
-import type { PermissionCheckQuery } from "@/lib/permissions/client";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
-import { useRolesAndGroups } from "./hooks";
-
-/**
- * What opening the page takes: every one of these checks must pass. An object-bearing scope without
- * an object id asks about any of its objects.
- */
-const ASSIGN_ROLE_CHECKS: PermissionCheckQuery[] = [
-  { permission: "role.assign", scope: "role" },
-  { permission: "role.read", scope: "role" },
-  { permission: "user.read", scope: "global" },
-  { permission: "group.read", scope: "group" },
-];
+import { useRolesAndGroups, type AssignTo } from "./hooks";
 
 /** The steps of giving a role, in order. */
 const STEPS = ["assignee", "scope", "done"] as const;
@@ -43,28 +34,39 @@ const STEPS = ["assignee", "scope", "done"] as const;
  * page to anyone without the permissions it needs.
  */
 export default function AssignRolePage() {
-  const t = useTranslations("permissions.assign");
-  const tPermissions = useTranslations("permissions");
+  const t = useTranslations("permissions");
   const format = useFormatter();
   const { token } = useAuth();
   const access = usePermissionChecks(token, ASSIGN_ROLE_CHECKS);
   const { canCreate } = useRoleAccess(token);
   const rolesAndGroups = useRolesAndGroups();
   const [step, setStep] = useState<(typeof STEPS)[number]>("assignee");
-  const [assignTo, setAssignTo] = useState<"users" | "groups">("users");
+  const [assignTo, setAssignTo] = useState<AssignTo>("users");
   const [users, setUsers] = useState<UserSummary[]>([]);
   const [groups, setGroups] = useState<GroupResponse[]>([]);
-  const [role, setRole] = useState<RoleResponse | null>(null);
+  // The role is kept by id, so it is found again among the roles however they reload.
+  const [roleId, setRoleId] = useState<number | null>(null);
   const [creatingRole, setCreatingRole] = useState(false);
   const [createdRoles, setCreatedRoles] = useState<RoleResponse[]>([]);
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  const isFirstStep = useRef(true);
+
+  // The button that changed the step is gone, so focus moves to the new step's heading.
+  useEffect(() => {
+    if (isFirstStep.current) {
+      isFirstStep.current = false;
+      return;
+    }
+    stepHeading.current?.focus();
+  }, [step]);
 
   if (access.includes("denied")) return <Forbidden />;
   if (rolesAndGroups.status === "failed") {
-    return <Alert severity="error">{t("loadFailed")}</Alert>;
+    return <Alert severity="error">{t("assign.loadFailed")}</Alert>;
   }
   if (rolesAndGroups.status !== "loaded" || access.includes("checking")) {
     return (
-      <div role="status" aria-label={t("loading")} className="flex justify-center py-24">
+      <div role="status" aria-label={t("assign.loading")} className="flex justify-center py-24">
         <Spinner />
       </div>
     );
@@ -73,6 +75,7 @@ export default function AssignRolePage() {
   const roles = [...rolesAndGroups.roles, ...createdRoles];
   // The default roles are not offered, since giving them changes nothing.
   const offeredRoles = roles.filter((offered) => !offered.is_default);
+  const role = offeredRoles.find((offered) => offered.id === roleId) ?? null;
   const defaultRoleNames = roles
     .filter((offered) => offered.is_default)
     .map((offered) => formatRoleName(offered.name));
@@ -82,7 +85,7 @@ export default function AssignRolePage() {
     if (!token) throw new Error("not signed in");
     const created = await createRole(token, newRole);
     setCreatedRoles((current) => [...current, created]);
-    setRole(created);
+    setRoleId(created.id);
   };
   const createRoleButton = (chunks: ReactNode) => (
     <button
@@ -97,56 +100,65 @@ export default function AssignRolePage() {
   return (
     <div className="mx-auto max-w-4xl">
       <PermissionsBreadcrumb
-        parent={{ href: PEOPLE_PATH, label: tPermissions("nav.people") }}
-        current={t("title")}
+        parent={{ href: PEOPLE_PATH, label: t("nav.people") }}
+        current={t("assign.title")}
       />
       <header className="mt-3 space-y-2">
-        <h1 className="text-2xl font-bold text-foreground sm:text-3xl">{t("title")}</h1>
-        <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
+        <h1 className="text-2xl font-bold text-foreground sm:text-3xl">{t("assign.title")}</h1>
+        <p className="text-sm text-muted-foreground">{t("assign.subtitle")}</p>
       </header>
       <ol
-        aria-label={t("steps.label")}
+        aria-label={t("assign.steps.label")}
         className="mt-7 flex flex-wrap gap-3 rounded-xl border border-border bg-surface-variant/40 px-4 py-2.5 text-sm"
       >
-        {STEPS.map((name, index) => (
-          <li
-            key={name}
-            aria-current={name === step ? "step" : undefined}
-            className={
-              name === step
-                ? "flex flex-1 basis-44 items-center gap-2 font-semibold text-foreground"
-                : "flex flex-1 basis-44 items-center gap-2 font-medium text-muted-foreground"
-            }
-          >
-            <span
-              className={
-                name === step
-                  ? "flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-foreground text-xs font-bold text-background"
-                  : "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-border bg-card text-xs font-bold"
-              }
+        {STEPS.map((name, index) => {
+          const isCurrent = name === step;
+          const isFinished = index < STEPS.indexOf(step);
+          return (
+            <li
+              key={name}
+              aria-current={isCurrent ? "step" : undefined}
+              className={twMerge(
+                "flex flex-1 basis-44 items-center gap-2 font-medium text-muted-foreground",
+                isCurrent && "font-semibold text-foreground",
+              )}
             >
-              {index + 1}
-            </span>
-            {t(`steps.${name}`)}
-          </li>
-        ))}
+              <span
+                className={twMerge(
+                  "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-border bg-card text-xs font-bold",
+                  isCurrent && "border-foreground bg-foreground text-background",
+                  isFinished && "border-primary-600 bg-primary-600 text-white",
+                )}
+              >
+                {isFinished ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : index + 1}
+              </span>
+              {t(`assign.steps.${name}`)}
+              {isFinished && <span className="sr-only"> {t("assign.steps.finished")}</span>}
+            </li>
+          );
+        })}
       </ol>
 
       {step === "assignee" && (
         <>
-          <section aria-labelledby="assign-who" className="mt-7 space-y-4">
-            <h2 id="assign-who" className="text-lg font-semibold text-foreground">
-              {t("who.heading")}
+          <section aria-labelledby="assign-assignee" className="mt-7 space-y-4">
+            <h2
+              id="assign-assignee"
+              ref={stepHeading}
+              tabIndex={-1}
+              className="text-lg font-semibold text-foreground outline-none"
+            >
+              {t("assign.assignee.heading")}
             </h2>
             <div
               role="group"
-              aria-label={t("who.heading")}
+              aria-label={t("assign.assignee.heading")}
               className="inline-flex gap-1 rounded-lg bg-surface-variant p-0.5"
             >
               {(
                 [
-                  { kind: "users", label: t("who.users") },
-                  { kind: "groups", label: t("who.groups") },
+                  { kind: "users", label: t("assign.assignee.users") },
+                  { kind: "groups", label: t("assign.assignee.groups") },
                 ] as const
               ).map(({ kind, label }) => (
                 <button
@@ -166,7 +178,14 @@ export default function AssignRolePage() {
               ))}
             </div>
             {assignTo === "users" ? (
-              <UserPicker selected={users} onChange={setUsers} />
+              <UserPicker
+                label={t("assign.users.label")}
+                hint={t("assign.users.hint", { min: MIN_USER_SEARCH_LENGTH, max: MAX_ASSIGNEES })}
+                getNoMatches={(search) => t("assign.users.noMatches", { search })}
+                multiple
+                selected={users}
+                onChange={setUsers}
+              />
             ) : (
               <div className="space-y-2">
                 <GroupPicker
@@ -175,26 +194,34 @@ export default function AssignRolePage() {
                   onChange={setGroups}
                 />
                 {rolesAndGroups.groups.length > 0 && (
-                  <p className="max-w-xl text-[13px] text-muted-foreground">{t("who.groupNote")}</p>
+                  <p className="max-w-xl text-[13px] text-muted-foreground">
+                    {t("assign.assignee.groupNote")}
+                  </p>
                 )}
               </div>
             )}
           </section>
           <section aria-labelledby="assign-role" className="mt-8 space-y-3">
             <h2 id="assign-role" className="text-lg font-semibold text-foreground">
-              {t("role.heading")}
+              {t("assign.role.heading")}
             </h2>
-            <RolePicker roles={offeredRoles} selected={role} onSelect={setRole} />
+            <RolePicker
+              roles={offeredRoles}
+              selected={role}
+              onChange={(chosen) => setRoleId(chosen.id)}
+            />
             <p className="flex max-w-xl flex-wrap gap-x-1 text-[13px] text-muted-foreground">
               {defaultRoleNames.length > 0 && (
                 <span>
-                  {t("role.defaultRolesNote", {
+                  {t("assign.role.defaultRolesNote", {
                     roles: format.list(defaultRoleNames),
                     count: defaultRoleNames.length,
                   })}
                 </span>
               )}
-              {canCreate && <span>{t.rich("role.createRole", { button: createRoleButton })}</span>}
+              {canCreate && (
+                <span>{t.rich("assign.role.createRole", { button: createRoleButton })}</span>
+              )}
             </p>
           </section>
           <CreateRoleDialog
@@ -206,9 +233,22 @@ export default function AssignRolePage() {
         </>
       )}
 
+      {step === "scope" && (
+        <section aria-labelledby="assign-scope" className="mt-7 space-y-4">
+          <h2
+            id="assign-scope"
+            ref={stepHeading}
+            tabIndex={-1}
+            className="text-lg font-semibold text-foreground outline-none"
+          >
+            {t("assign.steps.scope")}
+          </h2>
+        </section>
+      )}
+
       <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-border pt-5">
         <Button asChild variant="ghost" size="sm" className="border border-border">
-          <Link href={PEOPLE_PATH}>{tPermissions("roles.cancel")}</Link>
+          <Link href={PEOPLE_PATH}>{t("assign.cancel")}</Link>
         </Button>
         {step === "assignee" ? (
           <Button
@@ -218,11 +258,11 @@ export default function AssignRolePage() {
             disabled={!hasAssignee || role === null}
             onClick={() => setStep("scope")}
           >
-            {t("next")}
+            {t("assign.next")}
           </Button>
         ) : (
           <Button key="back" variant="ghost" size="sm" onClick={() => setStep("assignee")}>
-            {t("back")}
+            {t("assign.back")}
           </Button>
         )}
       </div>

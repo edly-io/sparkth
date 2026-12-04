@@ -197,11 +197,13 @@ describe("AssignRolePage", () => {
     await pickRole(/Course author/);
 
     await userEvent.click(screen.getByRole("button", { name: "Next: scope" }));
-    expect(screen.getByRole("button", { name: "Back" })).not.toHaveFocus();
+    expect(screen.getByRole("heading", { level: 2, name: "Scope" })).toHaveFocus();
     const steps = within(screen.getByRole("list", { name: "Steps" })).getAllByRole("listitem");
+    expect(steps[0]).toHaveTextContent("Assignee (finished)");
     expect(steps[1]).toHaveAttribute("aria-current", "step");
     expect(screen.queryByRole("combobox", { name: "Find a role" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("heading", { level: 2, name: "Assignee" })).toHaveFocus();
 
     expect(screen.getByRole("list", { name: "Selected groups" })).toHaveTextContent("CS staff");
     expect(screen.getByRole("region", { name: "Selected role" })).toHaveTextContent(
