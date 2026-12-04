@@ -319,5 +319,17 @@ describe("useUserSearch", () => {
 
     await waitFor(() => expect(result.current.hasFailed).toBe(true));
     expect(result.current.matching).toEqual([]);
+    act(() => result.current.setSearch("sar"));
+
+    expect(result.current.hasFailed).toBe(false);
+  });
+
+  it("says when it is waiting for an answer", async () => {
+    vi.mocked(listUsers).mockReturnValue(new Promise(() => {}));
+    const { result } = renderHook(() => useUserSearch("test-token"));
+
+    act(() => result.current.setSearch("sa"));
+
+    await waitFor(() => expect(result.current.isLoading).toBe(true));
   });
 });

@@ -222,14 +222,16 @@
         "label": "Buscar usuarios",
         "placeholder": "Busca por nombre, correo o nombre de usuario",
         "listLabel": "Usuarios que coinciden",
-        "hint": "Escribe al menos {min, number} letras y elige de la lista. Añade tantos usuarios como necesites.",
+        "hint": "Escribe al menos {min, number} letras y elige de la lista. Añade hasta {max, number} usuarios.",
+        "searching": "Buscando…",
         "searchFailed": "No se pudo buscar usuarios. Inténtalo de nuevo.",
         "noMatches": "Ningún usuario coincide con «{search}». Un usuario necesita una cuenta de Sparkth para recibir un rol.",
+        "limitReached": "Has añadido {max, number} usuarios, el máximo para una asignación.",
         "selectedLabel": "Usuarios elegidos"
       },
       "selection": {
         "title": "Seleccionados ({count, number})",
-        "unselectLabel": "Quitar {name} de la lista",
+        "removeLabel": "Quitar a {name} de la lista",
         "added": "Ya en la lista"
       }
     }
