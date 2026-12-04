@@ -120,6 +120,13 @@ describe("getSuggestions", () => {
     ]);
   });
 
+  it("leaves out the values already in the comma list", () => {
+    expect(getSuggestions("is:Enabled,", QUALIFIERS).map((s) => s.token)).toEqual([
+      "is:disabled",
+      "is:blocked",
+    ]);
+  });
+
   it("offers a key the caller wrote in capitals", () => {
     expect(getSuggestions("i", CAPITAL_QUALIFIERS).map((s) => s.token)).toEqual(["Is:"]);
   });

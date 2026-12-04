@@ -85,7 +85,8 @@ export function getActiveWord(text: string, caret: number): ActiveWord {
 
 /**
  * The keys that start with the active word or, once a known key and `:` are typed, that key's values that
- * start with the part after the last comma. Both keep the caller's order and ignore case.
+ * start with the part after the last comma and are not already before it. Both keep the caller's order and
+ * ignore case.
  */
 export function getSuggestions(
   word: string,
@@ -108,8 +109,12 @@ export function getSuggestions(
   const rest = word.slice(colon + 1);
   const prefix = rest.slice(0, rest.lastIndexOf(",") + 1);
   const partial = rest.slice(prefix.length).toLowerCase();
+  const picked = new Set(prefix.toLowerCase().split(","));
   return qualifier.values
-    .filter(({ value }) => value.toLowerCase().startsWith(partial))
+    .filter(({ value }) => {
+      const candidate = value.toLowerCase();
+      return candidate.startsWith(partial) && !picked.has(candidate);
+    })
     .map(({ value, description }) => ({
       token: `${qualifier.key}:${value}`,
       description,
