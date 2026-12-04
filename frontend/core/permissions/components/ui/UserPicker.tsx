@@ -11,6 +11,9 @@ import { MAX_ASSIGNEES, MAX_USER_SEARCH_LENGTH } from "@/core/permissions/consta
 import { useUserSearch } from "@/core/permissions/hooks";
 import type { UserSummary } from "@/core/users/client";
 
+/** A user chosen in the picker, by the id and name it needs. */
+export type ChosenUser = Pick<UserSummary, "id" | "name">;
+
 /**
  * A search for users by name, username or email. With `multiple` it adds each user chosen to a
  * list, up to the most one assignment takes; without, it chooses one and shows them in the box.
@@ -28,15 +31,15 @@ export function UserPicker({
   /** What to say when no user matches `search`. */
   getNoMatches: (search: string) => string;
   multiple?: boolean;
-  selected: UserSummary[];
-  onChange: (users: UserSummary[]) => void;
+  selected: ChosenUser[];
+  onChange: (users: ChosenUser[]) => void;
 }) {
   const t = useTranslations("permissions.assign.users");
   const { token } = useAuth();
   const searchBox = useRef<HTMLInputElement>(null);
   const { search, setSearch, matching, isAnswered, isLoading, hasFailed } = useUserSearch(token);
   const addedIds = new Set(selected.map(({ id }) => id));
-  const isAdded = (user: UserSummary) => addedIds.has(user.id);
+  const isAdded = (user: ChosenUser) => addedIds.has(user.id);
   const isFull = multiple && selected.length >= MAX_ASSIGNEES;
   const chosen = multiple ? undefined : selected[0];
 
