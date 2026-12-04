@@ -3,8 +3,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vitest";
 
-import { QueryFilterBar } from "@/core/components/ui/QueryFilterBar";
-import type { QueryQualifier } from "@/core/components/ui/queryFilter";
+import { QueryFilterBar } from "@/core/components/ui/QueryFilterBar/QueryFilterBar";
+import type { QueryQualifier } from "@/core/components/ui/QueryFilterBar/queryFilter";
 
 const QUALIFIERS: QueryQualifier[] = [
   {
