@@ -2,10 +2,17 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithIntl } from "@/tests/intl";
+import { ApiRequestError } from "@/lib/api";
 import type { GroupResponse, RoleResponse } from "@/core/permissions/types";
 
 vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token" }) }));
-const client = vi.hoisted(() => ({ listRoles: vi.fn(), listGroups: vi.fn(), createRole: vi.fn() }));
+const client = vi.hoisted(() => ({
+  listRoles: vi.fn(),
+  listGroups: vi.fn(),
+  createRole: vi.fn(),
+  assignRoleToUsers: vi.fn(),
+  assignRoleToGroups: vi.fn(),
+}));
 vi.mock("@/core/permissions/client", () => client);
 const checkPermissions = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/permissions/client", () => ({ checkPermissions }));
@@ -22,7 +29,7 @@ const pluginContext = vi.hoisted(() => ({
   error: null as string | null,
 }));
 vi.mock("@/core/plugins/context", () => ({ usePluginContext: () => pluginContext }));
-const { listRoles, listGroups, createRole } = client;
+const { listRoles, listGroups, createRole, assignRoleToUsers, assignRoleToGroups } = client;
 
 /** Answers every permission check, refusing the `refused` permissions. */
 function answerChecks(refused: string[] = []) {
@@ -78,6 +85,8 @@ describe("AssignRolePage", () => {
     listRoles.mockReset().mockResolvedValue([COURSE_AUTHOR, SPARKTH_USER]);
     listGroups.mockReset().mockResolvedValue([CS_STAFF, MATH]);
     createRole.mockReset();
+    assignRoleToUsers.mockReset().mockResolvedValue(undefined);
+    assignRoleToGroups.mockReset().mockResolvedValue(undefined);
     pluginContext.loading = false;
     pluginContext.error = null;
     checkPermissions.mockReset();
@@ -156,7 +165,7 @@ describe("AssignRolePage", () => {
     expect(next).toBeEnabled();
   });
 
-  it("gives the role to several groups instead of users when asked", async () => {
+  it("assigns the role to several groups instead of users when asked", async () => {
     await renderLoaded();
 
     await userEvent.click(screen.getByRole("button", { name: "Groups" }));
@@ -256,6 +265,155 @@ describe("AssignRolePage", () => {
     await userEvent.click(screen.getByRole("combobox", { name: "Which plugin" }));
 
     expect(screen.getByRole("option", { name: "Open edX" })).toBeInTheDocument();
+  });
+
+  it("assigns the role to the users picked, in the scope chosen, and says what was assigned", async () => {
+    await renderLoaded();
+    await userEvent.type(screen.getByRole("combobox", { name: "Find users" }), "sa");
+    await userEvent.click(await screen.findByRole("option", { name: /Sara Ahmed/ }));
+    await pickRole(/Course author/);
+    await userEvent.click(screen.getByRole("button", { name: "Next: scope" }));
+    await userEvent.click(screen.getByRole("radio", { name: /Whole platform/ }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Assign role" }));
+
+    expect(assignRoleToUsers).toHaveBeenCalledWith("test-token", 5, [17], {
+      scope: "global",
+      object: null,
+    });
+    expect(
+      await screen.findByRole("heading", {
+        name: "Course author assigned to Sara Ahmed across the whole platform.",
+      }),
+    ).toHaveFocus();
+    expect(
+      screen.getByText("It works right away and is recorded in the audit log."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to People & access" })).toHaveAttribute(
+      "href",
+      "/dashboard/permissions/people",
+    );
+    const [assignee, scope, finished] = within(
+      screen.getByRole("list", { name: "Steps" }),
+    ).getAllByRole("listitem");
+    expect(assignee).toHaveTextContent("Assignee (finished)");
+    expect(scope).toHaveTextContent("Scope (finished)");
+    expect(finished).toHaveAttribute("aria-current", "step");
+    expect(screen.queryByRole("button", { name: "Back" })).not.toBeInTheDocument();
+  });
+
+  it("assigns the role to the groups picked, naming the scope's object", async () => {
+    await renderLoaded();
+    await userEvent.click(screen.getByRole("button", { name: "Groups" }));
+    await pickGroup(/CS staff/);
+    await pickGroup(/Math instructors/);
+    await pickRole(/Course author/);
+    await userEvent.click(screen.getByRole("button", { name: "Next: scope" }));
+    await userEvent.click(screen.getByRole("radio", { name: /One group/ }));
+    await userEvent.click(screen.getByRole("combobox", { name: "Which group" }));
+    await userEvent.click(screen.getByRole("option", { name: "CS staff" }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Assign role" }));
+
+    expect(assignRoleToGroups).toHaveBeenCalledWith("test-token", 5, [3, 4], {
+      scope: "group",
+      object: { id: "3", name: "CS staff" },
+    });
+    expect(
+      await screen.findByRole("heading", {
+        name: "Course author assigned to CS staff and Math instructors in the CS staff group.",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("assigns only once the scope is complete", async () => {
+    await renderLoaded();
+    await userEvent.click(screen.getByRole("button", { name: "Groups" }));
+    await pickGroup(/CS staff/);
+    await pickRole(/Course author/);
+    await userEvent.click(screen.getByRole("button", { name: "Next: scope" }));
+    const assign = screen.getByRole("button", { name: "Assign role" });
+    expect(assign).toBeDisabled();
+
+    await userEvent.click(screen.getByRole("radio", { name: /One group/ }));
+    expect(assign).toBeDisabled();
+    await userEvent.click(screen.getByRole("combobox", { name: "Which group" }));
+    await userEvent.click(screen.getByRole("option", { name: "Math instructors" }));
+
+    expect(assign).toBeEnabled();
+  });
+
+  it("says so when assigning fails, and stays on the scope step", async () => {
+    assignRoleToGroups.mockRejectedValue(new Error("boom"));
+    await renderLoaded();
+    await userEvent.click(screen.getByRole("button", { name: "Groups" }));
+    await pickGroup(/CS staff/);
+    await pickRole(/Course author/);
+    await userEvent.click(screen.getByRole("button", { name: "Next: scope" }));
+    await userEvent.click(screen.getByRole("radio", { name: /Whole platform/ }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Assign role" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn't assign the role. Try again.",
+    );
+    expect(screen.getByRole("button", { name: "Assign role" })).toBeEnabled();
+    expect(screen.getByRole("radio", { name: /Whole platform/ })).toBeChecked();
+  });
+
+  it("says to pick again when something picked no longer exists, and clears it on a new scope", async () => {
+    assignRoleToGroups.mockRejectedValue(
+      new ApiRequestError({ message: "Group not found", fieldErrors: {} }, 404),
+    );
+    await renderLoaded();
+    await userEvent.click(screen.getByRole("button", { name: "Groups" }));
+    await pickGroup(/CS staff/);
+    await pickRole(/Course author/);
+    await userEvent.click(screen.getByRole("button", { name: "Next: scope" }));
+    await userEvent.click(screen.getByRole("radio", { name: /Whole platform/ }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Assign role" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Something you picked has changed or no longer exists. Go back and pick again.",
+    );
+    await userEvent.click(screen.getByRole("radio", { name: /Registration whitelist/ }));
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("says when the role cannot be assigned by this user, and stays on the scope step", async () => {
+    assignRoleToGroups.mockRejectedValue(
+      new ApiRequestError({ message: "Permission denied", fieldErrors: {} }, 403),
+    );
+    await renderLoaded();
+    await userEvent.click(screen.getByRole("button", { name: "Groups" }));
+    await pickGroup(/CS staff/);
+    await pickRole(/Course author/);
+    await userEvent.click(screen.getByRole("button", { name: "Next: scope" }));
+    await userEvent.click(screen.getByRole("radio", { name: /Whole platform/ }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Assign role" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "You can't assign this role. Go back and pick another one.",
+    );
+  });
+
+  it("sends the role once, however often Assign role is pressed while it saves", async () => {
+    assignRoleToGroups.mockReturnValue(new Promise(() => {}));
+    await renderLoaded();
+    await userEvent.click(screen.getByRole("button", { name: "Groups" }));
+    await pickGroup(/CS staff/);
+    await pickRole(/Course author/);
+    await userEvent.click(screen.getByRole("button", { name: "Next: scope" }));
+    await userEvent.click(screen.getByRole("radio", { name: /Whole platform/ }));
+
+    const assign = screen.getByRole("button", { name: "Assign role" });
+    await userEvent.click(assign);
+    await userEvent.click(assign);
+
+    expect(assign).toBeDisabled();
+    expect(assignRoleToGroups).toHaveBeenCalledOnce();
   });
 
   it("links back to People & access to cancel", async () => {

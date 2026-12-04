@@ -288,6 +288,14 @@
       "next": "Suivant : portée",
       "back": "Retour",
       "cancel": "Annuler",
+      "submitFailed": "Impossible d'attribuer le rôle. Réessayez.",
+      "submitOutdated": "Un élément choisi a changé ou n'existe plus. Revenez en arrière et choisissez à nouveau.",
+      "submitRefused": "Vous ne pouvez pas attribuer ce rôle. Revenez en arrière et choisissez-en un autre.",
+      "done": {
+        "title": "{role} attribué à {assignees} {scope, select, global {sur toute la plateforme} whitelist {pour la liste blanche d'inscription} plugin {dans le plugin {name}} group {dans le groupe {name}} role {pour le rôle {name}} user {dans les données de {name}} other {dans {name}}}.",
+        "note": "Cela prend effet immédiatement et est enregistré dans le journal d'audit.",
+        "back": "Retour à Personnes et accès"
+      },
       "users": {
         "label": "Trouver des utilisateurs",
         "placeholder": "Rechercher par nom, e-mail ou nom d'utilisateur",

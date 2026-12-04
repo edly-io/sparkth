@@ -2,10 +2,16 @@
 
 import { useEffect, useState } from "react";
 import { useAuth } from "@/core/auth/hooks";
-import { listGroups, listRoles } from "@/core/permissions/client";
-import type { GroupResponse, RoleResponse } from "@/core/permissions/types";
+import {
+  assignRoleToGroups,
+  assignRoleToUsers,
+  listGroups,
+  listRoles,
+} from "@/core/permissions/client";
+import type { GroupResponse, RoleResponse, ScopeChoice } from "@/core/permissions/types";
+import { ApiRequestError, isNotFoundError } from "@/lib/api/errors";
 
-/** Who a role is given to: several users or several groups. */
+/** Who a role is assigned to: several users or several groups. */
 export type AssignTo = "users" | "groups";
 
 /** Where loading the roles and groups stands: in flight, failed, or loaded with both lists. */
@@ -36,4 +42,52 @@ export function useRolesAndGroups(): RolesAndGroupsState {
   }, [token]);
 
   return rolesAndGroups;
+}
+
+/**
+ * Where assigning a role stands; `outdated` means something picked has changed or no longer exists,
+ * and `refused` that the signed-in user may not assign this role.
+ */
+type AssignStatus = "idle" | "saving" | "failed" | "outdated" | "refused";
+
+/** Assigns a role to users or to groups at one scope; `assign` answers whether it worked. */
+export function useAssignRole(): {
+  status: AssignStatus;
+  assign: (
+    roleId: number,
+    assignTo: AssignTo,
+    ids: number[],
+    scope: ScopeChoice,
+  ) => Promise<boolean>;
+  reset: () => void;
+} {
+  const { token } = useAuth();
+  const [status, setStatus] = useState<AssignStatus>("idle");
+
+  const assign = async (roleId: number, assignTo: AssignTo, ids: number[], scope: ScopeChoice) => {
+    setStatus("saving");
+    try {
+      if (!token) throw new Error("not signed in");
+      await (assignTo === "users" ? assignRoleToUsers : assignRoleToGroups)(
+        token,
+        roleId,
+        ids,
+        scope,
+      );
+      setStatus("idle");
+      return true;
+    } catch (error) {
+      console.error("Assigning the role failed:", error);
+      if (isNotFoundError(error)) {
+        setStatus("outdated");
+      } else if (error instanceof ApiRequestError && error.status === 403) {
+        setStatus("refused");
+      } else {
+        setStatus("failed");
+      }
+      return false;
+    }
+  };
+
+  return { status, assign, reset: () => setStatus("idle") };
 }

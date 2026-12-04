@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 import {
+  assignRoleToGroups,
+  assignRoleToUsers,
   createRole,
   deleteRole,
   getRole,
@@ -253,5 +255,43 @@ describe("revokeGroupRoleAssignment", () => {
     expect(new URL(request.url).pathname).toBe("/api/v1/permissions/roles/7/assignments/groups");
     expect(await request.json()).toEqual({ assignment_ids: [2] });
     expect(request.headers.get("authorization")).toBe("Bearer test-token");
+  });
+});
+
+describe("assignRoleToUsers", () => {
+  it("POSTs the users and the scope with its object to the role's user assignments", async () => {
+    const spy = mockFetch([], 201);
+
+    await assignRoleToUsers("test-token", 7, [17, 18], {
+      scope: "group",
+      object: { id: "3", name: "CS staff" },
+    });
+
+    const request = sentRequest(spy);
+    expect(request.method).toBe("POST");
+    expect(new URL(request.url).pathname).toBe("/api/v1/permissions/roles/7/assignments/users");
+    expect(await request.json()).toEqual({
+      user_ids: [17, 18],
+      scope: "group",
+      scope_object_id: "3",
+    });
+    expect(request.headers.get("authorization")).toBe("Bearer test-token");
+  });
+});
+
+describe("assignRoleToGroups", () => {
+  it("POSTs the groups and a scope without an object to the role's group assignments", async () => {
+    const spy = mockFetch([], 201);
+
+    await assignRoleToGroups("test-token", 7, [3], { scope: "global", object: null });
+
+    const request = sentRequest(spy);
+    expect(request.method).toBe("POST");
+    expect(new URL(request.url).pathname).toBe("/api/v1/permissions/roles/7/assignments/groups");
+    expect(await request.json()).toEqual({
+      group_ids: [3],
+      scope: "global",
+      scope_object_id: null,
+    });
   });
 });
