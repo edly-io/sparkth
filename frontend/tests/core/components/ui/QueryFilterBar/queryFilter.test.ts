@@ -7,7 +7,7 @@ import {
   matchesWords,
   parseQuery,
   type QueryQualifier,
-} from "@/core/components/ui/queryFilter";
+} from "@/core/components/ui/QueryFilterBar/queryFilter";
 
 const QUALIFIERS: QueryQualifier[] = [
   {
