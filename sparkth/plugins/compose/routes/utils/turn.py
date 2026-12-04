@@ -55,7 +55,7 @@ from sparkth.plugins.compose.uploaded_files import add_uploaded_files
 logger = get_logger(__name__)
 
 
-def _unusable_status(document: Document) -> Literal["queued", "processing", "failed"]:
+def _unusable_document_status(document: Document) -> Literal["queued", "processing", "failed"]:
     """Why this turn could not read an attached document."""
     match document.status:
         case DocumentStatus.QUEUED:
@@ -251,7 +251,7 @@ async def run_turn(
             # moment a document was passed over.
             attachment_analytics.schedule_attachment_unusable(
                 document_id=cast(int, unusable.id),
-                status=_unusable_status(unusable),
+                status=_unusable_document_status(unusable),
                 occurred_at=datetime.now(timezone.utc),
             )
 
