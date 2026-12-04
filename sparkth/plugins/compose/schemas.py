@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 
-from sparkth.plugins.compose.constants import MAX_COMBINED_UPLOAD_MB
+from sparkth.plugins.compose.context.files import UploadedFile
 from sparkth.plugins.compose.enums import (
     DocumentSectionProcessingStatus,
     ResponseGenerationStatus,
@@ -55,14 +55,6 @@ class ChatMessage(BaseModel):
                     if not isinstance(document_id, int) or document_id <= 0:
                         raise ValueError("legacy document content block must have a positive integer 'file_id'")
         return v
-
-
-class UploadedFile(BaseModel):
-    """A file uploaded from the computer, as the text read from it."""
-
-    name: str = Field(max_length=255)
-    # A file with more text than a conversation may keep can never be accepted.
-    text: str = Field(max_length=MAX_COMBINED_UPLOAD_MB * 1024 * 1024)
 
 
 class ToolCall(BaseModel):

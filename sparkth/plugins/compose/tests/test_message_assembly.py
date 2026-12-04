@@ -8,9 +8,10 @@ from typing import Any
 
 from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.plugins.compose.constants import ATTACHED_DOCUMENTS_HEADING
+from sparkth.plugins.compose.context.files import UploadedFile
 from sparkth.plugins.compose.models import Message
 from sparkth.plugins.compose.routes.utils.message_assembly import assemble_provider_messages
-from sparkth.plugins.compose.schemas import ChatCompletionRequest, ChatMessage, UploadedFile
+from sparkth.plugins.compose.schemas import ChatCompletionRequest, ChatMessage
 
 
 def _request(*contents: str | list[dict[str, Any]]) -> ChatCompletionRequest:

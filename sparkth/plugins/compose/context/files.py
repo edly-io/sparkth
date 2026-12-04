@@ -2,9 +2,18 @@
 
 from dataclasses import dataclass, field
 
+from pydantic import BaseModel, Field
+
 from sparkth.plugins.compose.config import get_compose_settings
+from sparkth.plugins.compose.constants import MAX_COMBINED_UPLOAD_MB
 from sparkth.plugins.compose.context.source import ContextSource
-from sparkth.plugins.compose.schemas import UploadedFile
+
+
+class UploadedFile(BaseModel):
+    """A file uploaded from the computer, as the text read from it."""
+
+    name: str = Field(max_length=255)
+    text: str = Field(max_length=MAX_COMBINED_UPLOAD_MB * 1024 * 1024)
 
 
 @dataclass
