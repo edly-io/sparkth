@@ -220,8 +220,8 @@
     "assign": {
       "title": "Attribuer un rôle",
       "subtitle": "Choisissez qui reçoit l'accès, quel rôle, et où il s'applique.",
-      "loading": "Chargement des rôles et des groupes…",
-      "loadFailed": "Impossible de charger les rôles et les groupes. Réessayez plus tard.",
+      "loading": "Chargement des rôles, des groupes et des plugins…",
+      "loadFailed": "Impossible de charger les rôles, les groupes et les plugins. Réessayez plus tard.",
       "steps": {
         "label": "Étapes",
         "assignee": "Bénéficiaire",
@@ -242,6 +242,10 @@
       },
       "scope": {
         "intro": "Un rôle donné pour une portée plus large couvre aussi tout ce qu'elle contient.",
+        "plugin": {
+          "title": "Un plugin",
+          "description": "Seulement dans un seul plugin."
+        },
         "group": {
           "title": "Un groupe",
           "description": "Gérer un seul groupe et ses membres."
@@ -258,6 +262,10 @@
           "title": "Toute la plateforme",
           "description": "Partout, y compris tout ce qui est listé ici.",
           "warning": "<strong>Ceci s'applique partout dans Sparkth</strong>, y compris chaque plugin et les données de chaque utilisateur."
+        },
+        "plugins": {
+          "which": "Quel plugin",
+          "placeholder": "Rechercher un plugin par nom"
         },
         "groups": {
           "which": "Quel groupe",
@@ -281,6 +289,11 @@
         "noMatches": "Aucun utilisateur ne correspond à « {search} ». Un utilisateur a besoin d'un compte Sparkth pour recevoir un rôle.",
         "limitReached": "Vous avez ajouté {max, number} utilisateurs, le maximum pour une attribution.",
         "selectedLabel": "Utilisateurs choisis"
+      },
+      "plugins": {
+        "listLabel": "Plugins correspondants",
+        "showAll": "Afficher tous les plugins",
+        "noMatches": "Aucun plugin ne correspond à « {search} »."
       },
       "groups": {
         "label": "Trouver des groupes",

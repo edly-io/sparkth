@@ -7,6 +7,8 @@ import { Alert } from "@/core/components/ui/Alert";
 import { Combobox } from "@/core/permissions/components/ui/Combobox";
 import { useOptionFilter } from "@/core/permissions/hooks";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
+import { displayNameOf } from "@/core/plugins/metadata";
+import type { PluginState } from "@/core/plugins/types";
 import type {
   GroupResponse,
   RoleResponse,
@@ -16,20 +18,28 @@ import type {
 } from "@/core/permissions/types";
 
 /** The scopes a role can be given at, in the order the picker shows them. */
-const OFFERED_SCOPES = ["group", "role", "whitelist", "global"] as const satisfies readonly Scope[];
+const OFFERED_SCOPES = [
+  "plugin",
+  "group",
+  "role",
+  "whitelist",
+  "global",
+] as const satisfies readonly Scope[];
 
 /**
- * Lets the user choose where a role applies: a scope and, for one group or one role, which
+ * Lets the user choose where a role applies: a scope and, for one plugin, group or role, which
  * one. Warns that the whole platform applies everywhere.
  */
 export function ScopePicker({
   roles,
   groups,
+  plugins,
   value,
   onChange,
 }: {
   roles: RoleResponse[];
   groups: GroupResponse[];
+  plugins: PluginState[];
   value: ScopeChoice | null;
   onChange: (choice: ScopeChoice) => void;
 }) {
@@ -37,6 +47,10 @@ export function ScopePicker({
   const warningId = useId();
   const radioName = useId();
   // Built once per list, so the search sees the same options on every render and keeps its highlight.
+  const pluginObjects = useMemo(
+    () => plugins.map((plugin) => ({ id: plugin.plugin_name, name: displayNameOf(plugin) })),
+    [plugins],
+  );
   const groupObjects = useMemo(
     () => groups.map((group) => ({ id: String(group.id), name: group.name })),
     [groups],
@@ -79,6 +93,14 @@ export function ScopePicker({
           </label>
         ))}
       </fieldset>
+      {value?.scope === "plugin" && (
+        <ObjectSearch
+          kind="plugins"
+          options={pluginObjects}
+          value={value.object}
+          onChange={(object) => onChange({ scope: "plugin", object })}
+        />
+      )}
       {value?.scope === "group" && (
         <ObjectSearch
           kind="groups"
@@ -105,7 +127,7 @@ export function ScopePicker({
 }
 
 /**
- * A search over the groups or the roles that chooses one; changing the search forgets the one
+ * A search over the plugins, groups or roles that chooses one; changing the search forgets the one
  * chosen.
  */
 function ObjectSearch({
@@ -114,7 +136,7 @@ function ObjectSearch({
   value,
   onChange,
 }: {
-  kind: "groups" | "roles";
+  kind: "plugins" | "groups" | "roles";
   options: ScopeObject[];
   value: ScopeObject | null;
   onChange: (object: ScopeObject | null) => void;

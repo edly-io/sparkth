@@ -28,6 +28,7 @@ import type {
   RoleResponse,
   ScopeChoice,
 } from "@/core/permissions/types";
+import { usePluginContext } from "@/core/plugins/context";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
 import { useRolesAndGroups, type AssignTo } from "./hooks";
 
@@ -45,6 +46,7 @@ export default function AssignRolePage() {
   const access = usePermissionChecks(token, ASSIGN_ROLE_CHECKS);
   const { canCreate } = useRoleAccess(token);
   const rolesAndGroups = useRolesAndGroups();
+  const pluginList = usePluginContext();
   const [step, setStep] = useState<(typeof STEPS)[number]>("assignee");
   const [assignTo, setAssignTo] = useState<AssignTo>("users");
   const [users, setUsers] = useState<ChosenUser[]>([]);
@@ -67,10 +69,10 @@ export default function AssignRolePage() {
   }, [step]);
 
   if (access.includes("denied")) return <Forbidden />;
-  if (rolesAndGroups.status === "failed") {
+  if (rolesAndGroups.status === "failed" || pluginList.error) {
     return <Alert severity="error">{t("assign.loadFailed")}</Alert>;
   }
-  if (rolesAndGroups.status !== "loaded" || access.includes("checking")) {
+  if (rolesAndGroups.status !== "loaded" || pluginList.loading || access.includes("checking")) {
     return (
       <div role="status" aria-label={t("assign.loading")} className="flex justify-center py-24">
         <Spinner />
@@ -255,6 +257,7 @@ export default function AssignRolePage() {
           <ScopePicker
             roles={roles}
             groups={rolesAndGroups.groups}
+            plugins={pluginList.plugins}
             value={scope}
             onChange={setScope}
           />

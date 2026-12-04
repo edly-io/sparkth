@@ -11,6 +11,17 @@ const checkPermissions = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/permissions/client", () => ({ checkPermissions }));
 const listUsers = vi.hoisted(() => vi.fn());
 vi.mock("@/core/users/client", () => ({ listUsers }));
+const pluginContext = vi.hoisted(() => ({
+  plugins: [
+    {
+      plugin_name: "openedx",
+      display: { display_name: "Open edX", description: "", icon: null },
+    },
+  ],
+  loading: false,
+  error: null as string | null,
+}));
+vi.mock("@/core/plugins/context", () => ({ usePluginContext: () => pluginContext }));
 const { listRoles, listGroups, createRole } = client;
 
 /** Answers every permission check, refusing the `refused` permissions. */
@@ -67,6 +78,8 @@ describe("AssignRolePage", () => {
     listRoles.mockReset().mockResolvedValue([COURSE_AUTHOR, SPARKTH_USER]);
     listGroups.mockReset().mockResolvedValue([CS_STAFF, MATH]);
     createRole.mockReset();
+    pluginContext.loading = false;
+    pluginContext.error = null;
     checkPermissions.mockReset();
     answerChecks();
     listUsers
@@ -232,6 +245,19 @@ describe("AssignRolePage", () => {
     expect(screen.getByRole("combobox", { name: "Which group" })).toHaveValue("Math instructors");
   });
 
+  it("offers the plugins the dashboard loaded as a scope", async () => {
+    await renderLoaded();
+    await userEvent.type(screen.getByRole("combobox", { name: "Find users" }), "sa");
+    await userEvent.click(await screen.findByRole("option", { name: /Sara Ahmed/ }));
+    await pickRole(/Course author/);
+    await userEvent.click(screen.getByRole("button", { name: "Next: scope" }));
+
+    await userEvent.click(screen.getByRole("radio", { name: /One plugin/ }));
+    await userEvent.click(screen.getByRole("combobox", { name: "Which plugin" }));
+
+    expect(screen.getByRole("option", { name: "Open edX" })).toBeInTheDocument();
+  });
+
   it("links back to People & access to cancel", async () => {
     await renderLoaded();
 
@@ -254,12 +280,30 @@ describe("AssignRolePage", () => {
     },
   );
 
+  it("waits for the plugins to load too", () => {
+    pluginContext.loading = true;
+    renderWithIntl(<AssignRolePage />);
+
+    expect(
+      screen.getByRole("status", { name: "Loading the roles, groups and plugins…" }),
+    ).toBeInTheDocument();
+  });
+
+  it("says so when the plugins cannot be loaded", async () => {
+    pluginContext.error = "Failed to fetch plugins";
+    renderWithIntl(<AssignRolePage />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn't load the roles, groups and plugins. Try again later.",
+    );
+  });
+
   it("shows a spinner while the roles and groups load", () => {
     listRoles.mockReturnValue(new Promise(() => {}));
     renderWithIntl(<AssignRolePage />);
 
     expect(
-      screen.getByRole("status", { name: "Loading the roles and groups…" }),
+      screen.getByRole("status", { name: "Loading the roles, groups and plugins…" }),
     ).toBeInTheDocument();
   });
 
@@ -268,7 +312,7 @@ describe("AssignRolePage", () => {
     renderWithIntl(<AssignRolePage />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Couldn't load the roles and groups. Try again later.",
+      "Couldn't load the roles, groups and plugins. Try again later.",
     );
   });
 });
