@@ -11,6 +11,7 @@ from sparkth.lib.models import User
 from sparkth.lib.testing import FakeRedis
 from sparkth.plugins.compose.constants import MAX_COMBINED_UPLOAD_MB, UPLOADED_FILES_TTL_SECONDS
 from sparkth.plugins.compose.planner import TurnRouting
+from sparkth.plugins.compose.schemas import UploadedFile
 from sparkth.plugins.compose.tests.helpers import (
     build_conversation_turn_url,
     seed_conversation,
@@ -19,13 +20,13 @@ from sparkth.plugins.compose.tests.helpers import (
 )
 
 WEEK1 = {"name": "week1.txt", "text": "Photosynthesis basics"}
-FILE_TURN = {"role": "user", "content": "[File: week1.txt]\n\nPhotosynthesis basics"}
+WEEK1_FILE = UploadedFile(name="week1.txt", text="Photosynthesis basics")
 
 
 async def _complete_turn(
     client: AsyncClient, config_id: int, conversation_uuid: str, text: str, files: list[dict[str, str]]
-) -> list[dict[str, object]]:
-    """Send one turn and return the messages the model was given."""
+) -> tuple[list[dict[str, object]], list[UploadedFile]]:
+    """Send one turn and return the messages the turn was given, then the files in its context."""
     reply = {"content": "Here is the outline.", "metadata": {}, "routing": TurnRouting()}
     with (
         patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=MagicMock()),
@@ -41,17 +42,18 @@ async def _complete_turn(
             },
         )
     assert response.status_code == 200
-    model_input: list[dict[str, object]] = turn.await_args_list[0].args[0]
-    return model_input
+    messages: list[dict[str, object]] = turn.await_args_list[0].args[0]
+    context_files: list[UploadedFile] = turn.await_args_list[0].kwargs["planner_setup"].context.files.files
+    return messages, context_files
 
 
-async def test_a_files_text_reaches_the_model_and_only_the_typed_turn_is_stored(
+async def test_a_file_reaches_the_turn_in_its_context_and_only_the_typed_turn_is_sent_and_stored(
     client: AsyncClient, current_user: User, session: AsyncSession, fake_redis: FakeRedis
 ) -> None:
     config_id = await seed_llm_config(session, current_user.id or 1)
     conversation_uuid = await seed_conversation(session, current_user.id or 1)
 
-    model_input = await _complete_turn(
+    messages, context_files = await _complete_turn(
         client,
         config_id,
         conversation_uuid,
@@ -59,12 +61,13 @@ async def test_a_files_text_reaches_the_model_and_only_the_typed_turn_is_stored(
         [WEEK1],
     )
 
-    assert FILE_TURN in model_input
+    assert context_files == [WEEK1_FILE]
+    assert messages == [{"role": "user", "content": "Outline a course from this"}]
     stored = await stored_messages(session, conversation_uuid)
     assert [message.content for message in stored] == ["Outline a course from this", "Here is the outline."]
 
 
-async def test_a_file_sent_once_reaches_the_model_on_later_turns(
+async def test_a_file_sent_once_is_in_the_context_of_later_turns(
     client: AsyncClient, current_user: User, session: AsyncSession, fake_redis: FakeRedis
 ) -> None:
     config_id = await seed_llm_config(session, current_user.id or 1)
@@ -77,9 +80,9 @@ async def test_a_file_sent_once_reaches_the_model_on_later_turns(
         [WEEK1],
     )
 
-    model_input = await _complete_turn(client, config_id, conversation_uuid, "Add a quiz", [])
+    _, context_files = await _complete_turn(client, config_id, conversation_uuid, "Add a quiz", [])
 
-    assert FILE_TURN in model_input
+    assert context_files == [WEEK1_FILE]
 
 
 async def test_each_turn_renews_how_long_the_files_are_kept(
@@ -109,7 +112,7 @@ async def test_a_file_sent_again_replaces_its_earlier_copy(
     conversation_uuid = await seed_conversation(session, current_user.id or 1)
     await _complete_turn(client, config_id, conversation_uuid, "Outline a course from this", [WEEK1])
 
-    model_input = await _complete_turn(
+    _, context_files = await _complete_turn(
         client,
         config_id,
         conversation_uuid,
@@ -117,8 +120,7 @@ async def test_a_file_sent_again_replaces_its_earlier_copy(
         [{"name": "week1.txt", "text": "Photosynthesis, revised"}],
     )
 
-    file_turns = [turn for turn in model_input if str(turn["content"]).startswith("[File: ")]
-    assert file_turns == [{"role": "user", "content": "[File: week1.txt]\n\nPhotosynthesis, revised"}]
+    assert context_files == [UploadedFile(name="week1.txt", text="Photosynthesis, revised")]
 
 
 async def test_a_turn_still_gets_its_files_when_the_cache_cannot_be_reached(
@@ -134,9 +136,9 @@ async def test_a_turn_still_gets_its_files_when_the_cache_cannot_be_reached(
     monkeypatch.setattr(fake_redis, "get", unreachable)
     monkeypatch.setattr(fake_redis, "set", unreachable)
 
-    model_input = await _complete_turn(client, config_id, conversation_uuid, "Outline a course from this", [WEEK1])
+    _, context_files = await _complete_turn(client, config_id, conversation_uuid, "Outline a course from this", [WEEK1])
 
-    assert FILE_TURN in model_input
+    assert context_files == [WEEK1_FILE]
 
 
 @pytest.mark.parametrize(
@@ -238,7 +240,7 @@ async def test_another_users_uploaded_files_are_not_listed(
     assert response.status_code == 403
 
 
-async def test_a_removed_file_is_no_longer_listed_or_given_to_the_model(
+async def test_a_removed_file_is_no_longer_listed_or_in_the_context(
     client: AsyncClient, current_user: User, session: AsyncSession, fake_redis: FakeRedis
 ) -> None:
     config_id = await seed_llm_config(session, current_user.id or 1)
@@ -251,8 +253,8 @@ async def test_a_removed_file_is_no_longer_listed_or_given_to_the_model(
     assert response.status_code == 204
     listed = await client.get(f"/api/v1/compose/conversations/{conversation_uuid}/uploaded-files")
     assert listed.json() == [{"name": "notes.txt", "size": len("Cell division")}]
-    model_input = await _complete_turn(client, config_id, conversation_uuid, "Add a quiz", [])
-    assert FILE_TURN not in model_input
+    _, context_files = await _complete_turn(client, config_id, conversation_uuid, "Add a quiz", [])
+    assert context_files == [UploadedFile(**notes)]
 
 
 async def test_removing_a_conversations_last_file_leaves_none_in_the_cache(

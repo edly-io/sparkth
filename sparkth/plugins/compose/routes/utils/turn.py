@@ -31,6 +31,8 @@ from sparkth.plugins.compose.analytics import (
     record_turn_failed,
 )
 from sparkth.plugins.compose.constants import LLM_PROVIDER_API_ERRORS
+from sparkth.plugins.compose.context import Context
+from sparkth.plugins.compose.context.files import FileContext
 from sparkth.plugins.compose.conversation_title import extract_title_from_messages, schedule_title_generation
 from sparkth.plugins.compose.enums import PlannerModel
 from sparkth.plugins.compose.exceptions import (
@@ -398,16 +400,19 @@ async def _list_attached_documents(turn: _Turn) -> list[Document]:
     return attached_documents
 
 
-def _build_planner_setup(turn: _Turn, agents: list[Agent], conversation_messages: list[Message]) -> PlannerSetup:
+def _build_planner_setup(
+    turn: _Turn, agents: list[Agent], conversation_messages: list[Message], uploaded_files: list[UploadedFile]
+) -> PlannerSetup:
     """Return the planner's inputs for the turn.
 
     Args:
         turn: The turn's data.
         agents: The agents the planner can hand the message to.
         conversation_messages: The conversation's stored messages, which may carry a plan to continue.
+        uploaded_files: Every file the conversation keeps, oldest first.
 
     Returns:
-        The agents, the model the planner runs on and the plan to carry on, if any.
+        The agents, the model the planner runs on, the plan to carry on, if any, and the turn's context.
     """
     # The planner picks who answers. The small model is quicker and cheaper; the reply's model follows the
     # planner's rules more closely.
@@ -417,7 +422,12 @@ def _build_planner_setup(turn: _Turn, agents: list[Agent], conversation_messages
         else turn.model
     )
     planner_llm = get_provider(turn.provider_name, turn.api_key, planner_model, temperature=0).create_llm()
-    return PlannerSetup(agents, planner_llm, get_existing_plan_or_none(conversation_messages))
+    return PlannerSetup(
+        agents,
+        planner_llm,
+        get_existing_plan_or_none(conversation_messages),
+        Context(files=FileContext(uploaded_files)),
+    )
 
 
 def _build_stream_processor(
@@ -682,8 +692,8 @@ async def run_turn(
             model=turn.model,
             temperature=request.temperature,
         )
-        messages = assemble_provider_messages(request, conversation_messages, uploaded_files, attached_documents)
-        planner_setup = _build_planner_setup(turn, agents, conversation_messages)
+        messages = assemble_provider_messages(request, conversation_messages, attached_documents)
+        planner_setup = _build_planner_setup(turn, agents, conversation_messages, uploaded_files)
 
         if request.stream:
             processor = _build_stream_processor(turn, provider, messages, planner_setup)
