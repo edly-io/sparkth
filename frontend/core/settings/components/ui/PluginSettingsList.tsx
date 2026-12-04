@@ -15,8 +15,12 @@ import {
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/core/components/ui/Button";
-import { QueryFilterBar } from "@/core/components/ui/QueryFilterBar";
-import { matchesWords, parseQuery, type QueryQualifier } from "@/core/components/ui/queryFilter";
+import { QueryFilterBar } from "@/core/components/ui/QueryFilterBar/QueryFilterBar";
+import {
+  matchesWords,
+  parseQuery,
+  type QueryQualifier,
+} from "@/core/components/ui/QueryFilterBar/queryFilter";
 import { PluginErrorBoundary } from "@/core/plugins/components/layout/PluginErrorBoundary";
 import { usePluginContext } from "@/core/plugins/context";
 import { displayNameOf, getPluginStatus, type PluginStatus } from "@/core/plugins/metadata";
