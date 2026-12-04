@@ -9,6 +9,7 @@ from langgraph.graph.state import CompiledStateGraph
 
 from sparkth.lib.audit.events import AuditModelInfo
 from sparkth.plugins.compose.constants import MAX_PLAN_STEPS
+from sparkth.plugins.compose.enums import StepOutcome
 from sparkth.plugins.compose.lib.hooks import Agent
 
 
@@ -26,6 +27,19 @@ class TurnRouting:
 
     agent: str | None = None
     refused: bool = False
+
+
+@dataclass(frozen=True)
+class StepResult:
+    """What a step returned.
+
+    Attributes:
+        reply: The agent's whole reply, which later steps read.
+        outcome: How the step stands.
+    """
+
+    reply: str
+    outcome: StepOutcome
 
 
 @dataclass(frozen=True)
