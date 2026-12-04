@@ -30,7 +30,7 @@ from sparkth.core.security import create_access_token
 from sparkth.lib.testing import grant_global_permission
 from sparkth.main import assemble_app
 
-COMPOSE_COMPLETIONS_PATH = "/api/v1/compose/completions"
+COMPOSE_COMPLETIONS_PATH = "/api/v1/compose/conversations"
 SLACK_CALLBACK_PATH = "/api/v1/slack/oauth/callback"
 ANALYTICS_READS = [
     ("compose", "/api/v1/compose/analytics/activity"),

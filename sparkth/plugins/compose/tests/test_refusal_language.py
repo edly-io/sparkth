@@ -183,7 +183,7 @@ class TestARefusedTurn:
             patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_titling()),
         ):
             response = await client.post(
-                "/api/v1/compose/completions",
+                "/api/v1/compose/conversations",
                 json={
                     "llm_config_id": llm_config_id,
                     "messages": [{"role": "user", "content": "what is 2+2?"}],

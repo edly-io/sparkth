@@ -1,18 +1,27 @@
 from typing import cast
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Query
+from fastapi.responses import StreamingResponse
 from sqlmodel import col, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from sparkth.lib.auth import get_current_user, get_current_user_id
 from sparkth.lib.db import get_async_session
+from sparkth.lib.llm import LLMConfigService, get_llm_service
 from sparkth.lib.log import get_logger
+from sparkth.lib.models import User
 from sparkth.lib.permissions import get_listed_owner_id
 from sparkth.lib.permissions.scopes import USER
+from sparkth.lib.plugins import get_disabled_plugins
+from sparkth.plugins.compose.config import ComposeSettings, get_compose_settings
 from sparkth.plugins.compose.models import Conversation, Message
-from sparkth.plugins.compose.permissions import CONVERSATION, CONVERSATION_READ
+from sparkth.plugins.compose.permissions import CONVERSATION, CONVERSATION_READ, CONVERSATION_WRITE
+from sparkth.plugins.compose.routes.completions import TURN_RESPONSES, run_turn
 from sparkth.plugins.compose.routes.dependencies import get_conversation as get_conversation_record
 from sparkth.plugins.compose.routes.utils import parse_metadata_flag, parse_metadata_list, parse_metadata_value
 from sparkth.plugins.compose.schemas import (
+    ChatCompletionRequest,
+    ChatCompletionResponse,
     ConversationDetailResponse,
     ConversationListResponse,
     ConversationResponse,
@@ -22,7 +31,7 @@ from sparkth.plugins.compose.service import ComposeService, get_compose_service
 
 logger = get_logger(__name__)
 
-router = APIRouter()
+router = APIRouter(prefix="/conversations")
 
 
 def _message_response(msg: Message) -> MessageResponse:
@@ -48,7 +57,7 @@ def _message_response(msg: Message) -> MessageResponse:
 
 
 @router.get(
-    "/conversations",
+    "",
     response_model=ConversationListResponse,
     dependencies=[Depends(CONVERSATION_READ.require_for_object(USER, get_listed_owner_id))],
 )
@@ -98,7 +107,7 @@ async def list_conversations(
 
 
 @router.get(
-    "/conversations/{conversation_id}",
+    "/{conversation_id}",
     response_model=ConversationDetailResponse,
     dependencies=[Depends(CONVERSATION_READ.require_for_object(CONVERSATION, get_conversation_record))],
 )
@@ -134,7 +143,7 @@ async def get_conversation(
 
 
 @router.get(
-    "/conversations/{conversation_id}/last-message",
+    "/{conversation_id}/last-message",
     response_model=MessageResponse | None,
     dependencies=[Depends(CONVERSATION_READ.require_for_object(CONVERSATION, get_conversation_record))],
 )
@@ -151,3 +160,72 @@ async def get_last_conversation_message(
         return None
 
     return _message_response(msg)
+
+
+@router.post(
+    "",
+    response_model=None,
+    responses=TURN_RESPONSES,
+    dependencies=[Depends(CONVERSATION_WRITE.require_for_object(USER, get_current_user_id))],
+)
+async def start_conversation(
+    request: ChatCompletionRequest,
+    background_tasks: BackgroundTasks,
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_async_session),
+    service: ComposeService = Depends(get_compose_service),
+    llm_service: LLMConfigService = Depends(get_llm_service),
+    config: ComposeSettings = Depends(get_compose_settings),
+    disabled_plugins: set[str] = Depends(get_disabled_plugins),
+) -> ChatCompletionResponse | StreamingResponse:
+    """Start a conversation owned by the caller with its first turn.
+
+    Returns the whole reply, or an event stream of it when the request asks for one.
+    """
+    return await run_turn(
+        request,
+        None,
+        cast(int, current_user.id),
+        current_user,
+        session,
+        service,
+        llm_service,
+        config,
+        disabled_plugins,
+        background_tasks,
+    )
+
+
+@router.post(
+    "/{conversation_id}",
+    response_model=None,
+    responses=TURN_RESPONSES,
+    dependencies=[Depends(CONVERSATION_WRITE.require_for_object(CONVERSATION, get_conversation_record))],
+)
+async def continue_conversation(
+    request: ChatCompletionRequest,
+    background_tasks: BackgroundTasks,
+    conversation: Conversation = Depends(get_conversation_record),
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_async_session),
+    service: ComposeService = Depends(get_compose_service),
+    llm_service: LLMConfigService = Depends(get_llm_service),
+    config: ComposeSettings = Depends(get_compose_settings),
+    disabled_plugins: set[str] = Depends(get_disabled_plugins),
+) -> ChatCompletionResponse | StreamingResponse:
+    """Run a turn in the conversation named in the path.
+
+    Returns the whole reply, or an event stream of it when the request asks for one.
+    """
+    return await run_turn(
+        request,
+        conversation.uuid,
+        conversation.user_id,
+        current_user,
+        session,
+        service,
+        llm_service,
+        config,
+        disabled_plugins,
+        background_tasks,
+    )

@@ -41,11 +41,11 @@ export async function requestChatCompletionStream(
   const options = { body, parseAs: "stream" as const, headers: authHeader(token) };
   try {
     const { response } = conversationId
-      ? await api.POST("/api/v1/compose/conversations/{conversation_id}/completions", {
+      ? await api.POST("/api/v1/compose/conversations/{conversation_id}", {
           ...options,
           params: { path: { conversation_id: conversationId } },
         })
-      : await api.POST("/api/v1/compose/completions", options);
+      : await api.POST("/api/v1/compose/conversations", options);
     return response;
   } catch (error) {
     passOrWrapNetworkError(error);

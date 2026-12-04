@@ -46,19 +46,19 @@ describe("requestChatCompletionStream", () => {
     await requestChatCompletionStream(TOKEN, "conv-1", COMPLETION_BODY);
 
     const request = sentRequest(spy);
-    expect(new URL(request.url).pathname).toBe("/api/v1/compose/conversations/conv-1/completions");
+    expect(new URL(request.url).pathname).toBe("/api/v1/compose/conversations/conv-1");
     expect(request.method).toBe("POST");
     expect(request.headers.get("authorization")).toBe("Bearer test-token");
     await expect(request.clone().json()).resolves.toEqual(COMPLETION_BODY);
   });
 
-  it("POSTs a first message to /api/v1/compose/completions and returns the raw Response", async () => {
+  it("POSTs a first message to /api/v1/compose/conversations and returns the raw Response", async () => {
     const spy = mockFetch("data: {}\n\n");
 
     const res = await requestChatCompletionStream(TOKEN, null, COMPLETION_BODY);
 
     const request = sentRequest(spy);
-    expect(new URL(request.url).pathname).toBe("/api/v1/compose/completions");
+    expect(new URL(request.url).pathname).toBe("/api/v1/compose/conversations");
     expect(request.method).toBe("POST");
     expect(request.headers.get("authorization")).toBe("Bearer test-token");
     const sentBody = await request.clone().json();

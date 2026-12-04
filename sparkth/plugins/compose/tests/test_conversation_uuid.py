@@ -250,7 +250,7 @@ class TestConversationUUIDRoutes:
             mock_add_message.return_value = mock_message
 
             response = await client.post(
-                "/api/v1/compose/completions",
+                "/api/v1/compose/conversations",
                 json={
                     "llm_config_id": 1,
                     "messages": [{"role": "user", "content": "hi"}],
@@ -533,7 +533,7 @@ class TestConversationReadGate:
 # ===========================================================================
 
 WRITE = "compose.conversation.write"
-COMPLETIONS_URL = "/api/v1/compose/completions"
+COMPLETIONS_URL = "/api/v1/compose/conversations"
 
 
 def _turn(llm_config_id: int, stream: bool = False) -> dict[str, Any]:

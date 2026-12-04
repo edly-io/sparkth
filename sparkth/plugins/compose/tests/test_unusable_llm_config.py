@@ -69,7 +69,7 @@ class TestUnusableConfigIsAnswered:
         raising_llm_service.resolve.side_effect = error
 
         response = await client.post(
-            "/api/v1/compose/completions",
+            "/api/v1/compose/conversations",
             json={"llm_config_id": 1, "messages": [{"role": "user", "content": "hello"}]},
         )
 

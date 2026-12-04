@@ -422,28 +422,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/compose/completions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Compose Completion
-         * @description Start a conversation owned by the caller with its first turn.
-         *
-         *     Returns the whole reply, or an event stream of it when the request asks for one.
-         */
-        post: operations["compose_completion_api_v1_compose_completions_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/compose/conversations": {
         parameters: {
             query?: never;
@@ -454,7 +432,13 @@ export interface paths {
         /** List Conversations */
         get: operations["list_conversations_api_v1_compose_conversations_get"];
         put?: never;
-        post?: never;
+        /**
+         * Start Conversation
+         * @description Start a conversation owned by the caller with its first turn.
+         *
+         *     Returns the whole reply, or an event stream of it when the request asks for one.
+         */
+        post: operations["start_conversation_api_v1_compose_conversations_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -471,7 +455,13 @@ export interface paths {
         /** Get Conversation */
         get: operations["get_conversation_api_v1_compose_conversations__conversation_id__get"];
         put?: never;
-        post?: never;
+        /**
+         * Continue Conversation
+         * @description Run a turn in the conversation named in the path.
+         *
+         *     Returns the whole reply, or an event stream of it when the request asks for one.
+         */
+        post: operations["continue_conversation_api_v1_compose_conversations__conversation_id__post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -508,28 +498,6 @@ export interface paths {
         post?: never;
         /** Detach Document From Conversation */
         delete: operations["detach_document_from_conversation_api_v1_compose_conversations__conversation_id__attachments__document_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/compose/conversations/{conversation_id}/completions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Compose Conversation Completion
-         * @description Run a turn in the conversation named in the path.
-         *
-         *     Returns the whole reply, or an event stream of it when the request asks for one.
-         */
-        post: operations["compose_conversation_completion_api_v1_compose_conversations__conversation_id__completions_post"];
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4491,7 +4459,40 @@ export interface operations {
             };
         };
     };
-    compose_completion_api_v1_compose_completions_post: {
+    list_conversations_api_v1_compose_conversations_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+                owner_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_conversation_api_v1_compose_conversations_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -4622,39 +4623,6 @@ export interface operations {
             };
         };
     };
-    list_conversations_api_v1_compose_conversations_get: {
-        parameters: {
-            query?: {
-                limit?: number;
-                offset?: number;
-                owner_id?: number | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ConversationListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     get_conversation_api_v1_compose_conversations__conversation_id__get: {
         parameters: {
             query?: {
@@ -4676,6 +4644,139 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConversationDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    continue_conversation_api_v1_compose_conversations__conversation_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatCompletionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatCompletionResponse"];
+                    "text/event-stream": {
+                        /**
+                         * Done
+                         * @default false
+                         * @constant
+                         */
+                        done: false;
+                        /**
+                         * ResponseGenerationStatus
+                         * @description Where a streamed reply's writing stands.
+                         * @enum {string}
+                         */
+                        status: "generating";
+                    } | {
+                        /**
+                         * Done
+                         * @default false
+                         * @constant
+                         */
+                        done: false;
+                        /** RagSection */
+                        section: {
+                            /** Name */
+                            name: string;
+                            /** Source */
+                            source?: string | null;
+                            /** Type */
+                            type: string;
+                        };
+                        /**
+                         * DocumentSectionProcessingStatus
+                         * @description What a streamed reply does with a document section.
+                         * @enum {string}
+                         */
+                        status: "scanning_section" | "section_confirmed";
+                    } | {
+                        /**
+                         * Done
+                         * @default false
+                         * @constant
+                         */
+                        done: false;
+                        /**
+                         * Status
+                         * @default step
+                         * @constant
+                         */
+                        status: "step";
+                        /** Step Status */
+                        step_status: string;
+                    } | {
+                        /**
+                         * Done
+                         * @default false
+                         * @constant
+                         */
+                        done: false;
+                        /**
+                         * PlanSnapshot
+                         * @description A plan as the author sees it: its tasks, the number of the step it is at (0 before the first starts),
+                         *     and whether that step has run.
+                         */
+                        plan: {
+                            /** Current Step */
+                            current_step: number;
+                            /** Has Current Step Run */
+                            has_current_step_run: boolean;
+                            /** Tasks */
+                            tasks: string[];
+                        };
+                        /**
+                         * Status
+                         * @default plan
+                         * @constant
+                         */
+                        status: "plan";
+                    } | {
+                        /**
+                         * Done
+                         * @default false
+                         * @constant
+                         */
+                        done: false;
+                        /**
+                         * Status
+                         * @default tool_call
+                         * @constant
+                         */
+                        status: "tool_call";
+                        /** Tool Name */
+                        tool_name: string;
+                        /**
+                         * ToolExecutionStatus
+                         * @description Where a tool call stands, as reported on a streamed reply or kept with a stored one.
+                         * @enum {string}
+                         */
+                        tool_status: "running" | "done" | "failed";
+                    };
                 };
             };
             /** @description Validation Error */
@@ -4773,139 +4874,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    compose_conversation_completion_api_v1_compose_conversations__conversation_id__completions_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                conversation_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ChatCompletionRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ChatCompletionResponse"];
-                    "text/event-stream": {
-                        /**
-                         * Done
-                         * @default false
-                         * @constant
-                         */
-                        done: false;
-                        /**
-                         * ResponseGenerationStatus
-                         * @description Where a streamed reply's writing stands.
-                         * @enum {string}
-                         */
-                        status: "generating";
-                    } | {
-                        /**
-                         * Done
-                         * @default false
-                         * @constant
-                         */
-                        done: false;
-                        /** RagSection */
-                        section: {
-                            /** Name */
-                            name: string;
-                            /** Source */
-                            source?: string | null;
-                            /** Type */
-                            type: string;
-                        };
-                        /**
-                         * DocumentSectionProcessingStatus
-                         * @description What a streamed reply does with a document section.
-                         * @enum {string}
-                         */
-                        status: "scanning_section" | "section_confirmed";
-                    } | {
-                        /**
-                         * Done
-                         * @default false
-                         * @constant
-                         */
-                        done: false;
-                        /**
-                         * Status
-                         * @default step
-                         * @constant
-                         */
-                        status: "step";
-                        /** Step Status */
-                        step_status: string;
-                    } | {
-                        /**
-                         * Done
-                         * @default false
-                         * @constant
-                         */
-                        done: false;
-                        /**
-                         * PlanSnapshot
-                         * @description A plan as the author sees it: its tasks, the number of the step it is at (0 before the first starts),
-                         *     and whether that step has run.
-                         */
-                        plan: {
-                            /** Current Step */
-                            current_step: number;
-                            /** Has Current Step Run */
-                            has_current_step_run: boolean;
-                            /** Tasks */
-                            tasks: string[];
-                        };
-                        /**
-                         * Status
-                         * @default plan
-                         * @constant
-                         */
-                        status: "plan";
-                    } | {
-                        /**
-                         * Done
-                         * @default false
-                         * @constant
-                         */
-                        done: false;
-                        /**
-                         * Status
-                         * @default tool_call
-                         * @constant
-                         */
-                        status: "tool_call";
-                        /** Tool Name */
-                        tool_name: string;
-                        /**
-                         * ToolExecutionStatus
-                         * @description Where a tool call stands, as reported on a streamed reply or kept with a stored one.
-                         * @enum {string}
-                         */
-                        tool_status: "running" | "done" | "failed";
-                    };
-                };
             };
             /** @description Validation Error */
             422: {

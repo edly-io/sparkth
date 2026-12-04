@@ -28,7 +28,7 @@ from sparkth.plugins.compose.tests.helpers import (
     seed_llm_config,
 )
 
-COMPLETIONS_URL = "/api/v1/compose/completions"
+COMPLETIONS_URL = "/api/v1/compose/conversations"
 _OPENAI_REQUEST = httpx.Request("POST", "https://api.openai.com/v1/chat/completions")
 
 

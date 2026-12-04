@@ -145,7 +145,7 @@ async def _scheduled_title_task_kwargs(client: AsyncClient, llm_config_id: int) 
         mock_processor_cls.return_value = mock_processor
 
         response = await client.post(
-            "/api/v1/compose/completions",
+            "/api/v1/compose/conversations",
             json={
                 "llm_config_id": llm_config_id,
                 "messages": [{"role": "user", "content": "Create a course on data privacy"}],

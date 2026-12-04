@@ -45,7 +45,7 @@ export type ChatRole = "user" | "assistant";
 
 /** A status event of a streamed reply, as the chat API sends it. */
 export type StreamStatusEvent =
-  paths["/api/v1/compose/completions"]["post"]["responses"][200]["content"]["text/event-stream"];
+  paths["/api/v1/compose/conversations"]["post"]["responses"][200]["content"]["text/event-stream"];
 
 /** The statuses shown as a line of text while the reply is on its way. */
 export const STREAM_STATUS_PHASES = [

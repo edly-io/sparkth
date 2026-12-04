@@ -44,7 +44,7 @@ from sparkth.plugins.compose.tests.helpers import (
     refusal,
 )
 
-COMPLETIONS_URL = "/api/v1/compose/completions"
+COMPLETIONS_URL = "/api/v1/compose/conversations"
 
 
 async def _seed_llm_config(session: AsyncSession, user_id: int) -> int:

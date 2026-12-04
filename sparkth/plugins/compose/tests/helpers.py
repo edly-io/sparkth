@@ -176,7 +176,7 @@ async def seed_conversation(session: AsyncSession, user_id: int) -> str:
 
 def build_conversation_turn_url(conversation_uuid: UUID | str) -> str:
     """The route a turn into the conversation with this uuid is sent to."""
-    return f"/api/v1/compose/conversations/{conversation_uuid}/completions"
+    return f"/api/v1/compose/conversations/{conversation_uuid}"
 
 
 async def stored_messages(session: AsyncSession, conversation_uuid: str) -> list[Message]:

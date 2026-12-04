@@ -9,8 +9,8 @@ from sparkth.main import assemble_app
 from sparkth.plugins.compose.schemas import ChatCompletionRequest, ChatMessage, StreamStatusEvent
 
 TURN_PATHS = [
-    pytest.param("/api/v1/compose/completions", id="first-message"),
-    pytest.param("/api/v1/compose/conversations/{conversation_id}/completions", id="follow-up"),
+    pytest.param("/api/v1/compose/conversations", id="first-message"),
+    pytest.param("/api/v1/compose/conversations/{conversation_id}", id="follow-up"),
 ]
 
 
