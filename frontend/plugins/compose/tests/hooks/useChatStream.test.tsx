@@ -66,9 +66,9 @@ function runStream(payloads: Record<string, unknown>[]) {
 }
 
 // The chat view is not remounted when the author switches chats, so one hook serves them all.
-function renderConversationHook(conversationId: string) {
+function renderConversationHook(conversationId: string | null) {
   return renderHook(
-    (props: { conversationId: string }) =>
+    (props: { conversationId: string | null }) =>
       useChatStream({
         token: "test-token",
         llmConfigId: 1,
@@ -331,7 +331,7 @@ describe("useChatStream — stopping", () => {
     await act(async () => {
       await stream.send();
     });
-    const body = requestChatCompletionStream.mock.calls[0][1];
+    const body = requestChatCompletionStream.mock.calls[0][2];
     expect(typeof body.turn_id).toBe("string");
     expect(body.turn_id.length).toBeGreaterThan(0);
   });
@@ -343,7 +343,7 @@ describe("useChatStream — stopping", () => {
       // holds the id handleSend set, before the stream resolves and clears it.
       await Promise.all([stream.send(), stream.stopGeneration()]);
     });
-    const body = requestChatCompletionStream.mock.calls[0][1];
+    const body = requestChatCompletionStream.mock.calls[0][2];
     expect(stopChatTurn).toHaveBeenCalledWith("test-token", body.turn_id);
   });
 
@@ -428,7 +428,7 @@ describe("useChatStream — one turn at a time", () => {
       await hook.result.current.stopGeneration();
     });
 
-    const secondTurnId = requestChatCompletionStream.mock.calls[1][1].turn_id;
+    const secondTurnId = requestChatCompletionStream.mock.calls[1][2].turn_id;
     expect(stopChatTurn).toHaveBeenCalledWith("test-token", secondTurnId);
   });
 
@@ -474,7 +474,7 @@ describe("useChatStream — files uploaded from the computer", () => {
     await act(async () => {
       await result.current.handleSend({ message: "Build a quiz", attachments });
     });
-    return requestChatCompletionStream.mock.calls[0][1];
+    return requestChatCompletionStream.mock.calls[0][2];
   }
 
   it("sends the typed text as the message and the files beside it", async () => {
@@ -489,5 +489,42 @@ describe("useChatStream — files uploaded from the computer", () => {
 
     expect(body.messages).toEqual([{ role: "user", content: "Build a quiz" }]);
     expect(body).not.toHaveProperty("files");
+  });
+});
+
+describe("the conversation a turn is sent into", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    requestChatCompletionStream.mockResolvedValue({ body: sseBody([DONE]) });
+  });
+
+  async function sendFrom(hook: ReturnType<typeof renderConversationHook>) {
+    await act(async () => {
+      await hook.result.current.handleSend({ message: "hello", attachments: [] });
+    });
+    return requestChatCompletionStream.mock.calls[0];
+  }
+
+  it("names the open conversation to the client and keeps it out of the body", async () => {
+    const [token, conversationId, body] = await sendFrom(renderConversationHook("conv-1"));
+
+    expect([token, conversationId]).toEqual(["test-token", "conv-1"]);
+    expect(body).not.toHaveProperty("conversation_id");
+  });
+
+  it("names no conversation for a first message", async () => {
+    const [, conversationId] = await sendFrom(renderConversationHook(null));
+
+    expect(conversationId).toBeNull();
+  });
+
+  it("names the conversation a first message started on the next turn", async () => {
+    const hook = renderConversationHook(null);
+    await sendFrom(hook);
+    hook.rerender({ conversationId: "conv-9" });
+
+    await sendFrom(hook);
+
+    expect(requestChatCompletionStream.mock.calls.map((call) => call[1])).toEqual([null, "conv-9"]);
   });
 });

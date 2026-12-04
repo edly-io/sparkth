@@ -13,6 +13,7 @@ from sparkth.lib.models import LLMConfig, User
 from sparkth.lib.settings import get_settings
 from sparkth.plugins.compose.models import Conversation
 from sparkth.plugins.compose.routes.utils.live_turns import register_turn, release_turn, request_stop
+from sparkth.plugins.compose.tests.helpers import build_conversation_turn_url
 from sparkth.plugins.compose.types import ConversationDocuments
 
 
@@ -109,11 +110,10 @@ class TestTurnNotLeakedWhenStreamNeverStarts:
 
             with pytest.raises(TypeError, match="simulated construction failure"):
                 await client.post(
-                    "/api/v1/compose/completions",
+                    build_conversation_turn_url(conversation_uuid),
                     json={
                         "llm_config_id": llm_config_id,
                         "messages": [{"role": "user", "content": "Hello"}],
-                        "conversation_id": conversation_uuid,
                         "stream": True,
                         "turn_id": turn_id,
                     },

@@ -21,6 +21,7 @@ from sparkth.main import app
 from sparkth.plugins.compose.config import get_compose_settings
 from sparkth.plugins.compose.models import Conversation, Message
 from sparkth.plugins.compose.service import ComposeService, get_compose_service
+from sparkth.plugins.compose.tests.helpers import build_conversation_turn_url
 
 # The exception the resolve raises, the status it becomes, and a fragment of the sentence the
 # user is given. The fragment rather than the whole string: this asserts which message was
@@ -64,7 +65,7 @@ class TestUnusableConfigIsAnswered:
         raising_llm_service.resolve.side_effect = error
 
         response = await client.post(
-            "/api/v1/compose/completions",
+            "/api/v1/compose/conversations",
             json={"llm_config_id": 1, "messages": [{"role": "user", "content": "hello"}]},
         )
 
@@ -94,10 +95,9 @@ class TestUnusableConfigIsAnswered:
         raising_llm_service.resolve.side_effect = error
 
         response = await client.post(
-            "/api/v1/compose/completions",
+            build_conversation_turn_url(str(conversation_uuid)),
             json={
                 "llm_config_id": 1,
-                "conversation_id": str(conversation_uuid),
                 "messages": [{"role": "user", "content": "hello"}],
             },
         )

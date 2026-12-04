@@ -20,14 +20,15 @@ from sparkth.core.analytics.models import raw_events
 from sparkth.lib.models import User
 from sparkth.plugins.compose.detached import join_live_tasks
 from sparkth.plugins.compose.tests.helpers import (
+    START_CONVERSATION_URL,
     STREAM_TURN,
     answering_model,
+    build_conversation_turn_url,
     failing_model,
     seed_conversation,
     seed_llm_config,
 )
 
-COMPLETIONS_URL = "/api/v1/compose/completions"
 _OPENAI_REQUEST = httpx.Request("POST", "https://api.openai.com/v1/chat/completions")
 
 
@@ -66,9 +67,8 @@ async def _turn(
         "messages": [{"role": "user", "content": content}],
         "stream": False,
     }
-    if conversation_uuid:
-        body["conversation_id"] = conversation_uuid
-    return await client.post(COMPLETIONS_URL, json=body)
+    url = build_conversation_turn_url(conversation_uuid) if conversation_uuid else START_CONVERSATION_URL
+    return await client.post(url, json=body)
 
 
 async def test_an_unusable_ai_key_records_a_failed_turn(
@@ -84,10 +84,9 @@ async def test_an_unusable_ai_key_records_a_failed_turn(
     conversation_uuid = await seed_conversation(session, current_user.id or 1)
 
     response = await client.post(
-        COMPLETIONS_URL,
+        build_conversation_turn_url(conversation_uuid),
         json={
             "llm_config_id": 99999,
-            "conversation_id": conversation_uuid,
             "messages": [{"role": "user", "content": "Create a course"}],
             "stream": False,
         },
@@ -159,10 +158,9 @@ async def test_the_failure_records_which_shape_the_client_asked_for(
     conversation_uuid = await seed_conversation(session, current_user.id or 1)
 
     response = await client.post(
-        COMPLETIONS_URL,
+        build_conversation_turn_url(conversation_uuid),
         json={
             "llm_config_id": 99999,
-            "conversation_id": conversation_uuid,
             "messages": [{"role": "user", "content": "Create a course"}],
             "stream": streamed,
         },
@@ -189,10 +187,9 @@ async def test_a_streaming_failure_records_a_failed_turn(
         patch(STREAM_TURN, _dropped_connection_turn),
     ):
         response = await client.post(
-            COMPLETIONS_URL,
+            build_conversation_turn_url(conversation_uuid),
             json={
                 "llm_config_id": config_id,
-                "conversation_id": conversation_uuid,
                 "messages": [{"role": "user", "content": "Create a course on data privacy"}],
                 "stream": True,
             },
