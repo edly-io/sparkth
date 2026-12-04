@@ -226,6 +226,26 @@
         "limitReached": "Vous avez ajouté {max, number} utilisateurs, le maximum pour une attribution.",
         "selectedLabel": "Utilisateurs choisis"
       },
+      "groups": {
+        "label": "Trouver des groupes",
+        "placeholder": "Rechercher un groupe par nom ou description",
+        "listLabel": "Groupes correspondants",
+        "showAll": "Afficher tous les groupes",
+        "noMatches": "Aucun groupe ne correspond à « {search} ».",
+        "limitReached": "Vous avez ajouté {max, number} groupes, le maximum pour une attribution.",
+        "selectedLabel": "Groupes choisis"
+      },
+      "roles": {
+        "label": "Trouver un rôle",
+        "placeholder": "Rechercher un rôle par nom ou par ce qu'il permet",
+        "listLabel": "Rôles correspondants",
+        "showAll": "Afficher tous les rôles",
+        "noMatches": "Aucun rôle ne correspond à « {search} ».",
+        "permissionCount": "{count, plural, one {# permission} other {# permissions}}",
+        "selected": "Rôle choisi",
+        "view": "Voir le rôle",
+        "opensInNewTab": "(s'ouvre dans un nouvel onglet)"
+      },
       "selection": {
         "title": "Sélection ({count, number})",
         "removeLabel": "Retirer {name} de la liste",
