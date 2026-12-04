@@ -272,7 +272,7 @@ class TestConversationUUIDRoutes:
         mock_message = Message(id=1, conversation_id=1, role="assistant", content="Hello!")
 
         with (
-            patch("sparkth.plugins.compose.routes.completions.get_provider") as mock_get_provider,
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider") as mock_get_provider,
             patch("sparkth.plugins.compose.conversation_title.generate_conversation_title"),
             patch(
                 "sparkth.plugins.compose.service.ComposeService.add_message", new_callable=AsyncMock
@@ -320,7 +320,7 @@ class TestConversationUUIDRoutes:
         mock_message = Message(id=1, conversation_id=conv.id, role="assistant", content="Hello again!")  # type: ignore[arg-type]
 
         with (
-            patch("sparkth.plugins.compose.routes.completions.get_provider") as mock_get_provider,
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider") as mock_get_provider,
             patch(
                 "sparkth.plugins.compose.service.ComposeService.add_message", new_callable=AsyncMock
             ) as mock_add_message,
@@ -610,7 +610,7 @@ class TestTurnWriteGate:
         config_id = await seed_llm_config(session, 1)
 
         with (
-            patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_answering_provider()),
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_answering_provider()),
             patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_answering_provider()),
         ):
             response = await client.post(COMPLETIONS_URL, json=_turn(config_id))
@@ -666,7 +666,7 @@ class TestTurnWriteGate:
         await grant_permission_at_scope(session, 1, WRITE, CONVERSATION, str(conv_uuid))
         await session.commit()
 
-        with patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_answering_provider()):
+        with patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_answering_provider()):
             response = await client.post(COMPLETIONS_URL, json=_turn(config_id, conv_uuid))
 
         assert response.status_code == 200
@@ -746,7 +746,7 @@ class TestTurnWriteGate:
             registered_agent("stub", agent),
             patch.object(provider, "_create_llm", lambda streaming=False, callbacks=None: model),
             patch(
-                "sparkth.plugins.compose.routes.completions.get_provider",
+                "sparkth.plugins.compose.routes.utils.turn.get_provider",
                 side_effect=planning(provider, hand_off(agent)),
             ),
         ):
@@ -789,7 +789,7 @@ class TestTurnWriteGate:
         named_ids = [document_id] if attached else [document_id, document_id]
 
         with (
-            patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_answering_provider()),
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_answering_provider()),
         ):
             response = await client.post(
                 COMPLETIONS_URL, json={**_turn(config_id, conv_uuid), "document_ids": named_ids}
@@ -823,7 +823,7 @@ class TestTurnWriteGate:
         await session.commit()
 
         with (
-            patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_answering_provider()),
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_answering_provider()),
             patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_answering_provider()),
         ):
             response = await client.post(COMPLETIONS_URL, json={**_turn(config_id), "document_ids": [document_id]})
@@ -857,7 +857,7 @@ class TestTurnWriteGate:
         await session.commit()
 
         with (
-            patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_answering_provider()),
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_answering_provider()),
         ):
             response = await client.post(
                 COMPLETIONS_URL, json={**_turn(config_id, conv_uuid), "document_ids": [owner_doc_id, caller_doc_id]}

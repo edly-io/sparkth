@@ -96,7 +96,7 @@ def _provider() -> MagicMock:
 
 async def _complete_turn(client: AsyncClient, config_id: int, conversation_uuid: str, **extra: Any) -> Any:
     """Drive one non-streaming turn on an existing conversation."""
-    with patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_provider()):
+    with patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_provider()):
         return await client.post(
             COMPLETIONS_URL,
             json={
