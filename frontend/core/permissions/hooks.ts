@@ -14,10 +14,10 @@ import type { PermissionCheckQuery } from "@/lib/permissions/client";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
 
 /**
- * What the signed-in user may do with roles, asked in one request: create a role, and change, revoke,
- * assign or delete the role `roleId` (or delete roles in general when none is named). Creating also
- * needs `role.update` everywhere, since a new role can start with permissions, and assigning needs
- * reading the users and groups it goes to. All are false until the answer arrives.
+ * What the signed-in user may do with roles, asked in one request: create a role, and change,
+ * revoke, assign or delete the role `roleId` (or delete roles in general when none is named).
+ * Creating also needs `role.update` everywhere, since a new role can start with permissions, and
+ * assigning needs reading the users and groups it goes to. All are false until the answer arrives.
  */
 export function useRoleAccess(
   token: string | null,
