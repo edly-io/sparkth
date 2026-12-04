@@ -7,7 +7,7 @@ import {
   matchesWords,
   parseQuery,
   type QueryQualifier,
-} from "@/core/components/ui/queryFilter";
+} from "@/core/components/ui/QueryFilterBar/queryFilter";
 
 const QUALIFIERS: QueryQualifier[] = [
   {
@@ -20,6 +20,10 @@ const QUALIFIERS: QueryQualifier[] = [
     ],
   },
   { key: "has", description: "Feature", values: [{ value: "config", description: "Has config" }] },
+];
+
+const CAPITAL_QUALIFIERS: QueryQualifier[] = [
+  { key: "Is", description: "Status", values: [{ value: "Enabled", description: "On" }] },
 ];
 
 describe("parseQuery", () => {
@@ -114,6 +118,21 @@ describe("getSuggestions", () => {
         complete: true,
       },
     ]);
+  });
+
+  it("leaves out the values already in the comma list", () => {
+    expect(getSuggestions("is:Enabled,", QUALIFIERS).map((s) => s.token)).toEqual([
+      "is:disabled",
+      "is:blocked",
+    ]);
+  });
+
+  it("offers a key the caller wrote in capitals", () => {
+    expect(getSuggestions("i", CAPITAL_QUALIFIERS).map((s) => s.token)).toEqual(["Is:"]);
+  });
+
+  it("offers the values of a key the caller wrote in capitals", () => {
+    expect(getSuggestions("is:en", CAPITAL_QUALIFIERS).map((s) => s.token)).toEqual(["Is:Enabled"]);
   });
 
   it("offers nothing for an unknown key", () => {

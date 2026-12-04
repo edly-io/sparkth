@@ -1,26 +1,14 @@
 "use client";
 
-import {
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type InputHTMLAttributes,
-  type KeyboardEvent,
-  type ReactElement,
-  type RefObject,
-  type SyntheticEvent,
-} from "react";
+import { useId, type ReactElement } from "react";
 import { Search, X } from "lucide-react";
 
 import { Input } from "@/core/components/ui/Input";
-import {
-  applySuggestion,
-  getActiveWord,
-  getSuggestions,
-  type QueryQualifier,
-  type QuerySuggestion,
-} from "@/core/components/ui/queryFilter";
+import type {
+  QueryQualifier,
+  QuerySuggestion,
+} from "@/core/components/ui/QueryFilterBar/queryFilter";
+import { useQuerySuggestions } from "@/core/components/ui/QueryFilterBar/useQuerySuggestions";
 
 /** What the filter bar shows and edits; every visible string comes from the caller. */
 export interface QueryFilterBarProps {
@@ -35,145 +23,9 @@ export interface QueryFilterBarProps {
   resultCount?: number;
 }
 
-/** The suggestion state behind the bar's input and the event handlers that drive it. */
-interface QuerySuggestions {
-  inputRef: RefObject<HTMLInputElement | null>;
-  suggestions: QuerySuggestion[];
-  expanded: boolean;
-  activeIndex: number;
-  choose: (suggestion: QuerySuggestion) => void;
-  clear: () => void;
-  handlers: Pick<
-    InputHTMLAttributes<HTMLInputElement>,
-    "onChange" | "onSelect" | "onKeyDown" | "onFocus" | "onBlur"
-  >;
-}
-
-/** The option an arrow key moves to, wrapping at both ends; ArrowUp from no option goes to the last. */
-function getNextActiveIndex(key: "ArrowDown" | "ArrowUp", index: number, count: number): number {
-  if (key === "ArrowDown") return (index + 1) % count;
-  return index <= 0 ? count - 1 : index - 1;
-}
-
 /** The DOM id of the option at `index` in the list with id `listboxId`. */
 function getOptionId(listboxId: string, index: number): string {
   return `${listboxId}-option-${index}`;
-}
-
-/** The input's caret as the bar sees it, and the ways to follow or move it. */
-interface Caret {
-  inputRef: RefObject<HTMLInputElement | null>;
-  position: number;
-  track: (event: SyntheticEvent<HTMLInputElement>) => boolean;
-  place: (position: number, textChanges: boolean) => void;
-  forget: () => void;
-}
-
-/**
- * Follows the input's caret. `track` reads it after the user moves it and says whether it moved. `place` puts
- * it at a position now, or once the new text renders when the text is about to change. `forget` drops a
- * pending placement, so the user's own typing always wins.
- */
-function useCaret(value: string): Caret {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const pending = useRef<number | null>(null);
-  const [position, setPosition] = useState(value.length);
-
-  useLayoutEffect(() => {
-    if (pending.current === null) return;
-    inputRef.current?.setSelectionRange(pending.current, pending.current);
-    pending.current = null;
-  }, [value]);
-
-  const track = (event: SyntheticEvent<HTMLInputElement>) => {
-    const next = event.currentTarget.selectionStart ?? event.currentTarget.value.length;
-    if (next === position) return false;
-    setPosition(next);
-    return true;
-  };
-
-  const place = (next: number, textChanges: boolean) => {
-    setPosition(next);
-    if (textChanges) pending.current = next;
-    else inputRef.current?.setSelectionRange(next, next);
-  };
-
-  const forget = () => {
-    pending.current = null;
-  };
-
-  return { inputRef, position, track, place, forget };
-}
-
-/**
- * Tracks whether the list is open and which option is active, and turns keys, clicks and typing into edits
- * of the query. Focus stays in the input throughout.
- */
-function useQuerySuggestions(
-  value: string,
-  qualifiers: QueryQualifier[],
-  onChange: (value: string) => void,
-): QuerySuggestions {
-  const caret = useCaret(value);
-  const [open, setOpen] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(-1);
-  const word = getActiveWord(value, caret.position);
-  const suggestions = getSuggestions(word.text, qualifiers);
-  const expanded = open && suggestions.length > 0;
-
-  const choose = (suggestion: QuerySuggestion) => {
-    const next = applySuggestion(value, word, suggestion);
-    const textChanges = next.text !== value;
-    caret.place(next.caret, textChanges);
-    setActiveIndex(-1);
-    setOpen(!suggestion.complete);
-    if (textChanges) onChange(next.text);
-  };
-
-  const trackCaret = (event: SyntheticEvent<HTMLInputElement>) => {
-    if (caret.track(event)) setActiveIndex(-1);
-  };
-
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      setOpen(true);
-      if (suggestions.length > 0) {
-        setActiveIndex(getNextActiveIndex(event.key, activeIndex, suggestions.length));
-      }
-    } else if ((event.key === "Enter" || event.key === "Tab") && expanded && activeIndex >= 0) {
-      event.preventDefault();
-      choose(suggestions[activeIndex]);
-    } else if (event.key === "Escape" && expanded) {
-      setOpen(false);
-      setActiveIndex(-1);
-    }
-  };
-
-  const clear = () => {
-    caret.place(0, true);
-    onChange("");
-    caret.inputRef.current?.focus();
-  };
-
-  const handlers: QuerySuggestions["handlers"] = {
-    onChange: (event) => {
-      caret.forget();
-      trackCaret(event);
-      setActiveIndex(-1);
-      setOpen(true);
-      onChange(event.target.value);
-    },
-    onSelect: trackCaret,
-    onKeyDown,
-    onFocus: () => setOpen(true),
-    onBlur: () => {
-      setOpen(false);
-      setActiveIndex(-1);
-    },
-  };
-
-  return { inputRef: caret.inputRef, suggestions, expanded, activeIndex, choose, clear, handlers };
 }
 
 /** The list of suggestions under the bar; a click inserts the option without taking focus from the input. */
