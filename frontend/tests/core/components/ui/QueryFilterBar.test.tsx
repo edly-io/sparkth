@@ -19,7 +19,13 @@ const QUALIFIERS: QueryQualifier[] = [
   { key: "has", description: "Feature", values: [{ value: "config", description: "Has config" }] },
 ];
 
-function Harness({ onChange }: { onChange: (value: string) => void }) {
+function Harness({
+  onChange,
+  resultCount,
+}: {
+  onChange: (value: string) => void;
+  resultCount?: number;
+}) {
   const [value, setValue] = useState("");
   return (
     <QueryFilterBar
@@ -32,14 +38,15 @@ function Harness({ onChange }: { onChange: (value: string) => void }) {
       label="Filter"
       clearLabel="Clear"
       suggestionsLabel="Suggestions"
+      resultCount={resultCount}
     />
   );
 }
 
-function setup() {
+function setup(resultCount?: number) {
   const user = userEvent.setup();
   const onChange = vi.fn();
-  render(<Harness onChange={onChange} />);
+  render(<Harness onChange={onChange} resultCount={resultCount} />);
   return { user, onChange, input: screen.getByRole("combobox", { name: "Filter" }) };
 }
 
@@ -179,5 +186,20 @@ describe("QueryFilterBar", () => {
     expect(input).toHaveValue("");
     expect(input).toHaveFocus();
     expect(screen.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument();
+  });
+
+  it("shows the result count just before the clear button", async () => {
+    const { user, input } = setup(3);
+    await user.type(input, "is:");
+
+    const count = screen.getByText("3");
+    const clear = screen.getByRole("button", { name: "Clear" });
+    expect(count.compareDocumentPosition(clear) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("shows no result count while the text is empty", () => {
+    setup(3);
+
+    expect(screen.queryByText("3")).not.toBeInTheDocument();
   });
 });

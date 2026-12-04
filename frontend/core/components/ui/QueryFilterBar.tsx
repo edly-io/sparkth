@@ -31,6 +31,8 @@ export interface QueryFilterBarProps {
   placeholder?: string;
   clearLabel: string;
   suggestionsLabel: string;
+  /** How many results the text matches, shown in a pill beside the clear button while the box holds text. */
+  resultCount?: number;
 }
 
 /** The suggestion state behind the bar's input and the event handlers that drive it. */
@@ -225,8 +227,9 @@ function QuerySuggestionList({
 /**
  * A GitHub-style filter box: free words plus `key:value` qualifiers, with a list of the keys and values that
  * could complete the word at the caret. Arrow keys move through the list, Enter or Tab inserts the active
- * option, a click inserts the one clicked, and Escape closes it. A clear button empties the box while it holds
- * text. The bar only edits the text; the caller parses and applies it.
+ * option, a click inserts the one clicked, and Escape closes it. While the box holds text, a clear button empties
+ * it and a read-only pill before the button shows `resultCount`. The pill is hidden from screen readers, so the
+ * caller announces the count. The bar only edits the text; the caller parses and applies it.
  */
 export function QueryFilterBar({
   value,
@@ -236,8 +239,10 @@ export function QueryFilterBar({
   placeholder,
   clearLabel,
   suggestionsLabel,
+  resultCount,
 }: QueryFilterBarProps): ReactElement {
   const listboxId = useId();
+  const showCount = value !== "" && resultCount !== undefined;
   const { inputRef, suggestions, expanded, activeIndex, choose, clear, handlers } =
     useQuerySuggestions(value, qualifiers, onChange);
 
@@ -263,17 +268,27 @@ export function QueryFilterBar({
         placeholder={placeholder}
         value={value}
         {...handlers}
-        className="border pl-9 pr-9 py-1.5 text-sm"
+        className={`border pl-9 py-1.5 text-sm ${showCount ? "pr-24" : "pr-9"}`}
       />
       {value && (
-        <button
-          type="button"
-          aria-label={clearLabel}
-          onClick={clear}
-          className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
-        >
-          <X className="h-4 w-4" aria-hidden="true" />
-        </button>
+        <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
+          {showCount && (
+            <span
+              aria-hidden="true"
+              className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-medium tabular-nums text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400"
+            >
+              {resultCount}
+            </span>
+          )}
+          <button
+            type="button"
+            aria-label={clearLabel}
+            onClick={clear}
+            className="rounded p-1 text-muted-foreground hover:text-foreground"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
       )}
       {expanded && (
         <QuerySuggestionList
