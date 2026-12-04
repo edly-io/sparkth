@@ -281,7 +281,8 @@
         },
         "users": {
           "which": "Quel utilisateur",
-          "hint": "Tapez au moins {min, number} lettres, puis choisissez un utilisateur."
+          "hint": "Tapez au moins {min, number} lettres, puis choisissez un utilisateur.",
+          "noMatches": "Aucun utilisateur ne correspond à « {search} »."
         }
       },
       "next": "Suivant : portée",

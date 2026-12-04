@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { renderWithIntl } from "@/tests/intl";
@@ -246,7 +246,9 @@ describe("ScopePicker", () => {
 
     await userEvent.type(screen.getByRole("combobox", { name: "Which user" }), "zz");
 
-    expect(await screen.findByRole("status")).toHaveTextContent("No user matches “zz”.");
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(/^No user matches “zz”\.$/),
+    );
   });
 
   it("does not search again for the user chosen", async () => {

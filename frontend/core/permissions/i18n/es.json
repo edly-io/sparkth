@@ -281,7 +281,8 @@
         },
         "users": {
           "which": "Qué usuario",
-          "hint": "Escribe al menos {min, number} letras y elige un usuario."
+          "hint": "Escribe al menos {min, number} letras y elige un usuario.",
+          "noMatches": "Ningún usuario coincide con «{search}»."
         }
       },
       "next": "Siguiente: ámbito",

@@ -3,12 +3,11 @@
 import { useId, useMemo, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { twMerge } from "tailwind-merge";
-import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
 import { Combobox } from "@/core/permissions/components/ui/Combobox";
-import { UserOption } from "@/core/permissions/components/ui/UserOption";
-import { MAX_USER_SEARCH_LENGTH, MIN_USER_SEARCH_LENGTH } from "@/core/permissions/constants";
-import { useOptionFilter, useUserSearch } from "@/core/permissions/hooks";
+import { UserPicker } from "@/core/permissions/components/ui/UserPicker";
+import { MIN_USER_SEARCH_LENGTH } from "@/core/permissions/constants";
+import { useOptionFilter } from "@/core/permissions/hooks";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import { displayNameOf } from "@/core/plugins/metadata";
 import type { PluginState } from "@/core/plugins/types";
@@ -122,9 +121,17 @@ export function ScopePicker({
         />
       )}
       {value?.scope === "user" && (
-        <UserSearch
-          value={value.object}
-          onChange={(object) => onChange({ scope: "user", object })}
+        <UserPicker
+          label={t("scope.users.which")}
+          hint={t("scope.users.hint", { min: MIN_USER_SEARCH_LENGTH })}
+          getNoMatches={(search) => t("scope.users.noMatches", { search })}
+          selected={value.object ? [{ id: Number(value.object.id), name: value.object.name }] : []}
+          onChange={(users) =>
+            onChange({
+              scope: "user",
+              object: users.length ? { id: String(users[0].id), name: users[0].name } : null,
+            })
+          }
         />
       )}
       {value?.scope === "global" && (
@@ -179,47 +186,6 @@ function ObjectSearch({
         showAllLabel={t(`${kind}.showAll`)}
         emptyMessage={t(`${kind}.noMatches`, { search: search.trim() })}
       />
-    </div>
-  );
-}
-
-/**
- * A search over the users that chooses one. The box shows the user chosen without searching for
- * them again; typing starts a new search and forgets the choice.
- */
-function UserSearch({
-  value,
-  onChange,
-}: {
-  value: ScopeObject | null;
-  onChange: (object: ScopeObject | null) => void;
-}) {
-  const t = useTranslations("permissions.assign");
-  const { token } = useAuth();
-  const { search, setSearch, matching, isAnswered, hasFailed } = useUserSearch(token);
-
-  return (
-    <div className="max-w-xl space-y-2">
-      <Combobox
-        label={t("where.users.which")}
-        listLabel={t("users.listLabel")}
-        placeholder={t("users.placeholder")}
-        search={value?.name ?? search}
-        onSearchChange={(text) => {
-          setSearch(text);
-          if (value) onChange(null);
-        }}
-        options={value ? [] : matching}
-        getOptionKey={(user) => user.id}
-        renderOption={(user) => <UserOption user={user} />}
-        onChoose={(user) => onChange({ id: String(user.id), name: user.name })}
-        description={t("where.users.hint", { min: MIN_USER_SEARCH_LENGTH })}
-        noMatchesMessage={
-          !value && isAnswered ? t("users.noMatches", { search: search.trim() }) : undefined
-        }
-        maxLength={MAX_USER_SEARCH_LENGTH}
-      />
-      {!value && hasFailed && <Alert severity="error">{t("users.searchFailed")}</Alert>}
     </div>
   );
 }

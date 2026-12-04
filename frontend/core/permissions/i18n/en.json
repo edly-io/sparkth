@@ -281,7 +281,8 @@
         },
         "users": {
           "which": "Which user",
-          "hint": "Type at least {min, number} letters, then pick one user."
+          "hint": "Type at least {min, number} letters, then pick one user.",
+          "noMatches": "No user matches “{search}”."
         }
       },
       "next": "Next: scope",
