@@ -5,6 +5,8 @@ import { useTranslations } from "next-intl";
 import { twMerge } from "tailwind-merge";
 import { Alert } from "@/core/components/ui/Alert";
 import { Combobox } from "@/core/permissions/components/ui/Combobox";
+import { UserPicker } from "@/core/permissions/components/ui/UserPicker";
+import { MIN_USER_SEARCH_LENGTH } from "@/core/permissions/constants";
 import { useOptionFilter } from "@/core/permissions/hooks";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import { displayNameOf } from "@/core/plugins/metadata";
@@ -22,12 +24,13 @@ const OFFERED_SCOPES = [
   "plugin",
   "group",
   "role",
+  "user",
   "whitelist",
   "global",
 ] as const satisfies readonly Scope[];
 
 /**
- * Lets the user choose where a role applies: a scope and, for one plugin, group or role, which
+ * Lets the user choose where a role applies: a scope and, for one plugin, group, role or user, which
  * one. Warns that the whole platform applies everywhere.
  */
 export function ScopePicker({
@@ -115,6 +118,20 @@ export function ScopePicker({
           options={roleObjects}
           value={value.object}
           onChange={(object) => onChange({ scope: "role", object })}
+        />
+      )}
+      {value?.scope === "user" && (
+        <UserPicker
+          label={t("scope.users.which")}
+          hint={t("scope.users.hint", { min: MIN_USER_SEARCH_LENGTH })}
+          getNoMatches={(search) => t("scope.users.noMatches", { search })}
+          selected={value.object ? [{ id: Number(value.object.id), name: value.object.name }] : []}
+          onChange={(users) =>
+            onChange({
+              scope: "user",
+              object: users.length ? { id: String(users[0].id), name: users[0].name } : null,
+            })
+          }
         />
       )}
       {value?.scope === "global" && (
