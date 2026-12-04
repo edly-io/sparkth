@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Avatar } from "@/core/components/ui/Avatar";
+import { OptionText } from "@/core/permissions/components/ui/OptionText";
 import type { UserSummary } from "@/core/users/client";
 
 /** A user as a search lists them, with `children` at the end. */
@@ -7,12 +8,7 @@ export function UserOption({ user, children }: { user: UserSummary; children?: R
   return (
     <span className="flex items-center gap-3">
       <Avatar name={user.name} />
-      <span className="min-w-0 flex-1 break-words">
-        <span className="block text-sm font-medium text-foreground">{user.name}</span>
-        <span className="block text-[13px] text-muted-foreground">
-          {user.email} · {user.username}
-        </span>
-      </span>
+      <OptionText name={user.name} detail={`${user.email} · ${user.username}`} />
       {children}
     </span>
   );
