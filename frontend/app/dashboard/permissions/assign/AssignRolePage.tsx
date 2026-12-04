@@ -15,14 +15,13 @@ import { PermissionsBreadcrumb } from "@/core/permissions/components/layout/Perm
 import { CreateRoleDialog } from "@/core/permissions/components/ui/CreateRoleDialog";
 import { GroupPicker } from "@/core/permissions/components/ui/GroupPicker";
 import { RolePicker } from "@/core/permissions/components/ui/RolePicker";
-import { UserPicker } from "@/core/permissions/components/ui/UserPicker";
+import { UserPicker, type ChosenUser } from "@/core/permissions/components/ui/UserPicker";
 import { useRoleAccess } from "@/core/permissions/hooks";
 import { MAX_ASSIGNEES, MIN_USER_SEARCH_LENGTH } from "@/core/permissions/constants";
 import { PEOPLE_PATH } from "@/core/permissions/paths";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
 import type { GroupResponse, RoleCreate, RoleResponse } from "@/core/permissions/types";
-import type { UserSummary } from "@/core/users/client";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
 import { useRolesAndGroups, type AssignTo } from "./hooks";
 
@@ -42,7 +41,7 @@ export default function AssignRolePage() {
   const rolesAndGroups = useRolesAndGroups();
   const [step, setStep] = useState<(typeof STEPS)[number]>("assignee");
   const [assignTo, setAssignTo] = useState<AssignTo>("users");
-  const [users, setUsers] = useState<UserSummary[]>([]);
+  const [users, setUsers] = useState<ChosenUser[]>([]);
   const [groups, setGroups] = useState<GroupResponse[]>([]);
   // The role is kept by id, so it is found again among the roles however they reload.
   const [roleId, setRoleId] = useState<number | null>(null);
