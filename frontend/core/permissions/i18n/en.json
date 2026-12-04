@@ -216,6 +216,21 @@
       "label": "Groups",
       "empty": "No groups yet.",
       "loadFailed": "Couldn't load the groups. Try again later."
+    },
+    "assign": {
+      "users": {
+        "placeholder": "Search by name, email or username",
+        "listLabel": "Matching users",
+        "searching": "Searching…",
+        "searchFailed": "Couldn't search users. Try again.",
+        "limitReached": "You've added {max, number} users, the most one assignment can take.",
+        "selectedLabel": "Selected users"
+      },
+      "selection": {
+        "title": "Selected ({count, number})",
+        "removeLabel": "Remove {name} from the list",
+        "added": "Added"
+      }
     }
   }
 }
