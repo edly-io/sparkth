@@ -240,6 +240,34 @@
         "defaultRolesNote": "{count, plural, one {{roles} isn't listed: everyone gets it automatically.} other {{roles} aren't listed: everyone gets them automatically.}}",
         "createRole": "Need something else? <button>Create a role</button>."
       },
+      "scope": {
+        "intro": "A role given for a bigger scope also covers everything inside it.",
+        "group": {
+          "title": "One group",
+          "description": "Manage a single group and its members."
+        },
+        "role": {
+          "title": "One role",
+          "description": "Manage a single role and who has it."
+        },
+        "whitelist": {
+          "title": "Registration whitelist",
+          "description": "Who may sign up to Sparkth."
+        },
+        "global": {
+          "title": "Whole platform",
+          "description": "Everywhere, including everything listed here.",
+          "warning": "<strong>This applies everywhere in Sparkth</strong>, including every plugin and every user's records."
+        },
+        "groups": {
+          "which": "Which group",
+          "placeholder": "Search groups by name"
+        },
+        "roles": {
+          "which": "Which role",
+          "placeholder": "Search roles by name"
+        }
+      },
       "next": "Next: scope",
       "back": "Back",
       "cancel": "Cancel",

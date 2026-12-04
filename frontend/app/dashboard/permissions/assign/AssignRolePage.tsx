@@ -15,13 +15,19 @@ import { PermissionsBreadcrumb } from "@/core/permissions/components/layout/Perm
 import { CreateRoleDialog } from "@/core/permissions/components/ui/CreateRoleDialog";
 import { GroupPicker } from "@/core/permissions/components/ui/GroupPicker";
 import { RolePicker } from "@/core/permissions/components/ui/RolePicker";
+import { ScopePicker } from "@/core/permissions/components/ui/ScopePicker";
 import { UserPicker, type ChosenUser } from "@/core/permissions/components/ui/UserPicker";
 import { useRoleAccess } from "@/core/permissions/hooks";
 import { MAX_ASSIGNEES, MIN_USER_SEARCH_LENGTH } from "@/core/permissions/constants";
 import { PEOPLE_PATH } from "@/core/permissions/paths";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
-import type { GroupResponse, RoleCreate, RoleResponse } from "@/core/permissions/types";
+import type {
+  GroupResponse,
+  RoleCreate,
+  RoleResponse,
+  ScopeChoice,
+} from "@/core/permissions/types";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
 import { useRolesAndGroups, type AssignTo } from "./hooks";
 
@@ -29,8 +35,8 @@ import { useRolesAndGroups, type AssignTo } from "./hooks";
 const STEPS = ["assignee", "scope", "done"] as const;
 
 /**
- * Picks who gets a role, several users or several groups, and which role they get. Shows the no-access
- * page to anyone without the permissions it needs.
+ * Picks who gets a role, several users or several groups, which role they get, and then where it
+ * applies. Shows the no-access page to anyone without the permissions it needs.
  */
 export default function AssignRolePage() {
   const t = useTranslations("permissions");
@@ -45,6 +51,7 @@ export default function AssignRolePage() {
   const [groups, setGroups] = useState<GroupResponse[]>([]);
   // The role is kept by id, so it is found again among the roles however they reload.
   const [roleId, setRoleId] = useState<number | null>(null);
+  const [scope, setScope] = useState<ScopeChoice | null>(null);
   const [creatingRole, setCreatingRole] = useState(false);
   const [createdRoles, setCreatedRoles] = useState<RoleResponse[]>([]);
   const stepHeading = useRef<HTMLHeadingElement>(null);
@@ -234,14 +241,23 @@ export default function AssignRolePage() {
 
       {step === "scope" && (
         <section aria-labelledby="assign-scope" className="mt-7 space-y-4">
-          <h2
-            id="assign-scope"
-            ref={stepHeading}
-            tabIndex={-1}
-            className="text-lg font-semibold text-foreground outline-none"
-          >
-            {t("assign.steps.scope")}
-          </h2>
+          <div className="space-y-1">
+            <h2
+              id="assign-scope"
+              ref={stepHeading}
+              tabIndex={-1}
+              className="text-lg font-semibold text-foreground outline-none"
+            >
+              {t("assign.steps.scope")}
+            </h2>
+            <p className="text-sm text-muted-foreground">{t("assign.scope.intro")}</p>
+          </div>
+          <ScopePicker
+            roles={roles}
+            groups={rolesAndGroups.groups}
+            value={scope}
+            onChange={setScope}
+          />
         </section>
       )}
 

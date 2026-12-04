@@ -240,6 +240,34 @@
         "defaultRolesNote": "{count, plural, one {{roles} no aparece: todos lo reciben automáticamente.} other {{roles} no aparecen: todos los reciben automáticamente.}}",
         "createRole": "¿Necesitas otra cosa? <button>Crea un rol</button>."
       },
+      "scope": {
+        "intro": "Un rol dado para un ámbito más amplio también cubre todo lo que contiene.",
+        "group": {
+          "title": "Un grupo",
+          "description": "Gestionar un solo grupo y sus miembros."
+        },
+        "role": {
+          "title": "Un rol",
+          "description": "Gestionar un solo rol y quién lo tiene."
+        },
+        "whitelist": {
+          "title": "Lista blanca de registro",
+          "description": "Quién puede registrarse en Sparkth."
+        },
+        "global": {
+          "title": "Toda la plataforma",
+          "description": "En todas partes, incluido todo lo que aparece aquí.",
+          "warning": "<strong>Esto se aplica en todo Sparkth</strong>, incluidos todos los plugins y los registros de cada usuario."
+        },
+        "groups": {
+          "which": "Qué grupo",
+          "placeholder": "Busca grupos por nombre"
+        },
+        "roles": {
+          "which": "Qué rol",
+          "placeholder": "Busca roles por nombre"
+        }
+      },
       "next": "Siguiente: ámbito",
       "back": "Atrás",
       "cancel": "Cancelar",

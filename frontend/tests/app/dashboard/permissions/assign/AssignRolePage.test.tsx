@@ -211,6 +211,27 @@ describe("AssignRolePage", () => {
     );
   });
 
+  it("asks where the role applies on the second step, and keeps the scope across Back", async () => {
+    await renderLoaded();
+    await userEvent.click(screen.getByRole("button", { name: "Groups" }));
+    await pickGroup(/CS staff/);
+    await pickRole(/Course author/);
+    await userEvent.click(screen.getByRole("button", { name: "Next: scope" }));
+
+    expect(screen.getByRole("heading", { level: 2, name: "Scope" })).toBeInTheDocument();
+    expect(
+      screen.getByText("A role given for a bigger scope also covers everything inside it."),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: /One group/ }));
+    await userEvent.click(screen.getByRole("combobox", { name: "Which group" }));
+    await userEvent.click(screen.getByRole("option", { name: "Math instructors" }));
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next: scope" }));
+
+    expect(screen.getByRole("radio", { name: /One group/ })).toBeChecked();
+    expect(screen.getByRole("combobox", { name: "Which group" })).toHaveValue("Math instructors");
+  });
+
   it("links back to People & access to cancel", async () => {
     await renderLoaded();
 
