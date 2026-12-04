@@ -53,11 +53,14 @@ export function useQuerySuggestions(
 
   const choose = (suggestion: QuerySuggestion) => {
     const next = applySuggestion(value, word, suggestion);
-    const textChanges = next.text !== value;
-    caret.place(next.caret, textChanges);
     setActiveIndex(-1);
     setOpen(!suggestion.complete);
-    if (textChanges) onChange(next.text);
+    if (next.text === value) {
+      caret.place(next.caret);
+      return;
+    }
+    caret.placeAfterRender(next.caret);
+    onChange(next.text);
   };
 
   const trackCaret = (event: SyntheticEvent<HTMLInputElement>) => {
@@ -81,7 +84,7 @@ export function useQuerySuggestions(
   };
 
   const clear = () => {
-    caret.place(0, true);
+    caret.placeAfterRender(0);
     onChange("");
     caret.inputRef.current?.focus();
   };
