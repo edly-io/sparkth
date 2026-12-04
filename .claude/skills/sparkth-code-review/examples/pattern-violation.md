@@ -120,3 +120,34 @@ as a factory.
 >
 > Lets create individual functions for each event group and this function can act as a factory to bring them all
 > together
+
+## Example 6
+
+**Issue:** Split the response schema into per-assignee-type classes, as the create schemas already are.
+
+`sparkth/api/v1/permissions/schemas.py`
+
+```diff
+ class RoleAssignmentResponse(BaseModel):
+-    """A role a user or a group holds: the assignee, the role, the scope it is held at and when it was given."""
++    """One role a user holds, and how they got it."""
+ 
+     assignee_type: AssigneeType
+     assignee_id: int
+     assignee_name: str
++    assignee_username: str
+     role_id: int
++    group_id: int | None = Field(default=None, description="The group the role is held through, when it is.")
++    group_name: str | None = Field(default=None, description="That group's name.")
+```
+
+**Review:**
+
+> As discussed earlier, in `sparkth/api/v1/permissions/schemas.py` we added 2 more class `UserRoleAssignmentsCreate`
+> and `GroupRoleAssignmentsCreate`.
+>
+> We should follow the same approach here, add 2 more classes `UserRoleAssignmentResponse` and
+> `GroupRoleAssignmentResponse`, this would keep the classes small and readable, make the codebase manageable and most
+> of all, follow a consistent pattern across the codebase.
+>
+> Lets try to follow this approach as much as we can.
