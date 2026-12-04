@@ -1,6 +1,7 @@
 {
   "permissions": {
     "title": "Acceso y permisos",
+    "breadcrumb": "Ruta de navegación",
     "subtitle": "Consulta y gestiona quién puede hacer qué en Sparkth.",
     "picker": {
       "search": "Buscar permisos",
@@ -146,7 +147,6 @@
         "failed": "No se pudo eliminar el rol. Inténtalo de nuevo."
       },
       "detail": {
-        "breadcrumb": "Ruta de navegación",
         "notFound": "Este rol no existe.",
         "loadFailed": "No se pudo cargar el rol. Inténtalo de nuevo más tarde.",
         "permissionsLoading": "Cargando los permisos…",
@@ -218,11 +218,39 @@
       "loadFailed": "No se pudieron cargar los grupos. Inténtalo más tarde."
     },
     "assign": {
+      "title": "Asignar rol",
+      "subtitle": "Elige quién recibe acceso, qué rol recibe y dónde se aplica.",
+      "loading": "Cargando los roles y los grupos…",
+      "loadFailed": "No se pudieron cargar los roles y los grupos. Inténtalo más tarde.",
+      "steps": {
+        "label": "Pasos",
+        "assignee": "Destinatario",
+        "scope": "Ámbito",
+        "done": "Listo",
+        "finished": "(terminado)"
+      },
+      "assignee": {
+        "heading": "Destinatario",
+        "users": "Usuarios",
+        "groups": "Grupos",
+        "groupNote": "Todos los miembros de los grupos reciben el rol. Los usuarios que se unan a un grupo después también lo reciben; quienes salgan lo pierden."
+      },
+      "role": {
+        "heading": "Rol",
+        "defaultRolesNote": "{count, plural, one {{roles} no aparece: todos lo reciben automáticamente.} other {{roles} no aparecen: todos los reciben automáticamente.}}",
+        "createRole": "¿Necesitas otra cosa? <button>Crea un rol</button>."
+      },
+      "next": "Siguiente: ámbito",
+      "back": "Atrás",
+      "cancel": "Cancelar",
       "users": {
+        "label": "Buscar usuarios",
         "placeholder": "Busca por nombre, correo o nombre de usuario",
         "listLabel": "Usuarios que coinciden",
+        "hint": "Escribe al menos {min, number} letras y elige de la lista. Añade hasta {max, number} usuarios.",
         "searching": "Buscando…",
         "searchFailed": "No se pudo buscar usuarios. Inténtalo de nuevo.",
+        "noMatches": "Ningún usuario coincide con «{search}». Un usuario necesita una cuenta de Sparkth para recibir un rol.",
         "limitReached": "Has añadido {max, number} usuarios, el máximo para una asignación.",
         "selectedLabel": "Usuarios elegidos"
       },
