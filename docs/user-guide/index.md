@@ -8,16 +8,17 @@ This guide is for instructors and administrators using Sparkth in the browser.
 
 ## Find your way around
 
-After you sign in, the sidebar on the left takes you everywhere:
+After you sign in, the sidebar on the left takes you everywhere. It groups its entries into
+**Configuration**, **Administration** and **Plugins**; click a category's heading to hide or show its entries.
 
 | Sidebar entry | What it opens |
 |---|---|
-| **Compose** | The AI assistant that writes your course. Shown once Compose is turned on in **Settings**. |
-| **Resources** | Files you have imported from an online drive for the assistant to use. Shown once a drive plugin is turned on in **Settings**. |
 | **Settings** | Turn features on and configure them. The **Settings** link in your user menu opens the same page. |
 | **AI Keys** | The keys Sparkth uses to call your AI provider. |
 | **Analytics** | [Usage figures](analytics.md). Shown only if your account has the [required permission](analytics.md#required-permissions). |
-| **Admin** | [Administrator features](admin.md), such as managing the email whitelist. Shown only if your account has the [required permissions](admin.md#required-permissions). |
+| **Whitelist** | [The email whitelist](admin.md), which decides who may create an account. Shown only if your account has the [required permissions](admin.md#required-permissions). |
+| **Compose** | The AI assistant that writes your course. Shown once Compose is turned on in **Settings**. |
+| **Resources** | Files you have imported from an online drive for the assistant to use. Shown once a drive plugin is turned on in **Settings**. |
 | **Documentation** | This documentation, in a new browser tab. |
 
 The **Dashboard** lists the plugins you have turned on that have a page of their own. LMS
