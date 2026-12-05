@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import { displayNameOf, isPluginUsable } from "@/core/plugins/metadata";
+import { displayNameOf, getPluginStatus, isPluginUsable } from "@/core/plugins/metadata";
 import type { PluginState } from "@/core/plugins/types";
 
 function state(overrides: Partial<PluginState> & { plugin_name: string }): PluginState {
@@ -46,5 +46,17 @@ describe("isPluginUsable", () => {
   ])("enabled=%s system_enabled=%s is usable=%s", (enabled, system_enabled, usable) => {
     const plugin = state({ plugin_name: "canvas", enabled, system_enabled });
     expect(isPluginUsable(plugin)).toBe(usable);
+  });
+});
+
+describe("getPluginStatus", () => {
+  it.each([
+    [true, true, "enabled"],
+    [false, true, "disabled"],
+    [true, false, "blocked"],
+    [false, false, "blocked"],
+  ] as const)("enabled=%s system_enabled=%s is %s", (enabled, system_enabled, status) => {
+    const plugin = state({ plugin_name: "canvas", enabled, system_enabled });
+    expect(getPluginStatus(plugin)).toBe(status);
   });
 });
