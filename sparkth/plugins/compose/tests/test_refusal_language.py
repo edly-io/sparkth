@@ -178,7 +178,7 @@ class TestARefusedTurn:
 
         with (
             locale_context("es"),
-            patch("sparkth.plugins.compose.routes.completions.get_provider", side_effect=_refusing()),
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider", side_effect=_refusing()),
             patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_titling()),
         ):
             response = await client.post(
@@ -213,7 +213,7 @@ class TestARefusedTurn:
 
         with (
             locale_context("es"),
-            patch("sparkth.plugins.compose.routes.completions.get_provider", side_effect=_refusing()),
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider", side_effect=_refusing()),
         ):
             response = await client.post(
                 "/api/v1/compose/completions",

@@ -22,9 +22,14 @@ from sparkth.plugins.compose.analytics.reads import SUMMARY_FIGURES_COMPOSE
 from sparkth.plugins.compose.config import ComposeUserConfig, get_compose_settings
 from sparkth.plugins.compose.constants import COMPOSE_PLUGIN_NAME
 from sparkth.plugins.compose.exceptions import (
+    AIKeyDeactivated,
+    AIKeyHasNoModel,
+    AIKeyNotFound,
     ConversationBusy,
     ConversationNotFound,
     DocumentNotFound,
+    ProviderFailedTurn,
+    TurnFailedUnexpectedly,
     UploadedFilesTooLarge,
 )
 from sparkth.plugins.compose.models import (  # noqa: F401 — registers tables in SQLModel metadata for Alembic
@@ -42,6 +47,11 @@ register_exception_handler(ConversationBusy, status.HTTP_409_CONFLICT)
 register_exception_handler(ConversationNotFound, status.HTTP_404_NOT_FOUND)
 register_exception_handler(DocumentNotFound, status.HTTP_404_NOT_FOUND)
 register_exception_handler(UploadedFilesTooLarge, status.HTTP_413_CONTENT_TOO_LARGE)
+register_exception_handler(AIKeyNotFound, status.HTTP_404_NOT_FOUND)
+register_exception_handler(AIKeyHasNoModel, status.HTTP_422_UNPROCESSABLE_CONTENT)
+register_exception_handler(AIKeyDeactivated, status.HTTP_409_CONFLICT)
+register_exception_handler(ProviderFailedTurn, status.HTTP_502_BAD_GATEWAY)
+register_exception_handler(TurnFailedUnexpectedly, status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 class ComposePlugin(SparkthPlugin):

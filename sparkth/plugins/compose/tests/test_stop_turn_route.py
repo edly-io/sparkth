@@ -90,13 +90,13 @@ class TestTurnNotLeakedWhenStreamNeverStarts:
         turn_id = str(uuid.uuid4())
 
         with (
-            patch("sparkth.plugins.compose.routes.completions.get_provider") as mock_get_provider,
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider") as mock_get_provider,
             patch(
                 "sparkth.plugins.compose.service.ComposeService.list_conversation_attachments",
                 new_callable=AsyncMock,
             ) as mock_list_attachments,
             patch(
-                "sparkth.plugins.compose.routes.completions.ComposeStreamProcessor",
+                "sparkth.plugins.compose.routes.utils.turn.ComposeStreamProcessor",
                 side_effect=TypeError("simulated construction failure"),
             ),
         ):

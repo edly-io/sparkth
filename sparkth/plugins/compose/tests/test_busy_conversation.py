@@ -98,7 +98,7 @@ async def test_a_streamed_turn_frees_its_conversation_for_the_next(
     stored_message = MagicMock(id=1, created_at=datetime.now(timezone.utc))
 
     with (
-        patch("sparkth.plugins.compose.routes.completions.get_provider") as mock_get_provider,
+        patch("sparkth.plugins.compose.routes.utils.turn.get_provider") as mock_get_provider,
         patch(STREAM_TURN, partial(replay_turn, [{"type": "token", "content": "Hi!"}])),
         patch(
             "sparkth.plugins.compose.service.ComposeService.list_conversation_attachments",
@@ -131,7 +131,7 @@ async def test_a_turn_answered_in_one_response_frees_its_conversation_for_the_ne
     request = _build_completion_request(llm_config_id, conversation_uuid) | {"stream": False}
 
     with patch(
-        "sparkth.plugins.compose.routes.completions.get_provider",
+        "sparkth.plugins.compose.routes.utils.turn.get_provider",
         side_effect=planning(provider, hand_off(stub_agent)),
     ):
         first = await client.post("/api/v1/compose/completions", json=request)
@@ -149,14 +149,14 @@ async def test_a_turn_that_fails_before_streaming_frees_its_conversation(
     conversation_uuid = await seed_conversation(session, cast(int, current_user.id))
 
     with (
-        patch("sparkth.plugins.compose.routes.completions.get_provider") as mock_get_provider,
+        patch("sparkth.plugins.compose.routes.utils.turn.get_provider") as mock_get_provider,
         patch(
             "sparkth.plugins.compose.service.ComposeService.list_conversation_attachments",
             new_callable=AsyncMock,
             return_value=ConversationDocuments(ready=[], unusable=[]),
         ),
         patch(
-            "sparkth.plugins.compose.routes.completions.ComposeStreamProcessor",
+            "sparkth.plugins.compose.routes.utils.turn.ComposeStreamProcessor",
             side_effect=TypeError("simulated construction failure"),
         ),
     ):
