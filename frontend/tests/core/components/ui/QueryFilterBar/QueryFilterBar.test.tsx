@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { createRef, useState } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vitest";
@@ -55,6 +55,23 @@ function tokens(): string[] {
 }
 
 describe("QueryFilterBar", () => {
+  it("gives the caller its input through inputRef", () => {
+    const inputRef = createRef<HTMLInputElement>();
+    render(
+      <QueryFilterBar
+        value=""
+        onChange={vi.fn()}
+        qualifiers={QUALIFIERS}
+        label="Filter"
+        clearLabel="Clear"
+        suggestionsLabel="Suggestions"
+        inputRef={inputRef}
+      />,
+    );
+
+    expect(inputRef.current).toBe(screen.getByRole("combobox", { name: "Filter" }));
+  });
+
   it("suggests every key on focus", async () => {
     const { user, input } = setup();
     await user.click(input);
