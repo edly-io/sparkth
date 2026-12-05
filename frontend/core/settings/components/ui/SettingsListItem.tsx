@@ -2,22 +2,12 @@
 
 import { useTranslations } from "next-intl";
 import { Sliders } from "lucide-react";
-import {
-  displayNameOf,
-  getPluginStatus,
-  isPluginUsable,
-  type PluginStatus,
-} from "@/core/plugins/metadata";
+import { displayNameOf, getPluginStatus, isPluginUsable } from "@/core/plugins/metadata";
 import type { SettingsListItemProps } from "@/lib/settings/slots";
 import { Button } from "@/core/components/ui/Button";
 import { Spinner } from "@/core/components/ui/Spinner";
 import { SettingsRow } from "@/core/settings/components/ui/SettingsRow";
-
-/** The label the settings page shows for each plugin status. */
-export function usePluginStatusLabels(): Record<PluginStatus, string> {
-  const t = useTranslations("plugins");
-  return { enabled: t("enabled"), disabled: t("disabled"), blocked: t("disabledByAdmin") };
-}
+import { usePluginStatusLabels } from "@/core/settings/hooks";
 
 /**
  * A plugin's row on the settings page: its name, description, masked keys, status and on/off
