@@ -17,7 +17,6 @@ import { useCaret } from "@/core/components/ui/QueryFilterBar/useCaret";
 
 /** The suggestion state behind the bar's input and the event handlers that drive it. */
 export interface QuerySuggestions {
-  inputRef: RefObject<HTMLInputElement | null>;
   suggestions: QuerySuggestion[];
   expanded: boolean;
   activeIndex: number;
@@ -37,14 +36,15 @@ function getNextActiveIndex(key: "ArrowDown" | "ArrowUp", index: number, count: 
 
 /**
  * Tracks whether the list is open and which option is active, and turns keys, clicks and typing into edits
- * of the query. Focus stays in the input throughout.
+ * of the query. Focus stays in the input, which `inputRef` holds, throughout.
  */
 export function useQuerySuggestions(
   value: string,
   qualifiers: QueryQualifier[],
   onChange: (value: string) => void,
+  inputRef: RefObject<HTMLInputElement | null>,
 ): QuerySuggestions {
-  const caret = useCaret(value);
+  const caret = useCaret(value, inputRef);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const word = getActiveWord(value, caret.position);
@@ -86,7 +86,7 @@ export function useQuerySuggestions(
   const clear = () => {
     caret.placeAfterRender(0);
     onChange("");
-    caret.inputRef.current?.focus();
+    inputRef.current?.focus();
   };
 
   const handlers: QuerySuggestions["handlers"] = {
@@ -106,5 +106,5 @@ export function useQuerySuggestions(
     },
   };
 
-  return { inputRef: caret.inputRef, suggestions, expanded, activeIndex, choose, clear, handlers };
+  return { suggestions, expanded, activeIndex, choose, clear, handlers };
 }

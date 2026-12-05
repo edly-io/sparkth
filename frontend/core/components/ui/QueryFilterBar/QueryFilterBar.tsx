@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type ReactElement } from "react";
+import { useId, useRef, type ReactElement, type RefObject } from "react";
 import { Search, X } from "lucide-react";
 
 import { Input } from "@/core/components/ui/Input";
@@ -21,6 +21,8 @@ export interface QueryFilterBarProps {
   suggestionsLabel: string;
   /** How many results the text matches, shown in a pill beside the clear button while the box holds text. */
   resultCount?: number;
+  /** Receives the bar's input, so the caller can move focus to it. */
+  inputRef?: RefObject<HTMLInputElement | null>;
 }
 
 /** The DOM id of the option at `index` in the list with id `listboxId`. */
@@ -92,11 +94,18 @@ export function QueryFilterBar({
   clearLabel,
   suggestionsLabel,
   resultCount,
+  inputRef,
 }: QueryFilterBarProps): ReactElement {
   const listboxId = useId();
+  const ownInputRef = useRef<HTMLInputElement>(null);
+  const input = inputRef ?? ownInputRef;
   const showCount = value !== "" && resultCount !== undefined;
-  const { inputRef, suggestions, expanded, activeIndex, choose, clear, handlers } =
-    useQuerySuggestions(value, qualifiers, onChange);
+  const { suggestions, expanded, activeIndex, choose, clear, handlers } = useQuerySuggestions(
+    value,
+    qualifiers,
+    onChange,
+    input,
+  );
 
   return (
     <div className="relative w-full max-w-md">
@@ -105,7 +114,7 @@ export function QueryFilterBar({
         aria-hidden="true"
       />
       <Input
-        ref={inputRef}
+        ref={input}
         type="text"
         role="combobox"
         aria-label={label}
