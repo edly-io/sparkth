@@ -29,7 +29,7 @@ require_compose_use = PLUGIN_USE.require_for_object(PLUGIN, COMPOSE_PLUGIN_NAME)
 class TurnDependencies:
     """What a turn needs besides its request, resolved once per request.
 
-    Args:
+    Attributes:
         background_tasks: The queue for work that runs after the response.
         current_user: The user sending the turn.
         session: The database session of the request.
