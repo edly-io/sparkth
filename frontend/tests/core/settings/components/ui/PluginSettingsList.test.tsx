@@ -1,8 +1,12 @@
 import type { ComponentType } from "react";
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+import { IntlTestProvider } from "@/lib/testing/intl";
 
 import { PluginSettingsList } from "@/core/settings/components/ui/PluginSettingsList";
+import { SettingsListItem } from "@/core/settings/components/ui/SettingsListItem";
 import type { PluginState } from "@/core/plugins/types";
 import {
   SETTINGS_ITEMS,
@@ -189,5 +193,244 @@ describe("PluginSettingsList", () => {
     expect(await screen.findByText("chunk failed")).toBeDefined();
     expect(screen.getByText("Row for example")).toBeDefined();
     consoleError.mockRestore();
+  });
+});
+
+// A plugin with a display name and, optionally, its two switches set.
+function named(
+  pluginName: string,
+  displayName: string,
+  flags: Partial<Pick<PluginState, "enabled" | "system_enabled">> = {},
+): PluginState {
+  return {
+    ...state(pluginName),
+    ...flags,
+    display: { display_name: displayName, description: "", icon: "plug" },
+  };
+}
+
+function listTree() {
+  return (
+    <IntlTestProvider>
+      <PluginSettingsList />
+    </IntlTestProvider>
+  );
+}
+
+// Shows the real settings rows for `plugins`; `refresh` re-renders after `context.plugins` changes.
+function showPlugins(...plugins: PluginState[]) {
+  for (const plugin of plugins) {
+    SETTINGS_ITEMS.set(plugin.plugin_name, { listItem: SettingsListItem });
+  }
+  context.plugins = plugins;
+  const user = userEvent.setup();
+  const view = render(listTree());
+  return {
+    user,
+    bar: screen.getByRole("combobox", { name: "Filter plugins" }),
+    refresh: (next: PluginState[]) => {
+      context.plugins = next;
+      view.rerender(listTree());
+    },
+  };
+}
+
+function headings(): string[] {
+  return screen.queryAllByRole("heading", { level: 3 }).map((heading) => heading.textContent ?? "");
+}
+
+const STATUS_PLUGINS = [
+  named("a-on", "On"),
+  named("b-off", "Off", { enabled: false }),
+  named("c-blocked", "Blocked", { enabled: false, system_enabled: false }),
+  named("d-blocked-on", "Blocked on", { system_enabled: false }),
+];
+
+describe("PluginSettingsList filter", () => {
+  afterEach(() => {
+    SETTINGS_ITEMS.clear();
+    context.plugins = [];
+  });
+
+  it("narrows the rows to plugins whose name has the typed words", async () => {
+    const { user, bar } = showPlugins(named("canvas", "Canvas LMS"), named("moodle", "Moodle"));
+    await user.type(bar, "canv");
+
+    expect(headings()).toEqual(["Canvas LMS"]);
+  });
+
+  it.each([
+    ["is:enabled", ["On"]],
+    ["is:disabled", ["Off"]],
+    ["is:blocked", ["Blocked", "Blocked on"]],
+    ["is:enabled,disabled", ["On", "Off"]],
+    ["is:foo", []],
+  ])("filters %s by status", async (query, expected) => {
+    const { user, bar } = showPlugins(...STATUS_PLUGINS);
+    await user.type(bar, query);
+
+    expect(headings()).toEqual(expected);
+  });
+
+  it("offers the status values with their labels", async () => {
+    const { user, bar } = showPlugins(...STATUS_PLUGINS);
+    await user.type(bar, "is:");
+
+    const blocked = screen.getAllByRole("option")[2];
+    expect(within(blocked).getByText("is:blocked")).toBeDefined();
+    expect(within(blocked).getByText("Switched off by an administrator")).toBeDefined();
+  });
+
+  it("says how many plugins match", async () => {
+    const { user, bar } = showPlugins(...STATUS_PLUGINS);
+    await user.type(bar, "is:enabled");
+
+    expect(screen.getByRole("status")).toHaveTextContent("1 plugin matches");
+  });
+
+  it("shows the match count in the filter bar", async () => {
+    const { user, bar } = showPlugins(named("canvas", "Canvas LMS"), named("moodle", "Moodle"));
+    await user.type(bar, "canvas");
+
+    expect(screen.getByText("1")).toBeInTheDocument();
+  });
+
+  it("says no plugins match and shows them all again on request", async () => {
+    const { user, bar } = showPlugins(named("canvas", "Canvas LMS"), named("moodle", "Moodle"));
+    await user.type(bar, "zzz");
+
+    expect(screen.getByText("No plugins match this filter")).toBeDefined();
+    await user.click(screen.getByRole("button", { name: "Show all plugins" }));
+
+    expect(bar).toHaveValue("");
+    expect(headings()).toEqual(["Canvas LMS", "Moodle"]);
+    expect(bar).toHaveFocus();
+  });
+
+  it("shows no filter bar when there are no plugins", () => {
+    renderWithIntl(<PluginSettingsList />);
+
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
+});
+
+// `count` plugins from "p01", named "Plugin 01" onwards; the `blocked` numbers are off system-wide.
+function numbered(count: number, blocked: number[] = []): PluginState[] {
+  return Array.from({ length: count }, (_, index) => {
+    const number = String(index + 1).padStart(2, "0");
+    const flags = blocked.includes(index + 1) ? { system_enabled: false } : {};
+    return named(`p${number}`, `Plugin ${number}`, flags);
+  });
+}
+
+const ABC = [named("a", "A"), named("b", "B"), named("c", "C")];
+
+function disabled(plugins: PluginState[], pluginName: string): PluginState[] {
+  return plugins.map((plugin) =>
+    plugin.plugin_name === pluginName ? { ...plugin, enabled: false } : plugin,
+  );
+}
+
+// A row that renders a list of its own, as a plugin's custom row may.
+function RowWithItsOwnList({ plugin }: SettingsListItemProps) {
+  return (
+    <ul aria-label={`Notes for ${plugin.plugin_name}`}>
+      <li>First note</li>
+      <li>Second note</li>
+    </ul>
+  );
+}
+
+describe("PluginSettingsList paging and focus", () => {
+  afterEach(() => {
+    SETTINGS_ITEMS.clear();
+    context.plugins = [];
+  });
+
+  it("shows ten rows and ten more on request", async () => {
+    const { user } = showPlugins(...numbered(12));
+    expect(screen.getAllByRole("listitem")).toHaveLength(10);
+
+    await user.click(screen.getByRole("button", { name: "Load more" }));
+
+    const rows = screen.getAllByRole("listitem");
+    expect(rows).toHaveLength(12);
+    expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+    expect(rows[10]).toHaveFocus();
+  });
+
+  it("focuses the first new row even when it cannot be toggled", async () => {
+    const { user } = showPlugins(...numbered(12, [11]));
+    await user.click(screen.getByRole("button", { name: "Load more" }));
+
+    expect(screen.getAllByRole("listitem")[10]).toHaveFocus();
+  });
+
+  it("names a focused row by its plugin, so a screen reader says where focus went", async () => {
+    const { user } = showPlugins(...numbered(12));
+    await user.click(screen.getByRole("button", { name: "Load more" }));
+
+    expect(screen.getAllByRole("listitem")[10]).toHaveAccessibleName("Plugin 11");
+  });
+
+  it("focuses the first new row when rows render list items of their own", async () => {
+    const plugins = numbered(12);
+    for (const plugin of plugins) {
+      SETTINGS_ITEMS.set(plugin.plugin_name, { listItem: RowWithItsOwnList });
+    }
+    context.plugins = plugins;
+    const user = userEvent.setup();
+    render(listTree());
+
+    await user.click(screen.getByRole("button", { name: "Load more" }));
+
+    expect(screen.getByRole("listitem", { name: "Plugin 11" })).toHaveFocus();
+  });
+
+  it("shows no Load more when ten or fewer rows match", () => {
+    showPlugins(...numbered(10));
+
+    expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+  });
+
+  it("goes back to ten rows when the query changes", async () => {
+    const { user, bar } = showPlugins(...numbered(12));
+    await user.click(screen.getByRole("button", { name: "Load more" }));
+    await user.type(bar, "p");
+
+    expect(screen.getAllByRole("listitem")).toHaveLength(10);
+  });
+
+  it("moves focus to the next row when the focused row stops matching", async () => {
+    const { user, bar, refresh } = showPlugins(...ABC);
+    await user.type(bar, "is:enabled");
+    screen.getByRole("switch", { name: "Turn B on or off" }).focus();
+
+    refresh(disabled(ABC, "b"));
+
+    expect(headings()).toEqual(["A", "C"]);
+    expect(screen.getAllByRole("listitem")[1]).toHaveFocus();
+  });
+
+  it("moves focus to the previous row when the last row stops matching", async () => {
+    const { user, bar, refresh } = showPlugins(...ABC);
+    await user.type(bar, "is:enabled");
+    screen.getByRole("switch", { name: "Turn C on or off" }).focus();
+
+    refresh(disabled(ABC, "c"));
+
+    expect(headings()).toEqual(["A", "B"]);
+    expect(screen.getAllByRole("listitem")[1]).toHaveFocus();
+  });
+
+  it("moves focus to the query bar when no row is left", async () => {
+    const only = [named("a", "A")];
+    const { user, bar, refresh } = showPlugins(...only);
+    await user.type(bar, "is:enabled");
+    screen.getByRole("switch", { name: "Turn A on or off" }).focus();
+
+    refresh(disabled(only, "a"));
+
+    expect(bar).toHaveFocus();
   });
 });
