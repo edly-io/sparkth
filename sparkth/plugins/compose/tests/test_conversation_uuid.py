@@ -286,7 +286,7 @@ class TestConversationUUIDRoutes:
             mock_add_message.return_value = mock_message
 
             response = await client.post(
-                "/api/v1/compose/conversations",
+                START_CONVERSATION_URL,
                 json={
                     "llm_config_id": 1,
                     "messages": [{"role": "user", "content": "hi"}],
@@ -649,6 +649,40 @@ class TestTurnWriteGate:
         assert event.action == "denied"
         assert event.target_id == WRITE
         assert event.error_detail == f"scope=conversation:{conv_uuid}"
+
+    async def test_first_message_without_a_grant_is_refused_before_its_body_is_read(
+        self,
+        client: httpx.AsyncClient,
+        current_user: MagicMock,
+        session: AsyncSession,
+        audit_events: AuditEventsFetcher,
+    ) -> None:
+        await _drop_caller_assignment(session)
+
+        response = await client.post(START_CONVERSATION_URL, json={})
+
+        assert response.status_code == 403
+        (event,) = await audit_events()
+        assert (event.action, event.target_id, event.error_detail) == ("denied", WRITE, "scope=user:1")
+
+    async def test_follow_up_without_a_grant_is_refused_before_its_body_is_read(
+        self,
+        client: httpx.AsyncClient,
+        current_user: MagicMock,
+        session: AsyncSession,
+        audit_events: AuditEventsFetcher,
+    ) -> None:
+        conv_uuid = await _owned_by(session, OWNER_ID)
+
+        response = await client.post(build_conversation_turn_url(conv_uuid), json={})
+
+        assert response.status_code == 403
+        (event,) = await audit_events()
+        assert (event.action, event.target_id, event.error_detail) == (
+            "denied",
+            WRITE,
+            f"scope=conversation:{conv_uuid}",
+        )
 
     async def test_write_grant_at_the_conversation_sends_a_turn_into_it(
         self, client: httpx.AsyncClient, current_user: MagicMock, session: AsyncSession
