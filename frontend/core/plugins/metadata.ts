@@ -7,6 +7,7 @@
  * read all of it off the API response instead of a frontend-side copy.
  */
 
+import { PLUGIN_STATUSES } from "./constants";
 import type { PluginState } from "./types";
 
 /** Whether the plugin is usable: on for the user and on system-wide. */
@@ -14,11 +15,8 @@ export function isPluginUsable(plugin: PluginState): boolean {
   return plugin.enabled && plugin.system_enabled;
 }
 
-/**
- * Where a plugin stands for the user: switched off system-wide (`blocked`), whatever the user's own switch
- * says; else on or off by the user's own switch.
- */
-export type PluginStatus = "enabled" | "disabled" | "blocked";
+/** Where one plugin stands for the user. */
+export type PluginStatus = (typeof PLUGIN_STATUSES)[number];
 
 /** The plugin's status: `blocked` when off system-wide, else `enabled` or `disabled` by the user's switch. */
 export function getPluginStatus(plugin: PluginState): PluginStatus {
