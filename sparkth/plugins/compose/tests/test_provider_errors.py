@@ -1,4 +1,4 @@
-"""What the user reads when a provider fails the call, and what the completions route stores.
+"""What the user reads when a provider fails the call, and what the turn routes store.
 
 The wording tests hand ``streaming_error_message`` the exceptions Google's SDK raises. The route
 tests drive a real request with the chat model raising one, then read back what the conversation
@@ -24,6 +24,7 @@ from sparkth.plugins.compose.tests.helpers import (
     GOOGLE_OVERLOADED,
     GOOGLE_OVERLOADED_ERROR,
     GOOGLE_UNREACHABLE,
+    build_conversation_turn_url,
     failing_model,
     google_client_error,
     seed_conversation,
@@ -32,7 +33,6 @@ from sparkth.plugins.compose.tests.helpers import (
     wrapped_google_error,
 )
 
-COMPLETIONS_URL = "/api/v1/compose/completions"
 GENERIC_FAILURE = "An error occurred while generating a response. Please try again."
 
 
@@ -93,7 +93,6 @@ class TestAGoogleChatModelFailure:
         conversation_uuid = await seed_conversation(session, user_id)
         body: dict[str, Any] = {
             "llm_config_id": config_id,
-            "conversation_id": conversation_uuid,
             "messages": [{"role": "user", "content": "Create a course on data privacy"}],
             "stream": False,
         }
@@ -102,7 +101,7 @@ class TestAGoogleChatModelFailure:
             locale_context("en"),
             patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_chat_provider(failure)),
         ):
-            response = await client.post(COMPLETIONS_URL, json=body)
+            response = await client.post(build_conversation_turn_url(conversation_uuid), json=body)
 
         assert response.status_code == 502
         assert response.json() == {"detail": detail}
