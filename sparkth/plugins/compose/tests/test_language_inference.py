@@ -22,7 +22,13 @@ from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.models import Conversation
 from sparkth.plugins.compose.prompt import render_system_prompt
 from sparkth.plugins.compose.tests.conftest import STUB_AGENT
-from sparkth.plugins.compose.tests.helpers import answering_model, build_conversation_turn_url, hand_off, planning
+from sparkth.plugins.compose.tests.helpers import (
+    START_CONVERSATION_URL,
+    answering_model,
+    build_conversation_turn_url,
+    hand_off,
+    planning,
+)
 from sparkth.plugins.compose.types import ConversationDocuments
 
 
@@ -37,7 +43,7 @@ async def _seed(session: AsyncSession, user_id: int) -> _Seeded:
 
     Posting into the existing conversation keeps a reply-language assertion off the
     new-conversation path, which also schedules title generation. Callers that assert on
-    title scheduling instead post with no conversation_id, taking that path on purpose,
+    title scheduling instead post to the start-conversation route, taking that path on purpose,
     and only use the LLM config from this seed.
     """
     settings = get_settings()
@@ -109,7 +115,7 @@ async def _agent_prompts_for_one_request(client: AsyncClient, seed: _Seeded, age
 
 
 async def _scheduled_title_task_kwargs(client: AsyncClient, llm_config_id: int) -> dict[str, object]:
-    """Send one completion request with no conversation_id, so a new conversation is
+    """Send one first message to the start-conversation route, so a new conversation is
     created and title generation is scheduled; return the kwargs the scheduled task
     was called with.
 
@@ -145,7 +151,7 @@ async def _scheduled_title_task_kwargs(client: AsyncClient, llm_config_id: int) 
         mock_processor_cls.return_value = mock_processor
 
         response = await client.post(
-            "/api/v1/compose/conversations",
+            START_CONVERSATION_URL,
             json={
                 "llm_config_id": llm_config_id,
                 "messages": [{"role": "user", "content": "Create a course on data privacy"}],
