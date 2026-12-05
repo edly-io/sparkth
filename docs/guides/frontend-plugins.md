@@ -539,8 +539,7 @@ no row does not appear on the page.
 
 A filter bar above the list narrows the rows by the plugin's display name and by status (`is:enabled`,
 `is:disabled`, `is:blocked`), and the list shows ten rows at a time with **Load more**. The page moves keyboard
-focus between rows as they come and go, so a row component renders exactly one element with `role="listitem"`, as
-`SettingsListItem` does.
+focus between the list items as rows come and go, and names each list item by its plugin's display name.
 
 A row is a `listItem` component and, when the plugin has config, a `loadConfigModal` that loads the modal editing it.
 Core ships both: `SettingsListItem` (`@/lib/components/settings/SettingsListItem`) shows the plugin's name,

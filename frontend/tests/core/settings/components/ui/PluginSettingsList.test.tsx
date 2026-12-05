@@ -331,6 +331,16 @@ function disabled(plugins: PluginState[], pluginName: string): PluginState[] {
   );
 }
 
+// A row that renders a list of its own, as a plugin's custom row may.
+function RowWithItsOwnList({ plugin }: SettingsListItemProps) {
+  return (
+    <ul aria-label={`Notes for ${plugin.plugin_name}`}>
+      <li>First note</li>
+      <li>Second note</li>
+    </ul>
+  );
+}
+
 describe("PluginSettingsList paging and focus", () => {
   afterEach(() => {
     SETTINGS_ITEMS.clear();
@@ -361,6 +371,20 @@ describe("PluginSettingsList paging and focus", () => {
     await user.click(screen.getByRole("button", { name: "Load more" }));
 
     expect(screen.getAllByRole("listitem")[10]).toHaveAccessibleName("Plugin 11");
+  });
+
+  it("focuses the first new row when rows render list items of their own", async () => {
+    const plugins = numbered(12);
+    for (const plugin of plugins) {
+      SETTINGS_ITEMS.set(plugin.plugin_name, { listItem: RowWithItsOwnList });
+    }
+    context.plugins = plugins;
+    const user = userEvent.setup();
+    render(listTree());
+
+    await user.click(screen.getByRole("button", { name: "Load more" }));
+
+    expect(screen.getByRole("listitem", { name: "Plugin 11" })).toHaveFocus();
   });
 
   it("shows no Load more when ten or fewer rows match", () => {

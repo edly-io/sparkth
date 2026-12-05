@@ -40,25 +40,27 @@ interface PluginRow {
 const STATUS_KEY = "is";
 /** How many rows the list shows at first, and how many more each "Load more" adds. */
 const PAGE_SIZE = 10;
-const ROW_SELECTOR = '[role="listitem"]';
 
 interface RowFocus {
-  containerRef: RefObject<HTMLDivElement | null>;
+  /** Receives the list element, whose children are the list items. */
+  listRef: RefObject<HTMLDivElement | null>;
+  /** Receives the filter bar's input. */
+  barRef: RefObject<HTMLInputElement | null>;
   recordFocus: (event: FocusEvent<HTMLDivElement>) => void;
   /** A row index to focus after the next render, as "Load more" sets for the first new row. */
   pendingIndex: RefObject<number | null>;
 }
 
-/** Moves focus to the filter bar inside `container`. */
-function focusQueryBar(container: HTMLElement): void {
-  container.querySelector<HTMLElement>('[role="combobox"]')?.focus();
+/** The list items of `list` in order; none when the list is not on the page. */
+function getListItems(list: HTMLElement | null): HTMLElement[] {
+  if (!list) return [];
+  return [...list.children].filter((child) => child instanceof HTMLElement);
 }
 
-/** Focuses the row at `index`, the last row when fewer exist, or the filter bar when none do. */
-function focusRowOrBar(container: HTMLElement, index: number): void {
-  const rows = container.querySelectorAll<HTMLElement>(ROW_SELECTOR);
-  if (rows.length === 0) focusQueryBar(container);
-  else rows[Math.min(index, rows.length - 1)].focus();
+/** Focuses the list item at `index`, the last one when fewer exist, or the filter bar when none do. */
+function focusItemOrBar(items: HTMLElement[], index: number, bar: HTMLElement | null): void {
+  if (items.length === 0) bar?.focus();
+  else items[Math.min(index, items.length - 1)].focus();
 }
 
 /** Whether focus has fallen out of the page, as it does when the focused element is removed. */
@@ -70,35 +72,35 @@ function isFocusLost(): boolean {
 /**
  * Keeps keyboard focus on the list while its rows change. After "Load more" focus moves to the first new
  * row. When the focused row drops out, for example after its plugin is switched off under `is:enabled`, focus
- * moves to the row now in its place, else the previous row, else the filter bar.
+ * moves to the row now in its place, else the previous row, else the filter bar. A row is the list item this
+ * list renders around a plugin's row component, so focus never depends on what that component renders.
  */
 function useRowFocus(shownNames: string[]): RowFocus {
-  const containerRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLInputElement>(null);
   const focusedRow = useRef<{ index: number; name: string } | null>(null);
   const pendingIndex = useRef<number | null>(null);
   const shownKey = shownNames.join("\n");
 
   useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
     if (pendingIndex.current !== null) {
-      focusRowOrBar(container, pendingIndex.current);
+      focusItemOrBar(getListItems(listRef.current), pendingIndex.current, barRef.current);
       pendingIndex.current = null;
       return;
     }
     const focused = focusedRow.current;
     if (focused && !shownKey.split("\n").includes(focused.name) && isFocusLost()) {
-      focusRowOrBar(container, focused.index);
+      focusItemOrBar(getListItems(listRef.current), focused.index, barRef.current);
     }
   }, [shownKey]);
 
   const recordFocus = (event: FocusEvent<HTMLDivElement>) => {
-    const row = event.target instanceof Element ? event.target.closest(ROW_SELECTOR) : null;
-    const index = row ? [...event.currentTarget.querySelectorAll(ROW_SELECTOR)].indexOf(row) : -1;
+    const target = event.target;
+    const index = getListItems(listRef.current).findIndex((item) => item.contains(target));
     focusedRow.current = index >= 0 ? { index, name: shownNames[index] } : null;
   };
 
-  return { containerRef, recordFocus, pendingIndex };
+  return { listRef, barRef, recordFocus, pendingIndex };
 }
 
 /** The row each plugin set in `SETTINGS_ITEMS`, for every plugin the API returned, in plugin-name order. */
@@ -149,7 +151,9 @@ interface PluginSettingsRowProps {
 
 /**
  * One plugin's list item: its row and, once the user first opens it, the config modal the plugin
- * supplied. The row may render anything, since the list item around it is rendered here. The row
+ * supplied. The row may render anything, since the list item around it is rendered here. The list
+ * item can take focus from code, so focus can land on it even when none of the row's controls can be
+ * used, and the plugin's display name is its accessible name. The row
  * offers the modal only while the plugin's backend config declares fields. The row shows it is busy
  * while the modal loads, and an error shows under the row if it fails to load.
  *
@@ -176,7 +180,12 @@ function PluginSettingsRow({ plugin, item }: PluginSettingsRowProps) {
     });
 
   return (
-    <div role="listitem">
+    <div
+      role="listitem"
+      aria-label={displayNameOf(plugin)}
+      tabIndex={-1}
+      className="focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-600"
+    >
       <ListItem
         plugin={plugin}
         onEnable={() => enablePlugin(name)}
@@ -220,7 +229,7 @@ export function PluginSettingsList() {
   const rows = getPluginRows(plugins);
   const matching = filterPluginRows(rows, query);
   const shown = matching.slice(0, shownCount);
-  const { containerRef, recordFocus, pendingIndex } = useRowFocus(
+  const { listRef, barRef, recordFocus, pendingIndex } = useRowFocus(
     shown.map(({ plugin }) => plugin.plugin_name),
   );
   const changeQuery = (next: string) => {
@@ -229,7 +238,7 @@ export function PluginSettingsList() {
   };
   const showAll = () => {
     changeQuery("");
-    if (containerRef.current) focusQueryBar(containerRef.current);
+    barRef.current?.focus();
   };
   const qualifiers: QueryQualifier[] = [
     {
@@ -243,7 +252,7 @@ export function PluginSettingsList() {
   ];
 
   return (
-    <div ref={containerRef} onFocusCapture={recordFocus} className="space-y-4">
+    <div onFocusCapture={recordFocus} className="space-y-4">
       {rows.length > 0 && (
         <>
           <QueryFilterBar
@@ -255,13 +264,17 @@ export function PluginSettingsList() {
             clearLabel={t("filter.clear")}
             suggestionsLabel={t("filter.suggestions")}
             resultCount={matching.length}
+            inputRef={barRef}
           />
           <p role="status" className="sr-only">
             {query.trim() ? t("filter.matches", { count: matching.length }) : ""}
           </p>
         </>
       )}
-      <SettingsList empty={<PluginListEmpty hasPlugins={rows.length > 0} onShowAll={showAll} />}>
+      <SettingsList
+        listRef={listRef}
+        empty={<PluginListEmpty hasPlugins={rows.length > 0} onShowAll={showAll} />}
+      >
         {shown.map(({ plugin, item }) => (
           <PluginSettingsRow key={plugin.plugin_name} plugin={plugin} item={item} />
         ))}
