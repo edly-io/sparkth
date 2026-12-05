@@ -82,6 +82,19 @@ describe("PluginSettingsList", () => {
     expect(screen.getByText("Row for example")).toBeDefined();
   });
 
+  it("puts each plugin's row in one list item, whatever the row renders", () => {
+    SETTINGS_ITEMS.set("alpha", { listItem: ExampleRow });
+    SETTINGS_ITEMS.set("beta", { listItem: ExampleRow });
+    context.plugins = [state("alpha"), state("beta")];
+
+    renderWithIntl(<PluginSettingsList />);
+
+    const items = screen.getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent("Row for alpha");
+    expect(items[1]).toHaveTextContent("Row for beta");
+  });
+
   it("lists the rows in plugin-name order", () => {
     SETTINGS_ITEMS.set("zeta", { listItem: ExampleRow });
     SETTINGS_ITEMS.set("alpha", { listItem: ExampleRow });

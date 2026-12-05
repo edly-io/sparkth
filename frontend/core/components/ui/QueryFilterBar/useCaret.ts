@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef, useState, type RefObject, type SyntheticEvent 
 
 /** The input's caret as the bar sees it, and the ways to follow or move it. */
 export interface Caret {
-  inputRef: RefObject<HTMLInputElement | null>;
   position: number;
   track: (event: SyntheticEvent<HTMLInputElement>) => boolean;
   place: (position: number) => void;
@@ -11,12 +10,11 @@ export interface Caret {
 }
 
 /**
- * Follows the input's caret. `track` reads it after the user moves it and says whether it moved. `place` puts
+ * Follows the caret of the input in `inputRef`. `track` reads it after the user moves it and says whether it moved. `place` puts
  * it at a position now. `placeAfterRender` puts it there once the new text renders, for a text that is about to
  * change. `forget` drops a pending placement, so the user's own typing always wins.
  */
-export function useCaret(value: string): Caret {
-  const inputRef = useRef<HTMLInputElement>(null);
+export function useCaret(value: string, inputRef: RefObject<HTMLInputElement | null>): Caret {
   const pending = useRef<number | null>(null);
   const [position, setPosition] = useState(value.length);
 
@@ -47,5 +45,5 @@ export function useCaret(value: string): Caret {
     pending.current = null;
   };
 
-  return { inputRef, position, track, place, placeAfterRender, forget };
+  return { position, track, place, placeAfterRender, forget };
 }

@@ -533,8 +533,9 @@ const access = usePermissionCheck(token, "example.thing.write", { scope: "global
 
 The **Settings** page lists the one row each plugin sets in the `SETTINGS_ITEMS` slot
 (`@/lib/settings/slots`), in plugin-name order, for every plugin the plugins API returns. The page passes each row
-its plugin's state and the actions to turn it on or off, and knows nothing about any plugin. A backend plugin whose
-frontend part sets no row does not appear on the page.
+its plugin's state and the actions to turn it on or off, and knows nothing about any plugin. The page puts each row
+in its own list item, so a row component renders only the row's content. A backend plugin whose frontend part sets
+no row does not appear on the page.
 
 A filter bar above the list narrows the rows by the plugin's display name and by status (`is:enabled`,
 `is:disabled`, `is:blocked`), and the list shows ten rows at a time with **Load more**. The page moves keyboard

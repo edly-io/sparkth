@@ -52,7 +52,10 @@ export function SettingsPage({
   );
 }
 
-/** A card of settings rows, or the `empty` content when there are none. */
+/**
+ * A card that lists settings rows, with a line between them, or the `empty` content when there are
+ * none. Each child renders one `role="listitem"` element around its row.
+ */
 export function SettingsList({ empty, children }: { empty: ReactNode; children: ReactNode[] }) {
   if (children.length === 0) {
     return (
@@ -62,7 +65,10 @@ export function SettingsList({ empty, children }: { empty: ReactNode; children: 
     );
   }
   return (
-    <div role="list" className="bg-card rounded-lg shadow-sm overflow-hidden border border-border">
+    <div
+      role="list"
+      className="bg-card rounded-lg shadow-sm overflow-hidden border border-border divide-y divide-border"
+    >
       {children}
     </div>
   );
