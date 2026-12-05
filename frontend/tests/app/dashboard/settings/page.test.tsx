@@ -38,4 +38,10 @@ describe("Settings page", () => {
     renderWithIntl(<PluginsSettings />);
     expect(screen.getByText("No plugins found")).toBeDefined();
   });
+
+  it("shows the spinner during the first load", () => {
+    ctx.value = { ...base, loading: true };
+    renderWithIntl(<PluginsSettings />);
+    expect(screen.getByText("Loading plugins...")).toBeDefined();
+  });
 });
