@@ -23,12 +23,13 @@ import {
 } from "@/core/components/ui/QueryFilterBar/queryFilter";
 import { PluginErrorBoundary } from "@/core/plugins/components/layout/PluginErrorBoundary";
 import { usePluginContext } from "@/core/plugins/context";
-import { displayNameOf, getPluginStatus, type PluginStatus } from "@/core/plugins/metadata";
+import { PLUGIN_STATUSES } from "@/core/plugins/constants";
+import { displayNameOf, getPluginStatus } from "@/core/plugins/metadata";
 import type { PluginState } from "@/core/plugins/types";
 import { SETTINGS_ITEMS, type SettingsItem } from "@/lib/settings/slots";
 import { configFieldsOf } from "@/core/settings/schema";
 import { SettingsList } from "@/core/settings/components/layout/SettingsPage";
-import { usePluginStatusLabels } from "@/core/settings/components/ui/SettingsListItem";
+import { usePluginStatusLabels } from "@/core/settings/hooks";
 
 interface PluginRow {
   plugin: PluginState;
@@ -37,7 +38,6 @@ interface PluginRow {
 
 /** The qualifier key that filters by plugin status, as in `is:enabled`. */
 const STATUS_KEY = "is";
-const STATUSES: PluginStatus[] = ["enabled", "disabled", "blocked"];
 /** How many rows the list shows at first, and how many more each "Load more" adds. */
 const PAGE_SIZE = 10;
 const ROW_SELECTOR = '[role="listitem"]';
@@ -234,7 +234,10 @@ export function PluginSettingsList() {
     {
       key: STATUS_KEY,
       description: t("filter.is"),
-      values: STATUSES.map((status) => ({ value: status, description: statusLabels[status] })),
+      values: PLUGIN_STATUSES.map((status) => ({
+        value: status,
+        description: statusLabels[status],
+      })),
     },
   ];
 
