@@ -19,7 +19,8 @@ function StatusBadge({ active, label }: { active: boolean; label: string }) {
 }
 
 /**
- * One settings row: what it is, its status, its actions and a labelled on/off switch.
+ * The content of one settings row: what it is, its status, its actions and a labelled on/off
+ * switch. The list that shows the row puts it in a list item.
  *
  * The row runs the toggle itself: until `onToggle` settles the switch ignores clicks and says it
  * is unavailable, but stays focusable so keyboard focus is not lost, and a rejection shows
@@ -71,10 +72,7 @@ export function SettingsRow({
   };
 
   return (
-    <div
-      role="listitem"
-      className="flex flex-col sm:flex-row sm:items-center gap-3 px-4 py-4 border-b border-border last:border-b-0"
-    >
+    <div className="flex flex-col sm:flex-row sm:items-center gap-3 px-4 py-4">
       <div className="flex-1 min-w-0">
         <div className="flex flex-wrap items-center gap-2 mb-1">
           <h3 className="font-medium text-foreground truncate">{name}</h3>
