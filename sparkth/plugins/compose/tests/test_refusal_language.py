@@ -35,6 +35,7 @@ from sparkth.plugins.compose.models import Conversation
 from sparkth.plugins.compose.prompt import render_system_prompt
 from sparkth.plugins.compose.tests.conftest import STUB_AGENT
 from sparkth.plugins.compose.tests.helpers import (
+    START_CONVERSATION_URL,
     answering_model,
     build_conversation_turn_url,
     planning,
@@ -183,7 +184,7 @@ class TestARefusedTurn:
             patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_titling()),
         ):
             response = await client.post(
-                "/api/v1/compose/conversations",
+                START_CONVERSATION_URL,
                 json={
                     "llm_config_id": llm_config_id,
                     "messages": [{"role": "user", "content": "what is 2+2?"}],
