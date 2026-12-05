@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { Sliders } from "lucide-react";
-import { displayNameOf, getPluginStatus, isPluginUsable } from "@/core/plugins/metadata";
+import { displayNameOf, getPluginStatus } from "@/core/plugins/metadata";
 import type { SettingsListItemProps } from "@/lib/settings/slots";
 import { Button } from "@/core/components/ui/Button";
 import { Spinner } from "@/core/components/ui/Spinner";
@@ -28,15 +28,13 @@ export function SettingsListItem({
   const statusLabels = usePluginStatusLabels();
   const name = displayNameOf(plugin);
   const masked = Object.entries(plugin.masked_secrets);
-  const systemEnabled = plugin.system_enabled;
-  const usable = isPluginUsable(plugin);
-  const statusLabel = statusLabels[getPluginStatus(plugin)];
+  const status = getPluginStatus(plugin);
 
   return (
     <SettingsRow
       name={name}
-      active={usable}
-      statusLabel={statusLabel}
+      active={status === "enabled"}
+      statusLabel={statusLabels[status]}
       description={plugin.display?.description}
       details={
         masked.length > 0 &&
@@ -48,7 +46,7 @@ export function SettingsListItem({
       }
       toggleLabel={t("toggle", { name })}
       toggleChecked={plugin.enabled}
-      toggleDisabled={!systemEnabled}
+      toggleDisabled={status === "blocked"}
       onToggle={(checked) => (checked ? onEnable() : onDisable())}
       toggleErrorMessage={(_, checked) => (checked ? t("enableError") : t("disableError"))}
       actions={
@@ -57,7 +55,7 @@ export function SettingsListItem({
             variant="ghost"
             size="sm"
             onClick={onConfigure}
-            disabled={!usable || configuring}
+            disabled={status !== "enabled" || configuring}
             aria-busy={configuring}
             aria-label={t("configure", { name })}
           >
