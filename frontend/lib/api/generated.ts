@@ -1066,7 +1066,8 @@ export interface paths {
          *     - With ``scope_object_id``, an object-bearing scope answers whether the user holds the
          *       permission at that one object.
          *     - Without ``scope_object_id`` an object-bearing scope answers whether the user holds the
-         *       permission at any of its objects.
+         *       permission at any of its objects, at any object of an ancestor scope, or at an objectless
+         *       ancestor scope.
          *     - An objectless scope answers for the scope itself.
          */
         post: operations["answer_permission_checks_api_v1_permissions_can_batch_post"];

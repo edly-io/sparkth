@@ -117,7 +117,8 @@ async def answer_permission_checks(
     - With ``scope_object_id``, an object-bearing scope answers whether the user holds the
       permission at that one object.
     - Without ``scope_object_id`` an object-bearing scope answers whether the user holds the
-      permission at any of its objects.
+      permission at any of its objects, at any object of an ancestor scope, or at an objectless
+      ancestor scope.
     - An objectless scope answers for the scope itself.
     """
     answers = await batched_can(current_user, await _get_permission_check_queries(checks, session), session)
