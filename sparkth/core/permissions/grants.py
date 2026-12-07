@@ -119,7 +119,7 @@ async def validate_role_scope(role_id: int, permission_scope: PermissionScope, s
     )
     for name in (await session.exec(statement)).all():
         permission = PERMISSIONS.get(name)
-        if permission is not None and permission_scope not in permission.get_permission_scopes():
+        if permission is not None and not permission.is_grantable_at(permission_scope):
             raise PermissionNotGrantableAtScope(name, permission_scope.name)
 
 

@@ -204,9 +204,7 @@ async def default_user_roles(session: AsyncSession) -> Role:
 
     Not autouse: a test that creates accounts, or relies on every user holding the role, opts in.
     """
-    user_permissions = [
-        permission.name for permission in PERMISSIONS.iter_values() if USER in permission.get_permission_scopes()
-    ]
+    user_permissions = [permission.name for permission in PERMISSIONS.iter_values() if permission.is_grantable_at(USER)]
     role = await make_role(session, SPARKTH_USER_ROLE, user_permissions)
     role.is_builtin = True
     session.add(RoleAssignment(user_id=1, role_id=cast(int, role.id), scope=USER.name, scope_object_id="1"))
