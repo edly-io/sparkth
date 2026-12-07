@@ -13,19 +13,19 @@ DRIVE_READ = Permission.create(
     gettext_noop("See Drive folders"),
     gettext_noop("View connected folders and synced files."),
     _CATEGORY,
-    USER,
+    (USER,),
 )
 DRIVE_SYNC = Permission.create(
     "googledrive.sync",
     gettext_noop("Sync Drive folders"),
     gettext_noop("Fetch new and changed files."),
     _CATEGORY,
-    USER,
+    (USER,),
 )
 DRIVE_DELETE = Permission.create(
     "googledrive.delete",
     gettext_noop("Delete Drive files"),
     gettext_noop("Delete synced files from Sparkth."),
     _CATEGORY,
-    USER,
+    (USER,),
 )
