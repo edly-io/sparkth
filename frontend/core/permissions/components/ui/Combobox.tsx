@@ -30,6 +30,8 @@ interface ComboboxProps<T> {
   onChoose: (option: T) => void;
   /** Marks the options already chosen; they are listed as selected and cannot be chosen again. */
   isOptionSelected?: (option: T) => boolean;
+  /** Text shown at the end of each option already chosen, such as "Added". */
+  selectedLabel?: string;
   /** Keeps the list open after a choice, so several options can be chosen. */
   multiple?: boolean;
   /** Adds a button with this label that clears the search and lists every option. */
@@ -59,6 +61,7 @@ export function Combobox<T>({
   renderOption,
   onChoose,
   isOptionSelected = () => false,
+  selectedLabel,
   multiple = false,
   showAllLabel,
   description,
@@ -205,12 +208,15 @@ export function Combobox<T>({
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => chooseOption(option)}
                 className={twMerge(
-                  "cursor-pointer rounded-md px-2.5 py-2 hover:bg-primary-50/60",
+                  "flex cursor-pointer items-center gap-3 rounded-md px-2.5 py-2 hover:bg-primary-50/60",
                   index === activeIndex && "bg-primary-50",
                   isOptionSelected(option) && "cursor-default opacity-60",
                 )}
               >
-                {renderOption(option)}
+                <span className="min-w-0 flex-1">{renderOption(option)}</span>
+                {selectedLabel && isOptionSelected(option) && (
+                  <span className="text-[13px] text-muted-foreground">{selectedLabel}</span>
+                )}
               </li>
             ))}
           </ul>
