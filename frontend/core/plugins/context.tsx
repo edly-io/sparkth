@@ -7,6 +7,7 @@ import {
   useEffect,
   useCallback,
   useMemo,
+  useRef,
   ReactNode,
 } from "react";
 import { api, ApiRequestError, bearer } from "@/lib/api";
@@ -19,6 +20,7 @@ import { PluginConfig, PluginContext as IPluginContext, PluginState } from "./ty
 
 interface PluginProviderState {
   plugins: PluginState[];
+  /** True until the first answer for the signed-in user arrives; a later refresh leaves it false. */
   loading: boolean;
   error: string | null;
 }
@@ -116,8 +118,15 @@ export function PluginProvider({ children, token }: PluginProviderProps) {
     error: null,
   });
 
+  // A response newer than the last one applied replaces the list, so a slow, older response cannot undo a
+  // newer one; only the newest request reports a failure, and its failure counts as applied.
+  const latestRequest = useRef(0);
+  const appliedRequest = useRef(0);
+
   const refreshPlugins = useCallback(async () => {
+    const request = ++latestRequest.current;
     if (!token) {
+      appliedRequest.current = request;
       setState((prev) => ({
         ...prev,
         loading: false,
@@ -126,17 +135,17 @@ export function PluginProvider({ children, token }: PluginProviderProps) {
       return;
     }
 
-    setState((prev) => ({ ...prev, loading: true, error: null }));
+    setState((prev) => ({ ...prev, error: null }));
 
     try {
       const plugins = await fetchPlugins(token);
+      if (request < appliedRequest.current) return;
+      appliedRequest.current = request;
 
-      setState({
-        plugins,
-        loading: false,
-        error: null,
-      });
+      setState({ plugins, loading: false, error: null });
     } catch (error) {
+      if (request !== latestRequest.current) return;
+      appliedRequest.current = request;
       console.error("Failed to load plugins:", error);
       setState((prev) => ({
         ...prev,
@@ -146,7 +155,9 @@ export function PluginProvider({ children, token }: PluginProviderProps) {
     }
   }, [token]);
 
+  // Each token starts with a first load; a later refresh for the same token never turns loading back on.
   useEffect(() => {
+    setState((prev) => ({ ...prev, loading: true }));
     refreshPlugins();
   }, [refreshPlugins]);
 

@@ -21,8 +21,9 @@ function StatusBadge({ active, label }: { active: boolean; label: string }) {
 /**
  * One settings row: what it is, its status, its actions and a labelled on/off switch.
  *
- * The row runs the toggle itself: the switch is disabled until `onToggle` settles, and a
- * rejection shows `toggleErrorMessage` inside the row. `active` colours the status badge and,
+ * The row runs the toggle itself: until `onToggle` settles the switch ignores clicks and says it
+ * is unavailable, but stays focusable so keyboard focus is not lost, and a rejection shows
+ * `toggleErrorMessage` inside the row. `active` colours the status badge and,
  * unless `toggleChecked` says otherwise, sets the switch position. `toggleDisabled` keeps the
  * switch off-limits for a row that cannot be toggled.
  */
@@ -57,6 +58,7 @@ export function SettingsRow({
   const [error, setError] = useState<string | null>(null);
 
   const handleToggle = async (checked: boolean) => {
+    if (toggling) return;
     setToggling(true);
     setError(null);
     try {
@@ -93,7 +95,9 @@ export function SettingsRow({
         <Switch
           checked={toggleChecked ?? active}
           onCheckedChange={handleToggle}
-          disabled={toggling || toggleDisabled}
+          disabled={toggleDisabled}
+          // Busy, not disabled: a disabled control drops keyboard focus to the page body.
+          aria-disabled={toggling || undefined}
           aria-label={toggleLabel}
         />
       </div>
