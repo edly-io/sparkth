@@ -76,7 +76,7 @@ async def test_dependency_resolves_scope_from_path_params(
 ) -> None:
     user = await _seed(session, "carol", None)
     await grant_permission_at_scope(session, cast(int, user.id), "assignment.grade", course_scope, "5")
-    dep = Permission("assignment.grade", scope=course_scope).require(course_scope, "course_id")
+    dep = Permission("assignment.grade").require(course_scope, "course_id")
 
     async with gated_client(dep, user, "/c/{course_id}") as client:
         assert (await client.get("/c/5")).status_code == 200
@@ -90,7 +90,7 @@ async def test_dependency_raises_for_missing_scope_param(
     # failure. The dependency raises a plain exception (FastAPI turns it into a 500), never a
     # silent 403.
     user = await _seed(session, "dave", None)
-    dep = Permission("assignment.grade", scope=course_scope).require(course_scope, "course_id")
+    dep = Permission("assignment.grade").require(course_scope, "course_id")
     async with gated_client(dep, user) as client:
         with pytest.raises(RuntimeError):
             await client.get("/probe")
@@ -123,23 +123,12 @@ def test_require_objectless_scope_rejects_scope_param() -> None:
 
 def test_require_object_bearing_scope_requires_a_scope_param(course_scope: PermissionScope) -> None:
     with pytest.raises(ValueError):
-        Permission("assignment.grade", scope=course_scope).require(course_scope)
+        Permission("assignment.grade").require(course_scope)
 
 
 def test_require_for_object_objectless_scope_is_rejected() -> None:
     with pytest.raises(ValueError):
         Permission("assignment.grade").require_for_object(GLOBAL, "5")
-
-
-def test_a_check_below_the_scope_a_permission_declares_is_a_wiring_error(course_scope: PermissionScope) -> None:
-    # A grant can never be made below the permission's own scope, so such a check could never pass.
-    permission = Permission("assignment.grade", scope=GLOBAL)
-    with pytest.raises(ValueError, match="assignment.grade"):
-        permission.require(course_scope, "course_id")
-    with pytest.raises(ValueError, match="assignment.grade"):
-        permission.require_for_object(course_scope, "5")
-    with pytest.raises(ValueError, match="assignment.grade"):
-        permission.require_for_any_object(course_scope)
 
 
 async def test_require_objectless_scope_allows_no_param(
@@ -157,8 +146,8 @@ async def test_require_fixed_object_id(
 ) -> None:
     user = await _seed(session, "hank", None)
     await grant_permission_at_scope(session, cast(int, user.id), "assignment.grade", course_scope, "5")
-    granted = Permission("assignment.grade", scope=course_scope).require_for_object(course_scope, "5")
-    other = Permission("assignment.grade", scope=course_scope).require_for_object(course_scope, "6")
+    granted = Permission("assignment.grade").require_for_object(course_scope, "5")
+    other = Permission("assignment.grade").require_for_object(course_scope, "6")
 
     async with gated_client(granted, user) as client:
         assert (await client.get("/probe")).status_code == 200
@@ -172,8 +161,8 @@ async def test_require_object_id_dependency_returning_str(
     user = await _seed(session, "ivy", None)
     await grant_permission_at_scope(session, cast(int, user.id), "assignment.grade", course_scope, "5")
 
-    granted = Permission("assignment.grade", scope=course_scope).require_for_object(course_scope, course_id)
-    other = Permission("assignment.grade", scope=course_scope).require_for_object(course_scope, other_id)
+    granted = Permission("assignment.grade").require_for_object(course_scope, course_id)
+    other = Permission("assignment.grade").require_for_object(course_scope, other_id)
     async with gated_client(granted, user) as client:
         assert (await client.get("/probe")).status_code == 200
     async with gated_client(other, user) as client:
@@ -188,8 +177,8 @@ async def test_require_object_id_dependency_returning_a_scope_object_cascades(
         session, cast(int, user.id), "assignment.grade", PermissionScope("org", parent=GLOBAL), "5"
     )
 
-    granted = Permission("assignment.grade", scope=course_scope).require_for_object(course_scope, course)
-    other = Permission("assignment.grade", scope=course_scope).require_for_object(course_scope, other_course)
+    granted = Permission("assignment.grade").require_for_object(course_scope, course)
+    other = Permission("assignment.grade").require_for_object(course_scope, other_course)
     async with gated_client(granted, user) as client:
         assert (await client.get("/probe")).status_code == 200
     async with gated_client(other, user) as client:

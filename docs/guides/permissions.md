@@ -46,9 +46,7 @@ is declared in application code, not kept in a catalogue table.
 - **A permission declares its scope**: the lowest scope kind it is checked at, passed to `Permission.create` as a
   `PermissionScope` object. The permission can be granted at that scope kind and at every ancestor of it, and
   nowhere else: `compose.conversation.read` declares `conversation`, so it can be granted at `conversation`, `user`
-  and `global`. A route gated with one of the permission's `require` dependencies at any other scope kind raises
-  `ValueError` when it is declared, since no grant could ever satisfy it. A check made by calling `can()` is not
-  validated. [Shipped with the app](#shipped-with-the-app) lists each permission's scope.
+  and `global`. [Shipped with the app](#shipped-with-the-app) lists each permission's scope.
 - **Scope kinds** are declared with `PermissionScope.create("course", parent=...)`, which
   registers the scope on the **`PERMISSION_SCOPES`** hook. The root `global` scope is declared
   this way in `sparkth.core.permissions.scopes`; plugins declare their own at module level in
