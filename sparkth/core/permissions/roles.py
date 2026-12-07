@@ -249,7 +249,7 @@ async def get_role_assignee_counts(role_ids: list[int], session: AsyncSession) -
     }
 
 
-async def _validate_grantable_where_assigned(
+async def _validate_permissions_at_assigned_scopes(
     role_id: int, permissions: list[Permission], session: AsyncSession
 ) -> None:
     """Check that each of ``permissions`` can be granted at every scope the role is assigned at.
@@ -290,7 +290,7 @@ async def set_role_permissions(role_id: int, permissions: list[str], session: As
     permissions_to_revoke = sorted(current_permissions - requested_permissions)
     if not permissions_to_grant and not permissions_to_revoke:
         return role
-    await _validate_grantable_where_assigned(
+    await _validate_permissions_at_assigned_scopes(
         role_id, [get_permission(permission) for permission in permissions_to_grant], session
     )
     await _grant_permissions(role_id, permissions_to_grant, session)
