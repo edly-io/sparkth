@@ -14,16 +14,17 @@ from collections.abc import Awaitable, Callable
 from typing import NoReturn
 
 from fastapi import Depends, HTTPException, status
+from sqlalchemy import ColumnElement
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.i18n import gettext_noop
 from sparkth.core.models.user import User
 from sparkth.core.permissions.dependencies import build_scope_path_dependency
-from sparkth.core.permissions.engine import can, get_accessible_scope_object_ids
+from sparkth.core.permissions.engine import can, get_accessible_scope_grants, get_accessible_scope_object_ids
 from sparkth.core.permissions.enums import PermissionRisk
 from sparkth.core.permissions.exceptions import PermissionNotFound
 from sparkth.core.permissions.scopes import GLOBAL, PermissionScope
-from sparkth.core.permissions.scopes.mixins import ScopeObjectMixin
+from sparkth.core.permissions.scopes.mixins import SCOPE_OBJECT_MODELS, ScopeObjectMixin
 from sparkth.lib.audit import record_event_now
 from sparkth.lib.audit.events import AuditOutcome, AuditTarget, PermissionDeniedAuditEvent
 from sparkth.lib.auth import get_current_user
@@ -208,6 +209,48 @@ class Permission:
             if accessible_ids is not None and not accessible_ids:
                 await self._deny(permission_scope, None)
             return accessible_ids
+
+        return dependency
+
+    def require_for_any_record(
+        self, model: type[ScopeObjectMixin]
+    ) -> Callable[..., Awaitable[ColumnElement[bool] | None]]:
+        """Return a FastAPI dependency for a list route over the records of a model that is an object of a scope.
+
+        The dependency returns the condition that matches the records at which the caller holds this
+        permission, whether at the record itself or at an ancestor object above it, or ``None`` when a
+        grant at an objectless ancestor covers every record. The route adds the condition to its own query.
+
+        A caller who holds the permission nowhere is refused with 403 and a ``permission.denied`` audit
+        event. A caller whose grants cover no stored record is not refused: the condition matches nothing
+        and the route lists nothing.
+
+        Args:
+            model: The table model whose records the route lists. Its scope must name objects, and it must
+                be the table model registered for that scope.
+
+        Returns:
+            The dependency. It resolves to the condition to add to the route's query, or ``None`` for
+            no restriction.
+
+        Raises:
+            ValueError: When the model's scope is objectless, or the model is not the table model of its
+                scope, at definition time.
+        """
+        model.scope.validate_listable()
+        if SCOPE_OBJECT_MODELS.get(model.scope.name) is not model:
+            raise ValueError(f"{model.__name__} must be a table model of scope {model.scope.name!r}")
+
+        async def dependency(
+            current_user: User = Depends(get_current_user),
+            session: AsyncSession = Depends(get_async_session),
+        ) -> ColumnElement[bool] | None:
+            grants = await get_accessible_scope_grants(current_user, self, model.scope, session)
+            if grants is None:
+                return None
+            if not grants:
+                await self._deny(model.scope, None)
+            return model.build_accessible_filter(grants)
 
         return dependency
 
