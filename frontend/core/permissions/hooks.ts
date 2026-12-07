@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { listPermissions } from "@/core/permissions/client";
 import {
-  ASSIGNMENT_SEARCH_DELAY_MS,
+  SEARCH_DELAY_MS,
   MAX_USER_SEARCH_RESULTS,
-  MIN_USER_SEARCH_LENGTH,
+  MIN_SEARCH_QUERY_LENGTH,
   SCOPES,
 } from "@/core/permissions/constants";
 import type { PermissionResponse } from "@/core/permissions/types";
@@ -207,13 +207,10 @@ export function useUserSearch(token: string | null): {
     identifier: "",
   });
   const identifier = search.trim();
-  const isSearching = identifier.length >= MIN_USER_SEARCH_LENGTH;
+  const isSearching = identifier.length >= MIN_SEARCH_QUERY_LENGTH;
 
   useEffect(() => {
-    if (!token || !isSearching) {
-      setAnswer({ status: "idle", users: [], identifier: "" });
-      return;
-    }
+    if (!token || !isSearching) return;
     let active = true;
     const timer = setTimeout(() => {
       // The last users found stay listed until the answer comes.
@@ -226,7 +223,7 @@ export function useUserSearch(token: string | null): {
           console.error("Searching users failed:", error);
           if (active) setAnswer({ status: "failed", users: [], identifier });
         });
-    }, ASSIGNMENT_SEARCH_DELAY_MS);
+    }, SEARCH_DELAY_MS);
     return () => {
       active = false;
       clearTimeout(timer);
@@ -238,7 +235,7 @@ export function useUserSearch(token: string | null): {
     setSearch,
     matching: isSearching ? answer.users : [],
     isAnswered: answer.status === "loaded" && answer.identifier === identifier,
-    isLoading: answer.status === "loading",
+    isLoading: isSearching && answer.status === "loading",
     hasFailed: answer.status === "failed" && answer.identifier === identifier,
   };
 }

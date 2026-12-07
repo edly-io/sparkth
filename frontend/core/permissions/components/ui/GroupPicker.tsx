@@ -4,7 +4,7 @@ import { useRef } from "react";
 import { useTranslations } from "next-intl";
 import { Combobox } from "@/core/permissions/components/ui/Combobox";
 import { OptionText } from "@/core/permissions/components/ui/OptionText";
-import { AddedMark, SelectedList } from "@/core/permissions/components/ui/SelectedList";
+import { SelectedList } from "@/core/permissions/components/ui/SelectedList";
 import { MAX_ASSIGNEES } from "@/core/permissions/constants";
 import { useOptionFilter } from "@/core/permissions/hooks";
 import type { GroupResponse } from "@/core/permissions/types";
@@ -43,14 +43,10 @@ export function GroupPicker({
         onSearchChange={setSearch}
         options={isFull ? [] : matching}
         getOptionKey={(group) => group.id}
-        renderOption={(group) => (
-          <span className="flex items-center gap-3">
-            <OptionText name={group.name} detail={group.description} />
-            {isAdded(group) && <AddedMark />}
-          </span>
-        )}
+        renderOption={(group) => <OptionText name={group.name} detail={group.description} />}
         onChoose={(group) => onChange([...selected, group])}
         isOptionSelected={isAdded}
+        selectedLabel={t("assign.selection.added")}
         multiple
         showAllLabel={t("assign.groups.showAll")}
         emptyMessage={

@@ -221,6 +221,7 @@
       "users": {
         "placeholder": "Search by name, email or username",
         "listLabel": "Matching users",
+        "detail": "{email} · {username}",
         "searching": "Searching…",
         "searchFailed": "Couldn't search users. Try again.",
         "limitReached": "You've added {max, number} users, the most one assignment can take.",

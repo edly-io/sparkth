@@ -4,15 +4,13 @@ import { useRef } from "react";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
+import { Avatar } from "@/core/components/ui/Avatar";
 import { Combobox } from "@/core/permissions/components/ui/Combobox";
-import { AddedMark, SelectedList } from "@/core/permissions/components/ui/SelectedList";
-import { UserOption } from "@/core/permissions/components/ui/UserOption";
-import { MAX_ASSIGNEES, MAX_USER_SEARCH_LENGTH } from "@/core/permissions/constants";
+import { OptionText } from "@/core/permissions/components/ui/OptionText";
+import { SelectedList } from "@/core/permissions/components/ui/SelectedList";
+import { MAX_ASSIGNEES, MAX_SEARCH_QUERY_LENGTH } from "@/core/permissions/constants";
 import { useUserSearch } from "@/core/permissions/hooks";
-import type { UserSummary } from "@/core/users/client";
-
-/** A user chosen in the picker, by the id and name it needs. */
-export type ChosenUser = Pick<UserSummary, "id" | "name">;
+import type { ChosenUser } from "@/core/permissions/types";
 
 /**
  * A search for users by name, username or email. With `multiple` it adds each user chosen to a
@@ -35,6 +33,7 @@ export function UserPicker({
   onChange: (users: ChosenUser[]) => void;
 }) {
   const t = useTranslations("permissions.assign.users");
+  const tSelection = useTranslations("permissions.assign.selection");
   const { token } = useAuth();
   const searchBox = useRef<HTMLInputElement>(null);
   const { search, setSearch, matching, isAnswered, isLoading, hasFailed } = useUserSearch(token);
@@ -66,7 +65,13 @@ export function UserPicker({
           options={isFull ? [] : matching}
           getOptionKey={(user) => user.id}
           renderOption={(user) => (
-            <UserOption user={user}>{multiple && isAdded(user) && <AddedMark />}</UserOption>
+            <span className="flex items-center gap-3">
+              <Avatar name={user.name} />
+              <OptionText
+                name={user.name}
+                detail={t("detail", { email: user.email, username: user.username })}
+              />
+            </span>
           )}
           onChoose={(user) => {
             if (multiple) {
@@ -78,10 +83,11 @@ export function UserPicker({
             }
           }}
           isOptionSelected={isAdded}
+          selectedLabel={multiple ? tSelection("added") : undefined}
           multiple={multiple}
           description={hint}
           emptyMessage={getEmptyMessage()}
-          maxLength={MAX_USER_SEARCH_LENGTH}
+          maxLength={MAX_SEARCH_QUERY_LENGTH}
           inputRef={searchBox}
         />
         {hasFailed && <Alert severity="error">{t("searchFailed")}</Alert>}
