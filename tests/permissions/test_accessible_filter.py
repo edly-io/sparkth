@@ -1,0 +1,62 @@
+"""A model builds the query filter that matches the records a set of scope grants covers."""
+
+import pytest
+from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from tests.permissions.nested_scopes import NestedQuiz
+
+QUIZ_PATHS = {
+    1: "nested_org:5/nested_course:9",
+    2: "nested_org:50/nested_course:10",
+    3: "nested_org:5/nested_course:11",
+    4: "nested_course:9",
+    5: None,
+    6: "nested_org:6/nested_course:12/nested_unit:1",
+    7: "NESTED_ORG:5/nested_course:13",
+}
+
+
+@pytest.fixture
+async def quizzes(session: AsyncSession) -> None:
+    for quiz_id, path in QUIZ_PATHS.items():
+        session.add(NestedQuiz(id=quiz_id, parent_scope_path=path))
+    await session.flush()
+
+
+@pytest.mark.usefixtures("quizzes")
+@pytest.mark.parametrize(
+    ("grants", "expected"),
+    [
+        pytest.param({("nested_org", "5")}, [1, 3], id="ancestor-at-the-root-in-exact-case"),
+        pytest.param({("nested_course", "9")}, [1, 4], id="ancestor-as-last-or-only-segment"),
+        pytest.param({("nested_quiz", "2")}, [2], id="the-object-itself"),
+        pytest.param({("nested_org", "5"), ("nested_quiz", "2")}, [1, 2, 3], id="combined"),
+        pytest.param({("nested_org", "5_")}, [], id="underscore-is-literal"),
+        pytest.param({("nested_org", "%")}, [], id="percent-is-literal"),
+        pytest.param({("nested_quiz", "abc")}, [], id="id-that-does-not-fit"),
+        pytest.param(set(), [], id="no-grants"),
+        pytest.param({("nested_org", "5/nested_course:9")}, [], id="slash-in-an-id-grants-nothing"),
+        pytest.param({("nested_course", "1")}, [], id="segment-prefix-does-not-match"),
+        pytest.param({("nested_quiz", "02")}, [], id="non-canonical-own-id"),
+        pytest.param({("nested_course", "12")}, [6], id="ancestor-as-a-middle-segment"),
+        pytest.param({("course", "9")}, [], id="name-that-ends-a-stored-name-in-the-last-segment"),
+        pytest.param({("course", "12")}, [], id="name-that-ends-a-stored-name-in-a-middle-segment"),
+        pytest.param({("nested_course", "1_")}, [], id="underscore-is-literal-past-the-first-segment"),
+    ],
+)
+async def test_the_filter_matches_the_records_the_grants_cover(
+    session: AsyncSession, grants: set[tuple[str, str]], expected: list[int]
+) -> None:
+    rows = await session.exec(select(NestedQuiz.id).where(NestedQuiz.build_accessible_filter(grants)))
+
+    assert sorted(i for i in rows.all() if i is not None) == expected
+
+
+@pytest.mark.usefixtures("quizzes")
+async def test_a_record_without_a_stored_path_matches_only_its_own_id(session: AsyncSession) -> None:
+    rows = await session.exec(
+        select(NestedQuiz.id).where(NestedQuiz.build_accessible_filter({("nested_org", "5"), ("nested_quiz", "5")}))
+    )
+
+    assert sorted(i for i in rows.all() if i is not None) == [1, 3, 5]

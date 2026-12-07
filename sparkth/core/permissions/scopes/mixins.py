@@ -3,16 +3,18 @@
 ``ScopeObjectMixin`` gives a table model the scope it belongs to and the path of the object,
 which a permission check uses to find the grants that cover it. Every table model that adopts it is
 registered under its scope's name, so the model of a scope can be found from the scope alone.
+The mixin also builds the query filter that matches the records a set of scope grants covers.
 """
 
 from collections.abc import Iterable
 from typing import ClassVar
 
-from sqlalchemy import BigInteger, Integer, SmallInteger, event
-from sqlalchemy.orm import Mapper
+from sqlalchemy import BigInteger, ColumnElement, Integer, SmallInteger, event, false, func, literal, or_
+from sqlalchemy.orm import Mapped, Mapper
 from sqlalchemy.types import TypeEngine
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field, SQLModel, col
 
+from sparkth.core.permissions.constants import SCOPE_PATH_SEPARATOR, SCOPE_SEGMENT_SEPARATOR
 from sparkth.core.permissions.scopes import PermissionScope, build_scope_path
 from sparkth.lib.hooks import KeyedItemHook
 
@@ -43,6 +45,36 @@ class ScopeObjectMixin(SQLModel):
         Only meaningful once the object has an id.
         """
         return build_scope_path(self.scope, self.scope_id, self.parent_scope_path)
+
+    @classmethod
+    def build_accessible_filter(cls, grants: Iterable[tuple[str, str]]) -> ColumnElement[bool]:
+        """Build the condition that matches the records the given grants cover.
+
+        A grant at the model's own scope covers the record with that id, but only when the id converts to the
+        type of the scope id column, is the canonical spelling of its value and fits the column. A grant at
+        any other scope name is matched as a path segment of the stored parent path, by exact text. An id that
+        holds the path separator matches nothing.
+
+        Args:
+            grants: Pairs of scope name and object id, as the grants of a user name them
+
+        Returns:
+            A condition on the model's table, false when no grant gives one
+        """
+        own_ids: list[str] = []
+        conditions: list[ColumnElement[bool]] = []
+        for scope_name, scope_id in grants:
+            if SCOPE_PATH_SEPARATOR in scope_id:
+                continue
+            if scope_name == cls.scope.name:
+                own_ids.append(scope_id)
+            else:
+                conditions.append(
+                    build_segment_filter(col(cls.parent_scope_path), f"{scope_name}{SCOPE_SEGMENT_SEPARATOR}{scope_id}")
+                )
+        if own_ids:
+            conditions.append(getattr(cls, cls.scope_id_field).in_(parse_scope_ids(cls, own_ids).values()))
+        return or_(*conditions) if conditions else false()
 
 
 SCOPE_OBJECT_MODELS: KeyedItemHook[str, type[ScopeObjectMixin]] = KeyedItemHook(lambda model: model.scope.name)
@@ -110,3 +142,22 @@ def parse_scope_ids(model: type[ScopeObjectMixin], scope_ids: Iterable[str]) -> 
         if str(value) == scope_id and fits_integer_column(value, column_type):
             parsed[scope_id] = value
     return parsed
+
+
+def build_segment_filter(path_column: Mapped[str | None], segment: str) -> ColumnElement[bool]:
+    """Build the condition that a stored path holds a segment as a whole segment.
+
+    The path and the segment are wrapped in path separators and the condition holds when removing the wrapped
+    segment from the wrapped path changes it. The text is compared exactly, so the result is the same on
+    every database, and no character of the segment is special. A missing path never matches.
+
+    Args:
+        path_column: The column that stores the path
+        segment: The segment to find, as a scope name and an id joined by the segment separator
+
+    Returns:
+        The condition on the column
+    """
+    # Whole-segment match by exact text: LIKE ignores case on some databases and treats % and _ as wildcards.
+    wrapped = literal(SCOPE_PATH_SEPARATOR) + path_column + SCOPE_PATH_SEPARATOR
+    return func.replace(wrapped, f"{SCOPE_PATH_SEPARATOR}{segment}{SCOPE_PATH_SEPARATOR}", "") != wrapped
