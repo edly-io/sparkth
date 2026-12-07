@@ -240,7 +240,7 @@
         "heading": "Rôle",
         "defaultRolesNote": "{count, plural, one {{roles} n'est pas proposé : tout le monde le reçoit automatiquement.} other {{roles} ne sont pas proposés : tout le monde les reçoit automatiquement.}}",
         "createRole": "Besoin d'autre chose ? <button>Créez un rôle</button>.",
-        "linkedRoleUnavailable": "Le rôle du lien ne peut pas être attribué ici. Choisissez-en un ci-dessous."
+        "linkedRoleUnavailable": "Le rôle du lien ne peut pas être attribué. Sélectionnez un rôle ci-dessous."
       },
       "scope": {
         "intro": "Un rôle donné pour une portée plus large couvre aussi tout ce qu'elle contient.",

@@ -240,7 +240,7 @@
         "heading": "Rol",
         "defaultRolesNote": "{count, plural, one {{roles} no aparece: todos lo reciben automáticamente.} other {{roles} no aparecen: todos los reciben automáticamente.}}",
         "createRole": "¿Necesitas otra cosa? <button>Crea un rol</button>.",
-        "linkedRoleUnavailable": "El rol del enlace no se puede asignar aquí. Elige uno abajo."
+        "linkedRoleUnavailable": "El rol del enlace no se puede asignar. Selecciona un rol abajo."
       },
       "scope": {
         "intro": "Un rol dado para un ámbito más amplio también cubre todo lo que contiene.",

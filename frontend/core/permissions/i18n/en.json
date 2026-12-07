@@ -240,7 +240,7 @@
         "heading": "Role",
         "defaultRolesNote": "{count, plural, one {{roles} isn't listed: everyone gets it automatically.} other {{roles} aren't listed: everyone gets them automatically.}}",
         "createRole": "Need something else? <button>Create a role</button>.",
-        "linkedRoleUnavailable": "The role in the link can't be assigned here. Pick one below."
+        "linkedRoleUnavailable": "The role in the link cannot be assigned. Select a role below."
       },
       "scope": {
         "intro": "A role given for a bigger scope also covers everything inside it.",

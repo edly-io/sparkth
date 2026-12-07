@@ -455,7 +455,7 @@ describe("AssignRolePage", () => {
 
     expect(screen.queryByRole("region", { name: "Selected role" })).not.toBeInTheDocument();
     expect(
-      screen.getByText("The role in the link can't be assigned here. Pick one below."),
+      screen.getByText("The role in the link cannot be assigned. Select a role below."),
     ).toBeInTheDocument();
   });
 

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { Copy, Pencil, Trash2, UserPlus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRoleEditor } from "@/app/dashboard/permissions/roles/role/hooks";
@@ -20,7 +20,7 @@ import { RiskChips } from "@/core/permissions/components/ui/RiskChips";
 import { RoleAssignees } from "@/core/permissions/components/ui/RoleAssignees";
 import { AutomaticRoleBadge, RoleTypeBadge } from "@/core/permissions/components/ui/RoleBadges";
 import { RolePermissionList } from "@/core/permissions/components/ui/RolePermissionList";
-import { usePermissionList, useRoleAccess } from "@/core/permissions/hooks";
+import { useIdParam, usePermissionList, useRoleAccess } from "@/core/permissions/hooks";
 import { ROLES_PATH, getAssignRolePath, getRolePath } from "@/core/permissions/paths";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type { RoleCreate } from "@/core/permissions/types";
@@ -37,8 +37,7 @@ export default function RolePage() {
   const tPermissions = useTranslations("permissions");
   const { token } = useAuth();
   const router = useRouter();
-  const idParam = Number(useSearchParams()?.get("id"));
-  const roleId = Number.isInteger(idParam) && idParam > 0 ? idParam : null;
+  const roleId = useIdParam("id");
   const { state, changed, setChecked, saveChecked, saveDetails } = useRoleEditor(roleId);
   const [editing, setEditing] = useState(false);
   const [duplicating, setDuplicating] = useState(false);

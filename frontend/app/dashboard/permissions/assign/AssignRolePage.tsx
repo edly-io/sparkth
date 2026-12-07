@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { twMerge } from "tailwind-merge";
 import { useAuth } from "@/core/auth/hooks";
@@ -17,7 +16,7 @@ import { GroupPicker } from "@/core/permissions/components/ui/GroupPicker";
 import { RolePicker } from "@/core/permissions/components/ui/RolePicker";
 import { ScopePicker } from "@/core/permissions/components/ui/ScopePicker";
 import { UserPicker } from "@/core/permissions/components/ui/UserPicker";
-import { useRoleAccess } from "@/core/permissions/hooks";
+import { useIdParam, useRoleAccess } from "@/core/permissions/hooks";
 import { MAX_ASSIGNEES, MIN_SEARCH_QUERY_LENGTH } from "@/core/permissions/constants";
 import { isScopeComplete } from "@/core/permissions/scopes";
 import { getRolePath, PEOPLE_PATH } from "@/core/permissions/paths";
@@ -52,9 +51,8 @@ const SUBMIT_ERRORS = {
  */
 export default function AssignRolePage() {
   const t = useTranslations("permissions");
-  // The role a link names by id, such as the one from that role's own page.
-  const linkedId = Number(useSearchParams()?.get("role"));
-  const linkedRoleId = Number.isInteger(linkedId) && linkedId > 0 ? linkedId : null;
+  // The role the link asks for, if any.
+  const linkedRoleId = useIdParam("role");
   const format = useFormatter();
   const { token } = useAuth();
   const access = usePermissionChecks(token, ASSIGN_ROLE_CHECKS);
@@ -102,7 +100,8 @@ export default function AssignRolePage() {
   const offeredRoles = roles.filter((offered) => !offered.is_default);
   const role = offeredRoles.find((offered) => offered.id === roleId) ?? null;
   const linkedRole = offeredRoles.find((offered) => offered.id === linkedRoleId) ?? null;
-  // From a role's page, leaving goes back there.
+  // Where Cancel and the Done link lead: the role's page when the link named a role, otherwise
+  // People & access.
   const returnTo = linkedRole
     ? {
         href: getRolePath(linkedRole.id),
