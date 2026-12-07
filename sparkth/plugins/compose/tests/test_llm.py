@@ -31,7 +31,13 @@ from sparkth.plugins.compose.lib.hooks import AgentStructuredReply
 from sparkth.plugins.compose.llm import complete_turn, stream_turn
 from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep, PlannerSetup, TurnRouting
 from sparkth.plugins.compose.tests.conftest import OTHER_AGENT, STUB_AGENT
-from sparkth.plugins.compose.tests.helpers import RecordingChatModel, handing_off_to, planner_answering
+from sparkth.plugins.compose.tests.helpers import (
+    RecordingChatModel,
+    finished_step,
+    handing_off_to,
+    planner_answering,
+    returned_to_planner_step,
+)
 
 TURN = [{"role": "user", "content": "Record the steps."}]
 LIMIT_NOTICE = "I've done as much as I can in one go. Send another message and I'll carry on from here."
@@ -599,10 +605,13 @@ def _step(agent: str, task: str) -> dict[str, str]:
 
 
 def _two_step_turn(*then: AIMessage) -> PlannerSetup:
-    """A turn with the stub and other agents whose planner hands a part to each, then replies ``then``."""
+    """A turn with the stub and other agents whose planner plans a step for each, hands each its step, then
+    replies ``then``."""
+    plan = {"steps": [_step(STUB_AGENT.name, "Write the lesson"), _step(OTHER_AGENT.name, "Build the activity")]}
     replies = [
-        _calling(STUB_AGENT.name, {"request": "Write the lesson"}, "c1"),
-        _calling(OTHER_AGENT.name, {"request": "Build the activity"}, "c2"),
+        _calling(SHOW_PLAN_TOOL_NAME, plan, "plan"),
+        _calling(STUB_AGENT.name, {"request": "Write the lesson", "step": 1}, "c1"),
+        _calling(OTHER_AGENT.name, {"request": "Build the activity", "step": 2}, "c2"),
         *then,
     ]
     return PlannerSetup(
@@ -613,7 +622,7 @@ def _two_step_turn(*then: AIMessage) -> PlannerSetup:
 
 
 def _two_replies(monkeypatch: pytest.MonkeyPatch) -> BaseChatProvider:
-    replies = iter([AIMessage("Here is the lesson."), AIMessage("Here is the activity.")])
+    replies = iter([finished_step("Here is the lesson."), finished_step("Here is the activity.")])
     return _provider(ScriptedChatModel(messages=replies), monkeypatch)
 
 
@@ -641,7 +650,7 @@ async def test_a_turn_ends_at_the_choices_an_agent_offered(stream: bool, monkeyp
 
 @pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
 async def test_the_limit_notice_shows_even_after_an_agent_wrote(stream: bool, monkeypatch: pytest.MonkeyPatch) -> None:
-    provider = _provider(ScriptedChatModel(messages=repeat(AIMessage("Here is the lesson."))), monkeypatch)
+    provider = _provider(ScriptedChatModel(messages=repeat(finished_step("Here is the lesson."))), monkeypatch)
     steps = range(1, MAX_STEPS_PER_TURN + 1)
     planner = _planner_replying(
         _calling(SHOW_PLAN_TOOL_NAME, {"steps": [_step(STUB_AGENT.name, f"Write {n}") for n in steps]}, "plan"),
@@ -686,9 +695,11 @@ async def test_a_turn_the_planner_answers_has_no_steps(monkeypatch: pytest.Monke
 async def test_a_refusal_after_an_agents_reply_shows_apart_from_it(
     stream: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    provider = _provider(ScriptedChatModel(messages=iter([AIMessage("Here is the lesson.")])), monkeypatch)
-    planner = _planner_replying(
-        _calling(STUB_AGENT.name, {"request": "Write the lesson"}), _calling(REFUSAL_TOOL_NAME, {}, "c2")
+    provider = _provider(ScriptedChatModel(messages=iter([finished_step("Here is the lesson.")])), monkeypatch)
+    planner = _planned_turn(
+        _plan_call(),
+        _calling(STUB_AGENT.name, {"request": "Write the lesson", "step": 1}),
+        _calling(REFUSAL_TOOL_NAME, {}, "c2"),
     )
 
     assert await _reply(planner, provider, stream) == f"Here is the lesson.\n\n{REFUSAL_MESSAGE}"
@@ -696,7 +707,7 @@ async def test_a_refusal_after_an_agents_reply_shows_apart_from_it(
 
 @pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
 async def test_the_planner_answers_when_the_agent_wrote_nothing(stream: bool, monkeypatch: pytest.MonkeyPatch) -> None:
-    provider = _provider(ScriptedChatModel(messages=iter([AIMessage("")])), monkeypatch)
+    provider = _provider(ScriptedChatModel(messages=iter([returned_to_planner_step()])), monkeypatch)
     planner = _planner_replying(
         _calling(STUB_AGENT.name, {"request": "Write the lesson"}), AIMessage("Nothing came back.")
     )
@@ -708,7 +719,7 @@ async def test_the_planner_answers_when_the_agent_wrote_nothing(stream: bool, mo
 async def test_the_planner_answers_when_a_later_agent_wrote_nothing(
     stream: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    replies = iter([AIMessage("Here is the lesson."), AIMessage("")])
+    replies = iter([finished_step("Here is the lesson."), finished_step("")])
     provider = _provider(ScriptedChatModel(messages=replies), monkeypatch)
 
     reply = await _reply(_two_step_turn(AIMessage("The activity could not be built.")), provider, stream)
@@ -731,9 +742,16 @@ async def test_a_turns_reply_metadata_is_the_agents_not_the_planners(monkeypatch
 
 async def test_an_agent_may_answer_again_after_another_step(monkeypatch: pytest.MonkeyPatch) -> None:
     replies = iter(
-        [AIMessage("Here is the lesson."), AIMessage("Here is the activity."), AIMessage("Lesson, revised.")]
+        [finished_step("Here is the lesson."), finished_step("Here is the activity."), AIMessage("Lesson, revised.")]
     )
-    planner = _two_step_turn(_calling(STUB_AGENT.name, {"request": "Revise the lesson"}, "c3"), AIMessage(""))
+    tasks = (STUB_AGENT.name, "Write the lesson"), (OTHER_AGENT.name, "Build the activity"), (STUB_AGENT.name, "Revise")
+    planner = _planned_turn(
+        _calling(SHOW_PLAN_TOOL_NAME, {"steps": [_step(agent, task) for agent, task in tasks]}, "plan"),
+        *(
+            _calling(agent, {"request": task, "step": number}, f"c{number}")
+            for number, (agent, task) in enumerate(tasks, start=1)
+        ),
+    )
 
     response = await complete_turn(
         TURN, _provider(ScriptedChatModel(messages=replies), monkeypatch), 50, planner_setup=planner
@@ -852,7 +870,7 @@ async def test_a_turn_stopped_at_its_limit_leaves_the_plan_waiting_at_the_next_s
 ) -> None:
     agents = [STUB_AGENT.name, OTHER_AGENT.name] * 4
     steps = tuple(PlannedStep(agent, f"Part {number}") for number, agent in enumerate(agents, start=1))
-    provider = _provider(ScriptedChatModel(messages=repeat(AIMessage("Here it is."))), monkeypatch)
+    provider = _provider(ScriptedChatModel(messages=repeat(finished_step("Here it is."))), monkeypatch)
     calls = [
         _calling(agent, {"request": f"Part {number}", "step": number}, f"c{number}")
         for number, agent in enumerate(agents[: MAX_STEPS_PER_TURN + 1], start=1)
