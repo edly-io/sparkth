@@ -810,7 +810,8 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
     that is still waiting for the author's answer doesn't call `report_step_outcome`, and the step
     stays in progress. Outside a plan the call does nothing.
   - `return_message_to_planner` is for a message that has nothing to do with the agent's work. The
-    agent writes nothing to the author, and the planner decides who answers the message instead.
+    agent writes nothing to the author, and the planner decides who answers the message instead,
+    which can't be that agent again in the same message.
 
   The author never sees these calls among an agent's tool calls, and they are not audited.
 - **Steps.** A step is one piece of work the planner gives to one agent. A step can span across
@@ -836,21 +837,23 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   The plan isn't part of the reply's text: the author's browser gets it as data, its tasks and the
   step it is at, when the plan is made and as each step starts and runs, and shows it above the
   reply. Each reply that showed the plan keeps it as it stood when the reply ended.
-- **Unfinished plans.** A plan a turn leaves unfinished, because an agent asked the author
-  something or the turn was stopped or failed, is kept with the reply until its last step has run.
-  A later message carries it on from the step it is at: that step again or the one after it when it
-  has run, since only the planner can tell whether its agent finished, and that step itself when it
-  hasn't. A message that doesn't carry the plan on, such as one about something else or a question
-  about why a step could not be done, leaves it as it was, for a later message to carry on. The plan ends only when the author asks to stop it, which
-  the planner does with its `drop_plan` tool. No message
+- **Unfinished plans.** A plan a turn leaves unfinished, because an agent asked the author something
+  or the turn was stopped or failed, is kept with the reply until its last step has run. A step has
+  run once its agent reported it finished: a step in progress, one that failed and one its agent
+  returned to the planner have not. A later message carries the plan on from the step it is at: the one after it
+  when it has run, and that step itself when it hasn't. When a step's agent returns the message to the
+  planner, the planner may go on to the step after it. A message that doesn't carry the plan on, such as one
+  about something else or a question about why a step could not be done, leaves it as it was, for a
+  later message to carry on. The plan ends only when the author asks to stop it, which the planner
+  does with its `drop_plan` tool. No message
   carries the plan on while a step left is for an agent that is no longer enabled. A message that
-  reaches its limit as the planner asks for the plan's next step ends with a note
-  Compose writes, not the planner: the tasks done, the tasks left, and the choices to continue or to
-  stop here. The plan then waits at that step.
+  reaches its limit as the planner asks for the plan's next step ends with a note Compose writes,
+  not the planner: the tasks done, the tasks left, and the choices to continue or to stop here. The
+  plan then waits at that step.
 - **Replies.** Each agent's reply streams as it is written, and a later step reads what earlier
   steps returned.
-  1. **A step whose agent's last tool call failed, or whose agent reported it failed.** The step
-     could not be performed. The turn ends after the agent's reply.
+  1. **A step whose agent's last tool call failed, whatever the agent reported, or whose agent
+     reported it failed.** The step has failed. The turn ends after the agent's reply.
   2. **On failure.** The plan stays at that step as it is not finished, and the next message that
      carries the plan on runs it again.
   3. **After a tool call fails in a step.** The author doesn't see what the agent writes while it

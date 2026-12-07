@@ -14,14 +14,13 @@ from sparkth.lib.log import get_logger
 from sparkth.plugins.compose.constants import (
     MAX_REJECTED_PLANNER_CALLS,
     MAX_STEPS_PER_TURN,
-    STEP_FAILED_NOTE,
     STOPPED_EARLY_NOTICE,
 )
 from sparkth.plugins.compose.enums import StepOutcome, TurnEventType
 from sparkth.plugins.compose.lib.enums import OptionsFence
 from sparkth.plugins.compose.planner.middleware.messages import get_step_number, get_step_results, with_calls
-from sparkth.plugins.compose.planner.middleware.plan import get_plan, get_rejection_reason
-from sparkth.plugins.compose.planner.types import ExistingPlan, PlannedStep, StepResult
+from sparkth.plugins.compose.planner.middleware.plan import get_outcome_or_none, get_plan, get_rejection_reason
+from sparkth.plugins.compose.planner.types import ExistingPlan, PlannedStep
 
 logger = get_logger(__name__)
 
@@ -154,8 +153,7 @@ def wait_for_author_while_step_in_progress(
     just_ran = get_step_results(state["messages"][-1:])
     if not just_ran:
         return None
-    result = just_ran[0].artifact
-    if isinstance(result, StepResult) and result.outcome is StepOutcome.IN_PROGRESS:
+    if get_outcome_or_none(just_ran[0]) is StepOutcome.IN_PROGRESS:
         logger.info("The step of '%s' is in progress; its agent waits for the author", just_ran[0].name)
         return {"jump_to": "end"}
     return None
@@ -163,7 +161,7 @@ def wait_for_author_while_step_in_progress(
 
 @before_model(can_jump_to=["end"], name="end_turn_after_failed_step")
 def end_turn_after_failed_step(state: AgentState[Any], runtime: Runtime[AuditModelInfo]) -> dict[str, Any] | None:
-    """End the turn as it stands when the latest step failed: its agent's last tool call did not succeed.
+    """End the turn as it stands when the latest step failed.
 
     Args:
         state: the planner's conversation so far
@@ -173,7 +171,7 @@ def end_turn_after_failed_step(state: AgentState[Any], runtime: Runtime[AuditMod
         A jump to the end of the turn after a failed step, or None to ask the planner
     """
     just_ran = get_step_results(state["messages"][-1:])
-    if not just_ran or not just_ran[0].text.startswith(STEP_FAILED_NOTE):
+    if not just_ran or get_outcome_or_none(just_ran[0]) is not StepOutcome.FAILED:
         return None
     logger.info("The step of '%s' could not be done; the turn ends there", just_ran[0].name)
     return {"jump_to": "end"}

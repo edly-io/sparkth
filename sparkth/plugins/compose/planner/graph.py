@@ -53,14 +53,13 @@ def _get_plan_or_none(existing_plan: ExistingPlan | None, agents: Sequence[str])
     return existing_plan
 
 
-def _get_step_state(number: int, plan: ExistingPlan) -> str:
-    """Where step ``number`` of ``plan`` stands, as the planner reads it: a step that has run is in
-    progress, and one that hasn't run is next."""
-    if number < plan.current_step:
+def _get_step_state(step_number: int, plan: ExistingPlan) -> str:
+    """Where step ``step_number`` of ``plan`` stands, as the planner reads it: the plan's current step is
+    done once it has finished, and the first step that isn't done is next."""
+    last_finished_step = plan.current_step if plan.has_current_step_run else plan.current_step - 1
+    if step_number <= last_finished_step:
         return "done"
-    if number > plan.current_step:
-        return "not started"
-    return "in progress" if plan.has_current_step_run else "next"
+    return "next" if step_number == last_finished_step + 1 else "not started"
 
 
 def render_planner_prompt(agents: Sequence[Agent], existing_plan: ExistingPlan | None) -> str:

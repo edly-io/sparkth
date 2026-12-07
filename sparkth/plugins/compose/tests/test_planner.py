@@ -20,6 +20,7 @@ from sparkth.plugins.compose.constants import (
     PLAN_TASK_MAX_CHARS,
     PLANNER_STEP_REQUEST,
     REFUSAL_MESSAGE,
+    REJECT_AGENT_RETURNED_MESSAGE,
     REJECT_MISSING_STEP_NUMBER,
     REJECT_OTHER_AGENTS_STEP,
     REJECT_PLAN_AFTER_A_STEP,
@@ -792,9 +793,11 @@ class TestThePlan:
 
 
 # A plan from an earlier message: the stub agent's step is in progress, and the other agent's is still to come.
+# A plan waiting at its first step, which has not finished.
 WRITE_THEN_BUILD = ExistingPlan(
     (PlannedStep(STUB_AGENT.name, "Write the lesson"), PlannedStep(OTHER_AGENT.name, "Build the activity")),
     current_step=1,
+    has_current_step_run=False,
 )
 
 
@@ -828,7 +831,7 @@ def _both_agents(
 
 def _publishing_agent(*outcomes: ToolFailure | None) -> AgentGraph:
     """The stub agent with a ``publish`` tool it calls once per outcome, a failure the tool raises or None for
-    a call that works, before it replies."""
+    a call that works, before it replies and reports its step finished."""
     left = iter(outcomes)
 
     def publish() -> str:
@@ -840,7 +843,8 @@ def _publishing_agent(*outcomes: ToolFailure | None) -> AgentGraph:
 
     call = {"name": "publish", "args": {}}
     replies = [AIMessage("", tool_calls=[{**call, "id": f"publish_{n}"}]) for n in range(len(outcomes))]
-    model = ScriptedChatModel(messages=iter([*replies, AIMessage("That is all I could do.")]), disable_streaming=True)
+    last = finished_step("That is all I could do.")
+    model = ScriptedChatModel(messages=iter([*replies, last]), disable_streaming=True)
     tool = StructuredTool.from_function(func=publish, name="publish", tags=[AUDIT_AT_HANDLER_TAG])
     return AgentGraph(
         STUB_AGENT, build_turn_agent(model, [tool], "Agent prompt.", 50, name=STUB_AGENT.name, context=Context())
@@ -962,6 +966,81 @@ class TestAPlanFromAnEarlierMessage:
 
         assert _plan_steps(reported) == [(1, False), (1, True)]
 
+    async def test_a_step_is_not_reported_as_run_while_its_agent_waits_for_the_author(self) -> None:
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write it", step=1)]))
+        stub_model = ScriptedChatModel(messages=iter([AIMessage("Who are the learners?")]))
+        reported: list[dict[str, Any]] = []
+
+        await _run(planner_model, *_both_agents(stub_model), existing_plan=WRITE_THEN_BUILD, reported=reported)
+
+        assert _plan_steps(reported) == [(1, False)]
+
+    async def test_a_step_its_agent_reported_failed_has_not_run_and_ends_the_turn(self) -> None:
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write it", step=1)]))
+        failed = {"name": REPORT_STEP_OUTCOME_CALLBACK_NAME, "args": {"outcome": "failed"}, "id": "callback"}
+        stub_model = ScriptedChatModel(messages=iter([AIMessage("I can't write it.", tool_calls=[failed])]))
+        reported: list[dict[str, Any]] = []
+
+        await _run(planner_model, *_both_agents(stub_model), existing_plan=WRITE_THEN_BUILD, reported=reported)
+
+        assert _plan_steps(reported) == [(1, False)]
+        assert len(planner_model.seen) == 1
+
+    async def test_a_step_whose_last_tool_call_failed_is_failed(self) -> None:
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Publish it", step=1)]))
+        publishing = _publishing_agent(ToolFailure("Moodle isn't connected."))
+        other = _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([])))
+
+        messages = await _run(planner_model, publishing, other, existing_plan=WRITE_THEN_BUILD)
+
+        result = next(m for m in messages if isinstance(m, ToolMessage))
+        assert result.artifact == StepResult("That is all I could do.", StepOutcome.FAILED)
+
+    async def test_the_step_after_one_its_agent_returned_to_the_planner_may_run(self) -> None:
+        """The agent let go of its step, so the planner decides what runs next."""
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write the lesson", step=1)]),
+            AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "Build the activity", "call_2", step=2)]),
+        )
+        stub_model = ScriptedChatModel(messages=iter([returned_to_planner_step()]))
+        other_model = RecordingChatModel(messages=iter([finished_step("Here is the activity.")]))
+        reported: list[dict[str, Any]] = []
+
+        await _run(
+            planner_model, *_both_agents(stub_model, other_model), existing_plan=WRITE_THEN_BUILD, reported=reported
+        )
+
+        assert len(other_model.seen) == 1
+        assert _plan_steps(reported) == [(1, False), (2, False), (2, True)]
+
+    @pytest.mark.parametrize("step", [None, 1], ids=["outside_a_plan", "in_a_plan"])
+    async def test_a_call_to_the_agent_that_returned_the_message_is_rejected(self, step: int | None) -> None:
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write the lesson", step=step)]),
+            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write the lesson", "call_2", step=step)]),
+        )
+        stub_model = RecordingChatModel(messages=repeat(returned_to_planner_step()))
+
+        messages = await _run(planner_model, *_both_agents(stub_model), existing_plan=WRITE_THEN_BUILD)
+
+        assert _rejected(messages, STUB_AGENT.name) == [REJECT_AGENT_RETURNED_MESSAGE]
+        assert len(stub_model.seen) == 1
+
+    async def test_a_step_that_was_reported_finished_is_not_run_again(self) -> None:
+        finished = ExistingPlan(WRITE_THEN_BUILD.steps, current_step=1, has_current_step_run=True)
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write the lesson", step=1)]),
+            AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "Build the activity", "call_2", step=2)]),
+        )
+        stub_model = RecordingChatModel(messages=iter([]))
+        other_model = RecordingChatModel(messages=iter([finished_step("Here is the activity.")]))
+
+        messages = await _run(planner_model, *_both_agents(stub_model, other_model), existing_plan=finished)
+
+        assert _rejected(messages, STUB_AGENT.name) == [REJECT_STEP_NOT_NEXT.format(step=1, next="2")]
+        assert stub_model.seen == []
+        assert len(other_model.seen) == 1
+
     async def test_a_rejected_call_and_a_step_outside_it_are_not_reported(self) -> None:
         planner_model = _planner_model(
             AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Build the activity", step=2)]),
@@ -976,18 +1055,18 @@ class TestAPlanFromAnEarlierMessage:
             reported=reported,
         )
 
-        assert _rejected(messages, STUB_AGENT.name) == [REJECT_OTHER_AGENTS_STEP.format(step=2)]
+        assert _rejected(messages, STUB_AGENT.name) == [REJECT_STEP_NOT_NEXT.format(step=2, next="1")]
         assert _step_results(messages) == [_step("Here is the quiz.")]
         assert _plan_steps(reported) == []
 
-    async def test_it_carries_on_at_its_step_in_progress_or_the_next_and_no_further(self) -> None:
+    async def test_it_carries_on_at_the_step_after_a_finished_one_and_no_further(self) -> None:
         plan = ExistingPlan((*WRITE_THEN_BUILD.steps, PlannedStep(STUB_AGENT.name, "Sum up")), current_step=1)
         planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Sum up", step=3)]))
         stub_model = RecordingChatModel(messages=iter([AIMessage("In short.")]))
 
         messages = await _run(planner_model, *_both_agents(stub_model), existing_plan=plan)
 
-        assert _rejected(messages, STUB_AGENT.name) == [REJECT_STEP_NOT_NEXT.format(step=3, next="1 or 2")]
+        assert _rejected(messages, STUB_AGENT.name) == [REJECT_STEP_NOT_NEXT.format(step=3, next="2")]
         assert stub_model.seen == []
 
     async def test_a_step_that_was_finished_is_rejected(self) -> None:
@@ -1016,17 +1095,6 @@ class TestAPlanFromAnEarlierMessage:
 
         assert _rejected(messages, OTHER_AGENT.name) == [REJECT_STEP_NOT_NEXT.format(step=2, next="1")]
         assert other_model.seen == []
-
-    async def test_a_step_that_ran_may_be_carried_on_or_followed_by_the_next(self) -> None:
-        """Its agent may have asked the author something, or finished: only the planner can tell."""
-        planner_model = _planner_model(
-            AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "Build the activity", step=2)])
-        )
-        other_model = RecordingChatModel(messages=iter([AIMessage("Here is the activity.")]))
-
-        await _run(planner_model, *_both_agents(other_model=other_model), existing_plan=WRITE_THEN_BUILD)
-
-        assert len(other_model.seen) == 1
 
     async def test_a_message_about_something_else_runs_without_it(self) -> None:
         planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "A quiz instead")]))
@@ -1077,7 +1145,7 @@ class TestAPlanFromAnEarlierMessage:
 
         assert len(other_model.seen) == 1
 
-    def test_the_planner_is_shown_what_is_done_in_progress_and_left(self) -> None:
+    def test_the_planner_is_shown_what_is_done_next_and_left(self) -> None:
         plan = ExistingPlan(
             (
                 PlannedStep(OTHER_AGENT.name, "Retrieve the course"),
@@ -1085,19 +1153,21 @@ class TestAPlanFromAnEarlierMessage:
                 PlannedStep(OTHER_AGENT.name, "Add an activity"),
             ),
             current_step=2,
+            has_current_step_run=False,
         )
 
         prompt = render_planner_prompt([STUB_AGENT, OTHER_AGENT], existing_plan=plan)
 
         assert f"1. Retrieve the course ({OTHER_AGENT.name}): done" in prompt
-        assert f"2. Redesign it ({STUB_AGENT.name}): in progress" in prompt
+        assert f"2. Redesign it ({STUB_AGENT.name}): next" in prompt
         assert f"3. Add an activity ({OTHER_AGENT.name}): not started" in prompt
 
-    def test_the_planner_is_shown_a_step_waiting_to_start_as_next(self) -> None:
-        plan = ExistingPlan(WRITE_THEN_BUILD.steps, current_step=2, has_current_step_run=False)
+    def test_the_planner_is_shown_the_step_after_a_finished_one_as_next(self) -> None:
+        plan = ExistingPlan(WRITE_THEN_BUILD.steps, current_step=1, has_current_step_run=True)
 
         prompt = render_planner_prompt([STUB_AGENT, OTHER_AGENT], existing_plan=plan)
 
+        assert f"1. Write the lesson ({STUB_AGENT.name}): done" in prompt
         assert f"2. Build the activity ({OTHER_AGENT.name}): next" in prompt
 
     def test_the_planner_is_shown_no_plan_without_an_existing_plan(self) -> None:
