@@ -44,8 +44,11 @@ def test_a_permission_can_be_granted_at_its_scope_and_at_every_ancestor_of_it() 
     course = PermissionScope("course", parent=org)
     quiz = PermissionScope("quiz", parent=course)
 
-    assert Permission("quiz.grade", scope=course).get_permission_scopes() == [course, org, GLOBAL]
-    assert quiz not in Permission("quiz.grade", scope=course).get_permission_scopes()
+    permission = Permission("quiz.grade", scope=course)
+
+    assert permission.get_grantable_permission_scopes() == [course, org, GLOBAL]
+    assert permission.is_grantable_at(course) and permission.is_grantable_at(GLOBAL)
+    assert not permission.is_grantable_at(quiz)
 
 
 def test_create_rejects_a_second_permission_with_the_same_name() -> None:

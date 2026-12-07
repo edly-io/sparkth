@@ -87,13 +87,17 @@ class Permission:
         PERMISSIONS.add_item(permission)
         return permission
 
-    def get_permission_scopes(self) -> list[PermissionScope]:
+    def get_grantable_permission_scopes(self) -> list[PermissionScope]:
         """Return the scopes this permission can be granted at.
 
         Returns:
             The permission's own scope, then each ancestor of it, nearest first.
         """
         return [self.scope, *self.scope.get_parents()]
+
+    def is_grantable_at(self, permission_scope: PermissionScope) -> bool:
+        """Return whether this permission can be granted at ``permission_scope``."""
+        return permission_scope in self.get_grantable_permission_scopes()
 
     def validate_check_scope(self, permission_scope: PermissionScope) -> None:
         """Check that this permission can be checked at ``permission_scope``.
@@ -107,7 +111,7 @@ class Permission:
         Raises:
             ValueError: If the permission cannot be granted at ``permission_scope``.
         """
-        if permission_scope not in self.get_permission_scopes():
+        if not self.is_grantable_at(permission_scope):
             raise ValueError(
                 f"Permission {self.name!r} is declared at scope {self.scope.name!r} and cannot be checked at "
                 f"{permission_scope.name!r}"
