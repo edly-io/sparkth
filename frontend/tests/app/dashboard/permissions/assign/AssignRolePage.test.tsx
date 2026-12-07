@@ -384,6 +384,24 @@ describe("AssignRolePage", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("does not call an assignment the API cannot take a missing role, user or group", async () => {
+    assignRoleToGroups.mockRejectedValue(
+      new ApiRequestError({ message: "Not allowed at this scope", fieldErrors: {} }, 422),
+    );
+    await renderLoaded();
+    await userEvent.click(screen.getByRole("button", { name: "Groups" }));
+    await pickGroup(/CS staff/);
+    await pickRole(/Course author/);
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await userEvent.click(screen.getByRole("radio", { name: /Whole platform/ }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Assign role" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn't assign the role. Try again.",
+    );
+  });
+
   it("says when the role cannot be assigned by this user, and stays on the scope step", async () => {
     assignRoleToGroups.mockRejectedValue(
       new ApiRequestError({ message: "Permission denied", fieldErrors: {} }, 403),

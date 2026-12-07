@@ -9,7 +9,7 @@ import {
   listRoles,
 } from "@/core/permissions/client";
 import type { AssignTo, GroupResponse, RoleResponse, ScopeChoice } from "@/core/permissions/types";
-import { ApiRequestError, isNotFoundError } from "@/lib/api/errors";
+import { ApiRequestError } from "@/lib/api/errors";
 
 /** Where loading the roles and groups stands: in flight, failed, or loaded with both lists. */
 type RolesAndGroupsState =
@@ -42,10 +42,10 @@ export function useRolesAndGroups(): RolesAndGroupsState {
 }
 
 /**
- * Where assigning a role stands; `outdated` means something picked has changed or no longer exists,
- * and `refused` that the signed-in user may not assign this role.
+ * Where assigning a role stands; `notFound` means the role, or a user or group picked, no longer
+ * exists, and `refused` that the signed-in user may not assign this role.
  */
-type AssignStatus = "idle" | "saving" | "failed" | "outdated" | "refused";
+type AssignStatus = "idle" | "saving" | "failed" | "notFound" | "refused";
 
 /** Assigns a role to users or to groups at one scope; `assign` answers whether it worked. */
 export function useAssignRole(): {
@@ -62,22 +62,19 @@ export function useAssignRole(): {
   const [status, setStatus] = useState<AssignStatus>("idle");
 
   const assign = async (roleId: number, assignTo: AssignTo, ids: number[], scope: ScopeChoice) => {
+    if (!token) throw new Error("not signed in");
+    const send = assignTo === "users" ? assignRoleToUsers : assignRoleToGroups;
     setStatus("saving");
     try {
-      if (!token) throw new Error("not signed in");
-      await (assignTo === "users" ? assignRoleToUsers : assignRoleToGroups)(
-        token,
-        roleId,
-        ids,
-        scope,
-      );
+      await send(token, roleId, ids, scope);
       setStatus("idle");
       return true;
     } catch (error) {
       console.error("Assigning the role failed:", error);
-      if (isNotFoundError(error)) {
-        setStatus("outdated");
-      } else if (error instanceof ApiRequestError && error.status === 403) {
+      const httpStatus = error instanceof ApiRequestError ? error.status : undefined;
+      if (httpStatus === 404) {
+        setStatus("notFound");
+      } else if (httpStatus === 403) {
         setStatus("refused");
       } else {
         setStatus("failed");

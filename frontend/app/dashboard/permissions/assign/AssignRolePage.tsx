@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Check } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { twMerge } from "tailwind-merge";
 import { useAuth } from "@/core/auth/hooks";
@@ -24,6 +23,7 @@ import { PEOPLE_PATH } from "@/core/permissions/paths";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
 import type {
+  AssignedSummary,
   AssignStep,
   AssignTo,
   GroupResponse,
@@ -34,8 +34,16 @@ import type {
 } from "@/core/permissions/types";
 import { usePluginContext } from "@/core/plugins/context";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
+import { AssignedNotice } from "./AssignedNotice";
 import { useAssignRole, useRolesAndGroups } from "./hooks";
 import { StepList } from "./StepList";
+
+/** The message for each way assigning can fail. */
+const SUBMIT_ERRORS = {
+  failed: "assign.submitFailed",
+  notFound: "assign.submitNotFound",
+  refused: "assign.submitRefused",
+} as const;
 
 /**
  * Picks who gets a role, several users or several groups, which role they get, and then where it
@@ -59,13 +67,7 @@ export default function AssignRolePage() {
   const [scope, setScope] = useState<ScopeChoice | null>(null);
   const [creatingRole, setCreatingRole] = useState(false);
   const [createdRoles, setCreatedRoles] = useState<RoleResponse[]>([]);
-  // What was assigned, kept as the Done step says it.
-  const [assigned, setAssigned] = useState<{
-    role: string;
-    assignees: string;
-    scope: string;
-    name: string;
-  } | null>(null);
+  const [assigned, setAssigned] = useState<AssignedSummary | null>(null);
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const isFirstRender = useRef(true);
 
@@ -98,6 +100,10 @@ export default function AssignRolePage() {
     .filter((offered) => offered.is_default)
     .map((offered) => formatRoleName(offered.name));
   const assignees = assignTo === "users" ? users : groups;
+  const submitError =
+    assignment.status === "idle" || assignment.status === "saving"
+      ? null
+      : SUBMIT_ERRORS[assignment.status];
 
   const submit = async () => {
     // The button is only enabled with a role and a complete scope.
@@ -108,7 +114,7 @@ export default function AssignRolePage() {
         role: formatRoleName(role.name),
         assignees: format.list(assignees.map(({ name }) => name)),
         scope: scope.scope,
-        name: scope.object?.name ?? "",
+        scopeObject: scope.object?.name ?? "",
       });
       setStep("done");
     }
@@ -263,40 +269,12 @@ export default function AssignRolePage() {
       )}
 
       {step === "done" && assigned && (
-        <div className="mt-7 flex gap-3 rounded-xl border border-success-100 bg-success-50 px-4 py-4 dark:border-success-700/40 dark:bg-success-700/15">
-          <Check className="mt-0.5 h-5 w-5 shrink-0 text-success-700" aria-hidden="true" />
-          <div className="space-y-1">
-            <h2
-              ref={stepHeading}
-              tabIndex={-1}
-              className="font-semibold text-foreground outline-none"
-            >
-              {t("assign.done.title", assigned)}
-            </h2>
-            <p className="text-sm text-muted-foreground">{t("assign.done.note")}</p>
-            <Link
-              href={PEOPLE_PATH}
-              className="inline-block pt-1 text-sm font-semibold text-primary-700 underline hover:text-primary-800"
-            >
-              {t("assign.done.back")}
-            </Link>
-          </div>
-        </div>
+        <AssignedNotice assigned={assigned} headingRef={stepHeading} />
       )}
 
-      {step === "where" && assignment.status === "failed" && (
+      {step === "where" && submitError && (
         <Alert severity="error" className="mt-6">
-          {t("assign.submitFailed")}
-        </Alert>
-      )}
-      {step === "where" && assignment.status === "outdated" && (
-        <Alert severity="error" className="mt-6">
-          {t("assign.submitOutdated")}
-        </Alert>
-      )}
-      {step === "where" && assignment.status === "refused" && (
-        <Alert severity="error" className="mt-6">
-          {t("assign.submitRefused")}
+          {t(submitError)}
         </Alert>
       )}
       {step !== "done" && (
