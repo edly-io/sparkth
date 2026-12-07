@@ -221,16 +221,17 @@
       "title": "Attribuer un rôle",
       "subtitle": "Choisissez qui reçoit l'accès, quel rôle, et où il s'applique.",
       "loading": "Chargement des rôles, des groupes et des plugins…",
-      "loadFailed": "Impossible de charger les rôles, les groupes et les plugins. Réessayez plus tard.",
+      "loadFailed": "Impossible de charger les rôles et les groupes. Réessayez plus tard.",
       "steps": {
         "label": "Étapes",
-        "assignee": "Bénéficiaire",
-        "scope": "Portée",
+        "whoAndRole": "Qui et rôle",
+        "where": "Où",
         "done": "Terminé",
         "finished": "(terminée)"
       },
       "assignee": {
         "heading": "Bénéficiaire",
+        "kind": "Attribuer à",
         "users": "Des utilisateurs",
         "groups": "Des groupes",
         "groupNote": "Tous les membres des groupes reçoivent le rôle. Les utilisateurs qui rejoignent un groupe plus tard le reçoivent aussi ; ceux qui le quittent le perdent."
@@ -243,33 +244,28 @@
       "scope": {
         "intro": "Un rôle donné pour une portée plus large couvre aussi tout ce qu'elle contient.",
         "plugin": {
-          "title": "Un plugin",
           "description": "Seulement dans un seul plugin."
         },
         "group": {
-          "title": "Un groupe",
           "description": "Gérer un seul groupe et ses membres."
         },
         "role": {
-          "title": "Un rôle",
           "description": "Gérer un seul rôle et qui le détient."
         },
         "user": {
-          "title": "Les données d'un utilisateur",
           "description": "Seulement ce qui appartient à cet utilisateur, comme ses conversations."
         },
         "whitelist": {
-          "title": "Liste blanche d'inscription",
           "description": "Qui peut s'inscrire à Sparkth."
         },
         "global": {
-          "title": "Toute la plateforme",
           "description": "Partout, y compris tout ce qui est listé ici.",
           "warning": "<strong>Ceci s'applique partout dans Sparkth</strong>, y compris chaque plugin et les données de chaque utilisateur."
         },
         "plugins": {
           "which": "Quel plugin",
-          "placeholder": "Rechercher un plugin par nom"
+          "placeholder": "Rechercher un plugin par nom",
+          "loadFailed": "Impossible de charger les plugins. Réessayez plus tard."
         },
         "groups": {
           "which": "Quel groupe",
@@ -285,7 +281,7 @@
           "noMatches": "Aucun utilisateur ne correspond à « {search} »."
         }
       },
-      "next": "Suivant : portée",
+      "next": "Suivant",
       "back": "Retour",
       "cancel": "Annuler",
       "submitFailed": "Impossible d'attribuer le rôle. Réessayez.",
@@ -300,6 +296,7 @@
         "label": "Trouver des utilisateurs",
         "placeholder": "Rechercher par nom, e-mail ou nom d'utilisateur",
         "listLabel": "Utilisateurs correspondants",
+        "detail": "{email} · {username}",
         "hint": "Tapez au moins {min, number} lettres, puis choisissez dans la liste. Ajoutez jusqu'à {max, number} utilisateurs.",
         "searching": "Recherche…",
         "searchFailed": "Impossible de rechercher des utilisateurs. Réessayez.",

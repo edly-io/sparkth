@@ -8,11 +8,8 @@ import {
   listGroups,
   listRoles,
 } from "@/core/permissions/client";
-import type { GroupResponse, RoleResponse, ScopeChoice } from "@/core/permissions/types";
+import type { AssignTo, GroupResponse, RoleResponse, ScopeChoice } from "@/core/permissions/types";
 import { ApiRequestError, isNotFoundError } from "@/lib/api/errors";
-
-/** Who a role is assigned to: several users or several groups. */
-export type AssignTo = "users" | "groups";
 
 /** Where loading the roles and groups stands: in flight, failed, or loaded with both lists. */
 type RolesAndGroupsState =
