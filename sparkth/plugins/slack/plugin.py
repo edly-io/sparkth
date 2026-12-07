@@ -1,7 +1,10 @@
 """Slack TA Bot plugin for Sparkth."""
 
+from fastapi import status
+
 import sparkth.plugins.slack.models  # noqa: F401 — registers tables in SQLModel metadata for Alembic
 from sparkth.lib.config.hooks import CONFIG_ADAPTERS, CONFIG_SCHEMAS
+from sparkth.lib.exceptions.handlers import register_exception_handler
 from sparkth.lib.frontend.hooks import (
     DISPLAY_INFO,
     FRONTEND_APPS,
@@ -16,7 +19,12 @@ from sparkth.lib.plugins import SparkthPlugin
 from sparkth.lib.routes import register_router
 from sparkth.plugins.slack.config import SlackConfig
 from sparkth.plugins.slack.constants import SLACK_PLUGIN_NAME
+from sparkth.plugins.slack.exceptions import WorkspaceAlreadyConnectedError
 from sparkth.plugins.slack.routes import router
+
+# Registered here, not in Slack.__init__: the class is constructed more than once and a second
+# registration of the same type raises.
+register_exception_handler(WorkspaceAlreadyConnectedError, status.HTTP_409_CONFLICT)
 
 
 class Slack(SparkthPlugin):
