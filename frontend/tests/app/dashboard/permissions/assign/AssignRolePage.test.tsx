@@ -292,13 +292,20 @@ describe("AssignRolePage", () => {
     ).toBeInTheDocument();
   });
 
-  it("says so when the plugins cannot be loaded", async () => {
+  it("still opens when the plugins cannot be loaded, and says so under the plugin scope", async () => {
     pluginContext.error = "Failed to fetch plugins";
-    renderWithIntl(<AssignRolePage />);
+    await renderLoaded();
+    await userEvent.click(screen.getByRole("button", { name: "Groups" }));
+    await pickGroup(/CS staff/);
+    await pickRole(/Course author/);
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Couldn't load the roles, groups and plugins. Try again later.",
+    await userEvent.click(screen.getByRole("radio", { name: /^Plugin/ }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Couldn't load the plugins. Try again later.",
     );
+    expect(screen.queryByRole("combobox", { name: "Which plugin" })).not.toBeInTheDocument();
   });
 
   it("shows a spinner while the roles and groups load", () => {
@@ -315,7 +322,7 @@ describe("AssignRolePage", () => {
     renderWithIntl(<AssignRolePage />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Couldn't load the roles, groups and plugins. Try again later.",
+      "Couldn't load the roles and groups. Try again later.",
     );
   });
 });

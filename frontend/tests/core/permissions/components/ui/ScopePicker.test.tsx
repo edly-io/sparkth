@@ -40,13 +40,19 @@ function plugin(pluginName: string, displayName: string): PluginState {
 const PLUGINS = [plugin("openedx", "Open edX"), plugin("compose", "Compose")];
 
 /** A scope picker that keeps its own choice and reports every change to `onChange`. */
-function Picker({ onChange = () => {} }: { onChange?: (choice: ScopeChoice) => void }) {
+function Picker({
+  onChange = () => {},
+  plugins = PLUGINS,
+}: {
+  onChange?: (choice: ScopeChoice) => void;
+  plugins?: PluginState[] | null;
+}) {
   const [choice, setChoice] = useState<ScopeChoice | null>(null);
   return (
     <ScopePicker
       roles={[COURSE_AUTHOR]}
       groups={[CS_STAFF, MATH]}
-      plugins={PLUGINS}
+      plugins={plugins}
       value={choice}
       onChange={(next) => {
         setChoice(next);
@@ -198,6 +204,17 @@ describe("ScopePicker", () => {
       scope: "plugin",
       object: { id: "openedx", name: "Open edX" },
     });
+  });
+
+  it("says the plugins could not be loaded instead of asking which one", async () => {
+    renderWithIntl(<Picker plugins={null} />);
+
+    await userEvent.click(screen.getByRole("radio", { name: /^Plugin/ }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Couldn't load the plugins. Try again later.",
+    );
+    expect(screen.queryByRole("combobox", { name: "Which plugin" })).not.toBeInTheDocument();
   });
 
   it("says when no plugin matches the search", async () => {

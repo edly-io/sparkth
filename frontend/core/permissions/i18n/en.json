@@ -221,7 +221,7 @@
       "title": "Assign role",
       "subtitle": "Choose who gets access, which role they get, and where it applies.",
       "loading": "Loading the roles, groups and plugins…",
-      "loadFailed": "Couldn't load the roles, groups and plugins. Try again later.",
+      "loadFailed": "Couldn't load the roles and groups. Try again later.",
       "steps": {
         "label": "Steps",
         "whoAndRole": "Who and role",
@@ -261,7 +261,8 @@
         },
         "plugins": {
           "which": "Which plugin",
-          "placeholder": "Search plugins by name"
+          "placeholder": "Search plugins by name",
+          "loadFailed": "Couldn't load the plugins. Try again later."
         },
         "groups": {
           "which": "Which group",

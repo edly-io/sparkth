@@ -221,7 +221,7 @@
       "title": "Asignar rol",
       "subtitle": "Elige quién recibe acceso, qué rol recibe y dónde se aplica.",
       "loading": "Cargando los roles, los grupos y los plugins…",
-      "loadFailed": "No se pudieron cargar los roles, los grupos y los plugins. Inténtalo más tarde.",
+      "loadFailed": "No se pudieron cargar los roles y los grupos. Inténtalo más tarde.",
       "steps": {
         "label": "Pasos",
         "whoAndRole": "Quién y rol",
@@ -261,7 +261,8 @@
         },
         "plugins": {
           "which": "Qué plugin",
-          "placeholder": "Busca plugins por nombre"
+          "placeholder": "Busca plugins por nombre",
+          "loadFailed": "No se pudieron cargar los plugins. Inténtalo más tarde."
         },
         "groups": {
           "which": "Qué grupo",
