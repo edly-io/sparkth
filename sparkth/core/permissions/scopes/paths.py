@@ -39,8 +39,8 @@ async def get_scope_paths(
     """Resolve scope object ids to the scope paths a permission check runs at.
 
     An id whose record is stored gets the record's own path, with its ancestors. Any other id gets the
-    one-segment path of the id. Only the canonical spelling of an id matches its record, so an id in
-    another spelling gets the one-segment path. The ids of a scope with no model are not looked up.
+    one-segment path of the id. An id in another spelling of the same value (``07`` for ``7``, an
+    upper-case UUID) gets the path of the same record. The ids of a scope with no model are not looked up.
 
     Args:
         permission_scope: The scope the ids belong to

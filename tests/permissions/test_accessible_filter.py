@@ -39,6 +39,9 @@ async def quizzes(session: AsyncSession) -> None:
         pytest.param({("nested_org", "5/nested_course:9")}, [], id="slash-in-an-id-grants-nothing"),
         pytest.param({("nested_course", "1")}, [], id="segment-prefix-does-not-match"),
         pytest.param({("nested_quiz", "02")}, [], id="non-canonical-own-id"),
+        pytest.param(
+            {("nested_quiz", "02"), ("nested_quiz", "3")}, [3], id="non-canonical-own-id-beside-a-canonical-one"
+        ),
         pytest.param({("nested_course", "12")}, [6], id="ancestor-as-a-middle-segment"),
         pytest.param({("course", "9")}, [], id="name-that-ends-a-stored-name-in-the-last-segment"),
         pytest.param({("course", "12")}, [], id="name-that-ends-a-stored-name-in-a-middle-segment"),
