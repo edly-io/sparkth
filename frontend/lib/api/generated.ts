@@ -1337,8 +1337,8 @@ export interface paths {
          * @description Make the role grant exactly the listed permissions, in one transaction.
          *
          *     Grants what is missing and revokes what is not listed. Refused with 422, changing nothing, when a
-         *     permission being added is not registered, and with 409 for a role shipped with Sparkth. Returns the
-         *     updated RoleResponse.
+         *     permission being added is not registered or cannot be granted at a scope the role is assigned at, and
+         *     with 409 for a role shipped with Sparkth. Returns the updated RoleResponse.
          */
         put: operations["set_role_permissions_api_v1_permissions_roles__role_id__permissions_put"];
         post?: never;
