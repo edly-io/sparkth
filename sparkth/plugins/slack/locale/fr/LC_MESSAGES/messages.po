@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sparkth 0.1.11\n"
 "Report-Msgid-Bugs-To: https://github.com/edly-io/sparkth/issues\n"
-"POT-Creation-Date: 2026-11-17 16:35+0500\n"
+"POT-Creation-Date: 2026-12-08 11:07+0500\n"
 "PO-Revision-Date: 2026-08-14 07:25+0500\n"
 "Last-Translator: Hamza Shafique <hamza.shafique1@arbisoft.com>\n"
 "Language: fr\n"
@@ -68,53 +68,58 @@ msgstr ""
 "Une erreur s'est produite pendant la recherche. Veuillez réessayer dans "
 "un instant."
 
-#: sparkth/plugins/slack/plugin.py:33 sparkth/plugins/slack/plugin.py:38
+#: sparkth/plugins/slack/constants.py:34
+msgid ""
+"A Slack workspace is already connected. Disconnect it first before "
+"connecting a new one."
+msgstr ""
+"Un espace de travail Slack est déjà connecté. Déconnectez-le avant d'en "
+"connecter un nouveau."
+
+#: sparkth/plugins/slack/plugin.py:41 sparkth/plugins/slack/plugin.py:46
 msgid "Slack TA Bot"
 msgstr "Slack TA Bot"
 
-#: sparkth/plugins/slack/plugin.py:34
+#: sparkth/plugins/slack/plugin.py:42
 msgid "Answer student questions in Slack from your course materials"
 msgstr ""
 "Répondez aux questions des étudiants dans Slack à partir de vos supports "
 "de cours"
 
-#: sparkth/plugins/slack/routes/__init__.py:461
-#: sparkth/plugins/slack/routes/oauth.py:150
+#: sparkth/plugins/slack/routes/__init__.py:424
+#: sparkth/plugins/slack/routes/oauth.py:137
 msgid "Slack workspace not connected"
 msgstr "Espace de travail Slack non connecté"
 
-#: sparkth/plugins/slack/routes/oauth.py:74
+#: sparkth/plugins/slack/routes/oauth.py:73
 msgid "OAuth state expired. Please try again."
 msgstr "L'état OAuth a expiré. Veuillez réessayer."
 
-#: sparkth/plugins/slack/routes/oauth.py:78
+#: sparkth/plugins/slack/routes/oauth.py:77
 msgid "Invalid OAuth state."
 msgstr "État OAuth non valide."
 
-#: sparkth/plugins/slack/routes/oauth.py:88
+#: sparkth/plugins/slack/routes/oauth.py:87
 msgid "Failed to exchange Slack authorization code."
 msgstr "Impossible d'échanger le code d'autorisation Slack."
 
-#: sparkth/plugins/slack/routes/oauth.py:93
+#: sparkth/plugins/slack/routes/oauth.py:92
 msgid "Could not reach Slack. Please try again."
 msgstr "Impossible de joindre Slack. Veuillez réessayer."
 
-#: sparkth/plugins/slack/routes/oauth.py:109
-msgid ""
-"You already have a Slack workspace connected. Disconnect it first before "
-"connecting a new one."
-msgstr ""
-"Vous avez déjà un espace de travail Slack connecté. Déconnectez-le avant "
-"d'en connecter un nouveau."
-
-#: sparkth/plugins/slack/routes/oauth.py:115
-msgid "This Slack workspace is already connected to another account."
-msgstr "Cet espace de travail Slack est déjà connecté à un autre compte."
-
-#: sparkth/plugins/slack/routes/oauth.py:121
+#: sparkth/plugins/slack/routes/oauth.py:108
 msgid "Unexpected response from Slack. Please try again."
 msgstr "Réponse inattendue de Slack. Veuillez réessayer."
 
+#: sparkth/plugins/slack/routes/oauth.py:147
+msgid "Only the user who connected this Slack workspace can disconnect it."
+msgstr ""
+"Seul l'utilisateur qui a connecté cet espace de travail Slack peut le "
+"déconnecter."
+
 #~ msgid "User not authenticated"
 #~ msgstr "Utilisateur non authentifié"
+
+#~ msgid "This Slack workspace is already connected to another account."
+#~ msgstr "Cet espace de travail Slack est déjà connecté à un autre compte."
 

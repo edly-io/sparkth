@@ -14,7 +14,6 @@ from sparkth.lib.i18n import _
 from sparkth.lib.log import get_logger
 from sparkth.plugins.slack.config import SlackSettings, get_slack_settings
 from sparkth.plugins.slack.enums import ConnectionEventType
-from sparkth.plugins.slack.exceptions import UserAlreadyConnectedError, WorkspaceAlreadyConnectedError
 from sparkth.plugins.slack.models import SlackConnectionLog
 from sparkth.plugins.slack.oauth import decode_state, exchange_code_for_tokens, generate_authorization_url
 from sparkth.plugins.slack.routes.dependencies import require_slack_use
@@ -102,18 +101,6 @@ async def oauth_callback(
             token_data["access_token"],
             token_data["bot_user_id"],
         )
-    except UserAlreadyConnectedError as exc:
-        logger.warning("User %s already has an active Slack workspace connected", user_id)
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=_("You already have a Slack workspace connected. Disconnect it first before connecting a new one."),
-        ) from exc
-    except WorkspaceAlreadyConnectedError as exc:
-        logger.warning("Slack workspace %s already connected to another account", token_data.get("team", {}).get("id"))
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=_("This Slack workspace is already connected to another account."),
-        ) from exc
     except (KeyError, TypeError) as exc:
         logger.error("Unexpected Slack token response structure for user %s: %s", user_id, exc)
         raise HTTPException(
@@ -143,11 +130,22 @@ async def disconnect_workspace(
     service: WorkspaceService = Depends(get_workspace_service),
     session: AsyncSession = Depends(get_async_session),
 ) -> dict[str, str]:
-    """Disconnect the Slack workspace for the current user."""
-    workspace = await service.get(session, user_id)
+    """Disconnect the instance's Slack workspace."""
+    workspace = await service.get_connected_or_none(session)
     if not workspace:
         logger.warning("Disconnect requested but no workspace found for user %d", user_id)
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=_("Slack workspace not connected"))
+    if workspace.user_id != user_id:
+        logger.warning(
+            "User %d tried to disconnect Slack workspace %s connected by user %d",
+            user_id,
+            workspace.id,
+            workspace.user_id,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=_("Only the user who connected this Slack workspace can disconnect it."),
+        )
 
     try:
         session.add(
@@ -161,12 +159,13 @@ async def disconnect_workspace(
     except SQLAlchemyError as exc:
         await session.rollback()
         logger.error("Failed to log Slack disconnect event for user %d: %s", user_id, exc)
+        await session.refresh(workspace)  # the rollback expired it
 
     # TODO: the connection-log commit above and service.delete() below run in
     # separate transactions — a crash between them leaves a DISCONNECTED log
     # entry while the workspace remains active. Wrap both in a single
     # transaction when revisiting this area.
-    await service.delete(session, user_id)
+    await service.delete(session, workspace)
     return {"detail": "Slack workspace disconnected successfully"}
 
 
@@ -174,12 +173,11 @@ async def disconnect_workspace(
     "/oauth/status", response_model=SlackConnectionStatusResponse, dependencies=[Depends(require_slack_use)]
 )
 async def get_connection_status(
-    user_id: int = Depends(get_current_user_id),
     service: WorkspaceService = Depends(get_workspace_service),
     session: AsyncSession = Depends(get_async_session),
 ) -> SlackConnectionStatusResponse:
-    """Return Slack connection status for the current user."""
-    workspace = await service.get(session, user_id)
+    """Return the instance's Slack connection status."""
+    workspace = await service.get_connected_or_none(session)
     if not workspace:
         return SlackConnectionStatusResponse(connected=False)
     return SlackConnectionStatusResponse(
