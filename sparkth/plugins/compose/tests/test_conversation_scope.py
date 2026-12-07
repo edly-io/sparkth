@@ -181,3 +181,20 @@ async def test_the_probe_agrees_with_the_conversation_route(
     assert [item["allowed"] for item in response.json()] == [True, False]
     assert (await client.get(f"/api/v1/compose/conversations/{own_uuid}")).status_code == 200
     assert (await client.get(f"/api/v1/compose/conversations/{other_uuid}")).status_code == 403
+
+
+async def test_the_probe_agrees_with_the_conversation_route_for_an_upper_case_uuid(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    own_uuid = (await seed_conversation(session, cast(int, current_user.id))).upper()
+    other_uuid = (await seed_conversation(session, OTHER_USER_ID)).upper()
+    checks = [
+        {"permission": CONVERSATION_READ.name, "scope": CONVERSATION.name, "scope_object_id": conversation_uuid}
+        for conversation_uuid in (own_uuid, other_uuid)
+    ]
+
+    response = await client.post("/api/v1/permissions/can/batch", json=checks)
+
+    assert [item["allowed"] for item in response.json()] == [True, False]
+    assert (await client.get(f"/api/v1/compose/conversations/{own_uuid}")).status_code == 200
+    assert (await client.get(f"/api/v1/compose/conversations/{other_uuid}")).status_code == 403
