@@ -49,7 +49,7 @@ export function ScopePicker({
   return (
     <div className="space-y-4">
       <fieldset className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2.5">
-        <legend className="sr-only">{t("steps.scope")}</legend>
+        <legend className="sr-only">{t("steps.where")}</legend>
         {OFFERED_SCOPES.map((scope) => (
           <label
             key={scope}

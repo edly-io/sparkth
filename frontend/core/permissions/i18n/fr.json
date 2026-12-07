@@ -224,13 +224,14 @@
       "loadFailed": "Impossible de charger les rôles et les groupes. Réessayez plus tard.",
       "steps": {
         "label": "Étapes",
-        "assignee": "Bénéficiaire",
-        "scope": "Portée",
+        "whoAndRole": "Qui et rôle",
+        "where": "Où",
         "done": "Terminé",
         "finished": "(terminée)"
       },
       "assignee": {
         "heading": "Bénéficiaire",
+        "kind": "Attribuer à",
         "users": "Des utilisateurs",
         "groups": "Des groupes",
         "groupNote": "Tous les membres des groupes reçoivent le rôle. Les utilisateurs qui rejoignent un groupe plus tard le reçoivent aussi ; ceux qui le quittent le perdent."
@@ -268,13 +269,14 @@
           "placeholder": "Rechercher un rôle par nom"
         }
       },
-      "next": "Suivant : portée",
+      "next": "Suivant",
       "back": "Retour",
       "cancel": "Annuler",
       "users": {
         "label": "Trouver des utilisateurs",
         "placeholder": "Rechercher par nom, e-mail ou nom d'utilisateur",
         "listLabel": "Utilisateurs correspondants",
+        "detail": "{email} · {username}",
         "hint": "Tapez au moins {min, number} lettres, puis choisissez dans la liste. Ajoutez jusqu'à {max, number} utilisateurs.",
         "searching": "Recherche…",
         "searchFailed": "Impossible de rechercher des utilisateurs. Réessayez.",

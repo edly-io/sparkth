@@ -224,13 +224,14 @@
       "loadFailed": "No se pudieron cargar los roles y los grupos. Inténtalo más tarde.",
       "steps": {
         "label": "Pasos",
-        "assignee": "Destinatario",
-        "scope": "Ámbito",
+        "whoAndRole": "Quién y rol",
+        "where": "Dónde",
         "done": "Listo",
         "finished": "(terminado)"
       },
       "assignee": {
         "heading": "Destinatario",
+        "kind": "Asignar a",
         "users": "Usuarios",
         "groups": "Grupos",
         "groupNote": "Todos los miembros de los grupos reciben el rol. Los usuarios que se unan a un grupo después también lo reciben; quienes salgan lo pierden."
@@ -268,13 +269,14 @@
           "placeholder": "Busca roles por nombre"
         }
       },
-      "next": "Siguiente: ámbito",
+      "next": "Siguiente",
       "back": "Atrás",
       "cancel": "Cancelar",
       "users": {
         "label": "Buscar usuarios",
         "placeholder": "Busca por nombre, correo o nombre de usuario",
         "listLabel": "Usuarios que coinciden",
+        "detail": "{email} · {username}",
         "hint": "Escribe al menos {min, number} letras y elige de la lista. Añade hasta {max, number} usuarios.",
         "searching": "Buscando…",
         "searchFailed": "No se pudo buscar usuarios. Inténtalo de nuevo.",

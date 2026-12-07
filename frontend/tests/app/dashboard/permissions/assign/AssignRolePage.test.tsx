@@ -86,13 +86,16 @@ describe("AssignRolePage", () => {
         name: "People & access",
       }),
     ).toHaveAttribute("href", "/dashboard/permissions/people");
-    const [assignee, scope, done] = within(
+    const [whoAndRole, where, done] = within(
       screen.getByRole("list", { name: "Steps" }),
     ).getAllByRole("listitem");
-    expect(assignee).toHaveTextContent("Assignee");
-    expect(scope).toHaveTextContent("Scope");
+    expect(whoAndRole).toHaveTextContent("Who and role");
+    expect(where).toHaveTextContent("Where");
     expect(done).toHaveTextContent("Done");
-    expect(assignee).toHaveAttribute("aria-current", "step");
+    expect(whoAndRole).toHaveAttribute("aria-current", "step");
+    expect(
+      within(screen.getByRole("group", { name: "Assign to" })).getAllByRole("button"),
+    ).toHaveLength(2);
   });
 
   it("offers every role but the ones everyone gets, and says why", async () => {
@@ -132,7 +135,7 @@ describe("AssignRolePage", () => {
 
   it("goes on only once someone and a role are picked", async () => {
     await renderLoaded();
-    const next = screen.getByRole("button", { name: "Next: scope" });
+    const next = screen.getByRole("button", { name: "Next" });
     expect(next).toBeDisabled();
 
     await userEvent.type(screen.getByRole("combobox", { name: "Find users" }), "sa");
@@ -163,7 +166,7 @@ describe("AssignRolePage", () => {
       "CS staff",
       "Math instructors",
     ]);
-    expect(screen.getByRole("button", { name: "Next: scope" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
   });
 
   it("keeps the users picked while the groups are looked at, and needs a group to go on", async () => {
@@ -171,7 +174,7 @@ describe("AssignRolePage", () => {
     await userEvent.type(screen.getByRole("combobox", { name: "Find users" }), "sa");
     await userEvent.click(await screen.findByRole("option", { name: /Sara Ahmed/ }));
     await pickRole(/Course author/);
-    const next = screen.getByRole("button", { name: "Next: scope" });
+    const next = screen.getByRole("button", { name: "Next" });
 
     await userEvent.click(screen.getByRole("button", { name: "Groups" }));
     expect(next).toBeDisabled();
@@ -196,10 +199,10 @@ describe("AssignRolePage", () => {
     await pickGroup(/CS staff/);
     await pickRole(/Course author/);
 
-    await userEvent.click(screen.getByRole("button", { name: "Next: scope" }));
-    expect(screen.getByRole("heading", { level: 2, name: "Scope" })).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByRole("heading", { level: 2, name: "Where" })).toHaveFocus();
     const steps = within(screen.getByRole("list", { name: "Steps" })).getAllByRole("listitem");
-    expect(steps[0]).toHaveTextContent("Assignee (finished)");
+    expect(steps[0]).toHaveTextContent("Who and role (finished)");
     expect(steps[1]).toHaveAttribute("aria-current", "step");
     expect(screen.queryByRole("combobox", { name: "Find a role" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
@@ -216,9 +219,9 @@ describe("AssignRolePage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Groups" }));
     await pickGroup(/CS staff/);
     await pickRole(/Course author/);
-    await userEvent.click(screen.getByRole("button", { name: "Next: scope" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
 
-    expect(screen.getByRole("heading", { level: 2, name: "Scope" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Where" })).toBeInTheDocument();
     expect(
       screen.getByText("A role given for a bigger scope also covers everything inside it."),
     ).toBeInTheDocument();
@@ -226,7 +229,7 @@ describe("AssignRolePage", () => {
     await userEvent.click(screen.getByRole("combobox", { name: "Which group" }));
     await userEvent.click(screen.getByRole("option", { name: "Math instructors" }));
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
-    await userEvent.click(screen.getByRole("button", { name: "Next: scope" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
 
     expect(screen.getByRole("radio", { name: /One group/ })).toBeChecked();
     expect(screen.getByRole("combobox", { name: "Which group" })).toHaveValue("Math instructors");
