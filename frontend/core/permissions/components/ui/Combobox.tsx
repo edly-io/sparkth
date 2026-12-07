@@ -42,6 +42,11 @@ interface ComboboxProps<T> {
   inputRef?: RefObject<HTMLInputElement | null>;
 }
 
+/** The id of the option at `index` in the list of the combobox whose id is `comboboxId`. */
+function getOptionId(comboboxId: string, index: number): string {
+  return `${comboboxId}-option-${index}`;
+}
+
 /** A search box with a list of options under it to choose from, by mouse or keyboard. */
 export function Combobox<T>({
   label,
@@ -67,7 +72,6 @@ export function Combobox<T>({
   const searchId = `${id}-search`;
   const listId = `${id}-list`;
   const descriptionId = `${id}-description`;
-  const getOptionId = (index: number) => `${id}-option-${index}`;
   const [isOpen, setIsOpen] = useState(false);
   const shown = isOpen ? options : [];
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -86,11 +90,11 @@ export function Combobox<T>({
   // Focus stays in the search box, so the browser does not scroll the highlighted option itself.
   useEffect(() => {
     if (activeIndex >= 0) {
-      document.getElementById(`${id}-option-${activeIndex}`)?.scrollIntoView({ block: "nearest" });
+      document.getElementById(getOptionId(id, activeIndex))?.scrollIntoView({ block: "nearest" });
     }
   }, [id, activeIndex]);
 
-  const choose = (option: T) => {
+  const chooseOption = (option: T) => {
     if (isOptionSelected(option)) return;
     onChoose(option);
     if (!multiple) setIsOpen(false);
@@ -117,7 +121,7 @@ export function Combobox<T>({
       case "Enter":
         if (shown[activeIndex] !== undefined) {
           event.preventDefault();
-          choose(shown[activeIndex]);
+          chooseOption(shown[activeIndex]);
         }
         break;
       case "Escape":
@@ -145,7 +149,7 @@ export function Combobox<T>({
           aria-expanded={isExpanded}
           aria-controls={isExpanded ? listId : undefined}
           aria-autocomplete="list"
-          aria-activedescendant={activeIndex >= 0 ? getOptionId(activeIndex) : undefined}
+          aria-activedescendant={activeIndex >= 0 ? getOptionId(id, activeIndex) : undefined}
           aria-describedby={description ? descriptionId : undefined}
           autoComplete="off"
           placeholder={placeholder}
@@ -194,12 +198,12 @@ export function Combobox<T>({
             {shown.map((option, index) => (
               <li
                 key={getOptionKey(option)}
-                id={getOptionId(index)}
+                id={getOptionId(id, index)}
                 role="option"
                 aria-selected={isOptionSelected(option)}
                 // Keeps focus in the search box while the click chooses the option.
                 onMouseDown={(event) => event.preventDefault()}
-                onClick={() => choose(option)}
+                onClick={() => chooseOption(option)}
                 className={twMerge(
                   "cursor-pointer rounded-md px-2.5 py-2 hover:bg-primary-50/60",
                   index === activeIndex && "bg-primary-50",
