@@ -292,7 +292,7 @@ async def _attach_requested_documents(turn: _TurnData, attachable_document_ids: 
     for attachment in attached.created:
         turn.attachment_analytics.schedule_document_attached(
             document_id=attachment.document_id,
-            source="completion_request",
+            source="turn_request",
             occurred_at=attachment.attached_at,
         )
     if attached.skipped_count:
@@ -325,7 +325,7 @@ async def _store_incoming_turn(turn: _TurnData) -> list[UploadedFile]:
     )
     for stored in incoming_messages:
         # Instructor turns only: an assistant turn in the request is history the client
-        # replayed, and assistant output is counted by compose.completion_served instead.
+        # replayed, and assistant output is counted by compose.turn_served instead.
         if stored.role != "user":
             continue
         turn.turn_analytics.schedule_message_sent(
@@ -460,7 +460,7 @@ async def _complete_reply(
         tokens_used=tokens_used,
         metadata=response.get("metadata"),
     )
-    _schedule_completion_analytics(turn.turn_analytics, response, assistant_message.created_at)
+    _schedule_turn_served_analytics(turn.turn_analytics, response, assistant_message.created_at)
 
     return ConversationTurnResponse(
         message=ChatMessage(
@@ -476,7 +476,7 @@ async def _complete_reply(
     )
 
 
-def _schedule_completion_analytics(
+def _schedule_turn_served_analytics(
     turn_analytics: ComposeTurnAnalytics, response: dict[str, Any], occurred_at: datetime
 ) -> None:
     """Queue the analytics of a reply that was not streamed.
@@ -490,7 +490,7 @@ def _schedule_completion_analytics(
     # it would count zero forever.
     response_metadata = response.get("metadata") or {}
     executions = response_metadata.get("tool_executions") or []
-    turn_analytics.schedule_completion(
+    turn_analytics.schedule_turn_served(
         rag_used=bool(response.get("section_selections")),
         streamed=False,
         executed_tools=executed_tools_from(executions),

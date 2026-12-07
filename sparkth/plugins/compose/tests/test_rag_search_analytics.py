@@ -114,4 +114,4 @@ async def test_a_failed_search_emit_still_records_the_completion(analytics_sessi
     ):
         await _stream()
 
-    assert len(await _rows(analytics_session, "compose.completion_served")) == 1
+    assert len(await _rows(analytics_session, "compose.turn_served")) == 1
