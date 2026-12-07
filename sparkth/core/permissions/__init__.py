@@ -96,26 +96,15 @@ class Permission:
         return [self.scope, *self.scope.get_parents()]
 
     def is_grantable_at(self, permission_scope: PermissionScope) -> bool:
-        """Return whether this permission can be granted at ``permission_scope``."""
-        return permission_scope in self.get_grantable_permission_scopes()
-
-    def validate_check_scope(self, permission_scope: PermissionScope) -> None:
-        """Check that this permission can be checked at ``permission_scope``.
-
-        A permission is granted only at its own scope or an ancestor of it, so a check at any
-        other scope could never pass.
+        """Return whether this permission can be granted at ``permission_scope``.
 
         Args:
-            permission_scope: The scope a route checks this permission at.
+            permission_scope: The scope to ask about.
 
-        Raises:
-            ValueError: If the permission cannot be granted at ``permission_scope``.
+        Returns:
+            True if it is the permission's own scope or an ancestor of it.
         """
-        if not self.is_grantable_at(permission_scope):
-            raise ValueError(
-                f"Permission {self.name!r} is declared at scope {self.scope.name!r} and cannot be checked at "
-                f"{permission_scope.name!r}"
-            )
+        return permission_scope in self.get_grantable_permission_scopes()
 
     async def _deny(self, permission_scope: PermissionScope, scope_path: str | None) -> NoReturn:
         """Record the refusal as a ``permission.denied`` audit event, then raise 403.
@@ -147,10 +136,7 @@ class Permission:
         in its own transaction, so it survives the request's rollback.
         The write is fail-closed: if it fails, the error propagates and the request fails
         instead of returning 403.
-
-        Raises ``ValueError`` when the permission cannot be granted at ``permission_scope``.
         """
-        self.validate_check_scope(permission_scope)
 
         async def dependency(
             current_user: User = Depends(get_current_user),
@@ -225,7 +211,7 @@ class Permission:
         event. The route filters its query by the returned ids.
 
         An objectless scope names no objects to list, so passing one raises ``ValueError`` at
-        definition time, as does a scope the permission cannot be granted at.
+        definition time.
 
         Returns:
             The ids of the objects the caller holds the permission at, or ``None`` when a grant at an
@@ -233,7 +219,6 @@ class Permission:
             403, so the route never receives an empty set.
         """
         permission_scope.validate_listable()
-        self.validate_check_scope(permission_scope)
 
         async def dependency(
             current_user: User = Depends(get_current_user),
