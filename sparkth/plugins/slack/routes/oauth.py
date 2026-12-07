@@ -16,7 +16,7 @@ from sparkth.plugins.slack.config import SlackSettings, get_slack_settings
 from sparkth.plugins.slack.enums import ConnectionEventType
 from sparkth.plugins.slack.models import SlackConnectionLog
 from sparkth.plugins.slack.oauth import decode_state, exchange_code_for_tokens, generate_authorization_url
-from sparkth.plugins.slack.routes.dependencies import require_slack_use
+from sparkth.plugins.slack.routes.dependencies import require_slack_use, require_workspace_connect
 from sparkth.plugins.slack.service import WorkspaceService, get_workspace_service
 from sparkth.plugins.slack.types import SlackAuthorizationUrlResponse, SlackConnectionStatusResponse
 
@@ -43,7 +43,9 @@ def get_slack_credentials() -> SlackSettings:
 
 
 @oauth_router.get(
-    "/oauth/authorize", response_model=SlackAuthorizationUrlResponse, dependencies=[Depends(require_slack_use)]
+    "/oauth/authorize",
+    response_model=SlackAuthorizationUrlResponse,
+    dependencies=[Depends(require_slack_use), Depends(require_workspace_connect)],
 )
 def get_authorization_url(user_id: int = Depends(get_current_user_id)) -> SlackAuthorizationUrlResponse:
     """Return the Slack OAuth install URL."""
@@ -124,7 +126,7 @@ async def oauth_callback(
     return RedirectResponse(url=f"{get_slack_settings().frontend_path}?connected=true")
 
 
-@oauth_router.delete("/oauth/disconnect", dependencies=[Depends(require_slack_use)])
+@oauth_router.delete("/oauth/disconnect", dependencies=[Depends(require_slack_use), Depends(require_workspace_connect)])
 async def disconnect_workspace(
     user_id: int = Depends(get_current_user_id),
     service: WorkspaceService = Depends(get_workspace_service),
@@ -135,17 +137,6 @@ async def disconnect_workspace(
     if not workspace:
         logger.warning("Disconnect requested but no workspace found for user %d", user_id)
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=_("Slack workspace not connected"))
-    if workspace.user_id != user_id:
-        logger.warning(
-            "User %d tried to disconnect Slack workspace %s connected by user %d",
-            user_id,
-            workspace.id,
-            workspace.user_id,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=_("Only the user who connected this Slack workspace can disconnect it."),
-        )
 
     try:
         session.add(
