@@ -9,31 +9,37 @@ from sparkth.lib.llm import BaseChatProvider, get_provider
 from sparkth.plugins.compose.constants import CONTEXT_HEADING
 from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.context.files import FileContext
+from sparkth.plugins.compose.lib.constants import SHOW_PLAN_TOOL_NAME
 from sparkth.plugins.compose.llm import complete_turn, stream_turn
 from sparkth.plugins.compose.planner import PlannerSetup
 from sparkth.plugins.compose.schemas import UploadedFile
 from sparkth.plugins.compose.tests.conftest import OTHER_AGENT, STUB_AGENT
-from sparkth.plugins.compose.tests.helpers import RecordingChatModel
+from sparkth.plugins.compose.tests.helpers import RecordingChatModel, finished_step
 
 NOTES = UploadedFile(name="notes.txt", text="Cells divide.")
 OUTLINE = UploadedFile(name="outline.md", text="Week 1: cells.")
 TURN = [{"role": "user", "content": "Write a lesson and an activity."}]
 
 
-def _calling(agent: str, call_id: str) -> AIMessage:
-    """A planner reply giving a step to ``agent``."""
-    return AIMessage("", tool_calls=[{"name": agent, "args": {"request": "Go ahead."}, "id": call_id}])
+def _calling(agent: str, step: int) -> AIMessage:
+    """A planner reply giving step ``step`` of the plan to ``agent``."""
+    args = {"request": "Go ahead.", "step": step}
+    return AIMessage("", tool_calls=[{"name": agent, "args": args, "id": f"c{step}"}])
 
 
 def _two_step_planner() -> RecordingChatModel:
-    """A planner's model that gives a step to the stub agent, then to the other agent, then ends the turn."""
-    replies = [_calling(STUB_AGENT.name, "c1"), _calling(OTHER_AGENT.name, "c2"), AIMessage("")]
+    """A planner's model that plans a step for the stub agent and one for the other agent, gives each its
+    step, then ends the turn."""
+    steps = [{"agent": STUB_AGENT.name, "task": "Write the lesson"}, {"agent": OTHER_AGENT.name, "task": "Build it"}]
+    plan = AIMessage("", tool_calls=[{"name": SHOW_PLAN_TOOL_NAME, "args": {"steps": steps}, "id": "plan"}])
+    replies = [plan, _calling(STUB_AGENT.name, 1), _calling(OTHER_AGENT.name, 2), AIMessage("")]
     return RecordingChatModel(messages=iter(replies), disable_streaming=True)
 
 
 def _two_replies() -> RecordingChatModel:
-    """The agents' model, which answers each of the two steps."""
-    return RecordingChatModel(messages=iter([AIMessage("Here is the lesson."), AIMessage("Here is the activity.")]))
+    """The agents' model, which answers each of the two steps and reports it finished."""
+    replies = [finished_step("Here is the lesson."), finished_step("Here is the activity.")]
+    return RecordingChatModel(messages=iter(replies))
 
 
 def _provider(agent_model: RecordingChatModel, monkeypatch: pytest.MonkeyPatch) -> BaseChatProvider:
@@ -69,7 +75,7 @@ async def test_the_planner_and_each_step_read_the_context_on_their_last_user_mes
 
     planner_calls, agent_calls = await _run(context, monkeypatch)
 
-    assert len(planner_calls) == 3
+    assert len(planner_calls) == 4
     assert len(agent_calls) == 2
     for call in [*planner_calls, *agent_calls]:
         assert str(_get_user_messages(call)[-1].content).endswith(f"\n\n{context.format()}")
@@ -105,7 +111,8 @@ class _UploadingModel(RecordingChatModel):
 async def test_context_added_during_the_turn_reaches_the_calls_after_it(monkeypatch: pytest.MonkeyPatch) -> None:
     context = Context(FileContext([NOTES]))
     agent_model = _UploadingModel(
-        messages=iter([AIMessage("Here is the lesson."), AIMessage("Here is the activity.")]), files=context.files
+        messages=iter([finished_step("Here is the lesson."), finished_step("Here is the activity.")]),
+        files=context.files,
     )
 
     planner_calls, agent_calls = await _run(context, monkeypatch, agent_model=agent_model)

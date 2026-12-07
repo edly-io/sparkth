@@ -27,7 +27,6 @@ from sparkth.plugins.compose.constants import (
     REJECT_STEP_AFTER_PLAN,
     REJECT_STEP_NOT_NEXT,
     REPORT_STEP_OUTCOME_CALLBACK_NAME,
-    RETURN_MESSAGE_TO_PLANNER_CALLBACK_NAME,
     STEP_FAILED_NOTE,
     STEP_RESULT_HEADING,
     STEP_RESULT_TAIL_CHARS,
@@ -52,7 +51,14 @@ from sparkth.plugins.compose.planner.turn_activity import TurnActivity
 from sparkth.plugins.compose.planner.types import PlanSnapshot, StepResult
 from sparkth.plugins.compose.prompt import render_system_prompt
 from sparkth.plugins.compose.tests.conftest import OTHER_AGENT, STUB_AGENT
-from sparkth.plugins.compose.tests.helpers import RecordingChatModel, plan_step, routed, shown_plan
+from sparkth.plugins.compose.tests.helpers import (
+    RecordingChatModel,
+    finished_step,
+    plan_step,
+    returned_to_planner_step,
+    routed,
+    shown_plan,
+)
 
 # The paused-plan note's headings and choices.
 PLAN_DONE_HEADING = "Done:"
@@ -114,6 +120,14 @@ def _returned(name: str, reply: str, call_id: str) -> ToolMessage:
     return ToolMessage(
         _step(reply), artifact=StepResult(reply, StepOutcome.IN_PROGRESS), tool_call_id=call_id, name=name
     )
+
+
+def _planned_step() -> list[AIMessage]:
+    """A plan of two steps, then a planner reply carrying out the first."""
+    return [
+        AIMessage("", tool_calls=[_plan((STUB_AGENT.name, "Write a lesson"), (OTHER_AGENT.name, "Build it"))]),
+        AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write a lesson", step=1)]),
+    ]
 
 
 def _agent_graph(agent: Agent, model: ScriptedChatModel, prompt: str = "Agent prompt.") -> AgentGraph:
@@ -251,13 +265,13 @@ class TestAgentInput:
 
 class TestHandOff:
     async def test_the_agents_reply_goes_back_to_the_planner_marked_as_data(self) -> None:
-        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "An outline")]))
-        agent_model = ScriptedChatModel(messages=iter([AIMessage("Here is the outline.")]))
+        planner_model = _planner_model(*_planned_step())
+        agent_model = ScriptedChatModel(messages=iter([finished_step("Here is the lesson.")]))
 
-        messages = await _run(planner_model, _agent_graph(STUB_AGENT, agent_model))
+        messages = await _run(planner_model, *_both_agents(agent_model))
 
-        assert _step_results(messages) == [_step("Here is the outline.")]
-        assert planner_model.seen[1][-1].text == _step("Here is the outline.")
+        assert _step_results(messages) == [_step("Here is the lesson.")]
+        assert planner_model.seen[2][-1].text == _step("Here is the lesson.")
 
     async def test_a_step_that_replies_to_the_author_is_in_progress(self) -> None:
         planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "An outline")]))
@@ -268,7 +282,7 @@ class TestHandOff:
         result = next(m for m in messages if isinstance(m, ToolMessage))
         assert result.artifact == StepResult("Who are the learners?", StepOutcome.IN_PROGRESS)
 
-    async def test_a_step_with_a_structured_reply_is_finished(self) -> None:
+    async def test_a_step_with_a_structured_reply_isfinished_step(self) -> None:
         class Picked(BaseModel):
             sections: list[str]
 
@@ -295,12 +309,12 @@ class TestHandOff:
 
     async def test_the_planner_reads_only_the_end_of_a_long_reply(self) -> None:
         lesson = "".join(str(n % 10) for n in range(STEP_RESULT_TAIL_CHARS * 3))
-        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "A lesson")]))
-        agent_model = ScriptedChatModel(messages=iter([AIMessage(lesson)]))
+        planner_model = _planner_model(*_planned_step())
+        agent_model = ScriptedChatModel(messages=iter([finished_step(lesson)]))
 
-        await _run(planner_model, _agent_graph(STUB_AGENT, agent_model))
+        await _run(planner_model, *_both_agents(agent_model))
 
-        assert planner_model.seen[1][-1].text == _step(f"…{lesson[-STEP_RESULT_TAIL_CHARS:]}")
+        assert planner_model.seen[2][-1].text == _step(f"…{lesson[-STEP_RESULT_TAIL_CHARS:]}")
 
     async def test_the_agent_reads_its_own_prompt_the_conversation_and_the_request(self) -> None:
         planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "An outline")]))
@@ -354,8 +368,10 @@ class TestSeveralSteps:
             AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Sum up", "call_3", step=3)]),
             AIMessage("All three are done."),
         )
-        stub_model = ScriptedChatModel(messages=iter([AIMessage("Here is the lesson."), AIMessage("In short.")]))
-        other_model = ScriptedChatModel(messages=iter([AIMessage("Here is the activity.")]))
+        stub_model = ScriptedChatModel(
+            messages=iter([finished_step("Here is the lesson."), finished_step("In short.")])
+        )
+        other_model = ScriptedChatModel(messages=iter([finished_step("Here is the activity.")]))
 
         messages = await _run(
             planner_model, _agent_graph(STUB_AGENT, stub_model), _agent_graph(OTHER_AGENT, other_model)
@@ -371,90 +387,57 @@ class TestSeveralSteps:
     async def test_a_later_step_reads_the_whole_of_what_an_earlier_one_wrote(self) -> None:
         lesson = "".join(str(n % 10) for n in range(STEP_RESULT_TAIL_CHARS * 3))
         planner_model = _planner_model(
-            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write the lesson")]),
-            AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "Build the activity", "call_2")]),
+            *_planned_step(), AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "Build it", "call_2", step=2)])
         )
-        stub_model = ScriptedChatModel(messages=iter([AIMessage(lesson)]))
-        other_model = RecordingChatModel(messages=iter([AIMessage("Here is the activity.")]))
+        stub_model = ScriptedChatModel(messages=iter([finished_step(lesson)]))
+        other_model = RecordingChatModel(messages=iter([finished_step("Here is the activity.")]))
 
-        await _run(planner_model, _agent_graph(STUB_AGENT, stub_model), _agent_graph(OTHER_AGENT, other_model))
+        await _run(planner_model, *_both_agents(stub_model, other_model))
 
-        assert [(type(m), m.text) for m in other_model.seen[0]] == [
+        assert [(type(m), m.text) for m in other_model.seen[0][:-1]] == [
             (SystemMessage, "Agent prompt."),
             (HumanMessage, "Design a course on photosynthesis."),
             (AIMessage, _step(lesson)),
-            (HumanMessage, "Build the activity"),
         ]
 
-    async def test_the_agent_that_has_just_answered_is_not_run_again(self) -> None:
-        """A planner that hands the same work over again would have the author read the answer twice."""
-        planner_model = _planner_model(
-            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "An outline")]),
-            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "An outline", "call_2")]),
-        )
-        agent_model = RecordingChatModel(messages=repeat(AIMessage("Here is the outline.")))
-
-        messages = await _run(planner_model, _agent_graph(STUB_AGENT, agent_model))
-
-        assert len(agent_model.seen) == 1
-        assert not cast(AIMessage, messages[-1]).tool_calls
-
-    @pytest.mark.parametrize(
-        "reply",
-        [CHOICES, "Pick any.\n\n```options\nQuiz\nGame\n```\n", "Which level?\n\n```options single\nBeginner"],
-        ids=["one_answer", "several_answers", "block_left_open"],
-    )
-    async def test_the_turn_ends_when_an_agent_offered_the_author_choices(self, reply: str) -> None:
-        """The author answers the agent's question before anything else happens: no step runs and
-        the planner is not asked again."""
+    async def test_the_planner_is_not_asked_again_while_a_step_is_in_progress(self) -> None:
+        """The author answers the agent before anything else happens: no step runs and the planner is not
+        asked again."""
         planner_model = _planner_model(
             AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "An outline")]),
             AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "An activity", "call_2")]),
         )
         other_model = RecordingChatModel(messages=repeat(AIMessage("Here is the activity.")))
 
-        await _run(
-            planner_model,
-            _agent_graph(STUB_AGENT, ScriptedChatModel(messages=iter([AIMessage(reply)]))),
-            _agent_graph(OTHER_AGENT, other_model),
-        )
+        stub_model = ScriptedChatModel(messages=iter([AIMessage("Who is it for?")]))
+
+        await _run(planner_model, *_both_agents(stub_model, other_model))
 
         assert other_model.seen == []
         assert len(planner_model.seen) == 1
 
-    async def test_choices_before_the_end_of_an_agents_reply_do_not_hold_the_next_step(self) -> None:
-        planner_model = _planner_model(
-            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "An outline")]),
-            AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "An activity", "call_2")]),
-        )
-        other_model = RecordingChatModel(messages=repeat(AIMessage("Here is the activity.")))
-
-        await _run(
-            planner_model,
-            _agent_graph(
-                STUB_AGENT, ScriptedChatModel(messages=iter([AIMessage(f"{CHOICES}\n\nI went with Beginner.")]))
-            ),
-            _agent_graph(OTHER_AGENT, other_model),
-        )
-
-        assert len(other_model.seen) == 1
-
-    async def test_a_planned_step_does_not_run_after_an_agent_offered_the_author_choices(self) -> None:
+    async def test_the_planner_is_asked_again_after_a_finished_step(self) -> None:
         plan = _plan((STUB_AGENT.name, "Write the lesson"), (OTHER_AGENT.name, "Build the activity"))
         planner_model = _planner_model(
             AIMessage("", tool_calls=[plan]),
             AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write the lesson", step=1)]),
             AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "Build the activity", "call_2", step=2)]),
         )
-        other_model = RecordingChatModel(messages=repeat(AIMessage("Here is the activity.")))
+        stub_model = ScriptedChatModel(messages=iter([finished_step("Here is the lesson.")]))
+        other_model = ScriptedChatModel(messages=iter([AIMessage("Here is the activity.")]))
+
+        messages = await _run(planner_model, *_both_agents(stub_model, other_model))
+
+        assert _step_results(messages) == [_step("Here is the lesson."), _step("Here is the activity.")]
+
+    async def test_the_planner_is_asked_again_after_a_message_is_returned_to_it(self) -> None:
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "An outline")]))
 
         await _run(
-            planner_model,
-            _agent_graph(STUB_AGENT, ScriptedChatModel(messages=iter([AIMessage(CHOICES)]))),
-            _agent_graph(OTHER_AGENT, other_model),
+            planner_model, _agent_graph(STUB_AGENT, ScriptedChatModel(messages=iter([returned_to_planner_step()])))
         )
 
-        assert other_model.seen == []
+        assert len(planner_model.seen) == 2
 
 
 class TestStepCallbacks:
@@ -465,14 +448,6 @@ class TestStepCallbacks:
         return {"name": name, "args": args, "id": "callback"}
 
     @staticmethod
-    def _planned_step() -> list[AIMessage]:
-        """A plan of two steps, then a planner reply carrying out the first."""
-        return [
-            AIMessage("", tool_calls=[_plan((STUB_AGENT.name, "Write a lesson"), (OTHER_AGENT.name, "Build it"))]),
-            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write a lesson", step=1)]),
-        ]
-
-    @staticmethod
     def _step_result(messages: list[AnyMessage]) -> ToolMessage:
         return next(m for m in messages if isinstance(m, ToolMessage) and m.name == STUB_AGENT.name)
 
@@ -481,7 +456,7 @@ class TestStepCallbacks:
         stub_model = ScriptedChatModel(messages=iter([AIMessage("Done.", tool_calls=[finished])]))
         reported: list[dict[str, Any]] = []
 
-        messages = await _run(_planner_model(*self._planned_step()), *_both_agents(stub_model), reported=reported)
+        messages = await _run(_planner_model(*_planned_step()), *_both_agents(stub_model), reported=reported)
 
         assert self._step_result(messages).artifact == StepResult("Done.", StepOutcome.FINISHED)
         assert {"type": "step_ended", "agent": STUB_AGENT.name, "outcome": "finished"} in reported
@@ -490,7 +465,7 @@ class TestStepCallbacks:
         failed = self._callback(REPORT_STEP_OUTCOME_CALLBACK_NAME, outcome="failed")
         stub_model = ScriptedChatModel(messages=iter([AIMessage("I can't publish it.", tool_calls=[failed])]))
 
-        messages = await _run(_planner_model(*self._planned_step()), *_both_agents(stub_model))
+        messages = await _run(_planner_model(*_planned_step()), *_both_agents(stub_model))
 
         result = self._step_result(messages)
         assert result.artifact == StepResult("I can't publish it.", StepOutcome.FAILED)
@@ -500,7 +475,7 @@ class TestStepCallbacks:
         unknown = self._callback(REPORT_STEP_OUTCOME_CALLBACK_NAME, outcome="done")
         stub_model = ScriptedChatModel(messages=iter([AIMessage("Done.", tool_calls=[unknown])]))
 
-        messages = await _run(_planner_model(*self._planned_step()), *_both_agents(stub_model))
+        messages = await _run(_planner_model(*_planned_step()), *_both_agents(stub_model))
 
         assert self._step_result(messages).artifact == StepResult("Done.", StepOutcome.IN_PROGRESS)
 
@@ -514,9 +489,7 @@ class TestStepCallbacks:
         assert self._step_result(messages).artifact == StepResult("Done.", StepOutcome.IN_PROGRESS)
 
     async def test_an_agent_that_returns_the_message_to_the_planner_replies_nothing_to_later_steps(self) -> None:
-        stub_model = ScriptedChatModel(
-            messages=iter([AIMessage("", tool_calls=[self._callback(RETURN_MESSAGE_TO_PLANNER_CALLBACK_NAME)])])
-        )
+        stub_model = ScriptedChatModel(messages=iter([returned_to_planner_step()]))
         planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "A lesson")]))
 
         messages = await _run(planner_model, _agent_graph(STUB_AGENT, stub_model))
@@ -528,9 +501,7 @@ class TestStepCallbacks:
         )
 
     async def test_a_callback_shows_no_tool_card(self) -> None:
-        stub_model = ScriptedChatModel(
-            messages=iter([AIMessage("", tool_calls=[self._callback(RETURN_MESSAGE_TO_PLANNER_CALLBACK_NAME)])])
-        )
+        stub_model = ScriptedChatModel(messages=iter([returned_to_planner_step()]))
         planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "A lesson")]))
         reported: list[dict[str, Any]] = []
 
@@ -555,7 +526,7 @@ class TestStepCallbacks:
         )
         other = _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([])))
 
-        messages = await _run(_planner_model(*self._planned_step()), stub, other)
+        messages = await _run(_planner_model(*_planned_step()), stub, other)
 
         assert published == ["lesson"]
         assert self._step_result(messages).artifact == StepResult("It is published.", StepOutcome.FINISHED)
@@ -564,15 +535,14 @@ class TestStepCallbacks:
 class TestAStepsStatus:
     async def test_each_step_is_announced_with_what_its_doer_says_it_is_doing(self) -> None:
         planner_model = _planner_model(
-            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write the lesson")]),
-            AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "Build the activity", "call_2")]),
+            *_planned_step(), AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "Build it", "call_2", step=2)])
         )
         reported: list[dict[str, Any]] = []
 
         await _run(
             planner_model,
-            _agent_graph(STUB_AGENT, ScriptedChatModel(messages=iter([AIMessage("Here is the lesson.")]))),
-            _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([AIMessage("Here is the activity.")]))),
+            _agent_graph(STUB_AGENT, ScriptedChatModel(messages=iter([finished_step("Here is the lesson.")]))),
+            _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([finished_step("Here is the activity.")]))),
             reported=reported,
         )
 
@@ -665,7 +635,7 @@ class TestThePlan:
             AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write lesson 1", "call_1", step=1)]),
             AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write lesson 2", "call_2", step=2)]),
         )
-        stub_model = ScriptedChatModel(messages=iter([AIMessage("Lesson 1."), AIMessage("Lesson 2.")]))
+        stub_model = ScriptedChatModel(messages=iter([finished_step("Lesson 1."), finished_step("Lesson 2.")]))
 
         messages = await _run(planner_model, _agent_graph(STUB_AGENT, stub_model))
 
@@ -686,18 +656,17 @@ class TestThePlan:
         """A plan shown after an agent's reply would follow the question the author is meant to read last."""
         plan = (STUB_AGENT.name, "Write the lesson"), (OTHER_AGENT.name, "Build the activity")
         planner_model = _planner_model(
-            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write the lesson")]),
+            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write the lesson", step=1)]),
             AIMessage("", tool_calls=[_plan(*plan)]),
         )
-        stub_model = ScriptedChatModel(messages=iter([AIMessage("Here is the lesson.")]))
-        other = _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([])))
+        stub_model = ScriptedChatModel(messages=iter([finished_step("Here is the lesson.")]))
 
-        messages = await _run(planner_model, _agent_graph(STUB_AGENT, stub_model), other)
+        messages = await _run(planner_model, *_both_agents(stub_model), existing_plan=WRITE_THEN_BUILD)
 
         assert _rejected(messages, SHOW_PLAN_TOOL_NAME) == [REJECT_PLAN_AFTER_A_STEP]
 
     async def test_a_plan_is_no_step(self) -> None:
-        stub_model = RecordingChatModel(messages=repeat(AIMessage("Here is the lesson.")))
+        stub_model = RecordingChatModel(messages=repeat(finished_step("Here is the lesson.")))
 
         messages = await _run(
             _planner_model(*_planned_lessons(MAX_STEPS_PER_TURN), AIMessage("All written.")),
@@ -733,8 +702,8 @@ class TestThePlan:
                 tool_calls=[{"name": OTHER_AGENT.name, "args": {"request": "Build it", "step": "two"}, "id": "call_2"}],
             ),
         )
-        other_model = RecordingChatModel(messages=repeat(AIMessage("Here is the activity.")))
-        stub_model = ScriptedChatModel(messages=iter([AIMessage("Here it is.")]))
+        other_model = RecordingChatModel(messages=repeat(finished_step("Here is the activity.")))
+        stub_model = ScriptedChatModel(messages=iter([finished_step("Here it is.")]))
 
         messages = await _run(
             planner_model, _agent_graph(STUB_AGENT, stub_model), _agent_graph(OTHER_AGENT, other_model)
@@ -776,7 +745,7 @@ class TestThePlan:
             AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write it", "call_1", step=1)]),
             AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write something else", "call_2", step=1)]),
         )
-        stub_model = RecordingChatModel(messages=repeat(AIMessage("Here it is.")))
+        stub_model = RecordingChatModel(messages=repeat(finished_step("Here it is.")))
 
         messages = await _run(
             planner_model,
@@ -805,7 +774,7 @@ class TestThePlan:
         assert other_model.seen == []
 
     async def test_a_call_after_the_plans_last_step_is_rejected(self) -> None:
-        stub_model = RecordingChatModel(messages=repeat(AIMessage("Here is the lesson.")))
+        stub_model = RecordingChatModel(messages=repeat(finished_step("Here is the lesson.")))
         one_more = AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write another", "call_more", step=3)])
 
         messages = await _run(_planner_model(*_planned_lessons(2), one_more), _agent_graph(STUB_AGENT, stub_model))
@@ -886,8 +855,8 @@ class TestAPlanFromAnEarlierMessage:
             AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "Build the activity", "call_2", step=2)]),
             AIMessage("Both are done."),
         )
-        stub_model = ScriptedChatModel(messages=iter([AIMessage("Here is the lesson.")]))
-        other_model = ScriptedChatModel(messages=iter([AIMessage("Here is the activity.")]))
+        stub_model = ScriptedChatModel(messages=iter([finished_step("Here is the lesson.")]))
+        other_model = ScriptedChatModel(messages=iter([finished_step("Here is the activity.")]))
 
         messages = await _run(planner_model, *_both_agents(stub_model, other_model), existing_plan=WRITE_THEN_BUILD)
 
@@ -937,8 +906,8 @@ class TestAPlanFromAnEarlierMessage:
         await _run(
             planner_model,
             *_both_agents(
-                ScriptedChatModel(messages=iter([AIMessage("Here is the lesson.")])),
-                ScriptedChatModel(messages=iter([AIMessage("Here is the activity.")])),
+                ScriptedChatModel(messages=iter([finished_step("Here is the lesson.")])),
+                ScriptedChatModel(messages=iter([finished_step("Here is the activity.")])),
             ),
             existing_plan=WRITE_THEN_BUILD,
             reported=reported,
@@ -1073,8 +1042,8 @@ class TestAPlanFromAnEarlierMessage:
             AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "A quiz instead")]),
             AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "Build the activity", "call_2", step=2)]),
         )
-        stub_model = ScriptedChatModel(messages=iter([AIMessage("Here is the quiz.")]))
-        other_model = RecordingChatModel(messages=iter([AIMessage("Here is the activity.")]))
+        stub_model = ScriptedChatModel(messages=iter([returned_to_planner_step()]))
+        other_model = RecordingChatModel(messages=iter([finished_step("Here is the activity.")]))
         reported: list[dict[str, Any]] = []
 
         await _run(
@@ -1089,8 +1058,8 @@ class TestAPlanFromAnEarlierMessage:
             AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write the lesson", step=1)]),
             AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "Build the activity", "call_2")]),
         )
-        stub_model = ScriptedChatModel(messages=iter([AIMessage("Here is the lesson.")]))
-        other_model = RecordingChatModel(messages=iter([AIMessage("Here is the activity.")]))
+        stub_model = ScriptedChatModel(messages=iter([finished_step("Here is the lesson.")]))
+        other_model = RecordingChatModel(messages=iter([finished_step("Here is the activity.")]))
 
         messages = await _run(planner_model, *_both_agents(stub_model, other_model), existing_plan=WRITE_THEN_BUILD)
 
@@ -1367,7 +1336,7 @@ class TestARunThatGoesWrong:
 
     async def test_calls_their_tools_rejected_do_not_count_as_steps(self) -> None:
         rejected = [AIMessage("", tool_calls=[{"name": STUB_AGENT.name, "args": {}, "id": f"b{n}"}]) for n in (1, 2)]
-        stub_model = RecordingChatModel(messages=repeat(AIMessage("Here is the lesson.")))
+        stub_model = RecordingChatModel(messages=repeat(finished_step("Here is the lesson.")))
 
         messages = await _run(
             _planner_model(*rejected, *_planned_lessons(MAX_STEPS_PER_TURN), AIMessage("All written.")),
@@ -1378,7 +1347,7 @@ class TestARunThatGoesWrong:
         assert messages[-1].text == "All written."
 
     async def test_a_step_past_the_limit_never_runs_and_the_turn_ends_with_the_notice(self) -> None:
-        stub_model = RecordingChatModel(messages=repeat(AIMessage("Here is the lesson.")))
+        stub_model = RecordingChatModel(messages=repeat(finished_step("Here is the lesson.")))
         one_more = AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write another", "call_more", step=1)])
 
         messages = await _run(
@@ -1389,7 +1358,7 @@ class TestARunThatGoesWrong:
         assert messages[-1].text == STOPPED_EARLY_NOTICE
 
     async def test_at_the_limit_with_steps_of_the_plan_left_the_turn_ends_with_a_way_to_continue(self) -> None:
-        stub_model = RecordingChatModel(messages=repeat(AIMessage("Here is the lesson.")))
+        stub_model = RecordingChatModel(messages=repeat(finished_step("Here is the lesson.")))
         reported: list[dict[str, Any]] = []
 
         messages = await _run(
@@ -1413,7 +1382,7 @@ class TestARunThatGoesWrong:
             AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, f"Go {number}", f"call_{number}", step=number)])
             for number in range(2, 8)
         ]
-        stub_model = RecordingChatModel(messages=repeat(AIMessage("Here is the lesson.")))
+        stub_model = RecordingChatModel(messages=repeat(finished_step("Here is the lesson.")))
         reported: list[dict[str, Any]] = []
 
         messages = await _run(
@@ -1433,7 +1402,7 @@ class TestARunThatGoesWrong:
         unnumbered = [
             AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write", f"bad_{number}")]) for number in range(3)
         ]
-        stub_model = RecordingChatModel(messages=repeat(AIMessage("Here is the lesson.")))
+        stub_model = RecordingChatModel(messages=repeat(finished_step("Here is the lesson.")))
         reported: list[dict[str, Any]] = []
 
         messages = await _run(
@@ -1454,7 +1423,7 @@ class TestARunThatGoesWrong:
 
         messages = await _run(
             _planner_model(plan, first, *unnumbered),
-            _agent_graph(STUB_AGENT, ScriptedChatModel(messages=repeat(AIMessage("Here is the lesson.")))),
+            _agent_graph(STUB_AGENT, ScriptedChatModel(messages=repeat(finished_step("Here is the lesson.")))),
             reported=reported,
         )
 
@@ -1464,7 +1433,7 @@ class TestARunThatGoesWrong:
     async def test_the_note_at_the_limit_is_in_the_request_locale(self, translation_catalog: AddTranslation) -> None:
         translation_catalog(PLAN_LEFT_HEADING, "Por hacer:")
         translation_catalog(PLAN_STOP_CHOICE, "Parar aquí")
-        stub_model = RecordingChatModel(messages=repeat(AIMessage("Here is the lesson.")))
+        stub_model = RecordingChatModel(messages=repeat(finished_step("Here is the lesson.")))
 
         with locale_context("es"):
             messages = await _run(
