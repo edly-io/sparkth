@@ -1,5 +1,5 @@
 import pytest
-from sqlalchemy import BigInteger, SmallInteger
+from sqlalchemy import BigInteger, SmallInteger, inspect
 from sqlalchemy.types import TypeEngine
 from sqlmodel import Field
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -18,6 +18,7 @@ from sparkth.core.permissions.scopes.mixins import (
     ScopeObjectMixin,
     fits_integer_column,
     parse_scope_ids,
+    register_scope_object_model,
 )
 from sparkth.lib.permissions.scopes import GROUP, ROLE, WHITELIST
 from tests.permissions.nested_scopes import COURSE, NestedCourse
@@ -236,6 +237,15 @@ class _SecondWidget(ScopeObjectMixin):
     id: int
 
 
+class _OverridingThing(ScopeObjectMixin):
+    scope = PermissionScope("overriding_thing", parent=GLOBAL)
+    id: int
+
+    @property
+    def scope_id(self) -> str:
+        return f"t{self.id}"
+
+
 def test_a_table_model_is_registered_under_its_scope() -> None:
     assert SCOPE_OBJECT_MODELS.get("widget") is _Widget
     assert SCOPE_OBJECT_MODELS.get(COURSE.name) is NestedCourse
@@ -250,12 +260,19 @@ def test_a_second_model_for_the_same_scope_is_rejected() -> None:
         SCOPE_OBJECT_MODELS.add_item(_SecondWidget)
 
 
+def test_a_model_that_overrides_scope_id_is_refused_and_not_registered() -> None:
+    with pytest.raises(ValueError, match="scope_id_field"):
+        register_scope_object_model(inspect(NestedCourse), _OverridingThing)
+
+    assert SCOPE_OBJECT_MODELS.get("overriding_thing") is None
+
+
 def test_scope_ids_parse_to_the_id_column_type_and_drop_ids_that_do_not_fit() -> None:
     assert parse_scope_ids(_Widget, ["7", "abc"]) == {"7": 7}
 
 
-def test_scope_ids_in_a_non_canonical_spelling_are_dropped() -> None:
-    assert parse_scope_ids(_Widget, ["7", "07", " 7 ", "+7"]) == {"7": 7}
+def test_every_spelling_of_a_scope_id_converts_to_the_same_value() -> None:
+    assert parse_scope_ids(_Widget, ["7", "07", " 7 ", "+7"]) == {"7": 7, "07": 7, " 7 ": 7, "+7": 7}
 
 
 def test_scope_ids_outside_the_id_column_range_are_dropped() -> None:

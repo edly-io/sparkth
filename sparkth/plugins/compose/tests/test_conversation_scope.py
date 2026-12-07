@@ -134,7 +134,7 @@ async def test_a_conversation_stored_without_a_parent_path_stays_reachable_by_it
     assert await can(caller, CONVERSATION_READ, CONVERSATION, reloaded.scope_path, session)
 
 
-async def test_a_conversation_id_in_another_spelling_gets_the_one_segment_path(session: AsyncSession) -> None:
+async def test_an_upper_case_conversation_id_resolves_to_the_same_stored_path(session: AsyncSession) -> None:
     owner = await make_user(session, "owner")
     conversation = Conversation(user_id=cast(int, owner.id), provider="openai", model="gpt-4o")
     session.add(conversation)
@@ -145,7 +145,7 @@ async def test_a_conversation_id_in_another_spelling_gets_the_one_segment_path(s
 
     assert paths == {
         canonical: f"user:{owner.id}/conversation:{canonical}",
-        canonical.upper(): f"conversation:{canonical.upper()}",
+        canonical.upper(): f"user:{owner.id}/conversation:{canonical}",
     }
 
 
@@ -171,6 +171,23 @@ async def test_the_probe_agrees_with_the_conversation_route(
 ) -> None:
     own_uuid = await seed_conversation(session, cast(int, current_user.id))
     other_uuid = await seed_conversation(session, OTHER_USER_ID)
+    checks = [
+        {"permission": CONVERSATION_READ.name, "scope": CONVERSATION.name, "scope_object_id": conversation_uuid}
+        for conversation_uuid in (own_uuid, other_uuid)
+    ]
+
+    response = await client.post("/api/v1/permissions/can/batch", json=checks)
+
+    assert [item["allowed"] for item in response.json()] == [True, False]
+    assert (await client.get(f"/api/v1/compose/conversations/{own_uuid}")).status_code == 200
+    assert (await client.get(f"/api/v1/compose/conversations/{other_uuid}")).status_code == 403
+
+
+async def test_the_probe_agrees_with_the_conversation_route_for_an_upper_case_uuid(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    own_uuid = (await seed_conversation(session, cast(int, current_user.id))).upper()
+    other_uuid = (await seed_conversation(session, OTHER_USER_ID)).upper()
     checks = [
         {"permission": CONVERSATION_READ.name, "scope": CONVERSATION.name, "scope_object_id": conversation_uuid}
         for conversation_uuid in (own_uuid, other_uuid)

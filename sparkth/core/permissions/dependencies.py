@@ -36,7 +36,15 @@ async def _resolve_objectless_scope_path() -> None:
 
 
 def _build_path_param_dependency(permission_scope: PermissionScope, scope_param: str) -> _ScopePathDependency:
-    """A dependency yielding the scope path of the object the route's ``scope_param`` path parameter names."""
+    """Build the dependency yielding the scope path of the object a path parameter of the route names.
+
+    Args:
+        permission_scope: The scope the object belongs to
+        scope_param: The name of the route's path parameter that holds the object's id
+
+    Returns:
+        A FastAPI dependency yielding the scope path
+    """
 
     async def resolve_scope_path(request: Request, session: AsyncSession = Depends(get_async_session)) -> str:
         if scope_param not in request.path_params:
@@ -53,7 +61,15 @@ def _build_path_param_dependency(permission_scope: PermissionScope, scope_param:
 
 
 def _build_fixed_id_dependency(permission_scope: PermissionScope, object_id: str) -> _ScopePathDependency:
-    """A dependency yielding the scope path of the object the fixed ``object_id`` names."""
+    """Build the dependency yielding the scope path of the object a fixed id names.
+
+    Args:
+        permission_scope: The scope the object belongs to
+        object_id: The id of the object every request is checked against
+
+    Returns:
+        A FastAPI dependency yielding the scope path
+    """
 
     async def resolve_scope_path(session: AsyncSession = Depends(get_async_session)) -> str:
         return (await get_scope_paths(permission_scope, [object_id], session))[object_id]

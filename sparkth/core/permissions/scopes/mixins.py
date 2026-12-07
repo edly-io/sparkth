@@ -26,7 +26,8 @@ class ScopeObjectMixin(SQLModel):
     materialized path of the object's parent (``None`` for a root-level object). ``scope_path``
     adds the object's own segment, so a role granted at any ancestor object authorizes the object
     and the stored path never holds the object's own id, which is unknown until it is inserted.
-    ``scope_id`` is the string form of the attribute named by ``scope_id_field``, ``id`` by default.
+    ``scope_id`` is always the string form of the attribute named by ``scope_id_field`` (``id`` by
+    default); a table model names another attribute there and cannot override ``scope_id``.
     """
 
     scope: ClassVar[PermissionScope]
@@ -90,8 +91,10 @@ def register_scope_object_model(_mapper: Mapper[ScopeObjectMixin], model: type[S
         model: The table model that adopts the mixin
 
     Raises:
-        ValueError: A different model is already registered for the model's scope
+        ValueError: The model overrides ``scope_id``, or a different model is already registered for its scope
     """
+    if model.scope_id is not ScopeObjectMixin.scope_id:
+        raise ValueError(f"{model.__name__} must name its scope id attribute in scope_id_field, not override scope_id")
     SCOPE_OBJECT_MODELS.add_item(model)
 
 
@@ -122,8 +125,8 @@ def fits_integer_column(value: object, column_type: TypeEngine[object]) -> bool:
 def parse_scope_ids(model: type[ScopeObjectMixin], scope_ids: Iterable[str]) -> dict[str, object]:
     """Convert scope ids to the Python type of the model's scope id column, dropping those that do not fit.
 
-    An id is dropped when it does not convert, when it is not the canonical spelling of its value
-    (``07`` for ``7``), or when it is an integer outside the range of the column.
+    An id is dropped when it does not convert or when it is an integer outside the range of the column.
+    Every spelling that converts is kept, so ``07`` and ``7`` both map to the value 7.
 
     Args:
         model: The table model whose scope id column sets the type
@@ -139,7 +142,7 @@ def parse_scope_ids(model: type[ScopeObjectMixin], scope_ids: Iterable[str]) -> 
             value = column_type.python_type(scope_id)
         except ValueError:
             continue
-        if str(value) == scope_id and fits_integer_column(value, column_type):
+        if fits_integer_column(value, column_type):
             parsed[scope_id] = value
     return parsed
 
