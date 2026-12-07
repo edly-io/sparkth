@@ -225,13 +225,13 @@ describe("AssignRolePage", () => {
     expect(
       screen.getByText("A role given for a bigger scope also covers everything inside it."),
     ).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("radio", { name: /One group/ }));
+    await userEvent.click(screen.getByRole("radio", { name: /^Group/ }));
     await userEvent.click(screen.getByRole("combobox", { name: "Which group" }));
     await userEvent.click(screen.getByRole("option", { name: "Math instructors" }));
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
 
-    expect(screen.getByRole("radio", { name: /One group/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /^Group/ })).toBeChecked();
     expect(screen.getByRole("combobox", { name: "Which group" })).toHaveValue("Math instructors");
   });
 

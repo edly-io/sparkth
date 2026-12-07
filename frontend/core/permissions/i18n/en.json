@@ -244,19 +244,15 @@
       "scope": {
         "intro": "A role given for a bigger scope also covers everything inside it.",
         "group": {
-          "title": "One group",
           "description": "Manage a single group and its members."
         },
         "role": {
-          "title": "One role",
           "description": "Manage a single role and who has it."
         },
         "whitelist": {
-          "title": "Registration whitelist",
           "description": "Who may sign up to Sparkth."
         },
         "global": {
-          "title": "Whole platform",
           "description": "Everywhere, including everything listed here.",
           "warning": "<strong>This applies everywhere in Sparkth</strong>, including every plugin and every user's records."
         },

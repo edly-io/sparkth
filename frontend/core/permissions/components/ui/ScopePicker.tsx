@@ -34,6 +34,7 @@ export function ScopePicker({
   onChange: (choice: ScopeChoice) => void;
 }) {
   const t = useTranslations("permissions.assign");
+  const tScopes = useTranslations("permissions.people.scopes");
   const warningId = useId();
   const radioName = useId();
   // Built once per list, so the search sees the same options on every render and keeps its highlight.
@@ -71,7 +72,7 @@ export function ScopePicker({
               }
             />
             <span className="block text-[15px] font-semibold text-foreground">
-              {t(`scope.${scope}.title`)}
+              {tScopes(scope)}
             </span>
             <span className="mt-1 block text-[13px] text-muted-foreground">
               {t(`scope.${scope}.description`)}

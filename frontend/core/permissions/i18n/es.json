@@ -244,19 +244,15 @@
       "scope": {
         "intro": "Un rol dado para un ámbito más amplio también cubre todo lo que contiene.",
         "group": {
-          "title": "Un grupo",
           "description": "Gestionar un solo grupo y sus miembros."
         },
         "role": {
-          "title": "Un rol",
           "description": "Gestionar un solo rol y quién lo tiene."
         },
         "whitelist": {
-          "title": "Lista blanca de registro",
           "description": "Quién puede registrarse en Sparkth."
         },
         "global": {
-          "title": "Toda la plataforma",
           "description": "En todas partes, incluido todo lo que aparece aquí.",
           "warning": "<strong>Esto se aplica en todo Sparkth</strong>, incluidos todos los plugins y los registros de cada usuario."
         },

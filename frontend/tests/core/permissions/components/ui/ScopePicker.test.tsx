@@ -42,8 +42,8 @@ describe("ScopePicker", () => {
 
     const scopes = screen.getAllByRole("radio");
     expect(scopes.map((scope) => scope.closest("label")?.textContent)).toEqual([
-      "One groupManage a single group and its members.",
-      "One roleManage a single role and who has it.",
+      "GroupManage a single group and its members.",
+      "RoleManage a single role and who has it.",
       "Registration whitelistWho may sign up to Sparkth.",
       "Whole platformEverywhere, including everything listed here.",
     ]);
@@ -80,7 +80,7 @@ describe("ScopePicker", () => {
     const onChange = vi.fn();
     renderWithIntl(<Picker onChange={onChange} />);
 
-    await userEvent.click(screen.getByRole("radio", { name: /One group/ }));
+    await userEvent.click(screen.getByRole("radio", { name: /^Group/ }));
     expect(onChange).toHaveBeenLastCalledWith({ scope: "group", object: null });
     await userEvent.click(screen.getByRole("combobox", { name: "Which group" }));
     await userEvent.click(screen.getByRole("option", { name: "Math instructors" }));
@@ -96,7 +96,7 @@ describe("ScopePicker", () => {
     const onChange = vi.fn();
     renderWithIntl(<Picker onChange={onChange} />);
 
-    await userEvent.click(screen.getByRole("radio", { name: /One role/ }));
+    await userEvent.click(screen.getByRole("radio", { name: /^Role/ }));
     await userEvent.type(screen.getByRole("combobox", { name: "Which role" }), "course");
     await userEvent.click(screen.getByRole("option", { name: "Course author" }));
 
@@ -109,7 +109,7 @@ describe("ScopePicker", () => {
   it("forgets the group picked once the search changes", async () => {
     const onChange = vi.fn();
     renderWithIntl(<Picker onChange={onChange} />);
-    await userEvent.click(screen.getByRole("radio", { name: /One group/ }));
+    await userEvent.click(screen.getByRole("radio", { name: /^Group/ }));
     await userEvent.click(screen.getByRole("combobox", { name: "Which group" }));
     await userEvent.click(screen.getByRole("option", { name: "CS staff" }));
 
@@ -120,18 +120,18 @@ describe("ScopePicker", () => {
 
   it("starts the search again when another scope is chosen", async () => {
     renderWithIntl(<Picker />);
-    await userEvent.click(screen.getByRole("radio", { name: /One group/ }));
+    await userEvent.click(screen.getByRole("radio", { name: /^Group/ }));
     await userEvent.click(screen.getByRole("combobox", { name: "Which group" }));
     await userEvent.click(screen.getByRole("option", { name: "CS staff" }));
 
-    await userEvent.click(screen.getByRole("radio", { name: /One role/ }));
+    await userEvent.click(screen.getByRole("radio", { name: /^Role/ }));
 
     expect(screen.getByRole("combobox", { name: "Which role" })).toHaveValue("");
   });
 
   it("says when no group matches the search", async () => {
     renderWithIntl(<Picker />);
-    await userEvent.click(screen.getByRole("radio", { name: /One group/ }));
+    await userEvent.click(screen.getByRole("radio", { name: /^Group/ }));
 
     await userEvent.type(screen.getByRole("combobox", { name: "Which group" }), "zz");
 
@@ -141,12 +141,12 @@ describe("ScopePicker", () => {
   it("keeps the group picked when its scope is clicked again", async () => {
     const onChange = vi.fn();
     renderWithIntl(<Picker onChange={onChange} />);
-    await userEvent.click(screen.getByRole("radio", { name: /One group/ }));
+    await userEvent.click(screen.getByRole("radio", { name: /^Group/ }));
     await userEvent.click(screen.getByRole("combobox", { name: "Which group" }));
     await userEvent.click(screen.getByRole("option", { name: "CS staff" }));
     onChange.mockClear();
 
-    await userEvent.click(screen.getByRole("radio", { name: /One group/ }));
+    await userEvent.click(screen.getByRole("radio", { name: /^Group/ }));
 
     expect(onChange).not.toHaveBeenCalled();
     expect(screen.getByRole("combobox", { name: "Which group" })).toHaveValue("CS staff");
@@ -154,11 +154,11 @@ describe("ScopePicker", () => {
 
   it("moves between the scopes with the arrow keys", async () => {
     renderWithIntl(<Picker />);
-    await userEvent.click(screen.getByRole("radio", { name: /One group/ }));
+    await userEvent.click(screen.getByRole("radio", { name: /^Group/ }));
 
     await userEvent.keyboard("{ArrowRight}");
 
-    expect(screen.getByRole("radio", { name: /One role/ })).toBeChecked();
-    expect(screen.getByRole("radio", { name: /One role/ })).toHaveFocus();
+    expect(screen.getByRole("radio", { name: /^Role/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /^Role/ })).toHaveFocus();
   });
 });
