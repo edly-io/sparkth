@@ -1,10 +1,12 @@
 """A conversation is an object of the ``conversation`` scope, nested under its owner's ``user`` scope."""
 
+from typing import cast
+
 import pytest
 from sqlmodel import col, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.lib.permissions import can
+from sparkth.lib.permissions import can, get_scope_paths
 from sparkth.lib.permissions.scopes import GLOBAL, USER, PermissionScope
 from sparkth.lib.testing import grant_permission_at_scope, make_user
 from sparkth.plugins.compose.models import Conversation
@@ -125,3 +127,35 @@ async def test_a_conversation_stored_without_a_parent_path_stays_reachable_by_it
     assert reloaded.parent_scope_path is None
     assert reloaded.scope_path == f"user:{owner_id}/conversation:{reloaded.uuid}"
     assert await can(caller, CONVERSATION_READ, CONVERSATION, reloaded.scope_path, session)
+
+
+async def test_a_conversation_id_in_another_spelling_gets_the_one_segment_path(session: AsyncSession) -> None:
+    owner = await make_user(session, "owner")
+    conversation = Conversation(user_id=cast(int, owner.id), provider="openai", model="gpt-4o")
+    session.add(conversation)
+    await session.flush()
+    canonical = str(conversation.uuid)
+
+    paths = await get_scope_paths(CONVERSATION, [canonical, canonical.upper()], session)
+
+    assert paths == {
+        canonical: f"user:{owner.id}/conversation:{canonical}",
+        canonical.upper(): f"conversation:{canonical.upper()}",
+    }
+
+
+async def test_a_conversation_stored_without_a_parent_path_resolves_under_its_owner(session: AsyncSession) -> None:
+    owner = await make_user(session, "owner")
+    conversation = Conversation(user_id=cast(int, owner.id), provider="openai", model="gpt-4o")
+    session.add(conversation)
+    await session.flush()
+    scope_id = conversation.scope_id
+    owner_id = owner.id
+    await session.exec(
+        update(Conversation).where(col(Conversation.id) == conversation.id).values(parent_scope_path=None)
+    )
+    session.expire_all()
+
+    paths = await get_scope_paths(CONVERSATION, [scope_id], session)
+
+    assert paths == {scope_id: f"user:{owner_id}/conversation:{scope_id}"}

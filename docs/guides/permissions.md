@@ -647,6 +647,13 @@ the same event with `await PERMISSION.record_denial(SCOPE, scope_path)`. It writ
 and does not refuse the request; a failed write still fails the caller. A list that only leaves out what
 the caller may not use records nothing.
 
+To turn object ids into the paths a check runs at, call `get_scope_paths(scope, ids, session)` from
+`sparkth.lib.permissions`. It returns one path per requested id, keyed by the id. The id of a stored
+object of a scope that has a table model gets the object's stored path, ancestors included, so a grant
+held at an ancestor counts. Any other id (no such object, or a scope without a table model) gets the
+one-segment path `<scope name>:<id>`. Only the exact, canonical spelling of an id matches its record:
+`07` for `7`, or an upper-case UUID, gets the one-segment path.
+
 **Check the current user's permissions** — a client (e.g. the web UI) can ask whether the
 authenticated user holds permissions via `POST /api/v1/permissions/can/batch`. The body is a list of
 checks, at most `MAX_PERMISSION_CHECKS` (50), each with `permission`, `scope` (required, e.g.
