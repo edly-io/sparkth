@@ -92,6 +92,30 @@ class TestGetLastMessage:
 
         assert response.json()["plan"] == shown
 
+    async def test_returns_the_files_a_reply_did_not_use_in_full(
+        self, client: httpx.AsyncClient, current_user: MagicMock, session: AsyncSession
+    ) -> None:
+        pruned_file_usages = [{"name": "notes.txt", "retained_percent": 60}]
+        conv = Conversation(user_id=current_user.id, provider="openai", model="gpt-4o")
+        session.add(conv)
+        await session.commit()
+        await session.refresh(conv)
+        assert conv.id is not None
+        conv_uuid = conv.uuid
+        session.add(
+            Message(
+                conversation_id=conv.id,
+                role="assistant",
+                content="Here is the lesson.",
+                model_metadata=json.dumps({"pruned_file_usages": pruned_file_usages}),
+            )
+        )
+        await session.commit()
+
+        response = await client.get(f"/api/v1/compose/conversations/{conv_uuid}/last-message")
+
+        assert response.json()["pruned_file_usages"] == pruned_file_usages
+
     async def test_returns_last_message_by_created_at_order(
         self, client: httpx.AsyncClient, current_user: MagicMock, session: AsyncSession
     ) -> None:
@@ -145,3 +169,4 @@ def test_message_response_schema_types_role_and_metadata() -> None:
     assert props["message_type"]["enum"] == ["text", "attachment"]
     assert props["rag_sections"]["anyOf"][0]["items"]["$ref"] == "#/components/schemas/RagSection"
     assert props["tool_calls"]["anyOf"][0]["items"]["$ref"] == "#/components/schemas/PersistedToolCall"
+    assert props["pruned_file_usages"]["anyOf"][0]["items"]["$ref"] == "#/components/schemas/FileUsage"

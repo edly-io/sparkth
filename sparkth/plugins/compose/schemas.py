@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from sparkth.plugins.compose.constants import MAX_COMBINED_UPLOAD_BYTES
+from sparkth.plugins.compose.context.files import FileUsage
 from sparkth.plugins.compose.enums import (
     DocumentSectionProcessingStatus,
     ResponseGenerationStatus,
@@ -195,6 +196,7 @@ class MessageResponse(BaseModel):
     rag_sections: list[RagSection] | None = None
     tool_calls: list[PersistedToolCall] | None = None
     plan: PlanSnapshot | None = None
+    pruned_file_usages: list[FileUsage] | None = None
     is_error: bool = False
     stopped: bool = False
 
