@@ -129,7 +129,7 @@ async def test_a_conversation_stored_without_a_parent_path_stays_reachable_by_it
     assert await can(caller, CONVERSATION_READ, CONVERSATION, reloaded.scope_path, session)
 
 
-async def test_a_conversation_id_in_another_spelling_gets_the_one_segment_path(session: AsyncSession) -> None:
+async def test_an_upper_case_conversation_id_resolves_to_the_same_stored_path(session: AsyncSession) -> None:
     owner = await make_user(session, "owner")
     conversation = Conversation(user_id=cast(int, owner.id), provider="openai", model="gpt-4o")
     session.add(conversation)
@@ -140,7 +140,7 @@ async def test_a_conversation_id_in_another_spelling_gets_the_one_segment_path(s
 
     assert paths == {
         canonical: f"user:{owner.id}/conversation:{canonical}",
-        canonical.upper(): f"conversation:{canonical.upper()}",
+        canonical.upper(): f"user:{owner.id}/conversation:{canonical}",
     }
 
 

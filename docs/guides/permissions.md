@@ -605,7 +605,8 @@ async def create_course(org: Org, session: AsyncSession) -> Course:
 `scope_path` is the parent's path plus the object's own `<scope name>:<scope_id>` segment, derived
 when read, so the stored column never needs the object's own id (which an autoincrement key only
 gets on insert). `scope_id` is the record's `id` as a string; a model keyed by another attribute names
-it in `scope_id_field` (`scope_id_field = "uuid"`). Core finds a table model from its scope with no
+it in `scope_id_field` (`scope_id_field = "uuid"`). A table model that overrides `scope_id` is refused
+with `ValueError` when the class is defined. Core finds a table model from its scope with no
 registration code, because every table model that adopts the mixin is registered when the class is
 defined; a scope has at most one table model, and defining a second one raises `ValueError`.
 An id may not contain `/`, since it would add path segments; building the path raises
@@ -651,8 +652,8 @@ To turn object ids into the paths a check runs at, call `get_scope_paths(scope, 
 `sparkth.lib.permissions`. It returns one path per requested id, keyed by the id. The id of a stored
 object of a scope that has a table model gets the object's stored path, ancestors included, so a grant
 held at an ancestor counts. Any other id (no such object, or a scope without a table model) gets the
-one-segment path `<scope name>:<id>`. Only the exact, canonical spelling of an id matches its record:
-`07` for `7`, or an upper-case UUID, gets the one-segment path.
+one-segment path `<scope name>:<id>`. An id in another spelling of the same value (`07` for `7`, an
+upper-case UUID) gets the path of the same record.
 
 **Check the current user's permissions** — a client (e.g. the web UI) can ask whether the
 authenticated user holds permissions via `POST /api/v1/permissions/can/batch`. The body is a list of
