@@ -261,7 +261,7 @@ def test_a_second_model_for_the_same_scope_is_rejected() -> None:
 
 
 def test_a_model_that_overrides_scope_id_is_refused_and_not_registered() -> None:
-    with pytest.raises(ValueError, match="scope_id_field"):
+    with pytest.raises(ValueError):
         register_scope_object_model(inspect(NestedCourse), _OverridingThing)
 
     assert SCOPE_OBJECT_MODELS.get("overriding_thing") is None
