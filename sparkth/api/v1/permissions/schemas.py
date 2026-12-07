@@ -46,7 +46,7 @@ class PermissionResponse(BaseModel):
     category: str = Field(description="The category the permission is listed under, e.g. 'Users & access'.")
     risks: list[PermissionRisk] = Field(description="The reasons to think twice before granting the permission.")
     requires: list[str] = Field(description="The permissions a holder also needs for this one to be of use.")
-    grantable_scopes: list[str] = Field(
+    scopes: list[str] = Field(
         description="The scopes the permission can be granted at: its own first, then each ancestor, nearest first."
     )
 

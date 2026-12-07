@@ -47,7 +47,7 @@ is declared in application code, not kept in a catalogue table.
   `PermissionScope` object. The permission can be granted at that scope kind and at every ancestor of it, and
   nowhere else: `compose.conversation.read` declares `conversation`, so it can be granted at `conversation`, `user`
   and `global`. [Shipped with the app](#shipped-with-the-app) lists each permission's scope, and
-  `GET /api/v1/permissions` returns those scope kinds for each permission as `grantable_scopes`, the permission's
+  `GET /api/v1/permissions` returns those scope kinds for each permission as `scopes`, the permission's
   own first.
 - **Scope kinds** are declared with `PermissionScope.create("course", parent=...)`, which
   registers the scope on the **`PERMISSION_SCOPES`** hook. The root `global` scope is declared
