@@ -5,9 +5,6 @@ import { useAuth } from "@/core/auth/hooks";
 import { listGroups, listRoles } from "@/core/permissions/client";
 import type { GroupResponse, RoleResponse } from "@/core/permissions/types";
 
-/** Who a role is given to: several users or several groups. */
-export type AssignTo = "users" | "groups";
-
 /** Where loading the roles and groups stands: in flight, failed, or loaded with both lists. */
 type RolesAndGroupsState =
   | { status: "loading" | "failed" }
