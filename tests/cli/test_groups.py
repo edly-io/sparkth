@@ -11,7 +11,7 @@ from sparkth.cli.main import app as root_cli
 from sparkth.core.models.user import User
 from sparkth.core.permissions import groups as group_engine
 from sparkth.core.permissions.models import GroupMembership, GroupRoleAssignment, Role
-from sparkth.lib.testing import AuditEventsFetcher
+from sparkth.lib.testing import AuditEventsFetcher, make_role
 
 
 async def _seed_user_and_group(session: AsyncSession) -> tuple[User, int]:
@@ -131,6 +131,23 @@ async def test_assign_role_to_group_unknown_role_exits(session: AsyncSession, mo
     with pytest.raises(typer.Exit) as excinfo:
         await cli_groups._assign_role_to_group("cs-staff", "nope", "global", None)
     assert excinfo.value.exit_code == 1
+
+
+async def test_assign_role_to_group_where_a_permission_cannot_be_granted_exits_and_says_why(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import sparkth.cli.groups as cli_groups
+
+    monkeypatch.setattr(cli_groups, "get_plugin_loader", lambda: None)
+    await _seed_user_and_group(session)
+    await make_role(session, "user-reader", ["user.read"])
+
+    with pytest.raises(typer.Exit) as excinfo:
+        await cli_groups._assign_role_to_group("cs-staff", "user-reader", "whitelist", None)
+
+    assert excinfo.value.exit_code == 1
+    assert "The user.read permission can't be granted at the whitelist scope." in capsys.readouterr().out
+    assert (await session.exec(select(GroupRoleAssignment))).all() == []
 
 
 async def test_revoke_role_from_group_happy_path(

@@ -22,6 +22,7 @@ from sparkth.lib.permissions import (
 from sparkth.lib.permissions.exceptions import (
     GroupNotFound,
     InvalidScopeObjectId,
+    PermissionNotGrantableAtScope,
     PermissionScopeNotFound,
     RoleNotFound,
 )
@@ -108,8 +109,8 @@ async def _assign_role_to_group(group_name: str, role: str, scope: str, scope_ob
 
     Separate from the Typer command because Typer entrypoints are synchronous while the
     database layer is async; this is the awaited implementation. Exits non-zero if the
-    group or role is missing, the scope kind is unknown, or the scope and object id
-    contradict each other (enforced by the engine's assign_role_to_group).
+    group or role is missing, the scope kind is unknown, the scope and object id
+    contradict each other, or a permission of the role cannot be granted at the scope.
     """
     # Load plugins first so plugin-declared scope kinds are registered before validation,
     # and a mistyped --scope fails loudly instead of persisting a no-op assignment.
@@ -133,6 +134,9 @@ async def _assign_role_to_group(group_name: str, role: str, scope: str, scope_ob
                     "objectless scopes take no object id; object-bearing scopes require one.",
                     fg=typer.colors.RED,
                 )
+                raise typer.Exit(code=1) from None
+            except PermissionNotGrantableAtScope as error:
+                typer.secho(str(error), fg=typer.colors.RED)
                 raise typer.Exit(code=1) from None
             await session.commit()
             typer.secho(f"Assigned role '{role}' to group '{group_name}' (scope: {scope}).", fg=typer.colors.GREEN)
