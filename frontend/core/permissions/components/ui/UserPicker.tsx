@@ -10,7 +10,7 @@ import { OptionText } from "@/core/permissions/components/ui/OptionText";
 import { SelectedList } from "@/core/permissions/components/ui/SelectedList";
 import { MAX_ASSIGNEES, MAX_SEARCH_QUERY_LENGTH } from "@/core/permissions/constants";
 import { useUserSearch } from "@/core/permissions/hooks";
-import type { ChosenUser } from "@/core/permissions/types";
+import type { SelectedUser } from "@/core/permissions/types";
 
 /**
  * A search for users by name, username or email. With `multiple` it adds each user chosen to a
@@ -29,8 +29,8 @@ export function UserPicker({
   /** What to say when no user matches `search`. */
   getNoMatches: (search: string) => string;
   multiple?: boolean;
-  selected: ChosenUser[];
-  onChange: (users: ChosenUser[]) => void;
+  selected: SelectedUser[];
+  onChange: (users: SelectedUser[]) => void;
 }) {
   const t = useTranslations("permissions.assign.users");
   const tSelection = useTranslations("permissions.assign.selection");
@@ -38,7 +38,7 @@ export function UserPicker({
   const searchBox = useRef<HTMLInputElement>(null);
   const { search, setSearch, matching, isAnswered, isLoading, hasFailed } = useUserSearch(token);
   const addedIds = new Set(selected.map(({ id }) => id));
-  const isAdded = (user: ChosenUser) => addedIds.has(user.id);
+  const isAdded = (user: SelectedUser) => addedIds.has(user.id);
   const isFull = multiple && selected.length >= MAX_ASSIGNEES;
   const chosen = multiple ? undefined : selected[0];
 

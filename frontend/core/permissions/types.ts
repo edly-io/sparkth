@@ -13,5 +13,5 @@ export type RoleAssignmentListResponse = Schema<"RoleAssignmentListResponse">;
 /** One role a user holds, given to them or held through a group; `source` tells which. */
 export type RoleAssignmentResponse = RoleAssignmentListResponse["assignments"][number];
 
-/** A user chosen in a picker, by the id and name it needs. */
-export type ChosenUser = Pick<UserSummary, "id" | "name">;
+/** A user selected in a picker, by the id and name it needs. */
+export type SelectedUser = Pick<UserSummary, "id" | "name">;
