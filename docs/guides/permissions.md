@@ -598,6 +598,8 @@ permission is held everywhere and nothing needs restricting.
   who holds it at an ancestor that has no records beneath it is not refused: the route gets a condition that
   matches nothing, so it answers with an empty list.
 - An objectless scope names no records to list, so `require_for_any_record` raises `ValueError` for a model of one.
+- The model must be the table model registered for its scope; any other model raises `ValueError` when the route
+  is defined.
 - Two helpers sit underneath it. `get_accessible_scope_grants(user, permission, scope, session)` returns the
   grants as `(scope name, object id)` pairs: `None` when the permission is held everywhere, an empty set when it
   is held nowhere. The model's `build_accessible_filter(grants)` turns the pairs into the condition: a record

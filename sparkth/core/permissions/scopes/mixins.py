@@ -74,7 +74,8 @@ class ScopeObjectMixin(SQLModel):
                     build_segment_filter(col(cls.parent_scope_path), f"{scope_name}{SCOPE_SEGMENT_SEPARATOR}{scope_id}")
                 )
         if own_ids:
-            conditions.append(getattr(cls, cls.scope_id_field).in_(parse_scope_ids(cls, own_ids).values()))
+            canonical = [value for scope_id, value in parse_scope_ids(cls, own_ids).items() if str(value) == scope_id]
+            conditions.append(getattr(cls, cls.scope_id_field).in_(canonical))
         return or_(*conditions) if conditions else false()
 
 
