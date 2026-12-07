@@ -102,7 +102,7 @@ RISKS = {
     "email.whitelist.delete": {PermissionRisk.DELETES},
 }
 
-# The lowest scope each permission is checked at; one not listed is checked at global only.
+# The scope each core permission declares; one not listed declares global.
 SCOPES = {
     "email.whitelist.read": WHITELIST,
     "email.whitelist.create": WHITELIST,

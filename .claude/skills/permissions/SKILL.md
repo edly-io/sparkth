@@ -70,7 +70,7 @@ Taken from the guide's *Before adding one*; answer all of them in the proposal i
 - **What does it gate?** The routes or features that check it.
 - **One permission or several?** State the trade-off both ways.
 - **Where is it checked?** `global`, an existing scope kind, or a new one with its parent.
-  Its `scope` is the lowest scope kind any check uses. It can be granted there and at each ancestor.
+  That scope kind is the `scope` the permission declares.
 - **Who holds it after deploy?** Which roles a migration grants it to, or none.
 - **Does the UI check it?**
 

@@ -243,7 +243,7 @@ MYAPP_PROCESS = Permission.create(
     gettext_noop("Process data"),
     gettext_noop("Run My App on the data you give it."),
     gettext_noop("My App"),
-    # the lowest scope kind the permission is checked at
+    # the permission's scope
     GLOBAL,
 )
 
