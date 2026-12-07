@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from typing import cast
+from unittest.mock import patch
 
 import pytest
 from httpx import AsyncClient
@@ -12,6 +13,7 @@ from sparkth.core.permissions.scopes.mixins import ScopeObjectMixin
 from sparkth.lib.permissions import Permission
 from sparkth.lib.permissions.scopes import GLOBAL
 from sparkth.lib.testing import grant_global_permission, grant_permission_at_scope, make_user
+from tests.permissions.nested_scopes import COURSE, ORG, NestedCourse, register_nested_scopes
 
 
 class _Course(ScopeObjectMixin):
@@ -46,6 +48,25 @@ def course_scope(monkeypatch: pytest.MonkeyPatch) -> PermissionScope:
     scope = PermissionScope("course", parent=PermissionScope("org", parent=GLOBAL))
     monkeypatch.setitem(PERMISSION_SCOPES._items, "course", scope)
     return scope
+
+
+@pytest.fixture
+def nested_scopes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Register the nested org, course and quiz scopes for one test."""
+    register_nested_scopes(monkeypatch)
+
+
+async def course_id_42() -> int:
+    return 42
+
+
+async def _seed_course_and_holder(session: AsyncSession, org_id: str) -> User:
+    """Store course 42 under ``nested_org:5``, and make a user who holds ``assignment.grade`` at ``org_id``."""
+    session.add(NestedCourse(id=42, parent_scope_path="nested_org:5"))
+    user = await make_user(session, "ora")
+    await grant_permission_at_scope(session, cast(int, user.id), "assignment.grade", ORG, org_id)
+    await session.commit()
+    return user
 
 
 async def _seed(session: AsyncSession, username: str, permission: str | None) -> User:
@@ -183,3 +204,60 @@ async def test_require_object_id_dependency_returning_a_scope_object_cascades(
         assert (await client.get("/probe")).status_code == 200
     async with gated_client(other, user) as client:
         assert (await client.get("/probe")).status_code == 403
+
+
+@pytest.mark.usefixtures("nested_scopes")
+@pytest.mark.parametrize(("org_id", "expected"), [("5", 200), ("6", 403)])
+async def test_a_path_parameter_guard_checks_the_stored_path(
+    session: AsyncSession, gated_client: Callable[..., AsyncClient], org_id: str, expected: int
+) -> None:
+    user = await _seed_course_and_holder(session, org_id)
+    dep = Permission("assignment.grade").require(COURSE, "course_id")
+    async with gated_client(dep, user, path="/probe/{course_id}") as client:
+        assert (await client.get("/probe/42")).status_code == expected
+
+
+@pytest.mark.usefixtures("nested_scopes")
+@pytest.mark.parametrize(("org_id", "expected"), [("5", 200), ("6", 403)])
+async def test_a_fixed_id_guard_checks_the_stored_path(
+    session: AsyncSession, gated_client: Callable[..., AsyncClient], org_id: str, expected: int
+) -> None:
+    user = await _seed_course_and_holder(session, org_id)
+    dep = Permission("assignment.grade").require_for_object(COURSE, "42")
+    async with gated_client(dep, user) as client:
+        assert (await client.get("/probe")).status_code == expected
+
+
+@pytest.mark.usefixtures("nested_scopes")
+@pytest.mark.parametrize(("org_id", "expected"), [("5", 200), ("6", 403)])
+async def test_a_guard_given_an_id_by_a_dependency_checks_the_stored_path(
+    session: AsyncSession, gated_client: Callable[..., AsyncClient], org_id: str, expected: int
+) -> None:
+    user = await _seed_course_and_holder(session, org_id)
+    dep = Permission("assignment.grade").require_for_object(COURSE, course_id_42)
+    async with gated_client(dep, user) as client:
+        assert (await client.get("/probe")).status_code == expected
+
+
+async def test_a_guard_on_a_scope_without_a_model_runs_only_the_permission_query(
+    session: AsyncSession, course_scope: PermissionScope, gated_client: Callable[..., AsyncClient]
+) -> None:
+    user = await _seed(session, "kim", None)
+    await grant_permission_at_scope(session, cast(int, user.id), "assignment.grade", course_scope, "5")
+    await session.commit()
+    dep = Permission("assignment.grade").require_for_object(course_scope, "5")
+    with patch.object(session, "exec", wraps=session.exec) as spy:
+        async with gated_client(dep, user) as client:
+            assert (await client.get("/probe")).status_code == 200
+    assert spy.call_count == 1
+
+
+@pytest.mark.usefixtures("nested_scopes")
+async def test_an_unauthenticated_request_is_refused_before_the_path_is_looked_up(
+    session: AsyncSession, gated_client: Callable[..., AsyncClient]
+) -> None:
+    dep = Permission("assignment.grade").require(COURSE, "course_id")
+    with patch.object(session, "exec", wraps=session.exec) as spy:
+        async with gated_client(dep, path="/probe/{course_id}") as client:
+            assert (await client.get("/probe/42")).status_code == 401
+    assert spy.call_count == 0

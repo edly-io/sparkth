@@ -98,7 +98,8 @@ The path rules:
 
 - The caller supplies the path: `can(user, permission, scope, scope_path, session)` takes it, and a
   `ScopeObjectMixin` record handed to `require_for_object()` carries it. It is the only input naming the
-  checked object. The `/permissions/can/batch` probe finds the path from `scope` and `scope_object_id`.
+  checked object. A route guard given a bare id, and the `/permissions/can/batch` probe, find the path from
+  `scope` and the id.
 - Pass `None` for an objectless scope.
 - A single-segment path (`quiz:777`) names the object without ancestry, so only a grant at that object and
   the objectless ancestors count.
@@ -500,11 +501,16 @@ name. An objectless scope takes no `scope_param` and cannot use `require_for_obj
 scope needs a `scope_param` or `require_for_object`. A wrong combination raises `ValueError` at import
 time (a wiring error, never a silent 403).
 
-- `require(scope, scope_param)`: `scope_param` names the path parameter carrying the object id.
+- `require(scope, scope_param)`: `scope_param` names the path parameter carrying the object id. When
+  `scope` has a table model, the guard looks the object up and checks the path stored for it, so a grant at
+  an ancestor object authorizes the route. An id that names no stored object, or any id of a scope without a
+  table model, is checked at the one-segment path `<scope name>:<id>`, and the lookup query is skipped for
+  a scope without a model.
 - `require_for_object(scope, scope_object_id)`: `scope_object_id` is a fixed id string, or an async
-  FastAPI dependency returning the id as a `str` or the loaded `ScopeObjectMixin` record. An id becomes the path of that object at the checked scope;
-  a record's own `scope_path` is checked, so a role granted at an ancestor object
-  authorizes it. A record is checked at its own scope, so to
+  FastAPI dependency returning the id as a `str` or `int`, or the loaded `ScopeObjectMixin` record. An id is
+  resolved as in `require()`, so a grant at an ancestor object authorizes it. A record's own `scope_path` is
+  checked, so a role granted at an ancestor object authorizes it too. Returning the record saves the
+  lookup query that an id of a scope with a table model costs. A record is checked at its own scope, so to
   authorize at an owner's scope the dependency returns the owner's record or id, not the
   child record. The dependency returns `None` for a missing record. `None` is checked at the scope
   itself, so a caller who holds the permission only at objects gets 403 (and a denial audit row)
