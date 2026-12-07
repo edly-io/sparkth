@@ -2,7 +2,7 @@
 export const ASSIGNMENTS_PAGE_SIZE = 50;
 
 /** How long a search box waits after the last keystroke before it searches, in milliseconds. */
-export const ASSIGNMENT_SEARCH_DELAY_MS = 300;
+export const SEARCH_DELAY_MS = 300;
 
 /** The longest assignment search the API accepts. */
 export const MAX_ASSIGNMENT_SEARCH_LENGTH = 50;

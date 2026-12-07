@@ -12,7 +12,7 @@ import { Spinner } from "@/core/components/ui/Spinner";
 import { groupRoleAssignmentsByAssignee } from "@/core/permissions/assignees";
 import { listRoleAssignments, revokeUserRoleAssignment } from "@/core/permissions/client";
 import {
-  ASSIGNMENT_SEARCH_DELAY_MS,
+  SEARCH_DELAY_MS,
   ASSIGNMENTS_PAGE_SIZE,
   MAX_ASSIGNMENT_SEARCH_LENGTH,
   SCOPES,
@@ -45,7 +45,7 @@ export default function PeoplePage() {
   const searchBox = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const timer = setTimeout(() => setSearch(searchText.trim()), ASSIGNMENT_SEARCH_DELAY_MS);
+    const timer = setTimeout(() => setSearch(searchText.trim()), SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
   }, [searchText]);
 
