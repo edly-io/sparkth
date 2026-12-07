@@ -47,7 +47,7 @@ class PermissionResponse(BaseModel):
     risks: list[PermissionRisk] = Field(description="The reasons to think twice before granting the permission.")
     requires: list[str] = Field(description="The permissions a holder also needs for this one to be of use.")
     scopes: list[str] = Field(
-        description="The scopes the permission can be granted at: its own first, then each ancestor, nearest first."
+        description="Every scope the permission can be granted at, the allowed parents of its own scopes included."
     )
 
 
