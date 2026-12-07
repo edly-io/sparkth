@@ -4,7 +4,7 @@ import { listPermissions } from "@/core/permissions/client";
 import {
   SEARCH_DELAY_MS,
   MAX_USER_SEARCH_RESULTS,
-  MIN_USER_SEARCH_LENGTH,
+  MIN_SEARCH_QUERY_LENGTH,
   SCOPES,
 } from "@/core/permissions/constants";
 import type { PermissionResponse } from "@/core/permissions/types";
@@ -207,7 +207,7 @@ export function useUserSearch(token: string | null): {
     identifier: "",
   });
   const identifier = search.trim();
-  const isSearching = identifier.length >= MIN_USER_SEARCH_LENGTH;
+  const isSearching = identifier.length >= MIN_SEARCH_QUERY_LENGTH;
 
   useEffect(() => {
     if (!token || !isSearching) {

@@ -6,10 +6,9 @@ import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
 import { Avatar } from "@/core/components/ui/Avatar";
 import { Combobox } from "@/core/permissions/components/ui/Combobox";
-import { AddedMark } from "@/core/permissions/components/ui/AddedMark";
 import { OptionText } from "@/core/permissions/components/ui/OptionText";
 import { SelectedList } from "@/core/permissions/components/ui/SelectedList";
-import { MAX_ASSIGNEES, MAX_USER_SEARCH_LENGTH } from "@/core/permissions/constants";
+import { MAX_ASSIGNEES, MAX_SEARCH_QUERY_LENGTH } from "@/core/permissions/constants";
 import { useUserSearch } from "@/core/permissions/hooks";
 import type { UserSummary } from "@/core/users/client";
 
@@ -37,6 +36,7 @@ export function UserPicker({
   onChange: (users: ChosenUser[]) => void;
 }) {
   const t = useTranslations("permissions.assign.users");
+  const tSelection = useTranslations("permissions.assign.selection");
   const { token } = useAuth();
   const searchBox = useRef<HTMLInputElement>(null);
   const { search, setSearch, matching, isAnswered, isLoading, hasFailed } = useUserSearch(token);
@@ -71,7 +71,6 @@ export function UserPicker({
             <span className="flex items-center gap-3">
               <Avatar name={user.name} />
               <OptionText name={user.name} detail={`${user.email} · ${user.username}`} />
-              {multiple && isAdded(user) && <AddedMark />}
             </span>
           )}
           onChoose={(user) => {
@@ -84,10 +83,11 @@ export function UserPicker({
             }
           }}
           isOptionSelected={isAdded}
+          selectedLabel={multiple ? tSelection("added") : undefined}
           multiple={multiple}
           description={hint}
           emptyMessage={getEmptyMessage()}
-          maxLength={MAX_USER_SEARCH_LENGTH}
+          maxLength={MAX_SEARCH_QUERY_LENGTH}
           inputRef={searchBox}
         />
         {hasFailed && <Alert severity="error">{t("searchFailed")}</Alert>}
