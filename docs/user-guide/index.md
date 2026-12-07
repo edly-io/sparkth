@@ -16,8 +16,8 @@ After you sign in, the sidebar on the left takes you everywhere. It groups its e
 | **Settings** | Turn features on and configure them. The **Settings** link in your user menu opens the same page. |
 | **AI Keys** | The keys Sparkth uses to call your AI provider. |
 | **Analytics** | [Usage figures](analytics.md). Shown only if your account has the [required permission](analytics.md#required-permissions). |
-| **Whitelist** | [The email whitelist](admin.md), which decides who may create an account. Shown only if your account has the [required permissions](admin.md#required-permissions). |
-| **Compose** | The AI assistant that writes your course. Shown once Compose is turned on in **Settings**. |
+| **Whitelist** | [The email whitelist](whitelist.md), which decides who may create an account. Shown only if your account has the [required permissions](whitelist.md#required-permissions). |
+| **Compose** | The AI Assistant for course authoring. Shown once Compose is turned on in **Settings**. |
 | **Resources** | Files you have imported from an online drive for the assistant to use. Shown once a drive plugin is turned on in **Settings**. |
 | **Documentation** | This documentation, in a new browser tab. |
 
