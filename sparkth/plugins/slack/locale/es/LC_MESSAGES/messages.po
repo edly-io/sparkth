@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sparkth 0.1.11\n"
 "Report-Msgid-Bugs-To: https://github.com/edly-io/sparkth/issues\n"
-"POT-Creation-Date: 2026-12-08 11:07+0500\n"
+"POT-Creation-Date: 2026-12-09 10:51+0500\n"
 "PO-Revision-Date: 2026-08-14 07:25+0500\n"
 "Last-Translator: Hamza Shafique <hamza.shafique1@arbisoft.com>\n"
 "Language: es\n"
@@ -76,6 +76,16 @@ msgstr ""
 "Ya hay un espacio de trabajo de Slack conectado. Desconéctalo antes de "
 "conectar uno nuevo."
 
+#: sparkth/plugins/slack/permissions.py:12
+msgid "Connect the Slack workspace"
+msgstr "Conectar el espacio de trabajo de Slack"
+
+#: sparkth/plugins/slack/permissions.py:13
+msgid "Connect a Slack workspace for every user, or disconnect it."
+msgstr ""
+"Conectar un espacio de trabajo de Slack para todos los usuarios, o "
+"desconectarlo."
+
 #: sparkth/plugins/slack/plugin.py:41 sparkth/plugins/slack/plugin.py:46
 msgid "Slack TA Bot"
 msgstr "Slack TA Bot"
@@ -87,35 +97,29 @@ msgstr ""
 " curso"
 
 #: sparkth/plugins/slack/routes/__init__.py:424
-#: sparkth/plugins/slack/routes/oauth.py:137
+#: sparkth/plugins/slack/routes/oauth.py:139
 msgid "Slack workspace not connected"
 msgstr "Espacio de trabajo de Slack no conectado"
 
-#: sparkth/plugins/slack/routes/oauth.py:73
+#: sparkth/plugins/slack/routes/oauth.py:75
 msgid "OAuth state expired. Please try again."
 msgstr "El estado de OAuth expiró. Inténtalo de nuevo."
 
-#: sparkth/plugins/slack/routes/oauth.py:77
+#: sparkth/plugins/slack/routes/oauth.py:79
 msgid "Invalid OAuth state."
 msgstr "Estado de OAuth no válido."
 
-#: sparkth/plugins/slack/routes/oauth.py:87
+#: sparkth/plugins/slack/routes/oauth.py:89
 msgid "Failed to exchange Slack authorization code."
 msgstr "No se pudo intercambiar el código de autorización de Slack."
 
-#: sparkth/plugins/slack/routes/oauth.py:92
+#: sparkth/plugins/slack/routes/oauth.py:94
 msgid "Could not reach Slack. Please try again."
 msgstr "No se pudo conectar con Slack. Inténtalo de nuevo."
 
-#: sparkth/plugins/slack/routes/oauth.py:108
+#: sparkth/plugins/slack/routes/oauth.py:110
 msgid "Unexpected response from Slack. Please try again."
 msgstr "Respuesta inesperada de Slack. Inténtalo de nuevo."
-
-#: sparkth/plugins/slack/routes/oauth.py:147
-msgid "Only the user who connected this Slack workspace can disconnect it."
-msgstr ""
-"Solo el usuario que conectó este espacio de trabajo de Slack puede "
-"desconectarlo."
 
 #~ msgid "User not authenticated"
 #~ msgstr "Usuario no autenticado"

@@ -119,14 +119,14 @@ class TestDisconnect:
         assert not test_workspace.is_active
 
     @pytest.mark.asyncio
-    async def test_refuses_to_disconnect_a_workspace_another_user_connected(
+    async def test_disconnects_a_workspace_another_user_connected(
         self, slack_client: AsyncClient, workspace_connected_by_another_user: SlackWorkspace, session: AsyncSession
     ) -> None:
         response = await slack_client.delete("/api/v1/slack/oauth/disconnect")
 
-        assert response.status_code == status.HTTP_403_FORBIDDEN
+        assert response.status_code == status.HTTP_200_OK
         await session.refresh(workspace_connected_by_another_user)
-        assert workspace_connected_by_another_user.is_active
+        assert not workspace_connected_by_another_user.is_active
 
 
 class TestOAuthCallback:
