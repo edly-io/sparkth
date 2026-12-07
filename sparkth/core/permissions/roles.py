@@ -15,20 +15,22 @@ from sqlalchemy import delete, func
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.core.permissions import PERMISSIONS, get_permission
+from sparkth.core.permissions import PERMISSIONS, Permission, get_permission
 from sparkth.core.permissions.enums import PermissionRisk
 from sparkth.core.permissions.exceptions import (
+    PermissionNotGrantableAtScope,
     RoleAlreadyExists,
     RoleIsBuiltin,
     RoleNotFound,
 )
 from sparkth.core.permissions.grants import (
     delete_grants_at_object,
+    get_assigned_scope_names,
     record_active_group_grants_removed,
     record_active_user_grants_removed,
 )
 from sparkth.core.permissions.models import GroupRoleAssignment, Role, RoleAssignment, RolePermission
-from sparkth.core.permissions.scopes import ROLE
+from sparkth.core.permissions.scopes import PERMISSION_SCOPES, ROLE
 from sparkth.core.permissions.types import RoleAssigneeCounts
 from sparkth.lib.audit import record_event
 from sparkth.lib.audit.events import (
@@ -247,15 +249,39 @@ async def get_role_assignee_counts(role_ids: list[int], session: AsyncSession) -
     }
 
 
+async def _validate_grantable_where_assigned(
+    role_id: int, permissions: list[Permission], session: AsyncSession
+) -> None:
+    """Check that each of ``permissions`` can be granted at every scope the role is assigned at.
+
+    A scope that is no longer registered is left out.
+
+    Raises:
+        PermissionNotGrantableAtScope: If a permission cannot be granted at one of those scopes.
+    """
+    for scope_name in await get_assigned_scope_names(role_id, session):
+        permission_scope = PERMISSION_SCOPES.get(scope_name)
+        if permission_scope is None:
+            continue
+        for permission in permissions:
+            if not permission.is_grantable_at(permission_scope):
+                raise PermissionNotGrantableAtScope(permission.name, scope_name)
+
+
 async def set_role_permissions(role_id: int, permissions: list[str], session: AsyncSession) -> Role:
     """Make the role grant exactly ``permissions`` and return the role, in one transaction.
 
     Grants what the role lacks and revokes what is not listed, recording ``role.permission_granted``
     or ``role.permission_revoked`` for each change; a call that changes nothing records nothing.
-    Every permission being added must be registered, checked before anything changes; one the role
-    already holds may stay listed even if it is no longer registered. Raises RoleNotFound (no such
-    role), RoleIsBuiltin (the role ships with Sparkth) or PermissionNotFound (an added permission is
-    not registered). The role row is locked so concurrent saves apply one after the other.
+    Every permission being added must be registered, and grantable at every scope the role is
+    assigned at, checked before anything changes; one the role already holds may stay listed even if
+    it is no longer registered. The role row is locked so concurrent saves apply one after the other.
+
+    Raises:
+        RoleNotFound: If the role does not exist.
+        RoleIsBuiltin: If the role ships with Sparkth.
+        PermissionNotFound: If an added permission is not registered.
+        PermissionNotGrantableAtScope: If an added permission cannot be granted at a scope the role is assigned at.
     """
     role = await _get_changeable_role(role_id, session, for_update=True)
     requested_permissions = set(permissions)
@@ -264,8 +290,9 @@ async def set_role_permissions(role_id: int, permissions: list[str], session: As
     permissions_to_revoke = sorted(current_permissions - requested_permissions)
     if not permissions_to_grant and not permissions_to_revoke:
         return role
-    for permission in permissions_to_grant:
-        get_permission(permission)
+    await _validate_grantable_where_assigned(
+        role_id, [get_permission(permission) for permission in permissions_to_grant], session
+    )
     await _grant_permissions(role_id, permissions_to_grant, session)
     await _revoke_permissions(role_id, permissions_to_revoke, session)
     await session.commit()

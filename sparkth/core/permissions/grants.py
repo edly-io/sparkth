@@ -123,6 +123,21 @@ async def validate_role_scope(role_id: int, permission_scope: PermissionScope, s
             raise PermissionNotGrantableAtScope(name, permission_scope.name)
 
 
+async def get_assigned_scope_names(role_id: int, session: AsyncSession) -> list[str]:
+    """Return the name of each scope the role is assigned at, to a user or a group.
+
+    Returns:
+        The scope names in alphabetical order, each once. Revoked assignments are left out.
+    """
+    user_scopes = select(RoleAssignment.scope).where(
+        RoleAssignment.role_id == role_id, col(RoleAssignment.is_deleted) == False
+    )
+    group_scopes = select(GroupRoleAssignment.scope).where(
+        GroupRoleAssignment.role_id == role_id, col(GroupRoleAssignment.is_deleted) == False
+    )
+    return sorted({*(await session.exec(user_scopes)).all(), *(await session.exec(group_scopes)).all()})
+
+
 async def assign_role(
     user_id: int,
     role_name: str,
@@ -145,7 +160,8 @@ async def assign_role(
         PermissionNotGrantableAtScope: If a permission of the role cannot be granted at the scope.
     """
     permission_scope.validate_object_id(scope_object_id)
-    role = (await session.exec(select(Role).where(Role.name == role_name))).one_or_none()
+    # A shared lock on the role keeps its permissions from changing until this assignment is stored.
+    role = (await session.exec(select(Role).where(Role.name == role_name).with_for_update(read=True))).one_or_none()
     if role is None or role.id is None:
         raise RoleNotFound(role_name)
     await validate_role_scope(role.id, permission_scope, session)

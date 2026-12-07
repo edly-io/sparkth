@@ -354,7 +354,8 @@ async def assign_role_to_group(
     """
     permission_scope.validate_object_id(scope_object_id)
     await get_group(group_id, session)
-    role = (await session.exec(select(Role).where(Role.name == role_name))).one_or_none()
+    # A shared lock on the role keeps its permissions from changing until this assignment is stored.
+    role = (await session.exec(select(Role).where(Role.name == role_name).with_for_update(read=True))).one_or_none()
     if role is None or role.id is None:
         raise RoleNotFound(role_name)
     await validate_role_scope(role.id, permission_scope, session)

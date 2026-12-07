@@ -10,6 +10,7 @@ from sparkth.core.permissions import roles
 from sparkth.core.permissions.enums import PermissionRisk
 from sparkth.core.permissions.exceptions import (
     PermissionNotFound,
+    PermissionNotGrantableAtScope,
     RoleAlreadyExists,
     RoleIsBuiltin,
     RoleNotFound,
@@ -23,7 +24,7 @@ from sparkth.lib.permissions import (
     revoke_role,
     revoke_role_from_group,
 )
-from sparkth.lib.permissions.scopes import GLOBAL, ROLE
+from sparkth.lib.permissions.scopes import GLOBAL, GROUP, ROLE
 from sparkth.lib.testing import AuditEventsFetcher, add_role_assignment, assign_through_group, make_user
 
 
@@ -247,6 +248,45 @@ async def test_set_role_permissions_with_an_unknown_permission_changes_nothing(s
         await roles.set_role_permissions(role.id, ["role.read", "bogus.unregistered"], session)
 
     assert await roles.get_role_permissions(role.id, session) == ["assignment.grade"]
+
+
+async def test_set_role_permissions_refuses_a_permission_that_cannot_be_granted_where_a_user_holds_the_role(
+    session: AsyncSession,
+) -> None:
+    role = await roles.create_role("group-manager", None, session, permissions=["group.read"])
+    user = await make_user(session, "alice")
+    assert role.id is not None and user.id is not None
+    await assign_role(user.id, "group-manager", GROUP, "3", session)
+
+    with pytest.raises(PermissionNotGrantableAtScope, match="user.read"):
+        await roles.set_role_permissions(role.id, ["group.read", "user.read"], session)
+
+    assert await roles.get_role_permissions(role.id, session) == ["group.read"]
+
+
+async def test_set_role_permissions_refuses_a_permission_that_cannot_be_granted_where_a_group_holds_the_role(
+    session: AsyncSession,
+) -> None:
+    role = await roles.create_role("group-manager", None, session, permissions=["group.read"])
+    assert role.id is not None
+    await assign_through_group(session, await make_user(session, "alice"), role, "group", "3")
+
+    with pytest.raises(PermissionNotGrantableAtScope, match="user.read"):
+        await roles.set_role_permissions(role.id, ["group.read", "user.read"], session)
+
+    assert await roles.get_role_permissions(role.id, session) == ["group.read"]
+
+
+async def test_set_role_permissions_ignores_a_scope_the_role_is_no_longer_assigned_at(session: AsyncSession) -> None:
+    role = await roles.create_role("group-manager", None, session, permissions=["group.read"])
+    user = await make_user(session, "alice")
+    assert role.id is not None and user.id is not None
+    await assign_role(user.id, "group-manager", GROUP, "3", session)
+    await revoke_role(user.id, "group-manager", GROUP, "3", session)
+
+    await roles.set_role_permissions(role.id, ["group.read", "user.read"], session)
+
+    assert sorted(await roles.get_role_permissions(role.id, session)) == ["group.read", "user.read"]
 
 
 async def test_set_role_permissions_keeps_an_undeclared_permission_still_listed(session: AsyncSession) -> None:

@@ -274,6 +274,26 @@ async def test_set_unregistered_permission_returns_422_and_changes_nothing(
     ]
 
 
+async def test_set_permission_that_cannot_be_granted_where_the_role_is_assigned_returns_422_and_changes_nothing(
+    client: AsyncClient, session: AsyncSession
+) -> None:
+    user = await make_user_with_permissions(session, ROLE_PERMISSIONS)
+    assert user.id is not None
+    login_as(client, user)
+    created = (
+        await client.post("/api/v1/permissions/roles", json={"name": "group-manager", "permissions": ["group.read"]})
+    ).json()
+    session.add(RoleAssignment(user_id=user.id, role_id=created["id"], scope="group", scope_object_id="3"))
+    await session.flush()
+    path = f"/api/v1/permissions/roles/{created['id']}/permissions"
+
+    response = await client.put(path, json={"permissions": ["group.read", "user.read"]})
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "The user.read permission can't be granted at the group scope."
+    assert (await client.get(f"/api/v1/permissions/roles/{created['id']}")).json()["permissions"] == ["group.read"]
+
+
 async def test_set_permissions_needs_role_update(client: AsyncClient, session: AsyncSession) -> None:
     role = await _add_role_with_permission(session, "assignment.grade")
     login_as(client, await make_user_with_permissions(session, ["role.read"]))

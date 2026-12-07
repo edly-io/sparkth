@@ -142,7 +142,9 @@ there — they are declared in code. A role can be created with its permissions 
 when duplicating a role, so creating one needs `role.update` at `global` as well as `role.create`.
 The request either lists the permissions, each of which must be declared, or names the role to
 duplicate with `duplicate_of`; the new role then starts with that role's permissions, leaving out
-any that is no longer declared.
+any that is no longer declared. Adding a permission to a role that is already assigned is refused with
+422 when the permission cannot be granted at a scope the role is assigned at, to a user or a group.
+Revoke those assignments first, or put the permission in another role.
 
 A role can also be given to a user and taken from one through the API, with three routes (for a group, see
 [Groups](#groups)):
