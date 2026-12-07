@@ -11,10 +11,12 @@ function FruitCombobox({
   onChoose = () => {},
   multiple,
   isSelected,
+  selectedLabel,
 }: {
   onChoose?: (fruit: string) => void;
   multiple?: boolean;
   isSelected?: (fruit: string) => boolean;
+  selectedLabel?: string;
 }) {
   const [search, setSearch] = useState("");
   return (
@@ -33,6 +35,7 @@ function FruitCombobox({
         renderOption={(fruit) => fruit}
         onChoose={onChoose}
         isOptionSelected={isSelected}
+        selectedLabel={selectedLabel}
         multiple={multiple}
         showAllLabel="Show all fruits"
         description="Pick the one you like."
@@ -170,6 +173,14 @@ describe("Combobox", () => {
     await userEvent.keyboard("{ArrowDown}{Enter}");
 
     expect(onChoose).not.toHaveBeenCalled();
+  });
+
+  it("labels the options already chosen, and no other", async () => {
+    render(<FruitCombobox isSelected={(fruit) => fruit === "Apple"} selectedLabel="Added" />);
+    await userEvent.click(getSearch());
+
+    expect(screen.getByRole("option", { name: /Apple/ })).toHaveTextContent("Added");
+    expect(screen.getByRole("option", { name: /Banana/ })).not.toHaveTextContent("Added");
   });
 
   it("tells screen readers that several can be chosen", async () => {

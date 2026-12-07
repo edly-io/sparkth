@@ -1,4 +1,5 @@
 import type { SCOPES } from "@/core/permissions/constants";
+import type { UserSummary } from "@/core/users/client";
 import type { Schema } from "@/lib/api";
 
 export type RoleResponse = Schema<"RoleResponse">;
@@ -26,4 +27,21 @@ export interface ScopeObject {
 export interface ScopeChoice {
   scope: Scope;
   object: ScopeObject | null;
+}
+
+/** A user selected in a picker, by the id and name it needs. */
+export type SelectedUser = Pick<UserSummary, "id" | "name">;
+
+/** Who a role is given to: several users or several groups. */
+export type AssignTo = "users" | "groups";
+
+/** One step of giving a role. */
+export type AssignStep = "whoAndRole" | "where" | "done";
+
+/** What was assigned, as the Done step says it; `scopeObject` is empty for a scope that names none. */
+export interface AssignedSummary {
+  role: string;
+  assignees: string;
+  scope: Scope;
+  scopeObject: string;
 }
