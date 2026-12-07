@@ -9,7 +9,8 @@ vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token" }) }
 const listUsers = vi.hoisted(() => vi.fn());
 vi.mock("@/core/users/client", () => ({ listUsers }));
 
-import { UserPicker, type ChosenUser } from "@/core/permissions/components/ui/UserPicker";
+import { UserPicker } from "@/core/permissions/components/ui/UserPicker";
+import type { SelectedUser } from "@/core/permissions/types";
 
 const SARA: UserSummary = {
   id: 17,
@@ -33,8 +34,8 @@ const USER_LABEL = {
 };
 
 /** A one-user picker that keeps the user it chose. */
-function OneUserPicker({ onChange = () => {} }: { onChange?: (users: ChosenUser[]) => void }) {
-  const [chosen, setChosen] = useState<ChosenUser[]>([]);
+function OneUserPicker({ onChange = () => {} }: { onChange?: (users: SelectedUser[]) => void }) {
+  const [chosen, setChosen] = useState<SelectedUser[]>([]);
   return (
     <UserPicker
       {...USER_LABEL}
