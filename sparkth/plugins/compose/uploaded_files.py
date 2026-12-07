@@ -11,9 +11,10 @@ from sparkth.lib.i18n import _
 from sparkth.lib.settings import get_settings
 from sparkth.plugins.compose.constants import (
     COMPOSE_PLUGIN_NAME,
-    MAX_COMBINED_UPLOAD_MB,
+    MAX_COMBINED_UPLOAD_BYTES,
     UPLOADED_FILES_TTL_SECONDS,
 )
+from sparkth.plugins.compose.context.files import FileContext
 from sparkth.plugins.compose.exceptions import UploadedFilesTooLarge
 from sparkth.plugins.compose.schemas import UploadedFile
 
@@ -37,24 +38,37 @@ async def get_uploaded_files(conversation_uuid: UUID) -> list[UploadedFile]:
 
 
 async def add_uploaded_files(conversation_uuid: UUID, new_files: list[UploadedFile]) -> list[UploadedFile]:
-    """Add ``new_files`` to the conversation's existing files and return them all, oldest first.
+    """Add new files to the conversation's existing files, cut them all to the files' token cap, and keep them.
 
     A new file replaces an existing one of the same name, so a retried turn or an edited file is
     never kept twice. Every call keeps the files for another full period, so they last as long as
     the conversation is in use. When the cache can't be reached, the new files are returned but not
     kept.
 
+    Args:
+        conversation_uuid: The conversation the files belong to.
+        new_files: The files that came with the turn.
+
+    Returns:
+        The conversation's files as they are kept, oldest first: a file that crossed the cap has lost its end,
+        and the files after it are dropped.
+
     Raises:
-        UploadedFilesTooLarge: ``new_files`` would take the conversation's files' text over the limit. Nothing
-            is kept.
+        UploadedFilesTooLarge: The new files would take the conversation's files' text over the size limit.
+            Nothing is kept.
     """
     existing_files = await get_uploaded_files(conversation_uuid)
     new_names = {file.name for file in new_files}
     files = [file for file in existing_files if file.name not in new_names] + new_files
-    if new_files and sum(len(file.text) for file in files) > MAX_COMBINED_UPLOAD_MB * 1024 * 1024:
+    if new_files and sum(len(file.text) for file in files) > MAX_COMBINED_UPLOAD_BYTES:
         raise UploadedFilesTooLarge(
-            _("The files in this conversation can total at most {limit_mb} MB.").format(limit_mb=MAX_COMBINED_UPLOAD_MB)
+            _("The files in this conversation can total at most {limit_kb} KB.").format(
+                limit_kb=MAX_COMBINED_UPLOAD_BYTES // 1024
+            )
         )
+    file_context = FileContext(files)
+    file_context.prune()
+    files = file_context.files
     if files:
         await _get_cache().set_json(
             _get_cache_key(conversation_uuid), [file.model_dump() for file in files], UPLOADED_FILES_TTL_SECONDS

@@ -12,9 +12,8 @@ from sparkth.lib.i18n import gettext_noop
 # The name the plugin registers under.
 COMPOSE_PLUGIN_NAME = "compose"
 
-# How many megabytes of uploaded files' text one conversation can keep. The frontend limits the files' sizes to
-# the same number.
-MAX_COMBINED_UPLOAD_MB = 3
+# How many bytes of uploaded files' text one conversation can keep.
+MAX_COMBINED_UPLOAD_BYTES = 100 * 1024
 
 # How long a conversation's uploaded files are kept after its last turn.
 UPLOADED_FILES_TTL_SECONDS = 24 * 60 * 60

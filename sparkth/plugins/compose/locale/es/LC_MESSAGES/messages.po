@@ -74,8 +74,8 @@ msgstr "Documento no encontrado o no accesible"
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
 #: sparkth/plugins/compose/uploaded_files.py:56
 #, python-brace-format
-msgid "The files in this conversation can total at most {limit_mb} MB."
-msgstr "Los archivos de esta conversación pueden sumar como máximo {limit_mb} MB."
+msgid "The files in this conversation can total at most {limit_kb} KB."
+msgstr "Los archivos de esta conversación pueden sumar como máximo {limit_kb} KB."
 
 #: sparkth/plugins/compose/analytics/reads.py:90
 msgid "Conversations started"

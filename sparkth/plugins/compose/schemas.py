@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from sparkth.plugins.compose.constants import MAX_COMBINED_UPLOAD_MB
+from sparkth.plugins.compose.constants import MAX_COMBINED_UPLOAD_BYTES
 from sparkth.plugins.compose.enums import (
     DocumentSectionProcessingStatus,
     ResponseGenerationStatus,
@@ -61,8 +61,7 @@ class UploadedFile(BaseModel):
     """A file uploaded from the computer, as the text read from it."""
 
     name: str = Field(max_length=255)
-    # A file with more text than a conversation may keep can never be accepted.
-    text: str = Field(max_length=MAX_COMBINED_UPLOAD_MB * 1024 * 1024)
+    text: str = Field(max_length=MAX_COMBINED_UPLOAD_BYTES)
 
 
 class ToolCall(BaseModel):

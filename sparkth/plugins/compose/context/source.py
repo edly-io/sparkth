@@ -14,6 +14,10 @@ class ContextSource(ABC):
             The text, or an empty string when it holds nothing.
         """
 
+    @abstractmethod
+    def prune(self) -> None:
+        """Cut what this kind holds down to its cap, and record what was cut."""
+
     @classmethod
     @abstractmethod
     def get_token_cap(cls) -> int:
