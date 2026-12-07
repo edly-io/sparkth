@@ -30,18 +30,21 @@ PXC_ACTIVITY_READ = Permission.create(
     gettext_noop("See activities"),
     gettext_noop("List activities and read their files."),
     _CATEGORY,
+    USER,
 )
 PXC_ACTIVITY_UPDATE = Permission.create(
     "pxc.activity.update",
     gettext_noop("Edit activities"),
     gettext_noop("Change activities from chat."),
     _CATEGORY,
+    USER,
 )
 PXC_ACTIVITY_DELETE = Permission.create(
     "pxc.activity.delete",
     gettext_noop("Delete activities"),
     gettext_noop("Delete activities, with their learners' data, from every course that uses them."),
     _CATEGORY,
+    USER,
     risks=(PermissionRisk.DELETES,),
 )
 PXC_ACTIVITY_PLACE = Permission.create(
@@ -49,6 +52,7 @@ PXC_ACTIVITY_PLACE = Permission.create(
     gettext_noop("Place activities"),
     gettext_noop("Put activities into LMS courses."),
     _CATEGORY,
+    USER,
 )
 
 # The levels a launch runs at, apart from the permissions that manage the record.
@@ -57,12 +61,14 @@ PXC_ACTIVITY_PLAY = Permission.create(
     gettext_noop("Play activities"),
     gettext_noop("Open activities as a learner."),
     _CATEGORY,
+    USER,
 )
 PXC_ACTIVITY_EDIT = Permission.create(
     "pxc.activity.edit",
     gettext_noop("Edit activities as an author"),
     gettext_noop("Open activities as their author, which also opens them as a learner."),
     _CATEGORY,
+    USER,
 )
 
 

@@ -1,4 +1,4 @@
-"""A permission keeps what it says it is for: a label, a description, a category and its risks."""
+"""A permission keeps what it says it is for: a label, a description, a category, its scope and its risks."""
 
 from pathlib import Path
 
@@ -7,6 +7,7 @@ import pytest
 import sparkth.core.permissions as core_permissions
 from sparkth.core.permissions import PERMISSIONS, Permission, get_permission
 from sparkth.core.permissions.enums import PermissionRisk
+from sparkth.core.permissions.scopes import GLOBAL, GROUP, PLUGIN, ROLE, USER, WHITELIST, PermissionScope
 from sparkth.lib.testing import get_marked_messages
 
 
@@ -17,12 +18,13 @@ def _restore_registry(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_a_permission_keeps_the_information_it_is_created_with() -> None:
-    viewing = Permission.create("submission.view", "See assignments", "Open submissions.", "Courses")
+    viewing = Permission.create("submission.view", "See assignments", "Open submissions.", "Courses", GLOBAL)
     Permission.create(
         "submission.grade",
         "Grade assignments",
         "Mark submissions and give feedback.",
         "Courses",
+        USER,
         risks=(PermissionRisk.DELETES,),
         requires=(viewing,),
     )
@@ -33,14 +35,24 @@ def test_a_permission_keeps_the_information_it_is_created_with() -> None:
         "Mark submissions and give feedback.",
         "Courses",
     )
+    assert permission.scope is USER
     assert (permission.risks, permission.requires) == ((PermissionRisk.DELETES,), (viewing,))
 
 
+def test_a_permission_can_be_granted_at_its_scope_and_at_every_ancestor_of_it() -> None:
+    org = PermissionScope("org", parent=GLOBAL)
+    course = PermissionScope("course", parent=org)
+    quiz = PermissionScope("quiz", parent=course)
+
+    assert Permission("quiz.grade", scope=course).get_permission_scopes() == [course, org, GLOBAL]
+    assert quiz not in Permission("quiz.grade", scope=course).get_permission_scopes()
+
+
 def test_create_rejects_a_second_permission_with_the_same_name() -> None:
-    Permission.create("dup.check", "Check", "Check things.", "Testing")
+    Permission.create("dup.check", "Check", "Check things.", "Testing", GLOBAL)
 
     with pytest.raises(ValueError, match="dup.check"):
-        Permission.create("dup.check", "Check", "Check things.", "Testing")
+        Permission.create("dup.check", "Check", "Check things.", "Testing", GLOBAL)
 
 
 CORE_PERMISSIONS = [
@@ -87,6 +99,31 @@ RISKS = {
     "email.whitelist.delete": {PermissionRisk.DELETES},
 }
 
+# The lowest scope each permission is checked at; one not listed is checked at global only.
+SCOPES = {
+    "email.whitelist.read": WHITELIST,
+    "email.whitelist.create": WHITELIST,
+    "email.whitelist.delete": WHITELIST,
+    "role.read": ROLE,
+    "role.update": ROLE,
+    "role.delete": ROLE,
+    "role.assign": ROLE,
+    "role.revoke": ROLE,
+    "group.read": GROUP,
+    "group.update": GROUP,
+    "group.delete": GROUP,
+    "group.member.add": GROUP,
+    "group.member.remove": GROUP,
+    "analytics.read": PLUGIN,
+    "plugin.use": PLUGIN,
+    "plugin.manage": PLUGIN,
+    "llm.config.create": USER,
+    "llm.config.read": USER,
+    "llm.config.update": USER,
+    "llm.config.delete": USER,
+    "file.upload": USER,
+}
+
 
 @pytest.mark.parametrize("name", CORE_PERMISSIONS)
 def test_a_core_permission_has_a_label_a_description_and_a_category(name: str) -> None:
@@ -98,6 +135,11 @@ def test_a_core_permission_has_a_label_a_description_and_a_category(name: str) -
 def test_a_core_permission_carries_the_risks_decided_for_it(name: str) -> None:
     permission = get_permission(name)
     assert set(permission.risks) == RISKS.get(name, set())
+
+
+@pytest.mark.parametrize("name", CORE_PERMISSIONS)
+def test_a_core_permission_declares_the_scope_decided_for_it(name: str) -> None:
+    assert get_permission(name).scope is SCOPES.get(name, GLOBAL)
 
 
 def test_core_permission_text_is_marked_for_translation() -> None:
