@@ -4,9 +4,11 @@ import { useRef } from "react";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
+import { Avatar } from "@/core/components/ui/Avatar";
 import { Combobox } from "@/core/permissions/components/ui/Combobox";
-import { AddedMark, SelectedList } from "@/core/permissions/components/ui/SelectedList";
-import { UserOption } from "@/core/permissions/components/ui/UserOption";
+import { AddedMark } from "@/core/permissions/components/ui/AddedMark";
+import { OptionText } from "@/core/permissions/components/ui/OptionText";
+import { SelectedList } from "@/core/permissions/components/ui/SelectedList";
 import { MAX_ASSIGNEES, MAX_USER_SEARCH_LENGTH } from "@/core/permissions/constants";
 import { useUserSearch } from "@/core/permissions/hooks";
 import type { UserSummary } from "@/core/users/client";
@@ -66,7 +68,11 @@ export function UserPicker({
           options={isFull ? [] : matching}
           getOptionKey={(user) => user.id}
           renderOption={(user) => (
-            <UserOption user={user}>{multiple && isAdded(user) && <AddedMark />}</UserOption>
+            <span className="flex items-center gap-3">
+              <Avatar name={user.name} />
+              <OptionText name={user.name} detail={`${user.email} · ${user.username}`} />
+              {multiple && isAdded(user) && <AddedMark />}
+            </span>
           )}
           onChoose={(user) => {
             if (multiple) {

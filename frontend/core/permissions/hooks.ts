@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { listPermissions } from "@/core/permissions/client";
 import {
-  ASSIGNMENT_SEARCH_DELAY_MS,
+  SEARCH_DELAY_MS,
   MAX_USER_SEARCH_RESULTS,
   MIN_USER_SEARCH_LENGTH,
   SCOPES,
@@ -226,7 +226,7 @@ export function useUserSearch(token: string | null): {
           console.error("Searching users failed:", error);
           if (active) setAnswer({ status: "failed", users: [], identifier });
         });
-    }, ASSIGNMENT_SEARCH_DELAY_MS);
+    }, SEARCH_DELAY_MS);
     return () => {
       active = false;
       clearTimeout(timer);
