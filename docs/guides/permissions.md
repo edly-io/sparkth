@@ -710,11 +710,14 @@ With `scope_object_id`, a check covers that one object, at the path stored for i
 table model. A grant held at an ancestor object therefore answers `true`: `analytics.read` held at `org:5`
 is `true` for a `course` stored under that org. An id that names no stored object is checked at its
 one-segment path, which only a grant at the object itself or at an objectless ancestor satisfies. Without
-it, an object-bearing scope answers whether the user holds the permission at any of its objects or at an
-objectless ancestor: `{"permission": "group.read", "scope": "group"}` is `true` for a grant at `global` or at any
-`group:<id>`. An objectless scope answers for the scope itself. A check without a scope, an unknown
-permission or scope name, or a `scope_object_id` containing `/` rejects the whole request with 422,
-and no check is answered.
+it, an object-bearing scope answers whether the user holds the permission at any object of the scope, at any
+object of an ancestor scope, or at an objectless ancestor. `require_for_any_object()` and
+`require_for_any_record()` apply the same rule.
+`{"permission": "group.read", "scope": "group"}` is `true` for a grant at `global` or at any `group:<id>`, and
+`{"permission": "analytics.read", "scope": "course"}` is `true` for a grant at any `org:<id>`, even when no
+course is stored under that org. An objectless scope answers for the scope itself. A check without a scope,
+an unknown permission or scope name, or a `scope_object_id` containing `/` rejects the whole request with
+422, and no check is answered.
 
 The probe is a convenience for gating UI, not a security boundary, since every endpoint still
 enforces its own permission and returns 403.
