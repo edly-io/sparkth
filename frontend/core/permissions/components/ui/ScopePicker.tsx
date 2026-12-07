@@ -29,7 +29,7 @@ const OFFERED_SCOPES = [
   "global",
 ] as const satisfies readonly Scope[];
 
-/** The scopes that name one object, which the picker then asks for. */
+/** The scopes whose object is picked from a list already loaded; a user is searched for instead. */
 const OBJECT_SCOPES = ["plugin", "group", "role"] as const satisfies readonly Scope[];
 
 /**
@@ -126,10 +126,10 @@ export function ScopePicker({
           hint={t("scope.users.hint", { min: MIN_SEARCH_QUERY_LENGTH })}
           getNoMatches={(search) => t("scope.users.noMatches", { search })}
           selected={value.object ? [{ id: Number(value.object.id), name: value.object.name }] : []}
-          onChange={(users) =>
+          onChange={([user]) =>
             onChange({
               scope: "user",
-              object: users.length ? { id: String(users[0].id), name: users[0].name } : null,
+              object: user ? { id: String(user.id), name: user.name } : null,
             })
           }
         />
