@@ -322,6 +322,7 @@ async def test_available_permissions_lists_registered(client: AsyncClient, sessi
         "category": "Courses",
         "risks": ["deletes"],
         "requires": [],
+        "grantable_scopes": ["global"],
     }
 
 
@@ -335,6 +336,7 @@ async def test_a_core_permission_is_listed_with_what_it_is_for(client: AsyncClie
         "category": "Users & access",
         "risks": ["delegates_access"],
         "requires": [],
+        "grantable_scopes": ["role", "global"],
     }
 
 
