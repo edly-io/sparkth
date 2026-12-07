@@ -57,6 +57,7 @@ from sparkth.core.permissions.engine import (
     PermissionCheckQuery,
     batched_can,
     can,
+    get_accessible_scope_grants,
     get_accessible_scope_object_ids,
     has_role,
 )
@@ -82,6 +83,7 @@ __all__ = [
     "assign_role_to_group",
     "batched_can",
     "can",
+    "get_accessible_scope_grants",
     "get_accessible_scope_object_ids",
     "get_listed_owner_id",
     "object_id_str_to_int",

@@ -2,13 +2,14 @@
 
 A user's roles are their own active assignments plus the assignments of any group they actively
 belong to, both matched against the same scope chain. It answers whether a permission or role is held
-at one scope object, and at which objects of a scope a permission is held. It also answers many
-permission checks at once from one read of the user's grants. The write operations (assigning and
-revoking roles) never cascade and live elsewhere.
+at one scope object, at which objects of a scope a permission is held, and which grants, at a scope and at
+its ancestor objects, a list of that scope's objects may use. It also answers many permission checks at
+once from one read of the user's grants. The write operations (assigning and revoking roles) never
+cascade and live elsewhere.
 """
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING, NamedTuple
 
 from sqlalchemy import ColumnElement, Subquery, and_, or_
@@ -218,6 +219,65 @@ async def get_accessible_scope_object_ids(
     grants = _select_user_grants(user.id, {permission.name}, scope_names)
     result = await session.exec(select(grants.c.scope, grants.c.scope_object_id))
     return _reduce_grant_rows(result.all(), scope_name)
+
+
+def _reduce_accessible_grants(
+    grant_rows: Iterable[tuple[str, str | None]], permission_scope: PermissionScope
+) -> set[tuple[str, str]] | None:
+    """Reduce a user's ``(scope, object id)`` grant rows to the grants that cover ``permission_scope`` objects.
+
+    A row without an object id at an objectless scope on the chain covers every object. A row with an object id at
+    the scope or at an object-bearing ancestor becomes a ``(scope name, object id)`` pair. Any other row grants
+    nothing and is dropped: an object-bearing scope without an object id, an objectless scope with one, or a scope
+    outside the chain. When ``permission_scope`` is itself objectless, a live grant held there covers everything and
+    nothing held gives an empty set.
+
+    Args:
+        grant_rows: The ``(scope name, object id)`` rows of the grants the user holds.
+        permission_scope: The scope whose objects are listed.
+
+    Returns:
+        ``None`` when the permission is held everywhere, an empty set when it is held nowhere, otherwise the pairs.
+    """
+    chain = [permission_scope, *permission_scope.get_parents()]
+    objectless_names = {scope.name for scope in chain if isinstance(scope, ObjectlessPermissionScope)}
+    object_names = {scope.name for scope in chain} - objectless_names
+    grants: set[tuple[str, str]] = set()
+    for scope_name, object_id in grant_rows:
+        if scope_name in objectless_names and object_id is None:
+            return None
+        if scope_name in object_names and object_id is not None:
+            grants.add((scope_name, object_id))
+    return grants
+
+
+async def get_accessible_scope_grants(
+    user: User,
+    permission: "Permission",
+    permission_scope: PermissionScope,
+    session: AsyncSession,
+) -> set[tuple[str, str]] | None:
+    """Return the ``(scope name, object id)`` grants that let ``user`` use ``permission`` on the scope's objects.
+
+    A grant counts at the scope itself and at each of its ancestor object scopes, because a grant at an ancestor
+    object covers every object beneath it. Grants come from the user's own active assignments and from active
+    assignments of the groups they actively belong to, read in one query. When ``permission_scope`` is itself
+    objectless, a live grant held there gives ``None`` and nothing held gives an empty set.
+
+    Args:
+        user: The user whose grants are read.
+        permission: The permission the grants must carry.
+        permission_scope: The scope whose objects are listed.
+        session: The database session to read with.
+
+    Returns:
+        ``None`` when a grant at an objectless ancestor covers every object, an empty set when the permission is
+        held nowhere, otherwise the grants as ``(scope name, object id)`` pairs.
+    """
+    scope_names = {permission_scope.name, *(parent.name for parent in permission_scope.get_parents())}
+    grants = _select_user_grants(user.id, {permission.name}, scope_names)
+    result = await session.exec(select(grants.c.scope, grants.c.scope_object_id))
+    return _reduce_accessible_grants(result.all(), permission_scope)
 
 
 def _check_permission_grant(
