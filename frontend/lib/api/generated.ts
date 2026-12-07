@@ -1004,8 +1004,8 @@ export interface paths {
         };
         /**
          * List Permissions
-         * @description List the permissions a role can hold, each with its label, description, category, risks and the
-         *     permissions it needs, in the request's language.
+         * @description List the permissions a role can hold, each with its label, description, category, risks, the
+         *     permissions it needs and the scopes it can be granted at, in the request's language.
          */
         get: operations["list_permissions_api_v1_permissions_get"];
         put?: never;
@@ -3143,6 +3143,11 @@ export interface components {
              * @description The reasons to think twice before granting the permission.
              */
             risks: components["schemas"]["PermissionRisk"][];
+            /**
+             * Scopes
+             * @description The scopes the permission can be granted at: its own first, then each ancestor, nearest first.
+             */
+            scopes: string[];
         };
         /**
          * PermissionRisk

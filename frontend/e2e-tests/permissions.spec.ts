@@ -137,6 +137,7 @@ test.describe("access & permissions", () => {
         category: "Users & access",
         risks: [],
         requires: [],
+        scopes: ["global"],
       },
       {
         name: "role.update",
@@ -145,6 +146,7 @@ test.describe("access & permissions", () => {
         category: "Users & access",
         risks: ["delegates_access"],
         requires: [],
+        scopes: ["global"],
       },
     ]);
     const sent: unknown[] = [];
@@ -178,6 +180,7 @@ test.describe("access & permissions", () => {
         category: "Users & access",
         risks: [],
         requires: [],
+        scopes: ["global"],
       },
     ]);
     await page.goto("/dashboard/permissions/roles");
@@ -217,6 +220,7 @@ test.describe("access & permissions", () => {
         category: "Users & access",
         risks: [],
         requires: [],
+        scopes: ["global"],
       },
     ]);
     const table = page.getByRole("table", { name: "Users & access" });
@@ -263,6 +267,7 @@ test.describe("access & permissions", () => {
         category: "Users & access",
         risks: [],
         requires: [],
+        scopes: ["global"],
       },
     ]);
     await page.goto("/dashboard/permissions/roles");
@@ -351,6 +356,7 @@ test.describe("access & permissions", () => {
         category: "Users & access",
         risks: [],
         requires: [],
+        scopes: ["global"],
       },
       {
         name: "role.update",
@@ -359,6 +365,7 @@ test.describe("access & permissions", () => {
         category: "Users & access",
         risks: ["delegates_access"],
         requires: [],
+        scopes: ["global"],
       },
     ]);
     const sent: unknown[] = [];
@@ -424,6 +431,7 @@ test.describe("access & permissions", () => {
         category: "Users & access",
         risks: [],
         requires: [],
+        scopes: ["global"],
       },
     ]);
     const created: unknown[] = [];
