@@ -123,17 +123,21 @@ async def validate_role_scope(role_id: int, permission_scope: PermissionScope, s
             raise PermissionNotGrantableAtScope(name, permission_scope.name)
 
 
-async def get_assigned_scope_names(role_id: int, session: AsyncSession) -> list[str]:
+async def get_role_assigned_scope_names(role_id: int, session: AsyncSession) -> list[str]:
     """Return the name of each scope the role is assigned at, to a user or a group.
 
     Returns:
         The scope names in alphabetical order, each once. Revoked assignments are left out.
     """
-    user_scopes = select(RoleAssignment.scope).where(
-        RoleAssignment.role_id == role_id, col(RoleAssignment.is_deleted) == False
+    user_scopes = (
+        select(RoleAssignment.scope)
+        .where(RoleAssignment.role_id == role_id, col(RoleAssignment.is_deleted) == False)
+        .distinct()
     )
-    group_scopes = select(GroupRoleAssignment.scope).where(
-        GroupRoleAssignment.role_id == role_id, col(GroupRoleAssignment.is_deleted) == False
+    group_scopes = (
+        select(GroupRoleAssignment.scope)
+        .where(GroupRoleAssignment.role_id == role_id, col(GroupRoleAssignment.is_deleted) == False)
+        .distinct()
     )
     return sorted({*(await session.exec(user_scopes)).all(), *(await session.exec(group_scopes)).all()})
 

@@ -25,7 +25,7 @@ from sparkth.core.permissions.exceptions import (
 )
 from sparkth.core.permissions.grants import (
     delete_grants_at_object,
-    get_assigned_scope_names,
+    get_role_assigned_scope_names,
     record_active_group_grants_removed,
     record_active_user_grants_removed,
 )
@@ -259,7 +259,9 @@ async def _validate_permissions_at_assigned_scopes(
     Raises:
         PermissionNotGrantableAtScope: If a permission cannot be granted at one of those scopes.
     """
-    for scope_name in await get_assigned_scope_names(role_id, session):
+    if not permissions:
+        return
+    for scope_name in await get_role_assigned_scope_names(role_id, session):
         permission_scope = PERMISSION_SCOPES.get(scope_name)
         if permission_scope is None:
             continue
