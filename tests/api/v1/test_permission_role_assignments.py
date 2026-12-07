@@ -276,6 +276,23 @@ async def test_assign_unknown_scope_kind_returns_422(client: AsyncClient, sessio
     assert await _count_assignments(target, role, session) == 0
 
 
+async def test_assign_at_a_scope_a_permission_of_the_role_cannot_be_granted_at_returns_422(
+    client: AsyncClient, session: AsyncSession
+) -> None:
+    role = await make_role(session, _uniq("role"), ["group.read", "user.read"])
+    target = await make_user(session, _uniq("target"))
+    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    await session.commit()
+
+    response = await client.post(
+        _build_assignments_url(role), json={"user_ids": [target.id], "scope": "group", "scope_object_id": "3"}
+    )
+
+    assert response.status_code == 422
+    assert "user.read" in response.json()["detail"]
+    assert await _count_assignments(target, role, session) == 0
+
+
 async def test_assign_objectless_scope_with_an_object_id_returns_422(
     client: AsyncClient, session: AsyncSession
 ) -> None:
@@ -614,6 +631,23 @@ async def test_assign_to_group_at_an_unknown_scope_kind_returns_422(client: Asyn
     response = await client.post(_build_group_assignments_url(role), json={"group_ids": [group.id], "scope": "galaxy"})
 
     assert response.status_code == 422
+    assert await _count_group_assignments(group, role, session) == 0
+
+
+async def test_assign_to_group_at_a_scope_a_permission_of_the_role_cannot_be_granted_at_returns_422(
+    client: AsyncClient, session: AsyncSession
+) -> None:
+    role = await make_role(session, _uniq("role"), ["group.read", "user.read"])
+    group = await _make_group(session)
+    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    await session.commit()
+
+    response = await client.post(
+        _build_group_assignments_url(role), json={"group_ids": [group.id], "scope": "group", "scope_object_id": "3"}
+    )
+
+    assert response.status_code == 422
+    assert "user.read" in response.json()["detail"]
     assert await _count_group_assignments(group, role, session) == 0
 
 

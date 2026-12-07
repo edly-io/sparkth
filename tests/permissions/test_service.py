@@ -9,6 +9,7 @@ from sparkth.core.permissions import grants as grants_module
 from sparkth.core.permissions.exceptions import (
     InvalidScopeObjectId,
     PermissionNotFound,
+    PermissionNotGrantableAtScope,
     PermissionScopeNotFound,
     RoleNotFound,
 )
@@ -24,7 +25,7 @@ from sparkth.lib.permissions import (
     has_role,
     revoke_role,
 )
-from sparkth.lib.permissions.scopes import GLOBAL, PLUGIN, WHITELIST, PermissionScope
+from sparkth.lib.permissions.scopes import GLOBAL, GROUP, PLUGIN, WHITELIST, PermissionScope
 from sparkth.lib.testing import make_role, make_user
 
 
@@ -94,6 +95,41 @@ async def test_assign_role_requires_object_id_on_object_bearing_scope(session: A
     # PermissionScope is object-bearing, so an assignment must be given an object id.
     with pytest.raises(InvalidScopeObjectId):
         await assign_role(user.id, "grader", PermissionScope("course"), None, session)
+
+
+async def test_assign_role_refuses_a_scope_one_of_its_permissions_cannot_be_granted_at(session: AsyncSession) -> None:
+    user = await make_user(session, "alice")
+    assert user.id is not None
+    await make_role(session, "group-manager", ["group.read", "user.read"])
+
+    with pytest.raises(PermissionNotGrantableAtScope, match="user.read"):
+        await assign_role(user.id, "group-manager", GROUP, "3", session)
+
+    assert (await session.exec(select(RoleAssignment))).all() == []
+
+
+async def test_assign_role_allows_a_scope_every_permission_can_be_granted_at(session: AsyncSession) -> None:
+    user = await make_user(session, "alice")
+    assert user.id is not None
+    await make_role(session, "group-manager", ["group.read", "user.read"])
+    await make_role(session, "group-editor", ["group.read", "group.update"])
+
+    everywhere = await assign_role(user.id, "group-manager", GLOBAL, None, session)
+    at_one_group = await assign_role(user.id, "group-editor", GROUP, "3", session)
+
+    assert (everywhere.scope, at_one_group.scope) == ("global", "group")
+
+
+async def test_assign_role_ignores_a_permission_that_is_no_longer_registered(session: AsyncSession) -> None:
+    user = await make_user(session, "alice")
+    role = await make_role(session, "group-editor", ["group.read"])
+    assert user.id is not None and role.id is not None
+    session.add(RolePermission(role_id=role.id, permission="retired.permission"))
+    await session.flush()
+
+    assignment = await assign_role(user.id, "group-editor", GROUP, "3", session)
+
+    assert assignment.scope == "group"
 
 
 async def test_assign_role_allows_objectless_whitelist_scope(session: AsyncSession) -> None:

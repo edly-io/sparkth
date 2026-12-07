@@ -28,10 +28,18 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql.expression import Select
 
 from sparkth.core.models.user import User
+from sparkth.core.permissions import PERMISSIONS
 from sparkth.core.permissions.constants import PLUGIN_USER_ROLE, SPARKTH_USER_ROLE
 from sparkth.core.permissions.enums import GrantSource
-from sparkth.core.permissions.exceptions import RoleAssignmentNotFound, RoleNotFound
-from sparkth.core.permissions.models import Group, GroupMembership, GroupRoleAssignment, Role, RoleAssignment
+from sparkth.core.permissions.exceptions import PermissionNotGrantableAtScope, RoleAssignmentNotFound, RoleNotFound
+from sparkth.core.permissions.models import (
+    Group,
+    GroupMembership,
+    GroupRoleAssignment,
+    Role,
+    RoleAssignment,
+    RolePermission,
+)
 from sparkth.core.permissions.scopes import GLOBAL, PLUGIN, USER, PermissionScope
 from sparkth.core.permissions.types import (
     GroupRoleGrant,
@@ -96,6 +104,25 @@ async def _find_active_assignment(
     return (await session.exec(statement)).first()
 
 
+async def validate_role_scope(role_id: int, permission_scope: PermissionScope, session: AsyncSession) -> None:
+    """Check that every permission of the role can be granted at ``permission_scope``.
+
+    A permission the role holds that is no longer registered is left out, since it grants nothing.
+
+    Raises:
+        PermissionNotGrantableAtScope: If a permission of the role cannot be granted there.
+    """
+    statement = (
+        select(RolePermission.permission)
+        .where(RolePermission.role_id == role_id)
+        .order_by(col(RolePermission.permission))
+    )
+    for name in (await session.exec(statement)).all():
+        permission = PERMISSIONS.get(name)
+        if permission is not None and permission_scope not in permission.get_permission_scopes():
+            raise PermissionNotGrantableAtScope(name, permission_scope.name)
+
+
 async def assign_role(
     user_id: int,
     role_name: str,
@@ -112,13 +139,16 @@ async def assign_role(
     Creating the assignment records ``role.assigned`` in the caller's transaction; returning
     an existing (or concurrently inserted) assignment records nothing.
 
-    Raises RoleNotFound if the role does not exist. Raises InvalidScopeObjectId if the
-    (permission_scope, scope_object_id) pairing is invalid (see PermissionScope.validate_object_id).
+    Raises:
+        RoleNotFound: If the role does not exist.
+        InvalidScopeObjectId: If the scope cannot name the object id it is given.
+        PermissionNotGrantableAtScope: If a permission of the role cannot be granted at the scope.
     """
     permission_scope.validate_object_id(scope_object_id)
     role = (await session.exec(select(Role).where(Role.name == role_name))).one_or_none()
     if role is None or role.id is None:
         raise RoleNotFound(role_name)
+    await validate_role_scope(role.id, permission_scope, session)
     existing = await _find_active_assignment(user_id, role.id, permission_scope, scope_object_id, session)
     if existing is not None:
         return existing

@@ -17,6 +17,19 @@ class PermissionNotFound(Exception):
         self.permission = permission
 
 
+class PermissionNotGrantableAtScope(Exception):
+    """Raised when a role is assigned at a scope where one of its permissions cannot be granted."""
+
+    def __init__(self, permission: str, scope: str) -> None:
+        super().__init__(
+            _("The {permission} permission can't be granted at the {scope} scope.").format(
+                permission=permission, scope=scope
+            )
+        )
+        self.permission = permission
+        self.scope = scope
+
+
 class PermissionScopeNotFound(Exception):
     """Raised when a permission scope referenced by name is not registered."""
 

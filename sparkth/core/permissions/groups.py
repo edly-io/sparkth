@@ -25,6 +25,7 @@ from sparkth.core.permissions.grants import (
     create_grant_audit_snapshot,
     delete_grants_at_object,
     record_active_group_grants_removed,
+    validate_role_scope,
 )
 from sparkth.core.permissions.models import Group, GroupMembership, GroupRoleAssignment, Role
 from sparkth.core.permissions.scopes import GROUP, PermissionScope
@@ -341,16 +342,22 @@ async def assign_role_to_group(
 ) -> GroupRoleAssignment:
     """Return the active assignment of role_name to the group at the scope, creating it if absent.
 
-    Idempotent and race-safe (savepoint + re-query, like assign_role). Raises GroupNotFound,
-    RoleNotFound, or InvalidScopeObjectId if the (scope, object id) pairing is invalid.
+    Idempotent and race-safe: a concurrent insert of the same assignment is returned, not raised.
     Creating the assignment records ``group.role_assigned``; returning an existing one
     records nothing.
+
+    Raises:
+        GroupNotFound: If the group does not exist.
+        RoleNotFound: If the role does not exist.
+        InvalidScopeObjectId: If the scope cannot name the object id it is given.
+        PermissionNotGrantableAtScope: If a permission of the role cannot be granted at the scope.
     """
     permission_scope.validate_object_id(scope_object_id)
     await get_group(group_id, session)
     role = (await session.exec(select(Role).where(Role.name == role_name))).one_or_none()
     if role is None or role.id is None:
         raise RoleNotFound(role_name)
+    await validate_role_scope(role.id, permission_scope, session)
     existing = await _find_active_group_assignment(group_id, role.id, permission_scope, scope_object_id, session)
     if existing is not None:
         return existing

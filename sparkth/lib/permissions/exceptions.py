@@ -3,6 +3,7 @@ from sparkth.core.permissions.exceptions import (
     GroupNotFound,
     InvalidScopeObjectId,
     PermissionNotFound,
+    PermissionNotGrantableAtScope,
     PermissionScopeNotFound,
     RoleAlreadyExists,
     RoleAssignmentNotFound,
@@ -18,6 +19,7 @@ __all__ = [
     "RoleAssignmentNotFound",
     "RoleIsBuiltin",
     "PermissionNotFound",
+    "PermissionNotGrantableAtScope",
     "PermissionScopeNotFound",
     "InvalidScopeObjectId",
 ]

@@ -15,6 +15,7 @@ from sparkth.core.permissions.exceptions import (
     GroupAlreadyExists,
     GroupNotFound,
     InvalidScopeObjectId,
+    PermissionNotGrantableAtScope,
     RoleNotFound,
 )
 from sparkth.core.permissions.models import (
@@ -24,7 +25,7 @@ from sparkth.core.permissions.models import (
     RoleAssignment,
 )
 from sparkth.lib.permissions import Permission, can
-from sparkth.lib.permissions.scopes import GLOBAL
+from sparkth.lib.permissions.scopes import GLOBAL, GROUP
 from sparkth.lib.testing import make_role, make_user
 
 
@@ -302,6 +303,19 @@ async def test_assign_role_to_group_rejects_object_id_on_objectless_scope(sessio
     assert group.id is not None
     with pytest.raises(InvalidScopeObjectId):
         await groups.assign_role_to_group(group.id, "grader", GLOBAL, "42", session)
+
+
+async def test_assign_role_to_group_refuses_a_scope_one_of_its_permissions_cannot_be_granted_at(
+    session: AsyncSession,
+) -> None:
+    group = await groups.create_group("managers", None, session)
+    await make_role(session, "group-manager", ["group.read", "user.read"])
+    assert group.id is not None
+
+    with pytest.raises(PermissionNotGrantableAtScope, match="user.read"):
+        await groups.assign_role_to_group(group.id, "group-manager", GROUP, "3", session)
+
+    assert (await session.exec(select(GroupRoleAssignment))).all() == []
 
 
 async def test_revoke_role_from_group_drops_access(session: AsyncSession) -> None:

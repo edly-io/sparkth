@@ -120,6 +120,11 @@ msgstr "Rôle introuvable : {role_name}"
 msgid "Permission not found: {permission}"
 msgstr "Permission introuvable : {permission}"
 
+#: sparkth/core/permissions/exceptions.py:25
+#, python-brace-format
+msgid "The {permission} permission can't be granted at the {scope} scope."
+msgstr "La permission {permission} ne peut pas être accordée à la portée {scope}."
+
 #: sparkth/core/permissions/exceptions.py:24
 #, python-brace-format
 msgid "Permission scope not found: {name}"
