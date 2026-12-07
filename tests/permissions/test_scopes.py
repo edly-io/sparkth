@@ -1,4 +1,6 @@
 import pytest
+from sqlalchemy import BigInteger, SmallInteger
+from sqlalchemy.types import TypeEngine
 from sqlmodel import Field
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -11,8 +13,14 @@ from sparkth.core.permissions.scopes import (
     build_scope_path,
     get_permission_scope,
 )
-from sparkth.core.permissions.scopes.mixins import ScopeObjectMixin
+from sparkth.core.permissions.scopes.mixins import (
+    SCOPE_OBJECT_MODELS,
+    ScopeObjectMixin,
+    fits_integer_column,
+    parse_scope_ids,
+)
 from sparkth.lib.permissions.scopes import GROUP, ROLE, WHITELIST
+from tests.permissions.nested_scopes import COURSE, NestedCourse
 
 
 def test_create_with_unregistered_parent_raises() -> None:
@@ -215,6 +223,63 @@ class _Widget(ScopeObjectMixin, table=True):
     scope = PermissionScope("widget", parent=GLOBAL)
 
     id: int | None = Field(default=None, primary_key=True)
+
+
+class _CodedThing(ScopeObjectMixin):
+    scope = PermissionScope("coded_thing", parent=GLOBAL)
+    scope_id_field = "code"
+    code: str
+
+
+class _SecondWidget(ScopeObjectMixin):
+    scope = _Widget.scope
+    id: int
+
+
+def test_a_table_model_is_registered_under_its_scope() -> None:
+    assert SCOPE_OBJECT_MODELS.get("widget") is _Widget
+    assert SCOPE_OBJECT_MODELS.get(COURSE.name) is NestedCourse
+
+
+def test_a_class_without_a_table_is_not_registered() -> None:
+    assert SCOPE_OBJECT_MODELS.get("coded_thing") is None
+
+
+def test_a_second_model_for_the_same_scope_is_rejected() -> None:
+    with pytest.raises(ValueError):
+        SCOPE_OBJECT_MODELS.add_item(_SecondWidget)
+
+
+def test_scope_ids_parse_to_the_id_column_type_and_drop_ids_that_do_not_fit() -> None:
+    assert parse_scope_ids(_Widget, ["7", "abc"]) == {"7": 7}
+
+
+def test_scope_ids_in_a_non_canonical_spelling_are_dropped() -> None:
+    assert parse_scope_ids(_Widget, ["7", "07", " 7 ", "+7"]) == {"7": 7}
+
+
+def test_scope_ids_outside_the_id_column_range_are_dropped() -> None:
+    in_range = str(2**31 - 1)
+
+    assert parse_scope_ids(_Widget, [in_range, str(2**31), str(-(2**31) - 1)]) == {in_range: 2**31 - 1}
+
+
+@pytest.mark.parametrize(
+    ("column_type", "bits"),
+    [(SmallInteger(), 16), (BigInteger(), 64)],
+    ids=["small_integer", "big_integer"],
+)
+def test_integer_column_widths_set_the_range_a_value_must_fit(column_type: TypeEngine[object], bits: int) -> None:
+    limit = 2 ** (bits - 1)
+
+    assert fits_integer_column(limit - 1, column_type)
+    assert fits_integer_column(-limit, column_type)
+    assert not fits_integer_column(limit, column_type)
+    assert not fits_integer_column(-limit - 1, column_type)
+
+
+def test_scope_id_reads_the_named_field() -> None:
+    assert _CodedThing(code="x9").scope_id == "x9"
 
 
 async def test_scope_object_derives_scope_path_from_its_id_and_parent_path(session: AsyncSession) -> None:

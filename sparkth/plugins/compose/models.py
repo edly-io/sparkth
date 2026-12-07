@@ -20,6 +20,7 @@ class Conversation(ScopeObjectMixin, TimestampedModel, SQLModel, table=True):
     """A chat conversation, an object of the conversation scope under its owner's user scope."""
 
     scope = CONVERSATION
+    scope_id_field = "uuid"
     __tablename__ = "compose_conversations"
     __table_args__ = (
         Index("idx_user_created", "user_id", "created_at"),
@@ -51,11 +52,6 @@ class Conversation(ScopeObjectMixin, TimestampedModel, SQLModel, table=True):
     attachments: list["ConversationAttachment"] = Relationship(
         sa_relationship_kwargs={"cascade": "all, delete-orphan", "lazy": "select"}
     )
-
-    @property
-    def scope_id(self) -> str:
-        """The conversation's UUID as a string."""
-        return str(self.uuid)
 
     @property
     def scope_path(self) -> str:
