@@ -562,9 +562,12 @@ async def edit_course(course_id: int): ...
   with 403 and a `permission.denied` audit event. The route filters its query by the ids, so a role
   granted at one object lists that object only. A scope whose objects have integer keys passes the ids
   through `object_id_str_to_int`, which skips any id that is not a plain integer and keeps `None` as `None`.
-  - Grants at an object-bearing ancestor are not considered; only grants at the scope itself and at
-    objectless ancestors are.
-  - An objectless scope names no objects to list, so `require_for_any_object` raises `ValueError` for one.
+  - The scope must have no ancestor object, as `group`, `role` and `plugin` have none. A set of ids cannot
+    say which objects a grant at an ancestor object covers, so a scope nested under another object-bearing
+    scope raises `ValueError`, in `require_for_any_object` and in `get_accessible_scope_object_ids` alike. Give
+    such a scope a table model that inherits `ScopeObjectMixin` and list it with `require_for_any_record`.
+  - An objectless scope names no objects to list, so `require_for_any_object` and
+    `get_accessible_scope_object_ids` raise `ValueError` for one.
   - A list route that must answer a caller who holds the permission nowhere with an empty list, not 403,
     reads the ids with `get_accessible_scope_object_ids(user, permission, scope, session)` in its own
     dependency. `None` means every object, an empty set means none, and no audit row is written.
@@ -707,9 +710,8 @@ With `scope_object_id`, a check covers that one object, at the path stored for i
 table model. A grant held at an ancestor object therefore answers `true`: `analytics.read` held at `org:5`
 is `true` for a `course` stored under that org. An id that names no stored object is checked at its
 one-segment path, which only a grant at the object itself or at an objectless ancestor satisfies. Without
-it, an object-bearing scope answers whether the user holds the permission at any of its objects, the same
-check `require_for_any_object()` makes for a list route:
-`{"permission": "group.read", "scope": "group"}` is `true` for a grant at `global` or at any
+it, an object-bearing scope answers whether the user holds the permission at any of its objects or at an
+objectless ancestor: `{"permission": "group.read", "scope": "group"}` is `true` for a grant at `global` or at any
 `group:<id>`. An objectless scope answers for the scope itself. A check without a scope, an unknown
 permission or scope name, or a `scope_object_id` containing `/` rejects the whole request with 422,
 and no check is answered.

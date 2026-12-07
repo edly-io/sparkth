@@ -212,13 +212,27 @@ async def get_accessible_scope_object_ids(
     Grants come from the user's own active assignments and from active assignments of the groups
     they actively belong to. Returns ``None`` when a grant at an objectless ancestor (``global``)
     covers every object, otherwise the set of object ids, empty when the user holds the permission
-    nowhere. Grants at an object-bearing ancestor are not considered.
+    nowhere.
+
+    The scope must name objects, because an objectless scope has no ids to list, and must have no ancestor
+    object, because a set of ids cannot name the objects a grant at an ancestor object covers.
+
+    Args:
+        user: The user whose grants are read.
+        permission: The permission the grants must carry.
+        permission_scope: The scope whose objects are listed.
+        session: The database session to read with.
+
+    Returns:
+        ``None`` when held everywhere, an empty set when held nowhere, otherwise the ids it is held at.
+
+    Raises:
+        ValueError: When the scope is objectless, or an ancestor of the scope names an object.
     """
-    scope_name = permission_scope.name
-    scope_names = {name for name, _ in permission_scope.scope_chain(None)}
-    grants = _select_user_grants(user.id, {permission.name}, scope_names)
-    result = await session.exec(select(grants.c.scope, grants.c.scope_object_id))
-    return _reduce_grant_rows(result.all(), scope_name)
+    permission_scope.validate_listable()
+    permission_scope.validate_flat()
+    grants = await get_accessible_scope_grants(user, permission, permission_scope, session)
+    return None if grants is None else {object_id for _, object_id in grants}
 
 
 def _reduce_accessible_grants(

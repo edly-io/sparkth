@@ -124,6 +124,21 @@ class PermissionScope:
         An object-bearing scope has objects, so there is nothing to refuse.
         """
 
+    def validate_flat(self) -> None:
+        """Raise ``ValueError`` when an ancestor of this scope names an object.
+
+        A set of object ids can only describe the objects of a scope whose ancestors are all objectless.
+        Under an ancestor object, a grant at that object covers objects the set cannot name.
+
+        Raises:
+            ValueError: When any ancestor scope is object-bearing.
+        """
+        if any(not isinstance(parent, ObjectlessPermissionScope) for parent in self.get_parents()):
+            raise ValueError(
+                f"Scope {self.name!r} has an ancestor object, so a set of ids cannot list it; give it a table "
+                "model that inherits ScopeObjectMixin and list it with require_for_any_record()"
+            )
+
     def _cascade_pairs(self) -> list[tuple[str, str | None]]:
         """This scope's contribution to a descendant's :meth:`scope_chain` when it is an ancestor.
 

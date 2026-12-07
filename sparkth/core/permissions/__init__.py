@@ -191,15 +191,22 @@ class Permission:
         caller who holds it at no object is refused with 403 and a ``permission.denied`` audit
         event. The route filters its query by the returned ids.
 
-        An objectless scope names no objects to list, so passing one raises ``ValueError`` at
-        definition time.
+        The scope must have no ancestor object. An objectless scope names no objects to list, and a
+        scope under an ancestor object needs a table model and the list gate that takes a model.
+
+        Args:
+            permission_scope: The scope whose objects the route lists.
 
         Returns:
             The ids of the objects the caller holds the permission at, or ``None`` when a grant at an
             objectless ancestor covers every object. A caller who holds it nowhere is refused with
             403, so the route never receives an empty set.
+
+        Raises:
+            ValueError: When the scope is objectless or has an ancestor object, at definition time.
         """
         permission_scope.validate_listable()
+        permission_scope.validate_flat()
 
         async def dependency(
             current_user: User = Depends(get_current_user),

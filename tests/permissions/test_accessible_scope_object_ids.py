@@ -1,12 +1,14 @@
 """Engine tests: get_accessible_scope_object_ids returning where a user holds a permission.
 Authored with LLM (Claude) assistance."""
 
+from pytest import raises
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.permissions.engine import get_accessible_scope_object_ids
 from sparkth.lib.permissions import GROUP_READ, GROUP_UPDATE
-from sparkth.lib.permissions.scopes import GLOBAL, GROUP, ROLE
+from sparkth.lib.permissions.scopes import GLOBAL, GROUP, ROLE, WHITELIST
 from sparkth.lib.testing import add_role_assignment, assign_through_group, make_role, make_user
+from tests.permissions.nested_scopes import COURSE
 
 
 async def test_returns_object_ids_of_own_assignments(session: AsyncSession) -> None:
@@ -100,3 +102,24 @@ async def test_null_object_row_at_the_scope_is_ignored(session: AsyncSession) ->
 async def test_nothing_held_returns_empty_set(session: AsyncSession) -> None:
     user = await make_user(session, "alice")
     assert await get_accessible_scope_object_ids(user, GROUP_READ, GROUP, session) == set()
+
+
+async def test_own_and_group_grants_at_several_objects_are_all_returned(session: AsyncSession) -> None:
+    user = await make_user(session, "alice")
+    role = await make_role(session, "reader", [GROUP_READ.name])
+    await add_role_assignment(session, user, role, GROUP.name, "7")
+    await add_role_assignment(session, user, role, GROUP.name, "13")
+    await assign_through_group(session, user, role, GROUP.name, "21")
+    assert await get_accessible_scope_object_ids(user, GROUP_READ, GROUP, session) == {"7", "13", "21"}
+
+
+async def test_a_nested_scope_is_refused(session: AsyncSession) -> None:
+    user = await make_user(session, "alice")
+    with raises(ValueError):
+        await get_accessible_scope_object_ids(user, GROUP_READ, COURSE, session)
+
+
+async def test_an_objectless_scope_is_refused(session: AsyncSession) -> None:
+    user = await make_user(session, "alice")
+    with raises(ValueError):
+        await get_accessible_scope_object_ids(user, GROUP_READ, WHITELIST, session)

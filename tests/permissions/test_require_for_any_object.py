@@ -13,6 +13,7 @@ from sparkth.core.models.user import User
 from sparkth.lib.permissions import GROUP_READ
 from sparkth.lib.permissions.scopes import GLOBAL, GROUP
 from sparkth.lib.testing import AuditEventsFetcher, add_role_assignment, make_role, make_user
+from tests.permissions.nested_scopes import COURSE
 
 
 async def _user_with_grants(session: AsyncSession, username: str, grants: list[tuple[str, str | None]]) -> User:
@@ -78,3 +79,8 @@ async def test_unauthenticated_request_is_refused_before_any_check(
 def test_an_objectless_scope_is_a_wiring_error() -> None:
     with raises(ValueError):
         GROUP_READ.require_for_any_object(GLOBAL)
+
+
+def test_a_nested_scope_is_a_wiring_error() -> None:
+    with raises(ValueError):
+        GROUP_READ.require_for_any_object(COURSE)

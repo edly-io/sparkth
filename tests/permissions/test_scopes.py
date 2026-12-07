@@ -305,3 +305,13 @@ async def test_scope_object_without_an_id_yet_can_be_inserted_with_a_parent_path
     await session.flush()
 
     assert widget.scope_path == f"org:5/widget:{widget.id}"
+
+
+def test_validate_flat_accepts_a_scope_with_objectless_ancestors_only() -> None:
+    GROUP.validate_flat()
+    WHITELIST.validate_flat()
+
+
+def test_validate_flat_rejects_a_scope_under_an_ancestor_object() -> None:
+    with pytest.raises(ValueError):
+        COURSE.validate_flat()
