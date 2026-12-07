@@ -43,6 +43,9 @@ To give it your own documents, open the attach menu next to the message box:
 
 - **Select files** uploads one or more `.txt` or `.pdf` files from your computer. The files you
   attach can total up to 3 MB. A file with no readable text, such as a scanned PDF, is refused.
+  The assistant can read only so much text from a conversation's files. When they hold more, it uses the
+  earlier files in full and the first part of the file that goes over, drops any files after it,
+  and says so under its reply.
 - The online drive option (for example **Pick from Google Drive**) uses a file you have
   imported into [Resources](resources.md).
 

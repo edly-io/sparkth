@@ -9,7 +9,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.models import User
 from sparkth.lib.testing import FakeRedis
-from sparkth.plugins.compose.constants import MAX_COMBINED_UPLOAD_MB, UPLOADED_FILES_TTL_SECONDS
+from sparkth.plugins.compose.constants import MAX_COMBINED_UPLOAD_BYTES, UPLOADED_FILES_TTL_SECONDS
 from sparkth.plugins.compose.planner import TurnRouting
 from sparkth.plugins.compose.schemas import UploadedFile
 from sparkth.plugins.compose.tests.helpers import (
@@ -146,7 +146,7 @@ async def test_a_turn_still_gets_its_files_when_the_cache_cannot_be_reached(
     [
         pytest.param({"name": "a" * 256, "text": "notes"}, id="name-too-long"),
         pytest.param(
-            {"name": "notes.txt", "text": "a" * (MAX_COMBINED_UPLOAD_MB * 1024 * 1024 + 1)},
+            {"name": "notes.txt", "text": "a" * (MAX_COMBINED_UPLOAD_BYTES + 1)},
             id="more-text-than-a-conversation-may-keep",
         ),
     ],
@@ -176,13 +176,13 @@ async def test_a_turn_taking_the_conversations_files_over_the_limit_is_refused_a
 ) -> None:
     config_id = await seed_llm_config(session, current_user.id or 1)
     conversation_uuid = await seed_conversation(session, current_user.id or 1)
-    megabyte = "a" * 1024 * 1024
+    kilobyte = "a" * 1024
     await _complete_turn(
         client,
         config_id,
         conversation_uuid,
         "Outline a course from this",
-        [{"name": "big.txt", "text": megabyte * (MAX_COMBINED_UPLOAD_MB - 1)}],
+        [{"name": "big.txt", "text": kilobyte * (MAX_COMBINED_UPLOAD_BYTES // 1024 - 1)}],
     )
     kept_before = dict(fake_redis.store)
 
@@ -191,19 +191,37 @@ async def test_a_turn_taking_the_conversations_files_over_the_limit_is_refused_a
         json={
             "llm_config_id": config_id,
             "messages": [{"role": "user", "content": "And this one"}],
-            "files": [{"name": "more.txt", "text": megabyte + "a"}],
+            "files": [{"name": "more.txt", "text": kilobyte + "a"}],
             "stream": False,
         },
     )
 
     assert response.status_code == 413
-    assert response.json() == {"detail": "The files in this conversation can total at most 3 MB."}
+    assert response.json() == {"detail": "The files in this conversation can total at most 100 KB."}
     assert fake_redis.store == kept_before
     stored = await stored_messages(session, conversation_uuid)
     assert [message.content for message in stored] == ["Outline a course from this", "Here is the outline."]
 
     # The refused turn gave the conversation back, so the next one runs.
     await _complete_turn(client, config_id, conversation_uuid, "Never mind the second file", [])
+
+
+async def test_a_file_over_the_token_cap_is_kept_cut_and_earlier_files_are_untouched(
+    client: AsyncClient, current_user: User, session: AsyncSession, fake_redis: FakeRedis
+) -> None:
+    config_id = await seed_llm_config(session, current_user.id or 1)
+    conversation_uuid = await seed_conversation(session, current_user.id or 1)
+    await _complete_turn(client, config_id, conversation_uuid, "Outline a course from this", [WEEK1])
+    # Within the size limit, and more tokens than the files may take.
+    long_text = "word " * 18000
+
+    await _complete_turn(client, config_id, conversation_uuid, "And this", [{"name": "long.txt", "text": long_text}])
+
+    _, context_files = await _complete_turn(client, config_id, conversation_uuid, "Add a quiz", [])
+    week1, long_file = context_files
+    assert week1 == WEEK1_FILE
+    assert len(long_file.text) < len(long_text)
+    assert long_text.startswith(long_file.text)
 
 
 async def test_a_conversations_uploaded_files_are_listed_without_their_text(
