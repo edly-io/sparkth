@@ -1,4 +1,4 @@
-"""A permission keeps what it says it is for: a label, a description, a category, its scope and its risks."""
+"""A permission keeps what it says it is for: a label, a description, a category, its scopes and its risks."""
 
 from pathlib import Path
 
@@ -18,13 +18,13 @@ def _restore_registry(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_a_permission_keeps_the_information_it_is_created_with() -> None:
-    viewing = Permission.create("submission.view", "See assignments", "Open submissions.", "Courses", GLOBAL)
+    viewing = Permission.create("submission.view", "See assignments", "Open submissions.", "Courses", (GLOBAL,))
     Permission.create(
         "submission.grade",
         "Grade assignments",
         "Mark submissions and give feedback.",
         "Courses",
-        USER,
+        (USER,),
         risks=(PermissionRisk.DELETES,),
         requires=(viewing,),
     )
@@ -35,27 +35,47 @@ def test_a_permission_keeps_the_information_it_is_created_with() -> None:
         "Mark submissions and give feedback.",
         "Courses",
     )
-    assert permission.scope is USER
+    assert permission.scopes == (USER,)
     assert (permission.risks, permission.requires) == ((PermissionRisk.DELETES,), (viewing,))
 
 
-def test_a_permission_can_be_granted_at_its_scope_and_at_every_ancestor_of_it() -> None:
+def test_a_permission_can_be_granted_at_its_scopes_and_at_every_parent_of_them() -> None:
     org = PermissionScope("org", parent=GLOBAL)
     course = PermissionScope("course", parent=org)
     quiz = PermissionScope("quiz", parent=course)
 
-    permission = Permission("quiz.grade", scope=course)
+    permission = Permission("quiz.grade", scopes=(course,))
 
     assert permission.get_grantable_permission_scopes() == [course, org, GLOBAL]
     assert permission.is_grantable_at(course) and permission.is_grantable_at(GLOBAL)
     assert not permission.is_grantable_at(quiz)
 
 
+def test_a_permission_with_several_scopes_lists_a_shared_parent_once() -> None:
+    org = PermissionScope("org", parent=GLOBAL)
+    course = PermissionScope("course", parent=org)
+    team = PermissionScope("team", parent=org)
+
+    permission = Permission("report.read", scopes=(course, team))
+
+    assert permission.get_grantable_permission_scopes() == [course, org, GLOBAL, team]
+
+
+def test_a_permission_not_allowed_at_parent_scopes_can_be_granted_only_at_its_scopes() -> None:
+    org = PermissionScope("org", parent=GLOBAL)
+    course = PermissionScope("course", parent=org)
+
+    permission = Permission("quiz.grade", scopes=(org, course), allowed_at_parent_scopes=False)
+
+    assert permission.get_grantable_permission_scopes() == [org, course]
+    assert not permission.is_grantable_at(GLOBAL)
+
+
 def test_create_rejects_a_second_permission_with_the_same_name() -> None:
-    Permission.create("dup.check", "Check", "Check things.", "Testing", GLOBAL)
+    Permission.create("dup.check", "Check", "Check things.", "Testing", (GLOBAL,))
 
     with pytest.raises(ValueError, match="dup.check"):
-        Permission.create("dup.check", "Check", "Check things.", "Testing", GLOBAL)
+        Permission.create("dup.check", "Check", "Check things.", "Testing", (GLOBAL,))
 
 
 CORE_PERMISSIONS = [
@@ -102,7 +122,7 @@ RISKS = {
     "email.whitelist.delete": {PermissionRisk.DELETES},
 }
 
-# The scope each core permission declares; one not listed declares global.
+# The one scope each core permission declares; one not listed declares global.
 SCOPES = {
     "email.whitelist.read": WHITELIST,
     "email.whitelist.create": WHITELIST,
@@ -142,7 +162,7 @@ def test_a_core_permission_carries_the_risks_decided_for_it(name: str) -> None:
 
 @pytest.mark.parametrize("name", CORE_PERMISSIONS)
 def test_a_core_permission_declares_the_scope_decided_for_it(name: str) -> None:
-    assert get_permission(name).scope is SCOPES.get(name, GLOBAL)
+    assert get_permission(name).scopes == (SCOPES.get(name, GLOBAL),)
 
 
 def test_core_permission_text_is_marked_for_translation() -> None:
