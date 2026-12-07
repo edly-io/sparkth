@@ -98,7 +98,7 @@ The path rules:
 
 - The caller supplies the path: `can(user, permission, scope, scope_path, session)` takes it, and a
   `ScopeObjectMixin` record handed to `require_for_object()` carries it. It is the only input naming the
-  checked object.
+  checked object. The `/permissions/can/batch` probe finds the path from `scope` and `scope_object_id`.
 - Pass `None` for an objectless scope.
 - A single-segment path (`quiz:777`) names the object without ancestry, so only a grant at that object and
   the objectless ancestors count.
@@ -662,9 +662,12 @@ order. Each result repeats its check and adds `allowed` (`true` or `false`), so 
 can be checked at two scopes. A single check is a list of one, and `batched_can()` answers them all
 from one read of the user's grants.
 
-With `scope_object_id`, a check covers that one object. Without it, an object-bearing scope answers
-whether the user holds the permission at any of its objects, the same check
-`require_for_any_object()` makes for a list route:
+With `scope_object_id`, a check covers that one object, at the path stored for it when its scope has a
+table model. A grant held at an ancestor object therefore answers `true`: `analytics.read` held at `org:5`
+is `true` for a `course` stored under that org. An id that names no stored object is checked at its
+one-segment path, which only a grant at the object itself or at an objectless ancestor satisfies. Without
+it, an object-bearing scope answers whether the user holds the permission at any of its objects, the same
+check `require_for_any_object()` makes for a list route:
 `{"permission": "group.read", "scope": "group"}` is `true` for a grant at `global` or at any
 `group:<id>`. An objectless scope answers for the scope itself. A check without a scope, an unknown
 permission or scope name, or a `scope_object_id` containing `/` rejects the whole request with 422,

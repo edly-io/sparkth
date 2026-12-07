@@ -5,8 +5,10 @@ from httpx import AsyncClient
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.models.user import User
+from sparkth.lib.permissions import ANALYTICS_READ, can
 from sparkth.lib.permissions.scopes import GROUP, ROLE, WHITELIST
 from sparkth.lib.testing import AuditEventsFetcher, grant_global_permission, grant_permission_at_scope
+from tests.permissions.nested_scopes import COURSE, ORG, NestedCourse, register_nested_scopes
 
 URL = "/api/v1/permissions/can"
 BATCH_URL = f"{URL}/batch"
@@ -16,6 +18,14 @@ BATCH_URL = f"{URL}/batch"
 async def role_grant(session: AsyncSession, current_user: User) -> None:
     """Give the current user ``analytics.read`` at ``role:5`` only."""
     await grant_permission_at_scope(session, cast(int, current_user.id), "analytics.read", ROLE, "5")
+    await session.commit()
+
+
+@pytest.fixture
+async def nested_course(session: AsyncSession, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Register the nested scopes and store course 42 under ``nested_org:5``."""
+    register_nested_scopes(monkeypatch)
+    session.add(NestedCourse(id=42, parent_scope_path="nested_org:5"))
     await session.commit()
 
 
@@ -146,3 +156,62 @@ async def test_single_check_probe_is_not_served(client: AsyncClient, current_use
 
     assert (await client.get(URL, params=check)).status_code == 404
     assert (await client.post(URL, json=check)).status_code == 404
+
+
+COURSE_CHECK = {"permission": "analytics.read", "scope": COURSE.name, "scope_object_id": "42"}
+
+
+@pytest.mark.usefixtures("nested_course")
+async def test_check_at_a_nested_object_honours_a_grant_at_its_ancestor(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    await grant_permission_at_scope(session, cast(int, current_user.id), "analytics.read", ORG, "5")
+
+    assert await _get_answers(client, COURSE_CHECK) == [True]
+    assert await can(current_user, ANALYTICS_READ, COURSE, "nested_org:5/nested_course:42", session)
+
+
+@pytest.mark.usefixtures("nested_course")
+async def test_check_at_a_nested_object_is_false_without_a_grant_on_its_path(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    await grant_permission_at_scope(session, cast(int, current_user.id), "analytics.read", ORG, "6")
+
+    assert await _get_answers(client, COURSE_CHECK) == [False]
+
+
+@pytest.mark.usefixtures("nested_course")
+async def test_check_at_an_id_that_names_no_record_is_answered(client: AsyncClient, current_user: User) -> None:
+    checks = [{**COURSE_CHECK, "scope_object_id": object_id} for object_id in ("999", "abc")]
+
+    assert await _get_answers(client, *checks) == [False, False]
+
+
+@pytest.mark.usefixtures("nested_course")
+async def test_check_at_a_record_with_a_corrupt_stored_path_fails_the_request(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    session.add(NestedCourse(id=50, parent_scope_path="unknown_scope:1"))
+    await session.commit()
+
+    with pytest.raises(ValueError):
+        await client.post(BATCH_URL, json=[{**COURSE_CHECK, "scope_object_id": "50"}])
+
+
+@pytest.mark.usefixtures("nested_course")
+async def test_batch_keeps_answers_in_request_order_across_scopes(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    user_id = cast(int, current_user.id)
+    await grant_permission_at_scope(session, user_id, "analytics.read", ORG, "5")
+    await grant_permission_at_scope(session, user_id, "audit.read", ROLE, "7")
+    role_check = {"permission": "audit.read", "scope": ROLE.name}
+    checks = [
+        COURSE_CHECK,
+        {**role_check, "scope_object_id": "8"},
+        role_check,
+        {**role_check, "scope_object_id": "7"},
+        {**COURSE_CHECK, "scope_object_id": "999"},
+    ]
+
+    assert await _get_answers(client, *checks) == [True, False, True, True, False]

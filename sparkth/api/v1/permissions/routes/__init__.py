@@ -11,6 +11,7 @@ role-assignment router, and the role assignments across roles under ``/permissio
 the assignment sub-router.
 """
 
+from collections import defaultdict
 from typing import Annotated
 
 from fastapi import APIRouter, Body, Depends
@@ -30,8 +31,9 @@ from sparkth.lib.permissions import (
     batched_can,
     get_permission,
     get_permission_scope,
+    get_scope_paths,
 )
-from sparkth.lib.permissions.scopes import build_scope_path
+from sparkth.lib.permissions.scopes import PermissionScope
 
 router = APIRouter()
 
@@ -59,12 +61,43 @@ async def list_permissions() -> list[PermissionResponse]:
     return [_build_permission_response(permission) for permission in PERMISSIONS.iter_values()]
 
 
-def _get_permission_check_query(check: PermissionCheck) -> PermissionCheckQuery:
-    """Resolve a check's permission, then its scope, and build the checked object's scope path when it names one."""
-    permission = get_permission(check.permission)
-    permission_scope = get_permission_scope(check.scope)
-    scope_path = None if check.scope_object_id is None else build_scope_path(permission_scope, check.scope_object_id)
-    return PermissionCheckQuery(permission, permission_scope, scope_path)
+async def _get_permission_check_queries(
+    checks: list[PermissionCheck], session: AsyncSession
+) -> list[PermissionCheckQuery]:
+    """Resolve each check's permission, then its scope, and find the scope path of the object it names.
+
+    Every name is resolved before anything is read, so an unknown one rejects the whole list. A model-backed
+    object is checked at its stored path, which carries its ancestors; any other object id at the one-segment path.
+
+    Args:
+        checks: The checks, in request order
+        session: The database session
+
+    Returns:
+        One query per check, in the same order
+
+    Raises:
+        PermissionNotFound: A check names a permission that is not registered
+        PermissionScopeNotFound: A check names a scope that is not registered
+        InvalidScopeObjectId: A scope object id contains a ``/``
+    """
+    resolved = [(get_permission(check.permission), get_permission_scope(check.scope)) for check in checks]
+    object_ids_by_scope: dict[PermissionScope, list[str]] = defaultdict(list)
+    for check, (_, permission_scope) in zip(checks, resolved, strict=True):
+        if check.scope_object_id is not None:
+            object_ids_by_scope[permission_scope].append(check.scope_object_id)
+    paths_by_scope = {
+        permission_scope: await get_scope_paths(permission_scope, object_ids, session)
+        for permission_scope, object_ids in object_ids_by_scope.items()
+    }
+    return [
+        PermissionCheckQuery(
+            permission,
+            permission_scope,
+            None if check.scope_object_id is None else paths_by_scope[permission_scope][check.scope_object_id],
+        )
+        for check, (permission, permission_scope) in zip(checks, resolved, strict=True)
+    ]
 
 
 @router.post("/can/batch", response_model=list[PermissionCheckResult])
@@ -87,7 +120,7 @@ async def answer_permission_checks(
       permission at any of its objects.
     - An objectless scope answers for the scope itself.
     """
-    answers = await batched_can(current_user, [_get_permission_check_query(check) for check in checks], session)
+    answers = await batched_can(current_user, await _get_permission_check_queries(checks, session), session)
     return [
         PermissionCheckResult(**check.model_dump(), allowed=allowed)
         for check, allowed in zip(checks, answers, strict=True)
