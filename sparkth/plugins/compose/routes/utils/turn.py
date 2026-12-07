@@ -57,9 +57,9 @@ from sparkth.plugins.compose.routes.utils.stream_processor import (
     streaming_error_message,
 )
 from sparkth.plugins.compose.schemas import (
-    ChatCompletionRequest,
-    ChatCompletionResponse,
     ChatMessage,
+    ConversationTurnRequest,
+    ConversationTurnResponse,
     UploadedFile,
 )
 from sparkth.plugins.compose.uploaded_files import add_uploaded_files
@@ -101,7 +101,7 @@ class _TurnData:
         attachment_analytics: Queues the turn's attachment events.
     """
 
-    request: ChatCompletionRequest
+    request: ConversationTurnRequest
     dependencies: TurnDependencies
     user_id: int
     owner_id: int
@@ -115,7 +115,7 @@ class _TurnData:
 
 
 async def _get_usable_llm_config(
-    request: ChatCompletionRequest,
+    request: ConversationTurnRequest,
     conversation_uuid: UUID | None,
     dependencies: TurnDependencies,
 ) -> tuple[LLMConfig, str]:
@@ -178,7 +178,7 @@ async def _get_usable_llm_config(
 
 
 async def _open_turn(
-    request: ChatCompletionRequest,
+    request: ConversationTurnRequest,
     conversation_uuid: UUID | None,
     owner_id: int,
     llm_config: LLMConfig,
@@ -430,7 +430,7 @@ async def _complete_reply(
     provider: BaseChatProvider,
     messages: list[dict[str, Any]],
     planner_setup: PlannerSetup,
-) -> ChatCompletionResponse:
+) -> ConversationTurnResponse:
     """Run the turn to its end, store the reply and return it.
 
     Args:
@@ -462,7 +462,7 @@ async def _complete_reply(
     )
     _schedule_completion_analytics(turn.turn_analytics, response, assistant_message.created_at)
 
-    return ChatCompletionResponse(
+    return ConversationTurnResponse(
         message=ChatMessage(
             role="assistant",
             content=response["content"],
@@ -546,7 +546,7 @@ def _record_unexpected_failure(turn: _TurnData, exc: Exception) -> None:
         turn: The turn's data.
         exc: The error that failed the turn.
     """
-    logger.error("Chat completion failed: %s", exc)
+    logger.error("Turn failed unexpectedly: %s", exc)
     record_turn_failed(
         conversation_id=str(turn.conversation.uuid),
         provider=turn.provider_name,
@@ -558,11 +558,11 @@ def _record_unexpected_failure(turn: _TurnData, exc: Exception) -> None:
 
 
 async def run_turn(
-    request: ChatCompletionRequest,
+    request: ConversationTurnRequest,
     conversation_uuid: UUID | None,
     owner_id: int,
     dependencies: TurnDependencies,
-) -> ChatCompletionResponse | StreamingResponse:
+) -> ConversationTurnResponse | StreamingResponse:
     """Run one turn of a conversation and return its reply.
 
     The caller's AI key and plugins run the turn. The conversation and what the turn stores belong to its owner.
@@ -632,7 +632,7 @@ async def run_turn(
         raise ProviderFailedTurn(detail) from exc
     except (ValueError, RuntimeError, ValidationError, LangChainException) as exc:
         _record_unexpected_failure(turn, exc)
-        raise TurnFailedUnexpectedly(_("Chat completion failed")) from exc
+        raise TurnFailedUnexpectedly(_("The reply could not be generated. Please try again.")) from exc
     finally:
         if not stream_owns_claim:
             release_conversation(str(turn.conversation.uuid))

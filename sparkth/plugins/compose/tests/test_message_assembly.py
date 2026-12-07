@@ -10,11 +10,11 @@ from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.plugins.compose.constants import ATTACHED_DOCUMENTS_HEADING
 from sparkth.plugins.compose.models import Message
 from sparkth.plugins.compose.routes.utils.message_assembly import assemble_provider_messages
-from sparkth.plugins.compose.schemas import ChatCompletionRequest, ChatMessage, UploadedFile
+from sparkth.plugins.compose.schemas import ChatMessage, ConversationTurnRequest, UploadedFile
 
 
-def _request(*contents: str | list[dict[str, Any]]) -> ChatCompletionRequest:
-    return ChatCompletionRequest(llm_config_id=1, messages=[ChatMessage(role="user", content=c) for c in contents])
+def _request(*contents: str | list[dict[str, Any]]) -> ConversationTurnRequest:
+    return ConversationTurnRequest(llm_config_id=1, messages=[ChatMessage(role="user", content=c) for c in contents])
 
 
 def _stored(role: str, content: str) -> Message:

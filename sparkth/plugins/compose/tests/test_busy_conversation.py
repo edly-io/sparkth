@@ -37,7 +37,7 @@ async def _get_conversation_id(session: AsyncSession, conversation_uuid: str) ->
     return cast(int, conversation.id)
 
 
-def _build_completion_request(llm_config_id: int) -> dict[str, object]:
+def _build_turn_request(llm_config_id: int) -> dict[str, object]:
     return {
         "llm_config_id": llm_config_id,
         "messages": [{"role": "user", "content": "Hello"}],
@@ -54,7 +54,7 @@ async def test_a_turn_on_a_busy_conversation_is_refused_and_stores_nothing(
     claim_conversation(conversation_uuid)
     try:
         response = await client.post(
-            build_conversation_turn_url(conversation_uuid), json=_build_completion_request(llm_config_id)
+            build_conversation_turn_url(conversation_uuid), json=_build_turn_request(llm_config_id)
         )
     finally:
         release_conversation(conversation_uuid)
@@ -74,7 +74,7 @@ async def test_a_turn_on_a_busy_conversation_attaches_none_of_its_documents(
     document = Document(user_id=user_id, name="notes.pdf", status=DocumentStatus.READY)
     session.add(document)
     await session.commit()
-    request = _build_completion_request(llm_config_id) | {"document_ids": [document.id]}
+    request = _build_turn_request(llm_config_id) | {"document_ids": [document.id]}
 
     claim_conversation(conversation_uuid)
     try:
@@ -112,7 +112,7 @@ async def test_a_streamed_turn_frees_its_conversation_for_the_next(
         ),
     ):
         mock_get_provider.return_value = MagicMock(system_prompt="")
-        request = _build_completion_request(llm_config_id)
+        request = _build_turn_request(llm_config_id)
         first = await client.post(build_conversation_turn_url(conversation_uuid), json=request)
         second = await client.post(build_conversation_turn_url(conversation_uuid), json=request)
 
@@ -128,7 +128,7 @@ async def test_a_turn_answered_in_one_response_frees_its_conversation_for_the_ne
     conversation_uuid = await seed_conversation(session, cast(int, current_user.id))
     provider = MagicMock()
     provider.create_llm.return_value = answering_model("Sure.")
-    request = _build_completion_request(llm_config_id) | {"stream": False}
+    request = _build_turn_request(llm_config_id) | {"stream": False}
 
     with patch(
         "sparkth.plugins.compose.routes.utils.turn.get_provider",
@@ -162,9 +162,7 @@ async def test_a_turn_that_fails_before_streaming_frees_its_conversation(
     ):
         mock_get_provider.return_value = AsyncMock(system_prompt="")
         with pytest.raises(TypeError, match="simulated construction failure"):
-            await client.post(
-                build_conversation_turn_url(conversation_uuid), json=_build_completion_request(llm_config_id)
-            )
+            await client.post(build_conversation_turn_url(conversation_uuid), json=_build_turn_request(llm_config_id))
 
     try:
         assert claim_conversation(conversation_uuid) is True

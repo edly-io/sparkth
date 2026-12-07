@@ -4,11 +4,11 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { getRestoredStreamData, useChatStream } from "@/plugins/compose/src/hooks/useChatStream";
 import type { ChatMessage, TextAttachment } from "@/plugins/compose/src/types";
 
-const requestChatCompletionStream = vi.fn();
+const requestConversationTurnStream = vi.fn();
 const stopChatTurn = vi.fn().mockResolvedValue(undefined);
 
 vi.mock("@/plugins/compose/src/client", () => ({
-  requestChatCompletionStream: (...args: unknown[]) => requestChatCompletionStream(...args),
+  requestConversationTurnStream: (...args: unknown[]) => requestConversationTurnStream(...args),
   stopChatTurn: (...args: unknown[]) => stopChatTurn(...args),
 }));
 
@@ -29,7 +29,7 @@ function sseBody(payloads: Record<string, unknown>[]): ReadableStream<Uint8Array
 type AssistantSnapshot = Pick<ChatMessage, "statusPhase" | "streamedContent" | "stepLabel">;
 
 function runStream(payloads: Record<string, unknown>[]) {
-  requestChatCompletionStream.mockResolvedValue({ body: sseBody(payloads) });
+  requestConversationTurnStream.mockResolvedValue({ body: sseBody(payloads) });
   let messages: ChatMessage[] = [];
   const snapshots: AssistantSnapshot[] = [];
   const setMessages = (updater: ChatMessage[] | ((prev: ChatMessage[]) => ChatMessage[])) => {
@@ -223,7 +223,7 @@ describe("useChatStream — a failure partway through", () => {
       },
     });
     const stream = runStream([]);
-    requestChatCompletionStream.mockResolvedValue({ body: dropping });
+    requestConversationTurnStream.mockResolvedValue({ body: dropping });
     await act(async () => {
       await stream.send();
     });
@@ -261,7 +261,7 @@ describe("useChatStream — text saved for a refresh", () => {
       await stream.send();
     });
     let savedWhenSent: unknown = "unchecked";
-    requestChatCompletionStream.mockImplementation(async () => {
+    requestConversationTurnStream.mockImplementation(async () => {
       savedWhenSent = getRestoredStreamData("conv-1");
       return { body: sseBody([DONE]) };
     });
@@ -310,7 +310,7 @@ describe("useChatStream — stopping", () => {
     await act(async () => {
       await stream.send();
     });
-    const body = requestChatCompletionStream.mock.calls[0][2];
+    const body = requestConversationTurnStream.mock.calls[0][2];
     expect(typeof body.turn_id).toBe("string");
     expect(body.turn_id.length).toBeGreaterThan(0);
   });
@@ -322,7 +322,7 @@ describe("useChatStream — stopping", () => {
       // holds the id handleSend set, before the stream resolves and clears it.
       await Promise.all([stream.send(), stream.stopGeneration()]);
     });
-    const body = requestChatCompletionStream.mock.calls[0][2];
+    const body = requestConversationTurnStream.mock.calls[0][2];
     expect(stopChatTurn).toHaveBeenCalledWith("test-token", body.turn_id);
   });
 
@@ -359,7 +359,7 @@ describe("useChatStream — one turn at a time", () => {
     await act(async () => {
       await Promise.all([stream.send(), stream.send(), stream.send()]);
     });
-    expect(requestChatCompletionStream).toHaveBeenCalledTimes(1);
+    expect(requestConversationTurnStream).toHaveBeenCalledTimes(1);
   });
 
   it("sends again once the turn has ended", async () => {
@@ -370,11 +370,11 @@ describe("useChatStream — one turn at a time", () => {
     await act(async () => {
       await stream.send();
     });
-    expect(requestChatCompletionStream).toHaveBeenCalledTimes(2);
+    expect(requestConversationTurnStream).toHaveBeenCalledTimes(2);
   });
 
   it("sends in another conversation while the first one's turn is still running", async () => {
-    requestChatCompletionStream.mockReturnValue(new Promise(() => {}));
+    requestConversationTurnStream.mockReturnValue(new Promise(() => {}));
     const hook = renderConversationHook("conv-1");
     act(() => {
       void hook.result.current.handleSend({ message: "first", attachments: [] });
@@ -385,12 +385,12 @@ describe("useChatStream — one turn at a time", () => {
       void hook.result.current.handleSend({ message: "second", attachments: [] });
     });
 
-    expect(requestChatCompletionStream).toHaveBeenCalledTimes(2);
+    expect(requestConversationTurnStream).toHaveBeenCalledTimes(2);
   });
 
   it("keeps the other conversation's turn live when the first one ends", async () => {
     let finishFirst!: (value: { body: ReadableStream<Uint8Array> }) => void;
-    requestChatCompletionStream
+    requestConversationTurnStream
       .mockReturnValueOnce(new Promise((resolve) => (finishFirst = resolve)))
       .mockReturnValueOnce(new Promise(() => {}));
     const hook = renderConversationHook("conv-1");
@@ -407,12 +407,12 @@ describe("useChatStream — one turn at a time", () => {
       await hook.result.current.stopGeneration();
     });
 
-    const secondTurnId = requestChatCompletionStream.mock.calls[1][2].turn_id;
+    const secondTurnId = requestConversationTurnStream.mock.calls[1][2].turn_id;
     expect(stopChatTurn).toHaveBeenCalledWith("test-token", secondTurnId);
   });
 
   it("reports a turn live only in the conversation that sent it", async () => {
-    requestChatCompletionStream.mockReturnValue(new Promise(() => {}));
+    requestConversationTurnStream.mockReturnValue(new Promise(() => {}));
     const hook = renderConversationHook("conv-1");
     act(() => {
       void hook.result.current.handleSend({ message: "first", attachments: [] });
@@ -425,14 +425,14 @@ describe("useChatStream — one turn at a time", () => {
 
   it("sends again after a response that had no body", async () => {
     const stream = runStream([DONE]);
-    requestChatCompletionStream.mockResolvedValue({ body: null });
+    requestConversationTurnStream.mockResolvedValue({ body: null });
     await act(async () => {
       await stream.send();
     });
     await act(async () => {
       await stream.send();
     });
-    expect(requestChatCompletionStream).toHaveBeenCalledTimes(2);
+    expect(requestConversationTurnStream).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -440,7 +440,7 @@ describe("useChatStream — files uploaded from the computer", () => {
   beforeEach(() => vi.clearAllMocks());
 
   async function sendWith(attachments: TextAttachment[]) {
-    requestChatCompletionStream.mockResolvedValue({ body: sseBody([DONE]) });
+    requestConversationTurnStream.mockResolvedValue({ body: sseBody([DONE]) });
     const { result } = renderHook(() =>
       useChatStream({
         token: "test-token",
@@ -453,7 +453,7 @@ describe("useChatStream — files uploaded from the computer", () => {
     await act(async () => {
       await result.current.handleSend({ message: "Build a quiz", attachments });
     });
-    return requestChatCompletionStream.mock.calls[0][2];
+    return requestConversationTurnStream.mock.calls[0][2];
   }
 
   it("sends the typed text as the message and the files beside it", async () => {
@@ -474,14 +474,14 @@ describe("useChatStream — files uploaded from the computer", () => {
 describe("the conversation a turn is sent into", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    requestChatCompletionStream.mockResolvedValue({ body: sseBody([DONE]) });
+    requestConversationTurnStream.mockResolvedValue({ body: sseBody([DONE]) });
   });
 
   async function sendFrom(hook: ReturnType<typeof renderConversationHook>) {
     await act(async () => {
       await hook.result.current.handleSend({ message: "hello", attachments: [] });
     });
-    return requestChatCompletionStream.mock.calls[0];
+    return requestConversationTurnStream.mock.calls[0];
   }
 
   it("names the open conversation to the client and keeps it out of the body", async () => {
@@ -504,6 +504,9 @@ describe("the conversation a turn is sent into", () => {
 
     await sendFrom(hook);
 
-    expect(requestChatCompletionStream.mock.calls.map((call) => call[1])).toEqual([null, "conv-9"]);
+    expect(requestConversationTurnStream.mock.calls.map((call) => call[1])).toEqual([
+      null,
+      "conv-9",
+    ]);
   });
 });

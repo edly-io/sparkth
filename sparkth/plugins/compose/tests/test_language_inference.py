@@ -91,7 +91,7 @@ def _other_supported_language_names(excluding_tag: str) -> set[str]:
 
 
 async def _agent_prompts_for_one_request(client: AsyncClient, seed: _Seeded, agent: Agent) -> list[str]:
-    """Send one completion request the planner hands to ``agent``; return the system prompt of each
+    """Send one turn the planner hands to ``agent``; return the system prompt of each
     call the agent made."""
     model = answering_model("Sure.")
     provider = MagicMock()

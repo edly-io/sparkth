@@ -40,9 +40,9 @@ from sparkth.plugins.compose.models import (  # noqa: F401 used in route fixture
 )
 from sparkth.plugins.compose.permissions import CONVERSATION
 from sparkth.plugins.compose.schemas import (
-    ChatCompletionResponse,
     ChatMessage,
     ConversationResponse,
+    ConversationTurnResponse,
 )
 from sparkth.plugins.compose.service import ComposeService, get_compose_service
 from sparkth.plugins.compose.tests.conftest import STUB_AGENT, registered_agent
@@ -111,9 +111,9 @@ class TestGetConversationByUUID:
 
 
 class TestConversationUUIDSchemas:
-    def test_chat_completion_response_conversation_id_is_uuid(self) -> None:
+    def test_turn_response_conversation_id_is_uuid(self) -> None:
         uid = uuid7()
-        resp = ChatCompletionResponse(
+        resp = ConversationTurnResponse(
             message=ChatMessage(role="assistant", content="hi"),
             conversation_id=uid,
             model="gpt-4o",

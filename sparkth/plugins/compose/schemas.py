@@ -71,10 +71,10 @@ class ToolCall(BaseModel):
     arguments: dict[str, Any]
 
 
-class ChatCompletionRequest(BaseModel):
+class ConversationTurnRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    llm_config_id: int = Field(..., description="ID of the LLMConfig to use for this completion")
+    llm_config_id: int = Field(..., description="ID of the LLMConfig to use for this turn")
     model_override: str | None = Field(
         default=None,
         description="Overrides the model in the selected LLMConfig",
@@ -100,7 +100,7 @@ class ChatCompletionRequest(BaseModel):
     @field_validator("messages")
     @classmethod
     def validate_a_user_turn_is_present(cls, v: list[ChatMessage]) -> list[ChatMessage]:
-        """A completion answers something a user sent, so one user turn is the minimum.
+        """A reply answers something a user sent, so one user turn is the minimum.
 
         Downstream the last user message is what gets answered, judged for scope and retrieved
         against. Without one there is nothing to answer, and every reader of it would need
@@ -112,7 +112,7 @@ class ChatCompletionRequest(BaseModel):
         return v
 
 
-class ChatCompletionResponse(BaseModel):
+class ConversationTurnResponse(BaseModel):
     message: ChatMessage
     conversation_id: UUID | None = None
     model: str

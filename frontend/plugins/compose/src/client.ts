@@ -2,7 +2,7 @@ import { api, ApiRequestError } from "@/lib/api";
 import type {
   ApiConversation,
   ApiMessage,
-  ChatCompletionRequestBody,
+  ConversationTurnRequestBody,
   ConversationSummary,
   PersistedAttachment,
   UploadedFile,
@@ -33,10 +33,10 @@ function passOrWrapNetworkError(error: unknown): never {
  * A turn into an open conversation goes to that conversation's route. A first message names no
  * conversation and starts one.
  */
-export async function requestChatCompletionStream(
+export async function requestConversationTurnStream(
   token: string | null,
   conversationId: string | null,
-  body: ChatCompletionRequestBody,
+  body: ConversationTurnRequestBody,
 ): Promise<Response> {
   const options = { body, parseAs: "stream" as const, headers: authHeader(token) };
   try {

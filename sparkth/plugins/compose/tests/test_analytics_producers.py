@@ -555,7 +555,7 @@ async def test_analytics_emission_failure_propagates_from_the_completion(
 ) -> None:
     """The error-handling contract: a failed analytics write is never hidden.
 
-    Emission runs in a background task, so in production the completion response is
+    Emission runs in a background task, so in production the response is
     already on the wire and this surfaces as a logged unhandled task error. Under the
     httpx ASGI test transport the background task runs inside the request, so the
     exception is re-raised here — which is exactly what lets us assert it was not

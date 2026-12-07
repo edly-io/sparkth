@@ -2251,68 +2251,6 @@ export interface components {
          * @enum {string}
          */
         ChartKind: "line" | "bar" | "table";
-        /** ChatCompletionRequest */
-        ChatCompletionRequest: {
-            /**
-             * Document Ids
-             * @description Document IDs to attach to the conversation before processing.
-             */
-            document_ids?: number[] | null;
-            /**
-             * Files
-             * @description The files uploaded from the computer with this turn. Kept for later turns, never in the database.
-             */
-            files?: components["schemas"]["UploadedFile"][];
-            /**
-             * Llm Config Id
-             * @description ID of the LLMConfig to use for this completion
-             */
-            llm_config_id: number;
-            /** Max Tokens */
-            max_tokens?: number | null;
-            /** Messages */
-            messages: components["schemas"]["ChatMessage"][];
-            /**
-             * Model Override
-             * @description Overrides the model in the selected LLMConfig
-             */
-            model_override?: string | null;
-            /**
-             * Stream
-             * @default false
-             */
-            stream: boolean;
-            /**
-             * Temperature
-             * @default 0.7
-             */
-            temperature: number;
-            /**
-             * Turn Id
-             * @description Client-generated id for this turn, used to stop it while it streams.
-             */
-            turn_id?: string | null;
-        };
-        /** ChatCompletionResponse */
-        ChatCompletionResponse: {
-            /** Conversation Id */
-            conversation_id?: string | null;
-            /** Cost */
-            cost?: number | null;
-            message: components["schemas"]["ChatMessage"];
-            /** Metadata */
-            metadata?: {
-                [key: string]: unknown;
-            };
-            /** Model */
-            model: string;
-            /** Provider */
-            provider: string;
-            /** Tokens Used */
-            tokens_used?: number | null;
-            /** Tool Calls */
-            tool_calls?: components["schemas"]["ToolCall"][] | null;
-        };
         /** ChatMessage */
         ChatMessage: {
             /** Content */
@@ -2453,6 +2391,68 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** ConversationTurnRequest */
+        ConversationTurnRequest: {
+            /**
+             * Document Ids
+             * @description Document IDs to attach to the conversation before processing.
+             */
+            document_ids?: number[] | null;
+            /**
+             * Files
+             * @description The files uploaded from the computer with this turn. Kept for later turns, never in the database.
+             */
+            files?: components["schemas"]["UploadedFile"][];
+            /**
+             * Llm Config Id
+             * @description ID of the LLMConfig to use for this turn
+             */
+            llm_config_id: number;
+            /** Max Tokens */
+            max_tokens?: number | null;
+            /** Messages */
+            messages: components["schemas"]["ChatMessage"][];
+            /**
+             * Model Override
+             * @description Overrides the model in the selected LLMConfig
+             */
+            model_override?: string | null;
+            /**
+             * Stream
+             * @default false
+             */
+            stream: boolean;
+            /**
+             * Temperature
+             * @default 0.7
+             */
+            temperature: number;
+            /**
+             * Turn Id
+             * @description Client-generated id for this turn, used to stop it while it streams.
+             */
+            turn_id?: string | null;
+        };
+        /** ConversationTurnResponse */
+        ConversationTurnResponse: {
+            /** Conversation Id */
+            conversation_id?: string | null;
+            /** Cost */
+            cost?: number | null;
+            message: components["schemas"]["ChatMessage"];
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /** Model */
+            model: string;
+            /** Provider */
+            provider: string;
+            /** Tokens Used */
+            tokens_used?: number | null;
+            /** Tool Calls */
+            tool_calls?: components["schemas"]["ToolCall"][] | null;
         };
         /**
          * DisplayInfo
@@ -4501,7 +4501,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ChatCompletionRequest"];
+                "application/json": components["schemas"]["ConversationTurnRequest"];
             };
         };
         responses: {
@@ -4511,7 +4511,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ChatCompletionResponse"];
+                    "application/json": components["schemas"]["ConversationTurnResponse"];
                     "text/event-stream": {
                         /**
                          * Done
@@ -4668,7 +4668,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ChatCompletionRequest"];
+                "application/json": components["schemas"]["ConversationTurnRequest"];
             };
         };
         responses: {
@@ -4678,7 +4678,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ChatCompletionResponse"];
+                    "application/json": components["schemas"]["ConversationTurnResponse"];
                     "text/event-stream": {
                         /**
                          * Done

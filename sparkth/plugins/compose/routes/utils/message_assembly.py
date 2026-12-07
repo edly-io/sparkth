@@ -1,4 +1,4 @@
-"""Building the message list a completion request sends to the provider.
+"""Building the message list a request sends to the provider.
 
 Four sources feed it: the conversation's stored history, the files uploaded from the computer, the
 documents attached to the conversation, and the turns the request itself carried. The request's turns
@@ -12,7 +12,7 @@ from typing import Any
 from sparkth.lib.documents import Document
 from sparkth.plugins.compose.constants import ATTACHED_DOCUMENTS_HEADING
 from sparkth.plugins.compose.models import Message
-from sparkth.plugins.compose.schemas import ChatCompletionRequest, UploadedFile
+from sparkth.plugins.compose.schemas import ConversationTurnRequest, UploadedFile
 
 
 def _build_attached_documents_turn(documents: Sequence[Document]) -> dict[str, Any]:
@@ -22,7 +22,7 @@ def _build_attached_documents_turn(documents: Sequence[Document]) -> dict[str, A
 
 
 def assemble_provider_messages(
-    request: ChatCompletionRequest,
+    request: ConversationTurnRequest,
     db_messages: list[Message],
     uploaded_files: list[UploadedFile],
     listed_documents: Sequence[Document],

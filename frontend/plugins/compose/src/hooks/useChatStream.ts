@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { requestChatCompletionStream, stopChatTurn } from "@/plugins/compose/src/client";
+import { requestConversationTurnStream, stopChatTurn } from "@/plugins/compose/src/client";
 import {
   ChatMessage,
   PlanSnapshot,
@@ -346,7 +346,7 @@ export function useChatStream({
       ]);
 
       try {
-        const res = await requestChatCompletionStream(token, conversationId, {
+        const res = await requestConversationTurnStream(token, conversationId, {
           // Callers run the AI-key guard first; if it is still undefined, the backend 422s and
           // the catch below surfaces its message.
           llm_config_id: llmConfigId as number,

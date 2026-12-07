@@ -18,11 +18,11 @@ from sparkth.plugins.compose.routes.utils import parse_metadata_flag, parse_meta
 from sparkth.plugins.compose.routes.utils.stream_schema import get_stream_status_schema
 from sparkth.plugins.compose.routes.utils.turn import run_turn
 from sparkth.plugins.compose.schemas import (
-    ChatCompletionRequest,
-    ChatCompletionResponse,
     ConversationDetailResponse,
     ConversationListResponse,
     ConversationResponse,
+    ConversationTurnRequest,
+    ConversationTurnResponse,
     MessageResponse,
 )
 from sparkth.plugins.compose.service import ComposeService, get_compose_service
@@ -31,14 +31,14 @@ logger = get_logger(__name__)
 
 router = APIRouter(prefix="/conversations")
 
-# A turn returns ChatCompletionResponse (stream=false) or an SSE
+# A turn returns ConversationTurnResponse (stream=false) or an SSE
 # StreamingResponse (stream=true); response_model alone cannot express that
 # union, so the 200 response declares both content types explicitly. The event
 # stream's schema covers its status events only, not the reply's text, the final event or errors;
 # the frontend's status types are generated from it.
 TURN_RESPONSES: dict[int | str, dict[str, Any]] = {
     200: {
-        "model": ChatCompletionResponse,
+        "model": ConversationTurnResponse,
         "content": {"text/event-stream": {"schema": get_stream_status_schema()}},
     }
 }
@@ -179,9 +179,9 @@ async def get_last_conversation_message(
     dependencies=[Depends(CONVERSATION_WRITE.require_for_object(USER, get_current_user_id))],
 )
 async def start_conversation(
-    request: ChatCompletionRequest,
+    request: ConversationTurnRequest,
     dependencies: TurnDependencies = Depends(),
-) -> ChatCompletionResponse | StreamingResponse:
+) -> ConversationTurnResponse | StreamingResponse:
     """Start a conversation owned by the caller with its first turn.
 
     Returns the whole reply, or an event stream of it when the request asks for one.
@@ -196,10 +196,10 @@ async def start_conversation(
     dependencies=[Depends(CONVERSATION_WRITE.require_for_object(CONVERSATION, get_conversation_record))],
 )
 async def continue_conversation(
-    request: ChatCompletionRequest,
+    request: ConversationTurnRequest,
     conversation: Conversation = Depends(get_conversation_record),
     dependencies: TurnDependencies = Depends(),
-) -> ChatCompletionResponse | StreamingResponse:
+) -> ConversationTurnResponse | StreamingResponse:
     """Run a turn in the conversation named in the path.
 
     Returns the whole reply, or an event stream of it when the request asks for one.
