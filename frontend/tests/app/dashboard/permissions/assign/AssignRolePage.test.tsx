@@ -135,7 +135,7 @@ describe("AssignRolePage", () => {
 
   it("goes on only once someone and a role are picked", async () => {
     await renderLoaded();
-    const next = screen.getByRole("button", { name: "Next: where it applies" });
+    const next = screen.getByRole("button", { name: "Next" });
     expect(next).toBeDisabled();
 
     await userEvent.type(screen.getByRole("combobox", { name: "Find users" }), "sa");
@@ -166,7 +166,7 @@ describe("AssignRolePage", () => {
       "CS staff",
       "Math instructors",
     ]);
-    expect(screen.getByRole("button", { name: "Next: where it applies" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
   });
 
   it("keeps the users picked while the groups are looked at, and needs a group to go on", async () => {
@@ -174,7 +174,7 @@ describe("AssignRolePage", () => {
     await userEvent.type(screen.getByRole("combobox", { name: "Find users" }), "sa");
     await userEvent.click(await screen.findByRole("option", { name: /Sara Ahmed/ }));
     await pickRole(/Course author/);
-    const next = screen.getByRole("button", { name: "Next: where it applies" });
+    const next = screen.getByRole("button", { name: "Next" });
 
     await userEvent.click(screen.getByRole("button", { name: "Groups" }));
     expect(next).toBeDisabled();
@@ -199,7 +199,7 @@ describe("AssignRolePage", () => {
     await pickGroup(/CS staff/);
     await pickRole(/Course author/);
 
-    await userEvent.click(screen.getByRole("button", { name: "Next: where it applies" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByRole("heading", { level: 2, name: "Where" })).toHaveFocus();
     const steps = within(screen.getByRole("list", { name: "Steps" })).getAllByRole("listitem");
     expect(steps[0]).toHaveTextContent("Who and role (finished)");

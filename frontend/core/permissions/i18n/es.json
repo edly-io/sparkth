@@ -241,7 +241,7 @@
         "defaultRolesNote": "{count, plural, one {{roles} no aparece: todos lo reciben automáticamente.} other {{roles} no aparecen: todos los reciben automáticamente.}}",
         "createRole": "¿Necesitas otra cosa? <button>Crea un rol</button>."
       },
-      "next": "Siguiente: dónde se aplica",
+      "next": "Siguiente",
       "back": "Atrás",
       "cancel": "Cancelar",
       "users": {
