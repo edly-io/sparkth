@@ -285,8 +285,8 @@
       "back": "Retour",
       "cancel": "Annuler",
       "submitFailed": "Impossible d'attribuer le rôle. Réessayez.",
-      "submitNotFound": "Le rôle, ou un utilisateur ou un groupe que vous avez choisi, n'existe plus. Revenez en arrière et choisissez à nouveau.",
-      "submitRefused": "Vous ne pouvez pas attribuer ce rôle. Revenez en arrière et choisissez-en un autre.",
+      "submitNotFound": "Le rôle, ou un utilisateur ou un groupe sélectionné, n'existe plus. Revenez à l'étape précédente et vérifiez votre sélection.",
+      "submitRefused": "Vous n'avez pas l'autorisation d'attribuer ce rôle. Revenez à l'étape précédente et sélectionnez un autre rôle.",
       "done": {
         "title": "{role} attribué à {assignees} {scope, select, global {sur toute la plateforme} whitelist {pour la liste blanche d'inscription} plugin {dans le plugin {scopeObject}} group {dans le groupe {scopeObject}} role {pour le rôle {scopeObject}} user {dans les données de {scopeObject}} other {dans {scopeObject}}}.",
         "note": "Cela prend effet immédiatement et est enregistré dans le journal d'audit.",
