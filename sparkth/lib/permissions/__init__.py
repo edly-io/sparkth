@@ -6,7 +6,7 @@ permissions and scope kinds at module level in its ``plugin.py``, or in a module
 that its routes import when they need the constant, with ``Permission.create()``
 and ``PermissionScope.create()`` (or ``ObjectlessPermissionScope.create()`` for a singleton
 scope), never in the plugin class's ``__init__``, which runs more than once. Each permission
-says what it is for and the lowest scope it is checked at::
+says what it is for and declares its scope::
 
     from sparkth.lib.i18n import gettext_noop
     from sparkth.lib.permissions import Permission

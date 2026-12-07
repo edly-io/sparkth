@@ -102,7 +102,7 @@ class Permission:
             permission_scope: The scope to ask about.
 
         Returns:
-            True if it is the permission's own scope or an ancestor of it.
+            True if ``permission_scope`` is one of the scopes it can be granted at.
         """
         return permission_scope in self.get_grantable_permission_scopes()
 
