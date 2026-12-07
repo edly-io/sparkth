@@ -221,6 +221,7 @@
       "users": {
         "placeholder": "Rechercher par nom, e-mail ou nom d'utilisateur",
         "listLabel": "Utilisateurs correspondants",
+        "detail": "{email} · {username}",
         "searching": "Recherche…",
         "searchFailed": "Impossible de rechercher des utilisateurs. Réessayez.",
         "limitReached": "Vous avez ajouté {max, number} utilisateurs, le maximum pour une attribution.",

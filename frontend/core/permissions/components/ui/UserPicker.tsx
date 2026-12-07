@@ -10,10 +10,7 @@ import { OptionText } from "@/core/permissions/components/ui/OptionText";
 import { SelectedList } from "@/core/permissions/components/ui/SelectedList";
 import { MAX_ASSIGNEES, MAX_SEARCH_QUERY_LENGTH } from "@/core/permissions/constants";
 import { useUserSearch } from "@/core/permissions/hooks";
-import type { UserSummary } from "@/core/users/client";
-
-/** A user chosen in the picker, by the id and name it needs. */
-export type ChosenUser = Pick<UserSummary, "id" | "name">;
+import type { ChosenUser } from "@/core/permissions/types";
 
 /**
  * A search for users by name, username or email. With `multiple` it adds each user chosen to a
@@ -70,7 +67,10 @@ export function UserPicker({
           renderOption={(user) => (
             <span className="flex items-center gap-3">
               <Avatar name={user.name} />
-              <OptionText name={user.name} detail={`${user.email} · ${user.username}`} />
+              <OptionText
+                name={user.name}
+                detail={t("detail", { email: user.email, username: user.username })}
+              />
             </span>
           )}
           onChoose={(user) => {

@@ -9,7 +9,8 @@ vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token" }) }
 const listUsers = vi.hoisted(() => vi.fn());
 vi.mock("@/core/users/client", () => ({ listUsers }));
 
-import { UserPicker, type ChosenUser } from "@/core/permissions/components/ui/UserPicker";
+import { UserPicker } from "@/core/permissions/components/ui/UserPicker";
+import type { ChosenUser } from "@/core/permissions/types";
 
 const SARA: UserSummary = {
   id: 17,

@@ -221,6 +221,7 @@
       "users": {
         "placeholder": "Busca por nombre, correo o nombre de usuario",
         "listLabel": "Usuarios que coinciden",
+        "detail": "{email} · {username}",
         "searching": "Buscando…",
         "searchFailed": "No se pudo buscar usuarios. Inténtalo de nuevo.",
         "limitReached": "Has añadido {max, number} usuarios, el máximo para una asignación.",
