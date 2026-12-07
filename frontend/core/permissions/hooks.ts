@@ -210,10 +210,7 @@ export function useUserSearch(token: string | null): {
   const isSearching = identifier.length >= MIN_SEARCH_QUERY_LENGTH;
 
   useEffect(() => {
-    if (!token || !isSearching) {
-      setAnswer({ status: "idle", users: [], identifier: "" });
-      return;
-    }
+    if (!token || !isSearching) return;
     let active = true;
     const timer = setTimeout(() => {
       // The last users found stay listed until the answer comes.
@@ -238,7 +235,7 @@ export function useUserSearch(token: string | null): {
     setSearch,
     matching: isSearching ? answer.users : [],
     isAnswered: answer.status === "loaded" && answer.identifier === identifier,
-    isLoading: answer.status === "loading",
+    isLoading: isSearching && answer.status === "loading",
     hasFailed: answer.status === "failed" && answer.identifier === identifier,
   };
 }
