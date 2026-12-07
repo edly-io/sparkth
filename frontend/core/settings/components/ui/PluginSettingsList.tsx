@@ -16,7 +16,8 @@ interface PluginSettingsRowProps {
 }
 
 /**
- * One plugin's row and, once the user first opens it, the config modal the plugin supplied. The row
+ * One plugin's list item: its row and, once the user first opens it, the config modal the plugin
+ * supplied. The row may render anything, since the list item around it is rendered here. The row
  * offers the modal only while the plugin's backend config declares fields. The row shows it is busy
  * while the modal loads, and an error shows under the row if it fails to load.
  *
@@ -43,7 +44,7 @@ function PluginSettingsRow({ plugin, item }: PluginSettingsRowProps) {
     });
 
   return (
-    <>
+    <div role="listitem">
       <ListItem
         plugin={plugin}
         onEnable={() => enablePlugin(name)}
@@ -66,7 +67,7 @@ function PluginSettingsRow({ plugin, item }: PluginSettingsRowProps) {
           </Suspense>
         </PluginErrorBoundary>
       )}
-    </>
+    </div>
   );
 }
 

@@ -89,8 +89,6 @@ describe("SettingsRow", () => {
 
     fireEvent.click(screen.getByRole("switch"));
 
-    await waitFor(() =>
-      expect(screen.getByRole("listitem").textContent).toContain("Failed to disable."),
-    );
+    await waitFor(() => expect(screen.getByText("Failed to disable.")).toBeInTheDocument());
   });
 });
