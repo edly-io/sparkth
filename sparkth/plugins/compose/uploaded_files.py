@@ -37,7 +37,7 @@ async def get_uploaded_files(conversation_uuid: UUID) -> list[UploadedFile]:
     return [UploadedFile.model_validate(file) for file in cached_files]
 
 
-async def add_uploaded_files(conversation_uuid: UUID, new_files: list[UploadedFile]) -> list[UploadedFile]:
+async def update_file_context(conversation_uuid: UUID, new_files: list[UploadedFile]) -> FileContext:
     """Add new files to the conversation's existing files, cut them all to the files' token cap, and keep them.
 
     A new file replaces an existing one of the same name, so a retried turn or an edited file is
@@ -50,8 +50,8 @@ async def add_uploaded_files(conversation_uuid: UUID, new_files: list[UploadedFi
         new_files: The files that came with the turn.
 
     Returns:
-        The conversation's files as they are kept, oldest first: a file that crossed the cap has lost its end,
-        and the files after it are dropped.
+        The conversation's files as they are kept, oldest first, with a record of each file not used in full:
+        a file that crossed the cap has lost its end, and the files after it are dropped.
 
     Raises:
         UploadedFilesTooLarge: The new files would take the conversation's files' text over the size limit.
@@ -68,12 +68,13 @@ async def add_uploaded_files(conversation_uuid: UUID, new_files: list[UploadedFi
         )
     file_context = FileContext(files)
     file_context.prune()
-    files = file_context.files
-    if files:
+    if file_context.files:
         await _get_cache().set_json(
-            _get_cache_key(conversation_uuid), [file.model_dump() for file in files], UPLOADED_FILES_TTL_SECONDS
+            _get_cache_key(conversation_uuid),
+            [file.model_dump() for file in file_context.files],
+            UPLOADED_FILES_TTL_SECONDS,
         )
-    return files
+    return file_context
 
 
 async def remove_uploaded_file(conversation_uuid: UUID, file_name: str) -> None:

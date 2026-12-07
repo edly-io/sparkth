@@ -1,5 +1,6 @@
 """Files uploaded from the computer come with one turn, and the cache keeps them for the turns after it."""
 
+import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -222,6 +223,25 @@ async def test_a_file_over_the_token_cap_is_kept_cut_and_earlier_files_are_untou
     assert week1 == WEEK1_FILE
     assert len(long_file.text) < len(long_text)
     assert long_text.startswith(long_file.text)
+
+
+async def test_the_reply_to_a_turn_whose_file_was_cut_is_stored_with_how_much_is_used(
+    client: AsyncClient, current_user: User, session: AsyncSession, fake_redis: FakeRedis
+) -> None:
+    config_id = await seed_llm_config(session, current_user.id or 1)
+    conversation_uuid = await seed_conversation(session, current_user.id or 1)
+    # Within the size limit, and more tokens than the files may take.
+    long_file = {"name": "long.txt", "text": "word " * 18000}
+
+    await _complete_turn(client, config_id, conversation_uuid, "Outline a course from this", [long_file])
+    await _complete_turn(client, config_id, conversation_uuid, "Add a quiz", [])
+
+    _, first_reply, _, second_reply = await stored_messages(session, conversation_uuid)
+    [usage] = json.loads(first_reply.model_metadata or "{}")["pruned_file_usages"]
+    assert usage["name"] == "long.txt"
+    assert 0 < usage["retained_percent"] < 100
+    # The cut text is what was kept, so the next turn cuts nothing.
+    assert "pruned_file_usages" not in json.loads(second_reply.model_metadata or "{}")
 
 
 async def test_a_conversations_uploaded_files_are_listed_without_their_text(

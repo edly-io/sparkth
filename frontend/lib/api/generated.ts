@@ -2669,6 +2669,20 @@ export interface components {
             rag_status?: components["schemas"]["DocumentStatus"] | null;
         };
         /**
+         * FileUsage
+         * @description How much of an uploaded file is used.
+         *
+         *     Attributes:
+         *         name: The file's name.
+         *         retained_percent: Share of the file's text that is used; 0 when the file is dropped.
+         */
+        FileUsage: {
+            /** Name */
+            name: string;
+            /** Retained Percent */
+            retained_percent: number;
+        };
+        /**
          * FilterFieldType
          * @description How an event payload field is filtered: it picks the filter control and how a value is parsed.
          *
@@ -2976,6 +2990,8 @@ export interface components {
              */
             message_type: "text" | "attachment";
             plan?: components["schemas"]["PlanSnapshot"] | null;
+            /** Pruned File Usages */
+            pruned_file_usages?: components["schemas"]["FileUsage"][] | null;
             /** Rag Sections */
             rag_sections?: components["schemas"]["RagSection"][] | null;
             /**

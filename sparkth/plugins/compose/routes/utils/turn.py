@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from typing import Any, Literal, assert_never, cast
 from uuid import UUID
@@ -64,9 +64,8 @@ from sparkth.plugins.compose.schemas import (
     ChatMessage,
     ConversationTurnRequest,
     ConversationTurnResponse,
-    UploadedFile,
 )
-from sparkth.plugins.compose.uploaded_files import add_uploaded_files
+from sparkth.plugins.compose.uploaded_files import update_file_context
 
 logger = get_logger(__name__)
 
@@ -337,20 +336,20 @@ async def _attach_requested_documents(turn: _Turn, attachable_document_ids: list
         )
 
 
-async def _store_incoming_turn(turn: _Turn) -> list[UploadedFile]:
+async def _store_incoming_turn(turn: _Turn) -> FileContext:
     """Keep the request's files and store its messages in the conversation.
 
     Args:
         turn: The turn's data.
 
     Returns:
-        Every file the conversation keeps, oldest first.
+        The conversation's uploaded files, cut to their token cap.
 
     Raises:
         UploadedFilesTooLarge: The turn's files take the conversation over the size it may keep.
     """
     # Before the turn is stored, so the typed turn of a request refused for its files isn't saved.
-    uploaded_files = await add_uploaded_files(turn.conversation.uuid, turn.request.files)
+    file_context = await update_file_context(turn.conversation.uuid, turn.request.files)
     incoming_messages = await turn.dependencies.service.add_incoming_messages(
         turn.dependencies.session, turn.conversation_id, turn.request.messages
     )
@@ -364,7 +363,7 @@ async def _store_incoming_turn(turn: _Turn) -> list[UploadedFile]:
             has_attachment=bool(turn.request.files),
             occurred_at=stored.created_at,
         )
-    return uploaded_files
+    return file_context
 
 
 async def _list_attached_documents(turn: _Turn) -> list[Document]:
@@ -401,7 +400,7 @@ async def _list_attached_documents(turn: _Turn) -> list[Document]:
 
 
 def _build_planner_setup(
-    turn: _Turn, agents: list[Agent], conversation_messages: list[Message], uploaded_files: list[UploadedFile]
+    turn: _Turn, agents: list[Agent], conversation_messages: list[Message], file_context: FileContext
 ) -> PlannerSetup:
     """Return the planner's inputs for the turn.
 
@@ -409,7 +408,7 @@ def _build_planner_setup(
         turn: The turn's data.
         agents: The agents the planner can hand the message to.
         conversation_messages: The conversation's stored messages, which may carry a plan to continue.
-        uploaded_files: Every file the conversation keeps, oldest first.
+        file_context: The conversation's uploaded files, cut to their token cap.
 
     Returns:
         The agents, the model the planner runs on, the plan to carry on, if any, and the turn's context.
@@ -426,7 +425,7 @@ def _build_planner_setup(
         agents,
         planner_llm,
         get_existing_plan_or_none(conversation_messages),
-        Context(files=FileContext(uploaded_files)),
+        Context(files=file_context),
     )
 
 
@@ -488,7 +487,10 @@ async def _complete_reply(
         planner_setup=planner_setup,
     )
 
-    tokens_used = response.get("metadata", {}).get("usage_metadata", {}).get("total_tokens")
+    pruned_file_usages = planner_setup.context.files.pruned_file_usages
+    if pruned_file_usages:
+        response["metadata"]["pruned_file_usages"] = [asdict(usage) for usage in pruned_file_usages]
+    tokens_used = response["metadata"].get("usage_metadata", {}).get("total_tokens")
     tool_calls = response.get("tool_calls")
 
     assistant_message = await turn.dependencies.service.add_message(
@@ -681,7 +683,7 @@ async def run_turn(
     stream_owns_claim = False
     try:
         await _attach_requested_documents(turn, attachable_document_ids)
-        uploaded_files = await _store_incoming_turn(turn)
+        file_context = await _store_incoming_turn(turn)
         conversation_messages = await dependencies.service.get_conversation_messages(
             session=dependencies.session, conversation_id=turn.conversation_id
         )
@@ -693,7 +695,7 @@ async def run_turn(
             temperature=request.temperature,
         )
         messages = assemble_provider_messages(request, conversation_messages, attached_documents)
-        planner_setup = _build_planner_setup(turn, agents, conversation_messages, uploaded_files)
+        planner_setup = _build_planner_setup(turn, agents, conversation_messages, file_context)
 
         if request.stream:
             processor = _build_stream_processor(turn, provider, messages, planner_setup)
