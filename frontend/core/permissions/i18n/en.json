@@ -285,7 +285,7 @@
       "back": "Back",
       "cancel": "Cancel",
       "submitFailed": "Couldn't assign the role. Try again.",
-      "submitOutdated": "Something you picked has changed or no longer exists. Go back and pick again.",
+      "submitOutdated": "The role, or a user or group you picked, no longer exists. Go back and pick again.",
       "submitRefused": "You can't assign this role. Go back and pick another one.",
       "done": {
         "title": "{role} assigned to {assignees} {scope, select, global {across the whole platform} whitelist {for the registration whitelist} plugin {in the {name} plugin} group {in the {name} group} role {for the {name} role} user {in {name}'s records} other {in {name}}}.",
