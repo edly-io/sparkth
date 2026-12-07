@@ -88,7 +88,11 @@ class Permission:
         return permission
 
     def get_permission_scopes(self) -> list[PermissionScope]:
-        """Return the scopes this permission can be granted at: its own, then each ancestor, nearest first."""
+        """Return the scopes this permission can be granted at.
+
+        Returns:
+            The permission's own scope, then each ancestor of it, nearest first.
+        """
         return [self.scope, *self.scope.get_parents()]
 
     def validate_check_scope(self, permission_scope: PermissionScope) -> None:
