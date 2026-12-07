@@ -221,16 +221,17 @@
       "title": "Assign role",
       "subtitle": "Choose who gets access, which role they get, and where it applies.",
       "loading": "Loading the roles, groups and plugins…",
-      "loadFailed": "Couldn't load the roles, groups and plugins. Try again later.",
+      "loadFailed": "Couldn't load the roles and groups. Try again later.",
       "steps": {
         "label": "Steps",
-        "assignee": "Assignee",
-        "scope": "Scope",
+        "whoAndRole": "Who and role",
+        "where": "Where",
         "done": "Done",
         "finished": "(finished)"
       },
       "assignee": {
         "heading": "Assignee",
+        "kind": "Assign to",
         "users": "Users",
         "groups": "Groups",
         "groupNote": "Everyone in the groups gets the role. Users who join a group later get it too; users who leave lose it."
@@ -243,33 +244,28 @@
       "scope": {
         "intro": "A role given for a bigger scope also covers everything inside it.",
         "plugin": {
-          "title": "One plugin",
           "description": "Only inside a single plugin."
         },
         "group": {
-          "title": "One group",
           "description": "Manage a single group and its members."
         },
         "role": {
-          "title": "One role",
           "description": "Manage a single role and who has it."
         },
         "user": {
-          "title": "One user's records",
           "description": "Only what belongs to that user, such as their conversations."
         },
         "whitelist": {
-          "title": "Registration whitelist",
           "description": "Who may sign up to Sparkth."
         },
         "global": {
-          "title": "Whole platform",
           "description": "Everywhere, including everything listed here.",
           "warning": "<strong>This applies everywhere in Sparkth</strong>, including every plugin and every user's records."
         },
         "plugins": {
           "which": "Which plugin",
-          "placeholder": "Search plugins by name"
+          "placeholder": "Search plugins by name",
+          "loadFailed": "Couldn't load the plugins. Try again later."
         },
         "groups": {
           "which": "Which group",
@@ -285,13 +281,14 @@
           "noMatches": "No user matches “{search}”."
         }
       },
-      "next": "Next: scope",
+      "next": "Next",
       "back": "Back",
       "cancel": "Cancel",
       "users": {
         "label": "Find users",
         "placeholder": "Search by name, email or username",
         "listLabel": "Matching users",
+        "detail": "{email} · {username}",
         "hint": "Type at least {min, number} letters, then pick from the list. Add up to {max, number} users.",
         "searching": "Searching…",
         "searchFailed": "Couldn't search users. Try again.",

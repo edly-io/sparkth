@@ -221,16 +221,17 @@
       "title": "Asignar rol",
       "subtitle": "Elige quién recibe acceso, qué rol recibe y dónde se aplica.",
       "loading": "Cargando los roles, los grupos y los plugins…",
-      "loadFailed": "No se pudieron cargar los roles, los grupos y los plugins. Inténtalo más tarde.",
+      "loadFailed": "No se pudieron cargar los roles y los grupos. Inténtalo más tarde.",
       "steps": {
         "label": "Pasos",
-        "assignee": "Destinatario",
-        "scope": "Ámbito",
+        "whoAndRole": "Quién y rol",
+        "where": "Dónde",
         "done": "Listo",
         "finished": "(terminado)"
       },
       "assignee": {
         "heading": "Destinatario",
+        "kind": "Asignar a",
         "users": "Usuarios",
         "groups": "Grupos",
         "groupNote": "Todos los miembros de los grupos reciben el rol. Los usuarios que se unan a un grupo después también lo reciben; quienes salgan lo pierden."
@@ -243,33 +244,28 @@
       "scope": {
         "intro": "Un rol dado para un ámbito más amplio también cubre todo lo que contiene.",
         "plugin": {
-          "title": "Un plugin",
           "description": "Solo dentro de un único plugin."
         },
         "group": {
-          "title": "Un grupo",
           "description": "Gestionar un solo grupo y sus miembros."
         },
         "role": {
-          "title": "Un rol",
           "description": "Gestionar un solo rol y quién lo tiene."
         },
         "user": {
-          "title": "Los registros de un usuario",
           "description": "Solo lo que pertenece a ese usuario, como sus conversaciones."
         },
         "whitelist": {
-          "title": "Lista blanca de registro",
           "description": "Quién puede registrarse en Sparkth."
         },
         "global": {
-          "title": "Toda la plataforma",
           "description": "En todas partes, incluido todo lo que aparece aquí.",
           "warning": "<strong>Esto se aplica en todo Sparkth</strong>, incluidos todos los plugins y los registros de cada usuario."
         },
         "plugins": {
           "which": "Qué plugin",
-          "placeholder": "Busca plugins por nombre"
+          "placeholder": "Busca plugins por nombre",
+          "loadFailed": "No se pudieron cargar los plugins. Inténtalo más tarde."
         },
         "groups": {
           "which": "Qué grupo",
@@ -285,13 +281,14 @@
           "noMatches": "Ningún usuario coincide con «{search}»."
         }
       },
-      "next": "Siguiente: ámbito",
+      "next": "Siguiente",
       "back": "Atrás",
       "cancel": "Cancelar",
       "users": {
         "label": "Buscar usuarios",
         "placeholder": "Busca por nombre, correo o nombre de usuario",
         "listLabel": "Usuarios que coinciden",
+        "detail": "{email} · {username}",
         "hint": "Escribe al menos {min, number} letras y elige de la lista. Añade hasta {max, number} usuarios.",
         "searching": "Buscando…",
         "searchFailed": "No se pudo buscar usuarios. Inténtalo de nuevo.",
