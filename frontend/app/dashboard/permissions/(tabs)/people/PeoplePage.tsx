@@ -14,7 +14,7 @@ import { listRoleAssignments, revokeUserRoleAssignment } from "@/core/permission
 import {
   SEARCH_DELAY_MS,
   ASSIGNMENTS_PAGE_SIZE,
-  MAX_ASSIGNMENT_SEARCH_LENGTH,
+  MAX_SEARCH_QUERY_LENGTH,
   SCOPES,
 } from "@/core/permissions/constants";
 import { AssigneeRolesTable } from "@/core/permissions/components/ui/AssigneeRolesTable";
@@ -60,7 +60,7 @@ export default function PeoplePage() {
             aria-label={t("search")}
             placeholder={t("search")}
             value={searchText}
-            maxLength={MAX_ASSIGNMENT_SEARCH_LENGTH}
+            maxLength={MAX_SEARCH_QUERY_LENGTH}
             onChange={(event) => setSearchText(event.target.value)}
             className="border px-3 py-1.5 text-sm"
           />
