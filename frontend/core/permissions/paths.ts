@@ -1,5 +1,5 @@
 /** Where the People & access tab lives. */
-export const PEOPLE_PATH = "/dashboard/permissions/people";
+export const PEOPLE_AND_ACCESS_PATH = "/dashboard/permissions/people";
 
 /** Where the Roles tab lives. */
 export const ROLES_PATH = "/dashboard/permissions/roles";
