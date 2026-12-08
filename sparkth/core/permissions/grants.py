@@ -105,12 +105,17 @@ async def _find_active_assignment(
 
 
 async def validate_role_scope(role_id: int, permission_scope: PermissionScope, session: AsyncSession) -> None:
-    """Check that every permission of the role can be granted at ``permission_scope``.
+    """Check that every permission of a role can be granted at a scope.
 
-    A permission the role holds that is no longer registered is left out, since it grants nothing.
+    A permission that is no longer registered is skipped, since it grants nothing.
+
+    Args:
+        role_id: The role whose permissions to check.
+        permission_scope: The scope kind the role is about to be assigned at.
+        session: The database session to read through.
 
     Raises:
-        PermissionNotGrantableAtScope: If a permission of the role cannot be granted there.
+        PermissionNotGrantableAtScope: A permission of the role cannot be granted there.
     """
     statement = (
         select(RolePermission.permission)
@@ -165,18 +170,26 @@ async def assign_role_to_users(
     scope_object_id: str | None,
     session: AsyncSession,
 ) -> list[RoleAssignment]:
-    """Return the active assignment of role_name to each of ``user_ids`` at the scope, creating those absent.
+    """Give several users a role at one scope.
 
-    The role and the scope are checked once for all the users. Creating an assignment records
-    ``role.assigned`` in the caller's transaction; returning an existing one records nothing.
+    The role and the scope are checked once for all the users. A user who already holds the role there
+    keeps the existing assignment. Each new assignment records ``role.assigned`` in the caller's
+    transaction.
+
+    Args:
+        user_ids: The users who get the role.
+        role_name: The name of the role to give.
+        permission_scope: The scope kind to give it at.
+        scope_object_id: The object the scope names, or None for a scope that names none.
+        session: The database session to write through.
 
     Returns:
         One assignment per user, in the order of ``user_ids``.
 
     Raises:
-        RoleNotFound: If the role does not exist.
-        InvalidScopeObjectId: If the scope cannot name the object id it is given.
-        PermissionNotGrantableAtScope: If a permission of the role cannot be granted at the scope.
+        RoleNotFound: No role has that name.
+        InvalidScopeObjectId: The scope cannot name the object id it is given.
+        PermissionNotGrantableAtScope: A permission of the role cannot be granted at the scope.
     """
     permission_scope.validate_object_id(scope_object_id)
     role_id = await get_assignable_role_id(role_name, permission_scope, session)
@@ -193,15 +206,25 @@ async def assign_role(
     scope_object_id: str | None,
     session: AsyncSession,
 ) -> RoleAssignment:
-    """Return the active assignment of role_name to user_id at the given permission scope, creating it if absent.
+    """Give a user a role at a scope.
 
-    Creating the assignment records ``role.assigned`` in the caller's transaction; returning
-    an existing (or concurrently inserted) assignment records nothing.
+    A user who already holds the role there keeps the existing assignment. A new assignment records
+    ``role.assigned`` in the caller's transaction.
+
+    Args:
+        user_id: The user who gets the role.
+        role_name: The name of the role to give.
+        permission_scope: The scope kind to give it at.
+        scope_object_id: The object the scope names, or None for a scope that names none.
+        session: The database session to write through.
+
+    Returns:
+        The assignment that links the user to the role at the scope.
 
     Raises:
-        RoleNotFound: If the role does not exist.
-        InvalidScopeObjectId: If the scope cannot name the object id it is given.
-        PermissionNotGrantableAtScope: If a permission of the role cannot be granted at the scope.
+        RoleNotFound: No role has that name.
+        InvalidScopeObjectId: The scope cannot name the object id it is given.
+        PermissionNotGrantableAtScope: A permission of the role cannot be granted at the scope.
     """
     [assignment] = await assign_role_to_users([user_id], role_name, permission_scope, scope_object_id, session)
     return assignment
@@ -215,11 +238,20 @@ async def _store_role_assignment(
     scope_object_id: str | None,
     session: AsyncSession,
 ) -> RoleAssignment:
-    """Return the user's active assignment of the role at the scope, creating it if absent.
+    """Get the user's active assignment of a role at a scope, creating it when there is none.
 
-    Idempotent and race-safe: if a concurrent assign inserts the same (user, role, scope)
-    between the existence check and our insert, the unique index rejects ours; we recover by
-    re-querying and returning the winner instead of surfacing the IntegrityError.
+    If another request creates the same assignment first, that assignment is returned.
+
+    Args:
+        user_id: The user who gets the role.
+        role_id: The role to give.
+        role_name: The role's name, for the audit record.
+        permission_scope: The scope kind to give it at.
+        scope_object_id: The object the scope names, or None for a scope that names none.
+        session: The database session to write through.
+
+    Returns:
+        The existing assignment, or the one just created.
     """
     existing = await _find_active_assignment(user_id, role_id, permission_scope, scope_object_id, session)
     if existing is not None:
