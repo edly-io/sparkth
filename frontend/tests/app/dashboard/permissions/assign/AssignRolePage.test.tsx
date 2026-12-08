@@ -424,7 +424,7 @@ describe("AssignRolePage", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Assign role" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The role, or a user or group you selected, no longer exists. Return to the previous step and review your selection.",
+      "The role, or a user or group you selected, no longer exists. Return to the earlier steps and review your selection.",
     );
     await userEvent.click(screen.getByRole("radio", { name: /Registration whitelist/ }));
 
