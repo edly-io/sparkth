@@ -123,6 +123,22 @@ async def validate_role_scope(role_id: int, permission_scope: PermissionScope, s
             raise PermissionNotGrantableAtScope(name, permission_scope.name)
 
 
+async def get_assignable_role_id(role_name: str, permission_scope: PermissionScope, session: AsyncSession) -> int:
+    """Return the id of the role named ``role_name``, once it can be assigned at ``permission_scope``.
+
+    Takes a shared lock on the role, so its permissions cannot change until the assignment is stored.
+
+    Raises:
+        RoleNotFound: If the role does not exist.
+        PermissionNotGrantableAtScope: If a permission of the role cannot be granted at the scope.
+    """
+    role = (await session.exec(select(Role).where(Role.name == role_name).with_for_update(read=True))).one_or_none()
+    if role is None or role.id is None:
+        raise RoleNotFound(role_name)
+    await validate_role_scope(role.id, permission_scope, session)
+    return role.id
+
+
 async def get_role_assigned_scope_names(role_id: int, session: AsyncSession) -> list[str]:
     """Return the name of each scope the role is assigned at, to a user or a group.
 
@@ -164,12 +180,8 @@ async def assign_role(
         PermissionNotGrantableAtScope: If a permission of the role cannot be granted at the scope.
     """
     permission_scope.validate_object_id(scope_object_id)
-    # A shared lock on the role keeps its permissions from changing until this assignment is stored.
-    role = (await session.exec(select(Role).where(Role.name == role_name).with_for_update(read=True))).one_or_none()
-    if role is None or role.id is None:
-        raise RoleNotFound(role_name)
-    await validate_role_scope(role.id, permission_scope, session)
-    existing = await _find_active_assignment(user_id, role.id, permission_scope, scope_object_id, session)
+    role_id = await get_assignable_role_id(role_name, permission_scope, session)
+    existing = await _find_active_assignment(user_id, role_id, permission_scope, scope_object_id, session)
     if existing is not None:
         return existing
     try:
@@ -177,7 +189,7 @@ async def assign_role(
         # poisoning the surrounding transaction.
         async with session.begin_nested():
             assignment = RoleAssignment(
-                user_id=user_id, role_id=role.id, scope=permission_scope.name, scope_object_id=scope_object_id
+                user_id=user_id, role_id=role_id, scope=permission_scope.name, scope_object_id=scope_object_id
             )
             session.add(assignment)
             await session.flush()
@@ -185,7 +197,7 @@ async def assign_role(
         # A concurrent assign_role inserted the same (user, role, scope) after our check, so
         # the unique index rejected ours. Re-query and return that winner to stay idempotent;
         # if it's somehow still not visible, re-raise.
-        winner = await _find_active_assignment(user_id, role.id, permission_scope, scope_object_id, session)
+        winner = await _find_active_assignment(user_id, role_id, permission_scope, scope_object_id, session)
         if winner is None:
             raise
         return winner

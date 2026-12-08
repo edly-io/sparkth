@@ -261,13 +261,12 @@ async def _validate_permissions_at_assigned_scopes(
     """
     if not permissions:
         return
-    for scope_name in await get_role_assigned_scope_names(role_id, session):
-        permission_scope = PERMISSION_SCOPES.get(scope_name)
-        if permission_scope is None:
-            continue
-        for permission in permissions:
-            if not permission.is_grantable_at(permission_scope):
-                raise PermissionNotGrantableAtScope(permission.name, scope_name)
+    scope_names = await get_role_assigned_scope_names(role_id, session)
+    assigned_scopes = {scope for name in scope_names if (scope := PERMISSION_SCOPES.get(name)) is not None}
+    for permission in permissions:
+        refused_scopes = assigned_scopes - permission.get_grantable_permission_scopes()
+        if refused_scopes:
+            raise PermissionNotGrantableAtScope(permission.name, min(scope.name for scope in refused_scopes))
 
 
 async def set_role_permissions(role_id: int, permissions: list[str], session: AsyncSession) -> Role:
