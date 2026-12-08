@@ -340,19 +340,27 @@ async def assign_role_to_groups(
     scope_object_id: str | None,
     session: AsyncSession,
 ) -> list[GroupRoleAssignment]:
-    """Return the active assignment of role_name to each of ``group_ids`` at the scope, creating those absent.
+    """Give several groups a role at one scope.
 
-    The role and the scope are checked once for all the groups. Creating an assignment records
-    ``group.role_assigned``; returning an existing one records nothing.
+    The groups, the role and the scope are checked once, before any assignment is stored. A group that
+    already holds the role there keeps the existing assignment. Each new assignment records
+    ``group.role_assigned``.
+
+    Args:
+        group_ids: The groups that get the role.
+        role_name: The name of the role to give.
+        permission_scope: The scope kind to give it at.
+        scope_object_id: The object the scope names, or None for a scope that names none.
+        session: The database session to write through.
 
     Returns:
         One assignment per group, in the order of ``group_ids``.
 
     Raises:
-        GroupNotFound: If one of the groups does not exist.
-        RoleNotFound: If the role does not exist.
-        InvalidScopeObjectId: If the scope cannot name the object id it is given.
-        PermissionNotGrantableAtScope: If a permission of the role cannot be granted at the scope.
+        GroupNotFound: One of the groups does not exist.
+        RoleNotFound: No role has that name.
+        InvalidScopeObjectId: The scope cannot name the object id it is given.
+        PermissionNotGrantableAtScope: A permission of the role cannot be granted at the scope.
     """
     permission_scope.validate_object_id(scope_object_id)
     for group_id in group_ids:
@@ -374,16 +382,26 @@ async def assign_role_to_group(
     scope_object_id: str | None,
     session: AsyncSession,
 ) -> GroupRoleAssignment:
-    """Return the active assignment of role_name to the group at the scope, creating it if absent.
+    """Give a group a role at a scope.
 
-    Creating the assignment records ``group.role_assigned``; returning an existing one
-    records nothing.
+    A group that already holds the role there keeps the existing assignment. A new assignment records
+    ``group.role_assigned``.
+
+    Args:
+        group_id: The group that gets the role.
+        role_name: The name of the role to give.
+        permission_scope: The scope kind to give it at.
+        scope_object_id: The object the scope names, or None for a scope that names none.
+        session: The database session to write through.
+
+    Returns:
+        The assignment that links the group to the role at the scope.
 
     Raises:
-        GroupNotFound: If the group does not exist.
-        RoleNotFound: If the role does not exist.
-        InvalidScopeObjectId: If the scope cannot name the object id it is given.
-        PermissionNotGrantableAtScope: If a permission of the role cannot be granted at the scope.
+        GroupNotFound: The group does not exist.
+        RoleNotFound: No role has that name.
+        InvalidScopeObjectId: The scope cannot name the object id it is given.
+        PermissionNotGrantableAtScope: A permission of the role cannot be granted at the scope.
     """
     [assignment] = await assign_role_to_groups([group_id], role_name, permission_scope, scope_object_id, session)
     return assignment
@@ -397,9 +415,20 @@ async def _store_group_role_assignment(
     scope_object_id: str | None,
     session: AsyncSession,
 ) -> GroupRoleAssignment:
-    """Return the group's active assignment of the role at the scope, creating it if absent.
+    """Get the group's active assignment of a role at a scope, creating it when there is none.
 
-    Idempotent and race-safe: a concurrent insert of the same assignment is returned, not raised.
+    If another request creates the same assignment first, that assignment is returned.
+
+    Args:
+        group_id: The group that gets the role.
+        role_id: The role to give.
+        role_name: The role's name, for the audit record.
+        permission_scope: The scope kind to give it at.
+        scope_object_id: The object the scope names, or None for a scope that names none.
+        session: The database session to write through.
+
+    Returns:
+        The existing assignment, or the one just created.
     """
     existing = await _find_active_group_assignment(group_id, role_id, permission_scope, scope_object_id, session)
     if existing is not None:
