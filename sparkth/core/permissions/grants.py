@@ -158,6 +158,34 @@ async def get_role_assigned_scope_names(role_id: int, session: AsyncSession) -> 
     return sorted({*(await session.exec(user_scopes)).all(), *(await session.exec(group_scopes)).all()})
 
 
+async def assign_role_to_users(
+    user_ids: list[int],
+    role_name: str,
+    permission_scope: PermissionScope,
+    scope_object_id: str | None,
+    session: AsyncSession,
+) -> list[RoleAssignment]:
+    """Return the active assignment of role_name to each of ``user_ids`` at the scope, creating those absent.
+
+    The role and the scope are checked once for all the users. Creating an assignment records
+    ``role.assigned`` in the caller's transaction; returning an existing one records nothing.
+
+    Returns:
+        One assignment per user, in the order of ``user_ids``.
+
+    Raises:
+        RoleNotFound: If the role does not exist.
+        InvalidScopeObjectId: If the scope cannot name the object id it is given.
+        PermissionNotGrantableAtScope: If a permission of the role cannot be granted at the scope.
+    """
+    permission_scope.validate_object_id(scope_object_id)
+    role_id = await get_assignable_role_id(role_name, permission_scope, session)
+    return [
+        await _store_role_assignment(user_id, role_id, role_name, permission_scope, scope_object_id, session)
+        for user_id in user_ids
+    ]
+
+
 async def assign_role(
     user_id: int,
     role_name: str,
@@ -167,10 +195,6 @@ async def assign_role(
 ) -> RoleAssignment:
     """Return the active assignment of role_name to user_id at the given permission scope, creating it if absent.
 
-    Idempotent and race-safe: if a concurrent assign inserts the same (user, role, scope)
-    between the existence check and our insert, the unique index rejects ours; we recover by
-    re-querying and returning the winner instead of surfacing the IntegrityError.
-
     Creating the assignment records ``role.assigned`` in the caller's transaction; returning
     an existing (or concurrently inserted) assignment records nothing.
 
@@ -179,8 +203,24 @@ async def assign_role(
         InvalidScopeObjectId: If the scope cannot name the object id it is given.
         PermissionNotGrantableAtScope: If a permission of the role cannot be granted at the scope.
     """
-    permission_scope.validate_object_id(scope_object_id)
-    role_id = await get_assignable_role_id(role_name, permission_scope, session)
+    [assignment] = await assign_role_to_users([user_id], role_name, permission_scope, scope_object_id, session)
+    return assignment
+
+
+async def _store_role_assignment(
+    user_id: int,
+    role_id: int,
+    role_name: str,
+    permission_scope: PermissionScope,
+    scope_object_id: str | None,
+    session: AsyncSession,
+) -> RoleAssignment:
+    """Return the user's active assignment of the role at the scope, creating it if absent.
+
+    Idempotent and race-safe: if a concurrent assign inserts the same (user, role, scope)
+    between the existence check and our insert, the unique index rejects ours; we recover by
+    re-querying and returning the winner instead of surfacing the IntegrityError.
+    """
     existing = await _find_active_assignment(user_id, role_id, permission_scope, scope_object_id, session)
     if existing is not None:
         return existing

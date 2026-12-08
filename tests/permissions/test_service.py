@@ -108,6 +108,49 @@ async def test_assign_role_refuses_a_scope_one_of_its_permissions_cannot_be_gran
     assert (await session.exec(select(RoleAssignment))).all() == []
 
 
+async def test_assign_role_to_users_gives_the_role_to_each_user_in_order(session: AsyncSession) -> None:
+    alice, bob = await make_user(session, "alice"), await make_user(session, "bob")
+    assert alice.id is not None and bob.id is not None
+    await make_role(session, "grader", [])
+
+    assignments = await grants_module.assign_role_to_users([bob.id, alice.id], "grader", GLOBAL, None, session)
+
+    assert [assignment.user_id for assignment in assignments] == [bob.id, alice.id]
+    assert await has_role(alice, "grader", GLOBAL, None, session)
+    assert await has_role(bob, "grader", GLOBAL, None, session)
+
+
+async def test_assign_role_to_users_checks_the_role_once_for_all_the_users(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    alice, bob = await make_user(session, "alice"), await make_user(session, "bob")
+    assert alice.id is not None and bob.id is not None
+    await make_role(session, "grader", [])
+    checked_scopes = []
+    validate_role_scope = grants_module.validate_role_scope
+
+    async def count_and_validate(role_id: int, permission_scope: PermissionScope, session: AsyncSession) -> None:
+        checked_scopes.append(permission_scope)
+        await validate_role_scope(role_id, permission_scope, session)
+
+    monkeypatch.setattr(grants_module, "validate_role_scope", count_and_validate)
+
+    await grants_module.assign_role_to_users([alice.id, bob.id], "grader", GLOBAL, None, session)
+
+    assert checked_scopes == [GLOBAL]
+
+
+async def test_assign_role_to_users_gives_the_role_to_no_one_when_the_scope_is_refused(session: AsyncSession) -> None:
+    alice, bob = await make_user(session, "alice"), await make_user(session, "bob")
+    assert alice.id is not None and bob.id is not None
+    await make_role(session, "group-manager", ["group.read", "user.read"])
+
+    with pytest.raises(PermissionNotGrantableAtScope, match="user.read"):
+        await grants_module.assign_role_to_users([alice.id, bob.id], "group-manager", GROUP, "3", session)
+
+    assert (await session.exec(select(RoleAssignment))).all() == []
+
+
 async def test_assign_role_allows_a_scope_every_permission_can_be_granted_at(session: AsyncSession) -> None:
     user = await make_user(session, "alice")
     assert user.id is not None
