@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { Combobox } from "@/core/permissions/components/ui/Combobox";
+import { Combobox } from "@/core/components/ui/Combobox";
 
 const FRUITS = ["Apple", "Banana", "Cherry"];
 
@@ -156,6 +156,28 @@ describe("Combobox", () => {
 
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     expect(getSearch()).toHaveValue("an");
+  });
+
+  it("opens the list again when the search box is clicked after Escape", async () => {
+    render(<FruitCombobox />);
+    await userEvent.click(getSearch());
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+    await userEvent.click(getSearch());
+
+    expect(screen.getByRole("listbox", { name: "Matching fruits" })).toBeInTheDocument();
+  });
+
+  it("opens the list again when the search box is clicked after a choice", async () => {
+    render(<FruitCombobox />);
+    await userEvent.click(getSearch());
+    await userEvent.click(screen.getByRole("option", { name: "Banana" }));
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+    await userEvent.click(getSearch());
+
+    expect(screen.getByRole("listbox", { name: "Matching fruits" })).toBeInTheDocument();
   });
 
   it("marks the options already chosen as selected, and never chooses them again", async () => {
