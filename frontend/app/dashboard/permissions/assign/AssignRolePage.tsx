@@ -16,7 +16,7 @@ import { GroupPicker } from "@/core/permissions/components/ui/GroupPicker";
 import { RolePicker } from "@/core/permissions/components/ui/RolePicker";
 import { UserPicker } from "@/core/permissions/components/ui/UserPicker";
 import { useRoleAccess } from "@/core/permissions/hooks";
-import { MAX_ASSIGNEES } from "@/core/permissions/constants";
+import { ASSIGN_TO, MAX_ASSIGNEES } from "@/core/permissions/constants";
 import { MIN_SEARCH_QUERY_LENGTH } from "@/core/users/constants";
 import { PEOPLE_AND_ACCESS_PATH } from "@/core/permissions/paths";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
@@ -129,12 +129,7 @@ export default function AssignRolePage() {
               aria-label={t("assign.assignee.kind")}
               className="inline-flex gap-1 rounded-lg bg-surface-variant p-0.5"
             >
-              {(
-                [
-                  { kind: "users", label: t("assign.assignee.users") },
-                  { kind: "groups", label: t("assign.assignee.groups") },
-                ] as const
-              ).map(({ kind, label }) => (
+              {ASSIGN_TO.map((kind) => (
                 <button
                   key={kind}
                   type="button"
@@ -147,7 +142,7 @@ export default function AssignRolePage() {
                       : "hover:text-foreground",
                   )}
                 >
-                  {label}
+                  {t(`assign.assignee.${kind}`)}
                 </button>
               ))}
             </div>
