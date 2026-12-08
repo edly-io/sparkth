@@ -43,13 +43,16 @@ export function useRolesAndGroups(): RolesAndGroupsState {
 
 /**
  * Where assigning a role stands; `notFound` means the role, or a user or group picked, no longer
- * exists, and `refused` that the signed-in user may not assign this role.
+ * exists, `refused` that the signed-in user may not assign this role, and `invalid` that the API
+ * cannot take the assignment as it is.
  */
-type AssignStatus = "idle" | "saving" | "failed" | "notFound" | "refused";
+type AssignStatus = "idle" | "saving" | "failed" | "notFound" | "refused" | "invalid";
 
 /** Assigns a role to users or to groups at one scope; `assign` answers whether it worked. */
 export function useAssignRole(): {
   status: AssignStatus;
+  /** The API's reason while the status is `invalid`. */
+  invalidReason: string;
   assign: (
     roleId: number,
     assignTo: AssignTo,
@@ -60,6 +63,7 @@ export function useAssignRole(): {
 } {
   const { token } = useAuth();
   const [status, setStatus] = useState<AssignStatus>("idle");
+  const [invalidReason, setInvalidReason] = useState("");
 
   const assign = async (roleId: number, assignTo: AssignTo, ids: number[], scope: ScopeChoice) => {
     if (!token) throw new Error("not signed in");
@@ -71,11 +75,14 @@ export function useAssignRole(): {
       return true;
     } catch (error) {
       console.error("Assigning the role failed:", error);
-      const httpStatus = error instanceof ApiRequestError ? error.status : undefined;
-      if (httpStatus === 404) {
+      const apiError = error instanceof ApiRequestError ? error : null;
+      if (apiError?.status === 404) {
         setStatus("notFound");
-      } else if (httpStatus === 403) {
+      } else if (apiError?.status === 403) {
         setStatus("refused");
+      } else if (apiError?.status === 422) {
+        setInvalidReason(apiError.message);
+        setStatus("invalid");
       } else {
         setStatus("failed");
       }
@@ -83,5 +90,5 @@ export function useAssignRole(): {
     }
   };
 
-  return { status, assign, reset: () => setStatus("idle") };
+  return { status, invalidReason, assign, reset: () => setStatus("idle") };
 }

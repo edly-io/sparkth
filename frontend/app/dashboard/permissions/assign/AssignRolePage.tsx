@@ -39,7 +39,7 @@ import { AssignedNotice } from "./AssignedNotice";
 import { useAssignRole, useRolesAndGroups } from "./hooks";
 import { StepList } from "./StepList";
 
-/** The message for each way assigning can fail. */
+/** The message for each way assigning can fail, apart from the API's own reason. */
 const SUBMIT_ERRORS = {
   failed: "assign.submitFailed",
   notFound: "assign.submitNotFound",
@@ -114,10 +114,12 @@ export default function AssignRolePage() {
     .map((offered) => formatRoleName(offered.name));
   const assignees = assignTo === "users" ? users : groups;
   const stepIndex = ASSIGN_STEPS.indexOf(step);
-  const submitError =
-    assignment.status === "idle" || assignment.status === "saving"
-      ? null
-      : SUBMIT_ERRORS[assignment.status];
+  let submitError: string | null = null;
+  if (assignment.status === "invalid") {
+    submitError = assignment.invalidReason;
+  } else if (assignment.status !== "idle" && assignment.status !== "saving") {
+    submitError = t(SUBMIT_ERRORS[assignment.status]);
+  }
 
   const submit = async () => {
     // The button is only enabled with a role and a complete scope.
@@ -292,7 +294,7 @@ export default function AssignRolePage() {
 
       {step === "where" && submitError && (
         <Alert severity="error" className="mt-6">
-          {t(submitError)}
+          {submitError}
         </Alert>
       )}
       {step !== "done" && (

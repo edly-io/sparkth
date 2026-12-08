@@ -287,7 +287,7 @@
       "back": "Atrás",
       "cancel": "Cancelar",
       "submitFailed": "No se pudo asignar el rol. Inténtalo de nuevo.",
-      "submitNotFound": "El rol, o un usuario o grupo seleccionado, ya no existe. Vuelve al paso anterior y revisa tu selección.",
+      "submitNotFound": "El rol, o un usuario o grupo seleccionado, ya no existe. Vuelve a los pasos anteriores y revisa tu selección.",
       "submitRefused": "No tienes permiso para asignar este rol. Vuelve al paso anterior y selecciona otro rol.",
       "done": {
         "title": "{role} asignado a {assignees} {scope, select, global {en toda la plataforma} whitelist {para la lista blanca de registro} plugin {en el plugin {scopeObject}} group {en el grupo {scopeObject}} role {para el rol {scopeObject}} user {en los registros de {scopeObject}} other {en {scopeObject}}}.",

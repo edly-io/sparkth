@@ -287,7 +287,7 @@
       "back": "Back",
       "cancel": "Cancel",
       "submitFailed": "Couldn't assign the role. Try again.",
-      "submitNotFound": "The role, or a user or group you selected, no longer exists. Return to the previous step and review your selection.",
+      "submitNotFound": "The role, or a user or group you selected, no longer exists. Return to the earlier steps and review your selection.",
       "submitRefused": "You don't have permission to assign this role. Return to the previous step and select a different role.",
       "done": {
         "title": "{role} assigned to {assignees} {scope, select, global {across the whole platform} whitelist {for the registration whitelist} plugin {in the {scopeObject} plugin} group {in the {scopeObject} group} role {for the {scopeObject} role} user {in {scopeObject}'s records} other {in {scopeObject}}}.",
