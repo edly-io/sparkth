@@ -60,9 +60,9 @@ class Permission:
         description: str = "",
         category: str = "",
         scopes: tuple[PermissionScope, ...] = (GLOBAL,),
+        allowed_at_parent_scopes: bool = True,
         risks: tuple[PermissionRisk, ...] = (),
         requires: tuple["Permission", ...] = (),
-        allowed_at_parent_scopes: bool = True,
     ) -> None:
         self.name = name
         self.label = label
@@ -72,6 +72,11 @@ class Permission:
         self.allowed_at_parent_scopes = allowed_at_parent_scopes
         self.risks = risks
         self.requires = requires
+        grantable_scopes = set(scopes)
+        if allowed_at_parent_scopes:
+            for scope in scopes:
+                grantable_scopes.update(scope.get_parents())
+        self._grantable_scopes = frozenset(grantable_scopes)
 
     @classmethod
     def create(
@@ -81,34 +86,27 @@ class Permission:
         description: str,
         category: str,
         scopes: tuple[PermissionScope, ...],
+        allowed_at_parent_scopes: bool = True,
         risks: tuple[PermissionRisk, ...] = (),
         requires: tuple["Permission", ...] = (),
-        allowed_at_parent_scopes: bool = True,
     ) -> "Permission":
         """Create a permission, with what it is for and its scopes, and register it on the PERMISSIONS hook.
 
         Use this, not the bare ``Permission(name)`` constructor — the constructor does not
         register (it is internal/test-only), and an unregistered permission authorizes nothing.
         """
-        permission = cls(name, label, description, category, scopes, risks, requires, allowed_at_parent_scopes)
+        permission = cls(name, label, description, category, scopes, allowed_at_parent_scopes, risks, requires)
         PERMISSIONS.add_item(permission)
         return permission
 
-    def get_grantable_permission_scopes(self) -> list[PermissionScope]:
+    def get_grantable_permission_scopes(self) -> frozenset[PermissionScope]:
         """Return the scopes this permission can be granted at.
 
         Returns:
-            Its own scopes alone when it is not allowed at parent scopes. Otherwise each of its scopes
-            followed by that scope's parents, nearest first, with no scope listed twice.
+            Its own scopes alone when it is not allowed at parent scopes. Otherwise its scopes and every
+            parent of them.
         """
-        if not self.allowed_at_parent_scopes:
-            return list(self.scopes)
-        grantable: list[PermissionScope] = []
-        for scope in self.scopes:
-            for candidate in (scope, *scope.get_parents()):
-                if candidate not in grantable:
-                    grantable.append(candidate)
-        return grantable
+        return self._grantable_scopes
 
     def is_grantable_at(self, permission_scope: PermissionScope) -> bool:
         """Return whether this permission can be granted at ``permission_scope``.
@@ -119,7 +117,7 @@ class Permission:
         Returns:
             True if ``permission_scope`` is one of the scopes it can be granted at.
         """
-        return permission_scope in self.get_grantable_permission_scopes()
+        return permission_scope in self._grantable_scopes
 
     async def _deny(self, permission_scope: PermissionScope, scope_path: str | None) -> NoReturn:
         """Record the refusal as a ``permission.denied`` audit event, then raise 403.
