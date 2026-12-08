@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from sparkth.plugins.compose.constants import MAX_COMBINED_UPLOAD_BYTES
+from sparkth.plugins.compose.constants import MAX_UPLOADED_FILE_TEXT_CHARS
 from sparkth.plugins.compose.context.files import FileUsage
 from sparkth.plugins.compose.enums import (
     DocumentSectionProcessingStatus,
@@ -59,10 +59,17 @@ class ChatMessage(BaseModel):
 
 
 class UploadedFile(BaseModel):
-    """A file uploaded from the computer, as the text read from it."""
+    """A file uploaded from the computer, as the text read from it.
+
+    Attributes:
+        name: The file's name.
+        text: The text read from the file.
+        size: The file's size in bytes; 0 when the size is not given.
+    """
 
     name: str = Field(max_length=255)
-    text: str = Field(max_length=MAX_COMBINED_UPLOAD_BYTES)
+    text: str = Field(max_length=MAX_UPLOADED_FILE_TEXT_CHARS)
+    size: int = Field(default=0, ge=0)
 
 
 class ToolCall(BaseModel):
@@ -243,10 +250,14 @@ class AttachedDocumentResponse(BaseModel):
 
 
 class UploadedFileResponse(BaseModel):
-    """A file uploaded from the computer that a conversation still has, without its text."""
+    """The name and size of a file uploaded to a conversation.
+
+    Attributes:
+        name: The file's name.
+        size: The file's size in bytes, which is what counts toward the conversation's upload limit.
+    """
 
     name: str
-    # The length of the file's text, which is what counts toward the conversation's upload limit.
     size: int
 
 

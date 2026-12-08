@@ -3561,16 +3561,30 @@ export interface components {
         /**
          * UploadedFile
          * @description A file uploaded from the computer, as the text read from it.
+         *
+         *     Attributes:
+         *         name: The file's name.
+         *         text: The text read from the file.
+         *         size: The file's size in bytes; 0 when the size is not given.
          */
         UploadedFile: {
             /** Name */
             name: string;
+            /**
+             * Size
+             * @default 0
+             */
+            size: number;
             /** Text */
             text: string;
         };
         /**
          * UploadedFileResponse
-         * @description A file uploaded from the computer that a conversation still has, without its text.
+         * @description The name and size of a file uploaded to a conversation.
+         *
+         *     Attributes:
+         *         name: The file's name.
+         *         size: The file's size in bytes, which is what counts toward the conversation's upload limit.
          */
         UploadedFileResponse: {
             /** Name */
