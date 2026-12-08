@@ -676,6 +676,8 @@ class TestTurnWriteGate:
         response = await client.post(url, json={**_turn(config_id), "conversation_id": str(conv_uuid)})
 
         assert response.status_code == 422
+        errors = [(error["type"], error["loc"]) for error in response.json()["detail"]]
+        assert errors == [("extra_forbidden", ["body", "conversation_id"])]
         assert await stored_messages(session, str(conv_uuid)) == []
         assert len((await session.exec(select(Conversation))).all()) == 1
 
