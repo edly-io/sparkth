@@ -14,4 +14,4 @@ export const MAX_ASSIGNEES = 100;
 export const ASSIGN_TO = ["users", "groups"] as const;
 
 /** The steps of giving a role, in order. */
-export const ASSIGN_STEPS = ["whoAndRole", "where", "done"] as const;
+export const ASSIGN_STEPS = ["who", "role", "where", "done"] as const;
