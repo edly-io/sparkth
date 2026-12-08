@@ -43,9 +43,9 @@ class Permission:
 
     Attributes:
         name: The name checks and grants refer to it by.
-        label: What it lets its holder do, in English marked for translation.
-        description: One sentence on what it allows, in English marked for translation.
-        category: The group it is listed under, in English marked for translation.
+        label: The name people see for it, such as "Create roles".
+        description: One sentence on what it allows.
+        category: The group it is listed under.
         scopes: The scopes it declares. It can be granted at each of them.
         allowed_at_parent_scopes: Whether it can also be granted at every parent of those scopes.
         risks: The reasons to think twice before granting it.
@@ -68,9 +68,9 @@ class Permission:
 
         Args:
             name: The name checks and grants refer to it by.
-            label: What it lets its holder do, in English marked for translation.
-            description: One sentence on what it allows, in English marked for translation.
-            category: The group it is listed under, in English marked for translation.
+            label: The name people see for it, such as "Create roles".
+            description: One sentence on what it allows.
+            category: The group it is listed under.
             scopes: The scopes it declares. It can be granted at each of them.
             allowed_at_parent_scopes: Whether it can also be granted at every parent of those scopes.
             risks: The reasons to think twice before granting it.
@@ -105,9 +105,9 @@ class Permission:
 
         Args:
             name: The name checks and grants refer to it by.
-            label: What it lets its holder do, in English marked for translation.
-            description: One sentence on what it allows, in English marked for translation.
-            category: The group it is listed under, in English marked for translation.
+            label: The name people see for it, such as "Create roles".
+            description: One sentence on what it allows.
+            category: The group it is listed under.
             scopes: The scopes it declares. It can be granted at each of them.
             allowed_at_parent_scopes: Whether it can also be granted at every parent of those scopes.
             risks: The reasons to think twice before granting it.
