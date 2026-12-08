@@ -41,7 +41,7 @@ export async function requestChatCompletionStream(
   const options = { body, parseAs: "stream" as const, headers: authHeader(token) };
   try {
     const { response } = conversationId
-      ? await api.POST("/api/v1/compose/conversations/{conversation_id}", {
+      ? await api.POST("/api/v1/compose/conversations/{conversation_id}/turns", {
           ...options,
           params: { path: { conversation_id: conversationId } },
         })
