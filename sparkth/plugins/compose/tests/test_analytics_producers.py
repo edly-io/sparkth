@@ -368,7 +368,7 @@ async def test_assistant_turns_in_the_request_do_not_emit_message_sent(
     ids=["handed_off", "refused"],
 )
 @pytest.mark.usefixtures("stub_agent")
-async def test_a_completion_records_who_answered(
+async def test_a_served_turn_records_who_answered(
     stream: bool,
     reply: AIMessage,
     agent: str | None,
@@ -403,7 +403,7 @@ async def test_a_completion_records_who_answered(
     assert served["agents"] == ([agent] if agent else [])
 
 
-async def test_non_streaming_completion_emits_turn_served(
+async def test_non_streaming_turn_emits_turn_served(
     client: AsyncClient,
     current_user: User,
     session: AsyncSession,
@@ -547,7 +547,7 @@ async def test_each_non_streamed_section_selection_emits_a_search_of_the_section
     assert all(event["streamed"] is False for event in searches)
 
 
-async def test_analytics_emission_failure_propagates_from_the_completion(
+async def test_analytics_emission_failure_propagates_from_the_turn(
     client: AsyncClient,
     current_user: User,
     session: AsyncSession,
@@ -562,7 +562,7 @@ async def test_analytics_emission_failure_propagates_from_the_completion(
     swallowed.
 
     Only ``compose.turn_served`` is made to fail, so the error that surfaces can only
-    have come from the non-streaming completion seam. Failing every event instead would
+    have come from the non-streaming turn seam. Failing every event instead would
     let the earlier ``compose.conversation_started`` write satisfy the assertion, and the
     test would still pass with this seam deleted.
     """
@@ -613,7 +613,7 @@ async def _stopping_mid_answer(
     yield {"type": "token", "content": " that never arrives"}
 
 
-async def test_streaming_completion_emits_served_and_tool_invoked(
+async def test_streaming_turn_emits_served_and_tool_invoked(
     client: AsyncClient,
     current_user: User,
     session: AsyncSession,
@@ -677,7 +677,7 @@ async def test_streaming_completion_emits_served_and_tool_invoked(
     assert await _actors(analytics_session, "compose.turn_served") == [str(current_user.id)]
 
 
-async def test_streaming_completion_without_tools_emits_zero_count(
+async def test_streaming_turn_without_tools_emits_zero_count(
     client: AsyncClient,
     current_user: User,
     session: AsyncSession,
@@ -820,7 +820,7 @@ async def test_a_streamed_turn_timestamps_its_events_in_the_order_they_happened(
     This is the regression test for the ordering the events used to land in. Route
     events are queued on Starlette's background queue, which runs only after the whole
     response has been sent — so on a streamed turn they were written *after* the
-    completion event that the stream's own task wrote the moment the stream closed. Every
+    served event that the stream's own task wrote the moment the stream closed. Every
     row was stamped at write time, so a conversation appeared to start after the reply it
     produced.
 
@@ -863,7 +863,7 @@ async def test_a_streamed_turn_timestamps_its_events_in_the_order_they_happened(
     assert started <= sent < served, (
         f"a conversation must not start after the reply it produced: started={started} sent={sent} served={served}"
     )
-    # The tool ran during the completion; it shares the completion's time because the
+    # The tool ran during the turn; it shares the served event's time because the
     # streaming path records no per-tool timestamp of its own.
     assert invoked == served
 

@@ -247,7 +247,7 @@ def test_attribution_is_frozen() -> None:
 
 
 class TestExecutedToolsFrom:
-    """One normaliser for both completion paths' differently-shaped records."""
+    """One normaliser for both turn paths' differently-shaped records."""
 
     def test_reads_streaming_shape(self) -> None:
         records: list[dict[str, Any]] = [
@@ -367,7 +367,7 @@ class TestSchedulingATurnEvent:
             occurred_at=MOMENT,
         )
 
-    async def test_emit_turn_served_lands_the_completion_and_every_tool_in_one_call(self) -> None:
+    async def test_emit_turn_served_lands_the_served_turn_and_every_tool_in_one_call(self) -> None:
         """One emit_events call, so the group shares a session and cannot half-queue."""
         attribution = AnalyticsAttribution(provider="anthropic", actor_id="9")
         with (
@@ -420,11 +420,11 @@ class TestSchedulingATurnEvent:
             ("succeeded", None),
             ("failed", "upstream"),
         ]
-        # The tools ran during the completion and neither path times them individually,
+        # The tools ran during the turn and neither path times them individually,
         # so the whole group shares the moment the reply was delivered.
         assert {event.occurred_at for event in landed} == {MOMENT}
 
-    async def test_emit_turn_served_without_tools_emits_only_the_completion(self) -> None:
+    async def test_emit_turn_served_without_tools_emits_only_the_served_turn(self) -> None:
         attribution = AnalyticsAttribution(provider="openai", actor_id="7")
         with patch("sparkth.plugins.compose.analytics.utils.emit_events", new_callable=AsyncMock) as emit:
             await emit_turn_served(

@@ -107,7 +107,7 @@ async def test_a_failed_search_emit_leaves_no_error_message() -> None:
     assert not any(call.kwargs.get("is_error") for call in service.add_message.call_args_list)
 
 
-async def test_a_failed_search_emit_still_records_the_completion(analytics_session: SQLAlchemyAsyncSession) -> None:
+async def test_a_failed_search_emit_still_records_the_served_turn(analytics_session: SQLAlchemyAsyncSession) -> None:
     with patch(
         "sparkth.plugins.compose.routes.utils.stream_processor.emit_rag_search_completed",
         new=AsyncMock(side_effect=RuntimeError("analytics down")),
