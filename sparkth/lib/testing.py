@@ -27,7 +27,7 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key")
 os.environ.setdefault("ENCRYPTION_KEY", "QL9oJuLxl0gKCbJpQgkzrdlsZUmvIVR3Cp0gSPcVLvQ=")
 
 from collections.abc import AsyncGenerator, Awaitable, Callable, Generator, Sequence
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Any, Protocol, cast
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -44,7 +44,7 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import Runnable
 from langchain_core.tools import BaseTool
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
 from sqlalchemy.pool import StaticPool
 from sqlmodel import SQLModel, col, select
@@ -236,6 +236,26 @@ async def assert_plugin_use_denied(audit_events: AuditEventsFetcher, plugin_name
 async def grant_global_permission(session: AsyncSession, user_id: int, permission: str) -> None:
     """Grant ``permission`` to the user globally, through a role named after it."""
     await grant_permission_at_scope(session, user_id, permission, GLOBAL)
+
+
+@contextmanager
+def record_sql_statements() -> Generator[list[str]]:
+    """Collect the SQL statements the application's database engine runs inside the block.
+
+    Yields:
+        The statements run so far, in the order they ran.
+    """
+    statements: list[str] = []
+
+    def record(_conn: Any, _cursor: Any, statement: str, *_args: Any) -> None:
+        statements.append(statement)
+
+    sync_engine = get_engine().sync_engine
+    event.listen(sync_engine, "before_cursor_execute", record)
+    try:
+        yield statements
+    finally:
+        event.remove(sync_engine, "before_cursor_execute", record)
 
 
 async def make_user(session: AsyncSession, username: str) -> User:

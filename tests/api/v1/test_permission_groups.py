@@ -1,14 +1,11 @@
 """Tests for the group-management API (sparkth/api/v1/permissions/routes/groups.py).
 Authored with LLM (Claude) assistance."""
 
-import functools
 import uuid
 
 from httpx import AsyncClient
-from sqlalchemy import event
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.core.db import get_engine
 from sparkth.core.permissions import groups as group_engine
 from sparkth.core.permissions.models import Group, Role
 from sparkth.lib.permissions import AUDIT_READ, can
@@ -20,6 +17,7 @@ from sparkth.lib.testing import (
     make_role,
     make_user,
     make_user_with_permissions,
+    record_sql_statements,
 )
 
 GROUP_PERMISSIONS = ["group.create", "group.read", "group.update", "group.delete"]
@@ -100,21 +98,10 @@ async def test_get_group_returns_its_member_and_role_counts(client: AsyncClient,
     assert (body["member_count"], body["role_count"]) == (1, 1)
 
 
-def _record_statement(sink: list[str], conn: object, cursor: object, statement: str, *args: object) -> None:
-    """Append each SQL statement the engine runs to ``sink``."""
-    sink.append(statement)
-
-
 async def _count_list_groups_statements(client: AsyncClient) -> int:
     """Return how many SQL statements one ``GET /api/v1/permissions/groups`` runs."""
-    statements: list[str] = []
-    listener = functools.partial(_record_statement, statements)
-    sync_engine = get_engine().sync_engine
-    event.listen(sync_engine, "before_cursor_execute", listener)
-    try:
+    with record_sql_statements() as statements:
         response = await client.get("/api/v1/permissions/groups")
-    finally:
-        event.remove(sync_engine, "before_cursor_execute", listener)
     assert response.status_code == 200
     return len(statements)
 
