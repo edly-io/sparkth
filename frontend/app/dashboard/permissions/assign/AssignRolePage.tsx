@@ -17,10 +17,10 @@ import { RolePicker } from "@/core/permissions/components/ui/RolePicker";
 import { ScopePicker } from "@/core/permissions/components/ui/ScopePicker";
 import { UserPicker } from "@/core/permissions/components/ui/UserPicker";
 import { useRoleAccess } from "@/core/permissions/hooks";
-import { MAX_ASSIGNEES } from "@/core/permissions/constants";
+import { ASSIGN_TO, MAX_ASSIGNEES } from "@/core/permissions/constants";
 import { MIN_SEARCH_QUERY_LENGTH } from "@/core/users/constants";
 import { isScopeComplete } from "@/core/permissions/scopes";
-import { PEOPLE_PATH } from "@/core/permissions/paths";
+import { PEOPLE_AND_ACCESS_PATH } from "@/core/permissions/paths";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
 import type {
@@ -140,7 +140,7 @@ export default function AssignRolePage() {
   return (
     <div className="mx-auto max-w-4xl">
       <PermissionsBreadcrumb
-        parent={{ href: PEOPLE_PATH, label: t("nav.people") }}
+        parent={{ href: PEOPLE_AND_ACCESS_PATH, label: t("nav.people") }}
         current={t("assign.title")}
       />
       <header className="mt-3 space-y-2">
@@ -165,12 +165,7 @@ export default function AssignRolePage() {
               aria-label={t("assign.assignee.kind")}
               className="inline-flex gap-1 rounded-lg bg-surface-variant p-0.5"
             >
-              {(
-                [
-                  { kind: "users", label: t("assign.assignee.users") },
-                  { kind: "groups", label: t("assign.assignee.groups") },
-                ] as const
-              ).map(({ kind, label }) => (
+              {ASSIGN_TO.map((kind) => (
                 <button
                   key={kind}
                   type="button"
@@ -183,7 +178,7 @@ export default function AssignRolePage() {
                       : "hover:text-foreground",
                   )}
                 >
-                  {label}
+                  {t(`assign.assignee.${kind}`)}
                 </button>
               ))}
             </div>
@@ -281,7 +276,7 @@ export default function AssignRolePage() {
       {step !== "done" && (
         <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-border pt-5">
           <Button asChild variant="ghost" size="sm" className="border border-border">
-            <Link href={PEOPLE_PATH}>{t("assign.cancel")}</Link>
+            <Link href={PEOPLE_AND_ACCESS_PATH}>{t("assign.cancel")}</Link>
           </Button>
           {step === "whoAndRole" ? (
             <Button

@@ -4,7 +4,7 @@ import type { RefObject } from "react";
 import Link from "next/link";
 import { Check } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { PEOPLE_PATH } from "@/core/permissions/paths";
+import { PEOPLE_AND_ACCESS_PATH } from "@/core/permissions/paths";
 import type { AssignedSummary } from "@/core/permissions/types";
 
 /** Says what was assigned, with a link back to People & access; `headingRef` takes the focus. */
@@ -25,7 +25,7 @@ export function AssignedNotice({
         </h2>
         <p className="text-sm text-muted-foreground">{t("note")}</p>
         <Link
-          href={PEOPLE_PATH}
+          href={PEOPLE_AND_ACCESS_PATH}
           className="inline-block pt-1 text-sm font-semibold text-primary-700 underline hover:text-primary-800"
         >
           {t("back")}
