@@ -46,6 +46,12 @@ function makeAssignments(count: number, firstId: number): RoleAssignmentResponse
   }));
 }
 
+/** Adds `text` to the filter bar in one step, so the list loads once for it. */
+async function enterFilter(text: string) {
+  await userEvent.click(screen.getByRole("combobox", { name: "Filter people" }));
+  await userEvent.paste(text);
+}
+
 describe("PeoplePage", () => {
   beforeEach(() => {
     listRoleAssignments.mockReset();
@@ -146,12 +152,12 @@ describe("PeoplePage", () => {
     expect(await screen.findByText("No roles have been given to anyone yet.")).toBeInTheDocument();
   });
 
-  it("asks once for the assignees whose name contains the trimmed search", async () => {
+  it("asks once for the assignees whose name contains the words typed", async () => {
     listRoleAssignments.mockResolvedValue({ assignments: [SARA_AS_ADMIN], total: 1 });
     renderWithIntl(<PeoplePage />);
     await screen.findByRole("table", { name: "Who has access" });
 
-    await userEvent.type(screen.getByRole("searchbox", { name: "Search people" }), " sar ");
+    await userEvent.type(screen.getByRole("combobox", { name: "Filter people" }), " sar ");
 
     await waitFor(() =>
       expect(listRoleAssignments).toHaveBeenLastCalledWith("test-token", {
@@ -163,90 +169,99 @@ describe("PeoplePage", () => {
     expect(listRoleAssignments).toHaveBeenCalledTimes(2);
   });
 
-  it("ignores an earlier search that answers after a later one", async () => {
-    let answerEarlierSearch!: (page: RoleAssignmentListResponse) => void;
+  it("ignores an earlier filter that answers after a later one", async () => {
+    let answerEarlierFilter!: (page: RoleAssignmentListResponse) => void;
     listRoleAssignments
       .mockResolvedValueOnce({ assignments: [SARA_AS_ADMIN], total: 1 })
-      .mockReturnValueOnce(new Promise((resolve) => (answerEarlierSearch = resolve)))
+      .mockReturnValueOnce(new Promise((resolve) => (answerEarlierFilter = resolve)))
       .mockResolvedValueOnce({ assignments: [SARA_AS_ADMIN], total: 1 });
     renderWithIntl(<PeoplePage />);
     await screen.findByRole("table", { name: "Who has access" });
-    const searchBox = screen.getByRole("searchbox", { name: "Search people" });
 
-    await userEvent.type(searchBox, "sa");
+    await enterFilter("sa");
     await waitFor(() => expect(listRoleAssignments).toHaveBeenCalledTimes(2));
-    await userEvent.type(searchBox, "r");
+    await enterFilter("r");
     await waitFor(() => expect(listRoleAssignments).toHaveBeenCalledTimes(3));
     await screen.findByText("Showing 1 of 1");
     await act(async () =>
-      answerEarlierSearch({ assignments: makeAssignments(12, 100), total: 12 }),
+      answerEarlierFilter({ assignments: makeAssignments(12, 100), total: 12 }),
     );
 
     expect(screen.getByText("Showing 1 of 1")).toBeInTheDocument();
   });
 
-  it("says nothing matches when the search finds nothing, and keeps the search box", async () => {
+  it("says nothing matches when the filter finds nothing, and keeps the filter", async () => {
     listRoleAssignments
       .mockResolvedValueOnce({ assignments: [SARA_AS_ADMIN], total: 1 })
       .mockResolvedValue({ assignments: [], total: 0 });
     renderWithIntl(<PeoplePage />);
     await screen.findByRole("table", { name: "Who has access" });
 
-    await userEvent.type(screen.getByRole("searchbox", { name: "Search people" }), "zzz");
+    await enterFilter("zzz");
 
     expect(await screen.findByText("No matching assignments found.")).toBeInTheDocument();
-    expect(screen.getByRole("searchbox", { name: "Search people" })).toHaveValue("zzz");
+    expect(screen.getByRole("combobox", { name: "Filter people" })).toHaveValue("zzz");
     expect(screen.queryByText("No roles have been given to anyone yet.")).not.toBeInTheDocument();
   });
 
-  it("asks for the assignments at the chosen kind of place, together with the search", async () => {
+  it("asks for the assignments at the places named, until the filter is cleared", async () => {
     listRoleAssignments.mockResolvedValue({ assignments: [SARA_AS_ADMIN], total: 1 });
     renderWithIntl(<PeoplePage />);
     await screen.findByRole("table", { name: "Who has access" });
-    await userEvent.type(screen.getByRole("searchbox", { name: "Search people" }), "sar");
-    await waitFor(() => expect(listRoleAssignments).toHaveBeenCalledTimes(2));
 
-    await userEvent.selectOptions(
-      screen.getByRole("combobox", { name: "Where it applies" }),
-      "Plugin",
-    );
+    await enterFilter("sar where:plugin,group");
+    await waitFor(() => expect(listRoleAssignments).toHaveBeenCalledTimes(2));
+    expect(listRoleAssignments.mock.lastCall).toEqual([
+      "test-token",
+      { limit: ASSIGNMENTS_PAGE_SIZE + 1, offset: 0, search: "sar", scope: ["plugin", "group"] },
+    ]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Clear filter" }));
     await waitFor(() => expect(listRoleAssignments).toHaveBeenCalledTimes(3));
     expect(listRoleAssignments.mock.lastCall).toEqual([
       "test-token",
-      { limit: ASSIGNMENTS_PAGE_SIZE + 1, offset: 0, search: "sar", scope: ["plugin"] },
-    ]);
-
-    await userEvent.selectOptions(
-      screen.getByRole("combobox", { name: "Where it applies" }),
-      "Anywhere",
-    );
-    await waitFor(() => expect(listRoleAssignments).toHaveBeenCalledTimes(4));
-    expect(listRoleAssignments.mock.lastCall).toEqual([
-      "test-token",
-      { limit: ASSIGNMENTS_PAGE_SIZE + 1, offset: 0, search: "sar" },
+      { limit: ASSIGNMENTS_PAGE_SIZE + 1, offset: 0 },
     ]);
   });
 
-  it("asks for the assignments of the chosen role", async () => {
+  it("asks for the assignments of the roles named", async () => {
     listRoleAssignments.mockResolvedValue({ assignments: [SARA_AS_ADMIN], total: 1 });
-    listRoles.mockResolvedValue([{ id: 2, name: "admin" }]);
+    listRoles.mockResolvedValue([
+      { id: 2, name: "admin" },
+      { id: 5, name: "course_author" },
+      { id: 8, name: "viewer" },
+    ]);
     renderWithIntl(<PeoplePage />);
     await screen.findByRole("table", { name: "Who has access" });
+    await waitFor(() => expect(listRoles).toHaveBeenCalledWith("test-token"));
 
-    await userEvent.selectOptions(
-      screen.getByRole("combobox", { name: "Role" }),
-      await screen.findByRole("option", { name: "Admin" }),
-    );
+    await enterFilter("role:admin,course_author");
 
     await waitFor(() => expect(listRoleAssignments).toHaveBeenCalledTimes(2));
     expect(listRoleAssignments.mock.lastCall).toEqual([
       "test-token",
-      { limit: ASSIGNMENTS_PAGE_SIZE + 1, offset: 0, role_id: [2] },
+      { limit: ASSIGNMENTS_PAGE_SIZE + 1, offset: 0, role_id: [2, 5] },
     ]);
-    expect(listRoles).toHaveBeenCalledWith("test-token");
   });
 
-  it("offers only All roles when the roles cannot be loaded, and still lists", async () => {
+  it("suggests the roles and the places to filter by", async () => {
+    listRoleAssignments.mockResolvedValue({ assignments: [SARA_AS_ADMIN], total: 1 });
+    listRoles.mockResolvedValue([{ id: 5, name: "course_author" }]);
+    renderWithIntl(<PeoplePage />);
+    await screen.findByRole("table", { name: "Who has access" });
+    const filterBar = screen.getByRole("combobox", { name: "Filter people" });
+
+    await userEvent.type(filterBar, "role:");
+    expect(
+      await screen.findByRole("option", { name: "role:course_authorCourse author" }),
+    ).toBeInTheDocument();
+
+    await userEvent.clear(filterBar);
+    await userEvent.type(filterBar, "where:");
+    expect(screen.getByRole("option", { name: "where:pluginPlugin" })).toBeInTheDocument();
+  });
+
+  it("still lists when the roles cannot be loaded, but cannot filter by role", async () => {
     listRoleAssignments.mockResolvedValue({ assignments: [SARA_AS_ADMIN], total: 1 });
     listRoles.mockRejectedValue(new Error("boom"));
     renderWithIntl(<PeoplePage />);
@@ -258,42 +273,52 @@ describe("PeoplePage", () => {
         expect.any(Error),
       ),
     );
-    expect(
-      within(screen.getByRole("combobox", { name: "Role" }))
-        .getAllByRole("option")
-        .map((option) => option.textContent),
-    ).toEqual(["All roles"]);
+
+    await enterFilter("role:admin");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn't load the roles, so the list can't be filtered by role. Try again later.",
+    );
+    expect(screen.queryByText("No matching assignments found.")).not.toBeInTheDocument();
+    expect(screen.queryByText("0 people match")).not.toBeInTheDocument();
+    expect(listRoleAssignments).toHaveBeenCalledTimes(1);
   });
 
-  it("says nothing matches when no one holds the chosen role", async () => {
-    listRoleAssignments
-      .mockResolvedValueOnce({ assignments: [SARA_AS_ADMIN], total: 1 })
-      .mockResolvedValue({ assignments: [], total: 0 });
-    listRoles.mockResolvedValue([{ id: 5, name: "course_author" }]);
+  it("says nothing matches, without asking, when the filter names no role that exists", async () => {
+    listRoleAssignments.mockResolvedValue({ assignments: [SARA_AS_ADMIN], total: 1 });
     renderWithIntl(<PeoplePage />);
     await screen.findByRole("table", { name: "Who has access" });
 
-    await userEvent.selectOptions(
-      screen.getByRole("combobox", { name: "Role" }),
-      await screen.findByRole("option", { name: "Course author" }),
-    );
+    await enterFilter("role:nobody");
+
+    expect(await screen.findByText("No matching assignments found.")).toBeInTheDocument();
+    expect(screen.getByText("0 people match")).toBeInTheDocument();
+    expect(listRoleAssignments).toHaveBeenCalledTimes(1);
+  });
+
+  it("says nothing matches when no assignment is at the place named", async () => {
+    listRoleAssignments
+      .mockResolvedValueOnce({ assignments: [SARA_AS_ADMIN], total: 1 })
+      .mockResolvedValue({ assignments: [], total: 0 });
+    renderWithIntl(<PeoplePage />);
+    await screen.findByRole("table", { name: "Who has access" });
+
+    await enterFilter("where:whitelist");
 
     expect(await screen.findByText("No matching assignments found.")).toBeInTheDocument();
   });
 
-  it("says nothing matches when no assignment is at the chosen kind of place", async () => {
+  it("says how many people match the filter, and nothing without one", async () => {
     listRoleAssignments
-      .mockResolvedValueOnce({ assignments: [SARA_AS_ADMIN], total: 1 })
-      .mockResolvedValue({ assignments: [], total: 0 });
+      .mockResolvedValueOnce({ assignments: makeAssignments(3, 1), total: 3 })
+      .mockResolvedValue({ assignments: [SARA_AS_ADMIN], total: 1 });
     renderWithIntl(<PeoplePage />);
     await screen.findByRole("table", { name: "Who has access" });
+    expect(screen.queryByText("3 people match")).not.toBeInTheDocument();
 
-    await userEvent.selectOptions(
-      screen.getByRole("combobox", { name: "Where it applies" }),
-      "Registration whitelist",
-    );
+    await enterFilter("sar");
 
-    expect(await screen.findByText("No matching assignments found.")).toBeInTheDocument();
+    expect(await screen.findByText("1 person matches")).toBeInTheDocument();
   });
 
   describe("revoking an assignment", () => {
@@ -351,7 +376,7 @@ describe("PeoplePage", () => {
       expect(screen.queryByRole("button", { name: /^Revoke/ })).not.toBeInTheDocument();
     });
 
-    it("revokes a role after asking, loads the list again and moves focus to the search", async () => {
+    it("revokes a role after asking, loads the list again and moves focus to the filter", async () => {
       checkPermissions.mockResolvedValue([true]);
       listRoleAssignments
         .mockResolvedValueOnce({ assignments: [SARA_AS_ADMIN, SARA_AS_EDITOR], total: 1 })
@@ -378,7 +403,7 @@ describe("PeoplePage", () => {
       ]);
       expect(await screen.findByText("Admin")).toBeInTheDocument();
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-      expect(screen.getByRole("searchbox", { name: "Search people" })).toHaveFocus();
+      expect(screen.getByRole("combobox", { name: "Filter people" })).toHaveFocus();
     });
 
     it("no longer lists a person whose last role was revoked", async () => {

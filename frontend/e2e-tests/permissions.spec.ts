@@ -94,15 +94,15 @@ test.describe("access & permissions", () => {
     await expect(page.getByText("Science faculty")).toBeVisible();
   });
 
-  test("searches People & access by name", async ({ page }) => {
+  test("filters People & access by name", async ({ page }) => {
     await stubPermissions(page, SECTION_PERMISSIONS);
     await page.goto("/dashboard/permissions/people");
     await expect(page.getByRole("table", { name: "Who has access" })).toBeVisible();
 
     const searched = page.waitForRequest(
-      (request) => new URL(request.url()).searchParams.get("search") === "Sara",
+      (request) => new URL(request.url()).searchParams.get("search") === "sara",
     );
-    await page.getByRole("searchbox", { name: "Search people" }).fill("Sara");
+    await page.getByRole("combobox", { name: "Filter people" }).fill("Sara");
 
     await searched;
   });

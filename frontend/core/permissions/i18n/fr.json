@@ -27,11 +27,18 @@
     "people": {
       "loading": "Chargement des accès…",
       "loadFailed": "Impossible de charger les accès. Réessayez plus tard.",
-      "search": "Rechercher des personnes",
+      "filter": {
+        "label": "Filtrer les personnes",
+        "placeholder": "Filtrer les personnes, p. ex. role:admin where:plugin sara",
+        "clear": "Effacer le filtre",
+        "suggestions": "Suggestions de filtre",
+        "role": "Filtrer par rôle",
+        "where": "Filtrer par endroit où le rôle s'applique",
+        "matches": "{count, plural, one {# personne correspond} other {# personnes correspondent}}",
+        "rolesFailed": "Impossible de charger les rôles, la liste ne peut donc pas être filtrée par rôle. Réessayez plus tard."
+      },
       "empty": "Aucun rôle n'a encore été attribué.",
       "noMatches": "Aucune attribution correspondante.",
-      "allRoles": "Tous les rôles",
-      "anywhere": "Partout",
       "showing": "{shown, number} sur {total, number} affichés",
       "more": "Afficher plus",
       "moreFailed": "Impossible d'en charger plus. Réessayez.",
