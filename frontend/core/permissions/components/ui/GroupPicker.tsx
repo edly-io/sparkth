@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 import { useTranslations } from "next-intl";
-import { Combobox } from "@/core/permissions/components/ui/Combobox";
+import { Combobox } from "@/core/components/ui/Combobox";
 import { OptionText } from "@/core/permissions/components/ui/OptionText";
 import { SelectedList } from "@/core/permissions/components/ui/SelectedList";
 import { MAX_ASSIGNEES } from "@/core/permissions/constants";
