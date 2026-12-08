@@ -1,4 +1,4 @@
-import type { SCOPES } from "@/core/permissions/constants";
+import type { ASSIGN_STEPS, ASSIGN_TO, SCOPES } from "@/core/permissions/constants";
 import type { UserSummary } from "@/core/users/client";
 import type { Schema } from "@/lib/api";
 
@@ -33,7 +33,7 @@ export interface ScopeChoice {
 export type SelectedUser = Pick<UserSummary, "id" | "name">;
 
 /** Who a role is given to: several users or several groups. */
-export type AssignTo = "users" | "groups";
+export type AssignTo = (typeof ASSIGN_TO)[number];
 
 /** One step of giving a role. */
-export type AssignStep = "whoAndRole" | "where" | "done";
+export type AssignStep = (typeof ASSIGN_STEPS)[number];

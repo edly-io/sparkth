@@ -9,3 +9,9 @@ export const SCOPES = ["global", "plugin", "group", "user", "role", "whitelist"]
 
 /** The most users or groups one assignment can give a role to, as the API allows. */
 export const MAX_ASSIGNEES = 100;
+
+/** Who a role can be given to. */
+export const ASSIGN_TO = ["users", "groups"] as const;
+
+/** The steps of giving a role, in order. */
+export const ASSIGN_STEPS = ["whoAndRole", "where", "done"] as const;
