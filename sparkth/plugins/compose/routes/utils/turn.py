@@ -92,10 +92,8 @@ class _TurnData:
     Attributes:
         request: The turn's messages, files, documents and model settings.
         dependencies: The caller, the stores and the settings the turn runs with.
-        user_id: The id of the user who sends the turn.
         owner_id: The id of the user who owns the conversation.
         conversation: The conversation the turn goes into.
-        conversation_id: The conversation's row id.
         provider_name: The AI provider that runs the turn.
         model: The model that answers the turn.
         api_key: The caller's decrypted key for the provider.
@@ -105,15 +103,31 @@ class _TurnData:
 
     request: ChatCompletionRequest
     dependencies: TurnDependencies
-    user_id: int
     owner_id: int
     conversation: Conversation
-    conversation_id: int
     provider_name: str
     model: str
     api_key: str
     turn_analytics: ComposeTurnAnalytics
     attachment_analytics: ComposeAttachmentAnalytics
+
+    @property
+    def user_id(self) -> int:
+        """Return the id of the user who sends the turn.
+
+        Returns:
+            The caller's id.
+        """
+        return cast(int, self.dependencies.current_user.id)
+
+    @property
+    def conversation_id(self) -> int:
+        """Return the row id of the conversation the turn goes into.
+
+        Returns:
+            The conversation's row id.
+        """
+        return cast(int, self.conversation.id)
 
 
 async def _get_attachable_document_ids(
@@ -235,10 +249,8 @@ async def _open_turn(
     turn = _TurnData(
         request=request,
         dependencies=dependencies,
-        user_id=user_id,
         owner_id=owner_id,
         conversation=conversation,
-        conversation_id=cast(int, conversation.id),
         provider_name=provider_name,
         model=model,
         api_key=api_key,
