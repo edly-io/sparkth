@@ -46,7 +46,7 @@ class Permission:
         label: What it lets its holder do, in English marked for translation.
         description: One sentence on what it allows, in English marked for translation.
         category: The group it is listed under, in English marked for translation.
-        scopes: The scopes it can be granted at.
+        scopes: The scopes it declares. It can be granted at each of them.
         allowed_at_parent_scopes: Whether it can also be granted at every parent of those scopes.
         risks: The reasons to think twice before granting it.
         requires: The permissions a holder also needs for it to be of use. None is declared today, as
@@ -64,6 +64,18 @@ class Permission:
         risks: tuple[PermissionRisk, ...] = (),
         requires: tuple["Permission", ...] = (),
     ) -> None:
+        """Create a permission without registering it.
+
+        Args:
+            name: The name checks and grants refer to it by.
+            label: What it lets its holder do, in English marked for translation.
+            description: One sentence on what it allows, in English marked for translation.
+            category: The group it is listed under, in English marked for translation.
+            scopes: The scopes it declares. It can be granted at each of them.
+            allowed_at_parent_scopes: Whether it can also be granted at every parent of those scopes.
+            risks: The reasons to think twice before granting it.
+            requires: The permissions a holder also needs for it to be of use.
+        """
         self.name = name
         self.label = label
         self.description = description
@@ -86,10 +98,26 @@ class Permission:
         risks: tuple[PermissionRisk, ...] = (),
         requires: tuple["Permission", ...] = (),
     ) -> "Permission":
-        """Create a permission, with what it is for and its scopes, and register it on the PERMISSIONS hook.
+        """Create a permission and register it.
 
-        Use this, not the bare ``Permission(name)`` constructor — the constructor does not
-        register (it is internal/test-only), and an unregistered permission authorizes nothing.
+        Declare every permission this way. A permission built with the constructor is not registered,
+        and an unregistered permission authorizes nothing.
+
+        Args:
+            name: The name checks and grants refer to it by.
+            label: What it lets its holder do, in English marked for translation.
+            description: One sentence on what it allows, in English marked for translation.
+            category: The group it is listed under, in English marked for translation.
+            scopes: The scopes it declares. It can be granted at each of them.
+            allowed_at_parent_scopes: Whether it can also be granted at every parent of those scopes.
+            risks: The reasons to think twice before granting it.
+            requires: The permissions a holder also needs for it to be of use.
+
+        Returns:
+            The registered permission.
+
+        Raises:
+            ValueError: A permission with that name is already registered.
         """
         permission = cls(name, label, description, category, scopes, allowed_at_parent_scopes, risks, requires)
         PERMISSIONS.add_item(permission)
