@@ -46,3 +46,11 @@ class ProviderFailedTurn(Exception):
 
 class TurnFailedUnexpectedly(Exception):
     """Raised when a turn fails for a reason that is neither the AI key nor the provider."""
+
+
+class TurnNotRunning(Exception):
+    """Raised when a stop names a turn that is not running for the caller.
+
+    One exception for an unknown turn and another user's: telling them apart would confirm a turn
+    to someone who does not own it.
+    """
