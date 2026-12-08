@@ -4,7 +4,7 @@ import { useId, useMemo, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { twMerge } from "tailwind-merge";
 import { Alert } from "@/core/components/ui/Alert";
-import { Combobox } from "@/core/permissions/components/ui/Combobox";
+import { Combobox } from "@/core/components/ui/Combobox";
 import { useOptionFilter } from "@/core/permissions/hooks";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type {
