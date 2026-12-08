@@ -9,7 +9,7 @@ import { Combobox } from "@/core/components/ui/Combobox";
 import { OptionText } from "@/core/permissions/components/ui/OptionText";
 import { SelectedList } from "@/core/permissions/components/ui/SelectedList";
 import { MAX_ASSIGNEES, MAX_SEARCH_QUERY_LENGTH } from "@/core/permissions/constants";
-import { useUserSearch } from "@/core/permissions/hooks";
+import { useUserSearch } from "@/core/users/hooks";
 import type { SelectedUser } from "@/core/permissions/types";
 
 /**
