@@ -224,7 +224,8 @@
       "loadFailed": "Impossible de charger les rôles et les groupes. Réessayez plus tard.",
       "steps": {
         "label": "Étapes",
-        "whoAndRole": "Qui et rôle",
+        "who": "Qui",
+        "role": "Rôle",
         "where": "Où",
         "done": "Terminé",
         "finished": "(terminée)"
