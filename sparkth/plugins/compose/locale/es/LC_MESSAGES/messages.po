@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sparkth 0.1.11\n"
 "Report-Msgid-Bugs-To: https://github.com/edly-io/sparkth/issues\n"
-"POT-Creation-Date: 2026-12-07 11:11+0500\n"
+"POT-Creation-Date: 2026-12-08 15:06+0500\n"
 "PO-Revision-Date: 2026-08-14 07:25+0500\n"
 "Last-Translator: Hamza Shafique <hamza.shafique1@arbisoft.com>\n"
 "Language: es\n"
@@ -39,7 +39,7 @@ msgstr ""
 "aquí."
 
 #: sparkth/plugins/compose/permissions.py:11
-#: sparkth/plugins/compose/plugin.py:69 sparkth/plugins/compose/plugin.py:74
+#: sparkth/plugins/compose/plugin.py:71 sparkth/plugins/compose/plugin.py:76
 msgid "Compose"
 msgstr "Componer"
 
@@ -59,7 +59,7 @@ msgstr "Escribir en conversaciones"
 msgid "Send messages and attach files."
 msgstr "Enviar mensajes y adjuntar archivos."
 
-#: sparkth/plugins/compose/plugin.py:70
+#: sparkth/plugins/compose/plugin.py:72
 msgid "Transform your resources into courses with AI"
 msgstr "Transforma tus recursos en cursos con IA"
 
@@ -131,7 +131,7 @@ msgid ""
 msgstr "Algo salió mal y no pude terminar. Envía tu mensaje de nuevo."
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/compose/routes/turns.py:20
+#: sparkth/plugins/compose/routes/turns.py:17
 msgid "No generation is running for this turn."
 msgstr "No hay ninguna generación en curso para este turno."
 
@@ -230,7 +230,7 @@ msgstr "La conexión se interrumpió. Inténtalo de nuevo."
 msgid "An error occurred while generating a response. Please try again."
 msgstr "Ocurrió un error al generar la respuesta. Inténtalo de nuevo."
 
-#: sparkth/plugins/compose/routes/utils/turn.py:152
+#: sparkth/plugins/compose/routes/utils/turn.py:196
 msgid ""
 "No AI Key found for the current user. Please configure an AI key in your "
 "chat plugin settings."
@@ -238,7 +238,7 @@ msgstr ""
 "No se encontró una clave de IA para el usuario actual. Configura una "
 "clave de IA en los ajustes del plugin de chat."
 
-#: sparkth/plugins/compose/routes/utils/turn.py:156
+#: sparkth/plugins/compose/routes/utils/turn.py:200
 msgid ""
 "The selected AI key has no model configured. Go to AI Keys to set a model"
 " before chatting."
@@ -246,7 +246,7 @@ msgstr ""
 "La clave de IA seleccionada no tiene un modelo configurado. Ve a AI Keys "
 "para establecer un modelo antes de chatear."
 
-#: sparkth/plugins/compose/routes/utils/turn.py:161
+#: sparkth/plugins/compose/routes/utils/turn.py:205
 msgid ""
 "The selected AI key is deactivated. Go to AI Keys to reactivate it, or "
 "choose a different one in chat settings."
@@ -254,7 +254,7 @@ msgstr ""
 "La clave de IA seleccionada está desactivada. Ve a AI Keys para "
 "reactivarla o elige otra en los ajustes del chat."
 
-#: sparkth/plugins/compose/routes/utils/turn.py:600
+#: sparkth/plugins/compose/routes/utils/turn.py:666
 msgid ""
 "A reply is still being generated in this conversation. Wait for it to "
 "finish."
@@ -263,7 +263,7 @@ msgstr ""
 "que termine."
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/compose/routes/utils/turn.py:635
+#: sparkth/plugins/compose/routes/utils/turn.py:701
 msgid "The reply could not be generated. Please try again."
 msgstr "No se pudo generar la respuesta. Inténtalo de nuevo."
 
