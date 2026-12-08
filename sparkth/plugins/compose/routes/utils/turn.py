@@ -86,7 +86,7 @@ def _unusable_document_status(document: Document) -> Literal["queued", "processi
 
 
 @dataclass(frozen=True)
-class _TurnData:
+class _Turn:
     """What the steps of a turn share once its conversation exists.
 
     Attributes:
@@ -215,7 +215,7 @@ async def _open_turn(
     llm_config: LLMConfig,
     api_key: str,
     dependencies: TurnDependencies,
-) -> _TurnData:
+) -> _Turn:
     """Find or start the conversation the turn goes into and return the turn's data.
 
     A conversation started here also has its title and its started event queued.
@@ -246,7 +246,7 @@ async def _open_turn(
         model=model,
         title=extract_title_from_messages(request.messages, max_length=dependencies.config.title_max_length),
     )
-    turn = _TurnData(
+    turn = _Turn(
         request=request,
         dependencies=dependencies,
         owner_id=owner_id,
@@ -272,7 +272,7 @@ async def _open_turn(
     return turn
 
 
-def _schedule_new_conversation_tasks(turn: _TurnData) -> None:
+def _schedule_new_conversation_tasks(turn: _Turn) -> None:
     """Queue the generation of a new conversation's title and its started event.
 
     Args:
@@ -298,7 +298,7 @@ def _schedule_new_conversation_tasks(turn: _TurnData) -> None:
     turn.turn_analytics.schedule_conversation_started(occurred_at=turn.conversation.created_at)
 
 
-async def _attach_requested_documents(turn: _TurnData, attachable_document_ids: list[int]) -> None:
+async def _attach_requested_documents(turn: _Turn, attachable_document_ids: list[int]) -> None:
     """Attach the documents the request names to the conversation and queue what happened to them.
 
     Args:
@@ -335,7 +335,7 @@ async def _attach_requested_documents(turn: _TurnData, attachable_document_ids: 
         )
 
 
-async def _store_incoming_turn(turn: _TurnData) -> list[UploadedFile]:
+async def _store_incoming_turn(turn: _Turn) -> list[UploadedFile]:
     """Keep the request's files and store its messages in the conversation.
 
     Args:
@@ -365,7 +365,7 @@ async def _store_incoming_turn(turn: _TurnData) -> list[UploadedFile]:
     return uploaded_files
 
 
-async def _list_attached_documents(turn: _TurnData) -> list[Document]:
+async def _list_attached_documents(turn: _Turn) -> list[Document]:
     """Return the documents attached to the conversation, ready or not but not deleted.
 
     Document retrieval is bound to these documents, and the ones that cannot be read have their analytics queued.
@@ -398,7 +398,7 @@ async def _list_attached_documents(turn: _TurnData) -> list[Document]:
     return attached_documents
 
 
-def _build_planner_setup(turn: _TurnData, agents: list[Agent], conversation_messages: list[Message]) -> PlannerSetup:
+def _build_planner_setup(turn: _Turn, agents: list[Agent], conversation_messages: list[Message]) -> PlannerSetup:
     """Return the planner's inputs for the turn.
 
     Args:
@@ -421,7 +421,7 @@ def _build_planner_setup(turn: _TurnData, agents: list[Agent], conversation_mess
 
 
 def _build_stream_processor(
-    turn: _TurnData,
+    turn: _Turn,
     provider: BaseChatProvider,
     messages: list[dict[str, Any]],
     planner_setup: PlannerSetup,
@@ -455,7 +455,7 @@ def _build_stream_processor(
 
 
 async def _complete_reply(
-    turn: _TurnData,
+    turn: _Turn,
     provider: BaseChatProvider,
     messages: list[dict[str, Any]],
     planner_setup: PlannerSetup,
@@ -569,7 +569,7 @@ async def _record_unusable_key_failure(
     )
 
 
-async def _record_provider_failure(turn: _TurnData, exc: Exception) -> str:
+async def _record_provider_failure(turn: _Turn, exc: Exception) -> str:
     """Log a provider failure, keep its message in the conversation and count it as a failed turn.
 
     Args:
@@ -601,7 +601,7 @@ async def _record_provider_failure(turn: _TurnData, exc: Exception) -> str:
     return detail
 
 
-def _record_unexpected_failure(turn: _TurnData, exc: Exception) -> None:
+def _record_unexpected_failure(turn: _Turn, exc: Exception) -> None:
     """Log a failure that is neither the AI key nor the provider and count it as a failed turn.
 
     Args:
