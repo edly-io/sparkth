@@ -9,7 +9,7 @@ an idempotent call that changes nothing records nothing.
 Authored with LLM (Claude) assistance.
 """
 
-from sqlalchemy import delete
+from sqlalchemy import delete, func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -28,7 +28,11 @@ from sparkth.core.permissions.grants import (
 )
 from sparkth.core.permissions.models import Group, GroupMembership, GroupRoleAssignment, Role
 from sparkth.core.permissions.scopes import GROUP, PermissionScope
-from sparkth.core.permissions.types import GroupMembershipWithUser, GroupRoleAssignmentWithGroup
+from sparkth.core.permissions.types import (
+    GroupMemberAndRoleCounts,
+    GroupMembershipWithUser,
+    GroupRoleAssignmentWithGroup,
+)
 from sparkth.lib.audit import record_event
 from sparkth.lib.audit.events import (
     AuditChange,
@@ -308,6 +312,46 @@ async def get_group_members(
         .offset(offset)
     )
     return [GroupMembershipWithUser(membership, user) for membership, user in result.all()]
+
+
+async def get_group_member_and_role_counts(
+    group_ids: list[int], session: AsyncSession
+) -> dict[int, GroupMemberAndRoleCounts]:
+    """Count the members and the roles of each group.
+
+    Runs one query for the members and one for the roles, however many groups are asked about.
+
+    Args:
+        group_ids: The groups to count for.
+        session: The database session to read with.
+
+    Returns:
+        The counts of every requested group, keyed by its id. A removed member, a member whose account is
+        deleted and a revoked role are left out.
+    """
+    if not group_ids:
+        return {}
+    member_counts = await session.exec(
+        select(GroupMembership.group_id, func.count())
+        .join(User, col(User.id) == col(GroupMembership.user_id))
+        .where(
+            col(GroupMembership.group_id).in_(group_ids),
+            GroupMembership.is_deleted == False,
+            User.is_deleted == False,
+        )
+        .group_by(col(GroupMembership.group_id))
+    )
+    members_by_group = dict(member_counts.all())
+    role_counts = await session.exec(
+        select(GroupRoleAssignment.group_id, func.count(func.distinct(GroupRoleAssignment.role_id)))
+        .where(col(GroupRoleAssignment.group_id).in_(group_ids), GroupRoleAssignment.is_deleted == False)
+        .group_by(col(GroupRoleAssignment.group_id))
+    )
+    roles_by_group = dict(role_counts.all())
+    return {
+        group_id: GroupMemberAndRoleCounts(members_by_group.get(group_id, 0), roles_by_group.get(group_id, 0))
+        for group_id in group_ids
+    }
 
 
 async def _find_active_group_assignment(

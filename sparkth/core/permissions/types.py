@@ -17,6 +17,19 @@ class RoleAssigneeCounts:
     group_count: int
 
 
+@dataclass(frozen=True)
+class GroupMemberAndRoleCounts:
+    """How many members a group has and how many roles it holds.
+
+    Attributes:
+        member_count: The active members whose account is not deleted.
+        role_count: The roles the group holds, each counted once however many scopes it holds it at.
+    """
+
+    member_count: int
+    role_count: int
+
+
 class RoleAssignmentWithUser(NamedTuple):
     """A user's assignment of a role, with the user who holds it."""
 

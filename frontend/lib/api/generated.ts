@@ -1085,13 +1085,15 @@ export interface paths {
         };
         /**
          * List Groups
-         * @description List the groups the caller may read. Returns a list of GroupResponse (id, name, description).
+         * @description List the groups the caller may read, each with how many members and roles it has.
+         *
+         *     The counts of every listed group are read in batched queries.
          */
         get: operations["list_groups_api_v1_permissions_groups_get"];
         put?: never;
         /**
          * Create Group
-         * @description Create a group. Returns the created GroupResponse (id, name, description).
+         * @description Create a group. Returns the created group, which has no members or roles yet.
          */
         post: operations["create_group_api_v1_permissions_groups_post"];
         delete?: never;
@@ -1109,7 +1111,7 @@ export interface paths {
         };
         /**
          * Get Group
-         * @description Fetch a group by id. Returns its GroupResponse (id, name, description).
+         * @description Fetch a group by id. Returns the group with how many members and roles it has.
          */
         get: operations["get_group_api_v1_permissions_groups__group_id__get"];
         put?: never;
@@ -1123,7 +1125,7 @@ export interface paths {
         head?: never;
         /**
          * Update Group
-         * @description Update a group's name and/or description. Returns the updated GroupResponse.
+         * @description Update a group's name and/or description. Returns the updated group.
          */
         patch: operations["update_group_api_v1_permissions_groups__group_id__patch"];
         trace?: never;
@@ -2744,8 +2746,18 @@ export interface components {
             description: string | null;
             /** Id */
             id: number;
+            /**
+             * Member Count
+             * @description How many active members the group has.
+             */
+            member_count: number;
             /** Name */
             name: string;
+            /**
+             * Role Count
+             * @description How many roles the group holds, at any scope.
+             */
+            role_count: number;
         };
         /**
          * GroupRoleAssignmentResponse

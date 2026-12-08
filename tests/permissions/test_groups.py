@@ -23,8 +23,9 @@ from sparkth.core.permissions.models import (
     GroupRoleAssignment,
     RoleAssignment,
 )
+from sparkth.core.permissions.types import GroupMemberAndRoleCounts
 from sparkth.lib.permissions import Permission, can
-from sparkth.lib.permissions.scopes import GLOBAL
+from sparkth.lib.permissions.scopes import GLOBAL, ROLE
 from sparkth.lib.testing import make_role, make_user
 
 
@@ -398,6 +399,48 @@ async def test_delete_group_removes_assignment_history(session: AsyncSession) ->
     await groups.delete_group(group.id, session)
     rows = (await session.exec(select(GroupRoleAssignment).where(GroupRoleAssignment.group_id == group.id))).all()
     assert rows == []
+
+
+async def test_get_group_member_and_role_counts_counts_active_members_and_each_role_once(session: AsyncSession) -> None:
+    group = await groups.create_group("graders", None, session)
+    role = await make_role(session, "grader", [])
+    alice = await make_user(session, "alice")
+    bob = await make_user(session, "bob")
+    assert group.id is not None and role.id is not None and alice.id is not None and bob.id is not None
+    await groups.add_group_member(alice.id, group.id, session)
+    await groups.add_group_member(bob.id, group.id, session)
+    session.add(GroupRoleAssignment(group_id=group.id, role_id=role.id, scope=GLOBAL.name, scope_object_id=None))
+    session.add(GroupRoleAssignment(group_id=group.id, role_id=role.id, scope=ROLE.name, scope_object_id="7"))
+    await session.flush()
+
+    counts = await groups.get_group_member_and_role_counts([group.id], session)
+
+    assert counts == {group.id: GroupMemberAndRoleCounts(member_count=2, role_count=1)}
+
+
+async def test_get_group_member_and_role_counts_ignores_removed_members_deleted_users_and_revoked_roles(
+    session: AsyncSession,
+) -> None:
+    group = await groups.create_group("graders", None, session)
+    await make_role(session, "grader", [])
+    removed = await make_user(session, "removed")
+    deleted = await make_user(session, "deleted")
+    assert group.id is not None and removed.id is not None and deleted.id is not None
+    await groups.add_group_member(removed.id, group.id, session)
+    await groups.remove_group_member(removed.id, group.id, session)
+    await groups.add_group_member(deleted.id, group.id, session)
+    deleted.soft_delete()
+    await groups.assign_role_to_group(group.id, "grader", GLOBAL, None, session)
+    await groups.revoke_role_from_group(group.id, "grader", GLOBAL, None, session)
+    await session.flush()
+
+    counts = await groups.get_group_member_and_role_counts([group.id], session)
+
+    assert counts == {group.id: GroupMemberAndRoleCounts(member_count=0, role_count=0)}
+
+
+async def test_get_group_member_and_role_counts_empty_input_returns_empty_map(session: AsyncSession) -> None:
+    assert await groups.get_group_member_and_role_counts([], session) == {}
 
 
 async def test_delete_group_missing_raises(session: AsyncSession) -> None:

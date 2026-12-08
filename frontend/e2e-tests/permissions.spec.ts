@@ -39,7 +39,9 @@ async function openDashboard(page: Page): Promise<void> {
 test.describe("access & permissions", () => {
   test.beforeEach(async ({ page }) => {
     await stubRoles(page, [{ ...COURSE_EDITOR, permissions: [], risks: ["delegates_access"] }]);
-    await stubGroups(page, [{ id: 2, name: "Science faculty", description: null }]);
+    await stubGroups(page, [
+      { id: 2, name: "Science faculty", description: null, member_count: 0, role_count: 0 },
+    ]);
     await stubRoleAssignments(page, [
       {
         id: 1,
