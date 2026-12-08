@@ -3,17 +3,29 @@
 from typing import Any
 
 from sparkth.lib.rag import SectionSelection
-from sparkth.plugins.compose.enums import TurnEventType
+from sparkth.plugins.compose.enums import StepOutcome, TurnEventType
 from sparkth.plugins.compose.planner.types import ExistingPlan, PlanSnapshot, TurnRouting
 
 
 class TurnActivity:
-    """What a turn has done so far: who answered it last, the agents its steps went to,
-    in order, how far it took a plan, the existing one it was given or one it made, whether it showed
-    that plan, whether its planner dropped the existing one, and the document sections its steps selected."""
+    """Keeps track of what happened in a turn.
 
-    def __init__(self, existing_plan: ExistingPlan | None) -> None:
-        # A turn stopped before a hand-off returned has no agent.
+    It also tracks the turn's plan: how far it got, whether it was shown and whether the planner dropped it.
+
+    Args:
+        existing_plan: The existing plan from earlier messages, or None.
+        agent_in_progress: The agent in progress saved with the previous reply, or None.
+
+    Attributes:
+        routing: Which agent gave the latest answer, if any, and whether the message was refused.
+        agents: The agents that worked on this turn, in order.
+        section_selections: The document sections the agents picked.
+        agent_in_progress: The agent working on a step in progress, or None.
+        was_returned_to_planner: Whether an agent returned the author's message to the planner.
+    """
+
+    def __init__(self, existing_plan: ExistingPlan | None, agent_in_progress: str | None = None) -> None:
+        # Stays empty if the turn is stopped before an agent answers.
         self.routing = TurnRouting()
         self.agents: list[str] = []
         self._plan_steps = existing_plan.steps if existing_plan is not None else ()
@@ -22,13 +34,16 @@ class TurnActivity:
         self._is_plan_shown = False
         self._is_plan_dropped = False
         self.section_selections: list[SectionSelection] = []
+        # Updated only when a step ends. If the turn stops mid-step, the same agent stays in progress.
+        self.agent_in_progress = agent_in_progress
+        self.was_returned_to_planner = False
 
     def record(self, event: dict[str, Any]) -> None:
-        """Record what one event of the turn says it did.
+        """Update the activity from one event of the turn.
 
         Args:
-            event: a hand-off, a plan the turn made, a plan step that started or ran, the existing plan
-                dropped, or document sections a step selected; any other event is ignored
+            event: The event to record. Only routing, plan, document section and step-ended events are
+                recorded; any other event is ignored.
         """
         match event["type"]:
             case TurnEventType.ROUTED:
@@ -46,28 +61,40 @@ class TurnActivity:
                 self._is_plan_shown = True
             case TurnEventType.PLAN_DROPPED:
                 self._is_plan_dropped = True
+            case TurnEventType.STEP_ENDED:
+                in_progress = event["outcome"] == StepOutcome.IN_PROGRESS
+                self.agent_in_progress = event["agent"] if in_progress else None
+                self.was_returned_to_planner |= event["outcome"] == StepOutcome.RETURNED_TO_PLANNER
             case TurnEventType.STRUCTURED_REPLY if isinstance(event["reply"], SectionSelection):
                 self.section_selections.append(event["reply"])
 
     def get_plan_in_progress(self) -> ExistingPlan | None:
-        """The plan still in progress when the turn has run to its end, or None if:
-        1. None of its steps has started
-        2. Its last step has run
-        3. It is an existing plan the planner dropped.
-        An existing plan the turn didn't carry on is left unchanged."""
+        """Get the plan in progress after a turn that ended.
+
+        Returns:
+            The plan, or None when either the plan hasn't started, its last step has run, or the planner
+            dropped the plan. An existing plan is returned unchanged if the turn didn't touch it.
+        """
         return None if self._is_plan_dropped else self.get_plan_left_when_cut_short()
 
     def get_plan_left_when_cut_short(self) -> ExistingPlan | None:
-        """The plan still in progress when the turn is cut short, stopped by the author or by a failure, or
-        None when none of its steps has started or its last step has run. An existing plan the turn hadn't
-        carried on yet is left unchanged."""
+        """Get the plan in progress after a turn cut short, either by the author or by a failure.
+
+        Returns:
+            The plan, or None when either the plan hasn't started or its last step has run. An existing plan
+            is returned unchanged if the turn didn't touch it.
+        """
         finished = self._has_current_step_run and self._current_step >= len(self._plan_steps)
         if self._current_step == 0 or finished:
             return None
         return ExistingPlan(self._plan_steps, self._current_step, self._has_current_step_run)
 
     def get_plan_snapshot(self) -> PlanSnapshot | None:
-        """The plan as it stands, or None when the turn neither made a plan nor started a step of one."""
+        """Get the plan as it stands now.
+
+        Returns:
+            The plan, or None when the turn neither made a plan nor started a step of one.
+        """
         if not self._is_plan_shown:
             return None
         return PlanSnapshot(

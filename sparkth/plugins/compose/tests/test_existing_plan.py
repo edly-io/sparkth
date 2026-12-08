@@ -1,4 +1,4 @@
-"""Which plan a conversation's saved messages hand to its next message."""
+"""Reading the plan and the agent in progress back from a conversation's saved messages."""
 
 import json
 from dataclasses import asdict
@@ -9,7 +9,7 @@ import pytest
 from sparkth.plugins.compose.constants import MAX_PLAN_STEPS
 from sparkth.plugins.compose.models import Message
 from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep
-from sparkth.plugins.compose.routes.utils import get_existing_plan_or_none
+from sparkth.plugins.compose.routes.utils import get_agent_in_progress_or_none, get_existing_plan_or_none
 from sparkth.plugins.compose.tests.conftest import OTHER_AGENT, STUB_AGENT
 
 STEPS = (PlannedStep(STUB_AGENT.name, "Write the lesson"), PlannedStep(OTHER_AGENT.name, "Write an activity"))
@@ -74,3 +74,25 @@ def test_metadata_that_is_not_json_holds_none() -> None:
     reply = Message(conversation_id=1, role="assistant", content="Who are your learners?", model_metadata="{not json")
 
     assert get_existing_plan_or_none([reply]) is None
+
+
+AGENTS = (STUB_AGENT, OTHER_AGENT)
+
+
+def test_a_saved_agent_in_progress_reads_back() -> None:
+    assert get_agent_in_progress_or_none([_reply({"agent_in_progress": STUB_AGENT.name})], AGENTS) == STUB_AGENT.name
+
+
+@pytest.mark.parametrize("messages", [[], [_reply(None)], [_reply({})]], ids=["no_reply", "no_metadata", "no_agent"])
+def test_a_conversation_without_a_saved_agent_in_progress_holds_none(messages: list[Message]) -> None:
+    assert get_agent_in_progress_or_none(messages, AGENTS) is None
+
+
+def test_an_error_message_does_not_hide_the_agent_in_progress() -> None:
+    messages = [_reply({"agent_in_progress": STUB_AGENT.name}), _reply(None, is_error=True)]
+
+    assert get_agent_in_progress_or_none(messages, AGENTS) == STUB_AGENT.name
+
+
+def test_an_agent_in_progress_the_turn_no_longer_has_holds_none() -> None:
+    assert get_agent_in_progress_or_none([_reply({"agent_in_progress": STUB_AGENT.name})], [OTHER_AGENT]) is None
