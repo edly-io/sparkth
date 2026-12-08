@@ -5633,7 +5633,7 @@ export interface operations {
                 role_id?: number[] | null;
                 /** @description Keep the assignments at any of these scope kinds. */
                 scope?: string[] | null;
-                /** @description Keep the users whose name contains every word of this text. */
+                /** @description Keep the users whose name contains every word of this text. Only spaces is refused. */
                 search?: string | null;
                 /** @description The most users to list. */
                 limit?: number;

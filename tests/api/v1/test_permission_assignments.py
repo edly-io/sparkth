@@ -1,9 +1,14 @@
 """Tests for the API that lists the role assignments of users across roles."""
 
+import pytest
 from httpx import AsyncClient
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.api.v1.permissions.constants import MAX_ASSIGNMENT_FILTER_VALUES, MAX_ASSIGNMENT_PAGE_SIZE
+from sparkth.api.v1.permissions.constants import (
+    MAX_ASSIGNMENT_FILTER_VALUES,
+    MAX_ASSIGNMENT_PAGE_SIZE,
+    MAX_SCOPE_KIND_LENGTH,
+)
 from sparkth.core.models.user import User
 from sparkth.core.permissions.grants import assign_default_roles
 from sparkth.core.permissions.models import Group, Role
@@ -226,13 +231,37 @@ async def test_keeps_the_assignments_at_any_of_the_scopes_asked_for(
     assert {assignment["scope"] for assignment in body["assignments"]} == {"plugin", "user"}
 
 
+@pytest.mark.parametrize(
+    ("filter_name", "too_many"),
+    [
+        ("role_id", list(range(1, MAX_ASSIGNMENT_FILTER_VALUES + 2))),
+        ("scope", ["plugin"] * (MAX_ASSIGNMENT_FILTER_VALUES + 1)),
+    ],
+)
 async def test_rejects_more_filter_values_than_the_limit(
+    client: AsyncClient, session: AsyncSession, current_user: User, filter_name: str, too_many: list[int] | list[str]
+) -> None:
+    await grant_permissions(session, current_user, ["role.read"], "global", None)
+
+    response = await client.get(ASSIGNMENTS_URL, params={filter_name: too_many})
+
+    assert response.status_code == 422
+
+
+async def test_rejects_a_scope_longer_than_a_scope_kind_can_be(
     client: AsyncClient, session: AsyncSession, current_user: User
 ) -> None:
     await grant_permissions(session, current_user, ["role.read"], "global", None)
-    too_many = list(range(1, MAX_ASSIGNMENT_FILTER_VALUES + 2))
 
-    response = await client.get(ASSIGNMENTS_URL, params={"role_id": too_many})
+    response = await client.get(ASSIGNMENTS_URL, params={"scope": "x" * (MAX_SCOPE_KIND_LENGTH + 1)})
+
+    assert response.status_code == 422
+
+
+async def test_rejects_a_search_of_only_spaces(client: AsyncClient, session: AsyncSession, current_user: User) -> None:
+    await grant_permissions(session, current_user, ["role.read"], "global", None)
+
+    response = await client.get(ASSIGNMENTS_URL, params={"search": "   "})
 
     assert response.status_code == 422
 
@@ -252,7 +281,7 @@ async def test_keeps_only_the_assignments_matching_the_scope_and_the_search(
         await add_role_assignment(session, user, grader, scope, scope_object_id)
     await session.commit()
 
-    body = (await client.get(ASSIGNMENTS_URL, params={"scope": "plugin", "search": "cs"})).json()
+    body = (await client.get(ASSIGNMENTS_URL, params={"scope": "plugin", "search": "lead cs"})).json()
 
     assert body["total"] == 1
     assert [assignment["assignee_name"] for assignment in body["assignments"]] == ["cs-lead"]
