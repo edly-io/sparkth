@@ -608,7 +608,7 @@ def _record_unexpected_failure(turn: _Turn, exc: Exception) -> None:
         turn: The turn's data.
         exc: The error that failed the turn.
     """
-    logger.error("Turn failed unexpectedly: %s", exc)
+    logger.error("Conversation %s failed unexpectedly on %s: %s", turn.conversation_id, type(exc).__name__, exc)
     record_turn_failed(
         conversation_id=str(turn.conversation.uuid),
         provider=turn.provider_name,

@@ -1,10 +1,11 @@
 """End-to-end analytics tests for failed turns.
 
-Each drives a real request and asserts on rows that landed. `compose.turn_failed` is emitted
+Each drives a real request and asserts on rows that landed, or on the line it logged. `compose.turn_failed` is emitted
 from a detached task — its seams raise rather than return — so these join it with `join_live_tasks`
 before asserting.
 """
 
+import logging
 from collections.abc import AsyncGenerator
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -14,11 +15,13 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import select as sa_select
 from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
+from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.analytics.models import raw_events
 from sparkth.lib.models import User
 from sparkth.plugins.compose.detached import join_live_tasks
+from sparkth.plugins.compose.models import Conversation
 from sparkth.plugins.compose.tests.helpers import (
     START_CONVERSATION_URL,
     STREAM_TURN,
@@ -129,6 +132,30 @@ async def test_a_provider_failure_records_a_failed_turn(
     # The instructor's message was stored before the route raised, so it still counts.
     (sent,) = await _events(analytics_session, "compose.message_sent")
     assert sent["conversation_id"] == conversation_uuid
+
+
+async def test_an_unexpected_failure_is_logged_with_its_conversation_and_error_type(
+    client: AsyncClient,
+    current_user: User,
+    session: AsyncSession,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    config_id = await seed_llm_config(session, current_user.id or 1)
+    conversation_uuid = await seed_conversation(session, current_user.id or 1)
+    conversation_id = (await session.exec(select(Conversation.id))).one()
+
+    provider = _provider()
+    provider.create_llm.return_value = failing_model(RuntimeError("upstream exploded"))
+
+    with (
+        patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=provider),
+        caplog.at_level(logging.ERROR, logger="sparkth.plugins.compose.routes.utils.turn"),
+    ):
+        await _turn(client, config_id, conversation_uuid=conversation_uuid)
+        await join_live_tasks()
+
+    (logged,) = [record.getMessage() for record in caplog.records if "unexpectedly" in record.getMessage()]
+    assert logged == f"Conversation {conversation_id} failed unexpectedly on RuntimeError: upstream exploded"
 
 
 async def test_a_successful_turn_records_no_failure(

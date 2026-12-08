@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { requestConversationTurnStream, stopChatTurn } from "@/plugins/compose/src/client";
+import { requestConversationTurnStream, stopTurn } from "@/plugins/compose/src/client";
 import {
   ChatMessage,
   PlanSnapshot,
@@ -435,9 +435,7 @@ export function useChatStream({
     const turnId = liveTurnRef.current?.turnId;
     if (!turnId) return;
     setIsStopping(true);
-    await stopChatTurn(token, turnId).catch((err) =>
-      console.error("Failed to stop chat turn:", err),
-    );
+    await stopTurn(token, turnId).catch((err) => console.error("Failed to stop chat turn:", err));
   }, [token]);
 
   return { handleSend, stopGeneration, isStopping, isTurnLive };
