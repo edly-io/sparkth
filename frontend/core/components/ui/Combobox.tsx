@@ -164,6 +164,8 @@ export function Combobox<T>({
           }}
           onKeyDown={onKeyDown}
           onFocus={() => setIsOpen(true)}
+          // A click in a box that already has the focus fires no focus event.
+          onClick={() => setIsOpen(true)}
           onBlur={() => setIsOpen(false)}
           className={twMerge(
             "h-11 border py-0 pl-10 pr-3 text-[15px] focus:ring-4 focus:ring-primary-50",

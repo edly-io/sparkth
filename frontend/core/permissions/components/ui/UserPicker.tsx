@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
 import { Avatar } from "@/core/components/ui/Avatar";
-import { Combobox } from "@/core/permissions/components/ui/Combobox";
+import { Combobox } from "@/core/components/ui/Combobox";
 import { OptionText } from "@/core/permissions/components/ui/OptionText";
 import { SelectedList } from "@/core/permissions/components/ui/SelectedList";
 import { MAX_ASSIGNEES, MAX_SEARCH_QUERY_LENGTH } from "@/core/permissions/constants";
