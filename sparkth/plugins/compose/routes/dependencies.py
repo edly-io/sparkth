@@ -7,19 +7,15 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.lib.auth import get_current_user, get_current_user_id
 from sparkth.lib.db import get_async_session
 from sparkth.lib.llm import LLMConfigService, get_llm_service
-from sparkth.lib.log import get_logger
 from sparkth.lib.models import User
-from sparkth.lib.permissions import PLUGIN_USE, can
-from sparkth.lib.permissions.scopes import PLUGIN, USER, build_scope_path
+from sparkth.lib.permissions import PLUGIN_USE
+from sparkth.lib.permissions.scopes import PLUGIN
 from sparkth.lib.plugins import get_disabled_plugins
 from sparkth.plugins.compose.config import ComposeSettings, get_compose_settings
 from sparkth.plugins.compose.constants import COMPOSE_PLUGIN_NAME
 from sparkth.plugins.compose.models import Conversation
-from sparkth.plugins.compose.permissions import CONVERSATION_WRITE
 from sparkth.plugins.compose.schemas import ChatCompletionRequest
 from sparkth.plugins.compose.service import ComposeService, get_compose_service
-
-logger = get_logger(__name__)
 
 # Gates every authoring route on the caller being allowed to use Compose.
 require_compose_use = PLUGIN_USE.require_for_object(PLUGIN, COMPOSE_PLUGIN_NAME)
@@ -89,36 +85,3 @@ async def get_turn_conversation(
         return await service.get_conversation(session, request.conversation_id)
     # Empty provider and model: the stand-in is never saved.
     return Conversation(user_id=user_id, provider="", model="")
-
-
-async def get_attachable_document_ids(
-    document_ids: list[int] | None,
-    owner_id: int,
-    current_user: User,
-    session: AsyncSession,
-) -> list[int]:
-    """Return the document ids a turn may attach to its conversation.
-
-    Never refuses the turn: a caller without write access at the owner's user scope attaches nothing.
-
-    Args:
-        document_ids: The document ids the turn names.
-        owner_id: The id of the user who owns the conversation.
-        current_user: The user sending the turn.
-        session: The database session the permission is read through.
-
-    Returns:
-        The named ids when the caller holds write access at the owner's user scope, otherwise an empty list.
-    """
-    if not document_ids:
-        return []
-    owner_scope_path = build_scope_path(USER, str(owner_id))
-    if await can(current_user, CONVERSATION_WRITE, USER, owner_scope_path, session):
-        return document_ids
-    logger.warning(
-        "Dropped %d document(s) from a turn by user %s: no write access at the scope of conversation owner %s",
-        len(document_ids),
-        current_user.id,
-        owner_id,
-    )
-    return []
