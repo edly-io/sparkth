@@ -431,9 +431,15 @@ describe("AssignRolePage", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("does not call an assignment the API cannot take a missing role, user or group", async () => {
+  it("shows the API's own reason when it cannot take the assignment", async () => {
     assignRoleToGroups.mockRejectedValue(
-      new ApiRequestError({ message: "Not allowed at this scope", fieldErrors: {} }, 422),
+      new ApiRequestError(
+        {
+          message: "The user.read permission can't be granted at the group scope.",
+          fieldErrors: {},
+        },
+        422,
+      ),
     );
     await renderLoaded();
     await userEvent.click(screen.getByRole("button", { name: "Groups" }));
@@ -446,7 +452,7 @@ describe("AssignRolePage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Assign role" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Couldn't assign the role. Try again.",
+      "The user.read permission can't be granted at the group scope.",
     );
   });
 
