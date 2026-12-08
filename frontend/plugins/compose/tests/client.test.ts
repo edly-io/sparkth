@@ -46,7 +46,7 @@ describe("requestConversationTurnStream", () => {
     await requestConversationTurnStream(TOKEN, "conv-1", TURN_BODY);
 
     const request = sentRequest(spy);
-    expect(new URL(request.url).pathname).toBe("/api/v1/compose/conversations/conv-1");
+    expect(new URL(request.url).pathname).toBe("/api/v1/compose/conversations/conv-1/turns");
     expect(request.method).toBe("POST");
     expect(request.headers.get("authorization")).toBe("Bearer test-token");
     await expect(request.clone().json()).resolves.toEqual(TURN_BODY);
