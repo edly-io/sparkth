@@ -22,6 +22,7 @@ from sparkth.api.v1.permissions.schemas import (
     UserRoleAssignmentResponse,
     UserRoleAssignmentsCreate,
 )
+from sparkth.core.permissions import grants as grant_engine
 from sparkth.core.permissions import groups as group_engine
 from sparkth.core.permissions.grants import (
     get_role_assignment,
@@ -34,7 +35,6 @@ from sparkth.lib.permissions import (
     ROLE_ASSIGN,
     ROLE_READ,
     ROLE_REVOKE,
-    assign_role,
     get_permission_scope,
     revoke_role,
 )
@@ -93,10 +93,9 @@ async def assign_role_to_users(
     # ponytail: one lookup per user, capped by the request limit; one batched query if that ceiling rises.
     users = [await get_user(user_id, session) for user_id in user_ids]
     permission_scope = _resolve_grant_scope(payload.scope, payload.scope_object_id)
-    assignments = [
-        await assign_role(user_id, role.name, permission_scope, payload.scope_object_id, session)
-        for user_id in user_ids
-    ]
+    assignments = await grant_engine.assign_role_to_users(
+        user_ids, role.name, permission_scope, payload.scope_object_id, session
+    )
     response = [
         UserRoleAssignmentResponse.from_assignment(assignment, user, role.name)
         for assignment, user in zip(assignments, users)
@@ -167,10 +166,9 @@ async def assign_role_to_groups(
     # ponytail: one lookup per group, capped by the request limit; one batched query if that ceiling rises.
     groups = [await group_engine.get_group(group_id, session) for group_id in group_ids]
     permission_scope = _resolve_grant_scope(payload.scope, payload.scope_object_id)
-    assignments = [
-        await group_engine.assign_role_to_group(group_id, role.name, permission_scope, payload.scope_object_id, session)
-        for group_id in group_ids
-    ]
+    assignments = await group_engine.assign_role_to_groups(
+        group_ids, role.name, permission_scope, payload.scope_object_id, session
+    )
     response = [
         GroupRoleAssignmentResponse.from_assignment(assignment, group, role.name)
         for assignment, group in zip(assignments, groups)
