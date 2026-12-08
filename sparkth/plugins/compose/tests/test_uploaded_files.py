@@ -1,6 +1,7 @@
 """Files uploaded from the computer come with one turn, and the cache keeps them for the turns after it."""
 
 import json
+from collections.abc import Mapping, Sequence
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -10,7 +11,11 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.models import User
 from sparkth.lib.testing import FakeRedis
-from sparkth.plugins.compose.constants import MAX_COMBINED_UPLOAD_BYTES, UPLOADED_FILES_TTL_SECONDS
+from sparkth.plugins.compose.constants import (
+    MAX_COMBINED_UPLOAD_BYTES,
+    MAX_UPLOADED_FILE_TEXT_CHARS,
+    UPLOADED_FILES_TTL_SECONDS,
+)
 from sparkth.plugins.compose.planner import TurnRouting
 from sparkth.plugins.compose.schemas import UploadedFile
 from sparkth.plugins.compose.tests.helpers import (
@@ -25,7 +30,7 @@ WEEK1_FILE = UploadedFile(name="week1.txt", text="Photosynthesis basics")
 
 
 async def _complete_turn(
-    client: AsyncClient, config_id: int, conversation_uuid: str, text: str, files: list[dict[str, str]]
+    client: AsyncClient, config_id: int, conversation_uuid: str, text: str, files: Sequence[Mapping[str, object]]
 ) -> tuple[list[dict[str, object]], list[UploadedFile]]:
     """Send one turn and return the messages the turn was given, then the files in its context."""
     reply = {"content": "Here is the outline.", "metadata": {}, "routing": TurnRouting()}
@@ -146,14 +151,14 @@ async def test_a_turn_still_gets_its_files_when_the_cache_cannot_be_reached(
     "file",
     [
         pytest.param({"name": "a" * 256, "text": "notes"}, id="name-too-long"),
+        pytest.param({"name": "notes.txt", "text": "notes", "size": -1}, id="negative-size"),
         pytest.param(
-            {"name": "notes.txt", "text": "a" * (MAX_COMBINED_UPLOAD_BYTES + 1)},
-            id="more-text-than-a-conversation-may-keep",
+            {"name": "packed.pdf", "text": "a" * (MAX_UPLOADED_FILE_TEXT_CHARS + 1), "size": 2048}, id="text-too-long"
         ),
     ],
 )
 async def test_a_file_outside_its_limits_is_refused_before_the_turn_starts(
-    client: AsyncClient, current_user: User, session: AsyncSession, fake_redis: FakeRedis, file: dict[str, str]
+    client: AsyncClient, current_user: User, session: AsyncSession, fake_redis: FakeRedis, file: dict[str, object]
 ) -> None:
     config_id = await seed_llm_config(session, current_user.id or 1)
     conversation_uuid = await seed_conversation(session, current_user.id or 1)
@@ -177,13 +182,12 @@ async def test_a_turn_taking_the_conversations_files_over_the_limit_is_refused_a
 ) -> None:
     config_id = await seed_llm_config(session, current_user.id or 1)
     conversation_uuid = await seed_conversation(session, current_user.id or 1)
-    kilobyte = "a" * 1024
     await _complete_turn(
         client,
         config_id,
         conversation_uuid,
         "Outline a course from this",
-        [{"name": "big.txt", "text": kilobyte * (MAX_COMBINED_UPLOAD_BYTES // 1024 - 1)}],
+        [{"name": "big.pdf", "text": "Week 1", "size": MAX_COMBINED_UPLOAD_BYTES - 1024}],
     )
     kept_before = dict(fake_redis.store)
 
@@ -192,19 +196,46 @@ async def test_a_turn_taking_the_conversations_files_over_the_limit_is_refused_a
         json={
             "llm_config_id": config_id,
             "messages": [{"role": "user", "content": "And this one"}],
-            "files": [{"name": "more.txt", "text": kilobyte + "a"}],
+            "files": [{"name": "more.pdf", "text": "Week 2", "size": 1025}],
             "stream": False,
         },
     )
 
     assert response.status_code == 413
-    assert response.json() == {"detail": "The files in this conversation can total at most 100 KB."}
+    assert response.json() == {
+        "detail": "These files weren't attached. A conversation can hold up to 100 KB of attachments."
+    }
     assert fake_redis.store == kept_before
     stored = await stored_messages(session, conversation_uuid)
     assert [message.content for message in stored] == ["Outline a course from this", "Here is the outline."]
 
     # The refused turn gave the conversation back, so the next one runs.
     await _complete_turn(client, config_id, conversation_uuid, "Never mind the second file", [])
+
+
+async def test_a_small_file_is_accepted_with_more_text_than_the_size_limit(
+    client: AsyncClient, current_user: User, session: AsyncSession, fake_redis: FakeRedis
+) -> None:
+    config_id = await seed_llm_config(session, current_user.id or 1)
+    conversation_uuid = await seed_conversation(session, current_user.id or 1)
+    packed = {"name": "packed.pdf", "text": "a" * (MAX_COMBINED_UPLOAD_BYTES + 1), "size": 2048}
+
+    _, context_files = await _complete_turn(client, config_id, conversation_uuid, "Outline a course", [packed])
+
+    assert [file.name for file in context_files] == ["packed.pdf"]
+
+
+async def test_a_file_sent_without_its_size_counts_as_nothing_toward_the_size_limit(
+    client: AsyncClient, current_user: User, session: AsyncSession, fake_redis: FakeRedis
+) -> None:
+    config_id = await seed_llm_config(session, current_user.id or 1)
+    conversation_uuid = await seed_conversation(session, current_user.id or 1)
+    full = {"name": "full.pdf", "text": "Week 1", "size": MAX_COMBINED_UPLOAD_BYTES}
+    await _complete_turn(client, config_id, conversation_uuid, "Outline a course from this", [full])
+
+    _, context_files = await _complete_turn(client, config_id, conversation_uuid, "And this", [WEEK1])
+
+    assert [file.name for file in context_files] == ["full.pdf", "week1.txt"]
 
 
 async def test_a_file_over_the_token_cap_is_kept_cut_and_earlier_files_are_untouched(
@@ -249,12 +280,13 @@ async def test_a_conversations_uploaded_files_are_listed_without_their_text(
 ) -> None:
     config_id = await seed_llm_config(session, current_user.id or 1)
     conversation_uuid = await seed_conversation(session, current_user.id or 1)
-    await _complete_turn(client, config_id, conversation_uuid, "Outline a course from this", [WEEK1])
+    week1_pdf = {"name": "week1.pdf", "text": "Photosynthesis basics", "size": 2048}
+    await _complete_turn(client, config_id, conversation_uuid, "Outline a course from this", [week1_pdf])
 
     response = await client.get(f"/api/v1/compose/conversations/{conversation_uuid}/uploaded-files")
 
     assert response.status_code == 200
-    assert response.json() == [{"name": "week1.txt", "size": len("Photosynthesis basics")}]
+    assert response.json() == [{"name": "week1.pdf", "size": 2048}]
 
 
 async def test_a_conversation_with_no_uploaded_files_lists_none(
@@ -283,16 +315,18 @@ async def test_a_removed_file_is_no_longer_listed_or_in_the_context(
 ) -> None:
     config_id = await seed_llm_config(session, current_user.id or 1)
     conversation_uuid = await seed_conversation(session, current_user.id or 1)
-    notes = {"name": "notes.txt", "text": "Cell division"}
-    await _complete_turn(client, config_id, conversation_uuid, "Outline a course from these", [WEEK1, notes])
+    notes = UploadedFile(name="notes.txt", text="Cell division", size=13)
+    await _complete_turn(
+        client, config_id, conversation_uuid, "Outline a course from these", [WEEK1, notes.model_dump()]
+    )
 
     response = await client.delete(f"/api/v1/compose/conversations/{conversation_uuid}/uploaded-files/week1.txt")
 
     assert response.status_code == 204
     listed = await client.get(f"/api/v1/compose/conversations/{conversation_uuid}/uploaded-files")
-    assert listed.json() == [{"name": "notes.txt", "size": len("Cell division")}]
+    assert listed.json() == [{"name": "notes.txt", "size": 13}]
     _, context_files = await _complete_turn(client, config_id, conversation_uuid, "Add a quiz", [])
-    assert context_files == [UploadedFile(**notes)]
+    assert context_files == [notes]
 
 
 async def test_removing_a_conversations_last_file_leaves_none_in_the_cache(

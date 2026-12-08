@@ -332,8 +332,8 @@ export function useChatStream({
       setMessages((prev) => [...prev, userMessage]);
 
       // A file goes to the server once, with this message; the server keeps it for the later ones.
-      const files = attachments.flatMap(({ name, text }) =>
-        text === undefined ? [] : [{ name, text }],
+      const files = attachments.flatMap(({ name, text, size }) =>
+        text === undefined ? [] : [{ name, text, size }],
       );
       const assistantId = crypto.randomUUID();
 

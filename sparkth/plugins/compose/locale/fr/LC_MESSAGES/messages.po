@@ -75,10 +75,12 @@ msgstr "Document introuvable ou inaccessible"
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
 #: sparkth/plugins/compose/uploaded_files.py:56
 #, python-brace-format
-msgid "The files in this conversation can total at most {limit_kb} KB."
+msgid ""
+"These files weren't attached. A conversation can hold up to {limit_kb} KB"
+" of attachments."
 msgstr ""
-"Les fichiers de cette conversation peuvent totaliser au maximum "
-"{limit_kb} Ko."
+"Ces fichiers n'ont pas été joints. Une conversation accepte jusqu'à "
+"{limit_kb} Ko de pièces jointes."
 
 #: sparkth/plugins/compose/analytics/reads.py:90
 msgid "Conversations started"

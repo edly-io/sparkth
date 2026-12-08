@@ -477,11 +477,11 @@ describe("useChatStream — files uploaded from the computer", () => {
     return requestConversationTurnStream.mock.calls[0][2];
   }
 
-  it("sends the typed text as the message and the files beside it", async () => {
-    const body = await sendWith([{ name: "syllabus.txt", size: 13, text: "Week 1: cells" }]);
+  it("sends the typed text as the message and the files beside it, each with its size", async () => {
+    const body = await sendWith([{ name: "syllabus.pdf", size: 2048, text: "Week 1: cells" }]);
 
     expect(body.messages).toEqual([{ role: "user", content: "Build a quiz" }]);
-    expect(body.files).toEqual([{ name: "syllabus.txt", text: "Week 1: cells" }]);
+    expect(body.files).toEqual([{ name: "syllabus.pdf", text: "Week 1: cells", size: 2048 }]);
   });
 
   it("sends no files with a message that has none", async () => {

@@ -54,15 +54,15 @@ async def update_file_context(conversation_uuid: UUID, new_files: list[UploadedF
         a file that crossed the cap has lost its end, and the files after it are dropped.
 
     Raises:
-        UploadedFilesTooLarge: The new files would take the conversation's files' text over the size limit.
+        UploadedFilesTooLarge: The new files would take the conversation's files over the size limit.
             Nothing is kept.
     """
     existing_files = await get_uploaded_files(conversation_uuid)
     new_names = {file.name for file in new_files}
     files = [file for file in existing_files if file.name not in new_names] + new_files
-    if new_files and sum(len(file.text) for file in files) > MAX_COMBINED_UPLOAD_BYTES:
+    if new_files and sum(file.size for file in files) > MAX_COMBINED_UPLOAD_BYTES:
         raise UploadedFilesTooLarge(
-            _("The files in this conversation can total at most {limit_kb} KB.").format(
+            _("These files weren't attached. A conversation can hold up to {limit_kb} KB of attachments.").format(
                 limit_kb=MAX_COMBINED_UPLOAD_BYTES // 1024
             )
         )
