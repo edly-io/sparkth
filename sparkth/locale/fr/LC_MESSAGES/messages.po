@@ -52,8 +52,8 @@ msgid "Only .txt and .pdf files are supported"
 msgstr "Seuls les fichiers .txt et .pdf sont pris en charge"
 
 #: sparkth/api/v1/file_upload/routes.py:55
-msgid "File size exceeds {limit_mb}MB limit"
-msgstr "Le fichier dépasse la limite de {limit_mb} Mo"
+msgid "File size exceeds {limit_kb} KB limit"
+msgstr "Le fichier dépasse la limite de {limit_kb} Ko"
 
 #: sparkth/api/v1/file_upload/routes.py:69
 msgid "No text could be read from this file"
