@@ -5,11 +5,11 @@ import { getRestoredStreamData, useChatStream } from "@/plugins/compose/src/hook
 import type { ChatMessage, TextAttachment } from "@/plugins/compose/src/types";
 
 const requestConversationTurnStream = vi.fn();
-const stopChatTurn = vi.fn().mockResolvedValue(undefined);
+const stopTurn = vi.fn().mockResolvedValue(undefined);
 
 vi.mock("@/plugins/compose/src/client", () => ({
   requestConversationTurnStream: (...args: unknown[]) => requestConversationTurnStream(...args),
-  stopChatTurn: (...args: unknown[]) => stopChatTurn(...args),
+  stopTurn: (...args: unknown[]) => stopTurn(...args),
 }));
 
 // Serves the payloads exactly as sparkth/plugins/compose/routes/utils/stream_processor.py writes
@@ -323,7 +323,7 @@ describe("useChatStream — stopping", () => {
       await Promise.all([stream.send(), stream.stopGeneration()]);
     });
     const body = requestConversationTurnStream.mock.calls[0][2];
-    expect(stopChatTurn).toHaveBeenCalledWith("test-token", body.turn_id);
+    expect(stopTurn).toHaveBeenCalledWith("test-token", body.turn_id);
   });
 
   it("does nothing when no turn has been sent", async () => {
@@ -331,7 +331,7 @@ describe("useChatStream — stopping", () => {
     await act(async () => {
       await stream.stopGeneration();
     });
-    expect(stopChatTurn).not.toHaveBeenCalled();
+    expect(stopTurn).not.toHaveBeenCalled();
   });
 
   it("clears the stopping flag once the turn has ended", async () => {
@@ -408,7 +408,7 @@ describe("useChatStream — one turn at a time", () => {
     });
 
     const secondTurnId = requestConversationTurnStream.mock.calls[1][2].turn_id;
-    expect(stopChatTurn).toHaveBeenCalledWith("test-token", secondTurnId);
+    expect(stopTurn).toHaveBeenCalledWith("test-token", secondTurnId);
   });
 
   it("reports a turn live only in the conversation that sent it", async () => {

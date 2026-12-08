@@ -53,7 +53,7 @@ export async function requestConversationTurnStream(
 }
 
 // A 404 means the turn already finished, which is the same outcome the caller wanted.
-export async function stopChatTurn(token: string | null, turnId: string): Promise<void> {
+export async function stopTurn(token: string | null, turnId: string): Promise<void> {
   try {
     await api.POST("/api/v1/compose/turns/{turn_id}/stop", {
       params: { path: { turn_id: turnId } },
