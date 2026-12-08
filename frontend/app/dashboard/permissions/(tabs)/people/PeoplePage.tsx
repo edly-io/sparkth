@@ -14,11 +14,11 @@ import { Spinner } from "@/core/components/ui/Spinner";
 import { groupRoleAssignmentsByAssignee } from "@/core/permissions/assignees";
 import { listRoleAssignments, revokeUserRoleAssignment } from "@/core/permissions/client";
 import {
-  SEARCH_DELAY_MS,
   ASSIGNMENTS_PAGE_SIZE,
   MAX_SEARCH_QUERY_LENGTH,
   SCOPES,
 } from "@/core/permissions/constants";
+import { SEARCH_DELAY_MS } from "@/core/users/constants";
 import { AssigneeRolesTable } from "@/core/permissions/components/ui/AssigneeRolesTable";
 import {
   useCanAssignRoles,

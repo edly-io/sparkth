@@ -6,7 +6,7 @@ import { twMerge } from "tailwind-merge";
 import { Alert } from "@/core/components/ui/Alert";
 import { Combobox } from "@/core/components/ui/Combobox";
 import { UserPicker } from "@/core/permissions/components/ui/UserPicker";
-import { MIN_SEARCH_QUERY_LENGTH } from "@/core/permissions/constants";
+import { MIN_SEARCH_QUERY_LENGTH } from "@/core/users/constants";
 import { useOptionFilter } from "@/core/permissions/hooks";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import { displayNameOf } from "@/core/plugins/metadata";
