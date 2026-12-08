@@ -6,6 +6,7 @@ from uuid import UUID
 from fastapi.responses import StreamingResponse
 from langchain_core.exceptions import LangChainException
 from pydantic import ValidationError
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.lib.i18n import _
@@ -18,9 +19,9 @@ from sparkth.lib.llm import (
     small_model_for,
 )
 from sparkth.lib.log import get_logger
-from sparkth.lib.models import LLMConfig
-from sparkth.lib.permissions import PLUGIN_USE, get_accessible_scope_object_ids
-from sparkth.lib.permissions.scopes import PLUGIN
+from sparkth.lib.models import LLMConfig, User
+from sparkth.lib.permissions import PLUGIN_USE, can, get_accessible_scope_object_ids
+from sparkth.lib.permissions.scopes import PLUGIN, USER, build_scope_path
 from sparkth.lib.rag import bind_readable_document_ids
 from sparkth.plugins.compose.analytics import (
     ComposeAttachmentAnalytics,
@@ -44,8 +45,9 @@ from sparkth.plugins.compose.exceptions import (
 from sparkth.plugins.compose.lib.hooks import Agent, enabled_agents
 from sparkth.plugins.compose.llm import complete_turn
 from sparkth.plugins.compose.models import Conversation, Message
+from sparkth.plugins.compose.permissions import CONVERSATION_WRITE
 from sparkth.plugins.compose.planner import PlannerSetup
-from sparkth.plugins.compose.routes.dependencies import TurnDependencies, get_attachable_document_ids
+from sparkth.plugins.compose.routes.dependencies import TurnDependencies
 from sparkth.plugins.compose.routes.utils import get_existing_plan_or_none
 from sparkth.plugins.compose.routes.utils.live_turns import (
     claim_conversation,
@@ -112,6 +114,39 @@ class _TurnData:
     api_key: str
     turn_analytics: ComposeTurnAnalytics
     attachment_analytics: ComposeAttachmentAnalytics
+
+
+async def _get_attachable_document_ids(
+    document_ids: list[int] | None,
+    owner_id: int,
+    current_user: User,
+    session: AsyncSession,
+) -> list[int]:
+    """Return the document ids a turn may attach to its conversation.
+
+    Never refuses the turn: a caller without write access at the owner's user scope attaches nothing.
+
+    Args:
+        document_ids: The document ids the turn names.
+        owner_id: The id of the user who owns the conversation.
+        current_user: The user sending the turn.
+        session: The database session the permission is read through.
+
+    Returns:
+        The named ids when the caller holds write access at the owner's user scope, otherwise an empty list.
+    """
+    if not document_ids:
+        return []
+    owner_scope_path = build_scope_path(USER, str(owner_id))
+    if await can(current_user, CONVERSATION_WRITE, USER, owner_scope_path, session):
+        return document_ids
+    logger.warning(
+        "Dropped %d document(s) from a turn by user %s: no write access at the scope of conversation owner %s",
+        len(document_ids),
+        current_user.id,
+        owner_id,
+    )
+    return []
 
 
 async def _get_usable_llm_config(
@@ -597,7 +632,7 @@ async def run_turn(
         ConversationNotFound: No conversation has the given uuid.
         UploadedFilesTooLarge: The turn's files take the conversation over the size it may keep.
     """
-    attachable_document_ids = await get_attachable_document_ids(
+    attachable_document_ids = await _get_attachable_document_ids(
         request.document_ids, owner_id, dependencies.current_user, dependencies.session
     )
     try:
