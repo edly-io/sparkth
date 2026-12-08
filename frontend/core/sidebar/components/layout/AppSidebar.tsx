@@ -2,16 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
 import {
   Settings,
-  Puzzle,
   ChevronDown,
   LogOut,
   User as UserIcon,
   X,
   PanelLeftClose,
   PanelLeft,
-  Key,
   ShieldCheck,
   BookOpen,
 } from "lucide-react";
@@ -19,7 +18,14 @@ import { usePluginContext } from "@/core/plugins/context";
 import { sidebarItemsFrom, type SidebarItem } from "@/core/sidebar/sidebarItems";
 import { resolvePluginIcon } from "@/core/components/ui/icons";
 import { GATED_SIDEBAR_LINKS } from "@/core/sidebar/gatedSidebarLinks";
+import {
+  CONFIGURATION_LINKS,
+  SIDEBAR_CATEGORIES,
+  type SidebarCategoryKey,
+  type SidebarLinkSpec,
+} from "@/core/sidebar/sidebarCategories";
 import { SidebarLink } from "@/core/sidebar/components/ui/SidebarLink/SidebarLink";
+import { SidebarCategory } from "@/core/sidebar/components/ui/SidebarCategory/SidebarCategory";
 import Image from "next/image";
 import { Spinner } from "@/core/components/ui/Spinner";
 import { SparkthLogo } from "@/core/components/ui/SparkthLogo";
@@ -66,6 +72,35 @@ export default function AppSidebar({
 
   const handleLinkClick = () => {
     if (onNavigate) onNavigate();
+  };
+
+  const renderLink = (link: SidebarLinkSpec) => (
+    <SidebarLink
+      key={link.key}
+      href={`${basePath}/${link.route}`}
+      label={link.label}
+      icon={link.icon}
+      isActive={isActiveRoute(link.activeKey ?? link.route)}
+      isCollapsed={isCollapsedDesktop}
+      onClick={handleLinkClick}
+    />
+  );
+
+  const categoryLinks: Record<SidebarCategoryKey, ReactNode[]> = {
+    configuration: CONFIGURATION_LINKS.map(renderLink),
+    administration: GATED_SIDEBAR_LINKS.filter((link) => sidebarPermissions?.[link.key]).map(
+      renderLink,
+    ),
+    plugins: sidebarItems.map((item) => (
+      <PluginSidebarLink
+        key={item.name}
+        item={item}
+        basePath={basePath}
+        isActive={isActiveRoute(item.name)}
+        onClick={handleLinkClick}
+        isCollapsed={isCollapsedDesktop}
+      />
+    )),
   };
 
   const sidebarWidth = variant === "mobile" ? "w-full" : isCollapsed ? "w-16" : "w-64";
@@ -152,83 +187,23 @@ export default function AppSidebar({
           </div>
         ) : (
           <>
-            {sidebarItems.map((item) => (
-              <PluginSidebarLink
-                key={item.name}
-                item={item}
-                basePath={basePath}
-                isActive={isActiveRoute(item.name)}
-                onClick={handleLinkClick}
-                isCollapsed={isCollapsed && variant === "desktop"}
-              />
+            {SIDEBAR_CATEGORIES.map(({ key, label }) => (
+              <SidebarCategory key={key} label={label} isCollapsed={isCollapsedDesktop}>
+                {categoryLinks[key]}
+              </SidebarCategory>
             ))}
 
-            <div>
-              <Link
-                href={`${basePath}/settings`}
-                onClick={handleLinkClick}
-                className={`
-                  flex items-center gap-3 px-3 py-2 min-h-[40px] rounded-lg transition-colors
-                  ${isCollapsed && variant === "desktop" ? "justify-center" : ""}
-                  ${
-                    isActiveRoute("settings")
-                      ? "bg-primary-500/15 text-primary-600 dark:text-primary-400 border-l-3 border-primary-500"
-                      : "text-foreground hover:bg-surface-variant"
-                  }
-                `}
-                title={isCollapsed ? "Settings" : undefined}
-              >
-                <Puzzle className="w-5 h-5 flex-shrink-0" />
-                {!(isCollapsed && variant === "desktop") && (
-                  <span className="font-medium">Settings</span>
-                )}
-              </Link>
-            </div>
-
-            <div>
-              <Link
-                href={`${basePath}/llm/configure`}
-                onClick={handleLinkClick}
-                aria-label="AI Keys"
-                className={`
-                  flex items-center gap-3 px-3 py-2 min-h-[40px] rounded-lg transition-colors
-                  ${isCollapsed && variant === "desktop" ? "justify-center" : ""}
-                  ${
-                    isActiveRoute("llm")
-                      ? "bg-primary-500/15 text-primary-600 dark:text-primary-400 border-l-3 border-primary-500"
-                      : "text-foreground hover:bg-surface-variant"
-                  }
-                `}
-                title={isCollapsed ? "AI Keys" : undefined}
-              >
-                <Key className="w-5 h-5 flex-shrink-0" />
-                {!(isCollapsed && variant === "desktop") && (
-                  <span className="font-medium">AI Keys</span>
-                )}
-              </Link>
-            </div>
-
-            {GATED_SIDEBAR_LINKS.filter((link) => sidebarPermissions?.[link.key]).map((link) => (
+            <div className="border-t border-border pt-2">
               <SidebarLink
-                key={link.key}
-                href={`${basePath}/${link.route}`}
-                label={link.label}
-                icon={link.icon}
-                isActive={isActiveRoute(link.activeKey ?? link.route)}
-                isCollapsed={isCollapsed && variant === "desktop"}
+                href="https://edly-io.github.io/sparkth/"
+                label="Documentation"
+                icon={BookOpen}
+                isActive={false}
+                isCollapsed={isCollapsedDesktop}
                 onClick={handleLinkClick}
+                external
               />
-            ))}
-
-            <SidebarLink
-              href="https://edly-io.github.io/sparkth/"
-              label="Documentation"
-              icon={BookOpen}
-              isActive={false}
-              isCollapsed={isCollapsed && variant === "desktop"}
-              onClick={handleLinkClick}
-              external
-            />
+            </div>
           </>
         )}
       </div>
