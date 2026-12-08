@@ -7,6 +7,7 @@ Tests for the conversation UUID feature:
   - Reads and turns are checked at the conversation, a first message at the caller's user scope
 """
 
+import logging
 from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any, cast
@@ -811,6 +812,31 @@ class TestTurnWriteGate:
         assert skipped == (
             [] if attached else [{"conversation_id": str(conv_uuid), "requested_count": 1, "skipped_count": 1}]
         )
+
+    async def test_a_turn_that_drops_its_documents_logs_the_conversation(
+        self,
+        client: httpx.AsyncClient,
+        current_user: MagicMock,
+        session: AsyncSession,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        conv_uuid = await _owned_by(session, OWNER_ID)
+        config_id = await seed_llm_config(session, 1)
+        document = Document(user_id=OWNER_ID, name="owner.pdf", status=DocumentStatus.READY)
+        session.add(document)
+        await session.flush()
+        document_id = document.id
+        await grant_permission_at_scope(session, 1, WRITE, CONVERSATION, str(conv_uuid))
+        await session.commit()
+
+        with (
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_answering_provider()),
+            caplog.at_level(logging.WARNING, logger="sparkth.plugins.compose.routes.utils.turn"),
+        ):
+            await client.post(COMPLETIONS_URL, json={**_turn(config_id, conv_uuid), "document_ids": [document_id]})
+
+        (dropped,) = [record.getMessage() for record in caplog.records if "Dropped" in record.getMessage()]
+        assert f"(conversation {conv_uuid})" in dropped
 
     async def test_owner_first_message_attaches_named_documents(
         self, client: httpx.AsyncClient, current_user: MagicMock, session: AsyncSession

@@ -118,6 +118,7 @@ class _TurnData:
 
 async def _get_attachable_document_ids(
     document_ids: list[int] | None,
+    conversation_uuid: UUID | None,
     owner_id: int,
     current_user: User,
     session: AsyncSession,
@@ -128,6 +129,7 @@ async def _get_attachable_document_ids(
 
     Args:
         document_ids: The document ids the turn names.
+        conversation_uuid: The conversation the turn goes into, or None when it starts one.
         owner_id: The id of the user who owns the conversation.
         current_user: The user sending the turn.
         session: The database session the permission is read through.
@@ -141,10 +143,12 @@ async def _get_attachable_document_ids(
     if await can(current_user, CONVERSATION_WRITE, USER, owner_scope_path, session):
         return document_ids
     logger.warning(
-        "Dropped %d document(s) from a turn by user %s: no write access at the scope of conversation owner %s",
+        "Dropped %d document(s) from a turn by user %s: no write access at the scope of conversation owner %s "
+        "(conversation %s)",
         len(document_ids),
         current_user.id,
         owner_id,
+        conversation_uuid,
     )
     return []
 
@@ -633,7 +637,7 @@ async def run_turn(
         UploadedFilesTooLarge: The turn's files take the conversation over the size it may keep.
     """
     attachable_document_ids = await _get_attachable_document_ids(
-        request.document_ids, owner_id, dependencies.current_user, dependencies.session
+        request.document_ids, conversation_uuid, owner_id, dependencies.current_user, dependencies.session
     )
     try:
         llm_config, api_key = await _get_usable_llm_config(request, dependencies)
