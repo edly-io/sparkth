@@ -3,7 +3,7 @@
 import { useId } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { Combobox } from "@/core/permissions/components/ui/Combobox";
+import { Combobox } from "@/core/components/ui/Combobox";
 import { useOptionFilter } from "@/core/permissions/hooks";
 import { RiskChips } from "@/core/permissions/components/ui/RiskChips";
 import { getRolePath } from "@/core/permissions/paths";
