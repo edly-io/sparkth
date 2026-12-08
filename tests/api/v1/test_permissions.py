@@ -336,7 +336,7 @@ async def test_a_core_permission_is_listed_with_what_it_is_for(client: AsyncClie
         "category": "Users & access",
         "risks": ["delegates_access"],
         "requires": [],
-        "scopes": ["role", "global"],
+        "scopes": ["global", "role"],
     }
 
 

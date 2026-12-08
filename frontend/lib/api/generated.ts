@@ -3145,7 +3145,7 @@ export interface components {
             risks: components["schemas"]["PermissionRisk"][];
             /**
              * Scopes
-             * @description Every scope the permission can be granted at, the allowed parents of its own scopes included.
+             * @description Every scope the permission can be granted at, the allowed parents of its own scopes included, in alphabetical order.
              */
             scopes: string[];
         };
