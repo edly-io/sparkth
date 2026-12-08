@@ -17,7 +17,7 @@ import { RolePicker } from "@/core/permissions/components/ui/RolePicker";
 import { ScopePicker } from "@/core/permissions/components/ui/ScopePicker";
 import { UserPicker } from "@/core/permissions/components/ui/UserPicker";
 import { useRoleAccess } from "@/core/permissions/hooks";
-import { ASSIGN_TO, MAX_ASSIGNEES } from "@/core/permissions/constants";
+import { ASSIGN_STEPS, ASSIGN_TO, MAX_ASSIGNEES } from "@/core/permissions/constants";
 import { MIN_SEARCH_QUERY_LENGTH } from "@/core/users/constants";
 import { isScopeComplete } from "@/core/permissions/scopes";
 import { PEOPLE_AND_ACCESS_PATH } from "@/core/permissions/paths";
@@ -47,8 +47,8 @@ const SUBMIT_ERRORS = {
 } as const;
 
 /**
- * Picks who gets a role, several users or several groups, which role they get, and then where it
- * applies. Shows the no-access page to anyone without the permissions it needs.
+ * Picks who gets a role, several users or several groups, then which role, then where it applies, a
+ * step each. Shows the no-access page to anyone without the permissions it needs.
  */
 export default function AssignRolePage() {
   const t = useTranslations("permissions");
@@ -59,7 +59,7 @@ export default function AssignRolePage() {
   const rolesAndGroups = useRolesAndGroups();
   const assignment = useAssignRole();
   const { plugins, loading: pluginsLoading, error: pluginsError } = usePluginContext();
-  const [step, setStep] = useState<AssignStep>("whoAndRole");
+  const [step, setStep] = useState<AssignStep>("who");
   const [assignTo, setAssignTo] = useState<AssignTo>("users");
   const [users, setUsers] = useState<SelectedUser[]>([]);
   const [groups, setGroups] = useState<GroupResponse[]>([]);
@@ -101,6 +101,7 @@ export default function AssignRolePage() {
     .filter((offered) => offered.is_default)
     .map((offered) => formatRoleName(offered.name));
   const assignees = assignTo === "users" ? users : groups;
+  const stepIndex = ASSIGN_STEPS.indexOf(step);
   const submitError =
     assignment.status === "idle" || assignment.status === "saving"
       ? null
@@ -149,65 +150,69 @@ export default function AssignRolePage() {
       </header>
       <StepList current={step} />
 
-      {step === "whoAndRole" && (
+      {step === "who" && (
+        <section aria-labelledby="assign-assignee" className="mt-7 space-y-4">
+          <h2
+            id="assign-assignee"
+            ref={stepHeading}
+            tabIndex={-1}
+            className="text-lg font-semibold text-foreground outline-none"
+          >
+            {t("assign.assignee.heading")}
+          </h2>
+          <div
+            role="group"
+            aria-label={t("assign.assignee.kind")}
+            className="inline-flex gap-1 rounded-lg bg-surface-variant p-0.5"
+          >
+            {ASSIGN_TO.map((kind) => (
+              <button
+                key={kind}
+                type="button"
+                aria-pressed={assignTo === kind}
+                onClick={() => setAssignTo(kind)}
+                className={twMerge(
+                  "min-h-8 rounded-md px-3 text-sm font-medium text-muted-foreground",
+                  assignTo === kind
+                    ? "bg-card font-semibold text-foreground shadow-sm"
+                    : "hover:text-foreground",
+                )}
+              >
+                {t(`assign.assignee.${kind}`)}
+              </button>
+            ))}
+          </div>
+          {assignTo === "users" ? (
+            <UserPicker
+              label={t("assign.users.label")}
+              hint={t("assign.users.hint", { min: MIN_SEARCH_QUERY_LENGTH, max: MAX_ASSIGNEES })}
+              getNoMatches={(search) => t("assign.users.noMatches", { search })}
+              multiple
+              selected={users}
+              onChange={setUsers}
+            />
+          ) : (
+            <div className="space-y-2">
+              <GroupPicker groups={rolesAndGroups.groups} selected={groups} onChange={setGroups} />
+              {rolesAndGroups.groups.length > 0 && (
+                <p className="max-w-xl text-[13px] text-muted-foreground">
+                  {t("assign.assignee.groupNote")}
+                </p>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+
+      {step === "role" && (
         <>
-          <section aria-labelledby="assign-assignee" className="mt-7 space-y-4">
+          <section aria-labelledby="assign-role" className="mt-7 space-y-3">
             <h2
-              id="assign-assignee"
+              id="assign-role"
               ref={stepHeading}
               tabIndex={-1}
               className="text-lg font-semibold text-foreground outline-none"
             >
-              {t("assign.assignee.heading")}
-            </h2>
-            <div
-              role="group"
-              aria-label={t("assign.assignee.kind")}
-              className="inline-flex gap-1 rounded-lg bg-surface-variant p-0.5"
-            >
-              {ASSIGN_TO.map((kind) => (
-                <button
-                  key={kind}
-                  type="button"
-                  aria-pressed={assignTo === kind}
-                  onClick={() => setAssignTo(kind)}
-                  className={twMerge(
-                    "min-h-8 rounded-md px-3 text-sm font-medium text-muted-foreground",
-                    assignTo === kind
-                      ? "bg-card font-semibold text-foreground shadow-sm"
-                      : "hover:text-foreground",
-                  )}
-                >
-                  {t(`assign.assignee.${kind}`)}
-                </button>
-              ))}
-            </div>
-            {assignTo === "users" ? (
-              <UserPicker
-                label={t("assign.users.label")}
-                hint={t("assign.users.hint", { min: MIN_SEARCH_QUERY_LENGTH, max: MAX_ASSIGNEES })}
-                getNoMatches={(search) => t("assign.users.noMatches", { search })}
-                multiple
-                selected={users}
-                onChange={setUsers}
-              />
-            ) : (
-              <div className="space-y-2">
-                <GroupPicker
-                  groups={rolesAndGroups.groups}
-                  selected={groups}
-                  onChange={setGroups}
-                />
-                {rolesAndGroups.groups.length > 0 && (
-                  <p className="max-w-xl text-[13px] text-muted-foreground">
-                    {t("assign.assignee.groupNote")}
-                  </p>
-                )}
-              </div>
-            )}
-          </section>
-          <section aria-labelledby="assign-role" className="mt-8 space-y-3">
-            <h2 id="assign-role" className="text-lg font-semibold text-foreground">
               {t("assign.role.heading")}
             </h2>
             <RolePicker
@@ -278,40 +283,39 @@ export default function AssignRolePage() {
           <Button asChild variant="ghost" size="sm" className="border border-border">
             <Link href={PEOPLE_AND_ACCESS_PATH}>{t("assign.cancel")}</Link>
           </Button>
-          {step === "whoAndRole" ? (
+          {step !== "who" && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                assignment.reset();
+                setStep(ASSIGN_STEPS[stepIndex - 1]);
+              }}
+            >
+              {t("assign.back")}
+            </Button>
+          )}
+          {step === "where" ? (
+            <Button
+              key="assign"
+              size="sm"
+              className="ml-auto"
+              disabled={!isScopeComplete(scope)}
+              loading={assignment.status === "saving"}
+              onClick={submit}
+            >
+              {t("assign.title")}
+            </Button>
+          ) : (
             <Button
               key="next"
               size="sm"
               className="ml-auto"
-              disabled={assignees.length === 0 || role === null}
-              onClick={() => setStep("where")}
+              disabled={step === "who" ? assignees.length === 0 : role === null}
+              onClick={() => setStep(ASSIGN_STEPS[stepIndex + 1])}
             >
               {t("assign.next")}
             </Button>
-          ) : (
-            <>
-              <Button
-                key="back"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  assignment.reset();
-                  setStep("whoAndRole");
-                }}
-              >
-                {t("assign.back")}
-              </Button>
-              <Button
-                key="assign"
-                size="sm"
-                className="ml-auto"
-                disabled={!isScopeComplete(scope)}
-                loading={assignment.status === "saving"}
-                onClick={submit}
-              >
-                {t("assign.title")}
-              </Button>
-            </>
           )}
         </div>
       )}

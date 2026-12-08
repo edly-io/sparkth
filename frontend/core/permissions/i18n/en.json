@@ -224,7 +224,8 @@
       "loadFailed": "Couldn't load the roles and groups. Try again later.",
       "steps": {
         "label": "Steps",
-        "whoAndRole": "Who and role",
+        "who": "Who",
+        "role": "Role",
         "where": "Where",
         "done": "Done",
         "finished": "(finished)"
