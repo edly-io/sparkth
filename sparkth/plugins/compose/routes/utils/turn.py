@@ -6,6 +6,7 @@ from uuid import UUID
 from fastapi.responses import StreamingResponse
 from langchain_core.exceptions import LangChainException
 from pydantic import ValidationError
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.lib.i18n import _
@@ -18,9 +19,9 @@ from sparkth.lib.llm import (
     small_model_for,
 )
 from sparkth.lib.log import get_logger
-from sparkth.lib.models import LLMConfig
-from sparkth.lib.permissions import PLUGIN_USE, get_accessible_scope_object_ids
-from sparkth.lib.permissions.scopes import PLUGIN
+from sparkth.lib.models import LLMConfig, User
+from sparkth.lib.permissions import PLUGIN_USE, can, get_accessible_scope_object_ids
+from sparkth.lib.permissions.scopes import PLUGIN, USER, build_scope_path
 from sparkth.lib.rag import bind_readable_document_ids
 from sparkth.plugins.compose.analytics import (
     ComposeAttachmentAnalytics,
@@ -44,8 +45,9 @@ from sparkth.plugins.compose.exceptions import (
 from sparkth.plugins.compose.lib.hooks import Agent, enabled_agents
 from sparkth.plugins.compose.llm import complete_turn
 from sparkth.plugins.compose.models import Conversation, Message
+from sparkth.plugins.compose.permissions import CONVERSATION_WRITE
 from sparkth.plugins.compose.planner import PlannerSetup
-from sparkth.plugins.compose.routes.dependencies import TurnDependencies, get_attachable_document_ids
+from sparkth.plugins.compose.routes.dependencies import TurnDependencies
 from sparkth.plugins.compose.routes.utils import get_existing_plan_or_none
 from sparkth.plugins.compose.routes.utils.live_turns import (
     claim_conversation,
@@ -84,16 +86,14 @@ def _unusable_document_status(document: Document) -> Literal["queued", "processi
 
 
 @dataclass(frozen=True)
-class _TurnData:
+class _Turn:
     """What the steps of a turn share once its conversation exists.
 
     Attributes:
         request: The turn's messages, files, documents and model settings.
         dependencies: The caller, the stores and the settings the turn runs with.
-        user_id: The id of the user who sends the turn.
         owner_id: The id of the user who owns the conversation.
         conversation: The conversation the turn goes into.
-        conversation_id: The conversation's row id.
         provider_name: The AI provider that runs the turn.
         model: The model that answers the turn.
         api_key: The caller's decrypted key for the provider.
@@ -103,29 +103,77 @@ class _TurnData:
 
     request: ConversationTurnRequest
     dependencies: TurnDependencies
-    user_id: int
     owner_id: int
     conversation: Conversation
-    conversation_id: int
     provider_name: str
     model: str
     api_key: str
     turn_analytics: ComposeTurnAnalytics
     attachment_analytics: ComposeAttachmentAnalytics
 
+    @property
+    def user_id(self) -> int:
+        """Return the id of the user who sends the turn.
+
+        Returns:
+            The caller's id.
+        """
+        return cast(int, self.dependencies.current_user.id)
+
+    @property
+    def conversation_id(self) -> int:
+        """Return the row id of the conversation the turn goes into.
+
+        Returns:
+            The conversation's row id.
+        """
+        return cast(int, self.conversation.id)
+
+
+async def _get_attachable_document_ids(
+    document_ids: list[int] | None,
+    conversation_uuid: UUID | None,
+    owner_id: int,
+    current_user: User,
+    session: AsyncSession,
+) -> list[int]:
+    """Return the document ids a turn may attach to its conversation.
+
+    Never refuses the turn: a caller without write access at the owner's user scope attaches nothing.
+
+    Args:
+        document_ids: The document ids the turn names.
+        conversation_uuid: The conversation the turn goes into, or None when it starts one.
+        owner_id: The id of the user who owns the conversation.
+        current_user: The user sending the turn.
+        session: The database session the permission is read through.
+
+    Returns:
+        The named ids when the caller holds write access at the owner's user scope, otherwise an empty list.
+    """
+    if not document_ids:
+        return []
+    owner_scope_path = build_scope_path(USER, str(owner_id))
+    if await can(current_user, CONVERSATION_WRITE, USER, owner_scope_path, session):
+        return document_ids
+    logger.warning(
+        "Dropped %d document(s) from a turn by user %s: no write access at the scope of conversation owner %s "
+        "(conversation %s)",
+        len(document_ids),
+        current_user.id,
+        owner_id,
+        conversation_uuid,
+    )
+    return []
+
 
 async def _get_usable_llm_config(
-    request: ConversationTurnRequest,
-    conversation_uuid: UUID | None,
-    dependencies: TurnDependencies,
+    request: ConversationTurnRequest, dependencies: TurnDependencies
 ) -> tuple[LLMConfig, str]:
     """Return the AI key's config and its decrypted key, or raise when the key cannot run the turn.
 
-    An unusable key is logged, stored as an error message in the conversation and counted as a failed turn.
-
     Args:
         request: The turn's request, which names the AI key.
-        conversation_uuid: The conversation the error message is stored in, or None when there is none yet.
         dependencies: The caller, the stores and the settings the turn runs with.
 
     Returns:
@@ -136,45 +184,28 @@ async def _get_usable_llm_config(
         AIKeyHasNoModel: The AI key the request names has no model set.
         AIKeyDeactivated: The AI key the request names is deactivated.
     """
-    user_id = cast(int, dependencies.current_user.id)
+    # One exception and one thing the user can do about it, per reason.
     try:
         return await dependencies.llm_service.resolve(
             session=dependencies.session,
-            user_id=user_id,
+            user_id=cast(int, dependencies.current_user.id),
             config_id=request.llm_config_id,
         )
-    except (LLMConfigNotFoundError, LLMConfigModelNotSetError, LLMConfigInactiveError) as exc:
-        # One exception and one thing the user can do about it, per reason. The logging, the stored
-        # error and the analytics below are shared.
-        failure: UnusableAIKey
-        if isinstance(exc, LLMConfigNotFoundError):
-            failure = AIKeyNotFound(
-                _("No AI Key found for the current user. Please configure an AI key in your chat plugin settings.")
+    except LLMConfigNotFoundError as exc:
+        raise AIKeyNotFound(
+            _("No AI Key found for the current user. Please configure an AI key in your chat plugin settings.")
+        ) from exc
+    except LLMConfigModelNotSetError as exc:
+        raise AIKeyHasNoModel(
+            _("The selected AI key has no model configured. Go to AI Keys to set a model before chatting.")
+        ) from exc
+    except LLMConfigInactiveError as exc:
+        raise AIKeyDeactivated(
+            _(
+                "The selected AI key is deactivated. Go to AI Keys to reactivate it, "
+                "or choose a different one in chat settings."
             )
-        elif isinstance(exc, LLMConfigModelNotSetError):
-            failure = AIKeyHasNoModel(
-                _("The selected AI key has no model configured. Go to AI Keys to set a model before chatting.")
-            )
-        else:
-            failure = AIKeyDeactivated(
-                _(
-                    "The selected AI key is deactivated. Go to AI Keys to reactivate it, "
-                    "or choose a different one in chat settings."
-                )
-            )
-        logger.warning(
-            "LLMConfig %s unusable for user %s: %s: %s", request.llm_config_id, user_id, type(exc).__name__, exc
-        )
-        await dependencies.service.record_error_message(dependencies.session, conversation_uuid, str(failure))
-        record_turn_failed(
-            conversation_id=str(conversation_uuid) if conversation_uuid else None,
-            provider=None,
-            model=None,
-            cause=TurnFailureCause.LLM_CONFIG_UNUSABLE,
-            streamed=request.stream,
-            actor_id=str(user_id),
-        )
-        raise failure from exc
+        ) from exc
 
 
 async def _open_turn(
@@ -184,7 +215,7 @@ async def _open_turn(
     llm_config: LLMConfig,
     api_key: str,
     dependencies: TurnDependencies,
-) -> _TurnData:
+) -> _Turn:
     """Find or start the conversation the turn goes into and return the turn's data.
 
     A conversation started here also has its title and its started event queued.
@@ -215,13 +246,11 @@ async def _open_turn(
         model=model,
         title=extract_title_from_messages(request.messages, max_length=dependencies.config.title_max_length),
     )
-    turn = _TurnData(
+    turn = _Turn(
         request=request,
         dependencies=dependencies,
-        user_id=user_id,
         owner_id=owner_id,
         conversation=conversation,
-        conversation_id=cast(int, conversation.id),
         provider_name=provider_name,
         model=model,
         api_key=api_key,
@@ -243,7 +272,7 @@ async def _open_turn(
     return turn
 
 
-def _schedule_new_conversation_tasks(turn: _TurnData) -> None:
+def _schedule_new_conversation_tasks(turn: _Turn) -> None:
     """Queue the generation of a new conversation's title and its started event.
 
     Args:
@@ -269,7 +298,7 @@ def _schedule_new_conversation_tasks(turn: _TurnData) -> None:
     turn.turn_analytics.schedule_conversation_started(occurred_at=turn.conversation.created_at)
 
 
-async def _attach_requested_documents(turn: _TurnData, attachable_document_ids: list[int]) -> None:
+async def _attach_requested_documents(turn: _Turn, attachable_document_ids: list[int]) -> None:
     """Attach the documents the request names to the conversation and queue what happened to them.
 
     Args:
@@ -306,7 +335,7 @@ async def _attach_requested_documents(turn: _TurnData, attachable_document_ids: 
         )
 
 
-async def _store_incoming_turn(turn: _TurnData) -> list[UploadedFile]:
+async def _store_incoming_turn(turn: _Turn) -> list[UploadedFile]:
     """Keep the request's files and store its messages in the conversation.
 
     Args:
@@ -336,7 +365,7 @@ async def _store_incoming_turn(turn: _TurnData) -> list[UploadedFile]:
     return uploaded_files
 
 
-async def _list_attached_documents(turn: _TurnData) -> list[Document]:
+async def _list_attached_documents(turn: _Turn) -> list[Document]:
     """Return the documents attached to the conversation, ready or not but not deleted.
 
     Document retrieval is bound to these documents, and the ones that cannot be read have their analytics queued.
@@ -369,7 +398,7 @@ async def _list_attached_documents(turn: _TurnData) -> list[Document]:
     return attached_documents
 
 
-def _build_planner_setup(turn: _TurnData, agents: list[Agent], conversation_messages: list[Message]) -> PlannerSetup:
+def _build_planner_setup(turn: _Turn, agents: list[Agent], conversation_messages: list[Message]) -> PlannerSetup:
     """Return the planner's inputs for the turn.
 
     Args:
@@ -392,7 +421,7 @@ def _build_planner_setup(turn: _TurnData, agents: list[Agent], conversation_mess
 
 
 def _build_stream_processor(
-    turn: _TurnData,
+    turn: _Turn,
     provider: BaseChatProvider,
     messages: list[dict[str, Any]],
     planner_setup: PlannerSetup,
@@ -426,7 +455,7 @@ def _build_stream_processor(
 
 
 async def _complete_reply(
-    turn: _TurnData,
+    turn: _Turn,
     provider: BaseChatProvider,
     messages: list[dict[str, Any]],
     planner_setup: PlannerSetup,
@@ -507,7 +536,40 @@ def _schedule_turn_served_analytics(
         )
 
 
-async def _record_provider_failure(turn: _TurnData, exc: Exception) -> str:
+async def _record_unusable_key_failure(
+    request: ConversationTurnRequest,
+    conversation_uuid: UUID | None,
+    dependencies: TurnDependencies,
+    failure: UnusableAIKey,
+) -> None:
+    """Log an unusable AI key, keep its message in the conversation and count it as a failed turn.
+
+    Args:
+        request: The turn's request, which names the AI key.
+        conversation_uuid: The conversation the error message is stored in, or None when there is none yet.
+        dependencies: The caller, the stores and the settings the turn runs with.
+        failure: Why the AI key cannot run the turn.
+    """
+    user_id = cast(int, dependencies.current_user.id)
+    logger.warning(
+        "LLMConfig %s unusable for user %s: %s: %s",
+        request.llm_config_id,
+        user_id,
+        type(failure).__name__,
+        failure.__cause__,
+    )
+    await dependencies.service.record_error_message(dependencies.session, conversation_uuid, str(failure))
+    record_turn_failed(
+        conversation_id=str(conversation_uuid) if conversation_uuid else None,
+        provider=None,
+        model=None,
+        cause=TurnFailureCause.LLM_CONFIG_UNUSABLE,
+        streamed=request.stream,
+        actor_id=str(user_id),
+    )
+
+
+async def _record_provider_failure(turn: _Turn, exc: Exception) -> str:
     """Log a provider failure, keep its message in the conversation and count it as a failed turn.
 
     Args:
@@ -539,7 +601,7 @@ async def _record_provider_failure(turn: _TurnData, exc: Exception) -> str:
     return detail
 
 
-def _record_unexpected_failure(turn: _TurnData, exc: Exception) -> None:
+def _record_unexpected_failure(turn: _Turn, exc: Exception) -> None:
     """Log a failure that is neither the AI key nor the provider and count it as a failed turn.
 
     Args:
@@ -586,10 +648,14 @@ async def run_turn(
         ConversationNotFound: No conversation has the given uuid.
         UploadedFilesTooLarge: The turn's files take the conversation over the size it may keep.
     """
-    attachable_document_ids = await get_attachable_document_ids(
-        request.document_ids, owner_id, dependencies.current_user, dependencies.session
+    attachable_document_ids = await _get_attachable_document_ids(
+        request.document_ids, conversation_uuid, owner_id, dependencies.current_user, dependencies.session
     )
-    llm_config, api_key = await _get_usable_llm_config(request, conversation_uuid, dependencies)
+    try:
+        llm_config, api_key = await _get_usable_llm_config(request, dependencies)
+    except UnusableAIKey as failure:
+        await _record_unusable_key_failure(request, conversation_uuid, dependencies, failure)
+        raise
     allowed_plugins = await get_accessible_scope_object_ids(
         dependencies.current_user, PLUGIN_USE, PLUGIN, dependencies.session
     )
