@@ -18,7 +18,7 @@ import { UserPicker } from "@/core/permissions/components/ui/UserPicker";
 import { useRoleAccess } from "@/core/permissions/hooks";
 import { MAX_ASSIGNEES } from "@/core/permissions/constants";
 import { MIN_SEARCH_QUERY_LENGTH } from "@/core/users/constants";
-import { PEOPLE_PATH } from "@/core/permissions/paths";
+import { PEOPLE_AND_ACCESS_PATH } from "@/core/permissions/paths";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
 import type {
@@ -104,7 +104,7 @@ export default function AssignRolePage() {
   return (
     <div className="mx-auto max-w-4xl">
       <PermissionsBreadcrumb
-        parent={{ href: PEOPLE_PATH, label: t("nav.people") }}
+        parent={{ href: PEOPLE_AND_ACCESS_PATH, label: t("nav.people") }}
         current={t("assign.title")}
       />
       <header className="mt-3 space-y-2">
@@ -222,7 +222,7 @@ export default function AssignRolePage() {
 
       <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-border pt-5">
         <Button asChild variant="ghost" size="sm" className="border border-border">
-          <Link href={PEOPLE_PATH}>{t("assign.cancel")}</Link>
+          <Link href={PEOPLE_AND_ACCESS_PATH}>{t("assign.cancel")}</Link>
         </Button>
         {step === "whoAndRole" ? (
           <Button
