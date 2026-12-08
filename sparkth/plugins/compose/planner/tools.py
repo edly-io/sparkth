@@ -113,7 +113,7 @@ def _graph_runner(
     mid-reply still records who was answering it. The graph runs only once the reader of the stream
     asks for the next event, so a reader that stops there keeps the step from ever starting. A
     structured response is reported as a ``structured_reply`` event, and a graph that gives none
-    replies nothing. How the step stands once the graph has run is reported as a ``step_ended``
+    replies nothing. How the step stands once the graph has run is reported as a ``step_status_updated``
     event. A step whose agent's last tool call failed, or whose agent reported it failed, has failed
     and returns ``STEP_FAILED_NOTE`` before its reply.
 
@@ -148,7 +148,7 @@ def _graph_runner(
         tool_failed = bool(tool_results) and TOOL_FAILURE_METADATA_KEY in tool_results[-1].response_metadata
         if tool_failed and outcome is not StepOutcome.RETURNED_TO_PLANNER:
             outcome = StepOutcome.FAILED
-        runtime.stream_writer({"type": TurnEventType.STEP_ENDED, "agent": name, "outcome": outcome})
+        runtime.stream_writer({"type": TurnEventType.STEP_STATUS_UPDATED, "agent": name, "outcome": outcome})
         if outcome is StepOutcome.RETURNED_TO_PLANNER:
             returned = "This agent returned the author's message to you: it is not its work. Decide who answers it."
             return returned, StepResult("", outcome)
