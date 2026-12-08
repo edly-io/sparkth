@@ -72,11 +72,7 @@ class Permission:
         self.allowed_at_parent_scopes = allowed_at_parent_scopes
         self.risks = risks
         self.requires = requires
-        grantable_scopes = set(scopes)
-        if allowed_at_parent_scopes:
-            for scope in scopes:
-                grantable_scopes.update(scope.get_parents())
-        self._grantable_scopes = frozenset(grantable_scopes)
+        self._grantable_scopes = self._get_grantable_scopes()
 
     @classmethod
     def create(
@@ -98,6 +94,19 @@ class Permission:
         permission = cls(name, label, description, category, scopes, allowed_at_parent_scopes, risks, requires)
         PERMISSIONS.add_item(permission)
         return permission
+
+    def _get_grantable_scopes(self) -> frozenset[PermissionScope]:
+        """Work out the scopes this permission can be granted at.
+
+        Returns:
+            Its own scopes alone when it is not allowed at parent scopes. Otherwise its scopes and every
+            parent of them.
+        """
+        grantable_scopes = set(self.scopes)
+        if self.allowed_at_parent_scopes:
+            for scope in self.scopes:
+                grantable_scopes.update(scope.get_parents())
+        return frozenset(grantable_scopes)
 
     def get_grantable_permission_scopes(self) -> frozenset[PermissionScope]:
         """Return the scopes this permission can be granted at.
