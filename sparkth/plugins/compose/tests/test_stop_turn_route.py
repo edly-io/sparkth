@@ -31,6 +31,7 @@ async def test_stopping_a_live_turn_returns_204(client: AsyncClient, current_use
 async def test_stopping_an_unknown_turn_returns_404(client: AsyncClient, current_user: User) -> None:
     response = await client.post("/api/v1/compose/turns/22222222-2222-4222-8222-222222222222/stop")
     assert response.status_code == 404
+    assert response.json() == {"detail": "No generation is running for this turn."}
 
 
 @pytest.mark.asyncio
