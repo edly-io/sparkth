@@ -190,7 +190,7 @@ async def start_conversation(
 
 
 @router.post(
-    "/{conversation_id}",
+    "/{conversation_id}/turns",
     response_model=None,
     responses=TURN_RESPONSES,
     dependencies=[Depends(CONVERSATION_WRITE.require_for_object(CONVERSATION, get_conversation_record))],
