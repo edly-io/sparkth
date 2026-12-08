@@ -333,6 +333,40 @@ async def _find_active_group_assignment(
     return (await session.exec(statement)).first()
 
 
+async def assign_role_to_groups(
+    group_ids: list[int],
+    role_name: str,
+    permission_scope: PermissionScope,
+    scope_object_id: str | None,
+    session: AsyncSession,
+) -> list[GroupRoleAssignment]:
+    """Return the active assignment of role_name to each of ``group_ids`` at the scope, creating those absent.
+
+    The role and the scope are checked once for all the groups. Creating an assignment records
+    ``group.role_assigned``; returning an existing one records nothing.
+
+    Returns:
+        One assignment per group, in the order of ``group_ids``.
+
+    Raises:
+        GroupNotFound: If one of the groups does not exist.
+        RoleNotFound: If the role does not exist.
+        InvalidScopeObjectId: If the scope cannot name the object id it is given.
+        PermissionNotGrantableAtScope: If a permission of the role cannot be granted at the scope.
+    """
+    permission_scope.validate_object_id(scope_object_id)
+    for group_id in group_ids:
+        await get_group(group_id, session)
+    role = (await session.exec(select(Role).where(Role.name == role_name))).one_or_none()
+    if role is None or role.id is None:
+        raise RoleNotFound(role_name)
+    await validate_role_scope(role.id, permission_scope, session)
+    return [
+        await _store_group_role_assignment(group_id, role.id, role_name, permission_scope, scope_object_id, session)
+        for group_id in group_ids
+    ]
+
+
 async def assign_role_to_group(
     group_id: int,
     role_name: str,
@@ -342,7 +376,6 @@ async def assign_role_to_group(
 ) -> GroupRoleAssignment:
     """Return the active assignment of role_name to the group at the scope, creating it if absent.
 
-    Idempotent and race-safe: a concurrent insert of the same assignment is returned, not raised.
     Creating the assignment records ``group.role_assigned``; returning an existing one
     records nothing.
 
@@ -352,13 +385,23 @@ async def assign_role_to_group(
         InvalidScopeObjectId: If the scope cannot name the object id it is given.
         PermissionNotGrantableAtScope: If a permission of the role cannot be granted at the scope.
     """
-    permission_scope.validate_object_id(scope_object_id)
-    await get_group(group_id, session)
-    role = (await session.exec(select(Role).where(Role.name == role_name))).one_or_none()
-    if role is None or role.id is None:
-        raise RoleNotFound(role_name)
-    await validate_role_scope(role.id, permission_scope, session)
-    existing = await _find_active_group_assignment(group_id, role.id, permission_scope, scope_object_id, session)
+    [assignment] = await assign_role_to_groups([group_id], role_name, permission_scope, scope_object_id, session)
+    return assignment
+
+
+async def _store_group_role_assignment(
+    group_id: int,
+    role_id: int,
+    role_name: str,
+    permission_scope: PermissionScope,
+    scope_object_id: str | None,
+    session: AsyncSession,
+) -> GroupRoleAssignment:
+    """Return the group's active assignment of the role at the scope, creating it if absent.
+
+    Idempotent and race-safe: a concurrent insert of the same assignment is returned, not raised.
+    """
+    existing = await _find_active_group_assignment(group_id, role_id, permission_scope, scope_object_id, session)
     if existing is not None:
         return existing
     try:
@@ -366,14 +409,14 @@ async def assign_role_to_group(
         # poisoning the surrounding transaction.
         async with session.begin_nested():
             assignment = GroupRoleAssignment(
-                group_id=group_id, role_id=role.id, scope=permission_scope.name, scope_object_id=scope_object_id
+                group_id=group_id, role_id=role_id, scope=permission_scope.name, scope_object_id=scope_object_id
             )
             session.add(assignment)
             await session.flush()
     except IntegrityError:
         # A concurrent assign inserted the same (group, role, scope) after our check; return
         # that winner to stay idempotent, re-raise if it's somehow still not visible.
-        winner = await _find_active_group_assignment(group_id, role.id, permission_scope, scope_object_id, session)
+        winner = await _find_active_group_assignment(group_id, role_id, permission_scope, scope_object_id, session)
         if winner is None:
             raise
         return winner
