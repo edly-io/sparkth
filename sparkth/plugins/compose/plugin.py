@@ -30,6 +30,7 @@ from sparkth.plugins.compose.exceptions import (
     DocumentNotFound,
     ProviderFailedTurn,
     TurnFailedUnexpectedly,
+    TurnNotRunning,
     UploadedFilesTooLarge,
 )
 from sparkth.plugins.compose.models import (  # noqa: F401 — registers tables in SQLModel metadata for Alembic
@@ -52,6 +53,7 @@ register_exception_handler(AIKeyHasNoModel, status.HTTP_422_UNPROCESSABLE_CONTEN
 register_exception_handler(AIKeyDeactivated, status.HTTP_409_CONFLICT)
 register_exception_handler(ProviderFailedTurn, status.HTTP_502_BAD_GATEWAY)
 register_exception_handler(TurnFailedUnexpectedly, status.HTTP_500_INTERNAL_SERVER_ERROR)
+register_exception_handler(TurnNotRunning, status.HTTP_404_NOT_FOUND)
 
 
 class ComposePlugin(SparkthPlugin):
