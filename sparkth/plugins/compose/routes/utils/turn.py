@@ -115,17 +115,12 @@ class _TurnData:
 
 
 async def _get_usable_llm_config(
-    request: ChatCompletionRequest,
-    conversation_uuid: UUID | None,
-    dependencies: TurnDependencies,
+    request: ChatCompletionRequest, dependencies: TurnDependencies
 ) -> tuple[LLMConfig, str]:
     """Return the AI key's config and its decrypted key, or raise when the key cannot run the turn.
 
-    An unusable key is logged, stored as an error message in the conversation and counted as a failed turn.
-
     Args:
         request: The turn's request, which names the AI key.
-        conversation_uuid: The conversation the error message is stored in, or None when there is none yet.
         dependencies: The caller, the stores and the settings the turn runs with.
 
     Returns:
@@ -136,45 +131,28 @@ async def _get_usable_llm_config(
         AIKeyHasNoModel: The AI key the request names has no model set.
         AIKeyDeactivated: The AI key the request names is deactivated.
     """
-    user_id = cast(int, dependencies.current_user.id)
+    # One exception and one thing the user can do about it, per reason.
     try:
         return await dependencies.llm_service.resolve(
             session=dependencies.session,
-            user_id=user_id,
+            user_id=cast(int, dependencies.current_user.id),
             config_id=request.llm_config_id,
         )
-    except (LLMConfigNotFoundError, LLMConfigModelNotSetError, LLMConfigInactiveError) as exc:
-        # One exception and one thing the user can do about it, per reason. The logging, the stored
-        # error and the analytics below are shared.
-        failure: UnusableAIKey
-        if isinstance(exc, LLMConfigNotFoundError):
-            failure = AIKeyNotFound(
-                _("No AI Key found for the current user. Please configure an AI key in your chat plugin settings.")
+    except LLMConfigNotFoundError as exc:
+        raise AIKeyNotFound(
+            _("No AI Key found for the current user. Please configure an AI key in your chat plugin settings.")
+        ) from exc
+    except LLMConfigModelNotSetError as exc:
+        raise AIKeyHasNoModel(
+            _("The selected AI key has no model configured. Go to AI Keys to set a model before chatting.")
+        ) from exc
+    except LLMConfigInactiveError as exc:
+        raise AIKeyDeactivated(
+            _(
+                "The selected AI key is deactivated. Go to AI Keys to reactivate it, "
+                "or choose a different one in chat settings."
             )
-        elif isinstance(exc, LLMConfigModelNotSetError):
-            failure = AIKeyHasNoModel(
-                _("The selected AI key has no model configured. Go to AI Keys to set a model before chatting.")
-            )
-        else:
-            failure = AIKeyDeactivated(
-                _(
-                    "The selected AI key is deactivated. Go to AI Keys to reactivate it, "
-                    "or choose a different one in chat settings."
-                )
-            )
-        logger.warning(
-            "LLMConfig %s unusable for user %s: %s: %s", request.llm_config_id, user_id, type(exc).__name__, exc
-        )
-        await dependencies.service.record_error_message(dependencies.session, conversation_uuid, str(failure))
-        record_turn_failed(
-            conversation_id=str(conversation_uuid) if conversation_uuid else None,
-            provider=None,
-            model=None,
-            cause=TurnFailureCause.LLM_CONFIG_UNUSABLE,
-            streamed=request.stream,
-            actor_id=str(user_id),
-        )
-        raise failure from exc
+        ) from exc
 
 
 async def _open_turn(
@@ -507,6 +485,39 @@ def _schedule_completion_analytics(
         )
 
 
+async def _record_unusable_key_failure(
+    request: ChatCompletionRequest,
+    conversation_uuid: UUID | None,
+    dependencies: TurnDependencies,
+    failure: UnusableAIKey,
+) -> None:
+    """Log an unusable AI key, keep its message in the conversation and count it as a failed turn.
+
+    Args:
+        request: The turn's request, which names the AI key.
+        conversation_uuid: The conversation the error message is stored in, or None when there is none yet.
+        dependencies: The caller, the stores and the settings the turn runs with.
+        failure: Why the AI key cannot run the turn.
+    """
+    user_id = cast(int, dependencies.current_user.id)
+    logger.warning(
+        "LLMConfig %s unusable for user %s: %s: %s",
+        request.llm_config_id,
+        user_id,
+        type(failure).__name__,
+        failure.__cause__,
+    )
+    await dependencies.service.record_error_message(dependencies.session, conversation_uuid, str(failure))
+    record_turn_failed(
+        conversation_id=str(conversation_uuid) if conversation_uuid else None,
+        provider=None,
+        model=None,
+        cause=TurnFailureCause.LLM_CONFIG_UNUSABLE,
+        streamed=request.stream,
+        actor_id=str(user_id),
+    )
+
+
 async def _record_provider_failure(turn: _TurnData, exc: Exception) -> str:
     """Log a provider failure, keep its message in the conversation and count it as a failed turn.
 
@@ -589,7 +600,11 @@ async def run_turn(
     attachable_document_ids = await get_attachable_document_ids(
         request.document_ids, owner_id, dependencies.current_user, dependencies.session
     )
-    llm_config, api_key = await _get_usable_llm_config(request, conversation_uuid, dependencies)
+    try:
+        llm_config, api_key = await _get_usable_llm_config(request, dependencies)
+    except UnusableAIKey as failure:
+        await _record_unusable_key_failure(request, conversation_uuid, dependencies, failure)
+        raise
     allowed_plugins = await get_accessible_scope_object_ids(
         dependencies.current_user, PLUGIN_USE, PLUGIN, dependencies.session
     )
