@@ -376,13 +376,13 @@ def _select_active_member_grants() -> Select[Any]:
     )
 
 
-def _select_filtered_role_grants(role_ids: set[int] | None, scope: str | None, search: str | None) -> Select[Any]:
+def _select_filtered_role_grants(role_ids: set[int] | None, scopes: set[str] | None, search: str | None) -> Select[Any]:
     """Select the active role grants of users that match the filters, each with its role's name and its source.
 
     Args:
         role_ids: The roles whose grants to keep, or ``None`` for every role.
-        scope: The scope whose grants to keep, or ``None`` for every scope.
-        search: Text the user's name must contain, whatever its case, or ``None`` for every user.
+        scopes: The scopes whose grants to keep, or ``None`` for every scope.
+        search: Words the user's name must all contain, whatever their case, or ``None`` for every user.
 
     Returns:
         A select with one row per grant: those given to users, and those of groups for each of their members.
@@ -403,10 +403,11 @@ def _select_filtered_role_grants(role_ids: set[int] | None, scope: str | None, s
     )
     if role_ids is not None:
         matching = matching.where(grants.c.role_id.in_(role_ids))
-    if scope is not None:
-        matching = matching.where(grants.c.scope == scope)
+    if scopes is not None:
+        matching = matching.where(grants.c.scope.in_(scopes))
     if search is not None:
-        matching = matching.where(grants.c.assignee_name.icontains(search, autoescape=True))
+        for word in search.split():
+            matching = matching.where(grants.c.assignee_name.icontains(word, autoescape=True))
     return matching
 
 
@@ -491,7 +492,7 @@ async def get_role_grants_by_user(
     role_ids: set[int] | None,
     session: AsyncSession,
     *,
-    scope: str | None = None,
+    scopes: set[str] | None = None,
     search: str | None = None,
     limit: int,
     offset: int,
@@ -501,8 +502,8 @@ async def get_role_grants_by_user(
     Args:
         role_ids: The roles whose grants to list, or ``None`` for every role.
         session: The database session to read with.
-        scope: The scope whose grants to keep, or ``None`` for every scope.
-        search: Text the user's name must contain, whatever its case, or ``None`` for every user.
+        scopes: The scopes whose grants to keep, or ``None`` for every scope.
+        search: Words the user's name must all contain, whatever their case, or ``None`` for every user.
         limit: The most users to return.
         offset: How many users to skip.
 
@@ -512,7 +513,7 @@ async def get_role_grants_by_user(
         Users are ordered by their newest grant, newest first. Users who only have system-granted roles
         come last. Each user's grants are ordered: user-granted, then through a group, then system-granted.
     """
-    page = _paginate_role_grants(_select_filtered_role_grants(role_ids, scope, search), limit, offset)
+    page = _paginate_role_grants(_select_filtered_role_grants(role_ids, scopes, search), limit, offset)
     result = (await session.exec(page)).all()
     return RoleGrantsByUserPage(
         grants=[_get_user_or_group_role_grant(row) for row in result],

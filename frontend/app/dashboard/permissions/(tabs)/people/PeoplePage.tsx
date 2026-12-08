@@ -137,8 +137,8 @@ function AssigneeList({
       const response = await listRoleAssignments(activeToken, {
         ...page,
         ...(search && { search }),
-        ...(scope && { scope }),
-        ...(roleId && { role_id: Number(roleId) }),
+        ...(scope && { scope: [scope] }),
+        ...(roleId && { role_id: [Number(roleId)] }),
       });
       // A page past the end is empty and says the total is 0. Keep the total we already have.
       if (page.offset === 0 || response.assignments.length > 0) setTotal(response.total);

@@ -213,7 +213,7 @@ describe("PeoplePage", () => {
     await waitFor(() => expect(listRoleAssignments).toHaveBeenCalledTimes(3));
     expect(listRoleAssignments.mock.lastCall).toEqual([
       "test-token",
-      { limit: ASSIGNMENTS_PAGE_SIZE + 1, offset: 0, search: "sar", scope: "plugin" },
+      { limit: ASSIGNMENTS_PAGE_SIZE + 1, offset: 0, search: "sar", scope: ["plugin"] },
     ]);
 
     await userEvent.selectOptions(
@@ -241,7 +241,7 @@ describe("PeoplePage", () => {
     await waitFor(() => expect(listRoleAssignments).toHaveBeenCalledTimes(2));
     expect(listRoleAssignments.mock.lastCall).toEqual([
       "test-token",
-      { limit: ASSIGNMENTS_PAGE_SIZE + 1, offset: 0, role_id: 2 },
+      { limit: ASSIGNMENTS_PAGE_SIZE + 1, offset: 0, role_id: [2] },
     ]);
     expect(listRoles).toHaveBeenCalledWith("test-token");
   });

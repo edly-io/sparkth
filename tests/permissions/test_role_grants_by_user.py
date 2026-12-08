@@ -255,9 +255,21 @@ async def test_keeps_only_the_roles_at_the_scope_asked_for(session: AsyncSession
     await add_role_assignment(session, sara, grader, "global", None)
     at_plugin = await add_role_assignment(session, sara, grader, "plugin", "openedx")
 
-    page = await get_role_grants_by_user(None, session, scope="plugin", limit=10, offset=0)
+    page = await get_role_grants_by_user(None, session, scopes={"plugin"}, limit=10, offset=0)
 
     assert [grant.id for grant in page.grants] == [at_plugin.id]
+
+
+async def test_keeps_the_roles_at_any_of_the_scopes_asked_for(session: AsyncSession) -> None:
+    grader = await make_role(session, "grader", [])
+    sara = await make_user(session, "sara")
+    await add_role_assignment(session, sara, grader, "global", None)
+    at_plugin = await add_role_assignment(session, sara, grader, "plugin", "openedx")
+    at_user = await add_role_assignment(session, sara, grader, "user", str(sara.id))
+
+    page = await get_role_grants_by_user(None, session, scopes={"plugin", "user"}, limit=10, offset=0)
+
+    assert {grant.id for grant in page.grants} == {at_plugin.id, at_user.id}
 
 
 async def test_keeps_only_the_people_whose_name_contains_the_search(session: AsyncSession) -> None:
@@ -273,6 +285,18 @@ async def test_keeps_only_the_people_whose_name_contains_the_search(session: Asy
 
     assert [grant.assignee_name for grant in page.grants] == ["Sara Ahmed"]
     assert page.total == 1
+
+
+async def test_keeps_the_people_whose_name_contains_every_word_of_the_search(session: AsyncSession) -> None:
+    grader = await make_role(session, "grader", [])
+    for username, name in (("sara", "Sara Ahmed"), ("sana", "Sana Ahmed"), ("omar", "Omar Farooq")):
+        user = await make_user(session, username)
+        user.name = name
+        await give_role_on_day(session, user, grader, 0)
+
+    page = await get_role_grants_by_user(None, session, search="ahmed SAR", limit=10, offset=0)
+
+    assert [grant.assignee_name for grant in page.grants] == ["Sara Ahmed"]
 
 
 async def test_search_matches_a_percent_sign_literally(session: AsyncSession) -> None:

@@ -16,3 +16,6 @@ MAX_ASSIGNMENT_PAGE_SIZE = 200
 # The longest scope kind and the longest search text GET /permissions/assignments accepts as filters.
 MAX_SCOPE_KIND_LENGTH = 50
 MAX_ASSIGNMENT_SEARCH_LENGTH = 50
+
+# The most roles, and the most scope kinds, one GET /permissions/assignments request may filter by.
+MAX_ASSIGNMENT_FILTER_VALUES = 50

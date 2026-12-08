@@ -3,7 +3,7 @@
 from httpx import AsyncClient
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.api.v1.permissions.constants import MAX_ASSIGNMENT_PAGE_SIZE
+from sparkth.api.v1.permissions.constants import MAX_ASSIGNMENT_FILTER_VALUES, MAX_ASSIGNMENT_PAGE_SIZE
 from sparkth.core.models.user import User
 from sparkth.core.permissions.grants import assign_default_roles
 from sparkth.core.permissions.models import Group, Role
@@ -176,6 +176,65 @@ async def test_lists_nothing_for_a_role_the_caller_may_not_read(
 
     assert unreadable == {"assignments": [], "total": 0}
     assert readable["total"] == 1
+
+
+async def test_keeps_the_assignments_of_any_of_the_roles_asked_for(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    await grant_permissions(session, current_user, ["role.read"], "global", None)
+    grader = await make_role(session, "grader", [])
+    editor = await make_role(session, "editor", [])
+    sara = await make_user(session, "sara")
+    for role in (grader, editor, await make_role(session, "viewer", [])):
+        await add_role_assignment(session, sara, role, "global", None)
+    await session.commit()
+
+    body = (await client.get(ASSIGNMENTS_URL, params={"role_id": [grader.id, editor.id]})).json()
+
+    assert {assignment["role_name"] for assignment in body["assignments"]} == {"grader", "editor"}
+
+
+async def test_lists_only_the_readable_roles_among_those_asked_for(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    grader = await make_role(session, "grader", [])
+    editor = await make_role(session, "editor", [])
+    await allow_reading_role(session, current_user, grader)
+    sara = await make_user(session, "sara")
+    await add_role_assignment(session, sara, grader, "global", None)
+    await add_role_assignment(session, sara, editor, "global", None)
+    await session.commit()
+
+    body = (await client.get(ASSIGNMENTS_URL, params={"role_id": [grader.id, editor.id]})).json()
+
+    assert [assignment["role_name"] for assignment in body["assignments"]] == ["grader"]
+
+
+async def test_keeps_the_assignments_at_any_of_the_scopes_asked_for(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    await grant_permissions(session, current_user, ["role.read"], "global", None)
+    grader = await make_role(session, "grader", [])
+    sara = await make_user(session, "sara")
+    await add_role_assignment(session, sara, grader, "global", None)
+    await add_role_assignment(session, sara, grader, "plugin", "pxc")
+    await add_role_assignment(session, sara, grader, "user", str(sara.id))
+    await session.commit()
+
+    body = (await client.get(ASSIGNMENTS_URL, params={"scope": ["plugin", "user"], "role_id": grader.id})).json()
+
+    assert {assignment["scope"] for assignment in body["assignments"]} == {"plugin", "user"}
+
+
+async def test_rejects_more_filter_values_than_the_limit(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    await grant_permissions(session, current_user, ["role.read"], "global", None)
+    too_many = list(range(1, MAX_ASSIGNMENT_FILTER_VALUES + 2))
+
+    response = await client.get(ASSIGNMENTS_URL, params={"role_id": too_many})
+
+    assert response.status_code == 422
 
 
 async def test_keeps_only_the_assignments_matching_the_scope_and_the_search(
