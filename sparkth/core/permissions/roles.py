@@ -252,12 +252,17 @@ async def get_role_assignee_counts(role_ids: list[int], session: AsyncSession) -
 async def _validate_permissions_at_assigned_scopes(
     role_id: int, permissions: list[Permission], session: AsyncSession
 ) -> None:
-    """Check that each of ``permissions`` can be granted at every scope the role is assigned at.
+    """Check that permissions can be granted at every scope a role is assigned at.
 
-    A scope that is no longer registered is left out.
+    A scope that is no longer registered is skipped.
+
+    Args:
+        role_id: The role the permissions are being added to.
+        permissions: The permissions being added.
+        session: The database session to read through.
 
     Raises:
-        PermissionNotGrantableAtScope: If a permission cannot be granted at one of those scopes.
+        PermissionNotGrantableAtScope: A permission cannot be granted at one of those scopes.
     """
     if not permissions:
         return
@@ -270,19 +275,28 @@ async def _validate_permissions_at_assigned_scopes(
 
 
 async def set_role_permissions(role_id: int, permissions: list[str], session: AsyncSession) -> Role:
-    """Make the role grant exactly ``permissions`` and return the role, in one transaction.
+    """Make a role grant exactly the listed permissions, in one transaction.
 
-    Grants what the role lacks and revokes what is not listed, recording ``role.permission_granted``
-    or ``role.permission_revoked`` for each change; a call that changes nothing records nothing.
-    Every permission being added must be registered, and grantable at every scope the role is
-    assigned at, checked before anything changes; one the role already holds may stay listed even if
-    it is no longer registered. The role row is locked so concurrent saves apply one after the other.
+    Grants what the role lacks and revokes what is not listed. Each change records
+    ``role.permission_granted`` or ``role.permission_revoked``. A call that changes nothing records nothing.
+
+    Every permission being added is checked before anything changes. A permission the role already holds
+    may stay listed even if it is no longer registered. The role row is locked, so concurrent saves apply
+    one after the other.
+
+    Args:
+        role_id: The role to change.
+        permissions: The names of the permissions the role should grant.
+        session: The database session to write through.
+
+    Returns:
+        The role.
 
     Raises:
-        RoleNotFound: If the role does not exist.
-        RoleIsBuiltin: If the role ships with Sparkth.
-        PermissionNotFound: If an added permission is not registered.
-        PermissionNotGrantableAtScope: If an added permission cannot be granted at a scope the role is assigned at.
+        RoleNotFound: The role does not exist.
+        RoleIsBuiltin: The role ships with Sparkth.
+        PermissionNotFound: An added permission is not registered.
+        PermissionNotGrantableAtScope: An added permission cannot be granted at a scope the role is assigned at.
     """
     role = await _get_changeable_role(role_id, session, for_update=True)
     requested_permissions = set(permissions)

@@ -157,8 +157,9 @@ async def set_role_permissions(
     """Make the role grant exactly the listed permissions, in one transaction.
 
     Grants what is missing and revokes what is not listed. Refused with 422, changing nothing, when a
-    permission being added is not registered or cannot be granted at a scope the role is assigned at, and
-    with 409 for a role shipped with Sparkth. Returns the updated RoleResponse.
+    permission being added is not registered. Refused with 422 too when it cannot be granted at a scope
+    the role is assigned at. Refused with 409 for a role shipped with Sparkth. Returns the updated
+    RoleResponse.
     """
     role = await role_engine.set_role_permissions(role_id, payload.permissions, session)
     return await _role_to_response(role, session)

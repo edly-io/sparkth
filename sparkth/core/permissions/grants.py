@@ -129,13 +129,21 @@ async def validate_role_scope(role_id: int, permission_scope: PermissionScope, s
 
 
 async def get_assignable_role_id(role_name: str, permission_scope: PermissionScope, session: AsyncSession) -> int:
-    """Return the id of the role named ``role_name``, once it can be assigned at ``permission_scope``.
+    """Get the id of a role after checking it can be assigned at a scope.
 
-    Takes a shared lock on the role, so its permissions cannot change until the assignment is stored.
+    The role is locked for reading, so its permissions cannot change until the caller's transaction ends.
+
+    Args:
+        role_name: The name of the role to look up.
+        permission_scope: The scope kind the role is about to be assigned at.
+        session: The database session to read through.
+
+    Returns:
+        The role's id.
 
     Raises:
-        RoleNotFound: If the role does not exist.
-        PermissionNotGrantableAtScope: If a permission of the role cannot be granted at the scope.
+        RoleNotFound: No role has that name.
+        PermissionNotGrantableAtScope: A permission of the role cannot be granted at the scope.
     """
     role = (await session.exec(select(Role).where(Role.name == role_name).with_for_update(read=True))).one_or_none()
     if role is None or role.id is None:
@@ -145,7 +153,11 @@ async def get_assignable_role_id(role_name: str, permission_scope: PermissionSco
 
 
 async def get_role_assigned_scope_names(role_id: int, session: AsyncSession) -> list[str]:
-    """Return the name of each scope the role is assigned at, to a user or a group.
+    """Get the scope kinds a role is assigned at, to a user or a group.
+
+    Args:
+        role_id: The role whose assignments to read.
+        session: The database session to read through.
 
     Returns:
         The scope names in alphabetical order, each once. Revoked assignments are left out.
