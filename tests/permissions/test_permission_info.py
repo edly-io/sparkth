@@ -46,19 +46,19 @@ def test_a_permission_can_be_granted_at_its_scopes_and_at_every_parent_of_them()
 
     permission = Permission("quiz.grade", scopes=(course,))
 
-    assert permission.get_grantable_permission_scopes() == [course, org, GLOBAL]
+    assert permission.get_grantable_permission_scopes() == {course, org, GLOBAL}
     assert permission.is_grantable_at(course) and permission.is_grantable_at(GLOBAL)
     assert not permission.is_grantable_at(quiz)
 
 
-def test_a_permission_with_several_scopes_lists_a_shared_parent_once() -> None:
+def test_a_permission_with_several_scopes_can_be_granted_at_the_parents_of_each() -> None:
     org = PermissionScope("org", parent=GLOBAL)
     course = PermissionScope("course", parent=org)
     team = PermissionScope("team", parent=org)
 
     permission = Permission("report.read", scopes=(course, team))
 
-    assert permission.get_grantable_permission_scopes() == [course, org, GLOBAL, team]
+    assert permission.get_grantable_permission_scopes() == {course, team, org, GLOBAL}
 
 
 def test_a_permission_not_allowed_at_parent_scopes_can_be_granted_only_at_its_scopes() -> None:
@@ -67,7 +67,7 @@ def test_a_permission_not_allowed_at_parent_scopes_can_be_granted_only_at_its_sc
 
     permission = Permission("quiz.grade", scopes=(org, course), allowed_at_parent_scopes=False)
 
-    assert permission.get_grantable_permission_scopes() == [org, course]
+    assert permission.get_grantable_permission_scopes() == {org, course}
     assert not permission.is_grantable_at(GLOBAL)
 
 
