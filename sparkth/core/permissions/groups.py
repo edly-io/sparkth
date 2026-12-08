@@ -24,8 +24,8 @@ from sparkth.core.permissions.exceptions import (
 from sparkth.core.permissions.grants import (
     create_grant_audit_snapshot,
     delete_grants_at_object,
+    get_assignable_role_id,
     record_active_group_grants_removed,
-    validate_role_scope,
 )
 from sparkth.core.permissions.models import Group, GroupMembership, GroupRoleAssignment, Role
 from sparkth.core.permissions.scopes import GROUP, PermissionScope
@@ -354,12 +354,8 @@ async def assign_role_to_group(
     """
     permission_scope.validate_object_id(scope_object_id)
     await get_group(group_id, session)
-    # A shared lock on the role keeps its permissions from changing until this assignment is stored.
-    role = (await session.exec(select(Role).where(Role.name == role_name).with_for_update(read=True))).one_or_none()
-    if role is None or role.id is None:
-        raise RoleNotFound(role_name)
-    await validate_role_scope(role.id, permission_scope, session)
-    existing = await _find_active_group_assignment(group_id, role.id, permission_scope, scope_object_id, session)
+    role_id = await get_assignable_role_id(role_name, permission_scope, session)
+    existing = await _find_active_group_assignment(group_id, role_id, permission_scope, scope_object_id, session)
     if existing is not None:
         return existing
     try:
@@ -367,14 +363,14 @@ async def assign_role_to_group(
         # poisoning the surrounding transaction.
         async with session.begin_nested():
             assignment = GroupRoleAssignment(
-                group_id=group_id, role_id=role.id, scope=permission_scope.name, scope_object_id=scope_object_id
+                group_id=group_id, role_id=role_id, scope=permission_scope.name, scope_object_id=scope_object_id
             )
             session.add(assignment)
             await session.flush()
     except IntegrityError:
         # A concurrent assign inserted the same (group, role, scope) after our check; return
         # that winner to stay idempotent, re-raise if it's somehow still not visible.
-        winner = await _find_active_group_assignment(group_id, role.id, permission_scope, scope_object_id, session)
+        winner = await _find_active_group_assignment(group_id, role_id, permission_scope, scope_object_id, session)
         if winner is None:
             raise
         return winner
