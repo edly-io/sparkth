@@ -7,6 +7,7 @@
     "toolFailed": "falló",
     "statusGenerating": "Escribiendo la respuesta…",
     "stopped": "Detenido",
+    "stillGenerating": "Tu respuesta aún se está generando. El resto aparecerá aquí cuando esté listo.",
     "planTitle": "Plan",
     "planStepDone": "Hecho",
     "planStepRunning": "En curso",

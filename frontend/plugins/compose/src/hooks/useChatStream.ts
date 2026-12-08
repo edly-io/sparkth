@@ -121,9 +121,12 @@ export function clearStreamProgress(conversationId: string | null): void {
   }
 }
 
+/** Id of the placeholder holding the text a reply had written before a refresh. */
+export const RESTORED_STREAM_ID = "restored-stream";
+
 // Synthetic message IDs injected by useConversation when a response is pending after refresh.
 // handleSend strips these before starting a new stream so polling and streaming don't conflict.
-export const RECOVERY_PLACEHOLDER_IDS = new Set(["restored-stream", "pending-response"]);
+export const RECOVERY_PLACEHOLDER_IDS = new Set([RESTORED_STREAM_ID, "pending-response"]);
 
 export interface StreamProgressData {
   content: string;
@@ -407,7 +410,7 @@ export function useChatStream({
           }
         }
       } catch (err) {
-        clearStreamProgress(conversationId);
+        // A refresh cuts the stream and lands here too, so the saved text stays for the reload.
         // ApiRequestError extends Error, so its message — the API's own text — flows straight
         // through; the guard now catches the no-key case before a request is ever made.
         const errorMsg = err instanceof Error ? err.message : "Something went wrong.";

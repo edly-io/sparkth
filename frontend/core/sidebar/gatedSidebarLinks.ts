@@ -1,16 +1,11 @@
-import type { ComponentType } from "react";
 import { ChartColumn, KeyRound, ScrollText, Shield } from "lucide-react";
 import { checkPermissions, type PermissionCheckQuery } from "@/lib/permissions/client";
 import { PERMISSIONS_SECTION_CHECKS } from "@/core/permissions/section";
+import type { SidebarLinkSpec } from "@/core/sidebar/sidebarCategories";
 
 /** A sidebar link shown only to users who pass every one of its permission checks. */
-export interface GatedSidebarLink {
-  key: string; // stable id; also the sidebarPermissions map key
-  label: string;
-  icon: ComponentType<{ className?: string }>;
-  route: string; // href suffix: `${basePath}/${route}`
-  activeKey?: string; // isActiveRoute() key; defaults to `route`
-  checks: PermissionCheckQuery[];
+export interface GatedSidebarLink extends SidebarLinkSpec {
+  checks: PermissionCheckQuery[]; // `key` is also the sidebarPermissions map key
 }
 
 /** The permission-gated sidebar links, in the order the sidebar shows them. */
@@ -32,7 +27,7 @@ export const GATED_SIDEBAR_LINKS: GatedSidebarLink[] = [
   },
   {
     key: "admin",
-    label: "Admin",
+    label: "Whitelist",
     icon: Shield,
     route: "admin/whitelist",
     activeKey: "admin",
