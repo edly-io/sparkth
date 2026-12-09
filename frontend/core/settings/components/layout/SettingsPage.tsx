@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { Spinner } from "@/core/components/ui/Spinner";
 import { Alert } from "@/core/components/ui/Alert";
 
@@ -52,8 +52,20 @@ export function SettingsPage({
   );
 }
 
-/** A card of settings rows, or the `empty` content when there are none. */
-export function SettingsList({ empty, children }: { empty: ReactNode; children: ReactNode[] }) {
+/**
+ * A card that lists settings rows, with a line between them, or the `empty` content when there are
+ * none. Each child renders one `role="listitem"` element around its row. `listRef` receives the
+ * list element, whose children are those list items.
+ */
+export function SettingsList({
+  empty,
+  children,
+  listRef,
+}: {
+  empty: ReactNode;
+  children: ReactNode[];
+  listRef?: RefObject<HTMLDivElement | null>;
+}) {
   if (children.length === 0) {
     return (
       <div className="bg-card rounded-lg shadow-sm p-12 text-center border border-border">
@@ -62,7 +74,11 @@ export function SettingsList({ empty, children }: { empty: ReactNode; children: 
     );
   }
   return (
-    <div role="list" className="bg-card rounded-lg shadow-sm overflow-hidden border border-border">
+    <div
+      ref={listRef}
+      role="list"
+      className="bg-card rounded-lg shadow-sm overflow-hidden border border-border divide-y divide-border"
+    >
       {children}
     </div>
   );

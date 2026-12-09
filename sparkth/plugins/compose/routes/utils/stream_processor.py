@@ -486,10 +486,12 @@ class ComposeStreamProcessor:
                         event["reply"], SectionSelection
                     ):
                         section_selection = event["reply"]
-                        self._record_document_search(
-                            sum(len(document.sections) for document in section_selection.documents),
-                            len(section_selection.documents),
-                        )
+                        # A selection that names no document searched nothing.
+                        if section_selection.documents:
+                            self._record_document_search(
+                                sum(len(document.sections) for document in section_selection.documents),
+                                len(section_selection.documents),
+                            )
                         selected = await self._get_selected_rag_sections(section_selection, bg_session)
                         rag_sections.extend(section for section in selected if section not in rag_sections)
                         await self._emit_rag_section_events(selected)
