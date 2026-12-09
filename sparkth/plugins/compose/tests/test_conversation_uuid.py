@@ -766,7 +766,7 @@ class TestTurnWriteGate:
         assert [m.role for m in await stored_messages(session, str(conv_uuid))] == ["user", "assistant"]
         assert (await session.exec(select(Conversation).where(Conversation.user_id == 1))).all() == []
         rows = (await analytics_session.execute(sa_select(raw_events))).mappings().all()
-        assert {"compose.message_sent", "compose.completion_served"} <= {row["event_type"] for row in rows}
+        assert {"compose.message_sent", "compose.turn_served"} <= {row["event_type"] for row in rows}
         assert {row["actor_id"] for row in rows} == {"1"}
         audited = await audit_events()
         assert audited

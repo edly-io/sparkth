@@ -14,28 +14,20 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from fastapi import BackgroundTasks
 from pydantic import ValidationError
-from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
 
-from sparkth.lib.analytics import (
-    AnalyticsEventSchema,
-    ExploreQuery,
-    get_event_schema,
-    ingest_event,
-    measure_raw_events,
-)
+from sparkth.lib.analytics import AnalyticsEventSchema, get_event_schema
 from sparkth.lib.audit import ToolFailureKind
 from sparkth.plugins.compose.analytics import (
     AnalyticsAttribution,
-    ComposeCompletionServed,
-    ComposeCompletionServedV2,
     ComposeConversationStarted,
     ComposeMessageSent,
     ComposeToolInvoked,
     ComposeTurnAnalytics,
+    ComposeTurnServed,
     ExecutedTool,
     StopPoint,
     ToolOutcome,
-    emit_completion,
+    emit_turn_served,
     executed_tools_from,
 )
 from sparkth.plugins.compose.detached import join_live_tasks, live_tasks
@@ -44,8 +36,7 @@ from sparkth.plugins.compose.planner import TurnRouting
 ALL_SCHEMAS = [
     ComposeConversationStarted,
     ComposeMessageSent,
-    ComposeCompletionServed,
-    ComposeCompletionServedV2,
+    ComposeTurnServed,
     ComposeToolInvoked,
 ]
 
@@ -54,8 +45,7 @@ def _schema_id(schema: type[AnalyticsEventSchema]) -> str:
     return f"{schema.event_type}.v{schema.version}"
 
 
-# A completion as recorded before it named who answered the turn.
-COMPLETION_V1 = {
+TURN_SERVED = {
     "conversation_id": "abc",
     "provider": "openai",
     "model": "gpt-4o",
@@ -63,6 +53,9 @@ COMPLETION_V1 = {
     "rag_used": False,
     "tool_call_count": 2,
     "stopped_at": None,
+    "agent": None,
+    "refused": False,
+    "agents": [],
 }
 
 # One fully valid payload per schema, so the extra="forbid" test can fail on the
@@ -79,8 +72,7 @@ VALID_PAYLOADS: list[tuple[type[AnalyticsEventSchema], dict[str, Any]]] = [
             "has_attachment": False,
         },
     ),
-    (ComposeCompletionServed, COMPLETION_V1),
-    (ComposeCompletionServedV2, {**COMPLETION_V1, "agent": None, "refused": False}),
+    (ComposeTurnServed, TURN_SERVED),
     (
         ComposeToolInvoked,
         {
@@ -125,8 +117,8 @@ def test_message_sent_payload() -> None:
     assert event.has_attachment is False
 
 
-def test_completion_served_payload() -> None:
-    event = ComposeCompletionServedV2(
+def test_turn_served_payload() -> None:
+    event = ComposeTurnServed(
         conversation_id="abc",
         provider="openai",
         model="gpt-4o",
@@ -136,36 +128,11 @@ def test_completion_served_payload() -> None:
         stopped_at=None,
         agent="course_design",
         refused=False,
+        agents=["course_design"],
     )
     assert event.streamed is True
     assert event.tool_call_count == 2
     assert event.agent == "course_design"
-
-
-def test_a_version_1_completion_is_a_valid_version_2_completion() -> None:
-    event = ComposeCompletionServedV2.model_validate(COMPLETION_V1)
-
-    assert event.agent is None
-    assert event.refused is False
-    assert event.agents == []
-
-
-async def test_completion_events_from_before_routing_are_explored_beside_new_ones(
-    analytics_session: SQLAlchemyAsyncSession,
-) -> None:
-    served = ComposeCompletionServedV2.event_type
-    await ingest_event(analytics_session, served, 1, COMPLETION_V1, occurred_at=MOMENT)
-    await ingest_event(
-        analytics_session, served, 2, {**COMPLETION_V1, "agent": "course_design", "refused": False}, occurred_at=MOMENT
-    )
-    day = MOMENT.date().isoformat()
-
-    result = await measure_raw_events(
-        analytics_session,
-        ExploreQuery.model_validate({"from": day, "to": day, "event_type": served, "group_by": "agent"}),
-    )
-
-    assert {total.group: total.value for total in result.totals} == {None: 1, "course_design": 1}
 
 
 def test_tool_invoked_payload() -> None:
@@ -210,19 +177,8 @@ def test_message_length_rejects_a_negative_count() -> None:
     assert [error["type"] for error in exc_info.value.errors()] == ["greater_than_equal"]
 
 
-def _completion_payload(**overrides: Any) -> dict[str, Any]:
-    return {
-        "conversation_id": "abc",
-        "provider": "openai",
-        "model": "gpt-4o",
-        "streamed": True,
-        "rag_used": False,
-        "tool_call_count": 0,
-        "stopped_at": None,
-        "agent": None,
-        "refused": False,
-        **overrides,
-    }
+def _turn_served_payload(**overrides: Any) -> dict[str, Any]:
+    return {**TURN_SERVED, **overrides}
 
 
 @pytest.mark.parametrize("field", ["outcome", "failure_kind"])
@@ -243,31 +199,32 @@ def test_tool_invoked_requires_its_outcome_fields(field: str) -> None:
     assert [error["type"] for error in exc_info.value.errors()] == ["missing"]
 
 
-def test_completion_served_requires_stopped_at() -> None:
-    """New writes must carry the key, so a missing one is a producer bug."""
-    payload = _completion_payload()
-    del payload["stopped_at"]
+@pytest.mark.parametrize("field", ["stopped_at", "agent", "refused", "agents"])
+def test_turn_served_requires_its_outcome_fields(field: str) -> None:
+    """New writes must carry the keys, so a missing one is a producer bug."""
+    payload = _turn_served_payload()
+    del payload[field]
 
     with pytest.raises(ValidationError) as exc_info:
-        ComposeCompletionServedV2(**payload)
+        ComposeTurnServed(**payload)
 
     assert [error["type"] for error in exc_info.value.errors()] == ["missing"]
 
 
-def test_completion_served_accepts_each_stop_point() -> None:
+def test_turn_served_accepts_each_stop_point() -> None:
     for stop_point in StopPoint:
-        assert ComposeCompletionServedV2(**_completion_payload(stopped_at=stop_point)).stopped_at == stop_point
+        assert ComposeTurnServed(**_turn_served_payload(stopped_at=stop_point)).stopped_at == stop_point
 
 
-def test_completion_served_rejects_an_unknown_stop_point() -> None:
+def test_turn_served_rejects_an_unknown_stop_point() -> None:
     with pytest.raises(ValidationError):
-        ComposeCompletionServedV2(**_completion_payload(stopped_at="later"))
+        ComposeTurnServed(**_turn_served_payload(stopped_at="later"))
 
 
 def test_tool_call_count_rejects_a_negative_count() -> None:
     """A producer bug must fail validation rather than silently skew aggregates."""
     with pytest.raises(ValidationError) as exc_info:
-        ComposeCompletionServedV2(
+        ComposeTurnServed(
             conversation_id="abc",
             provider="openai",
             model="gpt-4o",
@@ -277,6 +234,7 @@ def test_tool_call_count_rejects_a_negative_count() -> None:
             stopped_at=None,
             agent=None,
             refused=False,
+            agents=[],
         )
 
     assert [error["type"] for error in exc_info.value.errors()] == ["greater_than_equal"]
@@ -289,7 +247,7 @@ def test_attribution_is_frozen() -> None:
 
 
 class TestExecutedToolsFrom:
-    """One normaliser for both completion paths' differently-shaped records."""
+    """One normaliser for both turn paths' differently-shaped records."""
 
     def test_reads_streaming_shape(self) -> None:
         records: list[dict[str, Any]] = [
@@ -409,14 +367,14 @@ class TestSchedulingATurnEvent:
             occurred_at=MOMENT,
         )
 
-    async def test_emit_completion_lands_the_completion_and_every_tool_in_one_call(self) -> None:
+    async def test_emit_turn_served_lands_the_served_turn_and_every_tool_in_one_call(self) -> None:
         """One emit_events call, so the group shares a session and cannot half-queue."""
         attribution = AnalyticsAttribution(provider="anthropic", actor_id="9")
         with (
             patch("sparkth.plugins.compose.analytics.utils.emit_events", new_callable=AsyncMock) as emit,
             patch("sparkth.plugins.compose.analytics.utils.tool_category", return_value="openedx-course"),
         ):
-            await emit_completion(
+            await emit_turn_served(
                 conversation_id="conv-2",
                 attribution=attribution,
                 model="claude-sonnet-5",
@@ -435,7 +393,7 @@ class TestSchedulingATurnEvent:
         assert emit.await_args is not None
         landed = emit.await_args.args[0]
         assert [event.event_type for event in landed] == [
-            "compose.completion_served",
+            "compose.turn_served",
             "compose.tool_invoked",
             "compose.tool_invoked",
         ]
@@ -462,14 +420,14 @@ class TestSchedulingATurnEvent:
             ("succeeded", None),
             ("failed", "upstream"),
         ]
-        # The tools ran during the completion and neither path times them individually,
+        # The tools ran during the turn and neither path times them individually,
         # so the whole group shares the moment the reply was delivered.
         assert {event.occurred_at for event in landed} == {MOMENT}
 
-    async def test_emit_completion_without_tools_emits_only_the_completion(self) -> None:
+    async def test_emit_turn_served_without_tools_emits_only_the_served_turn(self) -> None:
         attribution = AnalyticsAttribution(provider="openai", actor_id="7")
         with patch("sparkth.plugins.compose.analytics.utils.emit_events", new_callable=AsyncMock) as emit:
-            await emit_completion(
+            await emit_turn_served(
                 conversation_id="conv-4",
                 attribution=attribution,
                 model="gpt-4o",
@@ -484,7 +442,7 @@ class TestSchedulingATurnEvent:
         emit.assert_awaited_once()
         assert emit.await_args is not None
         landed = emit.await_args.args[0]
-        assert [event.event_type for event in landed] == ["compose.completion_served"]
+        assert [event.event_type for event in landed] == ["compose.turn_served"]
         assert landed[0].payload["tool_call_count"] == 0
         assert landed[0].occurred_at == MOMENT
 

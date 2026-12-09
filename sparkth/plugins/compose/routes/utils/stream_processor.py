@@ -29,8 +29,8 @@ from sparkth.plugins.compose.analytics import (
     ExecutedTool,
     StopPoint,
     TurnFailureCause,
-    emit_completion,
     emit_rag_search_completed,
+    emit_turn_served,
     executed_tools_from,
     rag_search_event,
     record_turn_failed,
@@ -730,7 +730,7 @@ class ComposeStreamProcessor:
         if self.analytics is None:
             return
         if completion is not None:
-            await emit_completion(
+            await emit_turn_served(
                 conversation_id=self.conversation_uuid,
                 attribution=self.analytics,
                 model=self.provider.model,

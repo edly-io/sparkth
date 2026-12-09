@@ -758,7 +758,7 @@ class TestADocumentSelection:
         processor.analytics = AnalyticsAttribution(provider="openai", actor_id="1")
         module = "sparkth.plugins.compose.routes.utils.stream_processor"
 
-        with patch(f"{module}.emit_completion"), patch(f"{module}.emit_rag_search_completed") as emit_search:
+        with patch(f"{module}.emit_turn_served"), patch(f"{module}.emit_rag_search_completed") as emit_search:
             async for _ in processor.stream():
                 pass
             await join_live_tasks()

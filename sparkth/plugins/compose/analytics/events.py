@@ -43,18 +43,20 @@ class ComposeMessageSent(AnalyticsEventSchema):
     has_attachment: bool
 
 
-class ComposeCompletionServed(AnalyticsEventSchema):
+class ComposeTurnServed(AnalyticsEventSchema):
     """A turn's reply was served, including one the author stopped before or during the reply.
 
     Not every delivered reply emits this: the RAG-no-results and streaming-error branches
-    reply without an LLM completion.
+    reply without calling the model.
     ``rag_used`` means a step searched the attached documents, not that it found anything.
     ``tool_call_count`` counts attempts.
     ``stopped_at`` is where the author's stop landed, or ``None`` for a turn that ran to the
     end; a ``before_model`` stop persists an empty reply.
+    ``agent`` is the registered name of the agent that answered last, and ``None`` when no agent did.
+    ``refused`` is true for a refusal. ``agents`` are the registered names of the agents that ran, in order.
     """
 
-    event_type = "compose.completion_served"
+    event_type = "compose.turn_served"
     version = 1
 
     conversation_id: str
@@ -64,20 +66,9 @@ class ComposeCompletionServed(AnalyticsEventSchema):
     rag_used: bool
     tool_call_count: NonNegativeInt
     stopped_at: StopPoint | None
-
-
-class ComposeCompletionServedV2(ComposeCompletionServed):
-    """``compose.completion_served`` with the agent that answered the turn and every step it ran.
-
-    ``agent`` is the registered name of the agent that answered last, and ``None`` when no agent did.
-    ``refused`` is true for a refusal. ``agents`` are the registered names of the agents that ran, in order.
-    """
-
-    version = 2
-
-    agent: str | None = None
-    refused: bool = False
-    agents: list[str] = []
+    agent: str | None
+    refused: bool
+    agents: list[str]
 
 
 class ToolOutcome(StrEnum):
@@ -108,7 +99,7 @@ class ComposeToolInvoked(AnalyticsEventSchema):
 class ComposeDocumentAttached(AnalyticsEventSchema):
     """An instructor put a document in play for a conversation.
 
-    ``source`` separates a deliberate attach from one named on a completion request.
+    ``source`` separates a deliberate attach from one named on a turn's request.
     Re-attaching an already-attached document emits nothing.
     """
 
@@ -117,7 +108,7 @@ class ComposeDocumentAttached(AnalyticsEventSchema):
 
     conversation_id: str
     document_id: int
-    source: Literal["explicit", "completion_request"]
+    source: Literal["explicit", "turn_request"]
 
 
 class ComposeDocumentDetached(AnalyticsEventSchema):

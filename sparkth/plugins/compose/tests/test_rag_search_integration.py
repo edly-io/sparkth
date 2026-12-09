@@ -168,7 +168,7 @@ class TestARagStep:
         rows = (await analytics_session.execute(sa_select(raw_events))).mappings().all()
         events = {row["event_type"]: row["payload"] for row in rows}
         assert events["compose.rag_search_completed"]["chunks_found"] == 1
-        assert events["compose.completion_served"]["rag_used"] is True
+        assert events["compose.turn_served"]["rag_used"] is True
 
 
 class TestDocumentIdsOwnershipCheck:

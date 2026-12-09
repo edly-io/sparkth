@@ -175,7 +175,7 @@ async def test_detaching_a_document_that_was_never_attached_emits_nothing(
     assert await _events(analytics_session, "compose.document_detached") == []
 
 
-async def test_documents_named_on_a_completion_request_are_attributed_to_that_source(
+async def test_documents_named_on_a_turn_request_are_attributed_to_that_source(
     client: AsyncClient,
     current_user: User,
     session: AsyncSession,
@@ -189,7 +189,7 @@ async def test_documents_named_on_a_completion_request_are_attributed_to_that_so
 
     assert response.status_code == 200
     assert await _events(analytics_session, "compose.document_attached") == [
-        {"conversation_id": conversation_uuid, "document_id": document_id, "source": "completion_request"}
+        {"conversation_id": conversation_uuid, "document_id": document_id, "source": "turn_request"}
     ]
 
 
