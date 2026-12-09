@@ -88,9 +88,11 @@ class PlannerSetup:
         planner_llm: Model the planner runs on.
         existing_plan: The plan saved with the latest reply, for this turn to carry on, or None.
         context: What the turn's model calls read besides the conversation.
+        agent_in_progress: The agent working on a step in progress, or None.
     """
 
     agents: Sequence[Agent]
     planner_llm: BaseChatModel
     existing_plan: ExistingPlan | None
     context: Context = field(default_factory=Context)
+    agent_in_progress: str | None = None

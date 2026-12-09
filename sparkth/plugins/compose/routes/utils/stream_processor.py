@@ -467,7 +467,7 @@ class ComposeStreamProcessor:
         rag_sections: list[dict[str, str | None]] = []
         stopped = False
         tool_running = False
-        turn_activity = TurnActivity(self.planner_setup.existing_plan)
+        turn_activity = TurnActivity(self.planner_setup.existing_plan, self.planner_setup.agent_in_progress)
         max_tool_executions = self.max_tool_executions
         if max_tool_executions is None:
             max_tool_executions = get_compose_settings().max_tool_executions

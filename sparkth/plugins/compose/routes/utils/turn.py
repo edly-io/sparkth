@@ -50,7 +50,7 @@ from sparkth.plugins.compose.models import Conversation, Message
 from sparkth.plugins.compose.permissions import CONVERSATION_WRITE
 from sparkth.plugins.compose.planner import PlannerSetup
 from sparkth.plugins.compose.routes.dependencies import TurnDependencies
-from sparkth.plugins.compose.routes.utils import get_existing_plan_or_none
+from sparkth.plugins.compose.routes.utils import get_agent_in_progress_or_none, get_existing_plan_or_none
 from sparkth.plugins.compose.routes.utils.live_turns import (
     claim_conversation,
     release_conversation,
@@ -411,7 +411,8 @@ def _build_planner_setup(
         file_context: The conversation's uploaded files, cut to their token cap.
 
     Returns:
-        The agents, the model the planner runs on, the plan to carry on, if any, and the turn's context.
+        The agents, the model the planner runs on, the plan to carry on, if any, the turn's context, and the
+        agent working on a step in progress, if any.
     """
     # The planner picks who answers. The small model is quicker and cheaper; the reply's model follows the
     # planner's rules more closely.
@@ -426,6 +427,7 @@ def _build_planner_setup(
         planner_llm,
         get_existing_plan_or_none(conversation_messages),
         Context(files=file_context),
+        get_agent_in_progress_or_none(conversation_messages, agents),
     )
 
 
