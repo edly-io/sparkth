@@ -43,10 +43,7 @@ router = APIRouter()
 
 
 def _build_group_response(group: Group, member_counts: dict[int, int], role_counts: dict[int, int]) -> GroupResponse:
-    """Assemble a GroupResponse, guarding the persisted-id invariant.
-
-    A persisted/refreshed group always has an id; a real guard (not a bare ``assert``, which
-    ``python -O`` strips) is what keeps the invariant enforced in optimized builds.
+    """Describe a group with how many members and roles it has.
 
     Args:
         group: The group to describe.
