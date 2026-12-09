@@ -22,9 +22,7 @@ from sparkth.lib.encryption import get_encryption_service
 from sparkth.lib.models import LLMConfig, User
 from sparkth.lib.settings import get_settings
 from sparkth.plugins.compose.models import Conversation
-from sparkth.plugins.compose.tests.helpers import answering_model
-
-COMPLETIONS_URL = "/api/v1/compose/completions"
+from sparkth.plugins.compose.tests.helpers import answering_model, build_conversation_turn_url
 
 
 def _attachments_url(conversation_uuid: str) -> str:
@@ -98,10 +96,9 @@ async def _complete_turn(client: AsyncClient, config_id: int, conversation_uuid:
     """Drive one non-streaming turn on an existing conversation."""
     with patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_provider()):
         return await client.post(
-            COMPLETIONS_URL,
+            build_conversation_turn_url(conversation_uuid),
             json={
                 "llm_config_id": config_id,
-                "conversation_id": conversation_uuid,
                 "messages": [{"role": "user", "content": "Build a module from the attached file"}],
                 "stream": False,
                 **extra,
