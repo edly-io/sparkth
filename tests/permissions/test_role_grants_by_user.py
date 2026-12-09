@@ -66,7 +66,7 @@ async def test_lists_a_role_given_to_a_person_and_one_held_through_a_group(sessi
     await session.refresh(membership)
     group = await session.get(Group, membership.group_id)
 
-    page = await get_role_grants_by_user(None, session, limit=10, offset=0)
+    page = await get_role_grants_by_user(None, None, None, limit=10, offset=0, session=session)
 
     assert sara.id is not None and grader.id is not None and editor.id is not None
     assert direct.id is not None and group_assignment.id is not None and group is not None
@@ -112,7 +112,7 @@ async def test_a_member_holds_a_groups_role_since_the_group_was_given_it_when_th
     await session.flush()
     await session.refresh(group_assignment)
 
-    grants = (await get_role_grants_by_user(None, session, limit=10, offset=0)).grants
+    grants = (await get_role_grants_by_user(None, None, None, limit=10, offset=0, session=session)).grants
 
     assert [grant.assigned_at for grant in grants] == [group_assignment.created_at]
 
@@ -125,8 +125,8 @@ async def test_returns_whole_people_a_page_at_a_time_with_the_total_of_people(se
         await give_role_on_day(session, user, grader, day)
         await give_role_on_day(session, user, editor, day)
 
-    first_page = await get_role_grants_by_user(None, session, limit=2, offset=0)
-    second_page = await get_role_grants_by_user(None, session, limit=2, offset=2)
+    first_page = await get_role_grants_by_user(None, None, None, limit=2, offset=0, session=session)
+    second_page = await get_role_grants_by_user(None, None, None, limit=2, offset=2, session=session)
 
     assert first_page.total == second_page.total == 3
     assert [grant.assignee_username for grant in first_page.grants] == ["third", "third", "second", "second"]
@@ -143,7 +143,7 @@ async def test_lists_people_with_only_system_granted_roles_after_the_others(sess
     await assign_default_roles(sara.id, session)
     await give_role_on_day(session, sara, grader, 0)
 
-    page = await get_role_grants_by_user(None, session, limit=10, offset=0)
+    page = await get_role_grants_by_user(None, None, None, limit=10, offset=0, session=session)
 
     assert [grant.assignee_username for grant in page.grants] == ["sara", "sara", "sara", "newcomer", "newcomer"]
     assert page.total == 2
@@ -158,7 +158,7 @@ async def test_lists_a_person_with_only_a_group_role_among_those_given_a_role(se
     await assign_default_roles(newcomer.id, session)
     await assign_through_group(session, member, grader, "global", None)
 
-    grants = (await get_role_grants_by_user(None, session, limit=10, offset=0)).grants
+    grants = (await get_role_grants_by_user(None, None, None, limit=10, offset=0, session=session)).grants
 
     assert [grant.assignee_username for grant in grants] == ["member", "newcomer", "newcomer"]
 
@@ -170,7 +170,7 @@ async def test_lists_people_given_a_role_at_the_same_time_newest_account_first(s
     await give_role_on_day(session, older, grader, 0)
     await give_role_on_day(session, newer, grader, 0)
 
-    page = await get_role_grants_by_user(None, session, limit=1, offset=0)
+    page = await get_role_grants_by_user(None, None, None, limit=1, offset=0, session=session)
 
     assert [grant.assignee_username for grant in page.grants] == ["newer"]
     assert page.total == 2
@@ -186,7 +186,7 @@ async def test_lists_a_persons_given_roles_then_group_roles_then_system_roles(se
     await assign_through_group(session, sara, editor, "global", None)
     await give_role_on_day(session, sara, grader, 0)
 
-    grants = (await get_role_grants_by_user(None, session, limit=10, offset=0)).grants
+    grants = (await get_role_grants_by_user(None, None, None, limit=10, offset=0, session=session)).grants
 
     assert [grant.source for grant in grants] == [
         GrantSource.GRANTED_BY_USER,
@@ -200,7 +200,7 @@ async def test_a_group_without_members_adds_no_one(session: AsyncSession) -> Non
     grader = await make_role(session, "grader", [])
     await add_group_role_assignment(session, "cs-staff", grader, "global", None)
 
-    page = await get_role_grants_by_user(None, session, limit=10, offset=0)
+    page = await get_role_grants_by_user(None, None, None, limit=10, offset=0, session=session)
 
     assert page.grants == []
     assert page.total == 0
@@ -222,7 +222,7 @@ async def test_leaves_out_revoked_roles_left_groups_and_deleted_users(session: A
     gone.soft_delete()
     await session.flush()
 
-    page = await get_role_grants_by_user(None, session, limit=10, offset=0)
+    page = await get_role_grants_by_user(None, None, None, limit=10, offset=0, session=session)
 
     assert [grant.id for grant in page.grants] == [kept.id]
     assert page.total == 1
@@ -240,7 +240,7 @@ async def test_keeps_only_the_roles_asked_for_given_directly_or_through_a_group(
     await give_role_on_day(session, omar, viewer, 0)
     assert grader.id is not None and editor.id is not None
 
-    page = await get_role_grants_by_user({grader.id, editor.id}, session, limit=10, offset=0)
+    page = await get_role_grants_by_user({grader.id, editor.id}, None, None, limit=10, offset=0, session=session)
 
     assert {(grant.assignee_username, grant.role_name) for grant in page.grants} == {
         ("sara", "grader"),
@@ -255,7 +255,7 @@ async def test_keeps_only_the_roles_at_the_scope_asked_for(session: AsyncSession
     await add_role_assignment(session, sara, grader, "global", None)
     at_plugin = await add_role_assignment(session, sara, grader, "plugin", "openedx")
 
-    page = await get_role_grants_by_user(None, session, scopes=["plugin"], limit=10, offset=0)
+    page = await get_role_grants_by_user(None, scopes=["plugin"], search=None, limit=10, offset=0, session=session)
 
     assert [grant.id for grant in page.grants] == [at_plugin.id]
 
@@ -267,7 +267,9 @@ async def test_keeps_the_roles_at_any_of_the_scopes_asked_for(session: AsyncSess
     at_plugin = await add_role_assignment(session, sara, grader, "plugin", "openedx")
     at_user = await add_role_assignment(session, sara, grader, "user", str(sara.id))
 
-    page = await get_role_grants_by_user(None, session, scopes=["plugin", "user"], limit=10, offset=0)
+    page = await get_role_grants_by_user(
+        None, scopes=["plugin", "user"], search=None, limit=10, offset=0, session=session
+    )
 
     assert {grant.id for grant in page.grants} == {at_plugin.id, at_user.id}
 
@@ -281,7 +283,7 @@ async def test_keeps_only_the_people_whose_name_contains_the_search(session: Asy
     await give_role_on_day(session, sara, grader, 0)
     await give_role_on_day(session, omar, grader, 0)
 
-    page = await get_role_grants_by_user(None, session, search="AHM", limit=10, offset=0)
+    page = await get_role_grants_by_user(None, scopes=None, search="AHM", limit=10, offset=0, session=session)
 
     assert [grant.assignee_name for grant in page.grants] == ["Sara Ahmed"]
     assert page.total == 1
@@ -294,7 +296,7 @@ async def test_keeps_the_people_whose_name_contains_every_word_of_the_search(ses
         user.name = name
         await give_role_on_day(session, user, grader, 0)
 
-    page = await get_role_grants_by_user(None, session, search="ahmed SAR", limit=10, offset=0)
+    page = await get_role_grants_by_user(None, scopes=None, search="ahmed SAR", limit=10, offset=0, session=session)
 
     assert [grant.assignee_name for grant in page.grants] == ["Sara Ahmed"]
 
@@ -306,7 +308,7 @@ async def test_search_matches_a_percent_sign_literally(session: AsyncSession) ->
     await give_role_on_day(session, remote, grader, 0)
     await give_role_on_day(session, await make_user(session, "sara"), grader, 0)
 
-    page = await get_role_grants_by_user(None, session, search="%", limit=10, offset=0)
+    page = await get_role_grants_by_user(None, scopes=None, search="%", limit=10, offset=0, session=session)
 
     assert [grant.assignee_name for grant in page.grants] == ["100% remote"]
 
@@ -321,7 +323,7 @@ async def test_marks_only_the_roles_given_at_sign_up_as_granted_by_the_system(se
     await add_role_assignment(session, sara, sparkth_user, "user", str(omar.id))
     await add_role_assignment(session, sara, plugin_user, "plugin", "pxc")
 
-    grants = (await get_role_grants_by_user(None, session, limit=10, offset=0)).grants
+    grants = (await get_role_grants_by_user(None, None, None, limit=10, offset=0, session=session)).grants
 
     assert {(grant.role_name, grant.scope, grant.scope_object_id, grant.source) for grant in grants} == {
         (SPARKTH_USER_ROLE, "user", str(sara.id), GrantSource.GRANTED_BY_SYSTEM),
@@ -338,7 +340,7 @@ async def test_a_default_role_held_through_a_group_is_not_granted_by_the_system(
     await assign_default_roles(sara.id, session)
     await assign_through_group(session, sara, plugin_user, "global", None)
 
-    grants = (await get_role_grants_by_user({plugin_user.id}, session, limit=10, offset=0)).grants
+    grants = (await get_role_grants_by_user({plugin_user.id}, None, None, limit=10, offset=0, session=session)).grants
 
     assert [grant.source for grant in grants] == [GrantSource.GRANTED_BY_GROUP, GrantSource.GRANTED_BY_SYSTEM]
 
@@ -347,7 +349,7 @@ async def test_a_page_past_the_last_person_is_empty_with_a_total_of_zero(session
     grader = await make_role(session, "grader", [])
     await give_role_on_day(session, await make_user(session, "sara"), grader, 0)
 
-    page = await get_role_grants_by_user(None, session, limit=10, offset=5)
+    page = await get_role_grants_by_user(None, None, None, limit=10, offset=5, session=session)
 
     assert page.grants == []
     assert page.total == 0
