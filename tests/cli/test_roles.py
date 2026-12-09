@@ -112,6 +112,20 @@ async def test_assign_role_where_a_permission_cannot_be_granted_exits_and_says_w
     assert (await cli_session.exec(select(RoleAssignment))).all() == []
 
 
+async def test_assign_role_the_user_already_holds_exits_and_says_why(
+    cli_session: AsyncSession, capsys: pytest.CaptureFixture[str]
+) -> None:
+    await _seed_user_and_role(cli_session)
+    await roles._assign_role("alice", "admin", "global", None)
+
+    with pytest.raises(typer.Exit) as excinfo:
+        await roles._assign_role("alice", "admin", "global", None)
+
+    assert excinfo.value.exit_code == 1
+    assert "The admin role is already assigned at the global scope." in capsys.readouterr().out
+    assert len((await cli_session.exec(select(RoleAssignment))).all()) == 1
+
+
 async def test_assign_role_objectless_whitelist_scope_no_id_succeeds(cli_session: AsyncSession) -> None:
     await _seed_user_and_role(cli_session)
     await roles._assign_role("alice", "admin", "whitelist", None)
