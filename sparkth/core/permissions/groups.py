@@ -322,7 +322,7 @@ async def assign_role_to_groups(
 ) -> list[GroupRoleAssignment]:
     """Give several groups a role at one scope.
 
-    The groups, the role and the scope are checked once, and the assignments are stored in one insert.
+    The role and the scope are checked once, and the assignments are stored in one insert.
     Each assignment records ``group.role_assigned``.
 
     Args:
@@ -336,16 +336,14 @@ async def assign_role_to_groups(
         One assignment per group, in the order of ``group_ids``.
 
     Raises:
-        GroupNotFound: One of the groups does not exist.
         RoleNotFound: No role has that name.
         InvalidScopeObjectId: The scope cannot name the object id it is given.
         PermissionNotFound: A permission of the role is no longer registered.
         PermissionNotGrantableAtScope: A permission of the role cannot be granted at the scope.
-        IntegrityError: One of the groups already holds the role at the scope. Nothing is stored.
+        IntegrityError: One of the groups already holds the role at the scope, or does not exist. Nothing is
+            stored.
     """
     permission_scope.validate_object_id(scope_object_id)
-    for group_id in group_ids:
-        await get_group(group_id, session)
     role = await get_role_or_raise(name=role_name, session=session)
     if role.id is None:
         raise RoleNotFound(role_name)
@@ -380,15 +378,13 @@ async def assign_role_to_group(
         The assignment that links the group to the role at the scope.
 
     Raises:
-        GroupNotFound: The group does not exist.
         RoleNotFound: No role has that name.
         InvalidScopeObjectId: The scope cannot name the object id it is given.
         PermissionNotFound: A permission of the role is no longer registered.
         PermissionNotGrantableAtScope: A permission of the role cannot be granted at the scope.
-        IntegrityError: The group already holds the role at the scope.
+        IntegrityError: The group already holds the role at the scope, or does not exist.
     """
     permission_scope.validate_object_id(scope_object_id)
-    await get_group(group_id, session)
     role = await get_role_or_raise(name=role_name, session=session)
     if role.id is None:
         raise RoleNotFound(role_name)

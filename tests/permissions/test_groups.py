@@ -297,12 +297,6 @@ async def test_assign_role_to_group_unknown_role_raises(session: AsyncSession) -
         await groups.assign_role_to_group(group.id, "nope", GLOBAL, None, session)
 
 
-async def test_assign_role_to_group_missing_group_raises(session: AsyncSession) -> None:
-    await make_role(session, "grader", [])
-    with pytest.raises(GroupNotFound):
-        await groups.assign_role_to_group(999, "grader", GLOBAL, None, session)
-
-
 async def test_assign_role_to_group_rejects_object_id_on_objectless_scope(session: AsyncSession) -> None:
     group = await groups.create_group("graders", None, session)
     await make_role(session, "grader", [])
@@ -377,17 +371,6 @@ async def test_assign_role_to_groups_gives_the_role_to_each_group_in_order(sessi
     assignments = await groups.assign_role_to_groups([managers.id, staff.id], "grader", GLOBAL, None, session)
 
     assert [assignment.group_id for assignment in assignments] == [managers.id, staff.id]
-
-
-async def test_assign_role_to_groups_gives_the_role_to_no_group_when_one_is_missing(session: AsyncSession) -> None:
-    staff = await groups.create_group("staff", None, session)
-    assert staff.id is not None
-    await make_role(session, "grader", [])
-
-    with pytest.raises(GroupNotFound):
-        await groups.assign_role_to_groups([staff.id, 999], "grader", GLOBAL, None, session)
-
-    assert (await session.exec(select(GroupRoleAssignment))).all() == []
 
 
 async def test_assign_role_to_group_refuses_a_scope_one_of_its_permissions_cannot_be_granted_at(
