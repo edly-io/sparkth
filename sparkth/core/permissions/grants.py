@@ -376,7 +376,9 @@ def _select_active_member_grants() -> Select[Any]:
     )
 
 
-def _select_filtered_role_grants(role_ids: set[int] | None, scopes: set[str] | None, search: str | None) -> Select[Any]:
+def _select_filtered_role_grants(
+    role_ids: set[int] | None, scopes: list[str] | None, search: str | None
+) -> Select[Any]:
     """Select the active role grants of users that match the filters, each with its role's name and its source.
 
     Args:
@@ -492,7 +494,7 @@ async def get_role_grants_by_user(
     role_ids: set[int] | None,
     session: AsyncSession,
     *,
-    scopes: set[str] | None = None,
+    scopes: list[str] | None = None,
     search: str | None = None,
     limit: int,
     offset: int,

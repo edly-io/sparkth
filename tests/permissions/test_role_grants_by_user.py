@@ -255,7 +255,7 @@ async def test_keeps_only_the_roles_at_the_scope_asked_for(session: AsyncSession
     await add_role_assignment(session, sara, grader, "global", None)
     at_plugin = await add_role_assignment(session, sara, grader, "plugin", "openedx")
 
-    page = await get_role_grants_by_user(None, session, scopes={"plugin"}, limit=10, offset=0)
+    page = await get_role_grants_by_user(None, session, scopes=["plugin"], limit=10, offset=0)
 
     assert [grant.id for grant in page.grants] == [at_plugin.id]
 
@@ -267,7 +267,7 @@ async def test_keeps_the_roles_at_any_of_the_scopes_asked_for(session: AsyncSess
     at_plugin = await add_role_assignment(session, sara, grader, "plugin", "openedx")
     at_user = await add_role_assignment(session, sara, grader, "user", str(sara.id))
 
-    page = await get_role_grants_by_user(None, session, scopes={"plugin", "user"}, limit=10, offset=0)
+    page = await get_role_grants_by_user(None, session, scopes=["plugin", "user"], limit=10, offset=0)
 
     assert {grant.id for grant in page.grants} == {at_plugin.id, at_user.id}
 
