@@ -9,7 +9,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.core.audit.models import AuditEvent
 from sparkth.core.models.user import User
 from sparkth.core.permissions import groups, roles
-from sparkth.core.permissions.grants import assign_role, revoke_role
+from sparkth.core.permissions.grants import assign_role_to_user, revoke_role
 from sparkth.core.permissions.models import (
     Group,
     GroupMembership,
@@ -153,8 +153,8 @@ class TestRoleEvents:
         former_holder = await _user(session, "bob")
         assert role.id is not None and group.id is not None
         assert holder.id is not None and former_holder.id is not None
-        await assign_role(holder.id, "grader", GLOBAL, None, session)
-        await assign_role(former_holder.id, "grader", GLOBAL, None, session)
+        await assign_role_to_user(holder.id, "grader", GLOBAL, None, session)
+        await assign_role_to_user(former_holder.id, "grader", GLOBAL, None, session)
         await revoke_role(former_holder.id, "grader", GLOBAL, None, session)
         await groups.assign_role_to_group(group.id, "grader", GLOBAL, None, session)
         before = len(await audit_events())
@@ -173,7 +173,7 @@ class TestRoleEvents:
         role = await _role(session)
         holder = await _user(session, "alice")
         assert role.id is not None and holder.id is not None
-        await assign_role(holder.id, "grader", ROLE, str(role.id), session)
+        await assign_role_to_user(holder.id, "grader", ROLE, str(role.id), session)
         before = len(await audit_events())
         await roles.delete_role(role.id, session)
 
@@ -204,7 +204,7 @@ class TestRoleEvents:
         assert role.id is not None and group.id is not None and holder.id is not None
         role_id = role.id
         await roles.set_role_permissions(role_id, ["assignment.grade"], session)
-        await assign_role(holder.id, "grader", GLOBAL, None, session)
+        await assign_role_to_user(holder.id, "grader", GLOBAL, None, session)
         await groups.assign_role_to_group(group.id, "grader", GLOBAL, None, session)
         await session.commit()
         events_before = len(await audit_events())
@@ -252,7 +252,7 @@ class TestRoleEvents:
 class TestRoleAssignmentEvents:
     async def test_assign_records_assigned(self, session: AsyncSession, audit_events: AuditEventsFetcher) -> None:
         await _role(session)
-        await assign_role(7, "grader", GLOBAL, None, session)
+        await assign_role_to_user(7, "grader", GLOBAL, None, session)
 
         _, event = await audit_events()
         _assert_envelope(event, "role.assigned", "user", 7)
@@ -262,14 +262,14 @@ class TestRoleAssignmentEvents:
         self, session: AsyncSession, audit_events: AuditEventsFetcher
     ) -> None:
         await _role(session)
-        await assign_role(7, "grader", GLOBAL, None, session)
-        await assign_role(7, "grader", GLOBAL, None, session)
+        await assign_role_to_user(7, "grader", GLOBAL, None, session)
+        await assign_role_to_user(7, "grader", GLOBAL, None, session)
 
         assert [event.action for event in await audit_events()] == ["created", "assigned"]
 
     async def test_revoke_records_unassigned(self, session: AsyncSession, audit_events: AuditEventsFetcher) -> None:
         await _role(session)
-        await assign_role(7, "grader", GLOBAL, None, session)
+        await assign_role_to_user(7, "grader", GLOBAL, None, session)
         await revoke_role(7, "grader", GLOBAL, None, session)
 
         event = (await audit_events())[-1]
@@ -288,7 +288,7 @@ class TestRoleAssignmentEvents:
         self, session: AsyncSession, audit_events: AuditEventsFetcher
     ) -> None:
         await _role(session)
-        await assign_role(7, "grader", GLOBAL, None, session)
+        await assign_role_to_user(7, "grader", GLOBAL, None, session)
         await session.commit()
         await revoke_role(7, "grader", GLOBAL, None, session)
         assert [event.action for event in await audit_events()] == ["created", "assigned", "unassigned"]

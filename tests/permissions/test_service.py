@@ -22,7 +22,7 @@ from sparkth.core.permissions.scopes import PERMISSION_SCOPES
 from sparkth.lib.permissions import (
     EMAIL_WHITELIST_READ,
     Permission,
-    assign_role,
+    assign_role_to_user,
     can,
     get_permission,
     get_permission_scope,
@@ -89,7 +89,7 @@ async def test_assign_role_rejects_object_id_on_objectless_scope(session: AsyncS
     assert user.id is not None
     await make_role(session, "grader", [])
     with pytest.raises(InvalidScopeObjectId):
-        await assign_role(user.id, "grader", GLOBAL, "42", session)
+        await assign_role_to_user(user.id, "grader", GLOBAL, "42", session)
 
 
 async def test_assign_role_requires_object_id_on_object_bearing_scope(session: AsyncSession) -> None:
@@ -98,7 +98,7 @@ async def test_assign_role_requires_object_id_on_object_bearing_scope(session: A
     await make_role(session, "grader", [])
     # PermissionScope is object-bearing, so an assignment must be given an object id.
     with pytest.raises(InvalidScopeObjectId):
-        await assign_role(user.id, "grader", PermissionScope("course"), None, session)
+        await assign_role_to_user(user.id, "grader", PermissionScope("course"), None, session)
 
 
 async def test_assign_role_refuses_a_scope_one_of_its_permissions_cannot_be_granted_at(session: AsyncSession) -> None:
@@ -107,7 +107,7 @@ async def test_assign_role_refuses_a_scope_one_of_its_permissions_cannot_be_gran
     await make_role(session, "group-manager", ["group.read", "user.read"])
 
     with pytest.raises(PermissionNotGrantableAtScope, match="user.read"):
-        await assign_role(user.id, "group-manager", GROUP, "3", session)
+        await assign_role_to_user(user.id, "group-manager", GROUP, "3", session)
 
     assert (await session.exec(select(RoleAssignment))).all() == []
 
@@ -161,8 +161,8 @@ async def test_assign_role_allows_a_scope_every_permission_can_be_granted_at(ses
     await make_role(session, "group-manager", ["group.read", "user.read"])
     await make_role(session, "group-editor", ["group.read", "group.update"])
 
-    everywhere = await assign_role(user.id, "group-manager", GLOBAL, None, session)
-    at_one_group = await assign_role(user.id, "group-editor", GROUP, "3", session)
+    everywhere = await assign_role_to_user(user.id, "group-manager", GLOBAL, None, session)
+    at_one_group = await assign_role_to_user(user.id, "group-editor", GROUP, "3", session)
 
     assert (everywhere.scope, at_one_group.scope) == ("global", "group")
 
@@ -177,7 +177,7 @@ async def test_assign_role_refuses_a_role_with_a_permission_that_is_no_longer_re
     await session.flush()
 
     with pytest.raises(PermissionNotFound, match="retired.permission"):
-        await assign_role(user.id, "group-editor", GROUP, "3", session)
+        await assign_role_to_user(user.id, "group-editor", GROUP, "3", session)
 
     assert (await session.exec(select(RoleAssignment))).all() == []
 
@@ -188,7 +188,7 @@ async def test_assign_role_allows_objectless_whitelist_scope(session: AsyncSessi
     user = await make_user(session, "alice")
     assert user.id is not None
     await make_role(session, "wl", ["email.whitelist.read"])
-    assignment = await assign_role(user.id, "wl", WHITELIST, None, session)
+    assignment = await assign_role_to_user(user.id, "wl", WHITELIST, None, session)
     assert assignment.id is not None
     assert assignment.scope == "whitelist"
     assert assignment.scope_object_id is None
@@ -221,7 +221,7 @@ async def test_assign_role_creates_assignment(session: AsyncSession) -> None:
     user = await make_user(session, "alice")
     assert user.id is not None
     await make_role(session, "grader", ["assignment.grade"])
-    assignment = await assign_role(user.id, "grader", GLOBAL, None, session)
+    assignment = await assign_role_to_user(user.id, "grader", GLOBAL, None, session)
     assert assignment.id is not None
     assert await can(user, Permission("assignment.grade"), GLOBAL, None, session) is True
 
@@ -230,7 +230,7 @@ async def test_assign_role_unknown_role_raises(session: AsyncSession) -> None:
     user = await make_user(session, "alice")
     assert user.id is not None
     with pytest.raises(RoleNotFound):
-        await assign_role(user.id, "nope", GLOBAL, None, session)
+        await assign_role_to_user(user.id, "nope", GLOBAL, None, session)
 
 
 async def test_assign_role_to_users_stores_every_new_assignment_in_one_insert(session: AsyncSession) -> None:
@@ -268,7 +268,7 @@ async def test_assign_role_to_users_keeps_the_assignment_a_user_already_holds(
     alice, bob = await make_user(session, "alice"), await make_user(session, "bob")
     assert alice.id is not None and bob.id is not None
     await make_role(session, "grader", [])
-    held = await assign_role(alice.id, "grader", GLOBAL, None, session)
+    held = await assign_role_to_user(alice.id, "grader", GLOBAL, None, session)
 
     assignments = await grants_module.assign_role_to_users([alice.id, bob.id], "grader", GLOBAL, None, session)
 
@@ -328,7 +328,7 @@ async def test_revoke_role_revokes_access(session: AsyncSession) -> None:
     user = await make_user(session, "alice")
     assert user.id is not None
     await make_role(session, "grader", ["assignment.grade"])
-    await assign_role(user.id, "grader", GLOBAL, None, session)
+    await assign_role_to_user(user.id, "grader", GLOBAL, None, session)
     await revoke_role(user.id, "grader", GLOBAL, None, session)
     assert await can(user, Permission("assignment.grade"), GLOBAL, None, session) is False
 
@@ -337,7 +337,7 @@ async def test_revoke_role_returns_the_number_of_assignments_revoked(session: As
     user = await make_user(session, "alice")
     assert user.id is not None
     await make_role(session, "grader", ["assignment.grade"])
-    await assign_role(user.id, "grader", GLOBAL, None, session)
+    await assign_role_to_user(user.id, "grader", GLOBAL, None, session)
     assert await revoke_role(user.id, "grader", GLOBAL, None, session) == 1
     assert await revoke_role(user.id, "grader", GLOBAL, None, session) == 0
 
@@ -375,7 +375,7 @@ async def test_has_role_true_when_assigned(session: AsyncSession) -> None:
     user = await make_user(session, "alice")
     assert user.id is not None
     await make_role(session, "admin", [])
-    await assign_role(user.id, "admin", GLOBAL, None, session)
+    await assign_role_to_user(user.id, "admin", GLOBAL, None, session)
     assert await has_role(user, "admin", GLOBAL, None, session) is True
 
 
@@ -383,7 +383,7 @@ async def test_has_role_is_scope_specific(session: AsyncSession) -> None:
     user = await make_user(session, "alice")
     assert user.id is not None
     await make_role(session, "grader", [])
-    await assign_role(user.id, "grader", PermissionScope("course"), "1", session)
+    await assign_role_to_user(user.id, "grader", PermissionScope("course"), "1", session)
     # The same role at a different scope must not satisfy the global check.
     assert await has_role(user, "grader", GLOBAL, None, session) is False
     assert await has_role(user, "grader", PermissionScope("course"), "course:1", session) is True
@@ -393,7 +393,7 @@ async def test_has_role_false_after_revoke(session: AsyncSession) -> None:
     user = await make_user(session, "alice")
     assert user.id is not None
     await make_role(session, "admin", [])
-    await assign_role(user.id, "admin", GLOBAL, None, session)
+    await assign_role_to_user(user.id, "admin", GLOBAL, None, session)
     await revoke_role(user.id, "admin", GLOBAL, None, session)
     assert await has_role(user, "admin", GLOBAL, None, session) is False
 
@@ -492,7 +492,7 @@ def test_facade_exposes_public_surface() -> None:
     from sparkth.lib.permissions import scopes as scopes_facade
 
     assert facade.can is can
-    assert facade.assign_role is assign_role
+    assert facade.assign_role_to_user is assign_role_to_user
     assert facade.revoke_role is revoke_role
     assert facade.has_role is has_role
     assert facade.get_permission is get_permission
@@ -523,8 +523,8 @@ async def test_assign_role_is_idempotent(session: AsyncSession) -> None:
     assert user.id is not None
     await make_role(session, "grader", ["assignment.grade"])
 
-    first = await assign_role(user.id, "grader", GLOBAL, None, session)
-    second = await assign_role(user.id, "grader", GLOBAL, None, session)
+    first = await assign_role_to_user(user.id, "grader", GLOBAL, None, session)
+    second = await assign_role_to_user(user.id, "grader", GLOBAL, None, session)
 
     assert first.id == second.id
     active = (

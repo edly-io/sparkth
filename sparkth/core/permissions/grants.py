@@ -186,7 +186,7 @@ async def assign_role_to_users(
     return [assignments[user_id] for user_id in user_ids]
 
 
-async def assign_role(
+async def assign_role_to_user(
     user_id: int,
     role_name: str,
     permission_scope: PermissionScope,
@@ -293,7 +293,7 @@ async def _create_role_assignment(
             session.add(assignment)
             await session.flush()
     except IntegrityError:
-        # A concurrent assign_role inserted the same (user, role, scope) after our check, so
+        # A concurrent assign_role_to_user inserted the same (user, role, scope) after our check, so
         # the unique index rejected ours. Re-query and return that winner to stay idempotent;
         # if it's somehow still not visible, re-raise.
         winner = await _get_role_assignment_or_none(user_id, role_id, permission_scope, scope_object_id, session)
@@ -366,8 +366,8 @@ async def assign_default_roles(user_id: int, session: AsyncSession) -> list[Role
     Called for every new account in the transaction that creates it. Returns both assignments,
     the user role first. Raises RoleNotFound if either role has not been seeded.
     """
-    user_role = await assign_role(user_id, SPARKTH_USER_ROLE, USER, str(user_id), session)
-    plugin_role = await assign_role(user_id, PLUGIN_USER_ROLE, GLOBAL, None, session)
+    user_role = await assign_role_to_user(user_id, SPARKTH_USER_ROLE, USER, str(user_id), session)
+    plugin_role = await assign_role_to_user(user_id, PLUGIN_USER_ROLE, GLOBAL, None, session)
     return [user_role, plugin_role]
 
 

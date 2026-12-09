@@ -83,7 +83,7 @@ is far-reaching because of the permissions it *bundles*, not the scope it is ass
 
 Every scope kind is either a **`PermissionScope`** — which names one object of its kind (a
 non-`NULL` `scope_object_id`) — or an **`ObjectlessPermissionScope`**, a singleton naming no
-object (`scope_object_id = NULL`). This pairing is enforced in application code (`assign_role`
+object (`scope_object_id = NULL`). This pairing is enforced in application code (`assign_role_to_user`
 calls the scope's `validate_object_id`, raising `InvalidScopeObjectId` on a mismatch), not a
 database `CHECK` constraint.
 
@@ -385,7 +385,7 @@ CLI commands are attributed to the `cli` system actor.
 |---|---|---|---|
 | `role.created`, `role.updated`, `role.deleted` | `create_role`, `update_role`, `delete_role` | `role` | name and description (before and after for an update) |
 | `role.permission_granted`, `role.permission_revoked` | `set_role_permissions`, `create_role` (one event for each permission granted or revoked) | `role` | the permission |
-| `role.assigned`, `role.unassigned` | `assign_role`, `revoke_role`, `delete_role`, `delete_group` | `user` | role, scope, and scope object id |
+| `role.assigned`, `role.unassigned` | `assign_role_to_user`, `revoke_role`, `delete_role`, `delete_group` | `user` | role, scope, and scope object id |
 | `group.created`, `group.updated`, `group.deleted` | `create_group`, `update_group`, `delete_group` | `group` | name and description (before and after for an update) |
 | `group.member_added`, `group.member_removed` | `add_group_member`, `remove_group_member`, `delete_group` | `group` | the member's user id |
 | `group.role_assigned`, `group.role_revoked` | `assign_role_to_group`, `revoke_role_from_group`, `delete_role`, `delete_group` | `group` | role, scope, and scope object id |
@@ -487,7 +487,7 @@ make cli -- roles assign-role john grader --scope course --scope-object-id 42
 `--scope` must name a declared scope kind; an unknown kind is rejected rather than persisted
 as a no-op. Whether `--scope-object-id` is required depends on the kind: an
 `ObjectlessPermissionScope` must be assigned *without* one, a `PermissionScope` *with* one.
-The CLI defers this to `assign_role`, which raises `InvalidScopeObjectId` on a mismatch. For the `plugin` scope
+The CLI defers this to `assign_role_to_user`, which raises `InvalidScopeObjectId` on a mismatch. For the `plugin` scope
 the CLI also checks that `--scope-object-id` names a loaded plugin, so a mistyped plugin name is rejected rather
 than stored as a grant that reaches no plugin.
 
@@ -504,16 +504,16 @@ who holds no assignment of that role at that exact scope (a mistyped role name i
 notice and exit zero, so a re-run is harmless. Built-in roles can be revoked from a user. `revoke-role` does not
 check that a plugin is loaded, so a grant left on a plugin that was removed can still be revoked.
 
-From application code, call `assign_role`:
+From application code, call `assign_role_to_user`:
 
 ```python
-from sparkth.lib.permissions import assign_role
+from sparkth.lib.permissions import assign_role_to_user
 from sparkth.lib.permissions.scopes import GLOBAL
 
 # GLOBAL names no object, so scope_object_id is None:
-await assign_role(user_id, "grader", GLOBAL, None, session)
+await assign_role_to_user(user_id, "grader", GLOBAL, None, session)
 # Scoped to one course (COURSE is your PermissionScope.create("course", …) result):
-await assign_role(user_id, "grader", COURSE, "42", session)
+await assign_role_to_user(user_id, "grader", COURSE, "42", session)
 ```
 
 **Gate an endpoint on a permission** — call `.require_globally()`, `.require(scope, scope_param=None)` or

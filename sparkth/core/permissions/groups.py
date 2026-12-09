@@ -2,7 +2,7 @@
 
 Module-level async functions mirroring the role engine. The CRUD functions commit
 (like ``roles.py``); the membership and assignment functions only flush (like
-``assign_role`` / ``revoke_role``), so their callers own the transaction boundary.
+``assign_role_to_user`` / ``revoke_role``), so their callers own the transaction boundary.
 Every change is recorded as a ``group.*`` audit event in that same transaction
 (``delete_group`` also records ``role.unassigned`` for the user grants scoped to the group);
 an idempotent call that changes nothing records nothing.
@@ -230,7 +230,7 @@ async def _find_active_membership(user_id: int, group_id: int, session: AsyncSes
 async def add_group_member(user_id: int, group_id: int, session: AsyncSession) -> GroupMembership:
     """Return the user's active membership in the group, creating it if absent.
 
-    Idempotent and race-safe under the same savepoint pattern as assign_role. Raises
+    Idempotent and race-safe under the same savepoint pattern as assign_role_to_user. Raises
     GroupNotFound. Rows are recorded with source="manual"; rule-derived rows will be owned
     by dynamic-membership recompute and are never created here. Creating the membership
     records ``group.member_added``; returning an existing one records nothing.

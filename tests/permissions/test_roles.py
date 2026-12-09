@@ -17,8 +17,8 @@ from sparkth.core.permissions.exceptions import (
 from sparkth.core.permissions.models import Group, GroupRoleAssignment, Role, RoleAssignment, RolePermission
 from sparkth.core.permissions.types import RoleAssigneeCounts
 from sparkth.lib.permissions import (
-    assign_role,
     assign_role_to_group,
+    assign_role_to_user,
     has_role,
     revoke_role,
     revoke_role_from_group,
@@ -438,7 +438,7 @@ async def test_a_builtin_role_can_still_be_assigned_and_revoked(session: AsyncSe
     user = await make_user(session, "alice")
     group = await make_group(session, "staff")
     assert user.id is not None and group.id is not None
-    await assign_role(user.id, "admin", GLOBAL, None, session)
+    await assign_role_to_user(user.id, "admin", GLOBAL, None, session)
     group_assignment = await assign_role_to_group(group.id, "admin", GLOBAL, None, session)
     assert await has_role(user, "admin", GLOBAL, None, session) is True
     assert group_assignment.role_id == role.id
