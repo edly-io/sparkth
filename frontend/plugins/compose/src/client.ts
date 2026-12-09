@@ -2,7 +2,7 @@ import { api, ApiRequestError } from "@/lib/api";
 import type {
   ApiConversation,
   ApiMessage,
-  ChatCompletionRequestBody,
+  ConversationTurnRequestBody,
   ConversationSummary,
   PersistedAttachment,
   UploadedFile,
@@ -33,10 +33,10 @@ function passOrWrapNetworkError(error: unknown): never {
  * A turn into an open conversation goes to that conversation's route. A first message names no
  * conversation and starts one.
  */
-export async function requestChatCompletionStream(
+export async function requestConversationTurnStream(
   token: string | null,
   conversationId: string | null,
-  body: ChatCompletionRequestBody,
+  body: ConversationTurnRequestBody,
 ): Promise<Response> {
   const options = { body, parseAs: "stream" as const, headers: authHeader(token) };
   try {
@@ -53,7 +53,7 @@ export async function requestChatCompletionStream(
 }
 
 // A 404 means the turn already finished, which is the same outcome the caller wanted.
-export async function stopChatTurn(token: string | null, turnId: string): Promise<void> {
+export async function stopTurn(token: string | null, turnId: string): Promise<void> {
   try {
     await api.POST("/api/v1/compose/turns/{turn_id}/stop", {
       params: { path: { turn_id: turnId } },

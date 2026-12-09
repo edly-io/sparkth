@@ -136,7 +136,7 @@ class ComposeDocumentDetached(AnalyticsEventSchema):
 
 
 class ComposeDocumentsSkipped(AnalyticsEventSchema):
-    """A completion request named documents that were silently dropped from the turn.
+    """A turn's request named documents that were silently dropped from the turn.
 
     Counts only, never ids: a skipped id may belong to another user.
     """

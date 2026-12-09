@@ -150,7 +150,7 @@ def test_a_version_1_completion_is_a_valid_version_2_completion() -> None:
     assert event.agents == []
 
 
-async def test_completions_from_before_routing_are_explored_beside_new_ones(
+async def test_completion_events_from_before_routing_are_explored_beside_new_ones(
     analytics_session: SQLAlchemyAsyncSession,
 ) -> None:
     served = ComposeCompletionServedV2.event_type

@@ -15,7 +15,7 @@ export type PersistedAttachment = Schema<"AttachedDocumentResponse">;
 /** A file uploaded from the computer that a conversation still has, without its text. */
 export type UploadedFile = Schema<"UploadedFileResponse">;
 /** The request body of a chat turn. */
-export type ChatCompletionRequestBody = Schema<"ChatCompletionRequest">;
+export type ConversationTurnRequestBody = Schema<"ConversationTurnRequest">;
 
 // What is missing before a course can be composed: no AI key at all, or one that exists but was
 // never selected in the plugin's configuration.

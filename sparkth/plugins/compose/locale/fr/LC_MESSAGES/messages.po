@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sparkth 0.1.11\n"
 "Report-Msgid-Bugs-To: https://github.com/edly-io/sparkth/issues\n"
-"POT-Creation-Date: 2026-12-08 14:37+0500\n"
+"POT-Creation-Date: 2026-12-08 15:06+0500\n"
 "PO-Revision-Date: 2026-08-14 07:25+0500\n"
 "Last-Translator: Hamza Shafique <hamza.shafique1@arbisoft.com>\n"
 "Language: fr\n"
@@ -271,9 +271,13 @@ msgstr ""
 "Une réponse est encore en cours de génération dans cette conversation. "
 "Veuillez attendre qu'elle soit terminée."
 
+# Machine-generated translation (LLM), not yet reviewed by a native speaker.
 #: sparkth/plugins/compose/routes/utils/turn.py:701
-msgid "Chat completion failed"
-msgstr "Échec de la génération de la réponse du chat"
+msgid "The reply could not be generated. Please try again."
+msgstr "La réponse n'a pas pu être générée. Veuillez réessayer."
+
+#~ msgid "Chat completion failed"
+#~ msgstr "Échec de la génération de la réponse du chat"
 
 #~ msgid "One or more documents not found or not accessible."
 #~ msgstr "Un ou plusieurs documents sont introuvables ou inaccessibles."
