@@ -46,6 +46,17 @@ class RoleAlreadyExists(Exception):
         self.name = name
 
 
+class RoleAlreadyAssigned(Exception):
+    """Raised when a user or a group is given a role it already holds at that scope."""
+
+    def __init__(self, role_name: str, scope: str) -> None:
+        super().__init__(
+            _("The {role_name} role is already assigned at the {scope} scope.").format(role_name=role_name, scope=scope)
+        )
+        self.role_name = role_name
+        self.scope = scope
+
+
 class RoleIsBuiltin(Exception):
     """Raised when changing or deleting a role shipped with Sparkth."""
 

@@ -6,10 +6,7 @@ from sparkth.cli.audit_context import cli_audit_context
 from sparkth.cli.scope_lookup import resolve_scope, validate_scope_object
 from sparkth.cli.user_lookup import resolve_user
 from sparkth.lib.db import session_scope
-
-# Aliased to avoid colliding with this module's own ``assign_role`` Typer command.
-from sparkth.lib.permissions import assign_role as grant_role
-from sparkth.lib.permissions import revoke_role
+from sparkth.lib.permissions import assign_role_to_user, revoke_role
 from sparkth.lib.permissions.exceptions import InvalidScopeObjectId, PermissionNotGrantableAtScope, RoleNotFound
 
 app = typer.Typer(help="Role management commands")
@@ -42,7 +39,7 @@ async def _assign_role(identifier: str, role: str, scope: str, scope_object_id: 
         async with session_scope() as session:
             user_id, user = await resolve_user(identifier, session)
             try:
-                await grant_role(user_id, role, permission_scope, scope_object_id, session)
+                await assign_role_to_user(role, user_id, permission_scope, scope_object_id, session)
             except RoleNotFound:
                 typer.secho(f"Role '{role}' not found!", fg=typer.colors.RED)
                 raise typer.Exit(code=1) from None

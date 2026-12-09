@@ -48,6 +48,7 @@ class Permission:
         category: The group it is listed under.
         scopes: The scopes it declares. It can be granted at each of them.
         allowed_at_parent_scopes: Whether it can also be granted at every parent of those scopes.
+        grantable_scopes: Every scope it can be granted at.
         risks: The reasons to think twice before granting it.
         requires: The permissions a holder also needs for it to be of use. None is declared today, as
             the permission system has no hierarchy yet.
@@ -84,7 +85,7 @@ class Permission:
         self.allowed_at_parent_scopes = allowed_at_parent_scopes
         self.risks = risks
         self.requires = requires
-        self._grantable_scopes = self._get_grantable_scopes()
+        self.grantable_scopes = self._get_grantable_scopes()
 
     @classmethod
     def create(
@@ -136,15 +137,6 @@ class Permission:
                 grantable_scopes.update(scope.get_parents())
         return frozenset(grantable_scopes)
 
-    def get_grantable_permission_scopes(self) -> frozenset[PermissionScope]:
-        """Return the scopes this permission can be granted at.
-
-        Returns:
-            Its own scopes alone when it is not allowed at parent scopes. Otherwise its scopes and every
-            parent of them.
-        """
-        return self._grantable_scopes
-
     def is_grantable_at(self, permission_scope: PermissionScope) -> bool:
         """Return whether this permission can be granted at ``permission_scope``.
 
@@ -154,7 +146,7 @@ class Permission:
         Returns:
             True if ``permission_scope`` is one of the scopes it can be granted at.
         """
-        return permission_scope in self._grantable_scopes
+        return permission_scope in self.grantable_scopes
 
     async def _deny(self, permission_scope: PermissionScope, scope_path: str | None) -> NoReturn:
         """Record the refusal as a ``permission.denied`` audit event, then raise 403.

@@ -135,6 +135,11 @@ msgstr "Portée de permission introuvable : {name}"
 msgid "Role already exists: {name}"
 msgstr "Le rôle existe déjà : {name}"
 
+#: sparkth/core/permissions/exceptions.py:54
+#, python-brace-format
+msgid "The {role_name} role is already assigned at the {scope} scope."
+msgstr "Le rôle {role_name} est déjà attribué à la portée {scope}."
+
 #: sparkth/core/permissions/exceptions.py:41
 #, python-brace-format
 msgid "The {name} role comes with Sparkth and can't be changed or deleted."
