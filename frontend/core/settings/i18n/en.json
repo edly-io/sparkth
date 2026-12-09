@@ -24,6 +24,17 @@
     "subtitle": "Turn your plugins on or off and set them up.",
     "loading": "Loading plugins...",
     "loadError": "Failed to load plugins: {error}",
-    "empty": "No plugins found"
+    "empty": "No plugins found",
+    "filter": {
+      "label": "Filter plugins",
+      "placeholder": "Filter plugins, e.g. is:enabled canvas",
+      "clear": "Clear filter",
+      "suggestions": "Filter suggestions",
+      "is": "Filter by status",
+      "noMatches": "No plugins match this filter",
+      "showAll": "Show all plugins",
+      "matches": "{count, plural, one {# plugin matches} other {# plugins match}}"
+    },
+    "loadMore": "Load more"
   }
 }

@@ -227,7 +227,7 @@ class ComposeRagSearchCompleted(AnalyticsEventSchema):
     ``result`` is ``empty`` exactly when ``chunks_found`` is 0. On a streamed turn that is the turn
     that replies asking the author to rephrase; a non-streamed turn goes on to the model. A search
     that errors is ``compose.turn_failed`` instead.
-    ``document_count`` counts the documents searched.
+    ``document_count`` counts the documents searched. A search that named no document isn't recorded.
     """
 
     event_type = "compose.rag_search_completed"

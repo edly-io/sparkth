@@ -53,6 +53,17 @@ describe("AssistantMessage — pending indicator", () => {
     renderMessage({ isPending: true });
     expect(screen.getByText(/still scanning your attached files/i)).toBeInTheDocument();
   });
+
+  it("says the reply is still being generated under text restored after a refresh", () => {
+    renderMessage({ id: "restored-stream", isPending: true, content: "Half a lesson." });
+    expect(screen.getByText("Half a lesson.")).toBeInTheDocument();
+    expect(screen.getByText(composeEn.compose.stillGenerating)).toBeInTheDocument();
+  });
+
+  it("does not repeat it under a placeholder that already says so", () => {
+    renderMessage({ id: "pending-response", isPending: true });
+    expect(screen.queryByText(composeEn.compose.stillGenerating)).not.toBeInTheDocument();
+  });
 });
 
 describe("AssistantMessage — status sentence", () => {

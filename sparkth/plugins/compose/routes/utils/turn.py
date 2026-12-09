@@ -529,6 +529,9 @@ def _schedule_completion_analytics(
     )
     # Nothing records when a step's search returned; the reply's is the nearest moment.
     for section_selection in response.get("section_selections") or []:
+        # A selection that names no document searched nothing.
+        if not section_selection.documents:
+            continue
         turn_analytics.schedule_rag_search_completed(
             chunks_found=sum(len(document.sections) for document in section_selection.documents),
             document_count=len(section_selection.documents),
