@@ -3,6 +3,7 @@ import { useTranslations } from "next-intl";
 import { useId } from "react";
 import { Card } from "@/lib/components/ui/Card";
 import { ChatMessage, PlanSnapshot, StreamStatusPhase } from "@/plugins/compose/src/types";
+import { RESTORED_STREAM_ID } from "@/plugins/compose/src/hooks/useChatStream";
 import { OptionsPrompt } from "@/plugins/compose/src/components/ui/messages/OptionsPrompt";
 import {
   answeredOptions,
@@ -274,6 +275,12 @@ export function AssistantMessage({
               <div className="prose prose-neutral dark:prose-invert max-w-none">
                 <ReactMarkdown remarkPlugins={[remarkGfm]}>{body}</ReactMarkdown>
               </div>
+            )}
+
+            {message.id === RESTORED_STREAM_ID && (
+              <p className="mt-2 text-xs text-neutral-400 dark:text-neutral-500">
+                {t("stillGenerating")}
+              </p>
             )}
 
             {message.stopped && (

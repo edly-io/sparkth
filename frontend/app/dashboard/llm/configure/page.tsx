@@ -323,49 +323,51 @@ interface ConfigRowProps {
 function ConfigRow({ config, token, onEdit, onDelete, onToggled }: ConfigRowProps) {
   const t = useTranslations("aiKeys");
   return (
-    <SettingsRow
-      name={config.name}
-      active={config.is_active}
-      statusLabel={config.is_active ? t("active") : t("inactive")}
-      badges={
-        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-secondary-50 text-secondary-700 dark:bg-secondary-900/30 dark:text-secondary-300">
-          {config.provider}
-        </span>
-      }
-      details={
-        <>
-          <span>{config.model}</span>
-          <span className="font-mono">{config.masked_key}</span>
-        </>
-      }
-      toggleLabel={t("toggle", { name: config.name })}
-      onToggle={async (checked) => {
-        await setLLMConfigActive(token, config.id, checked);
-        onToggled();
-      }}
-      toggleErrorMessage={(e) => (e instanceof Error ? e.message : t("toggleError"))}
-      actions={
-        <>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => onEdit(config)}
-            aria-label={t("edit", { name: config.name })}
-          >
-            <Pencil className="h-4 w-4" aria-hidden="true" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => onDelete(config)}
-            aria-label={t("delete", { name: config.name })}
-            className="text-error-500 hover:text-error-600 hover:bg-error-50 dark:hover:bg-error-900/20"
-          >
-            <Trash2 className="h-4 w-4" aria-hidden="true" />
-          </Button>
-        </>
-      }
-    />
+    <div role="listitem">
+      <SettingsRow
+        name={config.name}
+        active={config.is_active}
+        statusLabel={config.is_active ? t("active") : t("inactive")}
+        badges={
+          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-secondary-50 text-secondary-700 dark:bg-secondary-900/30 dark:text-secondary-300">
+            {config.provider}
+          </span>
+        }
+        details={
+          <>
+            <span>{config.model}</span>
+            <span className="font-mono">{config.masked_key}</span>
+          </>
+        }
+        toggleLabel={t("toggle", { name: config.name })}
+        onToggle={async (checked) => {
+          await setLLMConfigActive(token, config.id, checked);
+          onToggled();
+        }}
+        toggleErrorMessage={(e) => (e instanceof Error ? e.message : t("toggleError"))}
+        actions={
+          <>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onEdit(config)}
+              aria-label={t("edit", { name: config.name })}
+            >
+              <Pencil className="h-4 w-4" aria-hidden="true" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onDelete(config)}
+              aria-label={t("delete", { name: config.name })}
+              className="text-error-500 hover:text-error-600 hover:bg-error-50 dark:hover:bg-error-900/20"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          </>
+        }
+      />
+    </div>
   );
 }
 
