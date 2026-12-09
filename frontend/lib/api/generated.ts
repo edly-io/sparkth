@@ -1334,7 +1334,7 @@ export interface paths {
         };
         get?: never;
         /**
-         * Set Role Permissions
+         * Update Role Permissions
          * @description Make the role grant exactly the listed permissions, in one transaction.
          *
          *     Grants what is missing and revokes what is not listed. Refused with 422, changing nothing, when a
@@ -1342,7 +1342,7 @@ export interface paths {
          *     the role is assigned at. Refused with 409 for a role shipped with Sparkth. Returns the updated
          *     RoleResponse.
          */
-        put: operations["set_role_permissions_api_v1_permissions_roles__role_id__permissions_put"];
+        put: operations["update_role_permissions_api_v1_permissions_roles__role_id__permissions_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -6337,7 +6337,7 @@ export interface operations {
             };
         };
     };
-    set_role_permissions_api_v1_permissions_roles__role_id__permissions_put: {
+    update_role_permissions_api_v1_permissions_roles__role_id__permissions_put: {
         parameters: {
             query?: never;
             header?: never;

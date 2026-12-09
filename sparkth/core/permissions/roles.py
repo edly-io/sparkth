@@ -298,7 +298,7 @@ async def get_role_assignee_counts(role_ids: list[int], session: AsyncSession) -
     }
 
 
-async def set_role_permissions(role_id: int, permissions: list[str], session: AsyncSession) -> Role:
+async def update_role_permissions(role_id: int, permissions: list[str], session: AsyncSession) -> Role:
     """Make a role grant exactly the listed permissions, in one transaction.
 
     Grants what the role lacks and revokes what is not listed. Each change records

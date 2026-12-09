@@ -204,7 +204,7 @@ class TestRoleEvents:
         holder = await _user(session, "alice")
         assert role.id is not None and group.id is not None and holder.id is not None
         role_id = role.id
-        await roles.set_role_permissions(role_id, ["assignment.grade"], session)
+        await roles.update_role_permissions(role_id, ["assignment.grade"], session)
         await assign_role_to_user("grader", holder.id, GLOBAL, None, session)
         await groups.assign_role_to_group("grader", group.id, GLOBAL, None, session)
         await session.commit()
@@ -228,8 +228,8 @@ class TestRoleEvents:
     ) -> None:
         role = await _role(session)
         assert role.id is not None
-        await roles.set_role_permissions(role.id, ["assignment.grade"], session)
-        await roles.set_role_permissions(role.id, ["role.read", "role.update"], session)
+        await roles.update_role_permissions(role.id, ["assignment.grade"], session)
+        await roles.update_role_permissions(role.id, ["role.read", "role.update"], session)
 
         granted_read, granted_update, revoked_grade = (await audit_events())[2:]
         _assert_envelope(granted_read, "role.permission_granted", "role", role.id)
@@ -244,8 +244,8 @@ class TestRoleEvents:
     ) -> None:
         role = await _role(session)
         assert role.id is not None
-        await roles.set_role_permissions(role.id, ["assignment.grade"], session)
-        await roles.set_role_permissions(role.id, ["assignment.grade"], session)
+        await roles.update_role_permissions(role.id, ["assignment.grade"], session)
+        await roles.update_role_permissions(role.id, ["assignment.grade"], session)
 
         assert [event.action for event in await audit_events()] == ["created", "permission_granted"]
 

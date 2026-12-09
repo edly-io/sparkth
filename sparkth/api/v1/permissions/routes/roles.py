@@ -151,7 +151,7 @@ async def delete_role(role_id: int, session: AsyncSession = Depends(get_async_se
     response_model=RoleResponse,
     dependencies=[Depends(ROLE_UPDATE.require(ROLE, "role_id"))],
 )
-async def set_role_permissions(
+async def update_role_permissions(
     role_id: int, payload: RolePermissionsSet, session: AsyncSession = Depends(get_async_session)
 ) -> RoleResponse:
     """Make the role grant exactly the listed permissions, in one transaction.
@@ -161,5 +161,5 @@ async def set_role_permissions(
     the role is assigned at. Refused with 409 for a role shipped with Sparkth. Returns the updated
     RoleResponse.
     """
-    role = await role_engine.set_role_permissions(role_id, payload.permissions, session)
+    role = await role_engine.update_role_permissions(role_id, payload.permissions, session)
     return await _role_to_response(role, session)
