@@ -308,9 +308,8 @@ async def get_role_assignment_scopes(role_id: int, session: AsyncSession) -> lis
     group_scopes = select(GroupRoleAssignment.scope).where(
         GroupRoleAssignment.role_id == role_id, col(GroupRoleAssignment.is_deleted) == False
     )
-    assigned = union(user_scopes, group_scopes).subquery()
-    scope_names = (await session.exec(select(assigned.c.scope))).all()
-    # A role can still be assigned at a scope that is no longer registered.
+    assigned_scopes = union(user_scopes, group_scopes).subquery()
+    scope_names = (await session.exec(select(assigned_scopes.c.scope))).all()
     return [scope for name in sorted(scope_names) if (scope := PERMISSION_SCOPES.get(name)) is not None]
 
 
