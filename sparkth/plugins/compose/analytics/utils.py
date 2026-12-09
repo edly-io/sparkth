@@ -28,7 +28,7 @@ from sparkth.plugins.compose.analytics.events import (
     ComposeRagSearchCompleted,
     ComposeToolInvoked,
     ComposeTurnFailed,
-    ComposeTurnServed,
+    ComposeTurnServedV2,
     SearchResult,
     StopPoint,
     ToolOutcome,
@@ -180,16 +180,31 @@ async def emit_turn_served(
     occurred_at: datetime,
     routing: TurnRouting,
     agents: Sequence[str],
+    routed_to_agent_in_progress: bool,
+    returned_to_planner: bool,
     stopped_at: StopPoint | None = None,
 ) -> None:
-    """Emit one served turn, with who answered it and the ``agents`` its steps went to, and one
-    ``compose.tool_invoked`` per tool it executed.
+    """Emit one served turn and one ``compose.tool_invoked`` per tool it executed.
 
-    One :func:`emit_events` call, so the group shares a session and a failed served-turn
-    write cannot drop the tool events behind it.
+    The events go out together, so they share a session and a failed served-turn write cannot drop the
+    tool events behind it.
+
+    Args:
+        conversation_id: The conversation the turn belongs to.
+        attribution: The author and the provider of the turn.
+        model: The model the agents ran on.
+        rag_used: Whether a step searched the attached documents.
+        streamed: Whether the reply was streamed.
+        executed_tools: The tools the turn executed.
+        occurred_at: When the reply was saved.
+        routing: Which agent gave the latest answer, if any, and whether the message was refused.
+        agents: The agents that worked on the turn, in order.
+        routed_to_agent_in_progress: Whether the message went straight to the agent working on a step in progress.
+        returned_to_planner: Whether an agent returned the message to the planner.
+        stopped_at: Where the author stopped the turn, or None.
     """
     events = [
-        ComposeTurnServed(
+        ComposeTurnServedV2(
             conversation_id=conversation_id,
             provider=attribution.provider,
             model=model,
@@ -200,6 +215,8 @@ async def emit_turn_served(
             agent=routing.agent,
             refused=routing.refused,
             agents=list(agents),
+            routed_to_agent_in_progress=routed_to_agent_in_progress,
+            returned_to_planner=returned_to_planner,
         ),
         *(
             ComposeToolInvoked(
@@ -288,6 +305,8 @@ class ComposeTurnAnalytics:
         occurred_at: datetime,
         routing: TurnRouting,
         agents: Sequence[str],
+        routed_to_agent_in_progress: bool,
+        returned_to_planner: bool,
     ) -> None:
         """Queue the served turn and its tool events as one task, through one session."""
         self.background_tasks.add_task(
@@ -301,6 +320,8 @@ class ComposeTurnAnalytics:
             occurred_at=occurred_at,
             routing=routing,
             agents=agents,
+            routed_to_agent_in_progress=routed_to_agent_in_progress,
+            returned_to_planner=returned_to_planner,
         )
 
     def schedule_rag_search_completed(self, *, chunks_found: int, document_count: int, occurred_at: datetime) -> None:

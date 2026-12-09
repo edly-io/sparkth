@@ -13,6 +13,7 @@ from collections.abc import AsyncGenerator, Awaitable, Callable
 from dataclasses import replace
 from datetime import datetime, timezone
 from functools import partial
+from itertools import repeat
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
@@ -28,7 +29,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.core.analytics.models import raw_events
 from sparkth.lib.analytics import ingest_event as real_ingest_event
 from sparkth.lib.encryption import get_encryption_service
-from sparkth.lib.llm import get_provider
+from sparkth.lib.llm import get_provider, small_model_for
 from sparkth.lib.mcp.hooks import Tool
 from sparkth.lib.models import LLMConfig, User
 from sparkth.lib.rag import DocumentSections, SectionRef, SectionSelection
@@ -48,6 +49,7 @@ from sparkth.plugins.compose.tests.helpers import (
     hand_off,
     planning,
     replay_turn,
+    returned_to_planner_step,
 )
 
 
@@ -403,6 +405,82 @@ async def test_a_served_turn_records_who_answered(
     assert served["agents"] == ([agent] if agent else [])
 
 
+@pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
+@pytest.mark.usefixtures("stub_agent")
+async def test_a_served_turn_records_a_message_sent_straight_to_the_agent_in_progress(
+    stream: bool,
+    client: AsyncClient,
+    current_user: User,
+    session: AsyncSession,
+    analytics_session: SQLAlchemyAsyncSession,
+) -> None:
+    config_id = await _seed_llm_config(session, current_user.id or 1)
+    conversation_uuid = await _seed_conversation(session, current_user.id or 1, config_id)
+
+    with patch(
+        "sparkth.plugins.compose.routes.utils.turn.get_provider",
+        side_effect=planning(_non_streaming_provider("Who are your learners?"), hand_off(STUB_AGENT)),
+    ):
+        for message in ("Create a course on data privacy", "Nurses"):
+            response = await client.post(
+                build_conversation_turn_url(conversation_uuid),
+                json={
+                    "llm_config_id": config_id,
+                    "messages": [{"role": "user", "content": message}],
+                    "stream": stream,
+                },
+            )
+            await response.aread()
+            await join_live_tasks()
+
+    served = await _events(analytics_session, "compose.turn_served")
+    assert [event["routed_to_agent_in_progress"] for event in served] == [False, True]
+    assert [event["returned_to_planner"] for event in served] == [False, False]
+
+
+@pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
+@pytest.mark.usefixtures("stub_agent")
+async def test_a_served_turn_records_a_message_returned_to_the_planner(
+    stream: bool,
+    client: AsyncClient,
+    current_user: User,
+    session: AsyncSession,
+    analytics_session: SQLAlchemyAsyncSession,
+) -> None:
+    config_id = await _seed_llm_config(session, current_user.id or 1)
+    provider = _non_streaming_provider()
+    provider.create_llm.return_value = ScriptedChatModel(
+        messages=repeat(returned_to_planner_step()), disable_streaming=True
+    )
+    # The planner hands the message to the agent, then answers it once the agent returns it.
+    planner = MagicMock()
+    planner.create_llm.return_value = ScriptedChatModel(
+        messages=iter([hand_off(STUB_AGENT), AIMessage("I can't help with the weather.")]), disable_streaming=True
+    )
+
+    def get_planner_or_provider(provider_name: str, api_key: str, model: str, **kwargs: Any) -> Any:
+        return planner if model == small_model_for(provider_name) else provider
+
+    with (
+        patch("sparkth.plugins.compose.routes.utils.turn.get_provider", side_effect=get_planner_or_provider),
+        patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
+    ):
+        response = await client.post(
+            START_CONVERSATION_URL,
+            json={
+                "llm_config_id": config_id,
+                "messages": [{"role": "user", "content": "What's the weather?"}],
+                "stream": stream,
+            },
+        )
+        await response.aread()
+        await join_live_tasks()
+
+    (served,) = await _events(analytics_session, "compose.turn_served")
+    assert served["returned_to_planner"] is True
+    assert served["routed_to_agent_in_progress"] is False
+
+
 async def test_non_streaming_turn_emits_turn_served(
     client: AsyncClient,
     current_user: User,
@@ -750,7 +828,7 @@ async def test_a_turn_stopped_mid_stream_records_where_it_stopped(
         for row in (await analytics_session.execute(sa_select(raw_events))).mappings().all()
         if row["event_type"] == "compose.turn_served"
     ]
-    assert [row["event_version"] for row in rows] == [1]
+    assert [row["event_version"] for row in rows] == [2]
     assert rows[0]["payload"]["stopped_at"] == "streaming"
 
 
