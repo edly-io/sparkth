@@ -27,7 +27,7 @@ async def _whitelist(session: AsyncSession, email: str) -> None:
 
 
 class TestGoogleCallbackVerification:
-    @pytest.mark.usefixtures("unassigned_default_roles")
+    @pytest.mark.usefixtures("existing_user")
     async def test_new_google_user_is_verified(self, client: AsyncClient, session: AsyncSession) -> None:
         email = f"{_uniq('g')}@example.com"
         await _whitelist(session, email)

@@ -16,7 +16,7 @@ from sparkth.core.models.user import User
 from sparkth.core.models.whitelist import WhitelistedEmail
 from sparkth.services.email_verification import EmailVerificationService
 
-pytestmark = pytest.mark.usefixtures("unassigned_default_roles")
+pytestmark = pytest.mark.usefixtures("existing_user")
 
 REGISTER_URL = "/api/v1/auth/register"
 VERIFY_URL = "/api/v1/auth/verify-email"
