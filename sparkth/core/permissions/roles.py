@@ -90,18 +90,18 @@ async def list_roles(role_ids: set[int] | None, session: AsyncSession) -> list[R
     return list((await session.exec(statement)).all())
 
 
-async def get_role_by_id(role_id: int, session: AsyncSession, *, for_update: bool = False) -> Role | None:
+async def get_role_by_id(id: int, session: AsyncSession, *, for_update: bool = False) -> Role | None:
     """Get a role by its id.
 
     Args:
-        role_id: The id of the role.
+        id: The id of the role.
         session: The database session to read through.
         for_update: Whether to lock the row until the transaction ends. SQLite ignores the lock.
 
     Returns:
         The role, or None when no role has that id.
     """
-    return await session.get(Role, role_id, with_for_update=for_update)
+    return await session.get(Role, id, with_for_update=for_update)
 
 
 async def get_role_by_name(name: str, session: AsyncSession, *, for_update: bool = False) -> Role | None:
