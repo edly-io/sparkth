@@ -1,11 +1,13 @@
 """How Compose's planner hands a message to its agents, one step after another, answers it itself, or refuses it."""
 
+from dataclasses import replace
 from itertools import count, repeat
 from typing import Any, cast
 
 import pytest
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import StructuredTool
+from pydantic import BaseModel
 
 from sparkth.core.i18n import locale_context
 from sparkth.lib.audit.callbacks import AUDIT_AT_HANDLER_TAG
@@ -28,10 +30,10 @@ from sparkth.plugins.compose.constants import (
     STEP_RESULT_TAIL_CHARS,
     STOPPED_EARLY_NOTICE,
 )
-from sparkth.plugins.compose.enums import TurnEventType
+from sparkth.plugins.compose.enums import StepOutcome, TurnEventType
 from sparkth.plugins.compose.lib.constants import DROP_PLAN_TOOL_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.plugins.compose.lib.enums import OptionsFence
-from sparkth.plugins.compose.lib.hooks import Agent
+from sparkth.plugins.compose.lib.hooks import Agent, AgentStructuredReply
 from sparkth.plugins.compose.llm import build_turn_agent
 from sparkth.plugins.compose.planner import (
     AgentGraph,
@@ -43,7 +45,7 @@ from sparkth.plugins.compose.planner import (
     render_planner_prompt,
 )
 from sparkth.plugins.compose.planner.turn_activity import TurnActivity
-from sparkth.plugins.compose.planner.types import PlanSnapshot
+from sparkth.plugins.compose.planner.types import PlanSnapshot, StepResult
 from sparkth.plugins.compose.prompt import render_system_prompt
 from sparkth.plugins.compose.tests.conftest import OTHER_AGENT, STUB_AGENT
 from sparkth.plugins.compose.tests.helpers import RecordingChatModel, plan_step, routed, shown_plan
@@ -105,7 +107,9 @@ def _step(reply: str) -> str:
 
 def _returned(name: str, reply: str, call_id: str) -> ToolMessage:
     """The result of the step ``name`` that replied ``reply``, as the planner's conversation holds it."""
-    return ToolMessage(_step(reply), artifact=reply, tool_call_id=call_id, name=name)
+    return ToolMessage(
+        _step(reply), artifact=StepResult(reply, StepOutcome.IN_PROGRESS), tool_call_id=call_id, name=name
+    )
 
 
 def _agent_graph(agent: Agent, model: ScriptedChatModel, prompt: str = "Agent prompt.") -> AgentGraph:
@@ -178,7 +182,12 @@ class TestAgentInput:
         history: list[AnyMessage] = [
             HumanMessage("A lesson and an activity on photosynthesis"),
             AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write the lesson")]),
-            ToolMessage("The end of the lesson.", artifact=lesson, tool_call_id="call_1", name=STUB_AGENT.name),
+            ToolMessage(
+                "The end of the lesson.",
+                artifact=StepResult(lesson, StepOutcome.IN_PROGRESS),
+                tool_call_id="call_1",
+                name=STUB_AGENT.name,
+            ),
         ]
 
         assert agent_input(history, "Build a sorting activity for the lesson") == [
@@ -195,7 +204,7 @@ class TestAgentInput:
             AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "Add an activity", "call_2")]),
             _returned(OTHER_AGENT.name, "Here is the activity.", "call_2"),
             AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Sum it up", "call_3")]),
-            ToolMessage("", artifact="", tool_call_id="call_3", name=STUB_AGENT.name),
+            _returned(STUB_AGENT.name, "", "call_3"),
         ]
 
         assert agent_input(history, "Publish it") == [
@@ -245,6 +254,39 @@ class TestHandOff:
 
         assert _step_results(messages) == [_step("Here is the outline.")]
         assert planner_model.seen[1][-1].text == _step("Here is the outline.")
+
+    async def test_a_step_that_replies_to_the_author_is_in_progress(self) -> None:
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "An outline")]))
+        agent_model = ScriptedChatModel(messages=iter([AIMessage("Who are the learners?")]))
+
+        messages = await _run(planner_model, _agent_graph(STUB_AGENT, agent_model))
+
+        result = next(m for m in messages if isinstance(m, ToolMessage))
+        assert result.artifact == StepResult("Who are the learners?", StepOutcome.IN_PROGRESS)
+
+    async def test_a_step_with_a_structured_reply_is_finished(self) -> None:
+        class Picked(BaseModel):
+            sections: list[str]
+
+        async def build_context(picked: Picked) -> str:
+            return "Picked " + ", ".join(picked.sections)
+
+        picking_agent = replace(STUB_AGENT, structured_reply=AgentStructuredReply(Picked, build_context))
+        picked = AIMessage("", tool_calls=[{"name": "Picked", "args": {"sections": ["1.2"]}, "id": "picked"}])
+        graph = build_turn_agent(
+            ScriptedChatModel(messages=iter([picked])),
+            [],
+            "Agent prompt.",
+            50,
+            name=STUB_AGENT.name,
+            structured_reply_schema=Picked,
+        )
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
+
+        messages = await _run(planner_model, AgentGraph(picking_agent, graph))
+
+        result = next(m for m in messages if isinstance(m, ToolMessage))
+        assert result.artifact == StepResult("Picked 1.2", StepOutcome.FINISHED)
 
     async def test_the_planner_reads_only_the_end_of_a_long_reply(self) -> None:
         lesson = "".join(str(n % 10) for n in range(STEP_RESULT_TAIL_CHARS * 3))

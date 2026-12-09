@@ -6,7 +6,7 @@
 
 ## Manage the whitelist
 
-The **Admin** entry in the sidebar opens **Email Whitelist**, which decides who may create an
+The **Whitelist** entry in the sidebar opens **Email Whitelist**, which decides who may create an
 account.
 
 1. Enter an email (`user@example.com`) to allow one person, or a domain (`@example.com`) to
