@@ -39,7 +39,7 @@ async def _assign_role(identifier: str, role: str, scope: str, scope_object_id: 
         async with session_scope() as session:
             user_id, user = await resolve_user(identifier, session)
             try:
-                await assign_role_to_user(user_id, role, permission_scope, scope_object_id, session)
+                await assign_role_to_user(role, user_id, permission_scope, scope_object_id, session)
             except RoleNotFound:
                 typer.secho(f"Role '{role}' not found!", fg=typer.colors.RED)
                 raise typer.Exit(code=1) from None

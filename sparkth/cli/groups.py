@@ -123,7 +123,7 @@ async def _assign_role_to_group(group_name: str, role: str, scope: str, scope_ob
         async with session_scope() as session:
             group_id = await _resolve_group_id(group_name, session)
             try:
-                await assign_role_to_group(group_id, role, permission_scope, scope_object_id, session)
+                await assign_role_to_group(role, group_id, permission_scope, scope_object_id, session)
             except RoleNotFound:
                 typer.secho(f"Role '{role}' not found!", fg=typer.colors.RED)
                 raise typer.Exit(code=1) from None

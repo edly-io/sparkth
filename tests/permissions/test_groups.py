@@ -275,7 +275,7 @@ async def test_assign_role_to_group_grants_members_access(session: AsyncSession)
     await make_role(session, "grader", ["assignment.grade"])
     assert user.id is not None and group.id is not None
     await groups.add_group_member(user.id, group.id, session)
-    await groups.assign_role_to_group(group.id, "grader", GLOBAL, None, session)
+    await groups.assign_role_to_group("grader", group.id, GLOBAL, None, session)
     assert await can(user, Permission("assignment.grade"), GLOBAL, None, session) is True
 
 
@@ -283,10 +283,10 @@ async def test_assign_role_to_group_refuses_a_role_the_group_already_holds(sessi
     group = await groups.create_group("graders", None, session)
     await make_role(session, "grader", [])
     assert group.id is not None
-    held = await groups.assign_role_to_group(group.id, "grader", GLOBAL, None, session)
+    held = await groups.assign_role_to_group("grader", group.id, GLOBAL, None, session)
 
     with pytest.raises(RoleAlreadyAssigned):
-        await groups.assign_role_to_group(group.id, "grader", GLOBAL, None, session)
+        await groups.assign_role_to_group("grader", group.id, GLOBAL, None, session)
 
     assert [assignment.id for assignment in (await session.exec(select(GroupRoleAssignment))).all()] == [held.id]
 
@@ -295,7 +295,7 @@ async def test_assign_role_to_group_unknown_role_raises(session: AsyncSession) -
     group = await groups.create_group("graders", None, session)
     assert group.id is not None
     with pytest.raises(RoleNotFound):
-        await groups.assign_role_to_group(group.id, "nope", GLOBAL, None, session)
+        await groups.assign_role_to_group("nope", group.id, GLOBAL, None, session)
 
 
 async def test_assign_role_to_group_rejects_object_id_on_objectless_scope(session: AsyncSession) -> None:
@@ -303,7 +303,7 @@ async def test_assign_role_to_group_rejects_object_id_on_objectless_scope(sessio
     await make_role(session, "grader", [])
     assert group.id is not None
     with pytest.raises(InvalidScopeObjectId):
-        await groups.assign_role_to_group(group.id, "grader", GLOBAL, "42", session)
+        await groups.assign_role_to_group("grader", group.id, GLOBAL, "42", session)
 
 
 async def test_assign_role_to_groups_stores_every_new_assignment_in_one_insert(session: AsyncSession) -> None:
@@ -329,7 +329,7 @@ async def test_assign_role_to_groups_stores_every_new_assignment_in_one_insert(s
     bind = session.sync_session.get_bind()
     event.listen(bind, "before_cursor_execute", note_insert)
     try:
-        await groups.assign_role_to_groups(group_ids, "grader", GLOBAL, None, session)
+        await groups.assign_role_to_groups("grader", group_ids, GLOBAL, None, session)
     finally:
         event.remove(bind, "before_cursor_execute", note_insert)
 
@@ -344,10 +344,10 @@ async def test_assign_role_to_groups_gives_the_role_to_no_group_when_one_already
     tutors = await groups.create_group("tutors", None, session)
     assert staff.id is not None and tutors.id is not None
     await make_role(session, "grader", [])
-    held = await groups.assign_role_to_group(staff.id, "grader", GLOBAL, None, session)
+    held = await groups.assign_role_to_group("grader", staff.id, GLOBAL, None, session)
 
     with pytest.raises(RoleAlreadyAssigned):
-        await groups.assign_role_to_groups([staff.id, tutors.id], "grader", GLOBAL, None, session)
+        await groups.assign_role_to_groups("grader", [staff.id, tutors.id], GLOBAL, None, session)
 
     assert [assignment.id for assignment in (await session.exec(select(GroupRoleAssignment))).all()] == [held.id]
 
@@ -358,7 +358,7 @@ async def test_assign_role_to_groups_refuses_a_group_listed_twice(session: Async
     await make_role(session, "grader", [])
 
     with pytest.raises(RoleAlreadyAssigned):
-        await groups.assign_role_to_groups([staff.id, staff.id], "grader", GLOBAL, None, session)
+        await groups.assign_role_to_groups("grader", [staff.id, staff.id], GLOBAL, None, session)
 
     assert (await session.exec(select(GroupRoleAssignment))).all() == []
 
@@ -369,7 +369,7 @@ async def test_assign_role_to_groups_gives_the_role_to_each_group_in_order(sessi
     assert staff.id is not None and managers.id is not None
     await make_role(session, "grader", [])
 
-    assignments = await groups.assign_role_to_groups([managers.id, staff.id], "grader", GLOBAL, None, session)
+    assignments = await groups.assign_role_to_groups("grader", [managers.id, staff.id], GLOBAL, None, session)
 
     assert [assignment.group_id for assignment in assignments] == [managers.id, staff.id]
 
@@ -382,7 +382,7 @@ async def test_assign_role_to_group_refuses_a_scope_one_of_its_permissions_canno
     assert group.id is not None
 
     with pytest.raises(PermissionNotGrantableAtScope, match="user.read"):
-        await groups.assign_role_to_group(group.id, "group-manager", GROUP, "3", session)
+        await groups.assign_role_to_group("group-manager", group.id, GROUP, "3", session)
 
     assert (await session.exec(select(GroupRoleAssignment))).all() == []
 
@@ -393,7 +393,7 @@ async def test_revoke_role_from_group_drops_access(session: AsyncSession) -> Non
     await make_role(session, "grader", ["assignment.grade"])
     assert user.id is not None and group.id is not None
     await groups.add_group_member(user.id, group.id, session)
-    await groups.assign_role_to_group(group.id, "grader", GLOBAL, None, session)
+    await groups.assign_role_to_group("grader", group.id, GLOBAL, None, session)
     await groups.revoke_role_from_group(group.id, "grader", GLOBAL, None, session)
     assert await can(user, Permission("assignment.grade"), GLOBAL, None, session) is False
 
@@ -402,7 +402,7 @@ async def test_get_group_roles_lists_active(session: AsyncSession) -> None:
     group = await groups.create_group("graders", None, session)
     await make_role(session, "grader", [])
     assert group.id is not None
-    await groups.assign_role_to_group(group.id, "grader", GLOBAL, None, session)
+    await groups.assign_role_to_group("grader", group.id, GLOBAL, None, session)
     role_assignments = await groups.get_group_roles(group.id, session, limit=50, offset=0)
     assert len(role_assignments) == 1
     assert role_assignments[0].scope == GLOBAL.name
@@ -412,7 +412,7 @@ async def test_delete_group_removes_active_assignments(session: AsyncSession) ->
     group = await groups.create_group("graders", None, session)
     await make_role(session, "grader", [])
     assert group.id is not None
-    await groups.assign_role_to_group(group.id, "grader", GLOBAL, None, session)
+    await groups.assign_role_to_group("grader", group.id, GLOBAL, None, session)
     await groups.delete_group(group.id, session)
     rows = (await session.exec(select(GroupRoleAssignment).where(GroupRoleAssignment.group_id == group.id))).all()
     assert rows == []
@@ -476,7 +476,7 @@ async def test_delete_group_removes_assignment_history(session: AsyncSession) ->
     group = await groups.create_group("graders", None, session)
     await make_role(session, "grader", [])
     assert group.id is not None
-    await groups.assign_role_to_group(group.id, "grader", GLOBAL, None, session)
+    await groups.assign_role_to_group("grader", group.id, GLOBAL, None, session)
     await groups.revoke_role_from_group(group.id, "grader", GLOBAL, None, session)
     await groups.delete_group(group.id, session)
     rows = (await session.exec(select(GroupRoleAssignment).where(GroupRoleAssignment.group_id == group.id))).all()

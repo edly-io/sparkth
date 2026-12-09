@@ -94,7 +94,7 @@ async def assign_role_to_users(
     users = [await get_user(user_id, session) for user_id in user_ids]
     permission_scope = _resolve_grant_scope(payload.scope, payload.scope_object_id)
     assignments = await grant_engine.assign_role_to_users(
-        user_ids, role.name, permission_scope, payload.scope_object_id, session
+        role.name, user_ids, permission_scope, payload.scope_object_id, session
     )
     response = [
         UserRoleAssignmentResponse.from_assignment(assignment, user, role.name)
@@ -168,7 +168,7 @@ async def assign_role_to_groups(
     groups = [await group_engine.get_group(group_id, session) for group_id in group_ids]
     permission_scope = _resolve_grant_scope(payload.scope, payload.scope_object_id)
     assignments = await group_engine.assign_role_to_groups(
-        group_ids, role.name, permission_scope, payload.scope_object_id, session
+        role.name, group_ids, permission_scope, payload.scope_object_id, session
     )
     response = [
         GroupRoleAssignmentResponse.from_assignment(assignment, group, role.name)

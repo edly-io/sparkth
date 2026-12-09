@@ -60,7 +60,7 @@ def _build_role_response(role: Role, permissions: list[str], assignees: RoleAssi
 async def _role_to_response(role: Role, session: AsyncSession) -> RoleResponse:
     """Build a RoleResponse for one persisted role, fetching its permission grants and assignee counts."""
     role_id = _role_id(role)
-    permissions = await role_engine.get_role_permissions(role_id, session)
+    permissions = await role_engine.get_role_permission_names(role_id, session)
     assignees = await role_engine.get_role_assignee_counts([role_id], session)
     return _build_role_response(role, permissions, assignees[role_id])
 

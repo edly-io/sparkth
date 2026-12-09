@@ -17,7 +17,6 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.models.user import User
-from sparkth.core.permissions import get_permission
 from sparkth.core.permissions.exceptions import (
     GroupAlreadyExists,
     GroupNotFound,
@@ -319,20 +318,20 @@ async def get_group_members(
 
 
 async def assign_role_to_groups(
-    group_ids: list[int],
     role_name: str,
+    group_ids: list[int],
     permission_scope: PermissionScope,
     scope_object_id: str | None,
     session: AsyncSession,
 ) -> list[GroupRoleAssignment]:
     """Give several groups a role at one scope.
 
-    The role and the scope are checked once, and the assignments are stored in one insert.
-    Each assignment records ``group.role_assigned``.
+    The role and the scope are checked once for all the groups, and the assignments are stored in one
+    insert. Each assignment records ``group.role_assigned`` in the caller's transaction.
 
     Args:
-        group_ids: The groups that get the role.
         role_name: The name of the role to give.
+        group_ids: The groups that get the role.
         permission_scope: The scope kind to give it at.
         scope_object_id: The object the scope names, or None for a scope that names none.
         session: The database session to write through.
@@ -349,27 +348,26 @@ async def assign_role_to_groups(
     """
     permission_scope.validate_object_id(scope_object_id)
     role = await get_role_or_raise(name=role_name, session=session)
-    permissions = await get_role_permissions(typing.cast(int, role.id), session)
-    for permission_name in permissions:
-        if not get_permission(permission_name).is_grantable_at(permission_scope):
-            raise PermissionNotGrantableAtScope(permission_name, permission_scope.name)
-    return await _create_bulk_group_role_assignments(group_ids, role, permission_scope, scope_object_id, session)
+    for permission in await get_role_permissions(typing.cast(int, role.id), session):
+        if not permission.is_grantable_at(permission_scope):
+            raise PermissionNotGrantableAtScope(permission.name, permission_scope.name)
+    return await _create_bulk_group_role_assignments(role, group_ids, permission_scope, scope_object_id, session)
 
 
 async def assign_role_to_group(
-    group_id: int,
     role_name: str,
+    group_id: int,
     permission_scope: PermissionScope,
     scope_object_id: str | None,
     session: AsyncSession,
 ) -> GroupRoleAssignment:
     """Give a group a role at a scope.
 
-    The assignment records ``group.role_assigned``.
+    The assignment records ``group.role_assigned`` in the caller's transaction.
 
     Args:
-        group_id: The group that gets the role.
         role_name: The name of the role to give.
+        group_id: The group that gets the role.
         permission_scope: The scope kind to give it at.
         scope_object_id: The object the scope names, or None for a scope that names none.
         session: The database session to write through.
@@ -384,66 +382,13 @@ async def assign_role_to_group(
         PermissionNotGrantableAtScope: A permission of the role cannot be granted at the scope.
         RoleAlreadyAssigned: The group already holds the role at the scope.
     """
-    permission_scope.validate_object_id(scope_object_id)
-    role = await get_role_or_raise(name=role_name, session=session)
-    permissions = await get_role_permissions(typing.cast(int, role.id), session)
-    for permission_name in permissions:
-        if not get_permission(permission_name).is_grantable_at(permission_scope):
-            raise PermissionNotGrantableAtScope(permission_name, permission_scope.name)
-    return await _create_group_role_assignment(group_id, role, permission_scope, scope_object_id, session)
-
-
-async def _create_group_role_assignment(
-    group_id: int,
-    role: Role,
-    permission_scope: PermissionScope,
-    scope_object_id: str | None,
-    session: AsyncSession,
-) -> GroupRoleAssignment:
-    """Create the group's assignment of a role at a scope and record it in the audit trail.
-
-    Args:
-        group_id: The group that gets the role.
-        role: The role to give.
-        permission_scope: The scope kind to give it at.
-        scope_object_id: The object the scope names, or None for a scope that names none.
-        session: The database session to write through.
-
-    Returns:
-        The assignment just created.
-
-    Raises:
-        RoleAlreadyAssigned: The group already holds the role at the scope.
-    """
-    try:
-        # Insert inside a savepoint so a unique-index violation rolls back cleanly without
-        # poisoning the surrounding transaction.
-        async with session.begin_nested():
-            assignment = GroupRoleAssignment(
-                group_id=group_id,
-                role_id=typing.cast(int, role.id),
-                scope=permission_scope.name,
-                scope_object_id=scope_object_id,
-            )
-            session.add(assignment)
-            await session.flush()
-    except IntegrityError as error:
-        logger.info("Role %s is already assigned at the %s scope.", role.name, permission_scope.name)
-        raise RoleAlreadyAssigned(role.name, permission_scope.name) from error
-    await record_event(
-        session,
-        GroupRoleAssignedAuditEvent(
-            outcome=AuditOutcome.SUCCESS,
-            target=_target(group_id),
-            change=AuditChange(new=create_grant_audit_snapshot(role.name, permission_scope.name, scope_object_id)),
-        ),
-    )
+    [assignment] = await assign_role_to_groups(role_name, [group_id], permission_scope, scope_object_id, session)
     return assignment
 
 
 async def _create_bulk_group_role_assignments(
-    group_ids: list[int],
     role: Role,
+    group_ids: list[int],
     permission_scope: PermissionScope,
     scope_object_id: str | None,
     session: AsyncSession,
@@ -451,8 +396,8 @@ async def _create_bulk_group_role_assignments(
     """Create several groups' assignments of a role at a scope in one insert, and record each in the audit trail.
 
     Args:
-        group_ids: The groups that get the role.
         role: The role to give.
+        group_ids: The groups that get the role.
         permission_scope: The scope kind to give it at.
         scope_object_id: The object the scope names, or None for a scope that names none.
         session: The database session to write through.

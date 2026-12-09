@@ -443,7 +443,7 @@ async def _limit_plugin_use(session: AsyncSession, user_id: int, *plugin_names: 
     """Let the user use Compose and the named plugins only."""
     await revoke_role(user_id, PLUGIN_USER_ROLE, GLOBAL, None, session)
     for plugin_name in ("compose", *plugin_names):
-        await assign_role_to_user(user_id, PLUGIN_USER_ROLE, PLUGIN, plugin_name, session)
+        await assign_role_to_user(PLUGIN_USER_ROLE, user_id, PLUGIN, plugin_name, session)
     await session.commit()
 
 

@@ -515,9 +515,9 @@ from sparkth.lib.permissions import assign_role_to_user
 from sparkth.lib.permissions.scopes import GLOBAL
 
 # GLOBAL names no object, so scope_object_id is None:
-await assign_role_to_user(user_id, "grader", GLOBAL, None, session)
+await assign_role_to_user("grader", user_id, GLOBAL, None, session)
 # Scoped to one course (COURSE is your PermissionScope.create("course", …) result):
-await assign_role_to_user(user_id, "grader", COURSE, "42", session)
+await assign_role_to_user("grader", user_id, COURSE, "42", session)
 ```
 
 **Gate an endpoint on a permission** — call `.require_globally()`, `.require(scope, scope_param=None)` or
