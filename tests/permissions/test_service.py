@@ -30,7 +30,7 @@ from sparkth.lib.permissions import (
     revoke_role,
 )
 from sparkth.lib.permissions.scopes import GLOBAL, GROUP, PLUGIN, WHITELIST, PermissionScope
-from sparkth.lib.testing import AuditEventsFetcher, make_role, make_user
+from sparkth.lib.testing import make_role, make_user
 
 
 def test_global_scope_name() -> None:
@@ -262,66 +262,29 @@ async def test_assign_role_to_users_stores_every_new_assignment_in_one_insert(se
     assert len((await session.exec(select(RoleAssignment))).all()) == 3
 
 
-async def test_assign_role_to_users_keeps_the_assignment_a_user_already_holds(
-    session: AsyncSession, audit_events: AuditEventsFetcher
+async def test_assign_role_to_users_gives_the_role_to_no_one_when_one_already_holds_it(
+    session: AsyncSession,
 ) -> None:
     alice, bob = await make_user(session, "alice"), await make_user(session, "bob")
     assert alice.id is not None and bob.id is not None
     await make_role(session, "grader", [])
     held = await assign_role_to_user(alice.id, "grader", GLOBAL, None, session)
 
-    assignments = await grants_module.assign_role_to_users([alice.id, bob.id], "grader", GLOBAL, None, session)
+    with pytest.raises(IntegrityError):
+        await grants_module.assign_role_to_users([alice.id, bob.id], "grader", GLOBAL, None, session)
 
-    assert [assignment.user_id for assignment in assignments] == [alice.id, bob.id]
-    assert assignments[0].id == held.id
-    assert [recorded.target_id for recorded in await audit_events()] == [str(alice.id), str(bob.id)]
+    assert [assignment.id for assignment in (await session.exec(select(RoleAssignment))).all()] == [held.id]
 
 
-async def test_assign_role_to_users_gives_the_role_once_to_a_user_listed_twice(session: AsyncSession) -> None:
+async def test_assign_role_to_users_refuses_a_user_listed_twice(session: AsyncSession) -> None:
     alice = await make_user(session, "alice")
     assert alice.id is not None
     await make_role(session, "grader", [])
 
-    first, second = await grants_module.assign_role_to_users([alice.id, alice.id], "grader", GLOBAL, None, session)
+    with pytest.raises(IntegrityError):
+        await grants_module.assign_role_to_users([alice.id, alice.id], "grader", GLOBAL, None, session)
 
-    assert first.id == second.id
-    assert len((await session.exec(select(RoleAssignment))).all()) == 1
-
-
-async def test_get_or_create_role_assignment_recovers_from_concurrent_insert(
-    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # Simulate the check-then-insert race: a concurrent request already created the
-    # assignment, but this call's existence check misses it (the TOCTOU window), so it
-    # tries to insert and hits the unique index. It must recover by re-querying
-    # and returning the existing row, not surface the IntegrityError as a 500.
-    user = await make_user(session, "alice")
-    role = await make_role(session, "grader", [])
-    assert user.id is not None and role.id is not None
-    existing = RoleAssignment(user_id=user.id, role_id=role.id, scope=GLOBAL.name, scope_object_id=None)
-    session.add(existing)
-    await session.flush()
-
-    real_find = grants_module._get_role_assignment_or_none
-    calls = {"n": 0}
-
-    async def find_missing_first(
-        user_id: int,
-        role_id: int,
-        permission_scope: PermissionScope,
-        scope_object_id: str | None,
-        db: AsyncSession,
-    ) -> RoleAssignment | None:
-        calls["n"] += 1
-        if calls["n"] == 1:
-            return None  # the existence check misses, as if the concurrent row isn't visible yet
-        return await real_find(user_id, role_id, permission_scope, scope_object_id, db)
-
-    monkeypatch.setattr(grants_module, "_get_role_assignment_or_none", find_missing_first)
-
-    result = await grants_module._get_or_create_role_assignment(user.id, role.id, "grader", GLOBAL, None, session)
-
-    assert result.id == existing.id
+    assert (await session.exec(select(RoleAssignment))).all() == []
 
 
 async def test_revoke_role_revokes_access(session: AsyncSession) -> None:
@@ -518,24 +481,16 @@ def test_facade_exposes_public_surface() -> None:
     assert scopes_facade.GLOBAL is GLOBAL
 
 
-async def test_assign_role_is_idempotent(session: AsyncSession) -> None:
+async def test_assign_role_to_user_refuses_a_role_the_user_already_holds(session: AsyncSession) -> None:
     user = await make_user(session, "alice")
     assert user.id is not None
     await make_role(session, "grader", ["assignment.grade"])
+    held = await assign_role_to_user(user.id, "grader", GLOBAL, None, session)
 
-    first = await assign_role_to_user(user.id, "grader", GLOBAL, None, session)
-    second = await assign_role_to_user(user.id, "grader", GLOBAL, None, session)
+    with pytest.raises(IntegrityError):
+        await assign_role_to_user(user.id, "grader", GLOBAL, None, session)
 
-    assert first.id == second.id
-    active = (
-        await session.exec(
-            select(RoleAssignment).where(
-                RoleAssignment.user_id == user.id,
-                RoleAssignment.is_deleted == False,
-            )
-        )
-    ).all()
-    assert len(active) == 1
+    assert [assignment.id for assignment in (await session.exec(select(RoleAssignment))).all()] == [held.id]
 
 
 async def test_duplicate_active_global_assignment_is_rejected(session: AsyncSession) -> None:

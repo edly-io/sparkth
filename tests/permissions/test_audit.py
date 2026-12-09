@@ -2,7 +2,7 @@
 caller's transaction; an idempotent no-op call leaves none."""
 
 import pytest
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -263,7 +263,8 @@ class TestRoleAssignmentEvents:
     ) -> None:
         await _role(session)
         await assign_role_to_user(7, "grader", GLOBAL, None, session)
-        await assign_role_to_user(7, "grader", GLOBAL, None, session)
+        with pytest.raises(IntegrityError):
+            await assign_role_to_user(7, "grader", GLOBAL, None, session)
 
         assert [event.action for event in await audit_events()] == ["created", "assigned"]
 
@@ -455,7 +456,8 @@ class TestGroupEvents:
         group = await _group(session)
         assert group.id is not None
         await groups.assign_role_to_group(group.id, "grader", GLOBAL, None, session)
-        await groups.assign_role_to_group(group.id, "grader", GLOBAL, None, session)
+        with pytest.raises(IntegrityError):
+            await groups.assign_role_to_group(group.id, "grader", GLOBAL, None, session)
 
         assert [(event.category, event.action) for event in await audit_events()] == [
             ("role", "created"),

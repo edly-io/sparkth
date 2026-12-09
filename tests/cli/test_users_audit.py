@@ -13,7 +13,7 @@ from sparkth.core.audit.models import AuditEvent
 from sparkth.core.models.user import User
 from sparkth.lib.testing import AuditEventsFetcher
 
-pytestmark = pytest.mark.usefixtures("default_user_roles")
+pytestmark = pytest.mark.usefixtures("unassigned_default_roles")
 
 PASSWORD = "s3cret-Passw0rd"
 NEW_PASSWORD = "n3w-Passw0rd"
@@ -42,6 +42,11 @@ def _hash(user: User) -> str:
     return user.hashed_password
 
 
+async def _get_auth_events(audit_events: AuditEventsFetcher) -> list[AuditEvent]:
+    """Return the recorded auth events, leaving out the default roles a new account is given."""
+    return [event for event in await audit_events() if event.category == "auth"]
+
+
 def _assert_cli_actor(event: AuditEvent) -> None:
     assert event.actor_type == "system"
     assert event.actor_id is None
@@ -55,7 +60,7 @@ async def test_create_user_records_registered_by_the_cli(
     await _create()
     user = await _user(session, "alice")
 
-    (event,) = await audit_events()
+    (event,) = await _get_auth_events(audit_events)
     assert (event.category, event.action) == ("auth", "registered")
     assert event.outcome == "success"
     _assert_cli_actor(event)
@@ -76,7 +81,7 @@ async def test_duplicate_create_user_records_nothing_more(
     with pytest.raises(typer.Exit):
         await _create()
 
-    assert len(await audit_events()) == 1
+    assert len(await _get_auth_events(audit_events)) == 1
 
 
 async def test_create_user_is_fail_closed_when_audit_write_fails(
@@ -101,7 +106,7 @@ async def test_reset_password_records_password_reset_by_the_cli(
 
     session.expire_all()
     user = await _user(session, "carol")
-    _, event = await audit_events()
+    _, event = await _get_auth_events(audit_events)
     assert (event.category, event.action) == ("auth", "password_reset")
     assert event.outcome == "success"
     _assert_cli_actor(event)
@@ -121,7 +126,7 @@ async def test_reset_password_for_unknown_user_records_nothing(
     with pytest.raises(typer.Exit):
         await users._reset_password(identifier="ghost", new_password=NEW_PASSWORD)
 
-    assert await audit_events() == []
+    assert await _get_auth_events(audit_events) == []
 
 
 async def test_reset_password_is_fail_closed_when_audit_write_fails(
@@ -136,5 +141,5 @@ async def test_reset_password_is_fail_closed_when_audit_write_fails(
 
     session.expire_all()
     assert _hash(await _user(session, "dave")) == old_hash
-    (event,) = await audit_events()
+    (event,) = await _get_auth_events(audit_events)
     assert event.action == "registered"

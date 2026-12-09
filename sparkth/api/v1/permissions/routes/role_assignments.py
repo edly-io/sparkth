@@ -84,9 +84,9 @@ async def assign_role_to_users(
     """Give a role to users at one scope, up to the request limit, all or nothing.
 
     Every user must exist and not be deleted, else the request answers 404 and changes nothing; an unknown
-    or invalid scope answers 422 likewise. A user who already holds the role at that scope is returned
-    unchanged, and an id repeated in the request counts once. Returns one assignment per distinct user, in
-    request order.
+    or invalid scope answers 422 likewise. The request fails and changes nothing when a user already holds
+    the role at that scope. An id repeated in the request counts once. Returns one assignment per distinct
+    user, in request order.
     """
     role = await get_role_or_raise(session, role_id=role_id)
     user_ids = list(dict.fromkeys(payload.user_ids))
@@ -158,8 +158,9 @@ async def assign_role_to_groups(
     """Give a role to groups at one scope, up to the request limit, all or nothing.
 
     Every group must exist, else the request answers 404 and changes nothing; an unknown or invalid scope
-    answers 422 likewise. A group that already holds the role at that scope is returned unchanged, and an id
-    repeated in the request counts once. Returns one assignment per distinct group, in request order.
+    answers 422 likewise. The request fails and changes nothing when a group already holds the role at that
+    scope. An id repeated in the request counts once. Returns one assignment per distinct group, in request
+    order.
     """
     role = await get_role_or_raise(session, role_id=role_id)
     group_ids = list(dict.fromkeys(payload.group_ids))

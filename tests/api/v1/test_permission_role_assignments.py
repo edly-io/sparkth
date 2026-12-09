@@ -3,8 +3,10 @@ Authored with LLM (Claude) assistance."""
 
 import uuid
 
+import pytest
 from httpx import AsyncClient
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -177,7 +179,7 @@ async def test_assign_records_the_audit_event_for_the_caller(
     assert (event.target_type, event.target_id) == ("user", str(target.id))
 
 
-async def test_assign_twice_returns_the_same_row_and_records_once(
+async def test_assign_twice_fails_the_second_time_and_records_once(
     client: AsyncClient, session: AsyncSession, audit_events: AuditEventsFetcher
 ) -> None:
     role = await make_role(session, _uniq("role"), [])
@@ -187,10 +189,10 @@ async def test_assign_twice_returns_the_same_row_and_records_once(
     payload = {"user_ids": [target.id], "scope": "global"}
 
     first = await client.post(_build_assignments_url(role), json=payload)
-    second = await client.post(_build_assignments_url(role), json=payload)
+    with pytest.raises(IntegrityError):
+        await client.post(_build_assignments_url(role), json=payload)
 
-    assert (first.status_code, second.status_code) == (201, 201)
-    assert first.json()[0]["id"] == second.json()[0]["id"]
+    assert first.status_code == 201
     assert [e.action for e in await audit_events() if e.category == "role"].count("assigned") == 1
 
 
@@ -594,7 +596,7 @@ async def test_assign_to_group_records_the_audit_event_for_the_caller(
     assert (event.target_type, event.target_id) == ("group", str(group.id))
 
 
-async def test_assign_to_group_twice_returns_the_same_row_and_records_once(
+async def test_assign_to_group_twice_fails_the_second_time_and_records_once(
     client: AsyncClient, session: AsyncSession, audit_events: AuditEventsFetcher
 ) -> None:
     role = await make_role(session, _uniq("role"), [])
@@ -604,10 +606,10 @@ async def test_assign_to_group_twice_returns_the_same_row_and_records_once(
     payload = {"group_ids": [group.id], "scope": "global"}
 
     first = await client.post(_build_group_assignments_url(role), json=payload)
-    second = await client.post(_build_group_assignments_url(role), json=payload)
+    with pytest.raises(IntegrityError):
+        await client.post(_build_group_assignments_url(role), json=payload)
 
-    assert (first.status_code, second.status_code) == (201, 201)
-    assert first.json()[0]["id"] == second.json()[0]["id"]
+    assert first.status_code == 201
     assert [e.action for e in await audit_events() if e.category == "group"].count("role_assigned") == 1
 
 

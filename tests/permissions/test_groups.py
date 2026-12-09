@@ -278,13 +278,16 @@ async def test_assign_role_to_group_grants_members_access(session: AsyncSession)
     assert await can(user, Permission("assignment.grade"), GLOBAL, None, session) is True
 
 
-async def test_assign_role_to_group_is_idempotent(session: AsyncSession) -> None:
+async def test_assign_role_to_group_refuses_a_role_the_group_already_holds(session: AsyncSession) -> None:
     group = await groups.create_group("graders", None, session)
     await make_role(session, "grader", [])
     assert group.id is not None
-    first = await groups.assign_role_to_group(group.id, "grader", GLOBAL, None, session)
-    second = await groups.assign_role_to_group(group.id, "grader", GLOBAL, None, session)
-    assert first.id == second.id
+    held = await groups.assign_role_to_group(group.id, "grader", GLOBAL, None, session)
+
+    with pytest.raises(IntegrityError):
+        await groups.assign_role_to_group(group.id, "grader", GLOBAL, None, session)
+
+    assert [assignment.id for assignment in (await session.exec(select(GroupRoleAssignment))).all()] == [held.id]
 
 
 async def test_assign_role_to_group_unknown_role_raises(session: AsyncSession) -> None:
@@ -339,29 +342,30 @@ async def test_assign_role_to_groups_stores_every_new_assignment_in_one_insert(s
     assert len((await session.exec(select(GroupRoleAssignment))).all()) == 3
 
 
-async def test_assign_role_to_groups_keeps_the_assignment_a_group_already_holds(session: AsyncSession) -> None:
+async def test_assign_role_to_groups_gives_the_role_to_no_group_when_one_already_holds_it(
+    session: AsyncSession,
+) -> None:
     staff = await groups.create_group("staff", None, session)
     tutors = await groups.create_group("tutors", None, session)
     assert staff.id is not None and tutors.id is not None
     await make_role(session, "grader", [])
     held = await groups.assign_role_to_group(staff.id, "grader", GLOBAL, None, session)
 
-    assignments = await groups.assign_role_to_groups([staff.id, tutors.id], "grader", GLOBAL, None, session)
+    with pytest.raises(IntegrityError):
+        await groups.assign_role_to_groups([staff.id, tutors.id], "grader", GLOBAL, None, session)
 
-    assert [assignment.group_id for assignment in assignments] == [staff.id, tutors.id]
-    assert assignments[0].id == held.id
-    assert len((await session.exec(select(GroupRoleAssignment))).all()) == 2
+    assert [assignment.id for assignment in (await session.exec(select(GroupRoleAssignment))).all()] == [held.id]
 
 
-async def test_assign_role_to_groups_gives_the_role_once_to_a_group_listed_twice(session: AsyncSession) -> None:
+async def test_assign_role_to_groups_refuses_a_group_listed_twice(session: AsyncSession) -> None:
     staff = await groups.create_group("staff", None, session)
     assert staff.id is not None
     await make_role(session, "grader", [])
 
-    first, second = await groups.assign_role_to_groups([staff.id, staff.id], "grader", GLOBAL, None, session)
+    with pytest.raises(IntegrityError):
+        await groups.assign_role_to_groups([staff.id, staff.id], "grader", GLOBAL, None, session)
 
-    assert first.id == second.id
-    assert len((await session.exec(select(GroupRoleAssignment))).all()) == 1
+    assert (await session.exec(select(GroupRoleAssignment))).all() == []
 
 
 async def test_assign_role_to_groups_gives_the_role_to_each_group_in_order(session: AsyncSession) -> None:

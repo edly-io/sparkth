@@ -390,9 +390,10 @@ CLI commands are attributed to the `cli` system actor.
 | `group.member_added`, `group.member_removed` | `add_group_member`, `remove_group_member`, `delete_group` | `group` | the member's user id |
 | `group.role_assigned`, `group.role_revoked` | `assign_role_to_group`, `revoke_role_from_group`, `delete_role`, `delete_group` | `group` | role, scope, and scope object id |
 
-The grant, assign, and add-member functions are idempotent, and so are their revoke and
-remove counterparts: a call that changes nothing (the grant already exists, or there is
-nothing active to revoke) records nothing. Likewise an update that leaves a role's or group's
+The grant and add-member functions are idempotent, and so are the revoke and remove
+functions: a call that changes nothing (the grant already exists, or there is nothing active
+to revoke) records nothing. Assigning a role is not: giving a user or a group a role it
+already holds at that scope raises `IntegrityError`, and nothing is stored or recorded. Likewise an update that leaves a role's or group's
 name and description as they were records nothing. Deleting a role records `role.unassigned`
 and `group.role_revoked` for each of its active assignments (users and groups) and for each
 active grant scoped to it (revoked grants record nothing). Deleting a group records

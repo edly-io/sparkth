@@ -44,7 +44,7 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import Runnable
 from langchain_core.tools import BaseTool
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, delete
 from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
 from sqlalchemy.pool import StaticPool
 from sqlmodel import SQLModel, col, select
@@ -213,6 +213,16 @@ async def default_user_roles(session: AsyncSession) -> Role:
     session.add(RoleAssignment(user_id=1, role_id=cast(int, plugin_role.id), scope=GLOBAL.name, scope_object_id=None))
     await session.commit()
     return role
+
+
+@pytest.fixture
+async def unassigned_default_roles(session: AsyncSession, default_user_roles: Role) -> None:
+    """Seed the built-in roles and leave them assigned to no one.
+
+    For a test whose own action assigns them, such as signing a new account up.
+    """
+    await session.exec(delete(RoleAssignment))
+    await session.commit()
 
 
 async def restrict_plugin_use(session: AsyncSession, plugin_name: str | None) -> None:
