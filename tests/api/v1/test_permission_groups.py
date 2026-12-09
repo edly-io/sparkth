@@ -76,7 +76,7 @@ async def test_created_group_has_no_members_or_roles(client: AsyncClient, sessio
     assert (created["member_count"], created["role_count"]) == (0, 0)
 
 
-async def _add_group_with_member_and_role(session: AsyncSession) -> Group:
+async def _create_group_with_member_and_role(session: AsyncSession) -> Group:
     """A group with one member and one role."""
     group = await _create_target_group(session)
     member = await make_user(session, _uniq("member"))
@@ -90,7 +90,7 @@ async def _add_group_with_member_and_role(session: AsyncSession) -> Group:
 
 async def test_get_group_returns_its_member_and_role_counts(client: AsyncClient, session: AsyncSession) -> None:
     login_as(client, await make_user_with_permissions(session, GROUP_PERMISSIONS))
-    group = await _add_group_with_member_and_role(session)
+    group = await _create_group_with_member_and_role(session)
 
     body = (await client.get(f"/api/v1/permissions/groups/{group.id}")).json()
 
@@ -99,7 +99,7 @@ async def test_get_group_returns_its_member_and_role_counts(client: AsyncClient,
 
 async def test_list_groups_returns_each_groups_counts(client: AsyncClient, session: AsyncSession) -> None:
     login_as(client, await make_user_with_permissions(session, GROUP_PERMISSIONS))
-    group = await _add_group_with_member_and_role(session)
+    group = await _create_group_with_member_and_role(session)
     empty = await _create_target_group(session)
     await session.commit()
 
@@ -113,7 +113,7 @@ async def test_list_groups_returns_each_groups_counts(client: AsyncClient, sessi
 
 async def test_update_group_returns_its_member_and_role_counts(client: AsyncClient, session: AsyncSession) -> None:
     login_as(client, await make_user_with_permissions(session, GROUP_PERMISSIONS))
-    group = await _add_group_with_member_and_role(session)
+    group = await _create_group_with_member_and_role(session)
 
     body = (await client.patch(f"/api/v1/permissions/groups/{group.id}", json={"description": "new"})).json()
 
