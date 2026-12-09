@@ -25,12 +25,12 @@ from sparkth.core.permissions.exceptions import (
 )
 from sparkth.core.permissions.grants import (
     delete_grants_at_object,
-    get_role_assigned_scope_names,
+    get_role_assignment_scopes,
     record_active_group_grants_removed,
     record_active_user_grants_removed,
 )
 from sparkth.core.permissions.models import GroupRoleAssignment, Role, RoleAssignment, RolePermission
-from sparkth.core.permissions.scopes import PERMISSION_SCOPES, ROLE
+from sparkth.core.permissions.scopes import ROLE
 from sparkth.core.permissions.types import RoleAssigneeCounts
 from sparkth.lib.audit import record_event
 from sparkth.lib.audit.events import (
@@ -329,9 +329,7 @@ async def update_role_permissions(role_id: int, permissions: list[str], session:
     permissions_to_revoke = sorted(current_permissions - requested_permissions)
     if not permissions_to_grant and not permissions_to_revoke:
         return role
-    assigned_scope_names = await get_role_assigned_scope_names(role_id, session)
-    # A role can still be assigned at a scope that is no longer registered. Such a scope is skipped.
-    assigned_scopes = [scope for name in assigned_scope_names if (scope := PERMISSION_SCOPES.get(name)) is not None]
+    assigned_scopes = await get_role_assignment_scopes(role_id, session)
     for permission_name in permissions_to_grant:
         permission = get_permission(permission_name)
         for scope in assigned_scopes:
