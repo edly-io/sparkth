@@ -285,7 +285,7 @@ class RoleAssignmentListQuery(BaseModel):
         default=None,
         max_length=MAX_ASSIGNMENT_SEARCH_LENGTH,
         pattern=r"\S",
-        description="Keep the users whose name contains every word of this text. Only spaces is refused.",
+        description="Keep the users whose name contains every word of this text. A search of only spaces is refused.",
     )
     limit: int = Field(
         default=DEFAULT_ASSIGNMENT_PAGE_SIZE, ge=1, le=MAX_ASSIGNMENT_PAGE_SIZE, description="The most users to list."
