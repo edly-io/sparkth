@@ -859,7 +859,9 @@ class TestTurnWriteGate:
             patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_answering_provider()),
             caplog.at_level(logging.WARNING, logger="sparkth.plugins.compose.routes.utils.turn"),
         ):
-            await client.post(COMPLETIONS_URL, json={**_turn(config_id, conv_uuid), "document_ids": [document_id]})
+            await client.post(
+                build_conversation_turn_url(conv_uuid), json={**_turn(config_id), "document_ids": [document_id]}
+            )
 
         (dropped,) = [record.getMessage() for record in caplog.records if "Dropped" in record.getMessage()]
         assert f"(conversation {conv_uuid})" in dropped
