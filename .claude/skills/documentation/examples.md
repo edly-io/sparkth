@@ -116,9 +116,11 @@ Functions that take nothing and return nothing, so the summary line is the whole
 def clear_ram_logs() -> None:
     """Clear the RAM profiling log file."""
 
+
 # a migration that adds a column
 def upgrade() -> None:
     """Add the column and its index, then fill every existing row."""
+
 
 def downgrade() -> None:
     """Drop the index, then the column."""
