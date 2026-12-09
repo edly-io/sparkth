@@ -5,6 +5,7 @@ A grant at the ``plugin`` scope can be checked against the loaded plugins before
 Each active grant removed is recorded as a ``role.unassigned`` or ``group.role_revoked`` audit event.
 """
 
+import typing
 from typing import Any
 
 from sqlalchemy import (
@@ -115,13 +116,11 @@ async def assign_role_to_users(
 
     permission_scope.validate_object_id(scope_object_id)
     role = await get_role_or_raise(name=role_name, session=session)
-    if role.id is None:
-        raise RoleNotFound(role_name)
-    permissions = await get_role_permissions(role.id, session)
+    permissions = await get_role_permissions(typing.cast(int, role.id), session)
     for permission_name in permissions:
         if not get_permission(permission_name).is_grantable_at(permission_scope):
             raise PermissionNotGrantableAtScope(permission_name, permission_scope.name)
-    return await _create_bulk_role_assignments(user_ids, role.id, role_name, permission_scope, scope_object_id, session)
+    return await _create_bulk_role_assignments(user_ids, role, permission_scope, scope_object_id, session)
 
 
 async def assign_role_to_user(
@@ -157,19 +156,16 @@ async def assign_role_to_user(
 
     permission_scope.validate_object_id(scope_object_id)
     role = await get_role_or_raise(name=role_name, session=session)
-    if role.id is None:
-        raise RoleNotFound(role_name)
-    permissions = await get_role_permissions(role.id, session)
+    permissions = await get_role_permissions(typing.cast(int, role.id), session)
     for permission_name in permissions:
         if not get_permission(permission_name).is_grantable_at(permission_scope):
             raise PermissionNotGrantableAtScope(permission_name, permission_scope.name)
-    return await _create_role_assignment(user_id, role.id, role_name, permission_scope, scope_object_id, session)
+    return await _create_role_assignment(user_id, role, permission_scope, scope_object_id, session)
 
 
 async def _create_role_assignment(
     user_id: int,
-    role_id: int,
-    role_name: str,
+    role: Role,
     permission_scope: PermissionScope,
     scope_object_id: str | None,
     session: AsyncSession,
@@ -178,8 +174,7 @@ async def _create_role_assignment(
 
     Args:
         user_id: The user who gets the role.
-        role_id: The role to give.
-        role_name: The role's name, for the audit record.
+        role: The role to give.
         permission_scope: The scope kind to give it at.
         scope_object_id: The object the scope names, or None for a scope that names none.
         session: The database session to write through.
@@ -194,7 +189,10 @@ async def _create_role_assignment(
     # poisoning the surrounding transaction.
     async with session.begin_nested():
         assignment = RoleAssignment(
-            user_id=user_id, role_id=role_id, scope=permission_scope.name, scope_object_id=scope_object_id
+            user_id=user_id,
+            role_id=typing.cast(int, role.id),
+            scope=permission_scope.name,
+            scope_object_id=scope_object_id,
         )
         session.add(assignment)
         await session.flush()
@@ -203,7 +201,7 @@ async def _create_role_assignment(
         RoleAssignedAuditEvent(
             outcome=AuditOutcome.SUCCESS,
             target=AuditTarget(type="user", id=str(user_id)),
-            change=AuditChange(new=create_grant_audit_snapshot(role_name, permission_scope.name, scope_object_id)),
+            change=AuditChange(new=create_grant_audit_snapshot(role.name, permission_scope.name, scope_object_id)),
         ),
     )
     return assignment
@@ -211,8 +209,7 @@ async def _create_role_assignment(
 
 async def _create_bulk_role_assignments(
     user_ids: list[int],
-    role_id: int,
-    role_name: str,
+    role: Role,
     permission_scope: PermissionScope,
     scope_object_id: str | None,
     session: AsyncSession,
@@ -221,8 +218,7 @@ async def _create_bulk_role_assignments(
 
     Args:
         user_ids: The users who get the role.
-        role_id: The role to give.
-        role_name: The role's name, for the audit record.
+        role: The role to give.
         permission_scope: The scope kind to give it at.
         scope_object_id: The object the scope names, or None for a scope that names none.
         session: The database session to write through.
@@ -236,7 +232,7 @@ async def _create_bulk_role_assignments(
     if not user_ids:
         return []
     rows = [
-        {"user_id": user_id, "role_id": role_id, "scope": permission_scope.name, "scope_object_id": scope_object_id}
+        {"user_id": user_id, "role_id": role.id, "scope": permission_scope.name, "scope_object_id": scope_object_id}
         for user_id in user_ids
     ]
     # Insert inside a savepoint so a unique-index violation rolls back cleanly without
@@ -252,7 +248,7 @@ async def _create_bulk_role_assignments(
             RoleAssignedAuditEvent(
                 outcome=AuditOutcome.SUCCESS,
                 target=AuditTarget(type="user", id=str(assignment.user_id)),
-                change=AuditChange(new=create_grant_audit_snapshot(role_name, permission_scope.name, scope_object_id)),
+                change=AuditChange(new=create_grant_audit_snapshot(role.name, permission_scope.name, scope_object_id)),
             ),
         )
     return assignments

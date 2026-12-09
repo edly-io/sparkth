@@ -9,6 +9,8 @@ an idempotent call that changes nothing records nothing.
 Authored with LLM (Claude) assistance.
 """
 
+import typing
+
 from sqlalchemy import delete, insert
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
@@ -21,7 +23,6 @@ from sparkth.core.permissions.exceptions import (
     GroupNotFound,
     PermissionNotGrantableAtScope,
     RoleAssignmentNotFound,
-    RoleNotFound,
 )
 from sparkth.core.permissions.grants import (
     create_grant_audit_snapshot,
@@ -345,15 +346,11 @@ async def assign_role_to_groups(
     """
     permission_scope.validate_object_id(scope_object_id)
     role = await get_role_or_raise(name=role_name, session=session)
-    if role.id is None:
-        raise RoleNotFound(role_name)
-    permissions = await get_role_permissions(role.id, session)
+    permissions = await get_role_permissions(typing.cast(int, role.id), session)
     for permission_name in permissions:
         if not get_permission(permission_name).is_grantable_at(permission_scope):
             raise PermissionNotGrantableAtScope(permission_name, permission_scope.name)
-    return await _create_bulk_group_role_assignments(
-        group_ids, role.id, role_name, permission_scope, scope_object_id, session
-    )
+    return await _create_bulk_group_role_assignments(group_ids, role, permission_scope, scope_object_id, session)
 
 
 async def assign_role_to_group(
@@ -386,19 +383,16 @@ async def assign_role_to_group(
     """
     permission_scope.validate_object_id(scope_object_id)
     role = await get_role_or_raise(name=role_name, session=session)
-    if role.id is None:
-        raise RoleNotFound(role_name)
-    permissions = await get_role_permissions(role.id, session)
+    permissions = await get_role_permissions(typing.cast(int, role.id), session)
     for permission_name in permissions:
         if not get_permission(permission_name).is_grantable_at(permission_scope):
             raise PermissionNotGrantableAtScope(permission_name, permission_scope.name)
-    return await _create_group_role_assignment(group_id, role.id, role_name, permission_scope, scope_object_id, session)
+    return await _create_group_role_assignment(group_id, role, permission_scope, scope_object_id, session)
 
 
 async def _create_group_role_assignment(
     group_id: int,
-    role_id: int,
-    role_name: str,
+    role: Role,
     permission_scope: PermissionScope,
     scope_object_id: str | None,
     session: AsyncSession,
@@ -407,8 +401,7 @@ async def _create_group_role_assignment(
 
     Args:
         group_id: The group that gets the role.
-        role_id: The role to give.
-        role_name: The role's name, for the audit record.
+        role: The role to give.
         permission_scope: The scope kind to give it at.
         scope_object_id: The object the scope names, or None for a scope that names none.
         session: The database session to write through.
@@ -423,7 +416,10 @@ async def _create_group_role_assignment(
     # poisoning the surrounding transaction.
     async with session.begin_nested():
         assignment = GroupRoleAssignment(
-            group_id=group_id, role_id=role_id, scope=permission_scope.name, scope_object_id=scope_object_id
+            group_id=group_id,
+            role_id=typing.cast(int, role.id),
+            scope=permission_scope.name,
+            scope_object_id=scope_object_id,
         )
         session.add(assignment)
         await session.flush()
@@ -432,7 +428,7 @@ async def _create_group_role_assignment(
         GroupRoleAssignedAuditEvent(
             outcome=AuditOutcome.SUCCESS,
             target=_target(group_id),
-            change=AuditChange(new=create_grant_audit_snapshot(role_name, permission_scope.name, scope_object_id)),
+            change=AuditChange(new=create_grant_audit_snapshot(role.name, permission_scope.name, scope_object_id)),
         ),
     )
     return assignment
@@ -440,8 +436,7 @@ async def _create_group_role_assignment(
 
 async def _create_bulk_group_role_assignments(
     group_ids: list[int],
-    role_id: int,
-    role_name: str,
+    role: Role,
     permission_scope: PermissionScope,
     scope_object_id: str | None,
     session: AsyncSession,
@@ -450,8 +445,7 @@ async def _create_bulk_group_role_assignments(
 
     Args:
         group_ids: The groups that get the role.
-        role_id: The role to give.
-        role_name: The role's name, for the audit record.
+        role: The role to give.
         permission_scope: The scope kind to give it at.
         scope_object_id: The object the scope names, or None for a scope that names none.
         session: The database session to write through.
@@ -465,7 +459,7 @@ async def _create_bulk_group_role_assignments(
     if not group_ids:
         return []
     rows = [
-        {"group_id": group_id, "role_id": role_id, "scope": permission_scope.name, "scope_object_id": scope_object_id}
+        {"group_id": group_id, "role_id": role.id, "scope": permission_scope.name, "scope_object_id": scope_object_id}
         for group_id in group_ids
     ]
     # Insert inside a savepoint so a unique-index violation rolls back cleanly without
@@ -481,7 +475,7 @@ async def _create_bulk_group_role_assignments(
             GroupRoleAssignedAuditEvent(
                 outcome=AuditOutcome.SUCCESS,
                 target=_target(assignment.group_id),
-                change=AuditChange(new=create_grant_audit_snapshot(role_name, permission_scope.name, scope_object_id)),
+                change=AuditChange(new=create_grant_audit_snapshot(role.name, permission_scope.name, scope_object_id)),
             ),
         )
     return assignments
