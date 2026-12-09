@@ -9,7 +9,7 @@ an idempotent call that changes nothing records nothing.
 Authored with LLM (Claude) assistance.
 """
 
-from sqlalchemy import delete
+from sqlalchemy import delete, insert
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -335,6 +335,35 @@ async def _get_group_assignment_or_none(
     return (await session.exec(statement)).first()
 
 
+async def _get_group_assignments(
+    group_ids: list[int],
+    role_id: int,
+    permission_scope: PermissionScope,
+    scope_object_id: str | None,
+    session: AsyncSession,
+) -> list[GroupRoleAssignment]:
+    """Get the active assignments of a role at a scope that any of several groups hold.
+
+    Args:
+        group_ids: The groups to look among.
+        role_id: The role that is assigned.
+        permission_scope: The scope kind it is assigned at.
+        scope_object_id: The object the scope names, or None for a scope that names none.
+        session: The database session to read through.
+
+    Returns:
+        One assignment for each of the groups that holds the role there. The others are left out.
+    """
+    statement = select(GroupRoleAssignment).where(
+        col(GroupRoleAssignment.group_id).in_(group_ids),
+        GroupRoleAssignment.role_id == role_id,
+        GroupRoleAssignment.scope == permission_scope.name,
+        GroupRoleAssignment.scope_object_id == scope_object_id,
+        GroupRoleAssignment.is_deleted == False,
+    )
+    return list((await session.exec(statement)).all())
+
+
 async def assign_role_to_groups(
     group_ids: list[int],
     role_name: str,
@@ -375,12 +404,17 @@ async def assign_role_to_groups(
     for permission_name in permissions:
         if not get_permission(permission_name).is_grantable_at(permission_scope):
             raise PermissionNotGrantableAtScope(permission_name, permission_scope.name)
-    return [
-        await _get_or_create_group_role_assignment(
-            group_id, role.id, role_name, permission_scope, scope_object_id, session
-        )
-        for group_id in group_ids
-    ]
+    assignments = {
+        assignment.group_id: assignment
+        for assignment in await _get_group_assignments(group_ids, role.id, permission_scope, scope_object_id, session)
+    }
+    # A group listed twice gets the role once.
+    new_group_ids = [group_id for group_id in dict.fromkeys(group_ids) if group_id not in assignments]
+    for assignment in await _create_bulk_group_role_assignments(
+        new_group_ids, role.id, role_name, permission_scope, scope_object_id, session
+    ):
+        assignments[assignment.group_id] = assignment
+    return [assignments[group_id] for group_id in group_ids]
 
 
 async def assign_role_to_group(
@@ -412,8 +446,18 @@ async def assign_role_to_group(
         PermissionNotFound: A permission of the role is no longer registered.
         PermissionNotGrantableAtScope: A permission of the role cannot be granted at the scope.
     """
-    [assignment] = await assign_role_to_groups([group_id], role_name, permission_scope, scope_object_id, session)
-    return assignment
+    permission_scope.validate_object_id(scope_object_id)
+    await get_group(group_id, session)
+    role = await get_role_or_raise(session, name=role_name)
+    if role.id is None:
+        raise RoleNotFound(role_name)
+    permissions = await get_role_permissions(role.id, session)
+    for permission_name in permissions:
+        if not get_permission(permission_name).is_grantable_at(permission_scope):
+            raise PermissionNotGrantableAtScope(permission_name, permission_scope.name)
+    return await _get_or_create_group_role_assignment(
+        group_id, role.id, role_name, permission_scope, scope_object_id, session
+    )
 
 
 async def _get_or_create_group_role_assignment(
@@ -496,6 +540,55 @@ async def _create_group_role_assignment(
         ),
     )
     return assignment
+
+
+async def _create_bulk_group_role_assignments(
+    group_ids: list[int],
+    role_id: int,
+    role_name: str,
+    permission_scope: PermissionScope,
+    scope_object_id: str | None,
+    session: AsyncSession,
+) -> list[GroupRoleAssignment]:
+    """Create several groups' assignments of a role at a scope in one insert, and record each in the audit trail.
+
+    Args:
+        group_ids: The groups that get the role. None of them holds it at the scope yet.
+        role_id: The role to give.
+        role_name: The role's name, for the audit record.
+        permission_scope: The scope kind to give it at.
+        scope_object_id: The object the scope names, or None for a scope that names none.
+        session: The database session to write through.
+
+    Returns:
+        One assignment per group, in the order of ``group_ids``.
+
+    Raises:
+        IntegrityError: An assignment could not be stored, such as one a group already holds.
+    """
+    if not group_ids:
+        return []
+    rows = [
+        {"group_id": group_id, "role_id": role_id, "scope": permission_scope.name, "scope_object_id": scope_object_id}
+        for group_id in group_ids
+    ]
+    # Insert inside a savepoint so a unique-index violation rolls back cleanly without
+    # poisoning the surrounding transaction.
+    async with session.begin_nested():
+        result = await session.exec(insert(GroupRoleAssignment).values(rows).returning(GroupRoleAssignment))
+        created = {assignment.group_id: assignment for assignment in result.scalars().all()}
+    # The database returns the new rows in no fixed order.
+    assignments = [created[group_id] for group_id in group_ids]
+    for assignment in assignments:
+        await record_event(
+            session,
+            GroupRoleAssignedAuditEvent(
+                outcome=AuditOutcome.SUCCESS,
+                target=_target(assignment.group_id),
+                change=AuditChange(new=create_grant_audit_snapshot(role_name, permission_scope.name, scope_object_id)),
+            ),
+        )
+    return assignments
 
 
 async def revoke_role_from_group(

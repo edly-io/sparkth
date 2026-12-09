@@ -6,6 +6,9 @@ from functools import partial
 from types import SimpleNamespace
 
 import pytest
+from sqlalchemy import event
+from sqlalchemy.engine import Connection
+from sqlalchemy.engine.interfaces import DBAPICursor, ExecutionContext
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -303,6 +306,62 @@ async def test_assign_role_to_group_rejects_object_id_on_objectless_scope(sessio
     assert group.id is not None
     with pytest.raises(InvalidScopeObjectId):
         await groups.assign_role_to_group(group.id, "grader", GLOBAL, "42", session)
+
+
+async def test_assign_role_to_groups_stores_every_new_assignment_in_one_insert(session: AsyncSession) -> None:
+    group_ids = [
+        group.id
+        for name in ("staff", "tutors", "graders")
+        if (group := await groups.create_group(name, None, session)).id
+    ]
+    await make_role(session, "grader", [])
+    inserts = []
+
+    def note_insert(
+        connection: Connection,
+        cursor: DBAPICursor,
+        statement: str,
+        parameters: object,
+        context: ExecutionContext,
+        executemany: bool,
+    ) -> None:
+        if statement.startswith("INSERT INTO group_role_assignment"):
+            inserts.append(statement)
+
+    bind = session.sync_session.get_bind()
+    event.listen(bind, "before_cursor_execute", note_insert)
+    try:
+        await groups.assign_role_to_groups(group_ids, "grader", GLOBAL, None, session)
+    finally:
+        event.remove(bind, "before_cursor_execute", note_insert)
+
+    assert len(inserts) == 1
+    assert len((await session.exec(select(GroupRoleAssignment))).all()) == 3
+
+
+async def test_assign_role_to_groups_keeps_the_assignment_a_group_already_holds(session: AsyncSession) -> None:
+    staff = await groups.create_group("staff", None, session)
+    tutors = await groups.create_group("tutors", None, session)
+    assert staff.id is not None and tutors.id is not None
+    await make_role(session, "grader", [])
+    held = await groups.assign_role_to_group(staff.id, "grader", GLOBAL, None, session)
+
+    assignments = await groups.assign_role_to_groups([staff.id, tutors.id], "grader", GLOBAL, None, session)
+
+    assert [assignment.group_id for assignment in assignments] == [staff.id, tutors.id]
+    assert assignments[0].id == held.id
+    assert len((await session.exec(select(GroupRoleAssignment))).all()) == 2
+
+
+async def test_assign_role_to_groups_gives_the_role_once_to_a_group_listed_twice(session: AsyncSession) -> None:
+    staff = await groups.create_group("staff", None, session)
+    assert staff.id is not None
+    await make_role(session, "grader", [])
+
+    first, second = await groups.assign_role_to_groups([staff.id, staff.id], "grader", GLOBAL, None, session)
+
+    assert first.id == second.id
+    assert len((await session.exec(select(GroupRoleAssignment))).all()) == 1
 
 
 async def test_assign_role_to_groups_gives_the_role_to_each_group_in_order(session: AsyncSession) -> None:

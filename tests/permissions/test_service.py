@@ -1,4 +1,7 @@
 import pytest
+from sqlalchemy import event
+from sqlalchemy.engine import Connection
+from sqlalchemy.engine.interfaces import DBAPICursor, ExecutionContext
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -27,7 +30,7 @@ from sparkth.lib.permissions import (
     revoke_role,
 )
 from sparkth.lib.permissions.scopes import GLOBAL, GROUP, PLUGIN, WHITELIST, PermissionScope
-from sparkth.lib.testing import make_role, make_user
+from sparkth.lib.testing import AuditEventsFetcher, make_role, make_user
 
 
 def test_global_scope_name() -> None:
@@ -230,12 +233,67 @@ async def test_assign_role_unknown_role_raises(session: AsyncSession) -> None:
         await assign_role(user.id, "nope", GLOBAL, None, session)
 
 
-async def test_assign_role_recovers_from_concurrent_insert(
+async def test_assign_role_to_users_stores_every_new_assignment_in_one_insert(session: AsyncSession) -> None:
+    users = [await make_user(session, name) for name in ("alice", "bob", "carol")]
+    await make_role(session, "grader", [])
+    inserts = []
+
+    def note_insert(
+        connection: Connection,
+        cursor: DBAPICursor,
+        statement: str,
+        parameters: object,
+        context: ExecutionContext,
+        executemany: bool,
+    ) -> None:
+        if statement.startswith("INSERT INTO role_assignment"):
+            inserts.append(statement)
+
+    bind = session.sync_session.get_bind()
+    event.listen(bind, "before_cursor_execute", note_insert)
+    try:
+        await grants_module.assign_role_to_users(
+            [user.id for user in users if user.id], "grader", GLOBAL, None, session
+        )
+    finally:
+        event.remove(bind, "before_cursor_execute", note_insert)
+
+    assert len(inserts) == 1
+    assert len((await session.exec(select(RoleAssignment))).all()) == 3
+
+
+async def test_assign_role_to_users_keeps_the_assignment_a_user_already_holds(
+    session: AsyncSession, audit_events: AuditEventsFetcher
+) -> None:
+    alice, bob = await make_user(session, "alice"), await make_user(session, "bob")
+    assert alice.id is not None and bob.id is not None
+    await make_role(session, "grader", [])
+    held = await assign_role(alice.id, "grader", GLOBAL, None, session)
+
+    assignments = await grants_module.assign_role_to_users([alice.id, bob.id], "grader", GLOBAL, None, session)
+
+    assert [assignment.user_id for assignment in assignments] == [alice.id, bob.id]
+    assert assignments[0].id == held.id
+    assert [recorded.target_id for recorded in await audit_events()] == [str(alice.id), str(bob.id)]
+
+
+async def test_assign_role_to_users_gives_the_role_once_to_a_user_listed_twice(session: AsyncSession) -> None:
+    alice = await make_user(session, "alice")
+    assert alice.id is not None
+    await make_role(session, "grader", [])
+
+    first, second = await grants_module.assign_role_to_users([alice.id, alice.id], "grader", GLOBAL, None, session)
+
+    assert first.id == second.id
+    assert len((await session.exec(select(RoleAssignment))).all()) == 1
+
+
+async def test_get_or_create_role_assignment_recovers_from_concurrent_insert(
     session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Simulate the check-then-insert race: a concurrent request already created the
     # assignment, but this call's existence check misses it (the TOCTOU window), so it
-    # tries to insert and hits the unique index. assign_role must recover by re-querying
+    # tries to insert and hits the unique index. It must recover by re-querying
     # and returning the existing row, not surface the IntegrityError as a 500.
     user = await make_user(session, "alice")
     role = await make_role(session, "grader", [])
@@ -261,7 +319,7 @@ async def test_assign_role_recovers_from_concurrent_insert(
 
     monkeypatch.setattr(grants_module, "_get_role_assignment_or_none", find_missing_first)
 
-    result = await assign_role(user.id, "grader", GLOBAL, None, session)
+    result = await grants_module._get_or_create_role_assignment(user.id, role.id, "grader", GLOBAL, None, session)
 
     assert result.id == existing.id
 
