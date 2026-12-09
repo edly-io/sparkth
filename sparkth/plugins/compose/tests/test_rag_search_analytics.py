@@ -10,11 +10,13 @@ from functools import partial
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
 from sqlalchemy import select as sa_select
 from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
 
 from sparkth.core.analytics.models import raw_events
-from sparkth.lib.rag import SectionSelection
+from sparkth.lib.auth import bind_current_user_id
+from sparkth.lib.rag import DocumentSections, SectionSelection
 from sparkth.plugins.compose.analytics.utils import AnalyticsAttribution
 from sparkth.plugins.compose.detached import join_live_tasks
 from sparkth.plugins.compose.routes.utils.stream_processor import ComposeStreamProcessor
@@ -27,15 +29,27 @@ CONVERSATION = uuid.UUID("550e8400-e29b-41d4-a716-446655440000")
 # The turns here are replayed, so the planner never runs.
 PLANNER = handing_off_to(STUB_AGENT)
 
-# A step that selected nothing, then the reply.
-SELECTING_TURN = partial(
-    replay_turn,
-    [
-        routed(STUB_AGENT.name),
-        {"type": "structured_reply", "agent": STUB_AGENT.name, "reply": SectionSelection()},
-        {"type": "token", "content": "Hello"},
-    ],
-)
+
+@pytest.fixture(autouse=True)
+async def _author_is_requesting() -> None:
+    """The stream looks the selected documents up as the requesting user."""
+    bind_current_user_id(1)
+
+
+def _selecting_turn(section_selection: SectionSelection) -> Any:
+    """A step that replied with ``section_selection``, then the reply."""
+    return partial(
+        replay_turn,
+        [
+            routed(STUB_AGENT.name),
+            {"type": "structured_reply", "agent": STUB_AGENT.name, "reply": section_selection},
+            {"type": "token", "content": "Hello"},
+        ],
+    )
+
+
+# A search of one document that matched none of its sections.
+NOTHING_MATCHED = SectionSelection(documents=[DocumentSections(document_id=10, sections=[])])
 
 
 def _provider() -> MagicMock:
@@ -60,8 +74,8 @@ def _conversation() -> MagicMock:
     return conversation
 
 
-async def _stream(service: MagicMock | None = None) -> None:
-    with patch(STREAM_TURN, SELECTING_TURN):
+async def _stream(service: MagicMock | None = None, section_selection: SectionSelection = NOTHING_MATCHED) -> None:
+    with patch(STREAM_TURN, _selecting_turn(section_selection)):
         async for _ in ComposeStreamProcessor(
             _provider(),
             [{"role": "user", "content": "Create a course"}],
@@ -90,9 +104,15 @@ async def test_a_step_selection_records_a_search(analytics_session: SQLAlchemyAs
         "provider": "openai",
         "result": "empty",
         "chunks_found": 0,
-        "document_count": 0,
+        "document_count": 1,
         "streamed": True,
     }
+
+
+async def test_a_selection_that_names_no_document_records_no_search(analytics_session: SQLAlchemyAsyncSession) -> None:
+    await _stream(section_selection=SectionSelection(unavailable="No document is attached."))
+
+    assert await _rows(analytics_session) == []
 
 
 async def test_a_failed_search_emit_leaves_no_error_message() -> None:

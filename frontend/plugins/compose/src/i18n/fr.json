@@ -7,6 +7,7 @@
     "toolFailed": "échec",
     "statusGenerating": "Rédaction de la réponse…",
     "stopped": "Arrêté",
+    "stillGenerating": "Votre réponse est toujours en cours de génération. La suite apparaîtra ici dès qu'elle sera prête.",
     "planTitle": "Plan",
     "planStepDone": "Terminé",
     "planStepRunning": "En cours",

@@ -278,6 +278,27 @@ describe("useChatStream — text saved for a refresh", () => {
     });
     expect(getRestoredStreamData("conv-1")?.content).toBe("Here is the lesson.");
   });
+
+  it("keeps the text written so far when the connection is cut, as a refresh cuts it", async () => {
+    const token = new TextEncoder().encode(
+      `data: ${JSON.stringify({ token: "Half a lesson.", done: false })}\n\n`,
+    );
+    let sent = false;
+    // Erroring from pull lets the token be read before the connection is lost.
+    const cut = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent) controller.error(new Error("The connection was lost."));
+        else controller.enqueue(token);
+        sent = true;
+      },
+    });
+    const stream = runStream([]);
+    requestConversationTurnStream.mockResolvedValue({ body: cut });
+    await act(async () => {
+      await stream.send();
+    });
+    expect(getRestoredStreamData("conv-1")?.content).toBe("Half a lesson.");
+  });
 });
 
 describe("useChatStream — stopping", () => {
