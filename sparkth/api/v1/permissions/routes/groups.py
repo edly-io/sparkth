@@ -42,7 +42,7 @@ from sparkth.services.users.service import get_user
 router = APIRouter()
 
 
-def _group_to_response(group: Group, member_counts: dict[int, int], role_counts: dict[int, int]) -> GroupResponse:
+def _build_group_response(group: Group, member_counts: dict[int, int], role_counts: dict[int, int]) -> GroupResponse:
     """Assemble a GroupResponse, guarding the persisted-id invariant.
 
     A persisted/refreshed group always has an id; a real guard (not a bare ``assert``, which
@@ -80,7 +80,7 @@ async def list_groups(
     group_ids = [group.id for group in groups if group.id is not None]
     member_counts = await group_engine.get_group_member_counts(group_ids, session)
     role_counts = await group_engine.get_group_role_counts(group_ids, session)
-    return [_group_to_response(group, member_counts, role_counts) for group in groups]
+    return [_build_group_response(group, member_counts, role_counts) for group in groups]
 
 
 @router.post(
@@ -92,7 +92,7 @@ async def list_groups(
 async def create_group(payload: GroupCreate, session: AsyncSession = Depends(get_async_session)) -> GroupResponse:
     """Create a group. Returns the details of the created group."""
     group = await group_engine.create_group(payload.name, payload.description, session)
-    return _group_to_response(group, {}, {})
+    return _build_group_response(group, {}, {})
 
 
 @router.get(
@@ -105,7 +105,7 @@ async def get_group(group_id: int, session: AsyncSession = Depends(get_async_ses
     group = await group_engine.get_group(group_id, session)
     member_counts = await group_engine.get_group_member_counts([group_id], session)
     role_counts = await group_engine.get_group_role_counts([group_id], session)
-    return _group_to_response(group, member_counts, role_counts)
+    return _build_group_response(group, member_counts, role_counts)
 
 
 @router.patch(
@@ -116,11 +116,11 @@ async def get_group(group_id: int, session: AsyncSession = Depends(get_async_ses
 async def update_group(
     group_id: int, payload: GroupUpdate, session: AsyncSession = Depends(get_async_session)
 ) -> GroupResponse:
-    """Update a group's name and/or description. Returns the updated GroupResponse."""
+    """Update a group's name and/or description. Returns the details of the updated group."""
     group = await group_engine.update_group(group_id, payload.name, payload.description, session)
     member_counts = await group_engine.get_group_member_counts([group_id], session)
     role_counts = await group_engine.get_group_role_counts([group_id], session)
-    return _group_to_response(group, member_counts, role_counts)
+    return _build_group_response(group, member_counts, role_counts)
 
 
 @router.delete(

@@ -1123,7 +1123,7 @@ export interface paths {
         head?: never;
         /**
          * Update Group
-         * @description Update a group's name and/or description. Returns the updated GroupResponse.
+         * @description Update a group's name and/or description. Returns the details of the updated group.
          */
         patch: operations["update_group_api_v1_permissions_groups__group_id__patch"];
         trace?: never;
