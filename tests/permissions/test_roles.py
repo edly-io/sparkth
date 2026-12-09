@@ -343,6 +343,16 @@ async def test_set_role_permissions_ignores_a_scope_the_role_is_no_longer_assign
     assert sorted(await roles.get_role_permission_names(role.id, session)) == ["group.read", "user.read"]
 
 
+async def test_set_role_permissions_skips_a_scope_that_is_no_longer_registered(session: AsyncSession) -> None:
+    role = await roles.create_role("group-manager", None, session, permissions=["group.read"])
+    assert role.id is not None
+    await add_role_assignment(session, await make_user(session, "alice"), role, "retired-scope", None)
+
+    await roles.set_role_permissions(role.id, ["group.read", "user.read"], session)
+
+    assert sorted(await roles.get_role_permission_names(role.id, session)) == ["group.read", "user.read"]
+
+
 async def test_set_role_permissions_keeps_an_undeclared_permission_still_listed(session: AsyncSession) -> None:
     role = await roles.create_role("grader", None, session)
     assert role.id is not None
