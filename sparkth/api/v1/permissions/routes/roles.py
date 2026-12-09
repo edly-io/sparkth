@@ -60,7 +60,7 @@ def _build_role_response(role: Role, permissions: list[str], assignees: RoleAssi
 async def _role_to_response(role: Role, session: AsyncSession) -> RoleResponse:
     """Build a RoleResponse for one persisted role, fetching its permission grants and assignee counts."""
     role_id = _role_id(role)
-    permissions = await role_engine.get_role_permissions(role_id, session)
+    permissions = await role_engine.get_role_permission_names(role_id, session)
     assignees = await role_engine.get_role_assignee_counts([role_id], session)
     return _build_role_response(role, permissions, assignees[role_id])
 
@@ -116,7 +116,7 @@ async def create_role(payload: RoleCreate, session: AsyncSession = Depends(get_a
 )
 async def get_role(role_id: int, session: AsyncSession = Depends(get_async_session)) -> RoleResponse:
     """Fetch a role by id. Returns its RoleResponse, with its permissions and how many people and groups hold it."""
-    role = await role_engine.get_role(role_id, session)
+    role = await role_engine.get_role_or_raise(role_id, session=session)
     return await _role_to_response(role, session)
 
 

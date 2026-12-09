@@ -150,6 +150,24 @@ async def test_assign_role_to_group_where_a_permission_cannot_be_granted_exits_a
     assert (await session.exec(select(GroupRoleAssignment))).all() == []
 
 
+async def test_assign_role_the_group_already_holds_exits_and_says_why(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import sparkth.cli.groups as cli_groups
+
+    monkeypatch.setattr(cli_groups, "get_plugin_loader", lambda: None)
+    await _seed_user_and_group(session)
+    await make_role(session, "grader", [])
+    await cli_groups._assign_role_to_group("cs-staff", "grader", "global", None)
+
+    with pytest.raises(typer.Exit) as excinfo:
+        await cli_groups._assign_role_to_group("cs-staff", "grader", "global", None)
+
+    assert excinfo.value.exit_code == 1
+    assert "The grader role is already assigned at the global scope." in capsys.readouterr().out
+    assert len((await session.exec(select(GroupRoleAssignment))).all()) == 1
+
+
 async def test_revoke_role_from_group_happy_path(
     session: AsyncSession, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
