@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   # The PHPUnit job below builds two full Moodle stacks, so it is scoped to PRs that
-  # actually touch the plugin. This job always reports, keeping the check present.
+  # actually touch the plugin.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -32,7 +32,7 @@ jobs:
               - .github/workflows/moodle.yml
 
   phpunit:
-    name: local_sparkth PHPUnit
+    name: local_sparkth PHPUnit (${{ matrix.moodle-branch }})
     needs: changes
     if: ${{ github.event.pull_request.draft == false && needs.changes.outputs.changed == 'true' }}
     runs-on: ubuntu-latest
@@ -93,3 +93,16 @@ jobs:
         run: |
           moodle-docker/bin/moodle-docker-compose exec -T webserver \
             vendor/bin/phpunit --testsuite local_sparkth_testsuite
+
+  # Branch protection requires one `local_sparkth PHPUnit` check, but the matrix above reports one check
+  # per Moodle branch. This job reports that name whether the matrix ran, failed or was skipped.
+  phpunit-result:
+    name: local_sparkth PHPUnit
+    needs: [changes, phpunit]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail when a Moodle branch failed
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: exit 1
