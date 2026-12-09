@@ -298,31 +298,6 @@ async def get_role_assignee_counts(role_ids: list[int], session: AsyncSession) -
     }
 
 
-async def _validate_permissions_at_assigned_scopes(
-    role_id: int, permissions: list[Permission], session: AsyncSession
-) -> None:
-    """Check that permissions can be granted at every scope a role is assigned at.
-
-    A scope that is no longer registered is skipped.
-
-    Args:
-        role_id: The role the permissions are being added to.
-        permissions: The permissions being added.
-        session: The database session to read through.
-
-    Raises:
-        PermissionNotGrantableAtScope: A permission cannot be granted at one of those scopes.
-    """
-    if not permissions:
-        return
-    scope_names = await get_role_assigned_scope_names(role_id, session)
-    assigned_scopes = {scope for name in scope_names if (scope := PERMISSION_SCOPES.get(name)) is not None}
-    for permission in permissions:
-        refused_scopes = assigned_scopes - permission.grantable_scopes
-        if refused_scopes:
-            raise PermissionNotGrantableAtScope(permission.name, min(scope.name for scope in refused_scopes))
-
-
 async def set_role_permissions(role_id: int, permissions: list[str], session: AsyncSession) -> Role:
     """Make a role grant exactly the listed permissions, in one transaction.
 
@@ -354,9 +329,14 @@ async def set_role_permissions(role_id: int, permissions: list[str], session: As
     permissions_to_revoke = sorted(current_permissions - requested_permissions)
     if not permissions_to_grant and not permissions_to_revoke:
         return role
-    await _validate_permissions_at_assigned_scopes(
-        role_id, [get_permission(permission) for permission in permissions_to_grant], session
-    )
+    assigned_scope_names = await get_role_assigned_scope_names(role_id, session)
+    # A role can still be assigned at a scope that is no longer registered. Such a scope is skipped.
+    assigned_scopes = [scope for name in assigned_scope_names if (scope := PERMISSION_SCOPES.get(name)) is not None]
+    for permission_name in permissions_to_grant:
+        permission = get_permission(permission_name)
+        for scope in assigned_scopes:
+            if not permission.is_grantable_at(scope):
+                raise PermissionNotGrantableAtScope(permission.name, scope.name)
     await _grant_permissions(role_id, permissions_to_grant, session)
     await _revoke_permissions(role_id, permissions_to_revoke, session)
     await session.commit()
