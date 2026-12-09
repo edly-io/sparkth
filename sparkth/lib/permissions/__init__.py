@@ -62,7 +62,7 @@ from sparkth.core.permissions.engine import (
     has_role,
 )
 from sparkth.core.permissions.enums import PermissionRisk
-from sparkth.core.permissions.grants import assign_default_roles, assign_role, revoke_role
+from sparkth.core.permissions.grants import assign_default_roles, assign_role_to_user, revoke_role
 from sparkth.core.permissions.groups import (
     add_group_member,
     assign_role_to_group,
@@ -78,7 +78,7 @@ __all__ = [
     "PermissionCheckQuery",
     "assign_default_roles",
     "add_group_member",
-    "assign_role",
+    "assign_role_to_user",
     "assign_role_to_group",
     "batched_can",
     "can",

@@ -215,6 +215,16 @@ async def default_user_roles(session: AsyncSession) -> Role:
     return role
 
 
+@pytest.fixture
+async def existing_user(session: AsyncSession, default_user_roles: Role) -> None:
+    """Seed the built-in roles and create the user who holds them.
+
+    For a test that creates an account, such as signing one up. The new account is then a second user,
+    and is given the roles for the first time.
+    """
+    await make_user(session, "existing-user")
+
+
 async def restrict_plugin_use(session: AsyncSession, plugin_name: str | None) -> None:
     """Take user 1's global built-in plugin role away, then grant ``plugin.use`` at that plugin's scope if named."""
     await revoke_role(1, PLUGIN_USER_ROLE, GLOBAL, None, session)

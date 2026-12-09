@@ -417,7 +417,7 @@ def test_build_role_response_without_id_raises() -> None:
 
 
 async def test_setting_permissions_fetches_role_once(client: AsyncClient, session: AsyncSession) -> None:
-    # Setting a role's permissions must not re-fetch the role: set_role_permissions already loads and
+    # Setting a role's permissions must not re-fetch the role: update_role_permissions already loads and
     # returns it, so the handler builds the response from that instance (a single role-by-id SELECT).
     login_as(client, await make_user_with_permissions(session, ROLE_PERMISSIONS))
     created = (await client.post("/api/v1/permissions/roles", json={"name": "grader"})).json()

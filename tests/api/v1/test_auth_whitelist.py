@@ -1,6 +1,7 @@
 import uuid
 from unittest.mock import patch
 
+import pytest
 from httpx import AsyncClient
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -11,6 +12,7 @@ def _uniq(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:8]}"
 
 
+@pytest.mark.usefixtures("existing_user")
 async def test_register_allowed_email(client: AsyncClient, session: AsyncSession) -> None:
     email = f"{_uniq('user')}@example.com"
     await WhitelistService.add_entry(session, value=email, added_by_id=1)
@@ -28,6 +30,7 @@ async def test_register_allowed_email(client: AsyncClient, session: AsyncSession
     assert response.status_code == 200
 
 
+@pytest.mark.usefixtures("existing_user")
 async def test_register_allowed_by_domain(client: AsyncClient, session: AsyncSession) -> None:
     # Use hex-only suffix so the domain and local part are valid email characters
     suffix = uuid.uuid4().hex[:8]

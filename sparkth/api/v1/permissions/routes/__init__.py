@@ -45,7 +45,7 @@ def _build_permission_response(permission: Permission) -> PermissionResponse:
         category=gettext(permission.category),
         risks=list(permission.risks),
         requires=[required.name for required in permission.requires],
-        scopes=sorted(scope.name for scope in permission.get_grantable_permission_scopes()),
+        scopes=sorted(scope.name for scope in permission.grantable_scopes),
     )
 
 

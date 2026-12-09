@@ -40,6 +40,7 @@ async def create_user_in_db(
     return user
 
 
+@pytest.mark.usefixtures("existing_user")
 async def test_create_user(client: AsyncClient, session: AsyncSession) -> None:
     username = _uniq("testuser")
     email = f"{_uniq('test')}@example.com"
@@ -212,6 +213,7 @@ class TestPasswordComplexity:
         status_code = await self._register(client, session, weak_password)
         assert status_code == 422, f"Expected 422 for {reason} ({weak_password!r})"
 
+    @pytest.mark.usefixtures("existing_user")
     async def test_strong_password_accepted(self, client: AsyncClient, session: AsyncSession) -> None:
         status_code = await self._register(client, session, "Sup3rSecret!")
         assert status_code == 200
