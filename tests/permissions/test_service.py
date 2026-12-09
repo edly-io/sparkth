@@ -6,6 +6,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.core.models.user import User
 from sparkth.core.permissions import PERMISSIONS
 from sparkth.core.permissions import grants as grants_module
+from sparkth.core.permissions import roles as roles_module
 from sparkth.core.permissions.exceptions import (
     InvalidScopeObjectId,
     PermissionNotFound,
@@ -120,24 +121,24 @@ async def test_assign_role_to_users_gives_the_role_to_each_user_in_order(session
     assert await has_role(bob, "grader", GLOBAL, None, session)
 
 
-async def test_assign_role_to_users_checks_the_role_once_for_all_the_users(
+async def test_assign_role_to_users_reads_the_role_permissions_once_for_all_the_users(
     session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     alice, bob = await make_user(session, "alice"), await make_user(session, "bob")
     assert alice.id is not None and bob.id is not None
-    await make_role(session, "grader", [])
-    checked_scopes = []
-    validate_role_scope = grants_module.validate_role_scope
+    role = await make_role(session, "grader", [])
+    read_role_ids = []
+    get_role_permissions = roles_module.get_role_permissions
 
-    async def count_and_validate(role_id: int, permission_scope: PermissionScope, session: AsyncSession) -> None:
-        checked_scopes.append(permission_scope)
-        await validate_role_scope(role_id, permission_scope, session)
+    async def count_and_get(role_id: int, session: AsyncSession) -> list[str]:
+        read_role_ids.append(role_id)
+        return await get_role_permissions(role_id, session)
 
-    monkeypatch.setattr(grants_module, "validate_role_scope", count_and_validate)
+    monkeypatch.setattr(roles_module, "get_role_permissions", count_and_get)
 
     await grants_module.assign_role_to_users([alice.id, bob.id], "grader", GLOBAL, None, session)
 
-    assert checked_scopes == [GLOBAL]
+    assert read_role_ids == [role.id]
 
 
 async def test_assign_role_to_users_gives_the_role_to_no_one_when_the_scope_is_refused(session: AsyncSession) -> None:
@@ -163,16 +164,19 @@ async def test_assign_role_allows_a_scope_every_permission_can_be_granted_at(ses
     assert (everywhere.scope, at_one_group.scope) == ("global", "group")
 
 
-async def test_assign_role_ignores_a_permission_that_is_no_longer_registered(session: AsyncSession) -> None:
+async def test_assign_role_refuses_a_role_with_a_permission_that_is_no_longer_registered(
+    session: AsyncSession,
+) -> None:
     user = await make_user(session, "alice")
     role = await make_role(session, "group-editor", ["group.read"])
     assert user.id is not None and role.id is not None
     session.add(RolePermission(role_id=role.id, permission="retired.permission"))
     await session.flush()
 
-    assignment = await assign_role(user.id, "group-editor", GROUP, "3", session)
+    with pytest.raises(PermissionNotFound, match="retired.permission"):
+        await assign_role(user.id, "group-editor", GROUP, "3", session)
 
-    assert assignment.scope == "group"
+    assert (await session.exec(select(RoleAssignment))).all() == []
 
 
 async def test_assign_role_allows_objectless_whitelist_scope(session: AsyncSession) -> None:
@@ -240,7 +244,7 @@ async def test_assign_role_recovers_from_concurrent_insert(
     session.add(existing)
     await session.flush()
 
-    real_find = grants_module._find_active_assignment
+    real_find = grants_module._get_role_assignment_or_none
     calls = {"n": 0}
 
     async def find_missing_first(
@@ -255,7 +259,7 @@ async def test_assign_role_recovers_from_concurrent_insert(
             return None  # the existence check misses, as if the concurrent row isn't visible yet
         return await real_find(user_id, role_id, permission_scope, scope_object_id, db)
 
-    monkeypatch.setattr(grants_module, "_find_active_assignment", find_missing_first)
+    monkeypatch.setattr(grants_module, "_get_role_assignment_or_none", find_missing_first)
 
     result = await assign_role(user.id, "grader", GLOBAL, None, session)
 

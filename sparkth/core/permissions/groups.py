@@ -15,9 +15,11 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.models.user import User
+from sparkth.core.permissions import get_permission
 from sparkth.core.permissions.exceptions import (
     GroupAlreadyExists,
     GroupNotFound,
+    PermissionNotGrantableAtScope,
     RoleAssignmentNotFound,
     RoleNotFound,
 )
@@ -25,9 +27,9 @@ from sparkth.core.permissions.grants import (
     create_grant_audit_snapshot,
     delete_grants_at_object,
     record_active_group_grants_removed,
-    validate_role_scope,
 )
 from sparkth.core.permissions.models import Group, GroupMembership, GroupRoleAssignment, Role
+from sparkth.core.permissions.roles import get_role_or_raise, get_role_permissions
 from sparkth.core.permissions.scopes import GROUP, PermissionScope
 from sparkth.core.permissions.types import GroupMembershipWithUser, GroupRoleAssignmentWithGroup
 from sparkth.lib.audit import record_event
@@ -311,7 +313,7 @@ async def get_group_members(
     return [GroupMembershipWithUser(membership, user) for membership, user in result.all()]
 
 
-async def _find_active_group_assignment(
+async def _get_group_assignment_or_none(
     group_id: int,
     role_id: int,
     permission_scope: PermissionScope,
@@ -360,17 +362,23 @@ async def assign_role_to_groups(
         GroupNotFound: One of the groups does not exist.
         RoleNotFound: No role has that name.
         InvalidScopeObjectId: The scope cannot name the object id it is given.
+        PermissionNotFound: A permission of the role is no longer registered.
         PermissionNotGrantableAtScope: A permission of the role cannot be granted at the scope.
     """
     permission_scope.validate_object_id(scope_object_id)
     for group_id in group_ids:
         await get_group(group_id, session)
-    role = (await session.exec(select(Role).where(Role.name == role_name))).one_or_none()
-    if role is None or role.id is None:
+    role = await get_role_or_raise(session, name=role_name)
+    if role.id is None:
         raise RoleNotFound(role_name)
-    await validate_role_scope(role.id, permission_scope, session)
+    permissions = await get_role_permissions(role.id, session)
+    for permission_name in permissions:
+        if not get_permission(permission_name).is_grantable_at(permission_scope):
+            raise PermissionNotGrantableAtScope(permission_name, permission_scope.name)
     return [
-        await _store_group_role_assignment(group_id, role.id, role_name, permission_scope, scope_object_id, session)
+        await _get_or_create_group_role_assignment(
+            group_id, role.id, role_name, permission_scope, scope_object_id, session
+        )
         for group_id in group_ids
     ]
 
@@ -401,13 +409,14 @@ async def assign_role_to_group(
         GroupNotFound: The group does not exist.
         RoleNotFound: No role has that name.
         InvalidScopeObjectId: The scope cannot name the object id it is given.
+        PermissionNotFound: A permission of the role is no longer registered.
         PermissionNotGrantableAtScope: A permission of the role cannot be granted at the scope.
     """
     [assignment] = await assign_role_to_groups([group_id], role_name, permission_scope, scope_object_id, session)
     return assignment
 
 
-async def _store_group_role_assignment(
+async def _get_or_create_group_role_assignment(
     group_id: int,
     role_id: int,
     role_name: str,
@@ -416,8 +425,6 @@ async def _store_group_role_assignment(
     session: AsyncSession,
 ) -> GroupRoleAssignment:
     """Get the group's active assignment of a role at a scope, creating it when there is none.
-
-    If another request creates the same assignment first, that assignment is returned.
 
     Args:
         group_id: The group that gets the role.
@@ -430,9 +437,40 @@ async def _store_group_role_assignment(
     Returns:
         The existing assignment, or the one just created.
     """
-    existing = await _find_active_group_assignment(group_id, role_id, permission_scope, scope_object_id, session)
-    if existing is not None:
-        return existing
+    assignment = await _get_group_assignment_or_none(group_id, role_id, permission_scope, scope_object_id, session)
+    if assignment is None:
+        assignment = await _create_group_role_assignment(
+            group_id, role_id, role_name, permission_scope, scope_object_id, session
+        )
+    return assignment
+
+
+async def _create_group_role_assignment(
+    group_id: int,
+    role_id: int,
+    role_name: str,
+    permission_scope: PermissionScope,
+    scope_object_id: str | None,
+    session: AsyncSession,
+) -> GroupRoleAssignment:
+    """Create the group's assignment of a role at a scope and record it in the audit trail.
+
+    If another request creates the same assignment first, that assignment is returned and nothing is recorded.
+
+    Args:
+        group_id: The group that gets the role.
+        role_id: The role to give.
+        role_name: The role's name, for the audit record.
+        permission_scope: The scope kind to give it at.
+        scope_object_id: The object the scope names, or None for a scope that names none.
+        session: The database session to write through.
+
+    Returns:
+        The assignment just created, or the one the other request created.
+
+    Raises:
+        IntegrityError: The assignment could not be stored and no other request created it.
+    """
     try:
         # Insert inside a savepoint so a unique-index violation rolls back cleanly without
         # poisoning the surrounding transaction.
@@ -445,7 +483,7 @@ async def _store_group_role_assignment(
     except IntegrityError:
         # A concurrent assign inserted the same (group, role, scope) after our check; return
         # that winner to stay idempotent, re-raise if it's somehow still not visible.
-        winner = await _find_active_group_assignment(group_id, role_id, permission_scope, scope_object_id, session)
+        winner = await _get_group_assignment_or_none(group_id, role_id, permission_scope, scope_object_id, session)
         if winner is None:
             raise
         return winner
@@ -524,8 +562,7 @@ async def get_group_assignments_of_role(
 
     Raises when the role does not exist.
     """
-    if await session.get(Role, role_id) is None:
-        raise RoleNotFound(str(role_id))
+    await get_role_or_raise(session, role_id=role_id)
     result = await session.exec(
         select(GroupRoleAssignment, Group)
         .join(Group, col(Group.id) == col(GroupRoleAssignment.group_id))

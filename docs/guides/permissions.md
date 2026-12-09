@@ -159,7 +159,8 @@ Each route checks its permission at the `role` scope, so a grant at one role rea
 required, with `scope_object_id` for a scope that names objects, and is checked as the CLI checks it: an unknown
 scope kind, an object id on a scope without objects, a missing object id on one with objects, and, for the
 `plugin` scope, a plugin that is not loaded are all 422. So is a scope kind where one of the role's permissions
-cannot be granted. The error names that permission. An unknown or deleted user, an unknown role, and an
+cannot be granted, and a role that holds a permission that is no longer registered. The error names that
+permission. An unknown or deleted user, an unknown role, and an
 assignment that is revoked, unknown or the assignment of another role are 404. Giving and taking away are each all
 or nothing: if any listed user or assignment is refused, nothing is changed and nothing is recorded. A request with
 no ids, or with more than 100, is 422. Because `role.assign` is checked at the role and not at the scope being

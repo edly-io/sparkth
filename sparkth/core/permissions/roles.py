@@ -90,14 +90,63 @@ async def list_roles(role_ids: set[int] | None, session: AsyncSession) -> list[R
     return list((await session.exec(statement)).all())
 
 
-async def get_role(role_id: int, session: AsyncSession, *, for_update: bool = False) -> Role:
-    """Return the role with role_id, or raise RoleNotFound.
+async def get_role_by_id(role_id: int, session: AsyncSession, *, for_update: bool = False) -> Role | None:
+    """Get a role by its id.
 
-    ``for_update`` locks the row until the transaction ends (a no-op on SQLite).
+    Args:
+        role_id: The id of the role.
+        session: The database session to read through.
+        for_update: Whether to lock the row until the transaction ends. SQLite ignores the lock.
+
+    Returns:
+        The role, or None when no role has that id.
     """
-    role = await session.get(Role, role_id, with_for_update=for_update)
+    return await session.get(Role, role_id, with_for_update=for_update)
+
+
+async def get_role_by_name(name: str, session: AsyncSession, *, for_update: bool = False) -> Role | None:
+    """Get a role by its name.
+
+    Args:
+        name: The role's name, matched exactly.
+        session: The database session to read through.
+        for_update: Whether to lock the row until the transaction ends. SQLite ignores the lock.
+
+    Returns:
+        The role, or None when no role has that name.
+    """
+    statement = select(Role).where(Role.name == name)
+    if for_update:
+        statement = statement.with_for_update()
+    return (await session.exec(statement)).one_or_none()
+
+
+async def get_role_or_raise(
+    session: AsyncSession, *, role_id: int | None = None, name: str | None = None, for_update: bool = False
+) -> Role:
+    """Get a role by its id or by its name.
+
+    Args:
+        session: The database session to read through.
+        role_id: The id of the role. It is used when both it and the name are given.
+        name: The role's name, matched exactly.
+        for_update: Whether to lock the row until the transaction ends. SQLite ignores the lock.
+
+    Returns:
+        The role.
+
+    Raises:
+        ValueError: Neither an id nor a name is given.
+        RoleNotFound: No role has that id or name.
+    """
+    if role_id is not None:
+        role = await get_role_by_id(role_id, session, for_update=for_update)
+    elif name is not None:
+        role = await get_role_by_name(name, session, for_update=for_update)
+    else:
+        raise ValueError("Give a role id or a role name.")
     if role is None:
-        raise RoleNotFound(str(role_id))
+        raise RoleNotFound(str(role_id) if role_id is not None else str(name))
     return role
 
 
@@ -106,7 +155,7 @@ async def _get_changeable_role(role_id: int, session: AsyncSession, *, for_updat
 
     ``for_update`` locks the row until the transaction ends (a no-op on SQLite).
     """
-    role = await get_role(role_id, session, for_update=for_update)
+    role = await get_role_or_raise(session, role_id=role_id, for_update=for_update)
     if role.is_builtin:
         raise RoleIsBuiltin(role.name)
     return role
@@ -283,7 +332,7 @@ async def get_registered_role_permissions(role_id: int, session: AsyncSession) -
 
     Raises RoleNotFound if there is no such role.
     """
-    await get_role(role_id, session)
+    await get_role_or_raise(session, role_id=role_id)
     registered = set(available_permissions())
     return [permission for permission in await get_role_permissions(role_id, session) if permission in registered]
 
