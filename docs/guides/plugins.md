@@ -833,7 +833,9 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   or its agent returned the message to the planner. Until then the step is in progress and stays
   with its agent, which is waiting for the author. The turn stops at the agent's reply, and the
   author's next message carries the step on. When a reply ends with a step in progress, the name of
-  that step's agent is saved with the reply, whether or not there is a plan. Outside a plan a step
+  that step's agent is saved with the reply, whether or not there is a plan. The author's next message
+  then goes straight to that agent, and the planner is asked only after the step ends. If that agent is
+  no longer one of the author's agents, the planner is asked first, as usual. Outside a plan a step
   never reports an outcome, so a message runs one step unless its agent returns the message to the
   planner.
   The plan isn't part of the reply's text: the author's browser gets it as data, its tasks and the

@@ -467,7 +467,7 @@ class ComposeStreamProcessor:
         rag_sections: list[dict[str, str | None]] = []
         stopped = False
         tool_running = False
-        turn_activity = TurnActivity(self.planner_setup.existing_plan)
+        turn_activity = TurnActivity(self.planner_setup.existing_plan, self.planner_setup.agent_in_progress)
         max_tool_executions = self.max_tool_executions
         if max_tool_executions is None:
             max_tool_executions = get_compose_settings().max_tool_executions
@@ -738,11 +738,18 @@ class ComposeStreamProcessor:
         """What the turn completed, or None when it failed and produced no completion.
 
         A stop that lands before the model is called still persists a turn, just an empty one carrying the
-        ``stopped`` marker; once the model runs, the LLM phase watches for one itself.
+        ``stopped`` marker, the plan and the agent in progress it was given; once the model runs, the LLM
+        phase watches for one itself.
         """
         if self._stop_is_requested():
             return await self._persist_and_emit_done(
-                "", [], [], bg_session, self.planner_setup.existing_plan, StopPoint.BEFORE_MODEL
+                "",
+                [],
+                [],
+                bg_session,
+                self.planner_setup.existing_plan,
+                StopPoint.BEFORE_MODEL,
+                agent_in_progress=self.planner_setup.agent_in_progress,
             )
         return await self._run_llm_phase(bg_session)
 
