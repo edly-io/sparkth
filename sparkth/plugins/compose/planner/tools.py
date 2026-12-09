@@ -58,7 +58,7 @@ def _format_agent_reply_as_data(reply: str) -> str:
 
 
 def agent_input(messages: Sequence[AnyMessage], request: str) -> list[AnyMessage]:
-    """What an agent reads: the conversation without the planner's tool calls, ending with ``request``.
+    """What an agent reads: the conversation without the planner's tool calls, then ``request`` if not empty.
 
     What earlier steps of the turn replied stays in whole, as the assistant's and marked as data, the
     steps next to each other joined by a blank line, so a later step builds on them without taking
@@ -81,7 +81,7 @@ def agent_input(messages: Sequence[AnyMessage], request: str) -> list[AnyMessage
         kept.append(message)
     if replies:
         kept.append(AIMessage(content="\n\n".join(replies)))
-    return [*kept, HumanMessage(content=request)]
+    return [*kept, HumanMessage(content=request)] if request else kept
 
 
 def _get_tool_results(messages: Sequence[AnyMessage]) -> list[ToolMessage]:

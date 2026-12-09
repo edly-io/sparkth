@@ -28,6 +28,7 @@ from sparkth.plugins.compose.planner.middleware import (
     enforce_step_limit,
     first_hand_off_only,
     record_denied_agent_calls,
+    route_to_agent_in_progress,
     wait_for_author_while_step_in_progress,
 )
 from sparkth.plugins.compose.planner.tools import (
@@ -87,14 +88,23 @@ def build_planner(
     agents: Sequence[AgentGraph],
     existing_plan: ExistingPlan | None,
     context: Context,
+    agent_in_progress: str | None = None,
 ) -> CompiledStateGraph[Any, AuditModelInfo, Any, Any]:
-    """Build the planner on ``llm``. It gives steps to ``agents``.
-
-    ``existing_plan`` is a plan from an earlier message that isn't finished, which the turn may carry on.
-    Each of the planner's model calls reads ``context`` on its last user message.
+    """Build the planner on ``llm``.
 
     Stream it with ``stream_mode`` including ``"custom"`` and ``subgraphs=True``. Each step and tool
     call waits until the reader sets the ``go`` of its ``routed`` or ``tool_start`` event.
+
+    Args:
+        llm: The model the planner runs on.
+        agents: The agents the planner gives steps to.
+        existing_plan: The existing plan, which the turn may continue, or None.
+        context: The turn's context, read by each of the planner's model calls on its last user message.
+        agent_in_progress: The agent working on a step in progress, or None. The author's message goes
+            straight to it, and it is ignored when it isn't one of ``agents``.
+
+    Returns:
+        The planner's graph.
     """
     agent_names = [agent.spec.name for agent in agents]
     # Nobody to give a step to means nothing to plan.
@@ -116,6 +126,8 @@ def build_planner(
         enforce_plan(existing_plan),
         append_context(context),
     ]
+    if agent_in_progress in agent_names:
+        middleware.insert(0, route_to_agent_in_progress(agent_in_progress, existing_plan))
     return create_agent(
         llm,
         tools,
