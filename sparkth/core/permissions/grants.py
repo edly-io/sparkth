@@ -37,7 +37,6 @@ from sparkth.core.permissions.exceptions import (
     PermissionNotGrantableAtScope,
     RoleAlreadyAssigned,
     RoleAssignmentNotFound,
-    RoleNotFound,
 )
 from sparkth.core.permissions.models import (
     Group,
@@ -334,8 +333,10 @@ async def get_user_assignments_of_role(
     Raises when the role does not exist. An assignment whose user account is soft-deleted or no
     longer exists is left out, and paging counts only the rows that remain.
     """
-    if await session.get(Role, role_id) is None:
-        raise RoleNotFound(str(role_id))
+    # Imported here because the roles module imports this one.
+    from sparkth.core.permissions.roles import get_role_or_raise
+
+    await get_role_or_raise(role_id, session=session)
     result = await session.exec(
         select(RoleAssignment, User)
         .join(User, col(User.id) == col(RoleAssignment.user_id))
