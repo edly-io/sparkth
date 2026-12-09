@@ -36,9 +36,10 @@ RAG = Agent(
     description=(
         "Finds the parts of the author's attached documents that a request needs, for the next step to use. "
         "Give it a step before any step that draws on what the attached documents say, such as a question "
-        "about them, a summary, or a course, lesson or assessment built from them. Never use it when no "
-        "documents are attached, or for chit-chat, confirmations, phrasing tweaks or anything unrelated to "
-        "the documents."
+        "about them, a summary, or a course, lesson or assessment built from them. The attached documents "
+        "are the ones the conversation lists by id and name. A file whose text is already in the conversation "
+        "is not one of them, and needs no step from this agent. Never use it when the conversation lists no "
+        "documents, or for chit-chat, confirmations, phrasing tweaks or anything unrelated to the documents."
     ),
     prompt=read_asset(__file__, "rag_prompt.txt"),
     status=gettext_noop("Searching your documents…"),
