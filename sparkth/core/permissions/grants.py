@@ -114,7 +114,7 @@ async def assign_role_to_users(
     from sparkth.core.permissions.roles import get_role_or_raise, get_role_permissions
 
     permission_scope.validate_object_id(scope_object_id)
-    role = await get_role_or_raise(session, name=role_name)
+    role = await get_role_or_raise(name=role_name, session=session)
     if role.id is None:
         raise RoleNotFound(role_name)
     permissions = await get_role_permissions(role.id, session)
@@ -156,7 +156,7 @@ async def assign_role_to_user(
     from sparkth.core.permissions.roles import get_role_or_raise, get_role_permissions
 
     permission_scope.validate_object_id(scope_object_id)
-    role = await get_role_or_raise(session, name=role_name)
+    role = await get_role_or_raise(name=role_name, session=session)
     if role.id is None:
         raise RoleNotFound(role_name)
     permissions = await get_role_permissions(role.id, session)

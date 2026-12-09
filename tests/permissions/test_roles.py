@@ -65,7 +65,7 @@ async def test_get_role_by_name_returns_the_role_or_none(session: AsyncSession) 
 async def test_get_role_or_raise_finds_a_role_by_its_id(session: AsyncSession) -> None:
     created = await roles.create_role("grader", None, session)
 
-    fetched = await roles.get_role_or_raise(session, role_id=created.id)
+    fetched = await roles.get_role_or_raise(created.id, session=session)
 
     assert fetched.id == created.id
 
@@ -73,24 +73,24 @@ async def test_get_role_or_raise_finds_a_role_by_its_id(session: AsyncSession) -
 async def test_get_role_or_raise_finds_a_role_by_its_name(session: AsyncSession) -> None:
     created = await roles.create_role("grader", None, session)
 
-    fetched = await roles.get_role_or_raise(session, name="grader")
+    fetched = await roles.get_role_or_raise(name="grader", session=session)
 
     assert fetched.id == created.id
 
 
 async def test_get_role_or_raise_raises_for_an_unknown_id(session: AsyncSession) -> None:
     with pytest.raises(RoleNotFound, match="999"):
-        await roles.get_role_or_raise(session, role_id=999)
+        await roles.get_role_or_raise(999, session=session)
 
 
 async def test_get_role_or_raise_raises_for_an_unknown_name(session: AsyncSession) -> None:
     with pytest.raises(RoleNotFound, match="grader"):
-        await roles.get_role_or_raise(session, name="grader")
+        await roles.get_role_or_raise(name="grader", session=session)
 
 
 async def test_get_role_or_raise_needs_an_id_or_a_name(session: AsyncSession) -> None:
     with pytest.raises(ValueError):
-        await roles.get_role_or_raise(session)
+        await roles.get_role_or_raise(session=session)
 
 
 async def test_list_roles_returns_all(session: AsyncSession) -> None:

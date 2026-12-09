@@ -67,7 +67,7 @@ async def list_user_role_assignments(
     session: AsyncSession = Depends(get_async_session),
 ) -> list[UserRoleAssignmentResponse]:
     """List a page of the users holding a role, by assignment id. Returns each user's scope and grant time."""
-    role = await get_role_or_raise(session, role_id=role_id)
+    role = await get_role_or_raise(role_id, session=session)
     rows = await get_user_assignments_of_role(role_id, session, limit=limit, offset=offset)
     return [UserRoleAssignmentResponse.from_assignment(assignment, user, role.name) for assignment, user in rows]
 
@@ -88,7 +88,7 @@ async def assign_role_to_users(
     the role at that scope. An id repeated in the request counts once. Returns one assignment per distinct
     user, in request order.
     """
-    role = await get_role_or_raise(session, role_id=role_id)
+    role = await get_role_or_raise(role_id, session=session)
     user_ids = list(dict.fromkeys(payload.user_ids))
     # ponytail: one lookup per user, capped by the request limit; one batched query if that ceiling rises.
     users = [await get_user(user_id, session) for user_id in user_ids]
@@ -118,7 +118,7 @@ async def revoke_user_role_assignments(
     whose stored scope is no longer registered, or whose stored scope and object pairing is no longer valid,
     answers 422; either way nothing is revoked. Returns 204 No Content.
     """
-    role = await get_role_or_raise(session, role_id=role_id)
+    role = await get_role_or_raise(role_id, session=session)
     # ponytail: one lookup per id, capped by the request limit; one batched query if that ceiling rises.
     assignments = [await get_role_assignment(i, role_id, session) for i in dict.fromkeys(payload.assignment_ids)]
     # ponytail: a row whose scope kind is no longer registered, or whose stored pairing is no longer valid,
@@ -141,7 +141,7 @@ async def list_group_role_assignments(
     session: AsyncSession = Depends(get_async_session),
 ) -> list[GroupRoleAssignmentResponse]:
     """List a page of the groups holding a role, by assignment id. Returns each group's scope and grant time."""
-    role = await get_role_or_raise(session, role_id=role_id)
+    role = await get_role_or_raise(role_id, session=session)
     rows = await group_engine.get_group_assignments_of_role(role_id, session, limit=limit, offset=offset)
     return [GroupRoleAssignmentResponse.from_assignment(assignment, group, role.name) for assignment, group in rows]
 
@@ -162,7 +162,7 @@ async def assign_role_to_groups(
     scope. An id repeated in the request counts once. Returns one assignment per distinct group, in request
     order.
     """
-    role = await get_role_or_raise(session, role_id=role_id)
+    role = await get_role_or_raise(role_id, session=session)
     group_ids = list(dict.fromkeys(payload.group_ids))
     # ponytail: one lookup per group, capped by the request limit; one batched query if that ceiling rises.
     groups = [await group_engine.get_group(group_id, session) for group_id in group_ids]
@@ -192,7 +192,7 @@ async def revoke_group_role_assignments(
     whose stored scope kind is no longer registered answers 422; either way nothing is revoked. Returns 204
     No Content.
     """
-    role = await get_role_or_raise(session, role_id=role_id)
+    role = await get_role_or_raise(role_id, session=session)
     # ponytail: one lookup per id, capped by the request limit; one batched query if that ceiling rises.
     assignments = [
         await group_engine.get_group_role_assignment(i, role_id, session) for i in dict.fromkeys(payload.assignment_ids)

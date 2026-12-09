@@ -346,7 +346,7 @@ async def assign_role_to_groups(
     permission_scope.validate_object_id(scope_object_id)
     for group_id in group_ids:
         await get_group(group_id, session)
-    role = await get_role_or_raise(session, name=role_name)
+    role = await get_role_or_raise(name=role_name, session=session)
     if role.id is None:
         raise RoleNotFound(role_name)
     permissions = await get_role_permissions(role.id, session)
@@ -389,7 +389,7 @@ async def assign_role_to_group(
     """
     permission_scope.validate_object_id(scope_object_id)
     await get_group(group_id, session)
-    role = await get_role_or_raise(session, name=role_name)
+    role = await get_role_or_raise(name=role_name, session=session)
     if role.id is None:
         raise RoleNotFound(role_name)
     permissions = await get_role_permissions(role.id, session)
@@ -555,7 +555,7 @@ async def get_group_assignments_of_role(
 
     Raises when the role does not exist.
     """
-    await get_role_or_raise(session, role_id=role_id)
+    await get_role_or_raise(role_id, session=session)
     result = await session.exec(
         select(GroupRoleAssignment, Group)
         .join(Group, col(Group.id) == col(GroupRoleAssignment.group_id))

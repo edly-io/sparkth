@@ -116,7 +116,7 @@ async def create_role(payload: RoleCreate, session: AsyncSession = Depends(get_a
 )
 async def get_role(role_id: int, session: AsyncSession = Depends(get_async_session)) -> RoleResponse:
     """Fetch a role by id. Returns its RoleResponse, with its permissions and how many people and groups hold it."""
-    role = await role_engine.get_role_or_raise(session, role_id=role_id)
+    role = await role_engine.get_role_or_raise(role_id, session=session)
     return await _role_to_response(role, session)
 
 
