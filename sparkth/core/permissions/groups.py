@@ -320,7 +320,7 @@ async def get_group_member_counts(group_ids: list[int], session: AsyncSession) -
         session: The database session to read with.
 
     Returns:
-        The member count of every requested group, keyed by its id.
+        The member count of each group that has members, keyed by its id.
     """
     result = await session.exec(
         select(GroupMembership.group_id, func.count())
@@ -332,7 +332,7 @@ async def get_group_member_counts(group_ids: list[int], session: AsyncSession) -
         )
         .group_by(col(GroupMembership.group_id))
     )
-    return dict.fromkeys(group_ids, 0) | dict(result.all())
+    return dict(result.all())
 
 
 async def get_group_role_counts(group_ids: list[int], session: AsyncSession) -> dict[int, int]:
@@ -345,14 +345,14 @@ async def get_group_role_counts(group_ids: list[int], session: AsyncSession) -> 
         session: The database session to read with.
 
     Returns:
-        The role count of every requested group, keyed by its id.
+        The role count of each group that holds a role, keyed by its id.
     """
     result = await session.exec(
         select(GroupRoleAssignment.group_id, func.count(func.distinct(GroupRoleAssignment.role_id)))
         .where(col(GroupRoleAssignment.group_id).in_(group_ids), GroupRoleAssignment.is_deleted == False)
         .group_by(col(GroupRoleAssignment.group_id))
     )
-    return dict.fromkeys(group_ids, 0) | dict(result.all())
+    return dict(result.all())
 
 
 async def _find_active_group_assignment(

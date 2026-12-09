@@ -432,12 +432,12 @@ async def test_get_group_role_counts_counts_each_role_once_and_no_revoked_role(s
     assert await groups.get_group_role_counts([group.id], session) == {group.id: 1}
 
 
-async def test_group_counts_are_zero_for_a_group_with_no_members_or_roles(session: AsyncSession) -> None:
+async def test_group_counts_leave_out_a_group_with_no_members_or_roles(session: AsyncSession) -> None:
     group = await groups.create_group("graders", None, session)
     assert group.id is not None
 
-    assert await groups.get_group_member_counts([group.id], session) == {group.id: 0}
-    assert await groups.get_group_role_counts([group.id], session) == {group.id: 0}
+    assert await groups.get_group_member_counts([group.id], session) == {}
+    assert await groups.get_group_role_counts([group.id], session) == {}
 
 
 async def test_delete_group_missing_raises(session: AsyncSession) -> None:
