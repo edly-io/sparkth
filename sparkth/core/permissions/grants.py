@@ -492,22 +492,21 @@ def _get_user_or_group_role_grant(row: Row[Any]) -> UserRoleGrant | GroupRoleGra
 
 async def get_role_grants_by_user(
     role_ids: set[int] | None,
-    session: AsyncSession,
-    *,
-    scopes: list[str] | None = None,
-    search: str | None = None,
+    scopes: list[str] | None,
+    search: str | None,
     limit: int,
     offset: int,
+    session: AsyncSession,
 ) -> RoleGrantsByUserPage:
     """Read one page of users with all their active role grants, in one query.
 
     Args:
         role_ids: The roles whose grants to list, or ``None`` for every role.
-        session: The database session to read with.
         scopes: The scopes whose grants to keep, or ``None`` for every scope.
         search: Words the user's name must all contain, whatever their case, or ``None`` for every user.
         limit: The most users to return.
         offset: How many users to skip.
+        session: The database session to read with.
 
     Returns:
         The grants of the users on the page, and the total number of users.
