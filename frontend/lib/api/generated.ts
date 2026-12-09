@@ -1085,15 +1085,13 @@ export interface paths {
         };
         /**
          * List Groups
-         * @description List the groups the caller may read, each with how many members and roles it has.
-         *
-         *     The counts of every listed group are read in batched queries.
+         * @description List the groups the caller may read. Returns the details of each group.
          */
         get: operations["list_groups_api_v1_permissions_groups_get"];
         put?: never;
         /**
          * Create Group
-         * @description Create a group. Returns the created group, which has no members or roles yet.
+         * @description Create a group. Returns the details of the created group.
          */
         post: operations["create_group_api_v1_permissions_groups_post"];
         delete?: never;
@@ -1111,7 +1109,7 @@ export interface paths {
         };
         /**
          * Get Group
-         * @description Fetch a group by id. Returns the group with how many members and roles it has.
+         * @description Fetch a group by id. Returns the details of the group.
          */
         get: operations["get_group_api_v1_permissions_groups__group_id__get"];
         put?: never;
@@ -1125,7 +1123,7 @@ export interface paths {
         head?: never;
         /**
          * Update Group
-         * @description Update a group's name and/or description. Returns the updated group.
+         * @description Update a group's name and/or description. Returns the updated GroupResponse.
          */
         patch: operations["update_group_api_v1_permissions_groups__group_id__patch"];
         trace?: never;
@@ -2749,6 +2747,7 @@ export interface components {
             /**
              * Member Count
              * @description How many active members the group has.
+             * @default 0
              */
             member_count: number;
             /** Name */
@@ -2756,6 +2755,7 @@ export interface components {
             /**
              * Role Count
              * @description How many roles the group holds, at any scope.
+             * @default 0
              */
             role_count: number;
         };

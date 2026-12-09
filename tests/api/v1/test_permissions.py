@@ -1,14 +1,17 @@
 """Tests for the role-management API (sparkth/api/v1/permissions)."""
 
+import functools
 import uuid
 from typing import cast
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import event
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.api.v1.permissions.routes.roles import _build_role_response
+from sparkth.core.db import get_engine
 from sparkth.core.permissions import PERMISSIONS, Permission
 from sparkth.core.permissions.constants import PLUGIN_USER_ROLE, SPARKTH_USER_ROLE
 from sparkth.core.permissions.enums import PermissionRisk
@@ -25,8 +28,21 @@ from sparkth.lib.testing import (
     make_role,
     make_user,
     make_user_with_permissions,
-    record_sql_statements,
 )
+
+
+def _record_statement(
+    sink: list[str],
+    conn: object,
+    cursor: object,
+    statement: str,
+    parameters: object,
+    context: object,
+    executemany: bool,
+) -> None:
+    """SQLAlchemy before_cursor_execute listener that appends each SQL statement to sink."""
+    sink.append(statement)
+
 
 ROLE_PERMISSIONS = ["role.create", "role.read", "role.update", "role.delete", "permission.read"]
 
@@ -354,8 +370,14 @@ async def test_list_roles_does_not_n_plus_1_on_permissions(client: AsyncClient, 
     for _ in range(5):
         await _add_role_with_permission(session, "assignment.grade")
 
-    with record_sql_statements() as statements:
+    statements: list[str] = []
+    listener = functools.partial(_record_statement, statements)
+    sync_engine = get_engine().sync_engine
+    event.listen(sync_engine, "before_cursor_execute", listener)
+    try:
         response = await client.get("/api/v1/permissions/roles")
+    finally:
+        event.remove(sync_engine, "before_cursor_execute", listener)
 
     assert response.status_code == 200
     role_permission_selects = [
@@ -378,10 +400,16 @@ async def test_setting_permissions_fetches_role_once(client: AsyncClient, sessio
     login_as(client, await make_user_with_permissions(session, ROLE_PERMISSIONS))
     created = (await client.post("/api/v1/permissions/roles", json={"name": "grader"})).json()
 
-    with record_sql_statements() as statements:
+    statements: list[str] = []
+    listener = functools.partial(_record_statement, statements)
+    sync_engine = get_engine().sync_engine
+    event.listen(sync_engine, "before_cursor_execute", listener)
+    try:
         response = await client.put(
             f"/api/v1/permissions/roles/{created['id']}/permissions", json={"permissions": ["assignment.grade"]}
         )
+    finally:
+        event.remove(sync_engine, "before_cursor_execute", listener)
 
     assert response.status_code == 200
     role_by_id_selects = [s for s in statements if "from role where" in " ".join(s.lower().split())]
@@ -631,8 +659,14 @@ async def test_a_new_role_is_held_by_nobody(client: AsyncClient, session: AsyncS
 
 async def _count_list_roles_statements(client: AsyncClient) -> int:
     """Return how many SQL statements one ``GET /api/v1/permissions/roles`` runs."""
-    with record_sql_statements() as statements:
+    statements: list[str] = []
+    listener = functools.partial(_record_statement, statements)
+    sync_engine = get_engine().sync_engine
+    event.listen(sync_engine, "before_cursor_execute", listener)
+    try:
         response = await client.get("/api/v1/permissions/roles")
+    finally:
+        event.remove(sync_engine, "before_cursor_execute", listener)
     assert response.status_code == 200
     return len(statements)
 

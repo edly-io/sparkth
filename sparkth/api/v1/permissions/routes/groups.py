@@ -26,7 +26,6 @@ from sparkth.api.v1.permissions.schemas import (
 from sparkth.core.permissions import groups as group_engine
 from sparkth.core.permissions.models import Group
 from sparkth.core.permissions.roles import list_roles
-from sparkth.core.permissions.types import GroupMemberAndRoleCounts
 from sparkth.lib.db import get_async_session
 from sparkth.lib.permissions import (
     GROUP_CREATE,
@@ -43,12 +42,16 @@ from sparkth.services.users.service import get_user
 router = APIRouter()
 
 
-def _build_group_response(group: Group, counts_by_group: dict[int, GroupMemberAndRoleCounts]) -> GroupResponse:
-    """Describe a group with how many members and roles it has.
+def _group_to_response(group: Group, member_count: int = 0, role_count: int = 0) -> GroupResponse:
+    """Assemble a GroupResponse, guarding the persisted-id invariant.
+
+    A persisted/refreshed group always has an id; a real guard (not a bare ``assert``, which
+    ``python -O`` strips) is what keeps the invariant enforced in optimized builds.
 
     Args:
         group: The group to describe.
-        counts_by_group: The member and role counts of each group, keyed by group id.
+        member_count: How many members the group has.
+        role_count: How many roles the group holds.
 
     Returns:
         The group as the API returns it.
@@ -58,28 +61,28 @@ def _build_group_response(group: Group, counts_by_group: dict[int, GroupMemberAn
     """
     if group.id is None:
         raise RuntimeError(f"Group has no id: {group!r}")
-    counts = counts_by_group[group.id]
     return GroupResponse(
         id=group.id,
         name=group.name,
         description=group.description,
-        member_count=counts.member_count,
-        role_count=counts.role_count,
+        member_count=member_count,
+        role_count=role_count,
     )
 
 
-async def _get_counts_by_group(groups: list[Group], session: AsyncSession) -> dict[int, GroupMemberAndRoleCounts]:
-    """Read how many members and roles each group has.
+async def _get_member_and_role_counts(group_id: int, session: AsyncSession) -> tuple[int, int]:
+    """Count the members and the roles of one group.
 
     Args:
-        groups: The groups to count for.
+        group_id: The group to count for.
         session: The database session to read with.
 
     Returns:
-        The member and role counts of each saved group, keyed by group id.
+        The group's member count, then its role count.
     """
-    group_ids = [group.id for group in groups if group.id is not None]
-    return await group_engine.get_group_member_and_role_counts(group_ids, session)
+    member_counts = await group_engine.get_group_member_counts([group_id], session)
+    role_counts = await group_engine.get_group_role_counts([group_id], session)
+    return member_counts[group_id], role_counts[group_id]
 
 
 @router.get("", response_model=list[GroupResponse])
@@ -87,13 +90,16 @@ async def list_groups(
     accessible_ids: set[str] | None = Depends(GROUP_READ.require_for_any_object(GROUP)),
     session: AsyncSession = Depends(get_async_session),
 ) -> list[GroupResponse]:
-    """List the groups the caller may read, each with how many members and roles it has.
-
-    The counts of every listed group are read in batched queries.
-    """
+    """List the groups the caller may read. Returns the details of each group."""
     groups = await group_engine.list_groups(object_id_str_to_int(accessible_ids), session)
-    counts_by_group = await _get_counts_by_group(groups, session)
-    return [_build_group_response(group, counts_by_group) for group in groups]
+    groups_by_id = {group.id: group for group in groups if group.id is not None}
+    group_ids = list(groups_by_id)
+    member_counts = await group_engine.get_group_member_counts(group_ids, session)
+    role_counts = await group_engine.get_group_role_counts(group_ids, session)
+    return [
+        _group_to_response(group, member_counts[group_id], role_counts[group_id])
+        for group_id, group in groups_by_id.items()
+    ]
 
 
 @router.post(
@@ -103,9 +109,8 @@ async def list_groups(
     dependencies=[Depends(GROUP_CREATE.require_globally())],
 )
 async def create_group(payload: GroupCreate, session: AsyncSession = Depends(get_async_session)) -> GroupResponse:
-    """Create a group. Returns the created group, which has no members or roles yet."""
-    group = await group_engine.create_group(payload.name, payload.description, session)
-    return _build_group_response(group, await _get_counts_by_group([group], session))
+    """Create a group. Returns the details of the created group."""
+    return _group_to_response(await group_engine.create_group(payload.name, payload.description, session))
 
 
 @router.get(
@@ -114,9 +119,10 @@ async def create_group(payload: GroupCreate, session: AsyncSession = Depends(get
     dependencies=[Depends(GROUP_READ.require(GROUP, "group_id"))],
 )
 async def get_group(group_id: int, session: AsyncSession = Depends(get_async_session)) -> GroupResponse:
-    """Fetch a group by id. Returns the group with how many members and roles it has."""
+    """Fetch a group by id. Returns the details of the group."""
     group = await group_engine.get_group(group_id, session)
-    return _build_group_response(group, await _get_counts_by_group([group], session))
+    member_count, role_count = await _get_member_and_role_counts(group_id, session)
+    return _group_to_response(group, member_count, role_count)
 
 
 @router.patch(
@@ -127,9 +133,10 @@ async def get_group(group_id: int, session: AsyncSession = Depends(get_async_ses
 async def update_group(
     group_id: int, payload: GroupUpdate, session: AsyncSession = Depends(get_async_session)
 ) -> GroupResponse:
-    """Update a group's name and/or description. Returns the updated group."""
+    """Update a group's name and/or description. Returns the updated GroupResponse."""
     group = await group_engine.update_group(group_id, payload.name, payload.description, session)
-    return _build_group_response(group, await _get_counts_by_group([group], session))
+    member_count, role_count = await _get_member_and_role_counts(group_id, session)
+    return _group_to_response(group, member_count, role_count)
 
 
 @router.delete(

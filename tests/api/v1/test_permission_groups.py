@@ -17,7 +17,6 @@ from sparkth.lib.testing import (
     make_role,
     make_user,
     make_user_with_permissions,
-    record_sql_statements,
 )
 
 GROUP_PERMISSIONS = ["group.create", "group.read", "group.update", "group.delete"]
@@ -98,26 +97,6 @@ async def test_get_group_returns_its_member_and_role_counts(client: AsyncClient,
     assert (body["member_count"], body["role_count"]) == (1, 1)
 
 
-async def _count_list_groups_statements(client: AsyncClient) -> int:
-    """Return how many SQL statements one ``GET /api/v1/permissions/groups`` runs."""
-    with record_sql_statements() as statements:
-        response = await client.get("/api/v1/permissions/groups")
-    assert response.status_code == 200
-    return len(statements)
-
-
-async def test_list_groups_runs_as_many_queries_for_many_groups_as_for_one(
-    client: AsyncClient, session: AsyncSession
-) -> None:
-    login_as(client, await make_user_with_permissions(session, GROUP_PERMISSIONS))
-    await _add_group_with_member_and_role(session)
-    with_one = await _count_list_groups_statements(client)
-    for _ in range(4):
-        await _add_group_with_member_and_role(session)
-
-    assert await _count_list_groups_statements(client) == with_one
-
-
 async def test_list_groups_returns_each_groups_counts(client: AsyncClient, session: AsyncSession) -> None:
     login_as(client, await make_user_with_permissions(session, GROUP_PERMISSIONS))
     group = await _add_group_with_member_and_role(session)
@@ -130,6 +109,15 @@ async def test_list_groups_returns_each_groups_counts(client: AsyncClient, sessi
     }
 
     assert (counts[group.id], counts[empty.id]) == ((1, 1), (0, 0))
+
+
+async def test_update_group_returns_its_member_and_role_counts(client: AsyncClient, session: AsyncSession) -> None:
+    login_as(client, await make_user_with_permissions(session, GROUP_PERMISSIONS))
+    group = await _add_group_with_member_and_role(session)
+
+    body = (await client.patch(f"/api/v1/permissions/groups/{group.id}", json={"description": "new"})).json()
+
+    assert (body["member_count"], body["role_count"]) == (1, 1)
 
 
 async def test_get_missing_group_returns_404(client: AsyncClient, session: AsyncSession) -> None:

@@ -123,8 +123,8 @@ class GroupResponse(BaseModel):
     id: int
     name: str
     description: str | None
-    member_count: int = Field(description="How many active members the group has.")
-    role_count: int = Field(description="How many roles the group holds, at any scope.")
+    member_count: int = Field(default=0, description="How many active members the group has.")
+    role_count: int = Field(default=0, description="How many roles the group holds, at any scope.")
 
 
 class GroupMembersChange(BaseModel):
