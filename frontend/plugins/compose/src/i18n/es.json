@@ -8,6 +8,8 @@
     "statusGenerating": "Escribiendo la respuesta…",
     "stopped": "Detenido",
     "stillGenerating": "Tu respuesta aún se está generando. El resto aparecerá aquí cuando esté listo.",
+    "filePruned": "Solo se usa el primer {percent} % de \"{name}\"; el resto se omitió porque los archivos de esta conversación superan el límite.",
+    "fileDropped": "\"{name}\" no se usa porque los archivos de esta conversación superan el límite.",
     "planTitle": "Plan",
     "planStepDone": "Hecho",
     "planStepRunning": "En curso",
