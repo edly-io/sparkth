@@ -8,3 +8,4 @@ class DocumentStatus(StrEnum):
     PROCESSING = "processing"
     READY = "ready"
     FAILED = "failed"
+    QA_DRIFT = "qa_drift"  # QA #537: deliberate drift, do not merge
