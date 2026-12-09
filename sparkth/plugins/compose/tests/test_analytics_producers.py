@@ -507,7 +507,7 @@ async def test_non_streaming_tool_executions_emit_tool_invoked(
         assert "Data Privacy" not in str(event)
 
 
-async def test_each_non_streamed_section_selection_emits_a_search_of_the_sections_selected(
+async def test_each_non_streamed_section_selection_that_names_a_document_emits_a_search(
     client: AsyncClient,
     current_user: User,
     session: AsyncSession,
@@ -521,7 +521,8 @@ async def test_each_non_streamed_section_selection_emits_a_search_of_the_section
             "routing": TurnRouting(),
             "section_selections": [
                 SectionSelection(documents=[cells]),
-                SectionSelection(),
+                SectionSelection(documents=[DocumentSections(document_id=8, sections=[])]),
+                SectionSelection(unavailable="No document is attached."),
             ],
             "metadata": {},
         }
@@ -545,7 +546,7 @@ async def test_each_non_streamed_section_selection_emits_a_search_of_the_section
     searches = await _events(analytics_session, "compose.rag_search_completed")
     assert [(event["result"], event["chunks_found"], event["document_count"]) for event in searches] == [
         ("found", 2, 1),
-        ("empty", 0, 0),
+        ("empty", 0, 1),
     ]
     assert all(event["streamed"] is False for event in searches)
 
