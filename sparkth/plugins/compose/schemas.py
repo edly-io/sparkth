@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from sparkth.plugins.compose.constants import MAX_COMBINED_UPLOAD_MB
 from sparkth.plugins.compose.enums import (
@@ -72,23 +72,21 @@ class ToolCall(BaseModel):
 
 
 class ChatCompletionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     llm_config_id: int = Field(..., description="ID of the LLMConfig to use for this completion")
     model_override: str | None = Field(
         default=None,
         description="Overrides the model in the selected LLMConfig",
     )
     messages: list[ChatMessage] = Field(..., min_length=1)
-    conversation_id: UUID | None = Field(default=None)
     temperature: float = Field(default=0.7, ge=0.0, le=2.0)
     max_tokens: int | None = Field(default=None, gt=0)
     stream: bool = Field(default=False)
     document_ids: list[int] | None = Field(
         default=None,
         max_length=20,
-        description=(
-            "Document IDs to attach to the conversation before processing "
-            "(used when attaching documents on a new conversation)."
-        ),
+        description="Document IDs to attach to the conversation before processing.",
     )
     turn_id: UUID | None = Field(
         default=None,
