@@ -133,11 +133,11 @@ async def assign_role_to_users(
         PermissionNotGrantableAtScope: A permission of the role cannot be granted at the scope.
     """
     # Imported here because the roles module imports this one.
-    from sparkth.core.permissions.roles import get_role_permissions
+    from sparkth.core.permissions.roles import get_role_or_raise, get_role_permissions
 
     permission_scope.validate_object_id(scope_object_id)
-    role = (await session.exec(select(Role).where(Role.name == role_name))).one_or_none()
-    if role is None or role.id is None:
+    role = await get_role_or_raise(session, name=role_name)
+    if role.id is None:
         raise RoleNotFound(role_name)
     permissions = await get_role_permissions(role.id, session)
     for permission_name in permissions:
