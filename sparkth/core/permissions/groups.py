@@ -4,8 +4,8 @@ Module-level async functions mirroring the role engine. The CRUD functions commi
 (like ``roles.py``); the membership and assignment functions only flush (like
 ``assign_role_to_user`` / ``revoke_role``), so their callers own the transaction boundary.
 Every change is recorded as a ``group.*`` audit event in that same transaction
-(``delete_group`` also records ``role.unassigned`` for the user grants scoped to the group);
-an idempotent call that changes nothing records nothing.
+(``delete_group`` also records ``role.unassigned`` for the user grants scoped to the group).
+A call that changes nothing records nothing. Giving a group a role it already holds is refused.
 Authored with LLM (Claude) assistance.
 """
 
@@ -22,6 +22,7 @@ from sparkth.core.permissions.exceptions import (
     GroupAlreadyExists,
     GroupNotFound,
     PermissionNotGrantableAtScope,
+    RoleAlreadyAssigned,
     RoleAssignmentNotFound,
 )
 from sparkth.core.permissions.grants import (
@@ -46,6 +47,9 @@ from sparkth.lib.audit.events import (
     GroupRoleRevokedAuditEvent,
     GroupUpdatedAuditEvent,
 )
+from sparkth.lib.log import get_logger
+
+logger = get_logger(__name__)
 
 
 def _target(group_id: int | None) -> AuditTarget:
@@ -341,8 +345,7 @@ async def assign_role_to_groups(
         InvalidScopeObjectId: The scope cannot name the object id it is given.
         PermissionNotFound: A permission of the role is no longer registered.
         PermissionNotGrantableAtScope: A permission of the role cannot be granted at the scope.
-        IntegrityError: One of the groups already holds the role at the scope, or does not exist. Nothing is
-            stored.
+        RoleAlreadyAssigned: One of the groups already holds the role at the scope. Nothing is stored.
     """
     permission_scope.validate_object_id(scope_object_id)
     role = await get_role_or_raise(name=role_name, session=session)
@@ -379,7 +382,7 @@ async def assign_role_to_group(
         InvalidScopeObjectId: The scope cannot name the object id it is given.
         PermissionNotFound: A permission of the role is no longer registered.
         PermissionNotGrantableAtScope: A permission of the role cannot be granted at the scope.
-        IntegrityError: The group already holds the role at the scope, or does not exist.
+        RoleAlreadyAssigned: The group already holds the role at the scope.
     """
     permission_scope.validate_object_id(scope_object_id)
     role = await get_role_or_raise(name=role_name, session=session)
@@ -410,19 +413,23 @@ async def _create_group_role_assignment(
         The assignment just created.
 
     Raises:
-        IntegrityError: The group already holds the role at the scope.
+        RoleAlreadyAssigned: The group already holds the role at the scope.
     """
-    # Insert inside a savepoint so a unique-index violation rolls back cleanly without
-    # poisoning the surrounding transaction.
-    async with session.begin_nested():
-        assignment = GroupRoleAssignment(
-            group_id=group_id,
-            role_id=typing.cast(int, role.id),
-            scope=permission_scope.name,
-            scope_object_id=scope_object_id,
-        )
-        session.add(assignment)
-        await session.flush()
+    try:
+        # Insert inside a savepoint so a unique-index violation rolls back cleanly without
+        # poisoning the surrounding transaction.
+        async with session.begin_nested():
+            assignment = GroupRoleAssignment(
+                group_id=group_id,
+                role_id=typing.cast(int, role.id),
+                scope=permission_scope.name,
+                scope_object_id=scope_object_id,
+            )
+            session.add(assignment)
+            await session.flush()
+    except IntegrityError as error:
+        logger.info("Role %s is already assigned at the %s scope.", role.name, permission_scope.name)
+        raise RoleAlreadyAssigned(role.name, permission_scope.name) from error
     await record_event(
         session,
         GroupRoleAssignedAuditEvent(
@@ -454,7 +461,7 @@ async def _create_bulk_group_role_assignments(
         One assignment per group, in the order of ``group_ids``.
 
     Raises:
-        IntegrityError: One of the groups already holds the role at the scope. Nothing is stored.
+        RoleAlreadyAssigned: One of the groups already holds the role at the scope. Nothing is stored.
     """
     if not group_ids:
         return []
@@ -462,11 +469,15 @@ async def _create_bulk_group_role_assignments(
         {"group_id": group_id, "role_id": role.id, "scope": permission_scope.name, "scope_object_id": scope_object_id}
         for group_id in group_ids
     ]
-    # Insert inside a savepoint so a unique-index violation rolls back cleanly without
-    # poisoning the surrounding transaction.
-    async with session.begin_nested():
-        result = await session.exec(insert(GroupRoleAssignment).values(rows).returning(GroupRoleAssignment))
-        created = {assignment.group_id: assignment for assignment in result.scalars().all()}
+    try:
+        # Insert inside a savepoint so a unique-index violation rolls back cleanly without
+        # poisoning the surrounding transaction.
+        async with session.begin_nested():
+            result = await session.exec(insert(GroupRoleAssignment).values(rows).returning(GroupRoleAssignment))
+            created = {assignment.group_id: assignment for assignment in result.scalars().all()}
+    except IntegrityError as error:
+        logger.info("Role %s is already assigned at the %s scope.", role.name, permission_scope.name)
+        raise RoleAlreadyAssigned(role.name, permission_scope.name) from error
     # The database returns the new rows in no fixed order.
     assignments = [created[group_id] for group_id in group_ids]
     for assignment in assignments:

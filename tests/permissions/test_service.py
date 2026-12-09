@@ -15,6 +15,7 @@ from sparkth.core.permissions.exceptions import (
     PermissionNotFound,
     PermissionNotGrantableAtScope,
     PermissionScopeNotFound,
+    RoleAlreadyAssigned,
     RoleNotFound,
 )
 from sparkth.core.permissions.models import Role, RoleAssignment, RolePermission
@@ -270,7 +271,7 @@ async def test_assign_role_to_users_gives_the_role_to_no_one_when_one_already_ho
     await make_role(session, "grader", [])
     held = await assign_role_to_user(alice.id, "grader", GLOBAL, None, session)
 
-    with pytest.raises(IntegrityError):
+    with pytest.raises(RoleAlreadyAssigned):
         await grants_module.assign_role_to_users([alice.id, bob.id], "grader", GLOBAL, None, session)
 
     assert [assignment.id for assignment in (await session.exec(select(RoleAssignment))).all()] == [held.id]
@@ -281,7 +282,7 @@ async def test_assign_role_to_users_refuses_a_user_listed_twice(session: AsyncSe
     assert alice.id is not None
     await make_role(session, "grader", [])
 
-    with pytest.raises(IntegrityError):
+    with pytest.raises(RoleAlreadyAssigned):
         await grants_module.assign_role_to_users([alice.id, alice.id], "grader", GLOBAL, None, session)
 
     assert (await session.exec(select(RoleAssignment))).all() == []
@@ -487,7 +488,7 @@ async def test_assign_role_to_user_refuses_a_role_the_user_already_holds(session
     await make_role(session, "grader", ["assignment.grade"])
     held = await assign_role_to_user(user.id, "grader", GLOBAL, None, session)
 
-    with pytest.raises(IntegrityError):
+    with pytest.raises(RoleAlreadyAssigned):
         await assign_role_to_user(user.id, "grader", GLOBAL, None, session)
 
     assert [assignment.id for assignment in (await session.exec(select(RoleAssignment))).all()] == [held.id]

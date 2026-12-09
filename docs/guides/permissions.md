@@ -152,7 +152,7 @@ A role can also be given to a user and taken from one through the API, with thre
 | Route | Does | Needs |
 |---|---|---|
 | `GET /api/v1/permissions/roles/{role_id}/assignments/users?limit=&offset=` | Lists the active holders by assignment id, 50 a page (1 to 200), as `id`, `user_id`, `name`, `username`, `role_id`, `role_name`, `scope`, `scope_object_id` and `assigned_at` | `role.read` |
-| `POST /api/v1/permissions/roles/{role_id}/assignments/users` with `{"user_ids": [7, 9], "scope": "global"}` | Gives the role to 1 to 100 users at one scope and answers 201 with one assignment per distinct user, in request order. It fails and changes nothing when a user already holds the role at that scope | `role.assign` |
+| `POST /api/v1/permissions/roles/{role_id}/assignments/users` with `{"user_ids": [7, 9], "scope": "global"}` | Gives the role to 1 to 100 users at one scope and answers 201 with one assignment per distinct user, in request order. It answers 409 and changes nothing when a user already holds the role at that scope | `role.assign` |
 | `DELETE /api/v1/permissions/roles/{role_id}/assignments/users` with `{"assignment_ids": [3, 4]}` | Takes the role away by 1 to 100 assignment ids and answers 204 | `role.revoke` |
 
 Each route checks its permission at the `role` scope, so a grant at one role reaches that role only. `scope` is
@@ -161,7 +161,8 @@ scope kind, an object id on a scope without objects, a missing object id on one 
 `plugin` scope, a plugin that is not loaded are all 422. A scope where one of the role's permissions cannot be
 granted is 422 too. So is a role that holds a permission that is no longer registered. The error names the
 permission. An unknown or deleted user, an unknown role, and an
-assignment that is revoked, unknown or the assignment of another role are 404. Giving and taking away are each all
+assignment that is revoked, unknown or the assignment of another role are 404. A user who already holds the role
+at that scope is 409. Giving and taking away are each all
 or nothing: if any listed user or assignment is refused, nothing is changed and nothing is recorded. A request with
 no ids, or with more than 100, is 422. `role.assign` is checked at the role, not at the scope being given. So a
 holder at one role can give that role at any scope where all its permissions can be granted.
@@ -333,12 +334,13 @@ A group's roles are managed through the REST API as well as the CLI, with three 
 | Route | Does | Needs |
 |---|---|---|
 | `GET /api/v1/permissions/roles/{role_id}/assignments/groups?limit=&offset=` | Lists the active group assignments of the role by assignment id, 50 a page (1 to 200), as `id`, `group_id`, `group_name`, `role_id`, `role_name`, `scope`, `scope_object_id` and `assigned_at` | `role.read` |
-| `POST /api/v1/permissions/roles/{role_id}/assignments/groups` with `{"group_ids": [3, 5], "scope": "global"}` | Gives the role to every member of 1 to 100 groups at one scope and answers 201 with one assignment per distinct group, in request order. It fails and changes nothing when a group already holds the role at that scope | `role.assign` |
+| `POST /api/v1/permissions/roles/{role_id}/assignments/groups` with `{"group_ids": [3, 5], "scope": "global"}` | Gives the role to every member of 1 to 100 groups at one scope and answers 201 with one assignment per distinct group, in request order. It answers 409 and changes nothing when a group already holds the role at that scope | `role.assign` |
 | `DELETE /api/v1/permissions/roles/{role_id}/assignments/groups` with `{"assignment_ids": [4, 6]}` | Takes the role away by 1 to 100 group assignment ids and answers 204 | `role.revoke` |
 
 These routes check their permission at the `role` scope, not the group's, and `scope` and `scope_object_id` are
 validated as for users. An unknown group, an unknown role, and an assignment that is revoked, unknown or the
-assignment of another role are 404. Giving and taking away are each all or nothing: if any listed group or
+assignment of another role are 404. A group that already holds the role at that scope is 409.
+Giving and taking away are each all or nothing: if any listed group or
 assignment is refused, nothing is changed and nothing is recorded. A request with no ids, or with more than 100, is
 422. A user assignment's id is not found on the groups path, nor a group assignment's on the users path. Revoking
 an assignment whose scope kind is no longer registered is 422 and leaves it, and every other assignment in the
@@ -393,7 +395,7 @@ CLI commands are attributed to the `cli` system actor.
 The grant and add-member functions are idempotent, and so are the revoke and remove
 functions. A call that changes nothing records nothing: the grant already exists, or there is
 nothing active to revoke. Assigning a role is not idempotent. Giving a user or a group a role
-it already holds at that scope raises `IntegrityError`. Nothing is stored or recorded. An
+it already holds at that scope raises `RoleAlreadyAssigned`. Nothing is stored or recorded. An
 update that leaves a role's or group's name and description as they were also records nothing.
 Deleting a role records `role.unassigned`
 and `group.role_revoked` for each of its active assignments (users and groups) and for each

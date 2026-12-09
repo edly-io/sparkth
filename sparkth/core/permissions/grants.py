@@ -24,6 +24,7 @@ from sqlalchemy import (
     union_all,
 )
 from sqlalchemy.engine import Row
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql.expression import Select
@@ -32,7 +33,12 @@ from sparkth.core.models.user import User
 from sparkth.core.permissions import get_permission
 from sparkth.core.permissions.constants import PLUGIN_USER_ROLE, SPARKTH_USER_ROLE
 from sparkth.core.permissions.enums import GrantSource
-from sparkth.core.permissions.exceptions import PermissionNotGrantableAtScope, RoleAssignmentNotFound, RoleNotFound
+from sparkth.core.permissions.exceptions import (
+    PermissionNotGrantableAtScope,
+    RoleAlreadyAssigned,
+    RoleAssignmentNotFound,
+    RoleNotFound,
+)
 from sparkth.core.permissions.models import (
     Group,
     GroupMembership,
@@ -58,6 +64,9 @@ from sparkth.lib.audit.events import (
     RoleAssignedAuditEvent,
     RoleUnassignedAuditEvent,
 )
+from sparkth.lib.log import get_logger
+
+logger = get_logger(__name__)
 
 
 def validate_plugin_scope_object(permission_scope: PermissionScope, scope_object_id: str | None) -> None:
@@ -109,7 +118,7 @@ async def assign_role_to_users(
         InvalidScopeObjectId: The scope cannot name the object id it is given.
         PermissionNotFound: A permission of the role is no longer registered.
         PermissionNotGrantableAtScope: A permission of the role cannot be granted at the scope.
-        IntegrityError: One of the users already holds the role at the scope. Nothing is stored.
+        RoleAlreadyAssigned: One of the users already holds the role at the scope. Nothing is stored.
     """
     # Imported here because the roles module imports this one.
     from sparkth.core.permissions.roles import get_role_or_raise, get_role_permissions
@@ -149,7 +158,7 @@ async def assign_role_to_user(
         InvalidScopeObjectId: The scope cannot name the object id it is given.
         PermissionNotFound: A permission of the role is no longer registered.
         PermissionNotGrantableAtScope: A permission of the role cannot be granted at the scope.
-        IntegrityError: The user already holds the role at the scope.
+        RoleAlreadyAssigned: The user already holds the role at the scope.
     """
     # Imported here because the roles module imports this one.
     from sparkth.core.permissions.roles import get_role_or_raise, get_role_permissions
@@ -183,19 +192,23 @@ async def _create_role_assignment(
         The assignment just created.
 
     Raises:
-        IntegrityError: The user already holds the role at the scope.
+        RoleAlreadyAssigned: The user already holds the role at the scope.
     """
-    # Insert inside a savepoint so a unique-index violation rolls back cleanly without
-    # poisoning the surrounding transaction.
-    async with session.begin_nested():
-        assignment = RoleAssignment(
-            user_id=user_id,
-            role_id=typing.cast(int, role.id),
-            scope=permission_scope.name,
-            scope_object_id=scope_object_id,
-        )
-        session.add(assignment)
-        await session.flush()
+    try:
+        # Insert inside a savepoint so a unique-index violation rolls back cleanly without
+        # poisoning the surrounding transaction.
+        async with session.begin_nested():
+            assignment = RoleAssignment(
+                user_id=user_id,
+                role_id=typing.cast(int, role.id),
+                scope=permission_scope.name,
+                scope_object_id=scope_object_id,
+            )
+            session.add(assignment)
+            await session.flush()
+    except IntegrityError as error:
+        logger.info("Role %s is already assigned at the %s scope.", role.name, permission_scope.name)
+        raise RoleAlreadyAssigned(role.name, permission_scope.name) from error
     await record_event(
         session,
         RoleAssignedAuditEvent(
@@ -227,7 +240,7 @@ async def _create_bulk_role_assignments(
         One assignment per user, in the order of ``user_ids``.
 
     Raises:
-        IntegrityError: One of the users already holds the role at the scope. Nothing is stored.
+        RoleAlreadyAssigned: One of the users already holds the role at the scope. Nothing is stored.
     """
     if not user_ids:
         return []
@@ -235,11 +248,15 @@ async def _create_bulk_role_assignments(
         {"user_id": user_id, "role_id": role.id, "scope": permission_scope.name, "scope_object_id": scope_object_id}
         for user_id in user_ids
     ]
-    # Insert inside a savepoint so a unique-index violation rolls back cleanly without
-    # poisoning the surrounding transaction.
-    async with session.begin_nested():
-        result = await session.exec(insert(RoleAssignment).values(rows).returning(RoleAssignment))
-        created = {assignment.user_id: assignment for assignment in result.scalars().all()}
+    try:
+        # Insert inside a savepoint so a unique-index violation rolls back cleanly without
+        # poisoning the surrounding transaction.
+        async with session.begin_nested():
+            result = await session.exec(insert(RoleAssignment).values(rows).returning(RoleAssignment))
+            created = {assignment.user_id: assignment for assignment in result.scalars().all()}
+    except IntegrityError as error:
+        logger.info("Role %s is already assigned at the %s scope.", role.name, permission_scope.name)
+        raise RoleAlreadyAssigned(role.name, permission_scope.name) from error
     # The database returns the new rows in no fixed order.
     assignments = [created[user_id] for user_id in user_ids]
     for assignment in assignments:

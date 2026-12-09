@@ -2,13 +2,14 @@
 caller's transaction; an idempotent no-op call leaves none."""
 
 import pytest
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.audit.models import AuditEvent
 from sparkth.core.models.user import User
 from sparkth.core.permissions import groups, roles
+from sparkth.core.permissions.exceptions import RoleAlreadyAssigned
 from sparkth.core.permissions.grants import assign_role_to_user, revoke_role
 from sparkth.core.permissions.models import (
     Group,
@@ -263,7 +264,7 @@ class TestRoleAssignmentEvents:
     ) -> None:
         await _role(session)
         await assign_role_to_user(7, "grader", GLOBAL, None, session)
-        with pytest.raises(IntegrityError):
+        with pytest.raises(RoleAlreadyAssigned):
             await assign_role_to_user(7, "grader", GLOBAL, None, session)
 
         assert [event.action for event in await audit_events()] == ["created", "assigned"]
@@ -456,7 +457,7 @@ class TestGroupEvents:
         group = await _group(session)
         assert group.id is not None
         await groups.assign_role_to_group(group.id, "grader", GLOBAL, None, session)
-        with pytest.raises(IntegrityError):
+        with pytest.raises(RoleAlreadyAssigned):
             await groups.assign_role_to_group(group.id, "grader", GLOBAL, None, session)
 
         assert [(event.category, event.action) for event in await audit_events()] == [

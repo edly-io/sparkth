@@ -19,6 +19,7 @@ from sparkth.core.permissions.exceptions import (
     GroupNotFound,
     InvalidScopeObjectId,
     PermissionNotGrantableAtScope,
+    RoleAlreadyAssigned,
     RoleNotFound,
 )
 from sparkth.core.permissions.models import (
@@ -284,7 +285,7 @@ async def test_assign_role_to_group_refuses_a_role_the_group_already_holds(sessi
     assert group.id is not None
     held = await groups.assign_role_to_group(group.id, "grader", GLOBAL, None, session)
 
-    with pytest.raises(IntegrityError):
+    with pytest.raises(RoleAlreadyAssigned):
         await groups.assign_role_to_group(group.id, "grader", GLOBAL, None, session)
 
     assert [assignment.id for assignment in (await session.exec(select(GroupRoleAssignment))).all()] == [held.id]
@@ -345,7 +346,7 @@ async def test_assign_role_to_groups_gives_the_role_to_no_group_when_one_already
     await make_role(session, "grader", [])
     held = await groups.assign_role_to_group(staff.id, "grader", GLOBAL, None, session)
 
-    with pytest.raises(IntegrityError):
+    with pytest.raises(RoleAlreadyAssigned):
         await groups.assign_role_to_groups([staff.id, tutors.id], "grader", GLOBAL, None, session)
 
     assert [assignment.id for assignment in (await session.exec(select(GroupRoleAssignment))).all()] == [held.id]
@@ -356,7 +357,7 @@ async def test_assign_role_to_groups_refuses_a_group_listed_twice(session: Async
     assert staff.id is not None
     await make_role(session, "grader", [])
 
-    with pytest.raises(IntegrityError):
+    with pytest.raises(RoleAlreadyAssigned):
         await groups.assign_role_to_groups([staff.id, staff.id], "grader", GLOBAL, None, session)
 
     assert (await session.exec(select(GroupRoleAssignment))).all() == []
