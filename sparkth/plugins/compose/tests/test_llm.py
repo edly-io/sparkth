@@ -910,3 +910,12 @@ async def test_a_streamed_turn_reports_its_step_status(monkeypatch: pytest.Monke
     statuses = [event async for event in turn if event["type"] == "step_status_updated"]
 
     assert statuses == [{"type": "step_status_updated", "agent": STUB_AGENT.name, "outcome": "in_progress"}]
+
+
+@pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
+async def test_a_message_goes_straight_to_the_agent_in_progress(stream: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    provider = _provider(ScriptedChatModel(messages=iter([AIMessage("And how long is the course?")])), monkeypatch)
+    # The planner, if asked, hands the message to the other agent.
+    turn = replace(_planned_turn(_calling(OTHER_AGENT.name, {"request": "x"})), agent_in_progress=STUB_AGENT.name)
+
+    assert await _answered_by(turn, provider, stream) == TurnRouting(agent=STUB_AGENT.name)
