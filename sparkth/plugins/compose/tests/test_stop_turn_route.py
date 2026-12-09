@@ -31,6 +31,7 @@ async def test_stopping_a_live_turn_returns_204(client: AsyncClient, current_use
 async def test_stopping_an_unknown_turn_returns_404(client: AsyncClient, current_user: User) -> None:
     response = await client.post("/api/v1/compose/turns/22222222-2222-4222-8222-222222222222/stop")
     assert response.status_code == 404
+    assert response.json() == {"detail": "No generation is running for this turn."}
 
 
 @pytest.mark.asyncio
@@ -90,13 +91,13 @@ class TestTurnNotLeakedWhenStreamNeverStarts:
         turn_id = str(uuid.uuid4())
 
         with (
-            patch("sparkth.plugins.compose.routes.completions.get_provider") as mock_get_provider,
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider") as mock_get_provider,
             patch(
                 "sparkth.plugins.compose.service.ComposeService.list_conversation_attachments",
                 new_callable=AsyncMock,
             ) as mock_list_attachments,
             patch(
-                "sparkth.plugins.compose.routes.completions.ComposeStreamProcessor",
+                "sparkth.plugins.compose.routes.utils.turn.ComposeStreamProcessor",
                 side_effect=TypeError("simulated construction failure"),
             ),
         ):

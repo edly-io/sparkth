@@ -100,7 +100,7 @@ class TestAGoogleChatModelFailure:
 
         with (
             locale_context("en"),
-            patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_chat_provider(failure)),
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_chat_provider(failure)),
         ):
             response = await client.post(COMPLETIONS_URL, json=body)
 

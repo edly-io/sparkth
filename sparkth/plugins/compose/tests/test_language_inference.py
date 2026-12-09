@@ -92,7 +92,7 @@ async def _agent_prompts_for_one_request(client: AsyncClient, seed: _Seeded, age
     provider.create_llm.return_value = model
     with (
         patch(
-            "sparkth.plugins.compose.routes.completions.get_provider", side_effect=planning(provider, hand_off(agent))
+            "sparkth.plugins.compose.routes.utils.turn.get_provider", side_effect=planning(provider, hand_off(agent))
         ),
     ):
         response = await client.post(
@@ -118,7 +118,7 @@ async def _scheduled_title_task_kwargs(client: AsyncClient, llm_config_id: int) 
     creates the conversation and triggers scheduling in the first place.
     """
     with (
-        patch("sparkth.plugins.compose.routes.completions.get_provider") as mock_get_provider,
+        patch("sparkth.plugins.compose.routes.utils.turn.get_provider") as mock_get_provider,
         patch("sparkth.plugins.compose.service.ComposeService.add_message", new_callable=AsyncMock) as mock_add_message,
         patch(
             "sparkth.plugins.compose.service.ComposeService.get_conversation_messages",
@@ -130,7 +130,7 @@ async def _scheduled_title_task_kwargs(client: AsyncClient, llm_config_id: int) 
             new_callable=AsyncMock,
             return_value=ConversationDocuments(ready=[], unusable=[]),
         ),
-        patch("sparkth.plugins.compose.routes.completions.ComposeStreamProcessor") as mock_processor_cls,
+        patch("sparkth.plugins.compose.routes.utils.turn.ComposeStreamProcessor") as mock_processor_cls,
         patch("sparkth.plugins.compose.conversation_title.generate_conversation_title") as mock_generate_title,
     ):
         mock_message = MagicMock()
