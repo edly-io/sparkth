@@ -114,8 +114,8 @@ def _graph_runner(
     asks for the next event, so a reader that stops there keeps the step from ever starting. A
     structured response is reported as a ``structured_reply`` event, and a graph that gives none
     replies nothing. How the step stands once the graph has run is reported as a ``step_ended``
-    event. A step whose agent's last tool call failed, or whose agent reported it failed, returns
-    ``STEP_FAILED_NOTE`` before its reply.
+    event. A step whose agent's last tool call failed, or whose agent reported it failed, has failed
+    and returns ``STEP_FAILED_NOTE`` before its reply.
 
     Args:
         graph: the agent's graph to run
@@ -143,6 +143,11 @@ def _graph_runner(
 
         messages: list[AnyMessage] = result["messages"]
         outcome = get_step_outcome(messages, step, build_context is not None)
+        tool_results = _get_tool_results(messages)
+        # A step whose agent's last tool call failed could not be done, whatever its agent reported.
+        tool_failed = bool(tool_results) and TOOL_FAILURE_METADATA_KEY in tool_results[-1].response_metadata
+        if tool_failed and outcome is not StepOutcome.RETURNED_TO_PLANNER:
+            outcome = StepOutcome.FAILED
         runtime.stream_writer({"type": TurnEventType.STEP_ENDED, "agent": name, "outcome": outcome})
         if outcome is StepOutcome.RETURNED_TO_PLANNER:
             returned = "This agent returned the author's message to you: it is not its work. Decide who answers it."
@@ -157,9 +162,7 @@ def _graph_runner(
                 runtime.stream_writer({"type": TurnEventType.STRUCTURED_REPLY, "agent": name, "reply": structured})
                 reply = await build_context(structured)
 
-        tool_results = _get_tool_results(messages)
-        tool_failed = bool(tool_results) and TOOL_FAILURE_METADATA_KEY in tool_results[-1].response_metadata
-        note = f"{STEP_FAILED_NOTE}\n" if tool_failed or outcome is StepOutcome.FAILED else ""
+        note = f"{STEP_FAILED_NOTE}\n" if outcome is StepOutcome.FAILED else ""
 
         step_result = StepResult(reply, outcome)
         if not reply:
