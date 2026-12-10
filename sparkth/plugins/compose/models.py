@@ -9,7 +9,7 @@ from sqlmodel import Column, Field, Relationship, SQLModel, Text
 from uuid6 import uuid7
 
 from sparkth.lib.models import TimestampedModel
-from sparkth.lib.permissions.scopes import USER, ScopeObjectMixin, build_scope_path
+from sparkth.lib.permissions.scopes import USER, ScopeObjectMixin, get_scope_path
 from sparkth.plugins.compose.permissions import CONVERSATION
 
 MessageType = Literal["text", "attachment"]
@@ -56,8 +56,8 @@ class Conversation(ScopeObjectMixin, TimestampedModel, SQLModel, table=True):
     @property
     def scope_path(self) -> str:
         """The conversation's path: its stored parent, or its owner's user scope when none is stored."""
-        parent = self.parent_scope_path or build_scope_path(USER, str(self.user_id))
-        return build_scope_path(self.scope, self.scope_id, parent)
+        parent = self.parent_scope_path or get_scope_path(USER, str(self.user_id))
+        return get_scope_path(self.scope, self.scope_id, parent)
 
 
 @event.listens_for(Conversation, "before_insert")
@@ -66,7 +66,7 @@ def set_conversation_parent_scope_path(
 ) -> None:
     """Fill the owner's scope path on a conversation stored without one."""
     if conversation.parent_scope_path is None:
-        conversation.parent_scope_path = build_scope_path(USER, str(conversation.user_id))
+        conversation.parent_scope_path = get_scope_path(USER, str(conversation.user_id))
 
 
 class Message(TimestampedModel, SQLModel, table=True):

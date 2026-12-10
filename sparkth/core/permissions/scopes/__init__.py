@@ -171,7 +171,7 @@ class ObjectlessPermissionScope(PermissionScope):
         return [(self.name, None)]
 
 
-def build_scope_path(scope: PermissionScope, scope_id: str, parent_path: str | None = None) -> str:
+def get_scope_path(scope: PermissionScope, scope_id: str, parent_path: str | None = None) -> str:
     """Return the materialized path of an object: its parent's path, then ``<scope name>:<scope_id>``.
 
     Segments are joined by ``/``, root first (``org:5/course:123``); a root-level object has no

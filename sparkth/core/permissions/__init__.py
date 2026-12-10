@@ -19,7 +19,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.i18n import gettext_noop
 from sparkth.core.models.user import User
-from sparkth.core.permissions.dependencies import build_scope_path_dependency
+from sparkth.core.permissions.dependencies import get_scope_path_dependency
 from sparkth.core.permissions.engine import can, get_accessible_scope_object_ids, get_accessible_scope_role_assignments
 from sparkth.core.permissions.enums import PermissionRisk
 from sparkth.core.permissions.exceptions import PermissionNotFound
@@ -184,9 +184,7 @@ class Permission:
         async def dependency(
             current_user: User = Depends(get_current_user),
             session: AsyncSession = Depends(get_async_session),
-            scope_path: str | None = Depends(
-                build_scope_path_dependency(permission_scope, scope_param, scope_object_id)
-            ),
+            scope_path: str | None = Depends(get_scope_path_dependency(permission_scope, scope_param, scope_object_id)),
         ) -> User:
             if not await can(current_user, self, permission_scope, scope_path, session):
                 await self._deny(permission_scope, scope_path)
@@ -338,7 +336,7 @@ class Permission:
                 return None
             if not role_assignments:
                 await self._deny(model.scope, None)
-            return model.build_accessible_filter(role_assignments)
+            return model.get_accessible_filter(role_assignments)
 
         return dependency
 

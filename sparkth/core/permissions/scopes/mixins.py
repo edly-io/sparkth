@@ -14,7 +14,7 @@ from sqlalchemy.orm import Mapped, Mapper
 from sqlmodel import Field, SQLModel, col
 
 from sparkth.core.permissions.constants import SCOPE_PATH_SEPARATOR, SCOPE_SEGMENT_SEPARATOR
-from sparkth.core.permissions.scopes import PermissionScope, build_scope_path
+from sparkth.core.permissions.scopes import PermissionScope, get_scope_path
 from sparkth.lib.hooks import KeyedItemHook
 
 
@@ -49,10 +49,10 @@ class ScopeObjectMixin(SQLModel):
 
         Only meaningful once the object has an id.
         """
-        return build_scope_path(self.scope, self.scope_id, self.parent_scope_path)
+        return get_scope_path(self.scope, self.scope_id, self.parent_scope_path)
 
     @classmethod
-    def build_accessible_filter(cls, role_assignments: Iterable[tuple[str, str]]) -> ColumnElement[bool]:
+    def get_accessible_filter(cls, role_assignments: Iterable[tuple[str, str]]) -> ColumnElement[bool]:
         """Build the query condition that matches the records a set of role assignments covers.
 
         Each role assignment is a scope name and an object id. What it matches depends on where it is held:
@@ -79,7 +79,7 @@ class ScopeObjectMixin(SQLModel):
                 own_ids.append(scope_id)
             else:
                 conditions.append(
-                    build_segment_filter(col(cls.parent_scope_path), f"{scope_name}{SCOPE_SEGMENT_SEPARATOR}{scope_id}")
+                    get_segment_filter(col(cls.parent_scope_path), f"{scope_name}{SCOPE_SEGMENT_SEPARATOR}{scope_id}")
                 )
         if own_ids:
             canonical = [value for scope_id, value in parse_scope_ids(cls, own_ids).items() if str(value) == scope_id]
@@ -132,7 +132,7 @@ def parse_scope_ids(model: type[ScopeObjectMixin], scope_ids: Iterable[str]) -> 
     return parsed
 
 
-def build_segment_filter(path_column: Mapped[str | None], segment: str) -> ColumnElement[bool]:
+def get_segment_filter(path_column: Mapped[str | None], segment: str) -> ColumnElement[bool]:
     """Build the query condition that a stored path holds a segment as a whole segment.
 
     The text is compared exactly, so every database gives the same result and no character of the segment

@@ -112,7 +112,7 @@ The path rules:
 - The path must end at a segment named after the checked scope (`quiz:777` for a check at `quiz`). Any
   segments before it must be the ancestors of that scope that name an object, in order
   (`org:5/course:123/quiz:777`). Any other path raises `ValueError`.
-- An object id may not contain `/` wherever it becomes a path: `build_scope_path`, the ids given to
+- An object id may not contain `/` wherever it becomes a path: `get_scope_path`, the ids given to
   `require_for_object()`, and `scope_object_id` on `/permissions/can/batch` (answered with 422).
 
 Role assignment and revocation never cascade: a grant is stored at exactly the scope it was
@@ -656,7 +656,7 @@ Two helpers sit underneath it:
 - `get_accessible_scope_role_assignments(user, permission, scope, session)` returns the role assignments
   as `(scope name, object id)` pairs. It returns `None` when the permission is held everywhere and an
   empty set when it is held nowhere.
-- The model's `build_accessible_filter(role_assignments)` turns the pairs into the condition. A record
+- The model's `get_accessible_filter(role_assignments)` turns the pairs into the condition. A record
   matches by its own id, or when its stored parent path holds a pair as a whole segment, compared by exact
   text.
 
