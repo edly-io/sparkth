@@ -274,18 +274,18 @@ class RoleAssignmentListQuery(BaseModel):
     role_id: list[Annotated[int, Field(ge=1)]] | None = Field(
         default=None,
         max_length=MAX_ASSIGNMENT_FILTER_VALUES,
-        description="Keep the assignments of any of these roles.",
+        description="Filter the assignments by any of these roles.",
     )
     scope: list[Annotated[str, Field(max_length=MAX_SCOPE_KIND_LENGTH)]] | None = Field(
         default=None,
         max_length=MAX_ASSIGNMENT_FILTER_VALUES,
-        description="Keep the assignments at any of these scope kinds.",
+        description="Filter the assignments by any of these scope kinds.",
     )
     search: str | None = Field(
         default=None,
         max_length=MAX_ASSIGNMENT_SEARCH_LENGTH,
         pattern=r"\S",
-        description="Keep the users whose name contains every word of this text. A search of only spaces is refused.",
+        description="Filter the users by name, matching every word of this text. A search of only spaces is refused.",
     )
     limit: int = Field(
         default=DEFAULT_ASSIGNMENT_PAGE_SIZE, ge=1, le=MAX_ASSIGNMENT_PAGE_SIZE, description="The most users to list."

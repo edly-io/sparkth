@@ -5629,11 +5629,11 @@ export interface operations {
     list_role_assignments_api_v1_permissions_assignments_get: {
         parameters: {
             query?: {
-                /** @description Keep the assignments of any of these roles. */
+                /** @description Filter the assignments by any of these roles. */
                 role_id?: number[] | null;
-                /** @description Keep the assignments at any of these scope kinds. */
+                /** @description Filter the assignments by any of these scope kinds. */
                 scope?: string[] | null;
-                /** @description Keep the users whose name contains every word of this text. A search of only spaces is refused. */
+                /** @description Filter the users by name, matching every word of this text. A search of only spaces is refused. */
                 search?: string | null;
                 /** @description The most users to list. */
                 limit?: number;
