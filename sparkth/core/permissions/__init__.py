@@ -196,15 +196,6 @@ class Permission:
     ) -> Callable[..., Awaitable[User]]:
         """Return a FastAPI dependency enforcing this permission at a scope.
 
-        Args:
-            permission_scope: The scope to check at, as a declared ``PermissionScope`` object
-                (e.g. ``GLOBAL``, ``WHITELIST``, your ``COURSE``). Pass the registered instance,
-                not its name — this keeps scope references object-based, like the RBAC engine
-                functions, so a typo is an import error rather than a silent lookup miss.
-            scope_param: The route path parameter carrying the scope object id, resolved from
-                ``request.path_params`` per request. A ``scope_param`` the route does not provide
-                raises 500 (a wiring error, never a silent 403).
-
         The path the check runs at depends on the id in ``scope_param``:
 
         - An id of a stored object, in a scope that has a table model, is checked at the path stored
@@ -215,6 +206,18 @@ class Permission:
         An objectless scope takes no ``scope_param``; an object-bearing scope needs one. Any other
         combination is a wiring error and raises ``ValueError`` at definition time. A route whose
         object does not come from a path parameter uses :meth:`require_for_object`.
+
+        Args:
+            permission_scope: The scope to check at, as a declared ``PermissionScope`` object
+                (e.g. ``GLOBAL``, ``WHITELIST``, your ``COURSE``). Pass the registered instance,
+                not its name — this keeps scope references object-based, like the RBAC engine
+                functions, so a typo is an import error rather than a silent lookup miss.
+            scope_param: The route path parameter carrying the scope object id, resolved from
+                ``request.path_params`` per request. A ``scope_param`` the route does not provide
+                raises 500 (a wiring error, never a silent 403).
+
+        Returns:
+            A FastAPI dependency that gives the authenticated user when the check passes.
         """
         permission_scope.validate_names_object(scope_param is not None)
         return self._require_permission(permission_scope, scope_param, None)
@@ -234,13 +237,6 @@ class Permission:
     ) -> Callable[..., Awaitable[User]]:
         """Return a FastAPI dependency enforcing this permission at one object of a scope.
 
-        Args:
-            permission_scope: The object-bearing scope to check at. An objectless scope raises
-                ``ValueError`` at definition time.
-            scope_object_id: A fixed id string, or an async FastAPI dependency returning the id as a
-                ``str`` or ``int``, a ``ScopeObjectMixin`` record, or ``None`` when the object does not exist.
-                The dependency runs after authentication and before the permission check.
-
         The path the check runs at depends on what ``scope_object_id`` gives:
 
         - An id of a stored object, in a scope that has a table model, is checked at the path stored
@@ -252,6 +248,16 @@ class Permission:
         - ``None`` is checked at the scope itself, so a caller holding the permission only at objects
           is refused with 403 and cannot tell a missing object from one they may not access. The route
           then raises its own not-found after the check passes.
+
+        Args:
+            permission_scope: The object-bearing scope to check at. An objectless scope raises
+                ``ValueError`` at definition time.
+            scope_object_id: A fixed id string, or an async FastAPI dependency returning the id as a
+                ``str`` or ``int``, a ``ScopeObjectMixin`` record, or ``None`` when the object does not exist.
+                The dependency runs after authentication and before the permission check.
+
+        Returns:
+            A FastAPI dependency that gives the authenticated user when the check passes.
         """
         permission_scope.validate_names_object(True)
         return self._require_permission(permission_scope, None, scope_object_id)

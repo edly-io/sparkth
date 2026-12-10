@@ -545,7 +545,7 @@ time (a wiring error, never a silent 403).
       object, so a role assignment at an ancestor object authorizes the route.
     - An id with no stored object is checked at the one-segment path `<scope name>:<id>`.
     - Every id of a scope that has no table model is checked at the one-segment path too, and the guard
-      runs no query for such a scope.
+      runs no lookup query for such a scope.
 
 - `require_for_object(scope, scope_object_id)`: `scope_object_id` is a fixed id string, or an async
   FastAPI dependency returning the id as a `str` or `int`, or the loaded `ScopeObjectMixin` record:

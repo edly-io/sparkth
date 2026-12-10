@@ -188,6 +188,15 @@ async def test_check_at_an_id_that_names_no_record_is_answered(client: AsyncClie
 
 
 @pytest.mark.usefixtures("nested_course")
+async def test_check_at_an_id_that_names_no_record_honours_a_role_assignment_at_that_id(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    await grant_permission_at_scope(session, cast(int, current_user.id), "analytics.read", COURSE, "999")
+
+    assert await _get_answers(client, {**COURSE_CHECK, "scope_object_id": "999"}) == [True]
+
+
+@pytest.mark.usefixtures("nested_course")
 async def test_check_at_a_record_with_a_corrupt_stored_path_fails_the_request(
     client: AsyncClient, session: AsyncSession, current_user: User
 ) -> None:

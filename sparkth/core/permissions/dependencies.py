@@ -11,7 +11,7 @@ record it already loaded. The path depends on which:
 - A loaded record gives its own path, with no lookup.
 - An objectless scope has no object, so it has no path.
 
-``object_id_str_to_int`` converts the string object ids of role assignments to the integer ids of the objects
+Another helper converts the string object ids of role assignments to the integer ids of the objects
 they name. One dependency names the ``user`` scope object a list route is checked at: the listed owner.
 """
 
@@ -131,15 +131,17 @@ def get_scope_path_dependency(
     - An id with no stored record gets a path of one segment.
     - Every id of a scope that has no table model gets a path of one segment too.
     - A loaded record gives its own path.
+    - A dependency that returns ``None`` means the object is missing. It has no path, so the check runs at
+      the scope itself.
     - An objectless scope has no object: both arguments are ``None``, and so is the path.
 
     Args:
         permission_scope: The scope to check at.
         scope_param: The name of the path parameter that holds the object's id.
-        scope_object_id: A fixed id, or an async dependency that returns the id or the record.
+        scope_object_id: A fixed id, or an async dependency that returns the id, the record or ``None``.
 
     Returns:
-        A FastAPI dependency that gives the scope path to check.
+        A FastAPI dependency that gives the scope path to check, or ``None`` when the check has no path.
     """
     if scope_param is not None:
         return _get_path_param_dependency(permission_scope, scope_param)
