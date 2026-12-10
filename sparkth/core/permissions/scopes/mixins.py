@@ -73,7 +73,13 @@ class ScopeObjectMixin(SQLModel):
 
         Returns:
             A condition on the model's table. It matches nothing when no role assignment gives a condition.
+
+        Raises:
+            ValueError: The model overrides ``scope_path``.
         """
+        # The condition reads the stored parent path, so it cannot follow a path the model works out itself.
+        if cls.scope_path is not ScopeObjectMixin.scope_path:
+            raise ValueError(f"{cls.__name__} overrides scope_path, so its records cannot be matched by path")
         own_ids: list[str] = []
         conditions: list[ColumnElement[bool]] = []
         for role_assignment in role_assignments:

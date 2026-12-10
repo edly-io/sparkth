@@ -631,38 +631,29 @@ async def list_groups(
     return await load_groups(object_id_str_to_int(accessible_ids), session)  # your own query
 ```
 
-**List a scope that has a table model** — a role assignment at an ancestor object should list the records
-beneath it, and a set of ids of the scope itself cannot say that. When the objects of a scope are the
-records of a table model that inherits `ScopeObjectMixin` (see below), gate the list route with
-`.require_for_any_record(Model)`. The dependency gives the route a SQL condition to add to its own query.
-What it gives depends on where the caller holds the permission:
+**List the records under an ancestor object** — a role assignment at an ancestor object covers the records
+beneath it, and a set of ids of the scope itself cannot say that. Two helpers answer it for a scope whose
+objects are the records of a table model that inherits `ScopeObjectMixin` (see below):
 
-- At an objectless ancestor scope: `None`, because every record is covered and nothing needs filtering.
-- At a record, or at an ancestor object of a record: a condition that matches those records.
-- At an ancestor object with no records beneath it: a condition that matches nothing, so the route answers
-  with an empty list.
-- Nowhere: the caller is refused with 403, and a `permission.denied` audit event is recorded.
+- `get_accessible_scope_role_assignments(user, permission, scope, session)` returns where the user holds the
+  permission, as `RoleAssignmentScope` objects. Each has the `scope_name` and `scope_object_id` a role
+  assignment is held at. It returns `None` when the permission is held everywhere and an empty set when it
+  is held nowhere.
+- The model's `get_accessible_filter(role_assignments)` turns them into a SQL condition for the route to add
+  to its own query. A record matches by its own id, or when its stored parent path holds one of them as a
+  whole segment, compared by exact text. A role assignment at an ancestor object with no records beneath it
+  matches nothing.
 
-`require_for_any_record` raises `ValueError` when the route is defined, in three cases:
+`get_accessible_filter` raises `ValueError` for a model that overrides `scope_path`. The condition reads the
+stored `parent_scope_path`, so it cannot match a record by a path the model works out in another way.
 
-- The model's scope is objectless, so it names no records to list.
-- The model is not the table model registered for its scope.
-- The model overrides `scope_path`. The condition reads the stored `parent_scope_path`, so it cannot
-  match a record by a path the model works out in another way.
-
-Two helpers sit underneath it:
-
-- `get_accessible_scope_role_assignments(user, permission, scope, session)` returns the role assignments
-  as `RoleAssignmentScope` objects, each with the `scope_name` and `scope_object_id` a role assignment is
-  held at. It returns `None` when the permission is held everywhere and an empty set when it is held nowhere.
-- The model's `get_accessible_filter(role_assignments)` turns them into the condition. A record matches
-  by its own id, or when its stored parent path holds one of them as a whole segment, compared by exact
-  text.
-
-A route that must answer an empty list in place of 403 for a caller who holds the permission nowhere calls
-these two helpers in its own dependency. No audit row is written then.
+A list route calls the two helpers in its own dependency. No audit row is written:
 
 ```python
+from sqlalchemy import ColumnElement
+from sparkth.lib.permissions import COURSE_READ, get_accessible_scope_role_assignments
+
+
 async def get_accessible_courses(
     user: User = Depends(get_current_user), session: AsyncSession = Depends(get_async_session)
 ) -> ColumnElement[bool] | None:
@@ -670,25 +661,6 @@ async def get_accessible_courses(
     if role_assignments is None:  # held everywhere: every course
         return None
     return Course.get_accessible_filter(role_assignments)  # an empty set matches nothing
-```
-
-A route gated with `require_for_any_record` looks like this:
-
-```python
-from sqlalchemy import ColumnElement
-from sqlmodel import select
-from sparkth.lib.permissions import COURSE_READ
-
-
-@router.get("/courses")
-async def list_courses(
-    accessible: ColumnElement[bool] | None = Depends(COURSE_READ.require_for_any_record(Course)),
-    session: AsyncSession = Depends(get_async_session),
-) -> list[CourseResponse]:
-    statement = select(Course)
-    if accessible is not None:  # None: every course
-        statement = statement.where(accessible)
-    return [to_course_response(course) for course in (await session.exec(statement)).all()]  # your own mapping
 ```
 
 **Make an object cascade** — a table model that is an object of a scope inherits `ScopeObjectMixin`,
