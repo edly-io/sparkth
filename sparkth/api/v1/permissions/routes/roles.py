@@ -156,10 +156,14 @@ async def update_role_permissions(
 ) -> RoleResponse:
     """Make the role grant exactly the listed permissions, in one transaction.
 
-    Grants what is missing and revokes what is not listed. Refused with 422, changing nothing, when a
-    permission being added is not registered. Refused with 422 too when it cannot be granted at a scope
-    the role is assigned at. Refused with 409 for a role shipped with Sparkth. Returns the updated
-    RoleResponse.
+    Grants what is missing and revokes what is not listed. Refused, changing nothing, with:
+
+    - RoleIsBuiltin when the role ships with Sparkth.
+    - PermissionNotFound when a permission being added is not registered.
+    - PermissionNotGrantableAtScope when a permission being added cannot be granted at a scope the role
+      is assigned at.
+
+    Returns the updated RoleResponse.
     """
     role = await role_engine.update_role_permissions(role_id, payload.permissions, session)
     return await _role_to_response(role, session)

@@ -149,6 +149,18 @@ describe("useChatStream — the plan and the running step", () => {
     expect(stream.assistant()?.plan).toEqual(plan(1, true));
   });
 
+  it("keeps the files the finished reply did not use in full", async () => {
+    const prunedFileUsages = [{ name: "notes.txt", retained_percent: 60 }];
+    const stream = runStream([
+      { token: "Here is the lesson.", done: false },
+      { ...DONE, message: { pruned_file_usages: prunedFileUsages } },
+    ]);
+    await act(async () => {
+      await stream.send();
+    });
+    expect(stream.assistant()?.prunedFileUsages).toEqual(prunedFileUsages);
+  });
+
   it("names the running step while the reply is written, then drops it", async () => {
     const stream = runStream([
       { status: "step", step_status: "Working on your course design…", done: false },
