@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { renderWithIntl } from "@/tests/intl";
 import { ScopePicker } from "@/core/permissions/components/ui/ScopePicker";
-import type { GroupResponse, RoleResponse, ScopeChoice } from "@/core/permissions/types";
+import type { GroupResponse, RoleResponse, Scope } from "@/core/permissions/types";
 
 const COURSE_AUTHOR: RoleResponse = {
   id: 5,
@@ -38,9 +38,9 @@ function Picker({
   onChange = () => {},
 }: {
   scopes?: string[];
-  onChange?: (choice: ScopeChoice) => void;
+  onChange?: (scope: Scope) => void;
 }) {
-  const [choice, setChoice] = useState<ScopeChoice | null>(null);
+  const [choice, setChoice] = useState<Scope | null>(null);
   return (
     <ScopePicker
       scopes={scopes}
@@ -95,7 +95,7 @@ describe("ScopePicker", () => {
 
     await userEvent.click(screen.getByRole("radio", { name: /Whole platform/ }));
 
-    expect(onChange).toHaveBeenLastCalledWith({ scope: "global", object: null });
+    expect(onChange).toHaveBeenLastCalledWith({ name: "global", object: null });
     const wholePlatform = screen.getByRole("radio", { name: /Whole platform/ });
     expect(wholePlatform).toBeChecked();
     expect(screen.getByRole("note")).toHaveTextContent(
@@ -110,7 +110,7 @@ describe("ScopePicker", () => {
 
     await userEvent.click(screen.getByRole("radio", { name: /Registration whitelist/ }));
 
-    expect(onChange).toHaveBeenLastCalledWith({ scope: "whitelist", object: null });
+    expect(onChange).toHaveBeenLastCalledWith({ name: "whitelist", object: null });
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
   });
@@ -120,12 +120,12 @@ describe("ScopePicker", () => {
     renderWithIntl(<Picker onChange={onChange} />);
 
     await userEvent.click(screen.getByRole("radio", { name: /^Group/ }));
-    expect(onChange).toHaveBeenLastCalledWith({ scope: "group", object: null });
+    expect(onChange).toHaveBeenLastCalledWith({ name: "group", object: null });
     await userEvent.click(screen.getByRole("combobox", { name: "Which group" }));
     await userEvent.click(screen.getByRole("option", { name: "Math instructors" }));
 
     expect(onChange).toHaveBeenLastCalledWith({
-      scope: "group",
+      name: "group",
       object: { id: "4", name: "Math instructors" },
     });
     expect(screen.getByRole("combobox", { name: "Which group" })).toHaveValue("Math instructors");
@@ -140,7 +140,7 @@ describe("ScopePicker", () => {
     await userEvent.click(screen.getByRole("option", { name: "Course author" }));
 
     expect(onChange).toHaveBeenLastCalledWith({
-      scope: "role",
+      name: "role",
       object: { id: "5", name: "Course author" },
     });
   });
@@ -154,7 +154,7 @@ describe("ScopePicker", () => {
 
     await userEvent.type(screen.getByRole("combobox", { name: "Which group" }), "x");
 
-    expect(onChange).toHaveBeenLastCalledWith({ scope: "group", object: null });
+    expect(onChange).toHaveBeenLastCalledWith({ name: "group", object: null });
   });
 
   it("starts the search again when another scope is chosen", async () => {

@@ -32,9 +32,11 @@ export function filterPermissions(
  * be granted at, out of the scopes `permissions` name.
  */
 export function getRoleScopes(role: RoleResponse, permissions: PermissionResponse[]): string[] {
-  const held = permissions.filter((permission) => role.permissions.includes(permission.name));
+  const rolePermissions = permissions.filter((permission) =>
+    role.permissions.includes(permission.name),
+  );
   const scopes = new Set(permissions.flatMap((permission) => permission.scopes));
   return [...scopes]
-    .filter((scope) => held.every((permission) => permission.scopes.includes(scope)))
+    .filter((scope) => rolePermissions.every((permission) => permission.scopes.includes(scope)))
     .sort();
 }

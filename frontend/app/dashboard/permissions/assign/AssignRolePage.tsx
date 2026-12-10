@@ -20,7 +20,7 @@ import type {
   AssigneeType,
   GroupResponse,
   RoleResponse,
-  ScopeChoice,
+  Scope,
   SelectedUser,
 } from "@/core/permissions/types";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
@@ -47,8 +47,7 @@ export default function AssignRolePage() {
   const [groups, setGroups] = useState<GroupResponse[]>([]);
   // The role is kept by id and looked up among the offered roles, the ones created here included.
   const [roleId, setRoleId] = useState<number | null>(null);
-  // Forgotten when the role changes, since another role may not be given at the same scope.
-  const [scope, setScope] = useState<ScopeChoice | null>(null);
+  const [scope, setScope] = useState<Scope | null>(null);
   const [createdRoles, setCreatedRoles] = useState<RoleResponse[]>([]);
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const isFirstRender = useRef(true);

@@ -7,18 +7,9 @@ import { Alert } from "@/core/components/ui/Alert";
 import { Combobox } from "@/core/components/ui/Combobox";
 import { useOptionFilter, useScopeLabel } from "@/core/permissions/hooks";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
-import type {
-  GroupResponse,
-  RoleResponse,
-  ScopeChoice,
-  ScopeObject,
-} from "@/core/permissions/types";
+import type { GroupResponse, RoleResponse, Scope, ScopeObject } from "@/core/permissions/types";
 
-/**
- * Lets the user choose where a role applies, among `scopes`: a scope and, for one group or one
- * role, which one. Warns that the whole platform applies everywhere, and says so when there is no
- * scope to choose.
- */
+/** Lets the user choose where a role applies: one of `scopes`, and which group or role for those two. */
 export function ScopePicker({
   scopes,
   roles,
@@ -30,8 +21,8 @@ export function ScopePicker({
   scopes: string[];
   roles: RoleResponse[];
   groups: GroupResponse[];
-  value: ScopeChoice | null;
-  onChange: (choice: ScopeChoice) => void;
+  value: Scope | null;
+  onChange: (scope: Scope) => void;
 }) {
   const t = useTranslations("permissions.assign");
   const getScopeLabel = useScopeLabel();
@@ -62,7 +53,7 @@ export function ScopePicker({
               key={scope}
               className={twMerge(
                 "cursor-pointer rounded-xl border bg-card px-4 py-3 focus-within:ring-2 focus-within:ring-primary-500",
-                value?.scope === scope
+                value?.name === scope
                   ? "border-primary-500 bg-primary-50 ring-1 ring-primary-500 dark:bg-primary-500/10"
                   : "border-border hover:border-primary-300",
               )}
@@ -71,10 +62,10 @@ export function ScopePicker({
                 type="radio"
                 name={radioName}
                 className="sr-only"
-                checked={value?.scope === scope}
-                onChange={() => onChange({ scope, object: null })}
+                checked={value?.name === scope}
+                onChange={() => onChange({ name: scope, object: null })}
                 aria-describedby={
-                  scope === "global" && value?.scope === "global" ? warningId : undefined
+                  scope === "global" && value?.name === "global" ? warningId : undefined
                 }
               />
               <span className="block text-[15px] font-semibold text-foreground">
@@ -89,23 +80,23 @@ export function ScopePicker({
           );
         })}
       </fieldset>
-      {value?.scope === "group" && (
+      {value?.name === "group" && (
         <ObjectSearch
           kind="groups"
           options={groupObjects}
           value={value.object}
-          onChange={(object) => onChange({ scope: "group", object })}
+          onChange={(object) => onChange({ name: "group", object })}
         />
       )}
-      {value?.scope === "role" && (
+      {value?.name === "role" && (
         <ObjectSearch
           kind="roles"
           options={roleObjects}
           value={value.object}
-          onChange={(object) => onChange({ scope: "role", object })}
+          onChange={(object) => onChange({ name: "role", object })}
         />
       )}
-      {value?.scope === "global" && (
+      {value?.name === "global" && (
         <Alert id={warningId} severity="warning" role="note" className="max-w-xl">
           {t.rich("scope.global.warning", { strong })}
         </Alert>

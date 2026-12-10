@@ -20,9 +20,9 @@ export interface ScopeObject {
   name: string;
 }
 
-/** Where a role is given: a scope and, for a scope that names one, which of its objects. */
-export interface ScopeChoice {
-  scope: string;
+/** Where a role is given: a scope by its name and, for a scope that names one, which of its objects. */
+export interface Scope {
+  name: string;
   object: ScopeObject | null;
 }
 
