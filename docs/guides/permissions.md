@@ -693,7 +693,7 @@ To turn object ids into the paths a check runs at, call `get_scope_paths(scope, 
 with the id in `scope_object_id` and the path in `scope_path`. The path depends on what is stored:
 
 - The id of a stored object, in a scope that has a table model, gets the path stored for the object.
-  That path includes the ancestor objects, so a grant held at one of them counts.
+  That path includes the ancestor objects, so a role assignment held at one of them counts.
 - An id with no stored object gets the one-segment path `<scope name>:<id>`.
 - Every id of a scope that has no table model gets the one-segment path too.
 
