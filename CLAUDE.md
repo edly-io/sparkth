@@ -88,6 +88,7 @@ Documentation includes:
 
 - **Docstrings** — module, class, and function docstrings must reflect current behaviour.
   A docstring never names other modules, functions or classes, so it cannot go stale when they change.
+  It may name the exceptions its own code raises.
   If a function no longer does what its docstring says, update the docstring in the same commit.
   Describe what the code does now — not its history, versioning policy, or why an earlier design changed.
 - **TypeScript doc comments** — document an exported function, component, hook, type or constant with a
@@ -301,3 +302,4 @@ Test Coverage section (see the [test coverage guide](docs/guides/test-coverage.m
 | Audit events (what to record, snapshot safety, transaction, fail-closed) | [docs/guides/audit-events.md](docs/guides/audit-events.md) |
 | Audit events: proposing them (agent workflow) | [.claude/skills/audit-events/SKILL.md](.claude/skills/audit-events/SKILL.md) |
 | Code review (Sparkth review rubric and real review examples) | [.claude/skills/sparkth-code-review/SKILL.md](.claude/skills/sparkth-code-review/SKILL.md) |
+| Writing docstrings, comments and docs (plain language, conventions, examples) | [.claude/skills/documentation/SKILL.md](.claude/skills/documentation/SKILL.md) |

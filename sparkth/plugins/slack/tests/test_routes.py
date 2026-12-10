@@ -11,12 +11,13 @@ import pytest
 from fastapi import status
 from httpx import ASGITransport, AsyncClient, Response
 from itsdangerous import SignatureExpired
+from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.i18n import locale_context
 from sparkth.lib.models import User
-from sparkth.lib.testing import AddTranslation, AuditEventsFetcher, restrict_plugin_use
+from sparkth.lib.testing import AddTranslation, AuditEventsFetcher, make_user, restrict_plugin_use
 from sparkth.main import app
 from sparkth.plugins.slack.config import SlackConfig
 from sparkth.plugins.slack.constants import (
@@ -27,7 +28,6 @@ from sparkth.plugins.slack.constants import (
     SYNTHESIS_SYSTEM_PROMPT,
 )
 from sparkth.plugins.slack.enums import ConnectionEventType, ResponseType
-from sparkth.plugins.slack.exceptions import UserAlreadyConnectedError, WorkspaceAlreadyConnectedError
 from sparkth.plugins.slack.models import (
     BotResponseLog,
     SlackConnectionLog,
@@ -41,6 +41,22 @@ from sparkth.plugins.slack.tests.conftest import signed_event_headers
 pytestmark = pytest.mark.usefixtures("default_user_roles")
 
 SIGNING_SECRET = "test-signing-secret"
+
+
+@pytest.fixture
+async def workspace_connected_by_another_user(session: AsyncSession, test_user: User) -> SlackWorkspace:
+    other_user = await make_user(session, "otheruser")
+    workspace = SlackWorkspace(
+        user_id=cast(int, other_user.id),
+        team_id="T_OTHER",
+        team_name="Other Workspace",
+        bot_token_encrypted="enc",
+        bot_user_id="U_OTHER_BOT",
+    )
+    session.add(workspace)
+    await session.commit()
+    await session.refresh(workspace)
+    return workspace
 
 
 class TestGetAuthorizationUrl:
@@ -73,6 +89,15 @@ class TestConnectionStatus:
         assert data["team_name"] == "Test Workspace"
         assert data["team_id"] == "T123ABC"
 
+    @pytest.mark.asyncio
+    async def test_connected_for_a_user_who_did_not_connect_it(
+        self, slack_client: AsyncClient, workspace_connected_by_another_user: SlackWorkspace
+    ) -> None:
+        response = await slack_client.get("/api/v1/slack/oauth/status")
+
+        assert response.json()["connected"] is True
+        assert response.json()["team_id"] == "T_OTHER"
+
 
 class TestDisconnect:
     @pytest.mark.asyncio
@@ -92,6 +117,16 @@ class TestDisconnect:
 
         await session.refresh(test_workspace)
         assert not test_workspace.is_active
+
+    @pytest.mark.asyncio
+    async def test_disconnects_a_workspace_another_user_connected(
+        self, slack_client: AsyncClient, workspace_connected_by_another_user: SlackWorkspace, session: AsyncSession
+    ) -> None:
+        response = await slack_client.delete("/api/v1/slack/oauth/disconnect")
+
+        assert response.status_code == status.HTTP_200_OK
+        await session.refresh(workspace_connected_by_another_user)
+        assert not workspace_connected_by_another_user.is_active
 
 
 class TestOAuthCallback:
@@ -152,58 +187,30 @@ class TestOAuthCallback:
         assert response.status_code == status.HTTP_400_BAD_REQUEST
 
     @pytest.mark.asyncio
-    async def test_user_already_connected_returns_409(self, slack_client: AsyncClient, test_user: object) -> None:
-        state = generate_state(user_id=cast(int, getattr(test_user, "id")))
+    async def test_callback_returns_409_while_a_workspace_is_connected(
+        self, slack_client: AsyncClient, test_user: User, test_workspace: SlackWorkspace
+    ) -> None:
         fake_token_data = {
             "ok": True,
             "access_token": "xoxb-tok",
             "bot_user_id": "U_BOT",
-            "team": {"id": "T_NEW", "name": "New Team"},
+            "team": {"id": "T_SECOND", "name": "Second Team"},
         }
-        with (
-            patch(
-                "sparkth.plugins.slack.routes.oauth.exchange_code_for_tokens",
-                new_callable=AsyncMock,
-                return_value=fake_token_data,
-            ),
-            patch.object(WorkspaceService, "save", side_effect=UserAlreadyConnectedError(1)),
+
+        with patch(
+            "sparkth.plugins.slack.routes.oauth.exchange_code_for_tokens",
+            new_callable=AsyncMock,
+            return_value=fake_token_data,
         ):
             response = await slack_client.get(
                 "/api/v1/slack/oauth/callback",
-                params={"code": "code", "state": state},
-            )
-        assert response.status_code == status.HTTP_409_CONFLICT
-        assert "already have" in response.json()["detail"].lower()
-
-    @pytest.mark.asyncio
-    async def test_duplicate_workspace_returns_409(self, slack_client: AsyncClient, test_user: object) -> None:
-        state = generate_state(user_id=cast(int, getattr(test_user, "id")))
-        fake_token_data = {
-            "ok": True,
-            "access_token": "xoxb-tok",
-            "bot_user_id": "U_BOT",
-            "team": {"id": "T_TAKEN", "name": "Taken Team"},
-        }
-
-        with (
-            patch(
-                "sparkth.plugins.slack.routes.oauth.exchange_code_for_tokens",
-                new_callable=AsyncMock,
-                return_value=fake_token_data,
-            ),
-            patch.object(
-                WorkspaceService,
-                "save",
-                side_effect=WorkspaceAlreadyConnectedError("T_TAKEN"),
-            ),
-        ):
-            response = await slack_client.get(
-                "/api/v1/slack/oauth/callback",
-                params={"code": "code", "state": state},
+                params={"code": "code", "state": generate_state(user_id=cast(int, test_user.id))},
             )
 
         assert response.status_code == status.HTTP_409_CONFLICT
-        assert "already connected" in response.json()["detail"].lower()
+        assert response.json()["detail"] == (
+            "A Slack workspace is already connected. Disconnect it first before connecting a new one."
+        )
 
 
 class TestSlackEvents:
@@ -1378,6 +1385,19 @@ class TestConnectionEventLogging:
         assert len(logs) == 1
         assert logs[0].event_type == ConnectionEventType.DISCONNECTED
         assert logs[0].workspace_id == workspace_id
+
+    @pytest.mark.asyncio
+    async def test_disconnect_succeeds_when_the_disconnected_log_cannot_be_written(
+        self,
+        slack_client: AsyncClient,
+        test_workspace: SlackWorkspace,
+        session: AsyncSession,
+    ) -> None:
+        with patch("sparkth.plugins.slack.routes.oauth.SlackConnectionLog", side_effect=SQLAlchemyError("boom")):
+            response = await slack_client.delete("/api/v1/slack/oauth/disconnect")
+
+        assert response.status_code == status.HTTP_200_OK
+        assert await WorkspaceService().get_connected_or_none(session) is None
 
 
 def test_plugin_disabled_message_renders_in_the_active_locale(translation_catalog: AddTranslation) -> None:
