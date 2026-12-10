@@ -10,16 +10,13 @@ import { useOptionFilter, useScopeLabel } from "@/core/permissions/hooks";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type { GroupResponse, RoleResponse, Scope, ScopeObject } from "@/core/permissions/types";
 
-/** The type of object a scope names, spelled as the catalog section its search takes words from. */
+/** The type of object a scope names, as the catalog spells it. */
 type ObjectType = "groups" | "roles";
 
-/** The scopes that name one of their objects, with the type of object each names. */
+/** The type of object each scope names. */
 const OBJECT_TYPES: Record<string, ObjectType | undefined> = { group: "groups", role: "roles" };
 
-/**
- * Lets the user choose where a role applies: one of `scopes`, and which group or role for those two.
- * A scope whose object it cannot ask for is left out.
- */
+/** Selects the scope a role is assigned at. */
 export function ScopePicker({
   scopes,
   roles,
@@ -27,7 +24,7 @@ export function ScopePicker({
   value,
   onChange,
 }: {
-  /** The scopes the role can be given at. */
+  /** The scopes the role can be assigned at. */
   scopes: string[];
   roles: RoleResponse[];
   groups: GroupResponse[];
@@ -39,8 +36,7 @@ export function ScopePicker({
   const warningId = useId();
   const radioName = useId();
   const objectType = value ? OBJECT_TYPES[value.name] : undefined;
-  // Built once per scope and list, so the search sees the same options on every render and keeps
-  // its highlight.
+  // Memoised so the search keeps its highlight between renders.
   const objects = useMemo((): ScopeObject[] => {
     switch (objectType) {
       case "groups":
@@ -117,10 +113,7 @@ export function ScopePicker({
   );
 }
 
-/**
- * A search over the groups or the roles that chooses one; changing the search forgets the one
- * chosen.
- */
+/** Selects one of a scope's objects from a search. */
 function ObjectSearch({
   objectType,
   options,
