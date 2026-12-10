@@ -5,8 +5,20 @@ import { renderWithIntl } from "@/tests/intl";
 import { GroupPicker } from "@/core/permissions/components/ui/GroupPicker";
 import type { GroupResponse } from "@/core/permissions/types";
 
-const CS_STAFF: GroupResponse = { id: 3, name: "CS staff", description: "Computer science" };
-const MATH: GroupResponse = { id: 4, name: "Math instructors", description: null };
+const CS_STAFF: GroupResponse = {
+  id: 3,
+  name: "CS staff",
+  description: "Computer science",
+  member_count: 0,
+  role_count: 0,
+};
+const MATH: GroupResponse = {
+  id: 4,
+  name: "Math instructors",
+  description: null,
+  member_count: 0,
+  role_count: 0,
+};
 
 /** The group search box. */
 function getSearch() {
