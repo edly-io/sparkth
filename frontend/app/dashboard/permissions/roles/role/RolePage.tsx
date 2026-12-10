@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronRight, Copy, Pencil, Trash2 } from "lucide-react";
+import { Copy, Pencil, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRoleEditor } from "@/app/dashboard/permissions/roles/role/hooks";
 import { useAuth } from "@/core/auth/hooks";
@@ -12,6 +11,7 @@ import { Button } from "@/core/components/ui/Button";
 import { Spinner } from "@/core/components/ui/Spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/Tabs";
 import { createRole, deleteRole } from "@/core/permissions/client";
+import { PermissionsBreadcrumb } from "@/core/permissions/components/layout/PermissionsBreadcrumb";
 import { CreateRoleDialog } from "@/core/permissions/components/ui/CreateRoleDialog";
 import { DeleteRoleDialog } from "@/core/permissions/components/ui/DeleteRoleDialog";
 import { EditRoleDialog } from "@/core/permissions/components/ui/EditRoleDialog";
@@ -86,25 +86,10 @@ export default function RolePage() {
 
   return (
     <div className="space-y-6">
-      <nav aria-label={t("breadcrumb")}>
-        <ol className="flex items-center gap-1.5 text-sm text-muted-foreground">
-          <li>{tPermissions("title")}</li>
-          <li aria-hidden="true">
-            <ChevronRight className="h-4 w-4" />
-          </li>
-          <li>
-            <Link href={ROLES_PATH} className="hover:text-foreground">
-              {tPermissions("nav.roles")}
-            </Link>
-          </li>
-          <li aria-hidden="true">
-            <ChevronRight className="h-4 w-4" />
-          </li>
-          <li aria-current="page" className="font-medium text-foreground">
-            {name}
-          </li>
-        </ol>
-      </nav>
+      <PermissionsBreadcrumb
+        parent={{ href: ROLES_PATH, label: tPermissions("nav.roles") }}
+        current={name}
+      />
       <header className="space-y-2">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-bold text-foreground sm:text-3xl">{name}</h1>
