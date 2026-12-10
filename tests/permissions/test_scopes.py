@@ -1,3 +1,5 @@
+import logging
+
 import pytest
 from sqlalchemy import inspect
 from sqlmodel import Field
@@ -230,6 +232,15 @@ class _CodedThing(ScopeObjectMixin):
     code: str
 
 
+class _SluggedThing(ScopeObjectMixin, table=True):
+    __tablename__ = "test_scope_object_slugged_thing"
+    scope = PermissionScope("slugged_thing", parent=GLOBAL)
+    scope_id_field_name = "slug"
+
+    id: int | None = Field(default=None, primary_key=True)
+    slug: str = Field(unique=True)
+
+
 class _SecondWidget(ScopeObjectMixin):
     scope = _Widget.scope
     id: int
@@ -271,6 +282,17 @@ def test_scope_ids_parse_to_the_id_column_type_and_drop_ids_that_do_not_convert(
 
 def test_every_spelling_of_a_scope_id_converts_to_the_same_value() -> None:
     assert parse_scope_ids(_Widget, ["7", "07", " 7 ", "+7"]) == {"7": 7, "07": 7, " 7 ": 7, "+7": 7}
+
+
+def test_scope_ids_of_a_string_column_are_kept_as_written() -> None:
+    assert parse_scope_ids(_SluggedThing, ["intro", "07"]) == {"intro": "intro", "07": "07"}
+
+
+def test_a_scope_id_that_does_not_convert_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING, logger="sparkth.core.permissions.scopes.mixins"):
+        parse_scope_ids(_Widget, ["abc"])
+
+    assert "abc" in caplog.text
 
 
 def test_scope_id_reads_the_named_field() -> None:

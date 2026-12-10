@@ -56,7 +56,7 @@ def nested_scopes(monkeypatch: pytest.MonkeyPatch) -> None:
     register_nested_scopes(monkeypatch)
 
 
-async def course_id_42() -> int:
+async def get_course_id_42() -> int:
     return 42
 
 
@@ -242,7 +242,7 @@ async def test_a_guard_given_an_id_by_a_dependency_checks_the_stored_path(
     session: AsyncSession, gated_client: Callable[..., AsyncClient], org_id: str, expected: int
 ) -> None:
     user = await _seed_course_and_holder(session, org_id)
-    dep = Permission("assignment.grade").require_for_object(COURSE, course_id_42)
+    dep = Permission("assignment.grade").require_for_object(COURSE, get_course_id_42)
     async with gated_client(dep, user) as client:
         assert (await client.get("/probe")).status_code == expected
 

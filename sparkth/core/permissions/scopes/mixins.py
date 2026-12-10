@@ -6,16 +6,20 @@ its scope, so the model of a scope can be looked up by that name. The mixin also
 condition that matches the records a set of role assignments covers.
 """
 
+import logging
 from collections.abc import Iterable
 from typing import ClassVar
 
 from sqlalchemy import ColumnElement, event, false, func, literal, or_
 from sqlalchemy.orm import Mapped, Mapper
+from sqlalchemy.types import TypeDecorator
 from sqlmodel import Field, SQLModel, col
 
 from sparkth.core.permissions.constants import SCOPE_PATH_SEPARATOR, SCOPE_SEGMENT_SEPARATOR
 from sparkth.core.permissions.scopes import PermissionScope, get_scope_path
 from sparkth.lib.hooks import KeyedItemHook
+
+logger = logging.getLogger(__name__)
 
 
 class ScopeObjectMixin(SQLModel):
@@ -123,12 +127,15 @@ def parse_scope_ids(model: type[ScopeObjectMixin], scope_ids: Iterable[str]) -> 
         Each id that converts, with its converted value.
     """
     column_type = getattr(model, model.scope_id_field_name).type
+    # A wrapped column type, such as the one a str field gets, has no Python type of its own.
+    if isinstance(column_type, TypeDecorator):
+        column_type = column_type.impl_instance
     parsed: dict[str, object] = {}
     for scope_id in scope_ids:
         try:
             parsed[scope_id] = column_type.python_type(scope_id)
         except ValueError:
-            continue
+            logger.warning("Skipped scope object id %r: it is not a valid id of %s", scope_id, model.__name__)
     return parsed
 
 
