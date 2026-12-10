@@ -95,6 +95,9 @@ sentence, and put anything longer once in the class description.
 - Private helper (`_name`): the same docstring a public function gets, with every section that applies.
 - Override: a docstring that says what this version does, as for any method.
 - Migration `upgrade` and `downgrade`: one line that says what changes in the database.
+- Route function: never write an HTTP status code such as 404 or 409. Say what the route refuses in
+  words, and name the exception it raises under `Raises:`. The status for each exception is set in
+  one place and can change, so a number in a docstring goes stale.
 
 **Leave out:**
 

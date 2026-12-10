@@ -280,6 +280,29 @@ class Permission:
     """
 ```
 
+A route docstring that gives status codes:
+
+```python
+async def delete_role(role_id: int, session: AsyncSession) -> None:
+    """Delete a role and its assignments. Refused with 409 for a role shipped with Sparkth. Returns 204."""
+```
+
+Plain. It names the exceptions and leaves the status codes out:
+
+```python
+async def delete_role(role_id: int, session: AsyncSession) -> None:
+    """Delete a role and its assignments.
+
+    Args:
+        role_id: The role to delete.
+        session: The database session to write through.
+
+    Raises:
+        RoleNotFound: No role has that id.
+        RoleIsBuiltin: The role is shipped with Sparkth.
+    """
+```
+
 Machine-sounding sentences, and missing sections:
 
 ```python
