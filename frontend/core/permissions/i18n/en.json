@@ -28,11 +28,18 @@
     "people": {
       "loading": "Loading who has access…",
       "loadFailed": "Couldn't load who has access. Try again later.",
-      "search": "Search people",
+      "filter": {
+        "label": "Filter people",
+        "placeholder": "Filter people, e.g. role:admin where:plugin",
+        "clear": "Clear filter",
+        "suggestions": "Filter suggestions",
+        "role": "Filter by role",
+        "where": "Filter by where the role applies",
+        "matches": "{count, plural, one {# person matches} other {# people match}}",
+        "rolesFailed": "Couldn't load the roles, so the list can't be filtered by role. Try again later."
+      },
       "empty": "No roles have been given to anyone yet.",
       "noMatches": "No matching assignments found.",
-      "allRoles": "All roles",
-      "anywhere": "Anywhere",
       "showing": "Showing {shown, number} of {total, number}",
       "more": "Show more",
       "moreFailed": "Couldn't load more. Try again.",
