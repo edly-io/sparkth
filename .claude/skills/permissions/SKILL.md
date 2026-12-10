@@ -16,7 +16,7 @@ declare, how to gate a route, the audit trail) is in
 
 A permission name is a permanent contract. `can()` matches it literally against every
 `role_permission` row that grants it, the migrations that seed those grants carry it as a
-literal, and the frontend mirrors it by hand. Rename it after it has been granted and every
+literal, and the frontend's generated permission names carry it. Rename it after it has been granted and every
 holder loses access at once. Rename or drop it and the old rows stay behind until a data
 migration cleans them up. Which roles hold it on deploy
 is a privilege decision. None of that is yours.
@@ -90,5 +90,6 @@ All are explained in the guide; none is a judgement call.
   into a migration, and never edit an existing one. Generate it with the `database-migrations`
   skill.
 - **Keep every mirror of the vocabulary in sync.** A new permission goes in the guide's
-  *Shipped with the app* table and in the frontend `PermissionName` union, which mirrors the
-  vocabulary by hand.
+  *Shipped with the app* table by hand. The frontend names are generated from the registry: run
+  `make frontend.build.api` after the change and never edit them. Commit the regenerated files in the same change as
+  the permission, because `make test.frontend.api` fails while they are out of date.
