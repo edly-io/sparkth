@@ -58,8 +58,8 @@ from sparkth.core.permissions.engine import (
     PermissionCheckQuery,
     batched_can,
     can,
-    get_accessible_scope_grants,
     get_accessible_scope_object_ids,
+    get_accessible_scope_role_assignments,
     has_role,
 )
 from sparkth.core.permissions.enums import PermissionRisk
@@ -85,8 +85,8 @@ __all__ = [
     "assign_role_to_group",
     "batched_can",
     "can",
-    "get_accessible_scope_grants",
     "get_accessible_scope_object_ids",
+    "get_accessible_scope_role_assignments",
     "get_listed_owner_id",
     "object_id_str_to_int",
     "get_group_by_name",

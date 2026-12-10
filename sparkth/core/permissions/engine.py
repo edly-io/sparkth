@@ -2,10 +2,10 @@
 
 A user's roles are their own active assignments plus the assignments of any group they actively
 belong to, both matched against the same scope chain. It answers whether a permission or role is held
-at one scope object, and at which objects of a scope a permission is held. It gives the grants that
-cover the objects of a scope, held at the scope itself or at an ancestor object. It also answers many
-permission checks at once from one read of the user's grants. The write operations (assigning and
-revoking roles) never cascade and live elsewhere.
+at one scope object, and at which objects of a scope a permission is held. It gives the role
+assignments that cover the objects of a scope, held at the scope itself or at an ancestor object. It
+also answers many permission checks at once from one read of the user's role assignments. The write
+operations (assigning and revoking roles) never cascade and live elsewhere.
 """
 
 from collections import defaultdict
@@ -218,14 +218,14 @@ async def get_accessible_scope_object_ids(
     """
     permission_scope.validate_listable()
     permission_scope.validate_flat()
-    grants = await get_accessible_scope_grants(user, permission, permission_scope, session)
-    return None if grants is None else {object_id for _, object_id in grants}
+    role_assignments = await get_accessible_scope_role_assignments(user, permission, permission_scope, session)
+    return None if role_assignments is None else {object_id for _, object_id in role_assignments}
 
 
-def _reduce_accessible_grants(
-    grant_rows: Iterable[tuple[str, str | None]], permission_scope: PermissionScope
+def _reduce_accessible_role_assignments(
+    role_assignment_rows: Iterable[tuple[str, str | None]], permission_scope: PermissionScope
 ) -> set[tuple[str, str]] | None:
-    """Reduce a user's grant rows to the grants that cover the objects of a scope.
+    """Reduce a user's role assignment rows to the role assignments that cover the objects of a scope.
 
     Each row is a scope name and an object id. The chain is the scope and its ancestor scopes. A row counts
     by where it sits on the chain:
@@ -234,12 +234,13 @@ def _reduce_accessible_grants(
       counts when it is objectless.
     - A row at the scope or at an object-bearing ancestor scope, with an object id, becomes a pair of
       that scope name and object id.
-    - A row at an object-bearing scope with no object id grants nothing and is dropped.
+    - A row at an object-bearing scope with no object id gives nothing and is dropped.
     - A row at an objectless scope with an object id is dropped too.
     - A row at a scope outside the chain is dropped too.
 
     Args:
-        grant_rows: The rows of the grants the user holds, each a scope name and an object id.
+        role_assignment_rows: The rows of the role assignments the user holds, each a scope name and an
+            object id.
         permission_scope: The scope whose objects are listed.
 
     Returns:
@@ -249,41 +250,42 @@ def _reduce_accessible_grants(
     chain = [permission_scope, *permission_scope.get_parents()]
     objectless_names = {scope.name for scope in chain if isinstance(scope, ObjectlessPermissionScope)}
     object_names = {scope.name for scope in chain} - objectless_names
-    grants: set[tuple[str, str]] = set()
-    for scope_name, object_id in grant_rows:
+    role_assignments: set[tuple[str, str]] = set()
+    for scope_name, object_id in role_assignment_rows:
         if scope_name in objectless_names and object_id is None:
             return None
         if scope_name in object_names and object_id is not None:
-            grants.add((scope_name, object_id))
-    return grants
+            role_assignments.add((scope_name, object_id))
+    return role_assignments
 
 
-async def get_accessible_scope_grants(
+async def get_accessible_scope_role_assignments(
     user: User,
     permission: "Permission",
     permission_scope: PermissionScope,
     session: AsyncSession,
 ) -> set[tuple[str, str]] | None:
-    """Get the grants that let a user use a permission on the objects of a scope.
+    """Get the role assignments that let a user use a permission on the objects of a scope.
 
-    A grant counts when it is held at the scope itself or at one of its ancestor scopes, because a grant at
-    an ancestor object covers every object beneath it. Grants come from the user's own active assignments
-    and from active assignments of the groups the user actively belongs to. They are read in one query.
+    A role assignment counts when it is held at the scope itself or at one of its ancestor scopes, because
+    a role assignment at an ancestor object covers every object beneath it. The user's own active role
+    assignments count, and so do those of the groups the user actively belongs to. They are read in one
+    query.
 
     Args:
-        user: The user whose grants are read.
-        permission: The permission the grants must carry.
+        user: The user whose role assignments are read.
+        permission: The permission the role assignments must carry.
         permission_scope: The scope whose objects are listed.
         session: The database session to read through.
 
     Returns:
-        ``None`` when a grant at an objectless scope covers every object. An empty set when the permission
-        is held nowhere. Otherwise the grants, each a pair of scope name and object id.
+        ``None`` when a role assignment at an objectless scope covers every object. An empty set when the
+        permission is held nowhere. Otherwise the role assignments, each a pair of scope name and object id.
     """
     scope_names = {permission_scope.name, *(parent.name for parent in permission_scope.get_parents())}
-    grants = _select_user_grants(user.id, {permission.name}, scope_names)
-    result = await session.exec(select(grants.c.scope, grants.c.scope_object_id))
-    return _reduce_accessible_grants(result.all(), permission_scope)
+    role_assignments = _select_user_grants(user.id, {permission.name}, scope_names)
+    result = await session.exec(select(role_assignments.c.scope, role_assignments.c.scope_object_id))
+    return _reduce_accessible_role_assignments(result.all(), permission_scope)
 
 
 def _check_permission_grant(
@@ -307,7 +309,7 @@ def _check_permission_grant(
         True when the grants satisfy the check.
     """
     if scope_path is None and not isinstance(permission_scope, ObjectlessPermissionScope):
-        covered = _reduce_accessible_grants(grants, permission_scope)
+        covered = _reduce_accessible_role_assignments(grants, permission_scope)
         return covered is None or bool(covered)
     return not grants.isdisjoint(permission_scope.scope_chain(scope_path))
 

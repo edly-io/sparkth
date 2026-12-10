@@ -542,7 +542,7 @@ time (a wiring error, never a silent 403).
   the guard checks at depends on the id:
 
     - An id of a stored object, in a scope that has a table model, is checked at the path stored for the
-      object, so a grant at an ancestor object authorizes the route.
+      object, so a role assignment at an ancestor object authorizes the route.
     - An id with no stored object is checked at the one-segment path `<scope name>:<id>`.
     - Every id of a scope that has no table model is checked at the one-segment path too, and the guard
       runs no query for such a scope.
@@ -551,7 +551,7 @@ time (a wiring error, never a silent 403).
   FastAPI dependency returning the id as a `str` or `int`, or the loaded `ScopeObjectMixin` record:
 
     - An id is handled as in `require()`.
-    - A record is checked at its own `scope_path`, so a grant at an ancestor object authorizes it. The
+    - A record is checked at its own `scope_path`, so a role assignment at an ancestor object authorizes it. The
       guard runs no lookup query for a record, so return the record when the route already loaded it.
 
   A record is checked at its own scope, so to
@@ -634,9 +634,9 @@ async def list_groups(
     return await load_groups(object_id_str_to_int(accessible_ids), session)  # your own query
 ```
 
-**List a scope that has a table model** — a grant at an ancestor object should list the records beneath
-it, and a set of ids of the scope itself cannot say that. When the objects of a scope are the records of a
-table model that inherits `ScopeObjectMixin` (see below), gate the list route with
+**List a scope that has a table model** — a role assignment at an ancestor object should list the records
+beneath it, and a set of ids of the scope itself cannot say that. When the objects of a scope are the
+records of a table model that inherits `ScopeObjectMixin` (see below), gate the list route with
 `.require_for_any_record(Model)`. The dependency gives the route a SQL condition to add to its own query.
 What it gives depends on where the caller holds the permission:
 
@@ -653,11 +653,12 @@ What it gives depends on where the caller holds the permission:
 
 Two helpers sit underneath it:
 
-- `get_accessible_scope_grants(user, permission, scope, session)` returns the grants as
-  `(scope name, object id)` pairs. It returns `None` when the permission is held everywhere and an empty
-  set when it is held nowhere.
-- The model's `build_accessible_filter(grants)` turns the pairs into the condition. A record matches by its
-  own id, or when its stored parent path holds a pair as a whole segment, compared by exact text.
+- `get_accessible_scope_role_assignments(user, permission, scope, session)` returns the role assignments
+  as `(scope name, object id)` pairs. It returns `None` when the permission is held everywhere and an
+  empty set when it is held nowhere.
+- The model's `build_accessible_filter(role_assignments)` turns the pairs into the condition. A record
+  matches by its own id, or when its stored parent path holds a pair as a whole segment, compared by exact
+  text.
 
 A route that must answer an empty list in place of 403 for a caller who holds the permission nowhere calls
 these two helpers in its own dependency. No audit row is written then.
@@ -754,7 +755,7 @@ To turn object ids into the paths a check runs at, call `get_scope_paths(scope, 
 with the id in `scope_object_id` and the path in `scope_path`. The path depends on what is stored:
 
 - The id of a stored object, in a scope that has a table model, gets the path stored for the object.
-  That path includes the ancestor objects, so a grant held at one of them counts.
+  That path includes the ancestor objects, so a role assignment held at one of them counts.
 - An id with no stored object gets the one-segment path `<scope name>:<id>`.
 - Every id of a scope that has no table model gets the one-segment path too.
 
@@ -771,17 +772,17 @@ from one read of the user's grants.
 What a check answers depends on what it names:
 
 - With the `scope_object_id` of a stored object, in a scope that has a table model, the check runs at the
-  path stored for the object. A grant at an ancestor object answers `true`: `assignment.grade` held at
+  path stored for the object. A role assignment at an ancestor object answers `true`: `assignment.grade` held at
   `org:5` is `true` for a `course` stored under that org.
 - With a `scope_object_id` that names no stored object, the check runs at the one-segment path
-  `<scope name>:<id>`. Only a grant at the object itself or at an objectless ancestor answers `true`.
+  `<scope name>:<id>`. Only a role assignment at the object itself or at an objectless ancestor answers `true`.
 - With a `scope_object_id` in a scope that has no table model, the check runs at the one-segment path too.
 - Without `scope_object_id`, an object-bearing scope answers `true` when the user holds the permission in
   any of three places: at an object of the scope, at an object of an ancestor scope, or at an objectless
   ancestor. `require_for_any_object()` and `require_for_any_record()` apply the same rule.
-  `{"permission": "group.read", "scope": "group"}` is `true` for a grant at `global` or at any
-  `group:<id>`. `{"permission": "assignment.grade", "scope": "course"}` is `true` for a grant at any
-  `org:<id>`, even when no course is stored under that org.
+  `{"permission": "group.read", "scope": "group"}` is `true` for a role assignment at `global` or at any
+  `group:<id>`. `{"permission": "assignment.grade", "scope": "course"}` is `true` for a role assignment at
+  any `org:<id>`, even when no course is stored under that org.
 - An objectless scope answers for the scope itself.
 
 A check without a scope, an unknown permission or scope name, or a `scope_object_id` containing `/`

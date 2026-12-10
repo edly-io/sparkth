@@ -59,20 +59,23 @@ async def quizzes(session: AsyncSession) -> None:
     await session.commit()
 
 
-async def _create_user_with_grant(session: AsyncSession, username: str, grant: tuple[str, str | None] | None) -> User:
+async def _create_user_with_role_assignment(
+    session: AsyncSession, username: str, role_assignment: tuple[str, str | None] | None
+) -> User:
     """Create a user who holds ``group.read`` at one scope object, or nowhere.
 
     Args:
         session: The database session to write through.
         username: The name of the new user.
-        grant: The scope name and object id to grant ``group.read`` at, or ``None`` to grant it nowhere.
+        role_assignment: The scope name and object id to assign ``group.read`` at, or ``None`` to assign
+            it nowhere.
 
     Returns:
         The user, committed to the database.
     """
     user = await make_user(session, username)
-    if grant is not None:
-        scope, scope_object_id = grant
+    if role_assignment is not None:
+        scope, scope_object_id = role_assignment
         role = await make_role(session, f"{username}-role", ["group.read"])
         await add_role_assignment(session, user, role, scope, scope_object_id)
     await session.commit()
@@ -82,7 +85,7 @@ async def _create_user_with_grant(session: AsyncSession, username: str, grant: t
 
 @pytest.mark.usefixtures("quizzes")
 @pytest.mark.parametrize(
-    ("grant", "expected"),
+    ("role_assignment", "expected"),
     [
         pytest.param(("nested_org", "5"), [1, 3], id="ancestor-gets-its-descendants"),
         pytest.param((GLOBAL.name, None), [1, 2, 3, 4, 5], id="global-gets-every-record"),
@@ -90,13 +93,13 @@ async def _create_user_with_grant(session: AsyncSession, username: str, grant: t
         pytest.param(("nested_quiz", "2"), [2], id="holder-at-one-quiz-gets-that-quiz"),
     ],
 )
-async def test_the_route_lists_the_records_the_grant_covers(
+async def test_the_route_lists_the_records_the_role_assignment_covers(
     session: AsyncSession,
     gated_client: Callable[..., AsyncClient],
-    grant: tuple[str, str | None],
+    role_assignment: tuple[str, str | None],
     expected: list[int],
 ) -> None:
-    user = await _create_user_with_grant(session, "alice", grant)
+    user = await _create_user_with_role_assignment(session, "alice", role_assignment)
     async with gated_client(user=user, endpoint=list_quiz_ids) as client:
         response = await client.get("/probe")
     assert response.status_code == 200
@@ -107,7 +110,7 @@ async def test_the_route_lists_the_records_the_grant_covers(
 async def test_holder_nowhere_is_refused_and_the_refusal_is_audited(
     session: AsyncSession, gated_client: Callable[..., AsyncClient], audit_events: AuditEventsFetcher
 ) -> None:
-    user = await _create_user_with_grant(session, "carol", None)
+    user = await _create_user_with_role_assignment(session, "carol", None)
     async with gated_client(user=user, endpoint=list_quiz_ids) as client:
         response = await client.get("/probe")
     assert response.status_code == 403

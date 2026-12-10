@@ -1,4 +1,4 @@
-"""Tests for the query condition that matches the records a set of grants covers."""
+"""Tests for the query condition that matches the records a set of role assignments covers."""
 
 import pytest
 from sqlmodel import select
@@ -26,7 +26,7 @@ async def quizzes(session: AsyncSession) -> None:
 
 @pytest.mark.usefixtures("quizzes")
 @pytest.mark.parametrize(
-    ("grants", "expected"),
+    ("role_assignments", "expected"),
     [
         pytest.param({("nested_org", "5")}, [1, 3], id="ancestor-at-the-root-in-exact-case"),
         pytest.param({("nested_course", "9")}, [1, 4], id="ancestor-as-last-or-only-segment"),
@@ -35,8 +35,8 @@ async def quizzes(session: AsyncSession) -> None:
         pytest.param({("nested_org", "5_")}, [], id="underscore-is-literal"),
         pytest.param({("nested_org", "%")}, [], id="percent-is-literal"),
         pytest.param({("nested_quiz", "abc")}, [], id="id-that-does-not-fit"),
-        pytest.param(set(), [], id="no-grants"),
-        pytest.param({("nested_org", "5/nested_course:9")}, [], id="slash-in-an-id-grants-nothing"),
+        pytest.param(set(), [], id="no-role-assignments"),
+        pytest.param({("nested_org", "5/nested_course:9")}, [], id="slash-in-an-id-matches-nothing"),
         pytest.param({("nested_course", "1")}, [], id="segment-prefix-does-not-match"),
         pytest.param({("nested_quiz", "02")}, [], id="non-canonical-own-id"),
         pytest.param(
@@ -48,10 +48,10 @@ async def quizzes(session: AsyncSession) -> None:
         pytest.param({("nested_course", "1_")}, [], id="underscore-is-literal-past-the-first-segment"),
     ],
 )
-async def test_the_filter_matches_the_records_the_grants_cover(
-    session: AsyncSession, grants: set[tuple[str, str]], expected: list[int]
+async def test_the_filter_matches_the_records_the_role_assignments_cover(
+    session: AsyncSession, role_assignments: set[tuple[str, str]], expected: list[int]
 ) -> None:
-    rows = await session.exec(select(NestedQuiz.id).where(NestedQuiz.build_accessible_filter(grants)))
+    rows = await session.exec(select(NestedQuiz.id).where(NestedQuiz.build_accessible_filter(role_assignments)))
 
     assert sorted(i for i in rows.all() if i is not None) == expected
 

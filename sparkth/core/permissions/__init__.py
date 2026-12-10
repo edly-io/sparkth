@@ -20,7 +20,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.core.i18n import gettext_noop
 from sparkth.core.models.user import User
 from sparkth.core.permissions.dependencies import build_scope_path_dependency
-from sparkth.core.permissions.engine import can, get_accessible_scope_grants, get_accessible_scope_object_ids
+from sparkth.core.permissions.engine import can, get_accessible_scope_object_ids, get_accessible_scope_role_assignments
 from sparkth.core.permissions.enums import PermissionRisk
 from sparkth.core.permissions.exceptions import PermissionNotFound
 from sparkth.core.permissions.scopes import GLOBAL, GROUP, PLUGIN, ROLE, USER, WHITELIST, PermissionScope
@@ -211,7 +211,7 @@ class Permission:
         The path the check runs at depends on the id in ``scope_param``:
 
         - An id of a stored object, in a scope that has a table model, is checked at the path stored
-          for the object, so a grant at an ancestor object authorizes it.
+          for the object, so a role assignment at an ancestor object authorizes it.
         - An id with no stored object is checked at a path of one segment.
         - Every id of a scope that has no table model is checked at a path of one segment too.
 
@@ -247,10 +247,10 @@ class Permission:
         The path the check runs at depends on what ``scope_object_id`` gives:
 
         - An id of a stored object, in a scope that has a table model, is checked at the path stored
-          for the object, so a role granted at an ancestor object authorizes it too.
+          for the object, so a role assigned at an ancestor object authorizes it too.
         - An id with no stored object is checked at a path of one segment.
         - Every id of a scope that has no table model is checked at a path of one segment too.
-        - A record is checked at its own ``scope_path``, with no lookup, so a role granted at an
+        - A record is checked at its own ``scope_path``, with no lookup, so a role assigned at an
           ancestor object authorizes it too.
         - ``None`` is checked at the scope itself, so a caller holding the permission only at objects
           is refused with 403 and cannot tell a missing object from one they may not access. The route
@@ -333,12 +333,12 @@ class Permission:
             current_user: User = Depends(get_current_user),
             session: AsyncSession = Depends(get_async_session),
         ) -> ColumnElement[bool] | None:
-            grants = await get_accessible_scope_grants(current_user, self, model.scope, session)
-            if grants is None:
+            role_assignments = await get_accessible_scope_role_assignments(current_user, self, model.scope, session)
+            if role_assignments is None:
                 return None
-            if not grants:
+            if not role_assignments:
                 await self._deny(model.scope, None)
-            return model.build_accessible_filter(grants)
+            return model.build_accessible_filter(role_assignments)
 
         return dependency
 

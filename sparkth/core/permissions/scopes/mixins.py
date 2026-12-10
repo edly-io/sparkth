@@ -1,9 +1,9 @@
 """Model mixins for the objects a permission scope names.
 
 A table model that adopts the mixin here gets a scope and a path. A permission check uses the path
-to find the grants that cover a record. Each such model is registered under the name of its scope,
-so the model of a scope can be looked up by that name. The mixin also builds the query condition
-that matches the records a set of grants covers.
+to find the role assignments that cover a record. Each such model is registered under the name of
+its scope, so the model of a scope can be looked up by that name. The mixin also builds the query
+condition that matches the records a set of role assignments covers.
 """
 
 from collections.abc import Iterable
@@ -21,7 +21,7 @@ from sparkth.lib.hooks import KeyedItemHook
 class ScopeObjectMixin(SQLModel):
     """One object of a permission scope, such as a course or a conversation.
 
-    A table model adopts this so that its records have a place in the scope tree. A role granted at an
+    A table model adopts this so that its records have a place in the scope tree. A role assigned at an
     ancestor object of a record also covers the record. A table model cannot replace ``scope_id`` with its
     own.
 
@@ -52,26 +52,27 @@ class ScopeObjectMixin(SQLModel):
         return build_scope_path(self.scope, self.scope_id, self.parent_scope_path)
 
     @classmethod
-    def build_accessible_filter(cls, grants: Iterable[tuple[str, str]]) -> ColumnElement[bool]:
-        """Build the query condition that matches the records a set of grants covers.
+    def build_accessible_filter(cls, role_assignments: Iterable[tuple[str, str]]) -> ColumnElement[bool]:
+        """Build the query condition that matches the records a set of role assignments covers.
 
-        Each grant is a scope name and an object id. What it matches depends on where it is held:
+        Each role assignment is a scope name and an object id. What it matches depends on where it is held:
 
-        - A grant at the model's own scope matches the record with that id. The id must convert to the type
-          of the scope id column and be written the way the value is stored: ``7`` matches, ``07`` does not.
-        - A grant at another scope, such as an ancestor, matches every record whose stored parent path holds
-          that scope name and id as a whole segment, compared by exact text.
-        - A grant whose id holds the path separator matches nothing.
+        - A role assignment at the model's own scope matches the record with that id. The id must convert
+          to the type of the scope id column and be written the way the value is stored: ``7`` matches,
+          ``07`` does not.
+        - A role assignment at another scope, such as an ancestor, matches every record whose stored parent
+          path holds that scope name and id as a whole segment, compared by exact text.
+        - A role assignment whose id holds the path separator matches nothing.
 
         Args:
-            grants: The grants to match, each a pair of scope name and object id.
+            role_assignments: The role assignments to match, each a pair of scope name and object id.
 
         Returns:
-            A condition on the model's table. It matches nothing when no grant gives a condition.
+            A condition on the model's table. It matches nothing when no role assignment gives a condition.
         """
         own_ids: list[str] = []
         conditions: list[ColumnElement[bool]] = []
-        for scope_name, scope_id in grants:
+        for scope_name, scope_id in role_assignments:
             if SCOPE_PATH_SEPARATOR in scope_id:
                 continue
             if scope_name == cls.scope.name:
