@@ -20,7 +20,8 @@ const SHOWN_SCOPES = ["group", "role", "whitelist", "global"] as const satisfies
 
 /**
  * Lets the user choose where a role applies, among `scopes`: a scope and, for one group or one
- * role, which one. Warns that the whole platform applies everywhere.
+ * role, which one. Warns that the whole platform applies everywhere, and says so when it can show
+ * none of `scopes`.
  */
 export function ScopePicker({
   scopes,
@@ -50,11 +51,16 @@ export function ScopePicker({
     [roles],
   );
 
+  const shownScopes = SHOWN_SCOPES.filter((scope) => scopes.includes(scope));
+
+  if (shownScopes.length === 0) {
+    return <p className="max-w-xl text-sm text-muted-foreground">{t("scope.none")}</p>;
+  }
   return (
     <div className="space-y-4">
       <fieldset className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2.5">
         <legend className="sr-only">{t("steps.where")}</legend>
-        {SHOWN_SCOPES.filter((scope) => scopes.includes(scope)).map((scope) => (
+        {shownScopes.map((scope) => (
           <label
             key={scope}
             className={twMerge(

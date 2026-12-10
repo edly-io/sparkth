@@ -88,7 +88,7 @@ async function pickRole(name: RegExp) {
   await userEvent.click(screen.getByRole("option", { name }));
 }
 
-/** Shows the page once its roles and groups have loaded. */
+/** Shows the page once it has loaded. */
 async function renderLoaded() {
   renderWithIntl(<AssignRolePage />);
   await screen.findByRole("combobox", { name: "Find users" });
@@ -347,13 +347,11 @@ describe("AssignRolePage", () => {
     },
   );
 
-  it("shows a spinner while the roles and groups load", () => {
+  it("shows a spinner while the page loads", () => {
     listRoles.mockReturnValue(new Promise(() => {}));
     renderWithIntl(<AssignRolePage />);
 
-    expect(
-      screen.getByRole("status", { name: "Loading the roles and groups…" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Loading the page…" })).toBeInTheDocument();
   });
 
   it("says so when the permissions cannot be loaded", async () => {
@@ -361,7 +359,7 @@ describe("AssignRolePage", () => {
     renderWithIntl(<AssignRolePage />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Couldn't load the roles and groups. Try again later.",
+      "Couldn't load the page. Try again later.",
     );
   });
 
@@ -370,7 +368,7 @@ describe("AssignRolePage", () => {
     renderWithIntl(<AssignRolePage />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Couldn't load the roles and groups. Try again later.",
+      "Couldn't load the page. Try again later.",
     );
   });
 });

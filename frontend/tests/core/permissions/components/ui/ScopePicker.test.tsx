@@ -80,6 +80,15 @@ describe("ScopePicker", () => {
     ]);
   });
 
+  it("says so when the role can be given at none of the scopes it shows", () => {
+    renderWithIntl(<Picker scopes={["user"]} />);
+
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("This role can't be given at any scope offered here."),
+    ).toBeInTheDocument();
+  });
+
   it("chooses the whole platform, and warns that it applies everywhere", async () => {
     const onChange = vi.fn();
     renderWithIntl(<Picker onChange={onChange} />);
