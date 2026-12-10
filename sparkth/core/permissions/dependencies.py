@@ -1,13 +1,13 @@
 """Helpers for the scope objects a permission check or a grant names.
 
-``build_scope_path_dependency`` returns the FastAPI dependency that yields the checked object's
-scope path for a route: taken from a path parameter, a fixed id, an async dependency returning
-an id or a scope object record, or ``None`` for an objectless scope. An id of a scope that has a
-table model is looked up, so the check runs at the stored path of its record and a grant at an
-ancestor object counts; an id of any other scope gets the one-segment path. A record the route
-already loaded is checked at its own path, with no lookup. ``object_id_str_to_int`` converts
-the string object ids of grants to the integer ids of the objects they name. One dependency
-names the ``user`` scope object a list route is checked at: the listed owner.
+One helper builds the FastAPI dependency that gives a route the scope path to check. The path comes
+from a path parameter, a fixed id, or an async dependency that returns an id or a record. An
+objectless scope has no path. An id is looked up when its scope has a table model, so the check
+runs at the path stored for the record and a grant at an ancestor object counts. Any other id gets
+a path of one segment. A record the route already loaded is checked at its own path, with no
+lookup. ``object_id_str_to_int`` converts the string object ids of grants to the integer ids of the
+objects they name. One dependency names the ``user`` scope object a list route is checked at: the
+listed owner.
 """
 
 from collections.abc import Awaitable, Callable
@@ -36,14 +36,16 @@ async def _resolve_objectless_scope_path() -> None:
 
 
 def _build_path_param_dependency(permission_scope: PermissionScope, scope_param: str) -> _ScopePathDependency:
-    """Build the dependency yielding the scope path of the object a path parameter of the route names.
+    """Build the dependency that gives the scope path of the object a route's path parameter names.
+
+    The dependency raises RuntimeError when the route has no path parameter of that name.
 
     Args:
-        permission_scope: The scope the object belongs to
-        scope_param: The name of the route's path parameter that holds the object's id
+        permission_scope: The scope the object belongs to.
+        scope_param: The name of the path parameter that holds the object's id.
 
     Returns:
-        A FastAPI dependency yielding the scope path
+        A FastAPI dependency that gives the scope path to check.
     """
 
     async def resolve_scope_path(request: Request, session: AsyncSession = Depends(get_async_session)) -> str:
@@ -62,14 +64,14 @@ def _build_path_param_dependency(permission_scope: PermissionScope, scope_param:
 
 
 def _build_fixed_id_dependency(permission_scope: PermissionScope, object_id: str) -> _ScopePathDependency:
-    """Build the dependency yielding the scope path of the object a fixed id names.
+    """Build the dependency that gives the scope path of the object a fixed id names.
 
     Args:
-        permission_scope: The scope the object belongs to
-        object_id: The id of the object every request is checked against
+        permission_scope: The scope the object belongs to.
+        object_id: The id of the object every request is checked at.
 
     Returns:
-        A FastAPI dependency yielding the scope path
+        A FastAPI dependency that gives the scope path to check.
     """
 
     async def resolve_scope_path(session: AsyncSession = Depends(get_async_session)) -> str:
@@ -82,18 +84,18 @@ def _build_fixed_id_dependency(permission_scope: PermissionScope, object_id: str
 def _build_object_dependency(
     permission_scope: PermissionScope, object_id: Callable[..., Awaitable[str | int | ScopeObjectMixin | None]]
 ) -> _ScopePathDependency:
-    """Build the dependency yielding the scope path of what the ``object_id`` dependency returns.
+    """Build the dependency that gives the scope path of what another dependency returns.
 
-    An id is resolved to its path, which is the stored path of its record when the scope has a table model.
-    A record yields its own path. ``None`` stands for a missing object, which has no path and so is checked
-    at the scope itself.
+    An id gets the path stored for its record when the scope has a table model, and a path of one segment
+    otherwise. A record gives its own path. ``None`` means the object is missing: it has no path, so the
+    check runs at the scope itself.
 
     Args:
-        permission_scope: The scope the object belongs to
-        object_id: An async dependency returning an id, a record or ``None``
+        permission_scope: The scope the object belongs to.
+        object_id: An async dependency that returns an id, a record or ``None``.
 
     Returns:
-        A FastAPI dependency yielding the scope path, or ``None`` for a missing object
+        A FastAPI dependency that gives the scope path to check. It gives ``None`` for a missing object.
     """
 
     async def resolve_scope_path(
@@ -115,19 +117,20 @@ def build_scope_path_dependency(
     scope_param: str | None,
     scope_object_id: str | Callable[..., Awaitable[str | int | ScopeObjectMixin | None]] | None,
 ) -> _ScopePathDependency:
-    """Build the dependency that yields the scope path a route's permission check runs at.
+    """Build the dependency that gives the scope path a route's permission check runs at.
 
-    The path is taken from the path parameter, the fixed id or the id dependency; an objectless scope has
-    no object and so yields ``None``. The path of an id is the stored path of its record when the scope has
-    a table model, so a grant at an ancestor object counts. The path of a loaded record is its own.
+    A route names its object through ``scope_param`` or ``scope_object_id`` and leaves the other ``None``.
+    An id gets the path stored for its record when the scope has a table model, so a grant at an ancestor
+    object counts. A loaded record gives its own path. An objectless scope has no object: both are
+    ``None``, and so is the path.
 
     Args:
-        permission_scope: The scope the object belongs to
-        scope_param: The name of the route path parameter carrying the object id, if any
-        scope_object_id: A fixed id, or an async dependency returning an id, a record or ``None``, if any
+        permission_scope: The scope to check at.
+        scope_param: The name of the path parameter that holds the object's id.
+        scope_object_id: A fixed id, or an async dependency that returns the id or the record.
 
     Returns:
-        A FastAPI dependency yielding the scope path, or ``None`` when there is no object to name
+        A FastAPI dependency that gives the scope path to check.
     """
     if scope_param is not None:
         return _build_path_param_dependency(permission_scope, scope_param)
