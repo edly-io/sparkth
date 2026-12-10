@@ -542,7 +542,7 @@ time (a wiring error, never a silent 403).
   the guard checks at depends on the id:
 
     - An id of a stored object, in a scope that has a table model, is checked at the path stored for the
-      object, so a grant at an ancestor object authorizes the route.
+      object, so a role assignment at an ancestor object authorizes the route.
     - An id with no stored object is checked at the one-segment path `<scope name>:<id>`.
     - Every id of a scope that has no table model is checked at the one-segment path too, and the guard
       runs no query for such a scope.
@@ -551,7 +551,7 @@ time (a wiring error, never a silent 403).
   FastAPI dependency returning the id as a `str` or `int`, or the loaded `ScopeObjectMixin` record:
 
     - An id is handled as in `require()`.
-    - A record is checked at its own `scope_path`, so a grant at an ancestor object authorizes it. The
+    - A record is checked at its own `scope_path`, so a role assignment at an ancestor object authorizes it. The
       guard runs no lookup query for a record, so return the record when the route already loaded it.
 
   A record is checked at its own scope, so to
@@ -723,14 +723,14 @@ from one read of the user's grants.
 What a check answers depends on what it names:
 
 - With the `scope_object_id` of a stored object, in a scope that has a table model, the check runs at the
-  path stored for the object. A grant at an ancestor object answers `true`: `assignment.grade` held at
+  path stored for the object. A role assignment at an ancestor object answers `true`: `assignment.grade` held at
   `org:5` is `true` for a `course` stored under that org.
 - With a `scope_object_id` that names no stored object, the check runs at the one-segment path
-  `<scope name>:<id>`. Only a grant at the object itself or at an objectless ancestor answers `true`.
+  `<scope name>:<id>`. Only a role assignment at the object itself or at an objectless ancestor answers `true`.
 - With a `scope_object_id` in a scope that has no table model, the check runs at the one-segment path too.
 - Without `scope_object_id`, an object-bearing scope answers whether the user holds the permission at any
   of its objects, the same check `require_for_any_object()` makes for a list route:
-  `{"permission": "group.read", "scope": "group"}` is `true` for a grant at `global` or at any
+  `{"permission": "group.read", "scope": "group"}` is `true` for a role assignment at `global` or at any
   `group:<id>`.
 - An objectless scope answers for the scope itself.
 

@@ -5,13 +5,13 @@ the object by an id, which comes from a path parameter, a fixed value or an asyn
 record it already loaded. The path depends on which:
 
 - An id of a stored record, in a scope that has a table model, gets the path stored for the record, so
-  a grant at an ancestor object counts.
+  a role assignment at an ancestor object counts.
 - An id with no stored record gets a path of one segment.
 - Every id of a scope that has no table model gets a path of one segment too.
 - A loaded record gives its own path, with no lookup.
 - An objectless scope has no object, so it has no path.
 
-``object_id_str_to_int`` converts the string object ids of grants to the integer ids of the objects
+``object_id_str_to_int`` converts the string object ids of role assignments to the integer ids of the objects
 they name. One dependency names the ``user`` scope object a list route is checked at: the listed owner.
 """
 
@@ -127,7 +127,7 @@ def build_scope_path_dependency(
     The path depends on what the route gives:
 
     - An id of a stored record, in a scope that has a table model, gets the path stored for the record, so
-      a grant at an ancestor object counts.
+      a role assignment at an ancestor object counts.
     - An id with no stored record gets a path of one segment.
     - Every id of a scope that has no table model gets a path of one segment too.
     - A loaded record gives its own path.
