@@ -497,22 +497,30 @@ names the plugin (`plugin: "<pluginname>"`); the entry shows only while that plu
 ## Permissions (Optional)
 
 A plugin whose backend registers permissions adds their names to the vocabulary that `usePermissionCheck` and
-`usePermissionChecks` are typed against, so a typo'd name fails the typecheck and core names no plugin. Add a
-`src/permissions.d.ts` to the plugin that extends the `PluginPermissions` interface in `lib/permissions/names.ts`
-with one entry holding the union of its names:
+`usePermissionChecks` are typed against, so a typo'd name fails the typecheck. Core names no plugin.
+
+The plugin's `src/permissions.d.ts` holds those names. It is generated, so never edit it. It appears when
+`make frontend.build.api` runs for a plugin whose backend declares a permission and that has a directory under
+`frontend/plugins/`. The file adds one entry, named after the plugin's directory, to the `PluginPermissions`
+interface in `lib/permissions/names.ts`:
 
 ```ts
-// plugins/example-plugin/src/permissions.d.ts
+// plugins/exampleplugin/src/permissions.d.ts
+// Generated from the backend permission registry by `make frontend.build.api`. Do not edit.
+
 export {};
 
 declare module "@/lib/permissions/names" {
   interface PluginPermissions {
-    examplePlugin: "example.thing.read" | "example.thing.write";
+    exampleplugin:
+      | "example.thing.read"
+      | "example.thing.write";
   }
 }
 ```
 
-Removing the plugin's directory removes its names with it.
+Removing the plugin's directory removes its names with it. `make test.frontend.api` fails while the file is out of
+date.
 
 A plugin gates a control on what the signed-in user may do with the hooks from `@/lib/permissions/hooks`.
 `usePermissionCheck` asks about one permission and returns one of `"checking"`, `"allowed"` or
