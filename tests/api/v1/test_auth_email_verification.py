@@ -30,6 +30,7 @@ def enable_registration(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 class TestRegisterSendsVerificationEmail:
+    @pytest.mark.usefixtures("existing_user")
     async def test_creates_unverified_user_and_sends_email(self, client: AsyncClient, session: AsyncSession) -> None:
         email = f"{_uniq('new')}@example.com"
         await _whitelist(session, email)
@@ -68,6 +69,7 @@ class TestRegisterSendsVerificationEmail:
         assert kwargs["name"] == "Alice"
         assert isinstance(kwargs["raw_token"], str)
 
+    @pytest.mark.usefixtures("existing_user")
     async def test_email_is_normalized_to_lowercase(self, client: AsyncClient, session: AsyncSession) -> None:
         """Mixed-case email at registration should be stored lowercased so the
         resend lookup (which lowercases) finds the user."""

@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { ATTACHMENT_SOURCES, type AttachmentSource } from "@/plugins/compose/src/slots/attachments";
 import { Button } from "@/lib/components/ui/Button";
 import { usePlugin } from "@/lib/plugins/context";
-import { MAX_COMBINED_UPLOAD_MB } from "@/plugins/compose/src/constants";
+import { MAX_COMBINED_UPLOAD_BYTES } from "@/plugins/compose/src/constants";
 import { slotItems } from "@/lib/slots";
 
 interface UploadMenuProps {
@@ -78,7 +78,9 @@ export function UploadMenu({ onClose, onUploadFromComputer, onPickSource }: Uplo
           <span className="flex flex-col text-left">
             {t("selectFiles")}
             <span className="text-xs font-normal text-muted-foreground">
-              {t("selectFilesLimit", { limitMb: MAX_COMBINED_UPLOAD_MB })}
+              {t("selectFilesLimit", {
+                limitKb: MAX_COMBINED_UPLOAD_BYTES / 1024,
+              })}
             </span>
           </span>
         </Button>

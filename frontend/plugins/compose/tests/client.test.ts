@@ -10,13 +10,13 @@ import {
   getLastMessage,
   listConversations,
   removeConversationUploadedFile,
-  requestChatCompletionStream,
+  requestConversationTurnStream,
 } from "@/plugins/compose/src/client";
-import type { ChatCompletionRequestBody } from "@/plugins/compose/src/types";
+import type { ConversationTurnRequestBody } from "@/plugins/compose/src/types";
 
 const TOKEN = "test-token";
 
-const COMPLETION_BODY: ChatCompletionRequestBody = {
+const TURN_BODY: ConversationTurnRequestBody = {
   llm_config_id: 7,
   messages: [{ role: "user", content: "hi" }],
   stream: true,
@@ -39,18 +39,30 @@ beforeEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("requestChatCompletionStream", () => {
-  it("POSTs the typed payload to /api/v1/compose/completions and returns the raw Response", async () => {
+describe("requestConversationTurnStream", () => {
+  it("POSTs a turn into a conversation to that conversation's route", async () => {
     const spy = mockFetch("data: {}\n\n");
 
-    const res = await requestChatCompletionStream(TOKEN, COMPLETION_BODY);
+    await requestConversationTurnStream(TOKEN, "conv-1", TURN_BODY);
 
     const request = sentRequest(spy);
-    expect(new URL(request.url).pathname).toBe("/api/v1/compose/completions");
+    expect(new URL(request.url).pathname).toBe("/api/v1/compose/conversations/conv-1/turns");
+    expect(request.method).toBe("POST");
+    expect(request.headers.get("authorization")).toBe("Bearer test-token");
+    await expect(request.clone().json()).resolves.toEqual(TURN_BODY);
+  });
+
+  it("POSTs a first message to /api/v1/compose/conversations and returns the raw Response", async () => {
+    const spy = mockFetch("data: {}\n\n");
+
+    const res = await requestConversationTurnStream(TOKEN, null, TURN_BODY);
+
+    const request = sentRequest(spy);
+    expect(new URL(request.url).pathname).toBe("/api/v1/compose/conversations");
     expect(request.method).toBe("POST");
     expect(request.headers.get("authorization")).toBe("Bearer test-token");
     const sentBody = await request.clone().json();
-    expect(sentBody).toEqual(COMPLETION_BODY);
+    expect(sentBody).toEqual(TURN_BODY);
     expect(res.status).toBe(200);
     await expect(res.text()).resolves.toBe("data: {}\n\n");
   });
@@ -58,7 +70,7 @@ describe("requestChatCompletionStream", () => {
   it("throws ApiRequestError carrying status and detail on non-ok responses", async () => {
     mockFetch({ detail: "No AI Key found for the current user." }, 404);
 
-    const error = await requestChatCompletionStream(TOKEN, COMPLETION_BODY).catch(
+    const error = await requestConversationTurnStream(TOKEN, null, TURN_BODY).catch(
       (e: unknown) => e,
     );
 
@@ -70,7 +82,7 @@ describe("requestChatCompletionStream", () => {
   it("wraps a network failure into a readable Error", async () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
 
-    await expect(requestChatCompletionStream(TOKEN, COMPLETION_BODY)).rejects.toThrow(
+    await expect(requestConversationTurnStream(TOKEN, null, TURN_BODY)).rejects.toThrow(
       /Network error.*Failed to fetch/,
     );
   });
