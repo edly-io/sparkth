@@ -707,7 +707,7 @@ can be checked at two scopes. A single check is a list of one, and `batched_can(
 from one read of the user's grants.
 
 With `scope_object_id`, a check covers that one object, at the path stored for it when its scope has a
-table model. A grant held at an ancestor object therefore answers `true`: `analytics.read` held at `org:5`
+table model. A grant held at an ancestor object therefore answers `true`: `assignment.grade` held at `org:5`
 is `true` for a `course` stored under that org. An id that names no stored object is checked at its
 one-segment path, which only a grant at the object itself or at an objectless ancestor satisfies. Without
 it, an object-bearing scope answers whether the user holds the permission at any of its objects, the same
