@@ -6,7 +6,7 @@ import type { RoleResponse } from "@/core/permissions/types";
 export const ROLE_FILTER_KEY = "role";
 
 /** The filter key that narrows People & access by where a role applies, as in `where:plugin`. */
-export const WHERE_FILTER_KEY = "where";
+export const SCOPE_FILTER_KEY = "where";
 
 /** What a People & access query asks the assignments list for. */
 export interface AssignmentFilters {
@@ -28,19 +28,19 @@ export function getAssignmentFilters(
   query: string,
   roles: Pick<RoleResponse, "id" | "name">[],
 ): AssignmentFilters {
-  const { words: searchWords, filters } = parseQuery(query, [ROLE_FILTER_KEY, WHERE_FILTER_KEY]);
+  const { words: searchWords, filters } = parseQuery(query, [ROLE_FILTER_KEY, SCOPE_FILTER_KEY]);
   const roleValues = filters.get(ROLE_FILTER_KEY);
-  const whereValues = filters.get(WHERE_FILTER_KEY);
+  const scopeValues = filters.get(SCOPE_FILTER_KEY);
   const roleIds = roles
     .filter((role) => roleValues?.has(getRoleFilterValue(role.name)))
     .map((role) => role.id);
-  const scopes = SCOPES.filter((scope) => whereValues?.has(scope));
+  const scopes = SCOPES.filter((scope) => scopeValues?.has(scope));
   return {
     search: searchWords.join(" ").slice(0, MAX_ASSIGNMENT_SEARCH_LENGTH),
     roleIds,
     scopes,
     hasNoMatches:
       (roleValues !== undefined && roleIds.length === 0) ||
-      (whereValues !== undefined && scopes.length === 0),
+      (scopeValues !== undefined && scopes.length === 0),
   };
 }

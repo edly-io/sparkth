@@ -14,7 +14,7 @@ import {
   getAssignmentFilters,
   getRoleFilterValue,
   ROLE_FILTER_KEY,
-  WHERE_FILTER_KEY,
+  SCOPE_FILTER_KEY,
   type AssignmentFilters,
 } from "@/core/permissions/assignmentFilter";
 import { listRoleAssignments, revokeUserRoleAssignment } from "@/core/permissions/client";
@@ -67,7 +67,7 @@ export default function PeoplePage() {
       })),
     },
     {
-      key: WHERE_FILTER_KEY,
+      key: SCOPE_FILTER_KEY,
       description: t("filter.where"),
       values: SCOPES.map((scope) => ({ value: scope, description: t(`scopes.${scope}`) })),
     },
