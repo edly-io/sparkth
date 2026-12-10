@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 
 from sparkth.lib.db import session_scope
 from sparkth.lib.documents import DocumentStatus
-from sparkth.rag.config import get_rag_settings
 from sparkth.rag.document_access import get_readable_document
 from sparkth.rag.retrieval.agent import get_context_via_agent
 from sparkth.rag.retrieval.utils import validate_documents_ready
@@ -107,7 +106,7 @@ async def get_section_chunks(
         exclude_sections: Sections the caller already has, left out when all three headings match.
 
     Returns:
-        The chunks of the wanted sections that are not excluded.
+        Every chunk of the wanted sections that are not excluded.
     """
     if exclude_sections:
         sections = [section for section in sections if SectionRef.model_validate(section) not in exclude_sections]
@@ -115,9 +114,7 @@ async def get_section_chunks(
         document = await get_readable_document(session, document_id)
         if document is None or document.status != DocumentStatus.READY:
             return []
-        chunks = await ChunkStoreService().fetch_chunks_by_sections(
-            session, document_id, sections, get_rag_settings().RAG_DEFAULT_CHUNKS
-        )
+        chunks = await ChunkStoreService().fetch_chunks_by_sections(session, document_id, sections, None)
     return [
         RetrievedChunk(
             source_name=chunk.source_name,
