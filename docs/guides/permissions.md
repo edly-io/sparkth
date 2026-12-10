@@ -193,7 +193,7 @@ is returned together, and `total` is the number of users across all pages. Group
 role a group holds is listed once for each of its members. It lists only the assignments of roles the caller
 holds `role.read` at; a caller who holds it at `global` sees every role, and one who holds it at no role is
 refused with 403. A page past the last one is empty and reports a `total` of 0. `role_id`, `scope` (a scope
-kind) and `search` narrow the list and the total. `role_id` and `scope` each take a list of up to 50 values
+kind) and `search` narrow the list and the total. `role_id` and `scope` each take a list of up to 10 values
 and keep the assignments that match any of them. `search` keeps the users whose name contains every word of
 the text, in any order and whatever its case. It matches the name only, never the email or username. A
 `search` of only spaces is refused. A `role_id` the caller does not have access to is ignored. If the caller
