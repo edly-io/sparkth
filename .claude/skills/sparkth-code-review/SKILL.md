@@ -91,6 +91,15 @@ failure modes) and run `/security-review` for anything touching auth, permission
     aggregations (`any()`, `all()`, `sum()`).
   - Flag misuse of comprehensions for side-effects (e.g., `[print(x) for x in items]`).
 
+### 6. Sparkth Development Guidelines
+- **The Rule List:** The [development guidelines](../../docs/development-guidelines.md) are Sparkth's written rules
+  for functions, naming, classes, modules and packages, imports and exports, database access and routes. Read the
+  document before Step 1.
+- **Every Rule Is a Check:** Check each function, class and module the diff adds or changes against every rule in
+  the document. Raise one finding per broken rule, quote the rule, and show the code that follows it.
+- **Classification & Severity:** Classify the finding as `Project guideline violations`. The rules are requirements,
+  so its severity is `Warning` or `Blocker`, never `Suggestion` or `Nit`.
+
 ---
 
 ## Sparkth Review Examples

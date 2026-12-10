@@ -30,7 +30,7 @@ from sparkth.core.security import create_access_token
 from sparkth.lib.testing import grant_global_permission
 from sparkth.main import assemble_app
 
-COMPOSE_COMPLETIONS_PATH = "/api/v1/compose/completions"
+COMPOSE_CONVERSATIONS_PATH = "/api/v1/compose/conversations"
 SLACK_CALLBACK_PATH = "/api/v1/slack/oauth/callback"
 ANALYTICS_READS = [
     ("compose", "/api/v1/compose/analytics/activity"),
@@ -113,9 +113,13 @@ def _auth_headers(username: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {create_access_token({'sub': username})}"}
 
 
-async def _allow_plugin_use(session: AsyncSession, user: User) -> None:
-    """Let ``user`` use every plugin, as a real account does, so a request reaches the plugin's own routes."""
+async def _grant_account_defaults(session: AsyncSession, user: User) -> None:
+    """Let ``user`` use every plugin and start a Compose conversation.
+
+    Neither permission gate then answers the request, so the response shows what the middleware decided.
+    """
     await grant_global_permission(session, cast(int, user.id), "plugin.use")
+    await grant_global_permission(session, cast(int, user.id), "compose.conversation.write")
     await session.commit()
 
 
@@ -156,7 +160,7 @@ class TestRoutePluginResolution:
     @pytest.mark.parametrize(
         "method, path, plugin_name",
         [
-            ("POST", COMPOSE_COMPLETIONS_PATH, "compose"),
+            ("POST", COMPOSE_CONVERSATIONS_PATH, "compose"),
             ("GET", "/api/v1/slack/oauth/status", "slack"),
             ("GET", "/api/v1/googledrive/oauth/status", "googledrive"),
         ],
@@ -190,7 +194,7 @@ class TestRoutePluginResolution:
         flattener = _CountingFlattener()
         monkeypatch.setattr("sparkth.core.plugins.middleware.iter_route_contexts", flattener)
 
-        first = _owner(middleware, _request(app, "POST", COMPOSE_COMPLETIONS_PATH))
+        first = _owner(middleware, _request(app, "POST", COMPOSE_CONVERSATIONS_PATH))
         second = _owner(middleware, _request(app, "GET", "/api/v1/slack/oauth/status"))
 
         assert (first, second) == ("compose", "slack")
@@ -205,7 +209,7 @@ class TestExcludedPaths:
         # there is and leave the gate enforcing nothing at all.
         middleware = PluginAccessMiddleware(assemble_app())
 
-        assert middleware._is_excluded_path(COMPOSE_COMPLETIONS_PATH) is False
+        assert middleware._is_excluded_path(COMPOSE_CONVERSATIONS_PATH) is False
 
     def test_excludes_the_configured_paths(self) -> None:
         middleware = PluginAccessMiddleware(assemble_app(), ["/api/v1/auth"])
@@ -222,7 +226,7 @@ class TestPluginAccessGate:
         await _seed_preference(session, user, plugin, False)
 
         response = await client.post(
-            COMPOSE_COMPLETIONS_PATH,
+            COMPOSE_CONVERSATIONS_PATH,
             json={"messages": []},
             headers=_auth_headers(user.username),
         )
@@ -236,7 +240,7 @@ class TestPluginAccessGate:
         await _seed_preference(session, user, plugin, True)
 
         response = await client.post(
-            COMPOSE_COMPLETIONS_PATH,
+            COMPOSE_CONVERSATIONS_PATH,
             json={"messages": []},
             headers=_auth_headers(user.username),
         )
@@ -290,12 +294,12 @@ class TestPluginAccessGate:
         # The inverse of the block: without it, a gate that rejects everything would pass the
         # tests above while breaking every plugin endpoint in the product.
         user = await _seed_user(session, "enabled-chat-user")
-        await _allow_plugin_use(session, user)
+        await _grant_account_defaults(session, user)
         plugin = await _seed_plugin(session, "compose", True)
         await _seed_preference(session, user, plugin, True)
 
         response = await client.post(
-            COMPOSE_COMPLETIONS_PATH,
+            COMPOSE_CONVERSATIONS_PATH,
             json={"messages": []},
             headers=_auth_headers(user.username),
         )
@@ -306,11 +310,11 @@ class TestPluginAccessGate:
         self, client: AsyncClient, session: AsyncSession
     ) -> None:
         user = await _seed_user(session, "no-preference-user")
-        await _allow_plugin_use(session, user)
+        await _grant_account_defaults(session, user)
         await _seed_plugin(session, "compose", True)
 
         response = await client.post(
-            COMPOSE_COMPLETIONS_PATH,
+            COMPOSE_CONVERSATIONS_PATH,
             json={"messages": []},
             headers=_auth_headers(user.username),
         )
@@ -346,7 +350,7 @@ class TestPluginAccessGate:
         await _seed_plugin(session, "compose", True)
 
         response = await client.post(
-            COMPOSE_COMPLETIONS_PATH,
+            COMPOSE_CONVERSATIONS_PATH,
             json={"messages": []},
             headers=_auth_headers("no-such-user"),
         )
@@ -366,7 +370,7 @@ class TestPluginAccessGate:
         await _seed_plugin(session, "compose", False)
 
         response = await client.post(
-            COMPOSE_COMPLETIONS_PATH,
+            COMPOSE_CONVERSATIONS_PATH,
             json={"messages": []},
             headers=_auth_headers(user.username),
         )
@@ -381,13 +385,13 @@ class TestPluginAccessGate:
         preference together means keying that lookup on the user as well — miss it, and one
         user turning a plugin off would turn it off for everybody."""
         caller = await _seed_user(session, "unaffected-caller")
-        await _allow_plugin_use(session, caller)
+        await _grant_account_defaults(session, caller)
         other = await _seed_user(session, "opted-out-user")
         plugin = await _seed_plugin(session, "compose", True)
         await _seed_preference(session, other, plugin, False)
 
         response = await client.post(
-            COMPOSE_COMPLETIONS_PATH,
+            COMPOSE_CONVERSATIONS_PATH,
             json={"messages": []},
             headers=_auth_headers(caller.username),
         )
@@ -400,10 +404,10 @@ class TestPluginAccessGate:
         """No row is not the same as a disabled row: a plugin absent from the registry
         stays reachable rather than being treated as switched off."""
         user = await _seed_user(session, "unregistered-plugin-user")
-        await _allow_plugin_use(session, user)
+        await _grant_account_defaults(session, user)
 
         response = await client.post(
-            COMPOSE_COMPLETIONS_PATH,
+            COMPOSE_CONVERSATIONS_PATH,
             json={"messages": []},
             headers=_auth_headers(user.username),
         )
@@ -420,7 +424,7 @@ class TestPluginAccessGate:
         monkeypatch.setattr("sparkth.core.plugins.middleware.get_user_by_username", _raise_operational_error)
 
         response = await client.post(
-            COMPOSE_COMPLETIONS_PATH,
+            COMPOSE_CONVERSATIONS_PATH,
             json={"messages": []},
             headers=_auth_headers(user.username),
         )
@@ -438,7 +442,7 @@ class TestPluginAccessGate:
         await _seed_preference(session, user, plugin, False)
 
         response = await client.post(
-            COMPOSE_COMPLETIONS_PATH,
+            COMPOSE_CONVERSATIONS_PATH,
             json={"messages": []},
             headers={"Authorization": "Bearer not-a-real-token"},
         )
@@ -457,7 +461,7 @@ class TestCallerIsResolvedOnce:
 
         with _counting(_UserSelectCounter()) as counter:
             await client.post(
-                COMPOSE_COMPLETIONS_PATH,
+                COMPOSE_CONVERSATIONS_PATH,
                 json={"messages": []},
                 headers=_auth_headers(user.username),
             )
@@ -473,7 +477,7 @@ class TestCallerIsResolvedOnce:
 
         with _counting(_SwitchReadCounter()) as counter:
             await client.post(
-                COMPOSE_COMPLETIONS_PATH,
+                COMPOSE_CONVERSATIONS_PATH,
                 json={"messages": []},
                 headers=_auth_headers(user.username),
             )

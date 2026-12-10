@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { requestChatCompletionStream, stopChatTurn } from "@/plugins/compose/src/client";
+import { requestConversationTurnStream, stopTurn } from "@/plugins/compose/src/client";
 import {
   ChatMessage,
   PlanSnapshot,
@@ -121,9 +121,12 @@ export function clearStreamProgress(conversationId: string | null): void {
   }
 }
 
+/** Id of the placeholder holding the text a reply had written before a refresh. */
+export const RESTORED_STREAM_ID = "restored-stream";
+
 // Synthetic message IDs injected by useConversation when a response is pending after refresh.
 // handleSend strips these before starting a new stream so polling and streaming don't conflict.
-export const RECOVERY_PLACEHOLDER_IDS = new Set(["restored-stream", "pending-response"]);
+export const RECOVERY_PLACEHOLDER_IDS = new Set([RESTORED_STREAM_ID, "pending-response"]);
 
 export interface StreamProgressData {
   content: string;
@@ -329,8 +332,8 @@ export function useChatStream({
       setMessages((prev) => [...prev, userMessage]);
 
       // A file goes to the server once, with this message; the server keeps it for the later ones.
-      const files = attachments.flatMap(({ name, text }) =>
-        text === undefined ? [] : [{ name, text }],
+      const files = attachments.flatMap(({ name, text, size }) =>
+        text === undefined ? [] : [{ name, text, size }],
       );
       const assistantId = crypto.randomUUID();
 
@@ -346,7 +349,7 @@ export function useChatStream({
       ]);
 
       try {
-        const res = await requestChatCompletionStream(token, {
+        const res = await requestConversationTurnStream(token, conversationId, {
           // Callers run the AI-key guard first; if it is still undefined, the backend 422s and
           // the catch below surfaces its message.
           llm_config_id: llmConfigId as number,
@@ -356,7 +359,6 @@ export function useChatStream({
           stream: true,
           temperature: 0.7,
           turn_id: turnId,
-          ...(conversationId && { conversation_id: conversationId }),
           ...(documentIds && documentIds.length > 0 && { document_ids: documentIds }),
         });
 
@@ -407,7 +409,7 @@ export function useChatStream({
           }
         }
       } catch (err) {
-        clearStreamProgress(conversationId);
+        // A refresh cuts the stream and lands here too, so the saved text stays for the reload.
         // ApiRequestError extends Error, so its message — the API's own text — flows straight
         // through; the guard now catches the no-key case before a request is ever made.
         const errorMsg = err instanceof Error ? err.message : "Something went wrong.";
@@ -436,9 +438,7 @@ export function useChatStream({
     const turnId = liveTurnRef.current?.turnId;
     if (!turnId) return;
     setIsStopping(true);
-    await stopChatTurn(token, turnId).catch((err) =>
-      console.error("Failed to stop chat turn:", err),
-    );
+    await stopTurn(token, turnId).catch((err) => console.error("Failed to stop chat turn:", err));
   }, [token]);
 
   return { handleSend, stopGeneration, isStopping, isTurnLive };

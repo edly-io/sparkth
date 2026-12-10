@@ -151,3 +151,25 @@ as a factory.
 > of all, follow a consistent pattern across the codebase.
 >
 > Lets try to follow this approach as much as we can.
+
+## Example 7
+
+**Issue:** Declare the status values as an `as const` array and derive the type from it, as permissions does with
+`SCOPES`.
+
+`frontend/core/plugins/metadata.ts`
+
+```diff
+   return plugin.enabled && plugin.system_enabled;
+ }
+ 
++/**
++ * Where a plugin stands for the user: switched off system-wide (`blocked`), whatever the user's own switch
++ * says; else on or off by the user's own switch.
++ */
++export type PluginStatus = "enabled" | "disabled" | "blocked";
+```
+
+**Review:**
+
+> could this be a `PLUGIN_STATUSES = [...] as const` with the type derived from it, like `SCOPES` in permissions?

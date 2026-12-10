@@ -11,7 +11,7 @@ Authored with LLM (Claude) assistance.
 
 import typing
 
-from sqlalchemy import delete, insert
+from sqlalchemy import delete, func, insert
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -315,6 +315,51 @@ async def get_group_members(
         .offset(offset)
     )
     return [GroupMembershipWithUser(membership, user) for membership, user in result.all()]
+
+
+async def get_group_member_counts(group_ids: list[int], session: AsyncSession) -> dict[int, int]:
+    """Count the members of each group.
+
+    A removed member and a member whose account is deleted are left out.
+
+    Args:
+        group_ids: The groups to count for.
+        session: The database session to read with.
+
+    Returns:
+        The member count of each group that has members, keyed by its id.
+    """
+    result = await session.exec(
+        select(GroupMembership.group_id, func.count())
+        .join(User, col(User.id) == col(GroupMembership.user_id))
+        .where(
+            col(GroupMembership.group_id).in_(group_ids),
+            GroupMembership.is_deleted == False,
+            User.is_deleted == False,
+        )
+        .group_by(col(GroupMembership.group_id))
+    )
+    return dict(result.all())
+
+
+async def get_group_role_counts(group_ids: list[int], session: AsyncSession) -> dict[int, int]:
+    """Count the roles each group holds.
+
+    A role counts once however many scopes the group holds it at, and a revoked role is left out.
+
+    Args:
+        group_ids: The groups to count for.
+        session: The database session to read with.
+
+    Returns:
+        The role count of each group that holds a role, keyed by its id.
+    """
+    result = await session.exec(
+        select(GroupRoleAssignment.group_id, func.count(func.distinct(GroupRoleAssignment.role_id)))
+        .where(col(GroupRoleAssignment.group_id).in_(group_ids), GroupRoleAssignment.is_deleted == False)
+        .group_by(col(GroupRoleAssignment.group_id))
+    )
+    return dict(result.all())
 
 
 async def assign_role_to_groups(
