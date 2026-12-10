@@ -14,13 +14,13 @@ export type RoleAssignmentListResponse = Schema<"RoleAssignmentListResponse">;
 /** One role a user holds, given to them or held through a group; `source` tells which. */
 export type RoleAssignmentResponse = RoleAssignmentListResponse["assignments"][number];
 
-/** One object a scope can name, such as a group or a role, by its id and the name shown for it. */
+/** One object a scope can name, such as a group or a role. */
 export interface ScopeObject {
   id: string;
   name: string;
 }
 
-/** Where a role is given: a scope by its name and, for a scope that names one, which of its objects. */
+/** The scope a role is assigned at, with its object if it names one. */
 export interface Scope {
   name: string;
   object: ScopeObject | null;
