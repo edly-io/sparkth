@@ -314,12 +314,15 @@ class Permission:
             The dependency for the route to declare.
 
         Raises:
-            ValueError: The model's scope is objectless, or the model is not the table model registered
-                for its scope. Raised when the route is defined.
+            ValueError: The model's scope is objectless, the model is not the table model registered for
+                its scope, or the model overrides ``scope_path``. Raised when the route is defined.
         """
         model.scope.validate_listable()
         if SCOPE_OBJECT_MODELS.get(model.scope.name) is not model:
             raise ValueError(f"{model.__name__} must be a table model of scope {model.scope.name!r}")
+        # The condition reads the stored parent path, so it cannot follow a path the model works out itself.
+        if model.scope_path is not ScopeObjectMixin.scope_path:
+            raise ValueError(f"{model.__name__} overrides scope_path, so its records cannot be listed by path")
 
         async def dependency(
             current_user: User = Depends(get_current_user),

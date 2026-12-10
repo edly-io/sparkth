@@ -643,10 +643,12 @@ What it gives depends on where the caller holds the permission:
   with an empty list.
 - Nowhere: the caller is refused with 403, and a `permission.denied` audit event is recorded.
 
-`require_for_any_record` raises `ValueError` when the route is defined, in two cases:
+`require_for_any_record` raises `ValueError` when the route is defined, in three cases:
 
 - The model's scope is objectless, so it names no records to list.
 - The model is not the table model registered for its scope.
+- The model overrides `scope_path`. The condition reads the stored `parent_scope_path`, so it cannot
+  match a record by a path the model works out in another way.
 
 Two helpers sit underneath it:
 
@@ -659,6 +661,18 @@ Two helpers sit underneath it:
 
 A route that must answer an empty list in place of 403 for a caller who holds the permission nowhere calls
 these two helpers in its own dependency. No audit row is written then.
+
+```python
+async def get_accessible_courses(
+    user: User = Depends(get_current_user), session: AsyncSession = Depends(get_async_session)
+) -> ColumnElement[bool] | None:
+    role_assignments = await get_accessible_scope_role_assignments(user, COURSE_READ, COURSE, session)
+    if role_assignments is None:  # held everywhere: every course
+        return None
+    return Course.get_accessible_filter(role_assignments)  # an empty set matches nothing
+```
+
+A route gated with `require_for_any_record` looks like this:
 
 ```python
 from sqlalchemy import ColumnElement

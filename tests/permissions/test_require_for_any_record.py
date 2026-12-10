@@ -11,13 +11,13 @@ from fastapi import Depends
 from httpx import AsyncClient
 from pytest import raises
 from sqlalchemy import ColumnElement
-from sqlmodel import select
+from sqlmodel import Field, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.models.user import User
 from sparkth.lib.db import get_async_session
 from sparkth.lib.permissions import GROUP_READ
-from sparkth.lib.permissions.scopes import GLOBAL, PermissionScope, ScopeObjectMixin
+from sparkth.lib.permissions.scopes import GLOBAL, ObjectlessPermissionScope, PermissionScope, ScopeObjectMixin
 from sparkth.lib.testing import AuditEventsFetcher, add_role_assignment, make_role, make_user
 from tests.permissions.nested_scopes import NestedQuiz
 
@@ -33,12 +33,27 @@ QUIZ_PATHS = {
 UNBACKED = PermissionScope("nested_unbacked", parent=GLOBAL)
 
 
-class _Singleton(ScopeObjectMixin):
-    scope = GLOBAL
+class _Singleton(ScopeObjectMixin, table=True):
+    __tablename__ = "test_nested_singleton"
+    scope = ObjectlessPermissionScope("nested_singleton", parent=GLOBAL)
+
+    id: int | None = Field(default=None, primary_key=True)
 
 
 class _Unbacked(ScopeObjectMixin):
     scope = UNBACKED
+
+
+class _Rerouted(ScopeObjectMixin, table=True):
+    __tablename__ = "test_nested_rerouted"
+    scope = PermissionScope("nested_rerouted", parent=GLOBAL)
+
+    id: int | None = Field(default=None, primary_key=True)
+
+    @property
+    def scope_path(self) -> str:
+        """A path that does not come from the stored parent path."""
+        return f"elsewhere:1/{self.scope.name}:{self.scope_id}"
 
 
 async def list_quiz_ids(
@@ -137,3 +152,8 @@ def test_a_model_of_an_objectless_scope_is_a_wiring_error() -> None:
 def test_a_model_without_a_table_is_a_wiring_error() -> None:
     with raises(ValueError):
         GROUP_READ.require_for_any_record(_Unbacked)
+
+
+def test_a_model_that_overrides_its_scope_path_is_a_wiring_error() -> None:
+    with raises(ValueError):
+        GROUP_READ.require_for_any_record(_Rerouted)
