@@ -546,6 +546,8 @@ time (a wiring error, never a silent 403).
     - An id with no stored object is checked at the one-segment path `<scope name>:<id>`.
     - Every id of a scope that has no table model is checked at the one-segment path too, and the guard
       runs no lookup query for such a scope.
+    - Every id of a scope with no ancestor object, such as `role` or `group`, is checked at the one-segment
+      path too. Its records have no parent path, so the guard runs no lookup query either.
 
 - `require_for_object(scope, scope_object_id)`: `scope_object_id` is a fixed id string, or an async
   FastAPI dependency returning the id as a `str` or `int`, or the loaded `ScopeObjectMixin` record:
@@ -696,6 +698,9 @@ core can find the table model of a scope. Defining the class raises `ValueError`
 - The table model overrides `scope_id`.
 - The scope already has another table model.
 
+The core models `Role` and `Group` adopt the mixin for the `role` and `group` scopes. Both scopes sit
+directly under `global`, so their `parent_scope_path` stays empty.
+
 An id may not contain `/`, since it would add path segments; building the path raises
 `InvalidScopeObjectId`. A root-level object, whose parent scope is objectless, leaves
 `parent_scope_path` as `None`. **Moving an object means rewriting the `parent_scope_path`** of it
@@ -743,8 +748,10 @@ with the id in `scope_object_id` and the path in `scope_path`. The path depends 
   That path includes the ancestor objects, so a role assignment held at one of them counts.
 - An id with no stored object gets the one-segment path `<scope name>:<id>`.
 - Every id of a scope that has no table model gets the one-segment path too.
+- Every id of a scope with no ancestor object gets the one-segment path too, and nothing is read.
 
-Two spellings of one value (`07` and `7`, or an upper-case UUID) get the path of the same record.
+When the records are read, two spellings of one value (`07` and `7`, or an upper-case UUID) get the path of
+the same record.
 
 **Check the current user's permissions** — a client (e.g. the web UI) can ask whether the
 authenticated user holds permissions via `POST /api/v1/permissions/can/batch`. The body is a list of
@@ -761,7 +768,8 @@ What a check answers depends on what it names:
   `org:5` is `true` for a `course` stored under that org.
 - With a `scope_object_id` that names no stored object, the check runs at the one-segment path
   `<scope name>:<id>`. Only a role assignment at the object itself or at an objectless ancestor answers `true`.
-- With a `scope_object_id` in a scope that has no table model, the check runs at the one-segment path too.
+- With a `scope_object_id` in a scope that has no table model, or in a scope with no ancestor object, the
+  check runs at the one-segment path too.
 - Without `scope_object_id`, an object-bearing scope answers `true` when the user holds the permission in
   any of three places: at an object of the scope, at an object of an ancestor scope, or at an objectless
   ancestor. `require_for_any_object()` lets a caller through by the same rule.

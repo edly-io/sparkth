@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.core.permissions.scopes import PermissionScope, get_scope_path
+from sparkth.core.permissions.scopes import ObjectlessPermissionScope, PermissionScope, get_scope_path
 from sparkth.core.permissions.scopes.mixins import SCOPE_OBJECT_MODELS, ScopeObjectMixin, parse_scope_ids
 
 
@@ -79,9 +79,11 @@ async def get_scope_paths(
     - An id with no stored record gets a path of one segment, made of the scope and the id.
     - Every id of a scope that has no table model gets a path of one segment too. Nothing is read from
       the database for such a scope.
+    - Every id of a scope with no ancestor object gets a path of one segment too, because its records
+      have no parent path to add. Nothing is read from the database for such a scope either.
 
     Two spellings of one value, such as ``07`` and ``7`` or an upper-case UUID, get the path of the same
-    record.
+    record when the records are read.
 
     Args:
         permission_scope: The scope the ids belong to.
@@ -96,7 +98,10 @@ async def get_scope_paths(
     """
     paths = {scope_id: get_scope_path(permission_scope, scope_id) for scope_id in scope_object_ids}
     model = SCOPE_OBJECT_MODELS.get(permission_scope.name)
-    if model is not None:
+    has_ancestor_object = any(
+        not isinstance(parent, ObjectlessPermissionScope) for parent in permission_scope.get_parents()
+    )
+    if model is not None and has_ancestor_object:
         for found in await get_scope_records(model, list(paths), session):
             paths[found.scope_object_id] = found.record.scope_path
     return [ScopeObjectPath(scope_id, scope_path) for scope_id, scope_path in paths.items()]

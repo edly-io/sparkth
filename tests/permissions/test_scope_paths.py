@@ -6,8 +6,9 @@ import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.permissions.exceptions import InvalidScopeObjectId
+from sparkth.core.permissions.models import Group
 from sparkth.lib.permissions import ScopeObjectPath, get_scope_paths
-from sparkth.lib.permissions.scopes import GROUP
+from sparkth.lib.permissions.scopes import GROUP, PLUGIN
 from tests.permissions.nested_scopes import COURSE, NestedCourse
 
 
@@ -27,7 +28,18 @@ async def test_an_id_without_a_record_gets_the_one_segment_path(session: AsyncSe
 
 async def test_a_scope_without_a_model_gets_one_segment_paths_and_runs_no_query(session: AsyncSession) -> None:
     with patch.object(session, "exec", wraps=session.exec) as spy:
-        assert await get_scope_paths(GROUP, ["7"], session) == [ScopeObjectPath("7", "group:7")]
+        assert await get_scope_paths(PLUGIN, ["compose"], session) == [ScopeObjectPath("compose", "plugin:compose")]
+    assert spy.call_count == 0
+
+
+async def test_a_scope_with_no_ancestor_object_gets_one_segment_paths_and_runs_no_query(
+    session: AsyncSession,
+) -> None:
+    session.add(Group(id=7, name="staff"))
+    await session.flush()
+    with patch.object(session, "exec", wraps=session.exec) as spy:
+        paths = await get_scope_paths(GROUP, ["7", "07"], session)
+    assert paths == [ScopeObjectPath("7", "group:7"), ScopeObjectPath("07", "group:07")]
     assert spy.call_count == 0
 
 
