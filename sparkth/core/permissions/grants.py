@@ -381,10 +381,12 @@ def _select_filtered_role_grants(
 ) -> Select[Any]:
     """Select the active role grants of users that match the filters, each with its role's name and its source.
 
+    A filter given as ``None`` keeps every grant.
+
     Args:
-        role_ids: The roles whose grants to keep, or ``None`` for every role.
-        scopes: The scopes whose grants to keep, or ``None`` for every scope.
-        search: Words the user's name must all contain, whatever their case, or ``None`` for every user.
+        role_ids: The roles whose grants to keep.
+        scopes: The scopes whose grants to keep.
+        search: Words the user's name must all contain, whatever their case.
 
     Returns:
         A select with one row per grant: those given to users, and those of groups for each of their members.
@@ -492,21 +494,23 @@ def _get_user_or_group_role_grant(row: Row[Any]) -> UserRoleGrant | GroupRoleGra
 
 async def get_role_grants_by_user(
     role_ids: set[int] | None,
-    scopes: list[str] | None,
-    search: str | None,
     limit: int,
     offset: int,
     session: AsyncSession,
+    scopes: list[str] | None = None,
+    search: str | None = None,
 ) -> RoleGrantsByUserPage:
     """Read one page of users with all their active role grants, in one query.
 
+    A filter given as ``None`` keeps every grant.
+
     Args:
-        role_ids: The roles whose grants to list, or ``None`` for every role.
-        scopes: The scopes whose grants to keep, or ``None`` for every scope.
-        search: Words the user's name must all contain, whatever their case, or ``None`` for every user.
+        role_ids: The roles whose grants to list.
         limit: The most users to return.
         offset: How many users to skip.
         session: The database session to read with.
+        scopes: The scopes whose grants to keep.
+        search: Words the user's name must all contain, whatever their case.
 
     Returns:
         The grants of the users on the page, and the total number of users.
@@ -514,7 +518,8 @@ async def get_role_grants_by_user(
         Users are ordered by their newest grant, newest first. Users who only have system-granted roles
         come last. Each user's grants are ordered: user-granted, then through a group, then system-granted.
     """
-    page = _paginate_role_grants(_select_filtered_role_grants(role_ids, scopes, search), limit, offset)
+    filtered_grants = _select_filtered_role_grants(role_ids, scopes, search)
+    page = _paginate_role_grants(filtered_grants, limit, offset)
     result = (await session.exec(page)).all()
     return RoleGrantsByUserPage(
         grants=[_get_user_or_group_role_grant(row) for row in result],
