@@ -2,10 +2,10 @@
 
 A user's roles are their own active assignments plus the assignments of any group they actively
 belong to, both matched against the same scope chain. It answers whether a permission or role is held
-at one scope object, at which objects of a scope a permission is held, and which grants, at a scope and at
-its ancestor objects, a list of that scope's objects may use. It also answers many permission checks at
-once from one read of the user's grants. The write operations (assigning and revoking roles) never
-cascade and live elsewhere.
+at one scope object, and at which objects of a scope a permission is held. It gives the grants that
+cover the objects of a scope, held at the scope itself or at an ancestor object. It also answers many
+permission checks at once from one read of the user's grants. The write operations (assigning and
+revoking roles) never cascade and live elsewhere.
 """
 
 from collections import defaultdict
@@ -224,20 +224,26 @@ async def get_accessible_scope_object_ids(
 def _reduce_accessible_grants(
     grant_rows: Iterable[tuple[str, str | None]], permission_scope: PermissionScope
 ) -> set[tuple[str, str]] | None:
-    """Reduce a user's ``(scope, object id)`` grant rows to the grants that cover ``permission_scope`` objects.
+    """Reduce a user's grant rows to the grants that cover the objects of a scope.
 
-    A row without an object id at an objectless scope on the chain covers every object. A row with an object id at
-    the scope or at an object-bearing ancestor becomes a ``(scope name, object id)`` pair. Any other row grants
-    nothing and is dropped: an object-bearing scope without an object id, an objectless scope with one, or a scope
-    outside the chain. When ``permission_scope`` is itself objectless, a live grant held there covers everything and
-    nothing held gives an empty set.
+    Each row is a scope name and an object id. The chain is the scope and its ancestor scopes. A row counts
+    by where it sits on the chain:
+
+    - A row at an objectless scope on the chain, with no object id, covers every object. The scope itself
+      counts when it is objectless.
+    - A row at the scope or at an object-bearing ancestor scope, with an object id, becomes a pair of
+      that scope name and object id.
+    - A row at an object-bearing scope with no object id grants nothing and is dropped.
+    - A row at an objectless scope with an object id is dropped too.
+    - A row at a scope outside the chain is dropped too.
 
     Args:
-        grant_rows: The ``(scope name, object id)`` rows of the grants the user holds.
+        grant_rows: The rows of the grants the user holds, each a scope name and an object id.
         permission_scope: The scope whose objects are listed.
 
     Returns:
-        ``None`` when the permission is held everywhere, an empty set when it is held nowhere, otherwise the pairs.
+        ``None`` when the permission is held everywhere. An empty set when it is held nowhere. Otherwise
+        the pairs.
     """
     chain = [permission_scope, *permission_scope.get_parents()]
     objectless_names = {scope.name for scope in chain if isinstance(scope, ObjectlessPermissionScope)}
@@ -257,22 +263,21 @@ async def get_accessible_scope_grants(
     permission_scope: PermissionScope,
     session: AsyncSession,
 ) -> set[tuple[str, str]] | None:
-    """Return the ``(scope name, object id)`` grants that let ``user`` use ``permission`` on the scope's objects.
+    """Get the grants that let a user use a permission on the objects of a scope.
 
-    A grant counts at the scope itself and at each of its ancestor object scopes, because a grant at an ancestor
-    object covers every object beneath it. Grants come from the user's own active assignments and from active
-    assignments of the groups they actively belong to, read in one query. When ``permission_scope`` is itself
-    objectless, a live grant held there gives ``None`` and nothing held gives an empty set.
+    A grant counts when it is held at the scope itself or at one of its ancestor scopes, because a grant at
+    an ancestor object covers every object beneath it. Grants come from the user's own active assignments
+    and from active assignments of the groups the user actively belongs to. They are read in one query.
 
     Args:
         user: The user whose grants are read.
         permission: The permission the grants must carry.
         permission_scope: The scope whose objects are listed.
-        session: The database session to read with.
+        session: The database session to read through.
 
     Returns:
-        ``None`` when a grant at an objectless ancestor covers every object, an empty set when the permission is
-        held nowhere, otherwise the grants as ``(scope name, object id)`` pairs.
+        ``None`` when a grant at an objectless scope covers every object. An empty set when the permission
+        is held nowhere. Otherwise the grants, each a pair of scope name and object id.
     """
     scope_names = {permission_scope.name, *(parent.name for parent in permission_scope.get_parents())}
     grants = _select_user_grants(user.id, {permission.name}, scope_names)

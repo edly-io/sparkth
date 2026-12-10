@@ -291,27 +291,27 @@ class Permission:
     def require_for_any_record(
         self, model: type[ScopeObjectMixin]
     ) -> Callable[..., Awaitable[ColumnElement[bool] | None]]:
-        """Return a FastAPI dependency for a list route over the records of a model that is an object of a scope.
+        """Return a FastAPI dependency that tells a list route which records the caller may see.
 
-        The dependency returns the condition that matches the records at which the caller holds this
-        permission, whether at the record itself or at an ancestor object above it, or ``None`` when a
-        grant at an objectless ancestor covers every record. The route adds the condition to its own query.
+        The route lists the records of a table model. The dependency gives a query condition for the
+        route to add to its own query. What it gives depends on where the caller holds this permission:
 
-        A caller who holds the permission nowhere is refused with 403 and a ``permission.denied`` audit
-        event. A caller whose grants cover no stored record is not refused: the condition matches nothing
-        and the route lists nothing.
+        - At an objectless ancestor scope: ``None``, because every record is covered and nothing needs
+          filtering.
+        - At a record, or at an ancestor object of a record: a condition that matches those records.
+        - At objects that cover no stored record: a condition that matches nothing, so the route lists
+          nothing.
+        - Nowhere: the caller is refused with 403, and a ``permission.denied`` audit event is recorded.
 
         Args:
-            model: The table model whose records the route lists. Its scope must name objects, and it must
-                be the table model registered for that scope.
+            model: The table model whose records the route lists.
 
         Returns:
-            The dependency. It resolves to the condition to add to the route's query, or ``None`` for
-            no restriction.
+            The dependency for the route to declare.
 
         Raises:
-            ValueError: When the model's scope is objectless, or the model is not the table model of its
-                scope, at definition time.
+            ValueError: The model's scope is objectless, or the model is not the table model registered
+                for its scope. Raised when the route is defined.
         """
         model.scope.validate_listable()
         if SCOPE_OBJECT_MODELS.get(model.scope.name) is not model:

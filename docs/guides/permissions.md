@@ -631,25 +631,33 @@ async def list_groups(
     return await load_groups(object_id_str_to_int(accessible_ids), session)  # your own query
 ```
 
-**List a scope that has a table model** — when the objects of a scope are the records of a table model that
-inherits `ScopeObjectMixin` (see below), a grant at an ancestor object should list the records beneath
-it, which a set of ids of the scope itself cannot say. Gate the route with `.require_for_any_record(Model)`
-instead. The dependency returns a SQL condition for the route to add to its own query, or `None` when the
-permission is held everywhere and nothing needs restricting.
+**List a scope that has a table model** — a grant at an ancestor object should list the records beneath
+it, and a set of ids of the scope itself cannot say that. When the objects of a scope are the records of a
+table model that inherits `ScopeObjectMixin` (see below), gate the list route with
+`.require_for_any_record(Model)`. The dependency gives the route a SQL condition to add to its own query.
+What it gives depends on where the caller holds the permission:
 
-- A record is listed when the caller holds the permission at the record itself or at any ancestor object above it.
-- A caller who holds the permission nowhere is refused with 403 and a `permission.denied` audit event. A caller
-  who holds it at an ancestor that has no records beneath it is not refused: the route gets a condition that
-  matches nothing, so it answers with an empty list.
-- An objectless scope names no records to list, so `require_for_any_record` raises `ValueError` for a model of one.
-- The model must be the table model registered for its scope; any other model raises `ValueError` when the route
-  is defined.
-- Two helpers sit underneath it. `get_accessible_scope_grants(user, permission, scope, session)` returns the
-  grants as `(scope name, object id)` pairs: `None` when the permission is held everywhere, an empty set when it
-  is held nowhere. The model's `build_accessible_filter(grants)` turns the pairs into the condition: a record
-  matches by its own id, or when its stored parent path holds a whole segment of a pair, compared by exact text.
-- A route that must answer an empty list in place of 403 for a caller who holds the permission nowhere calls these
-  two helpers in its own dependency. No audit row is written then.
+- At an objectless ancestor scope: `None`, because every record is covered and nothing needs filtering.
+- At a record, or at an ancestor object of a record: a condition that matches those records.
+- At an ancestor object with no records beneath it: a condition that matches nothing, so the route answers
+  with an empty list.
+- Nowhere: the caller is refused with 403, and a `permission.denied` audit event is recorded.
+
+`require_for_any_record` raises `ValueError` when the route is defined, in two cases:
+
+- The model's scope is objectless, so it names no records to list.
+- The model is not the table model registered for its scope.
+
+Two helpers sit underneath it:
+
+- `get_accessible_scope_grants(user, permission, scope, session)` returns the grants as
+  `(scope name, object id)` pairs. It returns `None` when the permission is held everywhere and an empty
+  set when it is held nowhere.
+- The model's `build_accessible_filter(grants)` turns the pairs into the condition. A record matches by its
+  own id, or when its stored parent path holds a pair as a whole segment, compared by exact text.
+
+A route that must answer an empty list in place of 403 for a caller who holds the permission nowhere calls
+these two helpers in its own dependency. No audit row is written then.
 
 ```python
 from sqlalchemy import ColumnElement
