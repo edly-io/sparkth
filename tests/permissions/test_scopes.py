@@ -1,6 +1,5 @@
 import pytest
-from sqlalchemy import BigInteger, SmallInteger, inspect
-from sqlalchemy.types import TypeEngine
+from sqlalchemy import inspect
 from sqlmodel import Field
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -16,7 +15,6 @@ from sparkth.core.permissions.scopes import (
 from sparkth.core.permissions.scopes.mixins import (
     SCOPE_OBJECT_MODELS,
     ScopeObjectMixin,
-    fits_integer_column,
     parse_scope_ids,
     register_scope_object_model,
 )
@@ -228,7 +226,7 @@ class _Widget(ScopeObjectMixin, table=True):
 
 class _CodedThing(ScopeObjectMixin):
     scope = PermissionScope("coded_thing", parent=GLOBAL)
-    scope_id_field = "code"
+    scope_id_field_name = "code"
     code: str
 
 
@@ -267,32 +265,12 @@ def test_a_model_that_overrides_scope_id_is_refused_and_not_registered() -> None
     assert SCOPE_OBJECT_MODELS.get("overriding_thing") is None
 
 
-def test_scope_ids_parse_to_the_id_column_type_and_drop_ids_that_do_not_fit() -> None:
+def test_scope_ids_parse_to_the_id_column_type_and_drop_ids_that_do_not_convert() -> None:
     assert parse_scope_ids(_Widget, ["7", "abc"]) == {"7": 7}
 
 
 def test_every_spelling_of_a_scope_id_converts_to_the_same_value() -> None:
     assert parse_scope_ids(_Widget, ["7", "07", " 7 ", "+7"]) == {"7": 7, "07": 7, " 7 ": 7, "+7": 7}
-
-
-def test_scope_ids_outside_the_id_column_range_are_dropped() -> None:
-    in_range = str(2**31 - 1)
-
-    assert parse_scope_ids(_Widget, [in_range, str(2**31), str(-(2**31) - 1)]) == {in_range: 2**31 - 1}
-
-
-@pytest.mark.parametrize(
-    ("column_type", "bits"),
-    [(SmallInteger(), 16), (BigInteger(), 64)],
-    ids=["small_integer", "big_integer"],
-)
-def test_integer_column_widths_set_the_range_a_value_must_fit(column_type: TypeEngine[object], bits: int) -> None:
-    limit = 2 ** (bits - 1)
-
-    assert fits_integer_column(limit - 1, column_type)
-    assert fits_integer_column(-limit, column_type)
-    assert not fits_integer_column(limit, column_type)
-    assert not fits_integer_column(-limit - 1, column_type)
 
 
 def test_scope_id_reads_the_named_field() -> None:

@@ -1,4 +1,4 @@
-"""Nested permission scopes and their table models, shared by the tests of nested scope objects."""
+"""Test scopes nested under one another, and their table models, for tests of objects that sit under other objects."""
 
 import pytest
 from sqlmodel import Field
@@ -26,10 +26,10 @@ class NestedQuiz(ScopeObjectMixin, table=True):
 
 
 def register_nested_scopes(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Register the nested scopes for one test, so that a route can resolve them by name.
+    """Register the nested scopes for one test, so a route can find them by name.
 
     Args:
-        monkeypatch: The test's monkeypatch, which undoes the registration when the test ends
+        monkeypatch: The test's monkeypatch. It removes the scopes when the test ends.
     """
     for scope in (ORG, COURSE, QUIZ):
         monkeypatch.setitem(PERMISSION_SCOPES._items, scope.name, scope)
