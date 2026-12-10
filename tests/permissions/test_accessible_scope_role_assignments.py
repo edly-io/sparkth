@@ -8,7 +8,12 @@ from unittest.mock import patch
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.permissions.engine import _reduce_accessible_role_assignments
-from sparkth.lib.permissions import GROUP_READ, GROUP_UPDATE, get_accessible_scope_role_assignments
+from sparkth.lib.permissions import (
+    GROUP_READ,
+    GROUP_UPDATE,
+    RoleAssignmentScope,
+    get_accessible_scope_role_assignments,
+)
 from sparkth.lib.permissions.scopes import GLOBAL, GROUP
 from sparkth.lib.testing import add_role_assignment, assign_through_group, make_role, make_user
 from tests.permissions.nested_scopes import COURSE, ORG, QUIZ
@@ -21,9 +26,9 @@ async def test_returns_role_assignments_at_the_scope_and_at_its_ancestor_objects
     await add_role_assignment(session, user, role, COURSE.name, "9")
     await add_role_assignment(session, user, role, ORG.name, "5")
     assert await get_accessible_scope_role_assignments(user, GROUP_READ, QUIZ, session) == {
-        ("nested_quiz", "1"),
-        ("nested_course", "9"),
-        ("nested_org", "5"),
+        RoleAssignmentScope("nested_quiz", "1"),
+        RoleAssignmentScope("nested_course", "9"),
+        RoleAssignmentScope("nested_org", "5"),
     }
 
 
@@ -31,7 +36,9 @@ async def test_returns_role_assignments_held_through_a_group(session: AsyncSessi
     user = await make_user(session, "alice")
     role = await make_role(session, "reader", [GROUP_READ.name])
     await assign_through_group(session, user, role, ORG.name, "5")
-    assert await get_accessible_scope_role_assignments(user, GROUP_READ, QUIZ, session) == {("nested_org", "5")}
+    assert await get_accessible_scope_role_assignments(user, GROUP_READ, QUIZ, session) == {
+        RoleAssignmentScope("nested_org", "5")
+    }
 
 
 async def test_a_global_role_assignment_returns_none(session: AsyncSession) -> None:
@@ -74,7 +81,7 @@ async def test_reads_the_role_assignments_in_one_query(session: AsyncSession) ->
     await assign_through_group(session, user, role, ORG.name, "5")
     with patch.object(session, "exec", wraps=session.exec) as spy:
         role_assignments = await get_accessible_scope_role_assignments(user, GROUP_READ, QUIZ, session)
-    assert role_assignments == {("nested_course", "9"), ("nested_org", "5")}
+    assert role_assignments == {RoleAssignmentScope("nested_course", "9"), RoleAssignmentScope("nested_org", "5")}
     assert spy.call_count == 1
 
 

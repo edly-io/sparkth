@@ -16,7 +16,7 @@ from sqlalchemy.types import TypeDecorator
 from sqlmodel import Field, SQLModel, col
 
 from sparkth.core.permissions.constants import SCOPE_PATH_SEPARATOR, SCOPE_SEGMENT_SEPARATOR
-from sparkth.core.permissions.scopes import PermissionScope, get_scope_path
+from sparkth.core.permissions.scopes import PermissionScope, RoleAssignmentScope, get_scope_path
 from sparkth.lib.hooks import KeyedItemHook
 
 logger = logging.getLogger(__name__)
@@ -56,10 +56,10 @@ class ScopeObjectMixin(SQLModel):
         return get_scope_path(self.scope, self.scope_id, self.parent_scope_path)
 
     @classmethod
-    def get_accessible_filter(cls, role_assignments: Iterable[tuple[str, str]]) -> ColumnElement[bool]:
+    def get_accessible_filter(cls, role_assignments: Iterable[RoleAssignmentScope]) -> ColumnElement[bool]:
         """Build the query condition that matches the records a set of role assignments covers.
 
-        Each role assignment is a scope name and an object id. What it matches depends on where it is held:
+        Each role assignment is given as the scope object it is held at. What it matches depends on that:
 
         - A role assignment at the model's own scope matches the record with that id. The id must convert
           to the type of the scope id column and be written the way the value is stored: ``7`` matches,
@@ -69,22 +69,22 @@ class ScopeObjectMixin(SQLModel):
         - A role assignment whose id holds the path separator matches nothing.
 
         Args:
-            role_assignments: The role assignments to match, each a pair of scope name and object id.
+            role_assignments: The scope objects the role assignments to match are held at.
 
         Returns:
             A condition on the model's table. It matches nothing when no role assignment gives a condition.
         """
         own_ids: list[str] = []
         conditions: list[ColumnElement[bool]] = []
-        for scope_name, scope_id in role_assignments:
+        for role_assignment in role_assignments:
+            scope_id = role_assignment.scope_object_id
             if SCOPE_PATH_SEPARATOR in scope_id:
                 continue
-            if scope_name == cls.scope.name:
+            if role_assignment.scope_name == cls.scope.name:
                 own_ids.append(scope_id)
             else:
-                conditions.append(
-                    get_segment_filter(col(cls.parent_scope_path), f"{scope_name}{SCOPE_SEGMENT_SEPARATOR}{scope_id}")
-                )
+                segment = f"{role_assignment.scope_name}{SCOPE_SEGMENT_SEPARATOR}{scope_id}"
+                conditions.append(get_segment_filter(col(cls.parent_scope_path), segment))
         if own_ids:
             canonical = [value for scope_id, value in parse_scope_ids(cls, own_ids).items() if str(value) == scope_id]
             conditions.append(getattr(cls, cls.scope_id_field_name).in_(canonical))
