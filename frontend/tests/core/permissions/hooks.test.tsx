@@ -33,6 +33,7 @@ const PERMISSIONS: PermissionResponse[] = [
     category: "Users & access",
     risks: [],
     requires: [],
+    scopes: ["global"],
   },
 ];
 

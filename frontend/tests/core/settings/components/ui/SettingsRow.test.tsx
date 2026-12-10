@@ -67,15 +67,21 @@ describe("SettingsRow", () => {
     expect(onToggle).toHaveBeenCalledWith(false);
   });
 
-  it("disables the switch until the toggle settles", async () => {
+  it("keeps the switch focusable but busy until the toggle settles", async () => {
     let settle = () => {};
-    renderRow({ onToggle: () => new Promise<void>((resolve) => (settle = resolve)) });
+    const onToggle = vi.fn(() => new Promise<void>((resolve) => (settle = resolve)));
+    renderRow({ onToggle });
+    const toggle = screen.getByRole("switch");
+    toggle.focus();
 
-    fireEvent.click(screen.getByRole("switch"));
-    expect(screen.getByRole("switch")).toBeDisabled();
+    fireEvent.click(toggle);
+    expect(toggle).not.toBeDisabled();
+    expect(toggle).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(toggle);
+    expect(onToggle).toHaveBeenCalledTimes(1);
 
     settle();
-    await waitFor(() => expect(screen.getByRole("switch")).not.toBeDisabled());
+    await waitFor(() => expect(toggle).not.toHaveAttribute("aria-disabled"));
   });
 
   it("shows a failed toggle inside the row, worded by the page", async () => {
@@ -83,8 +89,6 @@ describe("SettingsRow", () => {
 
     fireEvent.click(screen.getByRole("switch"));
 
-    await waitFor(() =>
-      expect(screen.getByRole("listitem").textContent).toContain("Failed to disable."),
-    );
+    await waitFor(() => expect(screen.getByText("Failed to disable.")).toBeInTheDocument());
   });
 });

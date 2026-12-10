@@ -35,6 +35,7 @@ from sparkth.llm.schemas import (
     ProviderInfo,
 )
 from sparkth.llm.service import LLMConfigService
+from sparkth.llm.tokenization import count_tokens, truncate_to_tokens
 
 __all__ = [
     "BaseChatProvider",
@@ -55,11 +56,13 @@ __all__ = [
     "LLMConfigValidationError",
     "ProviderCatalogResponse",
     "ProviderInfo",
+    "count_tokens",
     "get_llm_service",
     "get_provider",
     "get_provider_catalog",
     "small_model_for",
     "to_langchain_messages",
+    "truncate_to_tokens",
 ]
 
 

@@ -7,7 +7,7 @@ import type {
   RoleCreate,
   RoleResponse,
   RoleUpdate,
-  ScopeChoice,
+  Scope,
   UserRoleAssignmentResponse,
 } from "@/core/permissions/types";
 
@@ -175,12 +175,12 @@ export async function assignRoleToUsers(
   token: string,
   roleId: number,
   userIds: number[],
-  { scope, object }: ScopeChoice,
+  { name, object }: Scope,
 ): Promise<void> {
   await call(() =>
     api.POST("/api/v1/permissions/roles/{role_id}/assignments/users", {
       params: { path: { role_id: roleId } },
-      body: { user_ids: userIds, scope, scope_object_id: object?.id ?? null },
+      body: { user_ids: userIds, scope: name, scope_object_id: object?.id ?? null },
       headers: bearer(token),
     }),
   );
@@ -191,12 +191,12 @@ export async function assignRoleToGroups(
   token: string,
   roleId: number,
   groupIds: number[],
-  { scope, object }: ScopeChoice,
+  { name, object }: Scope,
 ): Promise<void> {
   await call(() =>
     api.POST("/api/v1/permissions/roles/{role_id}/assignments/groups", {
       params: { path: { role_id: roleId } },
-      body: { group_ids: groupIds, scope, scope_object_id: object?.id ?? null },
+      body: { group_ids: groupIds, scope: name, scope_object_id: object?.id ?? null },
       headers: bearer(token),
     }),
   );

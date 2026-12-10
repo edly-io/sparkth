@@ -110,6 +110,9 @@ class Settings(BaseSettings):
 
     MEMORY_PROFILING_ENABLED: bool = False
 
+    # The tiktoken encoding used to estimate how many tokens a text takes.
+    LLM_TOKEN_ENCODING: str = "cl100k_base"
+
     # Encrypts stored AI keys and each user's plugin config.
     ENCRYPTION_KEY: str
     REDIS_URL: str = "redis://localhost:6379/0"

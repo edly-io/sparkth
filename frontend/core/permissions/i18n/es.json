@@ -220,8 +220,8 @@
     "assign": {
       "title": "Asignar rol",
       "subtitle": "Elige quién recibe acceso, qué rol recibe y dónde se aplica.",
-      "loading": "Cargando los roles, los grupos y los plugins…",
-      "loadFailed": "No se pudieron cargar los roles y los grupos. Inténtalo más tarde.",
+      "loading": "Cargando la página…",
+      "loadFailed": "No se pudo cargar la página. Inténtalo más tarde.",
       "steps": {
         "label": "Pasos",
         "who": "Quién",
@@ -245,6 +245,7 @@
       },
       "scope": {
         "intro": "Un rol dado para un ámbito más amplio también cubre todo lo que contiene.",
+        "none": "Este rol no se puede dar en ninguno de los ámbitos que se ofrecen aquí.",
         "plugin": {
           "description": "Solo dentro de un único plugin."
         },

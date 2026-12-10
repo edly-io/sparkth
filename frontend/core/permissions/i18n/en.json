@@ -220,8 +220,8 @@
     "assign": {
       "title": "Assign role",
       "subtitle": "Choose who gets access, which role they get, and where it applies.",
-      "loading": "Loading the roles, groups and plugins…",
-      "loadFailed": "Couldn't load the roles and groups. Try again later.",
+      "loading": "Loading the page…",
+      "loadFailed": "Couldn't load the page. Try again later.",
       "steps": {
         "label": "Steps",
         "who": "Who",
@@ -245,6 +245,7 @@
       },
       "scope": {
         "intro": "A role given for a bigger scope also covers everything inside it.",
+        "none": "This role can't be given at any scope offered here.",
         "plugin": {
           "description": "Only inside a single plugin."
         },

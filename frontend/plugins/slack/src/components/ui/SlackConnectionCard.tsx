@@ -1,13 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 import { Unplug } from "lucide-react";
 import { Button } from "@/lib/components/ui/Button";
 import { Card } from "@/lib/components/ui/Card";
 import { ConfirmDialog } from "@/lib/components/ui/ConfirmDialog";
 import { useAuth } from "@/lib/auth/hooks";
+import { usePermissionCheck } from "@/lib/permissions/hooks";
 import SlackIcon from "@/plugins/slack/src/components/ui/SlackIcon";
 import { getAuthorizationUrl, disconnectSlack } from "@/plugins/slack/src/client";
+import { SLACK_PLUGIN_NAME } from "@/plugins/slack/src/constants";
 import type { ConnectionStatus } from "@/plugins/slack/src/types";
 
 interface SlackConnectionCardProps {
@@ -22,6 +25,12 @@ export default function SlackConnectionCard({
   onError,
 }: SlackConnectionCardProps) {
   const { token } = useAuth();
+  const t = useTranslations("slack");
+  // Connecting and disconnecting the workspace is for holders of this permission; everyone else only sees the status.
+  const connectAccess = usePermissionCheck(token, "slack.workspace.connect", {
+    scope: "plugin",
+    scopeObjectId: SLACK_PLUGIN_NAME,
+  });
   const [loading, setLoading] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
@@ -57,10 +66,13 @@ export default function SlackConnectionCard({
                   ? `Connected to "${status.team_name ?? "Slack workspace"}"`
                   : "Not connected"}
               </p>
+              {connectAccess === "denied" && !status?.connected && (
+                <p className="text-sm text-muted-foreground">{t("askAdministratorToConnect")}</p>
+              )}
             </div>
           </div>
 
-          {status?.connected ? (
+          {connectAccess !== "allowed" ? null : status?.connected ? (
             <Button
               variant="outline"
               size="sm"

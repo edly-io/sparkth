@@ -1,28 +1,47 @@
-from typing import cast
+from typing import Any, cast
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import StreamingResponse
 from sqlmodel import col, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from sparkth.lib.auth import get_current_user_id
 from sparkth.lib.db import get_async_session
 from sparkth.lib.log import get_logger
 from sparkth.lib.permissions import get_listed_owner_id
 from sparkth.lib.permissions.scopes import USER
 from sparkth.plugins.compose.models import Conversation, Message
-from sparkth.plugins.compose.permissions import CONVERSATION, CONVERSATION_READ
+from sparkth.plugins.compose.permissions import CONVERSATION, CONVERSATION_READ, CONVERSATION_WRITE
+from sparkth.plugins.compose.routes.dependencies import TurnDependencies
 from sparkth.plugins.compose.routes.dependencies import get_conversation as get_conversation_record
 from sparkth.plugins.compose.routes.utils import parse_metadata_flag, parse_metadata_list, parse_metadata_value
+from sparkth.plugins.compose.routes.utils.stream_schema import get_stream_status_schema
+from sparkth.plugins.compose.routes.utils.turn import run_turn
 from sparkth.plugins.compose.schemas import (
     ConversationDetailResponse,
     ConversationListResponse,
     ConversationResponse,
+    ConversationTurnRequest,
+    ConversationTurnResponse,
     MessageResponse,
 )
 from sparkth.plugins.compose.service import ComposeService, get_compose_service
 
 logger = get_logger(__name__)
 
-router = APIRouter()
+router = APIRouter(prefix="/conversations")
+
+# A turn returns ConversationTurnResponse (stream=false) or an SSE
+# StreamingResponse (stream=true); response_model alone cannot express that
+# union, so the 200 response declares both content types explicitly. The event
+# stream's schema covers its status events only, not the reply's text, the final event or errors;
+# the frontend's status types are generated from it.
+TURN_RESPONSES: dict[int | str, dict[str, Any]] = {
+    200: {
+        "model": ConversationTurnResponse,
+        "content": {"text/event-stream": {"schema": get_stream_status_schema()}},
+    }
+}
 
 
 def _message_response(msg: Message) -> MessageResponse:
@@ -41,6 +60,7 @@ def _message_response(msg: Message) -> MessageResponse:
             "rag_sections": parse_metadata_list(msg.model_metadata, "rag_sections"),
             "tool_calls": parse_metadata_list(msg.model_metadata, "tool_calls"),
             "plan": parse_metadata_value(msg.model_metadata, "plan_snapshot"),
+            "pruned_file_usages": parse_metadata_list(msg.model_metadata, "pruned_file_usages"),
             "is_error": msg.is_error,
             "stopped": parse_metadata_flag(msg.model_metadata, "stopped"),
         }
@@ -48,7 +68,7 @@ def _message_response(msg: Message) -> MessageResponse:
 
 
 @router.get(
-    "/conversations",
+    "",
     response_model=ConversationListResponse,
     dependencies=[Depends(CONVERSATION_READ.require_for_object(USER, get_listed_owner_id))],
 )
@@ -98,7 +118,7 @@ async def list_conversations(
 
 
 @router.get(
-    "/conversations/{conversation_id}",
+    "/{conversation_id}",
     response_model=ConversationDetailResponse,
     dependencies=[Depends(CONVERSATION_READ.require_for_object(CONVERSATION, get_conversation_record))],
 )
@@ -134,7 +154,7 @@ async def get_conversation(
 
 
 @router.get(
-    "/conversations/{conversation_id}/last-message",
+    "/{conversation_id}/last-message",
     response_model=MessageResponse | None,
     dependencies=[Depends(CONVERSATION_READ.require_for_object(CONVERSATION, get_conversation_record))],
 )
@@ -151,3 +171,38 @@ async def get_last_conversation_message(
         return None
 
     return _message_response(msg)
+
+
+@router.post(
+    "",
+    response_model=None,
+    responses=TURN_RESPONSES,
+    dependencies=[Depends(CONVERSATION_WRITE.require_for_object(USER, get_current_user_id))],
+)
+async def start_conversation(
+    request: ConversationTurnRequest,
+    dependencies: TurnDependencies = Depends(),
+) -> ConversationTurnResponse | StreamingResponse:
+    """Start a conversation owned by the caller with its first turn.
+
+    Returns the whole reply, or an event stream of it when the request asks for one.
+    """
+    return await run_turn(request, None, cast(int, dependencies.current_user.id), dependencies)
+
+
+@router.post(
+    "/{conversation_id}/turns",
+    response_model=None,
+    responses=TURN_RESPONSES,
+    dependencies=[Depends(CONVERSATION_WRITE.require_for_object(CONVERSATION, get_conversation_record))],
+)
+async def continue_conversation(
+    request: ConversationTurnRequest,
+    conversation: Conversation = Depends(get_conversation_record),
+    dependencies: TurnDependencies = Depends(),
+) -> ConversationTurnResponse | StreamingResponse:
+    """Run a turn in the conversation named in the path.
+
+    Returns the whole reply, or an event stream of it when the request asks for one.
+    """
+    return await run_turn(request, conversation.uuid, conversation.user_id, dependencies)

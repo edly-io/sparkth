@@ -50,6 +50,15 @@ CI uses `DATABASE_URL=sqlite+aiosqlite:///./test.db`. Tests always run against S
 
 Never add a variable only to `.env.local` without a corresponding reference in `.env`.
 
+## Development Guidelines
+
+**Follow the [development guidelines](.claude/docs/development-guidelines.md) strictly in all code.**
+They cover functions, naming, classes, imports and exports, database access and routes. The line below
+imports them into every session.
+Include them in the instructions of every subagent that writes code.
+
+@.claude/docs/development-guidelines.md
+
 ## Development Workflow: Test-Driven Development (TDD)
 
 **Always follow TDD. Write tests before implementation — no exceptions.**
@@ -79,6 +88,7 @@ Documentation includes:
 
 - **Docstrings** — module, class, and function docstrings must reflect current behaviour.
   A docstring never names other modules, functions or classes, so it cannot go stale when they change.
+  It may name the exceptions its own code raises.
   If a function no longer does what its docstring says, update the docstring in the same commit.
   Describe what the code does now — not its history, versioning policy, or why an earlier design changed.
 - **TypeScript doc comments** — document an exported function, component, hook, type or constant with a
@@ -274,6 +284,7 @@ Test Coverage section (see the [test coverage guide](docs/guides/test-coverage.m
 
 | Topic | File |
 |---|---|
+| Development guidelines (functions, naming, classes, imports, DB access, routes) | [.claude/docs/development-guidelines.md](.claude/docs/development-guidelines.md) |
 | Architectural patterns & design decisions | [.claude/docs/architectural_patterns.md](.claude/docs/architectural_patterns.md) |
 | Backend plugin development guide | [docs/guides/plugins.md](docs/guides/plugins.md) |
 | Frontend plugin development guide | [docs/guides/frontend-plugins.md](docs/guides/frontend-plugins.md) |
@@ -291,3 +302,4 @@ Test Coverage section (see the [test coverage guide](docs/guides/test-coverage.m
 | Audit events (what to record, snapshot safety, transaction, fail-closed) | [docs/guides/audit-events.md](docs/guides/audit-events.md) |
 | Audit events: proposing them (agent workflow) | [.claude/skills/audit-events/SKILL.md](.claude/skills/audit-events/SKILL.md) |
 | Code review (Sparkth review rubric and real review examples) | [.claude/skills/sparkth-code-review/SKILL.md](.claude/skills/sparkth-code-review/SKILL.md) |
+| Writing docstrings, comments and docs (plain language, conventions, examples) | [.claude/skills/documentation/SKILL.md](.claude/skills/documentation/SKILL.md) |
