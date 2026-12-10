@@ -642,7 +642,7 @@ async def create_course(org: Org, session: AsyncSession) -> Course:
 `scope_path` is the parent's path plus the object's own `<scope name>:<scope_id>` segment, derived
 when read, so the stored column never needs the object's own id (which an autoincrement key only
 gets on insert). `scope_id` is the record's `id` as a string; a model keyed by another attribute names
-it in `scope_id_field` (`scope_id_field = "uuid"`). A table model that overrides `scope_id` is refused
+it in `scope_id_field_name` (`scope_id_field_name = "uuid"`). A table model that overrides `scope_id` is refused
 with `ValueError` when the class is defined. Core finds a table model from its scope with no
 registration code, because every table model that adopts the mixin is registered when the class is
 defined; a scope has at most one table model, and defining a second one raises `ValueError`.

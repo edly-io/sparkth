@@ -1,7 +1,7 @@
-"""Resolve the stored scope paths of scope objects.
+"""Find the scope paths of stored objects.
 
-A permission check on an object runs at the object's stored path, so a grant held at any of its
-ancestors counts. Resolving a scope and its ids to those paths is done here, in one place.
+A permission check on an object runs at the object's path, so a grant held at any object above it
+counts. The path of an object is found here from its scope and its id.
 """
 
 from collections.abc import Iterable
@@ -16,42 +16,43 @@ from sparkth.core.permissions.scopes.mixins import SCOPE_OBJECT_MODELS, ScopeObj
 async def get_scope_records(
     model: type[ScopeObjectMixin], values: list[object], session: AsyncSession
 ) -> dict[object, ScopeObjectMixin]:
-    """Load the records of a scope object model whose scope id column holds one of the values, in one query.
+    """Load the records of a model by their scope ids, in one query.
 
     Args:
-        model: The table model of the scope
-        values: Values of the scope id column, already converted to its Python type
-        session: The database session
+        model: The table model of the scope.
+        values: The scope ids to look for, already converted to the type of their column.
+        session: The database session to read through.
 
     Returns:
-        Each stored record, keyed by the value of its scope id column. A value that names no record is left out.
+        Each record found, keyed by its scope id as stored. An id with no record is left out.
     """
     if not values:
         return {}
-    column = getattr(model, model.scope_id_field)
+    column = getattr(model, model.scope_id_field_name)
     records = await session.exec(select(model).where(col(column).in_(values)))
-    return {getattr(record, model.scope_id_field): record for record in records}
+    return {getattr(record, model.scope_id_field_name): record for record in records}
 
 
 async def get_scope_paths(
     permission_scope: PermissionScope, scope_object_ids: Iterable[str], session: AsyncSession
 ) -> dict[str, str]:
-    """Resolve scope object ids to the scope paths a permission check runs at.
+    """Get the scope path a permission check runs at for each object id.
 
-    An id whose record is stored gets the record's own path, with its ancestors. Any other id gets the
-    one-segment path of the id. An id in another spelling of the same value (``07`` for ``7``, an
-    upper-case UUID) gets the path of the same record. The ids of a scope with no model are not looked up.
+    An id of a stored record gets the record's own path, which includes the objects above it. Any other
+    id gets a path of one segment, made of the scope and the id. Two spellings of one value, such as
+    ``07`` and ``7`` or an upper-case UUID, get the path of the same record. A scope with no table model
+    is not looked up.
 
     Args:
-        permission_scope: The scope the ids belong to
-        scope_object_ids: The scope object ids to resolve
-        session: The database session
+        permission_scope: The scope the ids belong to.
+        scope_object_ids: The ids to get paths for.
+        session: The database session to read through.
 
     Returns:
-        One path per requested id, keyed by the id
+        One path for each id, keyed by the id as it was given.
 
     Raises:
-        InvalidScopeObjectId: An id contains a ``/``
+        InvalidScopeObjectId: An id contains a ``/``.
     """
     ids = list(scope_object_ids)
     paths = {scope_id: build_scope_path(permission_scope, scope_id) for scope_id in ids}
