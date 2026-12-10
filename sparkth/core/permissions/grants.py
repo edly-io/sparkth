@@ -381,12 +381,12 @@ def _select_filtered_role_grants(
 ) -> Select[Any]:
     """Select the active role grants of users that match the filters, each with its role's name and its source.
 
-    A filter given as ``None`` keeps every grant.
+    A filter given as ``None`` is not applied.
 
     Args:
-        role_ids: The roles whose grants to keep.
-        scopes: The scopes whose grants to keep.
-        search: Words the user's name must all contain, whatever their case.
+        role_ids: The roles to filter the grants by.
+        scopes: The scopes to filter the grants by.
+        search: The words to filter the users by. A name must contain all of them, whatever their case.
 
     Returns:
         A select with one row per grant: those given to users, and those of groups for each of their members.
@@ -503,15 +503,15 @@ async def get_role_grants_by_user(
 ) -> RoleGrantsByUserPage:
     """Read one page of users with all their active role grants, in one query.
 
-    A filter given as ``None`` keeps every grant.
+    A filter given as ``None`` is not applied.
 
     Args:
-        role_ids: The roles whose grants to list.
+        role_ids: The roles to filter the grants by.
         limit: The most users to return.
         offset: How many users to skip.
         session: The database session to read with.
-        scopes: The scopes whose grants to keep.
-        search: Words the user's name must all contain, whatever their case.
+        scopes: The scopes to filter the grants by.
+        search: The words to filter the users by. A name must contain all of them, whatever their case.
 
     Returns:
         The grants of the users on the page, and the total number of users.
