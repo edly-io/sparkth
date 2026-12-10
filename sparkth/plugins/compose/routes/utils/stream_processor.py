@@ -29,14 +29,15 @@ from sparkth.plugins.compose.analytics import (
     ExecutedTool,
     StopPoint,
     TurnFailureCause,
-    emit_completion,
     emit_rag_search_completed,
+    emit_turn_served,
     executed_tools_from,
     rag_search_event,
     record_turn_failed,
 )
 from sparkth.plugins.compose.config import get_compose_settings
 from sparkth.plugins.compose.constants import LLM_PROVIDER_API_ERRORS, SSE_HEARTBEAT
+from sparkth.plugins.compose.context.files import FileUsage
 from sparkth.plugins.compose.detached import detach
 from sparkth.plugins.compose.enums import (
     DocumentSectionProcessingStatus,
@@ -89,12 +90,13 @@ def _agent_reply_metadata(
     plan: ExistingPlan | None,
     *,
     plan_snapshot: PlanSnapshot | None,
+    pruned_file_usages: Sequence[FileUsage],
     stopped: bool,
     interrupted: bool,
 ) -> dict[str, Any]:
     """What an agent's stored reply notes besides its text, leaving out what it doesn't have: the sections
     it drew on, its tool calls, the agents its steps went to, the plan still in progress, the plan it showed,
-    and whether the author stopped it or a failure cut it off."""
+    the uploaded files it did not use in full, and whether the author stopped it or a failure cut it off."""
     metadata: dict[str, Any] = {}
     if rag_sections:
         metadata["rag_sections"] = rag_sections
@@ -106,6 +108,8 @@ def _agent_reply_metadata(
         metadata["plan"] = asdict(plan)
     if plan_snapshot is not None:
         metadata["plan_snapshot"] = asdict(plan_snapshot)
+    if pruned_file_usages:
+        metadata["pruned_file_usages"] = [asdict(usage) for usage in pruned_file_usages]
     if stopped:
         metadata["stopped"] = True
     if interrupted:
@@ -486,10 +490,12 @@ class ComposeStreamProcessor:
                         event["reply"], SectionSelection
                     ):
                         section_selection = event["reply"]
-                        self._record_document_search(
-                            sum(len(document.sections) for document in section_selection.documents),
-                            len(section_selection.documents),
-                        )
+                        # A selection that names no document searched nothing.
+                        if section_selection.documents:
+                            self._record_document_search(
+                                sum(len(document.sections) for document in section_selection.documents),
+                                len(section_selection.documents),
+                            )
                         selected = await self._get_selected_rag_sections(section_selection, bg_session)
                         rag_sections.extend(section for section in selected if section not in rag_sections)
                         await self._emit_rag_section_events(selected)
@@ -567,6 +573,7 @@ class ComposeStreamProcessor:
                 agents,
                 plan,
                 plan_snapshot=plan_snapshot,
+                pruned_file_usages=self.planner_setup.context.files.pruned_file_usages,
                 stopped=False,
                 interrupted=True,
             ),
@@ -608,6 +615,7 @@ class ComposeStreamProcessor:
             agents,
             plan,
             plan_snapshot=plan_snapshot,
+            pruned_file_usages=self.planner_setup.context.files.pruned_file_usages,
             stopped=stopped,
             interrupted=False,
         )
@@ -634,6 +642,7 @@ class ComposeStreamProcessor:
                     "rag_sections": rag_sections or None,
                     "tool_calls": tool_calls or None,
                     "plan": asdict(plan_snapshot) if plan_snapshot is not None else None,
+                    "pruned_file_usages": metadata.get("pruned_file_usages"),
                     "stopped": stopped,
                 },
             }
@@ -728,7 +737,7 @@ class ComposeStreamProcessor:
         if self.analytics is None:
             return
         if completion is not None:
-            await emit_completion(
+            await emit_turn_served(
                 conversation_id=self.conversation_uuid,
                 attribution=self.analytics,
                 model=self.provider.model,

@@ -360,7 +360,8 @@ describe("useChatInput — files uploaded from the computer", () => {
 describe("useChatInput — picking several files from the computer", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  const MB = 1024 * 1024;
+  const KB = 1024;
+  const MB = 1024 * KB;
   const fileOfSize = (name: string, bytes: number) => new File([new Uint8Array(bytes)], name);
   const listedFile = (name: string, size: number): TextAttachment => ({
     name,
@@ -386,35 +387,35 @@ describe("useChatInput — picking several files from the computer", () => {
     ]);
   });
 
-  it("rejects the whole selection when it goes over 3 MB", async () => {
+  it("rejects the whole selection when it goes over 100 KB", async () => {
     const { result } = setupWithAttachments(null);
 
     await act(async () => {
       await result.current.handleUploadFromComputer([
-        fileOfSize("week1.pdf", 2 * MB),
-        fileOfSize("week2.pdf", 2 * MB),
+        fileOfSize("week1.pdf", 60 * KB),
+        fileOfSize("week2.pdf", 60 * KB),
       ]);
     });
 
     expect(uploadFile).not.toHaveBeenCalled();
     expect(result.current.attachments).toEqual([]);
     expect(result.current.uploadError).toBe(
-      "These files would take the conversation over its 3 MB limit.",
+      "These files weren't attached. A conversation can hold up to 100 KB of attachments.",
     );
   });
 
   it("counts uploads already sent toward the limit", async () => {
     const { result } = setupWithAttachments(null, [
-      { ...listedFile("week1.pdf", 2 * MB), isSent: true },
+      { ...listedFile("week1.pdf", 60 * KB), isSent: true },
     ]);
 
     await act(async () => {
-      await result.current.handleUploadFromComputer([fileOfSize("week2.pdf", 2 * MB)]);
+      await result.current.handleUploadFromComputer([fileOfSize("week2.pdf", 60 * KB)]);
     });
 
     expect(uploadFile).not.toHaveBeenCalled();
     expect(result.current.uploadError).toBe(
-      "These files would take the conversation over its 3 MB limit.",
+      "These files weren't attached. A conversation can hold up to 100 KB of attachments.",
     );
   });
 
@@ -424,7 +425,7 @@ describe("useChatInput — picking several files from the computer", () => {
     ]);
 
     await act(async () => {
-      await result.current.handleUploadFromComputer([fileOfSize("week2.pdf", 2 * MB)]);
+      await result.current.handleUploadFromComputer([fileOfSize("week2.pdf", 60 * KB)]);
     });
 
     expect(uploadFile).toHaveBeenCalledOnce();

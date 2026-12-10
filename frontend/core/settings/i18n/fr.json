@@ -24,6 +24,17 @@
     "subtitle": "Activez ou désactivez vos plugins et configurez-les.",
     "loading": "Chargement des plugins...",
     "loadError": "Échec du chargement des plugins : {error}",
-    "empty": "Aucun plugin trouvé"
+    "empty": "Aucun plugin trouvé",
+    "filter": {
+      "label": "Filtrer les plugins",
+      "placeholder": "Filtrer les plugins, p. ex. is:enabled canvas",
+      "clear": "Effacer le filtre",
+      "suggestions": "Suggestions de filtre",
+      "is": "Filtrer par statut",
+      "noMatches": "Aucun plugin ne correspond à ce filtre",
+      "showAll": "Afficher tous les plugins",
+      "matches": "{count, plural, one {# plugin correspond} other {# plugins correspondent}}"
+    },
+    "loadMore": "Charger plus"
   }
 }

@@ -1,0 +1,17 @@
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, status
+
+from sparkth.lib.auth import get_current_user_id
+from sparkth.lib.i18n import _
+from sparkth.plugins.compose.exceptions import TurnNotRunning
+from sparkth.plugins.compose.routes.utils.live_turns import request_stop
+
+router = APIRouter(prefix="/turns")
+
+
+@router.post("/{turn_id}/stop", status_code=status.HTTP_204_NO_CONTENT)
+async def stop_turn(turn_id: UUID, current_user_id: int = Depends(get_current_user_id)) -> None:
+    """Ask a streaming turn to stop. 404 covers both an unknown turn and another user's."""
+    if not request_stop(str(turn_id), current_user_id):
+        raise TurnNotRunning(_("No generation is running for this turn."))

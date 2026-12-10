@@ -29,7 +29,7 @@ from sparkth.core.permissions.models import (
     RoleAssignment,
 )
 from sparkth.lib.permissions import Permission, can
-from sparkth.lib.permissions.scopes import GLOBAL, GROUP
+from sparkth.lib.permissions.scopes import GLOBAL, GROUP, ROLE
 from sparkth.lib.testing import make_role, make_user
 
 
@@ -481,6 +481,64 @@ async def test_delete_group_removes_assignment_history(session: AsyncSession) ->
     await groups.delete_group(group.id, session)
     rows = (await session.exec(select(GroupRoleAssignment).where(GroupRoleAssignment.group_id == group.id))).all()
     assert rows == []
+
+
+async def test_get_group_member_counts_counts_active_members_whose_account_is_not_deleted(
+    session: AsyncSession,
+) -> None:
+    group = await groups.create_group("graders", None, session)
+    assert group.id is not None
+    for username in ("alice", "bob", "removed", "deleted"):
+        user = await make_user(session, username)
+        assert user.id is not None
+        await groups.add_group_member(user.id, group.id, session)
+        if username == "removed":
+            await groups.remove_group_member(user.id, group.id, session)
+        if username == "deleted":
+            user.soft_delete()
+    await session.flush()
+
+    assert await groups.get_group_member_counts([group.id], session) == {group.id: 2}
+
+
+async def test_get_group_role_counts_counts_each_role_once_and_no_revoked_role(session: AsyncSession) -> None:
+    group = await groups.create_group("graders", None, session)
+    role = await make_role(session, "grader", [])
+    await make_role(session, "revoked", [])
+    assert group.id is not None and role.id is not None
+    session.add(GroupRoleAssignment(group_id=group.id, role_id=role.id, scope=GLOBAL.name, scope_object_id=None))
+    session.add(GroupRoleAssignment(group_id=group.id, role_id=role.id, scope=ROLE.name, scope_object_id="7"))
+    await groups.assign_role_to_group("revoked", group.id, GLOBAL, None, session)
+    await groups.revoke_role_from_group(group.id, "revoked", GLOBAL, None, session)
+    await session.flush()
+
+    assert await groups.get_group_role_counts([group.id], session) == {group.id: 1}
+
+
+async def test_group_counts_keep_each_groups_members_and_roles_apart(session: AsyncSession) -> None:
+    graders = await groups.create_group("graders", None, session)
+    authors = await groups.create_group("authors", None, session)
+    assert graders.id is not None and authors.id is not None
+    for username, group in (("alice", graders), ("bob", graders), ("carol", authors)):
+        user = await make_user(session, username)
+        assert user.id is not None and group.id is not None
+        await groups.add_group_member(user.id, group.id, session)
+    for role_name, group in (("grader", graders), ("author", authors), ("editor", authors)):
+        await make_role(session, role_name, [])
+        assert group.id is not None
+        await groups.assign_role_to_group(role_name, group.id, GLOBAL, None, session)
+    await session.flush()
+
+    assert await groups.get_group_member_counts([graders.id, authors.id], session) == {graders.id: 2, authors.id: 1}
+    assert await groups.get_group_role_counts([graders.id, authors.id], session) == {graders.id: 1, authors.id: 2}
+
+
+async def test_group_counts_leave_out_a_group_with_no_members_or_roles(session: AsyncSession) -> None:
+    group = await groups.create_group("graders", None, session)
+    assert group.id is not None
+
+    assert await groups.get_group_member_counts([group.id], session) == {}
+    assert await groups.get_group_role_counts([group.id], session) == {}
 
 
 async def test_delete_group_missing_raises(session: AsyncSession) -> None:
