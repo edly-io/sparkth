@@ -48,6 +48,7 @@ is declared in application code, not kept in a catalogue table.
   `compose.conversation.read` declares `conversation`, so it can be granted at `conversation`, `user` and `global`.
   Pass `allowed_at_parent_scopes=False` to leave the parents out. The permission can then be granted only at the
   scope kinds it declares. [Shipped with the app](#shipped-with-the-app) lists each permission's scopes.
+  `GET /api/v1/permissions` returns every scope kind a permission can be granted at as `scopes`.
 - **Scope kinds** are declared with `PermissionScope.create("course", parent=...)`, which
   registers the scope on the **`PERMISSION_SCOPES`** hook. The root `global` scope is declared
   this way in `sparkth.core.permissions.scopes`; plugins declare their own at module level in

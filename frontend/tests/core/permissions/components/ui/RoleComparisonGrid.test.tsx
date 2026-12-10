@@ -17,6 +17,7 @@ function permission(
     category: "Users & access",
     risks,
     requires: [],
+    scopes: ["global"],
   };
 }
 
