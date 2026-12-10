@@ -1,10 +1,14 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen } from "@testing-library/react";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 const ctx = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 vi.mock("@/core/plugins/context", () => ({ usePluginContext: () => ctx.value }));
 
 import PluginsSettings from "@/app/dashboard/settings/page";
+import type { PluginState } from "@/core/plugins/types";
+import { SETTINGS_ITEMS, type SettingsListItemProps } from "@/lib/settings/slots";
+import { IntlTestProvider } from "@/lib/testing/intl";
 import { renderWithIntl } from "@/tests/intl";
 
 const base = {
@@ -17,8 +21,33 @@ const base = {
   updatePluginConfig: vi.fn(),
 };
 
+function state(pluginName: string): PluginState {
+  return {
+    plugin_name: pluginName,
+    enabled: true,
+    system_enabled: true,
+    config: {},
+    config_schema: {},
+    is_core: true,
+    display: null,
+    sidebar: null,
+    has_frontend: false,
+    secrets_set: [],
+    masked_secrets: {},
+  };
+}
+
+function ExampleRow({ plugin }: SettingsListItemProps) {
+  return <p>Row for {plugin.plugin_name}</p>;
+}
+
 beforeEach(() => {
   ctx.value = { ...base };
+  SETTINGS_ITEMS.set("example", { listItem: ExampleRow });
+});
+
+afterEach(() => {
+  SETTINGS_ITEMS.clear();
 });
 
 describe("Settings page", () => {
@@ -37,5 +66,28 @@ describe("Settings page", () => {
   it("says when there are no plugins", () => {
     renderWithIntl(<PluginsSettings />);
     expect(screen.getByText("No plugins found")).toBeDefined();
+  });
+
+  it("shows the spinner during the first load", () => {
+    ctx.value = { ...base, loading: true };
+    renderWithIntl(<PluginsSettings />);
+    expect(screen.getByText("Loading plugins...")).toBeDefined();
+  });
+
+  it("keeps a typed query while plugins refresh", async () => {
+    const tree = () => (
+      <IntlTestProvider>
+        <PluginsSettings />
+      </IntlTestProvider>
+    );
+    ctx.value = { ...base, plugins: [state("example")] };
+    const user = userEvent.setup();
+    const view = render(tree());
+    await user.type(screen.getByRole("combobox", { name: "Filter plugins" }), "ex");
+
+    ctx.value = { ...ctx.value, plugins: [state("example")] };
+    view.rerender(tree());
+
+    expect(screen.getByRole("combobox", { name: "Filter plugins" })).toHaveValue("ex");
   });
 });

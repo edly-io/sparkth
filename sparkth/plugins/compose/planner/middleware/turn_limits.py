@@ -21,7 +21,7 @@ from sparkth.plugins.compose.enums import TurnEventType
 from sparkth.plugins.compose.lib.enums import OptionsFence
 from sparkth.plugins.compose.planner.middleware.messages import get_step_number, get_step_results, with_calls
 from sparkth.plugins.compose.planner.middleware.plan import get_plan, get_rejection_reason
-from sparkth.plugins.compose.planner.types import ExistingPlan, PlannedStep
+from sparkth.plugins.compose.planner.types import ExistingPlan, PlannedStep, StepResult
 
 logger = get_logger(__name__)
 
@@ -188,7 +188,8 @@ def end_turn_after_agent_offers_choices(
     just_ran = get_step_results(state["messages"][-1:])
     if not just_ran:
         return None
-    if _agent_reply_ends_with_choices(just_ran[0].artifact or ""):
+    result = just_ran[0].artifact
+    if isinstance(result, StepResult) and _agent_reply_ends_with_choices(result.reply):
         logger.info("Agent '%s' offered the author choices; the turn ends there", just_ran[0].name)
         return {"jump_to": "end"}
     return None

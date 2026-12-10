@@ -303,7 +303,10 @@ joins or leaves the set) is a membership edit, not a grant edit.
 
 Group structure is managed through the REST API under `/api/v1/permissions/groups`
 (CRUD, gated by `group.create`, `group.read`, `group.update` and `group.delete`; deleting a group
-also deletes its memberships, its role assignments and every grant scoped to it). Membership is
+also deletes its memberships, its role assignments and every grant scoped to it). Every route that
+returns a group includes `member_count` and `role_count`. `member_count` counts the active members
+whose account is not deleted. `role_count` counts each role the group holds once, however many scopes
+it holds it at, and leaves out revoked roles. Membership is
 managed through the REST API as well as the CLI, with three routes under
 `/api/v1/permissions/groups/{group_id}/members`:
 

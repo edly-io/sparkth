@@ -12,7 +12,7 @@ from sparkth.main import assemble_app
 
 UPLOAD = "/api/v1/parser/upload"
 TEXT_FILE = {"file": ("notes.txt", b"hello", "text/plain")}
-THREE_MB = 3 * 1024 * 1024
+LIMIT_BYTES = 100 * 1024
 
 
 def blank_pdf() -> bytes:
@@ -78,17 +78,24 @@ async def test_upload_asks_an_anonymous_caller_to_log_in(client: httpx.AsyncClie
     assert response.status_code == 401
 
 
-async def test_upload_accepts_a_file_of_3mb(client: httpx.AsyncClient, current_user: User) -> None:
-    response = await client.post(UPLOAD, files={"file": ("notes.txt", b"a" * THREE_MB, "text/plain")})
+async def test_upload_accepts_a_file_of_100_kb(client: httpx.AsyncClient, current_user: User) -> None:
+    response = await client.post(UPLOAD, files={"file": ("notes.txt", b"a" * LIMIT_BYTES, "text/plain")})
 
     assert response.status_code == 200
 
 
-async def test_upload_refuses_a_file_over_3mb(client: httpx.AsyncClient, current_user: User) -> None:
-    response = await client.post(UPLOAD, files={"file": ("notes.txt", b"a" * (THREE_MB + 1), "text/plain")})
+async def test_upload_refuses_a_file_over_100_kb(client: httpx.AsyncClient, current_user: User) -> None:
+    response = await client.post(UPLOAD, files={"file": ("notes.txt", b"a" * (LIMIT_BYTES + 1), "text/plain")})
+
+    assert response.status_code == 413
+    assert response.json() == {"detail": "File size exceeds 100 KB limit"}
+
+
+async def test_upload_refuses_a_file_that_is_not_text_or_pdf(client: httpx.AsyncClient, current_user: User) -> None:
+    response = await client.post(UPLOAD, files={"file": ("photo.png", b"\x89PNG", "image/png")})
 
     assert response.status_code == 400
-    assert response.json() == {"detail": "File size exceeds 3MB limit"}
+    assert response.json() == {"detail": "Only .txt and .pdf files are supported"}
 
 
 async def test_upload_refuses_a_text_file_with_no_text(client: httpx.AsyncClient, current_user: User) -> None:
