@@ -303,7 +303,7 @@ async def delete_grants_at_object(
     await session.flush()
 
 
-def _select_active_user_grants() -> Select[Any]:
+def _get_user_role_assignments() -> Select[Any]:
     """Select the active role assignments of users who are not deleted.
 
     Returns:
@@ -342,7 +342,7 @@ def _is_granted_by_system(permission_grants: Subquery) -> ColumnElement[bool]:
     return or_(is_own_user_role, is_plugin_user_role)
 
 
-def _select_active_member_grants() -> Select[Any]:
+def _get_group_role_assignments() -> Select[Any]:
     """Select the active role assignments of groups, once for each active member who is not deleted.
 
     Returns:
@@ -376,7 +376,7 @@ def _select_active_member_grants() -> Select[Any]:
     )
 
 
-def _select_filtered_role_grants(
+def _get_filtered_role_assignments(
     role_ids: set[int] | None, scopes: list[str] | None, search: str | None
 ) -> Select[Any]:
     """Select the active role grants of users that match the filters, each with its role's name and its source.
@@ -391,35 +391,35 @@ def _select_filtered_role_grants(
     Returns:
         A select with one row per grant: those given to users, and those of groups for each of their members.
     """
-    user_grants = _select_active_user_grants().add_columns(
+    user_grants = _get_user_role_assignments().add_columns(
         col(User.username).label("assignee_username"),
         cast(null(), Integer).label("group_id"),
         cast(null(), String).label("group_name"),
     )
-    grants = union_all(user_grants, _select_active_member_grants()).subquery()
+    grants = union_all(user_grants, _get_group_role_assignments()).subquery()
     source = case(
         (grants.c.group_id.is_not(None), GrantSource.GRANTED_BY_GROUP.value),
         (_is_granted_by_system(grants), GrantSource.GRANTED_BY_SYSTEM.value),
         else_=GrantSource.GRANTED_BY_USER.value,
     )
-    filtered_grants: Select[Any] = Select(grants, col(Role.name).label("role_name"), source.label("source")).join(
+    filtered_assignments: Select[Any] = Select(grants, col(Role.name).label("role_name"), source.label("source")).join(
         Role, col(Role.id) == grants.c.role_id
     )
     if role_ids is not None:
-        filtered_grants = filtered_grants.where(grants.c.role_id.in_(role_ids))
+        filtered_assignments = filtered_assignments.where(grants.c.role_id.in_(role_ids))
     if scopes is not None:
-        filtered_grants = filtered_grants.where(grants.c.scope.in_(scopes))
+        filtered_assignments = filtered_assignments.where(grants.c.scope.in_(scopes))
     if search is not None:
         for word in search.split():
-            filtered_grants = filtered_grants.where(grants.c.assignee_name.icontains(word, autoescape=True))
-    return filtered_grants
+            filtered_assignments = filtered_assignments.where(grants.c.assignee_name.icontains(word, autoescape=True))
+    return filtered_assignments
 
 
-def _paginate_role_grants(user_role_grants: Select[Any], limit: int, offset: int) -> Select[Any]:
+def _paginate_role_assignments(role_assignments: Select[Any], limit: int, offset: int) -> Select[Any]:
     """Select every grant of one page of users, in order, with the total number of users.
 
     Args:
-        user_role_grants: The grants to page, each with its source.
+        role_assignments: The grants to page, each with its source.
         limit: The most users to keep.
         offset: How many users to skip.
 
@@ -428,7 +428,7 @@ def _paginate_role_grants(user_role_grants: Select[Any], limit: int, offset: int
         their newest grant, newest first, and users who only have system-granted roles come last. Each user's
         grants are ordered: user-granted, then through a group, then system-granted.
     """
-    rows = user_role_grants.subquery()
+    rows = role_assignments.subquery()
     # ``rows.c`` gives the columns of the grants. For each assignee, work out: whether every grant is
     # system-granted, the date of their newest other grant, and the position of each grant.
     is_granted_by_system = rows.c.source == GrantSource.GRANTED_BY_SYSTEM.value
@@ -492,7 +492,7 @@ def _get_user_or_group_role_grant(row: Row[Any]) -> UserRoleGrant | GroupRoleGra
     return GroupRoleGrant(**grant, group_id=row.group_id, group_name=row.group_name)
 
 
-async def get_role_grants_by_user(
+async def get_paginated_user_role_assignments(
     role_ids: set[int] | None,
     limit: int,
     offset: int,
@@ -519,8 +519,8 @@ async def get_role_grants_by_user(
         Users are ordered by their newest grant, newest first. Users who only have system-granted roles
         come last. Each user's grants are ordered: user-granted, then through a group, then system-granted.
     """
-    filtered_grants = _select_filtered_role_grants(role_ids, scopes, search)
-    page = _paginate_role_grants(filtered_grants, limit, offset)
+    filtered_assignments = _get_filtered_role_assignments(role_ids, scopes, search)
+    page = _paginate_role_assignments(filtered_assignments, limit, offset)
     result = (await session.exec(page)).all()
     return RoleGrantsByUserPage(
         grants=[_get_user_or_group_role_grant(row) for row in result],
