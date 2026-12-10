@@ -8,7 +8,7 @@ from sqlmodel import col, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.models import User
-from sparkth.lib.permissions import can, get_scope_paths
+from sparkth.lib.permissions import ScopeObjectPath, can, get_scope_paths
 from sparkth.lib.permissions.scopes import GLOBAL, USER, PermissionScope
 from sparkth.lib.testing import grant_permission_at_scope, make_user
 from sparkth.plugins.compose.models import Conversation
@@ -143,10 +143,10 @@ async def test_an_upper_case_conversation_id_resolves_to_the_same_stored_path(se
 
     paths = await get_scope_paths(CONVERSATION, [canonical, canonical.upper()], session)
 
-    assert paths == {
-        canonical: f"user:{owner.id}/conversation:{canonical}",
-        canonical.upper(): f"user:{owner.id}/conversation:{canonical}",
-    }
+    assert paths == [
+        ScopeObjectPath(canonical, f"user:{owner.id}/conversation:{canonical}"),
+        ScopeObjectPath(canonical.upper(), f"user:{owner.id}/conversation:{canonical}"),
+    ]
 
 
 async def test_a_conversation_stored_without_a_parent_path_resolves_under_its_owner(session: AsyncSession) -> None:
@@ -163,7 +163,7 @@ async def test_a_conversation_stored_without_a_parent_path_resolves_under_its_ow
 
     paths = await get_scope_paths(CONVERSATION, [scope_id], session)
 
-    assert paths == {scope_id: f"user:{owner_id}/conversation:{scope_id}"}
+    assert paths == [ScopeObjectPath(scope_id, f"user:{owner_id}/conversation:{scope_id}")]
 
 
 async def test_the_probe_agrees_with_the_conversation_route(
