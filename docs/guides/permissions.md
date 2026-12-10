@@ -754,7 +754,7 @@ it, an object-bearing scope answers whether the user holds the permission at any
 object of an ancestor scope, or at an objectless ancestor. `require_for_any_object()` and
 `require_for_any_record()` apply the same rule.
 `{"permission": "group.read", "scope": "group"}` is `true` for a grant at `global` or at any `group:<id>`, and
-`{"permission": "analytics.read", "scope": "course"}` is `true` for a grant at any `org:<id>`, even when no
+`{"permission": "assignment.grade", "scope": "course"}` is `true` for a grant at any `org:<id>`, even when no
 course is stored under that org. An objectless scope answers for the scope itself. A check without a scope,
 an unknown permission or scope name, or a `scope_object_id` containing `/` rejects the whole request with
 422, and no check is answered.
