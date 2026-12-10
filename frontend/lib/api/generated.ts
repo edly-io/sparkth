@@ -2746,7 +2746,7 @@ export interface components {
             id: number;
             /**
              * Member Count
-             * @description How many members the group has. Removed members and deleted accounts are left out.
+             * @description How many members the group has. Deleted accounts are left out.
              */
             member_count: number;
             /** Name */

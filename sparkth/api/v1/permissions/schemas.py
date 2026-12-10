@@ -123,9 +123,7 @@ class GroupResponse(BaseModel):
     id: int
     name: str
     description: str | None
-    member_count: int = Field(
-        description="How many members the group has. Removed members and deleted accounts are left out."
-    )
+    member_count: int = Field(description="How many members the group has. Deleted accounts are left out.")
     role_count: int = Field(description="How many roles the group holds. A role held at several scopes counts once.")
 
 
