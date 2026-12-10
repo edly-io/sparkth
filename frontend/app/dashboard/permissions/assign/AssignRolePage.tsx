@@ -38,7 +38,6 @@ import { AssigneeStep } from "./AssigneeStep";
  */
 export default function AssignRolePage() {
   const t = useTranslations("permissions");
-  // The role the link asks for, if any.
   const linkedRoleId = useIdParam("role");
   const { token } = useAuth();
   const access = usePermissionChecks(token, ASSIGN_ROLE_CHECKS);
@@ -91,8 +90,7 @@ export default function AssignRolePage() {
   const role = roles.find((offered) => offered.id === roleId && !offered.is_default) ?? null;
   const linkedRole =
     roles.find((offered) => offered.id === linkedRoleId && !offered.is_default) ?? null;
-  // Where Cancel and the Done link lead: the role's page when the link named a role, otherwise
-  // People & access.
+  // Cancel and the Done link lead back to where the user came from.
   const returnTo = linkedRole
     ? {
         href: getRolePath(linkedRole.id),

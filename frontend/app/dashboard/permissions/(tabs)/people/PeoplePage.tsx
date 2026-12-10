@@ -20,30 +20,25 @@ import {
 } from "@/core/permissions/constants";
 import { SEARCH_DELAY_MS } from "@/core/users/constants";
 import { AssigneeRolesTable } from "@/core/permissions/components/ui/AssigneeRolesTable";
-import {
-  useCanAssignRoles,
-  usePagedList,
-  useScopeLabel,
-  type PageRequest,
-} from "@/core/permissions/hooks";
+import { usePagedList, useScopeLabel, type PageRequest } from "@/core/permissions/hooks";
 import { ASSIGN_ROLE_PATH } from "@/core/permissions/paths";
+import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type { RoleAssignmentResponse } from "@/core/permissions/types";
 import { ApiRequestError } from "@/lib/api";
-import { usePermissionCheck } from "@/lib/permissions/hooks";
+import { usePermissionCheck, usePermissionChecks } from "@/lib/permissions/hooks";
 import { useRoleOptions } from "./hooks";
 
-/**
- * The People & access tab: who holds which role, where, and since when. It can be searched and
- * filtered, a viewer who may revoke roles can revoke the ones a user granted, and one who may assign
- * roles can start assigning one.
- */
+/** The People & access tab: who holds which role, where, and since when. */
 export default function PeoplePage() {
   const t = useTranslations("permissions.people");
   const { token } = useAuth();
   const tPermissions = useTranslations("permissions");
   const canRevoke = usePermissionCheck(token, "role.revoke", { scope: "role" }) === "allowed";
-  const canAssign = useCanAssignRoles(token);
+  // The Assign role page turns away anyone who fails one of these, so the link is not offered to them.
+  const canAssign = usePermissionChecks(token, ASSIGN_ROLE_CHECKS).every(
+    (access) => access === "allowed",
+  );
   const [searchText, setSearchText] = useState("");
   const [search, setSearch] = useState("");
   // What is chosen in the "Where it applies" dropdown, such as "plugin"; empty means Anywhere.

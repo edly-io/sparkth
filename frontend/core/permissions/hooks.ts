@@ -3,7 +3,7 @@ import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { listPermissions } from "@/core/permissions/client";
 import { SCOPES } from "@/core/permissions/constants";
-import { ASSIGN_ROLE_CHECKS, ASSIGNEE_READ_CHECKS } from "@/core/permissions/section";
+import { ASSIGNEE_READ_CHECKS } from "@/core/permissions/section";
 import type { PermissionResponse } from "@/core/permissions/types";
 import type { PermissionCheckQuery } from "@/lib/permissions/client";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
@@ -18,10 +18,8 @@ export function useIdParam(name: string): number | null {
 type RoleCheckName = "create" | "changeAll" | "delete" | "change" | "revoke" | "assign";
 
 /**
- * What the signed-in user may do with roles, asked in one request: create a role, and change,
- * revoke, assign or delete the role `roleId` (or delete roles in general when none is named).
- * Creating also needs `role.update` everywhere, since a new role can start with permissions, and
- * assigning needs reading the users and groups it goes to. All are false until the answer arrives.
+ * What the signed-in user may do with roles, and with the role `roleId` when one is named.
+ * All are false until the answer arrives.
  */
 export function useRoleAccess(
   token: string | null,
@@ -36,6 +34,7 @@ export function useRoleAccess(
   const scopeObjectId = roleId === undefined ? undefined : String(roleId);
   const checks: Partial<Record<RoleCheckName, PermissionCheckQuery>> = {
     create: { permission: "role.create", scope: "global" },
+    // Creating needs this too, since a new role can start with permissions.
     changeAll: { permission: "role.update", scope: "global" },
     delete: { permission: "role.delete", scope: "role", scopeObjectId },
   };
@@ -57,11 +56,6 @@ export function useRoleAccess(
     canRevoke: isAllowed("revoke"),
     canAssign: isAllowed("assign") && mayReadAssignees,
   };
-}
-
-/** Whether the signed-in user may open the Assign role page; false until the answer arrives. */
-export function useCanAssignRoles(token: string | null): boolean {
-  return usePermissionChecks(token, ASSIGN_ROLE_CHECKS).every((access) => access === "allowed");
 }
 
 /** Where the full permission list stands: not asked for yet, in flight, failed, or loaded. */
