@@ -442,8 +442,8 @@ it. Settle these before declaring one:
 - **Does the UI check it?** The frontend checks a permission with `usePermissionCheck` (or
   `usePermissionChecks` for several), from `frontend/lib/permissions/hooks.ts`, which
   accept only a `PermissionName`, defined in `frontend/lib/permissions/names.ts`. The names are
-  generated from the backend registry: core's go in one file, and a plugin's go in a
-  `permissions.d.ts` inside that plugin (see [Frontend plugins](frontend-plugins.md)). After you
+  generated from the backend registry: core's go in `frontend/core/permissions/permissions.d.ts`, and a
+  plugin's go in a `permissions.d.ts` inside that plugin (see [Frontend plugins](frontend-plugins.md)). After you
   add, rename or remove a permission, run `make frontend.build.api` to regenerate them.
   `make test.frontend.api` fails while they are out of date.
 

@@ -1,25 +1,31 @@
 import shutil
 import subprocess
 import sys
+from collections.abc import Mapping
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
 from scripts.dump_permission_names import (
     CORE_FILE,
+    PLUGIN_FILE,
     build_permission_files,
+    get_core_permission_names,
     get_outdated_paths,
+    get_plugin_permission_names,
     main,
     render_core_file,
     render_plugin_file,
     write_permission_files,
 )
+from sparkth.lib.permissions import Permission
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "dump_permission_names.py"
-PXC_FILE = Path("plugins/pxc/src/permissions.d.ts")
-PLUGIN_FILE = Path("plugins/foo/src/permissions.d.ts")
-FILES = {CORE_FILE: "core\n", PLUGIN_FILE: "foo\n"}
+PXC_FILE = Path(PLUGIN_FILE.format(plugin="pxc"))
+FOO_FILE = Path(PLUGIN_FILE.format(plugin="foo"))
+FILES = {CORE_FILE: "core\n", FOO_FILE: "foo\n"}
 HEADER = "// Generated from the backend permission registry by `make frontend.build.api`. Do not edit.\n"
 
 
@@ -71,31 +77,83 @@ def test_written_files_are_not_outdated(tmp_path: Path) -> None:
     write_permission_files(FILES, tmp_path)
 
     assert (tmp_path / CORE_FILE).read_text() == "core\n"
-    assert (tmp_path / PLUGIN_FILE).read_text() == "foo\n"
+    assert (tmp_path / FOO_FILE).read_text() == "foo\n"
     assert get_outdated_paths(FILES, tmp_path) == []
 
 
 def test_a_missing_file_is_outdated(tmp_path: Path) -> None:
-    assert get_outdated_paths(FILES, tmp_path) == [CORE_FILE, PLUGIN_FILE]
+    assert get_outdated_paths(FILES, tmp_path) == [CORE_FILE, FOO_FILE]
 
 
 def test_a_hand_edited_file_is_outdated(tmp_path: Path) -> None:
     write_permission_files(FILES, tmp_path)
-    (tmp_path / PLUGIN_FILE).write_text("edited\n")
+    (tmp_path / FOO_FILE).write_text("edited\n")
 
-    assert get_outdated_paths(FILES, tmp_path) == [PLUGIN_FILE]
+    assert get_outdated_paths(FILES, tmp_path) == [FOO_FILE]
 
 
 def test_a_plugin_file_without_permissions_is_outdated_and_deleted_on_write(tmp_path: Path) -> None:
     write_permission_files(FILES, tmp_path)
     only_core = {CORE_FILE: "core\n"}
 
-    assert get_outdated_paths(only_core, tmp_path) == [PLUGIN_FILE]
+    assert get_outdated_paths(only_core, tmp_path) == [FOO_FILE]
 
     write_permission_files(only_core, tmp_path)
 
-    assert not (tmp_path / PLUGIN_FILE).exists()
+    assert not (tmp_path / FOO_FILE).exists()
     assert get_outdated_paths(only_core, tmp_path) == []
+
+
+def _module(name: str, *permissions: Permission) -> ModuleType:
+    module = ModuleType(name)
+    for permission in permissions:
+        setattr(module, permission.name.replace(".", "_"), permission)
+    return module
+
+
+def _by_name(*modules: ModuleType) -> Mapping[str, ModuleType]:
+    return {module.__name__: module for module in modules}
+
+
+def test_a_plugin_owns_a_registered_permission_that_its_module_holds() -> None:
+    foo_read = Permission("foo.read")
+    modules = _by_name(_module("sparkth.plugins.foo.plugin", foo_read))
+
+    assert get_plugin_permission_names(["sparkth.plugins.foo"], modules, {"foo.read"}) == {"foo": ["foo.read"]}
+
+
+def test_a_permission_held_outside_the_plugins_package_is_not_the_plugins() -> None:
+    bar_read = Permission("bar.read")
+    foo_read = Permission("foo.read")
+    modules = _by_name(
+        _module("sparkth.core.bar", bar_read),
+        _module("sparkth.plugins.foo.plugin", foo_read, bar_read),
+    )
+
+    owned = get_plugin_permission_names(["sparkth.plugins.foo"], modules, {"bar.read", "foo.read"})
+
+    assert owned == {"foo": ["foo.read"]}
+
+
+def test_a_permission_that_is_not_registered_is_left_out() -> None:
+    modules = _by_name(_module("sparkth.plugins.foo.plugin", Permission("foo.read"), Permission("foo.write")))
+
+    owned = get_plugin_permission_names(["sparkth.plugins.foo"], modules, {"foo.read"})
+
+    assert owned == {"foo": ["foo.read"]}
+
+
+def test_a_plugin_that_holds_no_permission_of_its_own_has_no_key() -> None:
+    bar_read = Permission("bar.read")
+    modules = _by_name(_module("sparkth.core.bar", bar_read), _module("sparkth.plugins.foo.plugin", bar_read))
+
+    assert get_plugin_permission_names(["sparkth.plugins.foo"], modules, {"bar.read"}) == {}
+
+
+def test_core_names_are_the_registered_names_no_plugin_owns_sorted() -> None:
+    registered = {"foo.write", "bar.write", "foo.read", "bar.read"}
+
+    assert get_core_permission_names(registered, {"foo": ["foo.read", "foo.write"]}) == ["bar.read", "bar.write"]
 
 
 def _run_script(frontend_root: Path, *flags: str) -> subprocess.CompletedProcess[str]:
@@ -110,7 +168,8 @@ def frontend_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
     root = tmp_path_factory.mktemp("frontend")
     (root / "plugins" / "pxc").mkdir(parents=True)
     (root / "plugins" / "canvas").mkdir()
-    assert _run_script(root).returncode == 0
+    result = _run_script(root)
+    assert result.returncode == 0, result.stderr
     return root
 
 
