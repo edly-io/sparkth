@@ -51,7 +51,7 @@ async def quizzes(session: AsyncSession) -> None:
 async def test_the_filter_matches_the_records_the_role_assignments_cover(
     session: AsyncSession, role_assignments: set[tuple[str, str]], expected: list[int]
 ) -> None:
-    rows = await session.exec(select(NestedQuiz.id).where(NestedQuiz.build_accessible_filter(role_assignments)))
+    rows = await session.exec(select(NestedQuiz.id).where(NestedQuiz.get_accessible_filter(role_assignments)))
 
     assert sorted(i for i in rows.all() if i is not None) == expected
 
@@ -59,7 +59,7 @@ async def test_the_filter_matches_the_records_the_role_assignments_cover(
 @pytest.mark.usefixtures("quizzes")
 async def test_a_record_without_a_stored_path_matches_only_its_own_id(session: AsyncSession) -> None:
     rows = await session.exec(
-        select(NestedQuiz.id).where(NestedQuiz.build_accessible_filter({("nested_org", "5"), ("nested_quiz", "5")}))
+        select(NestedQuiz.id).where(NestedQuiz.get_accessible_filter({("nested_org", "5"), ("nested_quiz", "5")}))
     )
 
     assert sorted(i for i in rows.all() if i is not None) == [1, 3, 5]

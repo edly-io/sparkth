@@ -324,7 +324,7 @@ class Permission:
                 return None
             if not role_assignments:
                 await self._deny(model.scope, None)
-            return model.build_accessible_filter(role_assignments)
+            return model.get_accessible_filter(role_assignments)
 
         return dependency
 

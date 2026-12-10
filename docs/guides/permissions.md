@@ -653,7 +653,7 @@ Two helpers sit underneath it:
 - `get_accessible_scope_role_assignments(user, permission, scope, session)` returns the role assignments
   as `(scope name, object id)` pairs. It returns `None` when the permission is held everywhere and an
   empty set when it is held nowhere.
-- The model's `build_accessible_filter(role_assignments)` turns the pairs into the condition. A record
+- The model's `get_accessible_filter(role_assignments)` turns the pairs into the condition. A record
   matches by its own id, or when its stored parent path holds a pair as a whole segment, compared by exact
   text.
 
