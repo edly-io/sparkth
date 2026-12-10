@@ -24,9 +24,9 @@ from sparkth.plugins.compose.constants import (
     STEP_RESULT_TAIL_CHARS,
     TOOL_FAILURE_METADATA_KEY,
 )
-from sparkth.plugins.compose.enums import TurnEventType
+from sparkth.plugins.compose.enums import StepOutcome, TurnEventType
 from sparkth.plugins.compose.lib.constants import DROP_PLAN_TOOL_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
-from sparkth.plugins.compose.planner.types import AgentGraph, PlannedStep, TurnRouting
+from sparkth.plugins.compose.planner.types import AgentGraph, PlannedStep, StepResult, TurnRouting
 
 
 class HandOff(BaseModel):
@@ -66,8 +66,9 @@ def agent_input(messages: Sequence[AnyMessage], request: str) -> list[AnyMessage
     replies: list[str] = []
     for message in messages:
         if isinstance(message, ToolMessage):
-            if message.status != "error" and message.name != SHOW_PLAN_TOOL_NAME and message.artifact:
-                replies.append(_format_agent_reply_as_data(message.artifact))
+            # Only a step's result carries a reply: the planner's own tools return none.
+            if message.status != "error" and isinstance(message.artifact, StepResult) and message.artifact.reply:
+                replies.append(_format_agent_reply_as_data(message.artifact.reply))
             continue
         if isinstance(message, AIMessage) and message.tool_calls:
             continue
@@ -85,7 +86,7 @@ def _graph_runner(
     name: str,
     status: str,
     build_context: Callable[[Any], Awaitable[str]] | None,
-) -> Callable[[str, ToolRuntime[AuditModelInfo, AgentState[Any]], int | None], Awaitable[tuple[str, str]]]:
+) -> Callable[[str, ToolRuntime[AuditModelInfo, AgentState[Any]], int | None], Awaitable[tuple[str, StepResult]]]:
     """Build the tool coroutine that runs the LangGraph agent as the planner's step.
 
     The coroutine reports ``name`` as answering the turn before the graph runs, so a turn stopped
@@ -102,13 +103,14 @@ def _graph_runner(
         build_context: builds the reply from the graph's structured response, or None to use its last text
 
     Returns:
-        A coroutine returning the end of the reply marked as data, which the planner reads, and the whole
-        reply, which later steps read
+        A coroutine returning the end of the reply marked as data, which the planner reads, and the step's
+        result: the whole reply, which later steps read, and how the step stands. A step whose reply the
+        author never reads is finished, and any other is in progress
     """
 
     async def run(
         request: str, runtime: ToolRuntime[AuditModelInfo, AgentState[Any]], step: int | None = None
-    ) -> tuple[str, str]:
+    ) -> tuple[str, StepResult]:
         go = asyncio.Event()
         runtime.stream_writer(
             {"type": TurnEventType.ROUTED, "routing": TurnRouting(agent=name), "status": status, "go": go}
@@ -119,8 +121,10 @@ def _graph_runner(
         )
 
         reply: str = result["messages"][-1].text
+        outcome = StepOutcome.IN_PROGRESS
         if build_context is not None:
             reply = ""
+            outcome = StepOutcome.FINISHED
             structured = result.get("structured_response")
             if structured is not None:
                 runtime.stream_writer({"type": TurnEventType.STRUCTURED_REPLY, "agent": name, "reply": structured})
@@ -130,11 +134,12 @@ def _graph_runner(
         failed = bool(tool_results) and TOOL_FAILURE_METADATA_KEY in tool_results[-1].response_metadata
         note = f"{STEP_FAILED_NOTE}\n" if failed else ""
 
+        step_result = StepResult(reply, outcome)
         if not reply:
-            return note, ""
+            return note, step_result
         if len(reply) > STEP_RESULT_TAIL_CHARS:
-            return note + _format_agent_reply_as_data(f"…{reply[-STEP_RESULT_TAIL_CHARS:]}"), reply
-        return note + _format_agent_reply_as_data(reply), reply
+            return note + _format_agent_reply_as_data(f"…{reply[-STEP_RESULT_TAIL_CHARS:]}"), step_result
+        return note + _format_agent_reply_as_data(reply), step_result
 
     return run
 

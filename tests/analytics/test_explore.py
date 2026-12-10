@@ -48,6 +48,12 @@ class _Explore(AnalyticsEventSchema):
     size: int
 
 
+class _ExploreV2(_Explore):
+    version = 2
+
+    agent: str | None = None
+
+
 class _Other(AnalyticsEventSchema):
     event_type = "test.other"
     version = 1
@@ -57,10 +63,10 @@ class _Other(AnalyticsEventSchema):
 
 @pytest.fixture(autouse=True)
 def _registered() -> Generator[None, None, None]:
-    for schema in (_Explore, _Other):
+    for schema in (_Explore, _ExploreV2, _Other):
         ANALYTICS_EVENTS.add_item(schema)
     yield
-    for schema in (_Explore, _Other):
+    for schema in (_Explore, _ExploreV2, _Other):
         ANALYTICS_EVENTS.remove((schema.event_type, schema.version))
 
 
@@ -173,6 +179,18 @@ async def test_group_by_boolean_reads_true_false(analytics_session: SQLAlchemyAs
 
     assert {t.group: t.value for t in result.totals} == {"true": 1, "false": 2}
     assert _points(result) == [("2026-03-02", "false", 2), ("2026-03-02", "true", 1)]
+
+
+async def test_group_by_a_field_only_the_newer_version_has_reads_older_rows_as_null(
+    analytics_session: SQLAlchemyAsyncSession,
+) -> None:
+    await _emit(analytics_session, "2026-03-02")
+    body = {"outcome": "succeeded", "flag": False, "reason": None, "name": "a", "size": 1, "agent": "course_design"}
+    await ingest_event(analytics_session, EVENT, 2, body, actor_id="1", occurred_at=_at("2026-03-02"))
+
+    result = await measure_raw_events(analytics_session, _query(group_by="agent"))
+
+    assert {t.group: t.value for t in result.totals} == {None: 1, "course_design": 1}
 
 
 async def test_group_by_actor(analytics_session: SQLAlchemyAsyncSession) -> None:

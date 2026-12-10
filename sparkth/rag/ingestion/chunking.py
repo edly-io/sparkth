@@ -15,9 +15,9 @@ Each chunk carries:
   - metadata: { chapter, section, subsection, source_name }
 """
 
-import tiktoken
 from langchain_text_splitters import MarkdownHeaderTextSplitter, RecursiveCharacterTextSplitter
 
+from sparkth.lib.llm import count_tokens
 from sparkth.lib.log import get_logger
 from sparkth.rag.config import get_rag_settings
 from sparkth.rag.constants import CHUNKING_MARKDOWN_HEADERS
@@ -26,7 +26,6 @@ from sparkth.rag.types import Chunk, ChunkMetadata, ExtractionResult
 logger = get_logger(__name__)
 
 _settings = get_rag_settings()
-_ENCODING = tiktoken.get_encoding(_settings.RAG_CHUNKING_TIKTOKEN_ENCODING)
 
 
 class DocumentChunker:
@@ -40,13 +39,8 @@ class DocumentChunker:
         self._token_splitter = RecursiveCharacterTextSplitter(
             chunk_size=_settings.RAG_CHUNKING_TOKEN_LIMIT,
             chunk_overlap=_settings.RAG_CHUNKING_SECONDARY_OVERLAP,
-            length_function=self._count_tokens,
+            length_function=count_tokens,
         )
-
-    @staticmethod
-    def _count_tokens(text: str) -> int:
-        """Return the number of tokens in *text* using the cl100k_base encoding."""
-        return len(_ENCODING.encode(text))
 
     @staticmethod
     def _build_metadata(raw: dict[str, str], source_name: str) -> ChunkMetadata:
@@ -81,7 +75,7 @@ class DocumentChunker:
             metadata = self._build_metadata(doc.metadata, source_name)
             chunk = Chunk(content=content, metadata=metadata)
 
-            if self._count_tokens(content) > _settings.RAG_CHUNKING_TOKEN_LIMIT:
+            if count_tokens(content) > _settings.RAG_CHUNKING_TOKEN_LIMIT:
                 logger.debug(
                     "'%s' chunk >%d tokens — applying secondary split.",
                     source_name,

@@ -68,6 +68,58 @@ async def test_get_group_returns_it(client: AsyncClient, session: AsyncSession) 
     assert response.json()["name"] == "cs-staff"
 
 
+async def test_created_group_has_no_members_or_roles(client: AsyncClient, session: AsyncSession) -> None:
+    login_as(client, await make_user_with_permissions(session, GROUP_PERMISSIONS))
+
+    created = (await client.post("/api/v1/permissions/groups", json={"name": "cs-staff"})).json()
+
+    assert (created["member_count"], created["role_count"]) == (0, 0)
+
+
+async def _create_group_with_member_and_role(session: AsyncSession) -> Group:
+    """A group with one member and one role."""
+    group = await _create_target_group(session)
+    member = await make_user(session, _uniq("member"))
+    role = await make_role(session, _uniq("role"), [])
+    assert group.id is not None and member.id is not None
+    await group_engine.add_group_member(member.id, group.id, session)
+    await group_engine.assign_role_to_group(role.name, group.id, GLOBAL, None, session)
+    await session.commit()
+    return group
+
+
+async def test_get_group_returns_its_member_and_role_counts(client: AsyncClient, session: AsyncSession) -> None:
+    login_as(client, await make_user_with_permissions(session, GROUP_PERMISSIONS))
+    group = await _create_group_with_member_and_role(session)
+
+    body = (await client.get(f"/api/v1/permissions/groups/{group.id}")).json()
+
+    assert (body["member_count"], body["role_count"]) == (1, 1)
+
+
+async def test_list_groups_returns_each_groups_counts(client: AsyncClient, session: AsyncSession) -> None:
+    login_as(client, await make_user_with_permissions(session, GROUP_PERMISSIONS))
+    group = await _create_group_with_member_and_role(session)
+    empty = await _create_target_group(session)
+    await session.commit()
+
+    counts = {
+        row["id"]: (row["member_count"], row["role_count"])
+        for row in (await client.get("/api/v1/permissions/groups")).json()
+    }
+
+    assert (counts[group.id], counts[empty.id]) == ((1, 1), (0, 0))
+
+
+async def test_update_group_returns_its_member_and_role_counts(client: AsyncClient, session: AsyncSession) -> None:
+    login_as(client, await make_user_with_permissions(session, GROUP_PERMISSIONS))
+    group = await _create_group_with_member_and_role(session)
+
+    body = (await client.patch(f"/api/v1/permissions/groups/{group.id}", json={"description": "new"})).json()
+
+    assert (body["member_count"], body["role_count"]) == (1, 1)
+
+
 async def test_get_missing_group_returns_404(client: AsyncClient, session: AsyncSession) -> None:
     login_as(client, await make_user_with_permissions(session, GROUP_PERMISSIONS))
     response = await client.get("/api/v1/permissions/groups/99999")

@@ -17,7 +17,6 @@ class RAGSettings(BaseSettings):
     RAG_AGENT_MAX_RECURSION: int = 25
     RAG_CHUNKING_TOKEN_LIMIT: int = 512
     RAG_CHUNKING_SECONDARY_OVERLAP: int = 50
-    RAG_CHUNKING_TIKTOKEN_ENCODING: str = "cl100k_base"
 
 
 @lru_cache
