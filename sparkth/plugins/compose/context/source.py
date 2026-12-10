@@ -4,25 +4,16 @@ from abc import ABC, abstractmethod
 
 
 class ContextSource(ABC):
-    """One kind of context, which formats itself and stays within its own cap."""
+    """One kind of context, which formats itself and stays within the cap."""
 
     @abstractmethod
     def format(self) -> str:
-        """Format what this kind holds for the model.
+        """Format this kind's content for the model.
 
         Returns:
-            The text, or an empty string when it holds nothing.
+            The text, or an empty string when there is no content.
         """
 
     @abstractmethod
     def prune(self) -> None:
-        """Cut what this kind holds down to its cap, and record what was cut."""
-
-    @classmethod
-    @abstractmethod
-    def get_token_cap(cls) -> int:
-        """Get the most tokens this kind may take.
-
-        Returns:
-            The cap, in tokens.
-        """
+        """Cut this kind's content down to the cap, and record what was cut."""

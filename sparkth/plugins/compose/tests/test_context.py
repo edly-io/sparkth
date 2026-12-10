@@ -1,13 +1,15 @@
-"""What a turn's model calls read besides the conversation: the uploaded files, under one heading."""
+"""What a turn's model calls read besides the conversation: each kind of context, under one heading."""
 
 from collections.abc import Iterator
 
 import pytest
 
 from sparkth.lib.llm import count_tokens
+from sparkth.lib.rag import RetrievedChunk
 from sparkth.plugins.compose.config import get_compose_settings
 from sparkth.plugins.compose.constants import CONTEXT_HEADING
 from sparkth.plugins.compose.context import Context
+from sparkth.plugins.compose.context.documents import ContextSection, DocumentContext
 from sparkth.plugins.compose.context.files import FileContext, FileUsage
 from sparkth.plugins.compose.schemas import UploadedFile
 
@@ -34,16 +36,9 @@ def test_no_files_format_to_nothing() -> None:
     assert FileContext().format() == ""
 
 
-@pytest.mark.usefixtures("fresh_settings")
-def test_the_file_cap_comes_from_its_setting(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("COMPOSE_FILE_CONTEXT_TOKEN_CAP", "5")
-
-    assert FileContext.get_token_cap() == 5
-
-
 @pytest.fixture
 def cap_of_20_tokens(monkeypatch: pytest.MonkeyPatch, fresh_settings: None) -> None:
-    monkeypatch.setenv("COMPOSE_FILE_CONTEXT_TOKEN_CAP", "20")
+    monkeypatch.setenv("COMPOSE_CONTEXT_TOKEN_CAP", "20")
 
 
 @pytest.mark.usefixtures("cap_of_20_tokens")
@@ -94,6 +89,17 @@ def test_the_context_is_the_files_text_under_the_heading() -> None:
     context = Context(FileContext([NOTES]))
 
     assert context.format() == f"{CONTEXT_HEADING}\n[File: notes.txt]\n\nCells divide."
+
+
+def test_the_context_lists_the_document_sections_after_the_files() -> None:
+    chunk = RetrievedChunk("Biology.pdf", "Cells", "Nucleus", None, "The nucleus holds the DNA.")
+    section = ContextSection(10, [chunk])
+    documents = DocumentContext([section])
+
+    context = Context(FileContext([NOTES]), documents)
+
+    assert context.format() == f"{CONTEXT_HEADING}\n[File: notes.txt]\n\nCells divide.\n\n{documents.format()}"
+    assert "The nucleus holds the DNA." in documents.format()
 
 
 def test_a_context_with_nothing_is_empty() -> None:
