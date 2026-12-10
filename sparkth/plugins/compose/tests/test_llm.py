@@ -26,7 +26,7 @@ from sparkth.plugins.compose.constants import (
     REFUSAL_MESSAGE,
     STEP_RESULT_HEADING,
 )
-from sparkth.plugins.compose.lib.constants import REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
+from sparkth.plugins.compose.lib.constants import DROP_PLAN_TOOL_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.plugins.compose.lib.hooks import AgentStructuredReply
 from sparkth.plugins.compose.llm import complete_turn, stream_turn
 from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep, PlannerSetup, TurnRouting
@@ -810,6 +810,41 @@ async def test_a_turn_that_finishes_an_existing_plan_saves_none(monkeypatch: pyt
 
     assert "plan" not in response["metadata"]
     assert response["metadata"]["agents"] == [OTHER_AGENT.name]
+
+
+async def test_a_turn_about_something_else_leaves_the_existing_plan_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
+    provider = _provider(ScriptedChatModel(messages=iter([])), monkeypatch)
+    existing_plan = ExistingPlan(WRITE_THEN_BUILD, current_step=1)
+    turn = _planned_turn(AIMessage("Call it Biscuit."), existing_plan=existing_plan)
+
+    response = await complete_turn(TURN, provider, 50, planner_setup=turn)
+
+    assert response["metadata"]["plan"] == asdict(existing_plan)
+
+
+async def test_a_turn_whose_planner_drops_the_existing_plan_saves_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    provider = _provider(ScriptedChatModel(messages=iter([])), monkeypatch)
+    turn = _planned_turn(
+        _calling(DROP_PLAN_TOOL_NAME, {}),
+        AIMessage("I've stopped there."),
+        existing_plan=ExistingPlan(WRITE_THEN_BUILD, current_step=1),
+    )
+
+    response = await complete_turn(TURN, provider, 50, planner_setup=turn)
+
+    assert "plan" not in response["metadata"]
+    assert response["content"] == "I've stopped there."
+
+
+async def test_a_streamed_turn_reports_the_plan_its_planner_dropped(monkeypatch: pytest.MonkeyPatch) -> None:
+    provider = _provider(ScriptedChatModel(messages=iter([])), monkeypatch)
+    turn = _planned_turn(
+        _calling(DROP_PLAN_TOOL_NAME, {}), existing_plan=ExistingPlan(WRITE_THEN_BUILD, current_step=1)
+    )
+
+    events = [event async for event in stream_turn(TURN, provider, 50, planner_setup=turn)]
+
+    assert {"type": "plan_dropped"} in events
 
 
 async def test_a_turn_stopped_at_its_limit_leaves_the_plan_waiting_at_the_next_step(

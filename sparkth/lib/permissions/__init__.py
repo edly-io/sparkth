@@ -6,7 +6,7 @@ permissions and scope kinds at module level in its ``plugin.py``, or in a module
 that its routes import when they need the constant, with ``Permission.create()``
 and ``PermissionScope.create()`` (or ``ObjectlessPermissionScope.create()`` for a singleton
 scope), never in the plugin class's ``__init__``, which runs more than once. Each permission
-says what it is for::
+says what it is for and declares the scopes it can be granted at::
 
     from sparkth.lib.i18n import gettext_noop
     from sparkth.lib.permissions import Permission
@@ -18,6 +18,7 @@ says what it is for::
         gettext_noop("Grade courses"),
         gettext_noop("Mark submissions in a course."),
         gettext_noop("Courses"),
+        (COURSE,),
     )
 """
 
@@ -61,7 +62,7 @@ from sparkth.core.permissions.engine import (
     has_role,
 )
 from sparkth.core.permissions.enums import PermissionRisk
-from sparkth.core.permissions.grants import assign_default_roles, assign_role, revoke_role
+from sparkth.core.permissions.grants import assign_default_roles, assign_role_to_user, revoke_role
 from sparkth.core.permissions.groups import (
     add_group_member,
     assign_role_to_group,
@@ -77,7 +78,7 @@ __all__ = [
     "PermissionCheckQuery",
     "assign_default_roles",
     "add_group_member",
-    "assign_role",
+    "assign_role_to_user",
     "assign_role_to_group",
     "batched_can",
     "can",

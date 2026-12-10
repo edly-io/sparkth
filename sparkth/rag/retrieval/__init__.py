@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Collection
 from typing import TYPE_CHECKING
 
 from sparkth.lib.db import session_scope
@@ -11,6 +12,7 @@ from sparkth.rag.config import get_rag_settings
 from sparkth.rag.document_access import get_readable_document
 from sparkth.rag.retrieval.agent import get_context_via_agent
 from sparkth.rag.retrieval.utils import validate_documents_ready
+from sparkth.rag.schemas import SectionRef
 from sparkth.rag.store import ChunkStoreService
 from sparkth.rag.types import RAGContext, RetrievedChunk
 
@@ -88,13 +90,27 @@ async def get_context_via_agent_with_isolated_session(
         return await get_context_via_agent(document_session, document_id, query, llm)
 
 
-async def get_section_chunks(document_id: int, sections: list[dict[str, str | None]]) -> list[RetrievedChunk]:
-    """Return the chunks of ``sections`` of ``document_id``, in document order.
+async def get_section_chunks(
+    document_id: int,
+    sections: list[dict[str, str | None]],
+    exclude_sections: Collection[SectionRef] | None = None,
+) -> list[RetrievedChunk]:
+    """Return the chunks of the requested sections of a document, in document order.
 
-    Each section is a dict of ``chapter``, ``section`` and ``subsection``, matched exactly. Reads
-    only a ready document the requesting user owns, and only a readable one when the request bound
-    them; any other has no chunks.
+    A wanted section is a dict of ``chapter``, ``section`` and ``subsection``, matched exactly. Reads only a
+    ready document the requesting user owns, and only a readable one when the request bound them; any
+    other has no chunks.
+
+    Args:
+        document_id: The document to read.
+        sections: The sections wanted.
+        exclude_sections: Sections the caller already holds, left out when all three headings match.
+
+    Returns:
+        The chunks of the wanted sections that are not excluded.
     """
+    if exclude_sections:
+        sections = [section for section in sections if SectionRef.model_validate(section) not in exclude_sections]
     async with session_scope() as session:
         document = await get_readable_document(session, document_id)
         if document is None or document.status != DocumentStatus.READY:

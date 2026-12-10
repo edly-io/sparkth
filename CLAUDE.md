@@ -50,6 +50,15 @@ CI uses `DATABASE_URL=sqlite+aiosqlite:///./test.db`. Tests always run against S
 
 Never add a variable only to `.env.local` without a corresponding reference in `.env`.
 
+## Development Guidelines
+
+**Follow the [development guidelines](.claude/docs/development-guidelines.md) strictly in all code.**
+They cover functions, naming, classes, imports and exports, database access and routes. The line below
+imports them into every session.
+Include them in the instructions of every subagent that writes code.
+
+@.claude/docs/development-guidelines.md
+
 ## Development Workflow: Test-Driven Development (TDD)
 
 **Always follow TDD. Write tests before implementation — no exceptions.**
@@ -274,6 +283,7 @@ Test Coverage section (see the [test coverage guide](docs/guides/test-coverage.m
 
 | Topic | File |
 |---|---|
+| Development guidelines (functions, naming, classes, imports, DB access, routes) | [.claude/docs/development-guidelines.md](.claude/docs/development-guidelines.md) |
 | Architectural patterns & design decisions | [.claude/docs/architectural_patterns.md](.claude/docs/architectural_patterns.md) |
 | Backend plugin development guide | [docs/guides/plugins.md](docs/guides/plugins.md) |
 | Frontend plugin development guide | [docs/guides/frontend-plugins.md](docs/guides/frontend-plugins.md) |

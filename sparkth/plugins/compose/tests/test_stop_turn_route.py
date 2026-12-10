@@ -13,6 +13,7 @@ from sparkth.lib.models import LLMConfig, User
 from sparkth.lib.settings import get_settings
 from sparkth.plugins.compose.models import Conversation
 from sparkth.plugins.compose.routes.utils.live_turns import register_turn, release_turn, request_stop
+from sparkth.plugins.compose.tests.helpers import build_conversation_turn_url
 from sparkth.plugins.compose.types import ConversationDocuments
 
 
@@ -31,6 +32,7 @@ async def test_stopping_a_live_turn_returns_204(client: AsyncClient, current_use
 async def test_stopping_an_unknown_turn_returns_404(client: AsyncClient, current_user: User) -> None:
     response = await client.post("/api/v1/compose/turns/22222222-2222-4222-8222-222222222222/stop")
     assert response.status_code == 404
+    assert response.json() == {"detail": "No generation is running for this turn."}
 
 
 @pytest.mark.asyncio
@@ -46,7 +48,7 @@ async def test_stopping_another_users_turn_returns_404(client: AsyncClient, curr
 
 
 async def _seed_llm_config_and_conversation(session: AsyncSession, user_id: int) -> tuple[int, str]:
-    """Seed a usable LLM config and an existing conversation for a streaming completion request."""
+    """Seed a usable LLM config and an existing conversation for a streaming turn."""
     settings = get_settings()
     enc = get_encryption_service(settings.ENCRYPTION_KEY)
     llm_config = LLMConfig(
@@ -90,13 +92,13 @@ class TestTurnNotLeakedWhenStreamNeverStarts:
         turn_id = str(uuid.uuid4())
 
         with (
-            patch("sparkth.plugins.compose.routes.completions.get_provider") as mock_get_provider,
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider") as mock_get_provider,
             patch(
                 "sparkth.plugins.compose.service.ComposeService.list_conversation_attachments",
                 new_callable=AsyncMock,
             ) as mock_list_attachments,
             patch(
-                "sparkth.plugins.compose.routes.completions.ComposeStreamProcessor",
+                "sparkth.plugins.compose.routes.utils.turn.ComposeStreamProcessor",
                 side_effect=TypeError("simulated construction failure"),
             ),
         ):
@@ -108,11 +110,10 @@ class TestTurnNotLeakedWhenStreamNeverStarts:
 
             with pytest.raises(TypeError, match="simulated construction failure"):
                 await client.post(
-                    "/api/v1/compose/completions",
+                    build_conversation_turn_url(conversation_uuid),
                     json={
                         "llm_config_id": llm_config_id,
                         "messages": [{"role": "user", "content": "Hello"}],
-                        "conversation_id": conversation_uuid,
                         "stream": True,
                         "turn_id": turn_id,
                     },
