@@ -30,6 +30,7 @@ plugins/<pluginname>/
     i18n/           # its message catalogs and their type
     types.ts
     constants.ts    # its plugin name
+    permissions.d.ts  # its permission names, generated from the backend registry
   lib/
     index.ts        # its public surface: the only part another plugin may import
   tests/            # its unit tests, mirroring src/, and its Playwright specs in tests/e2e/
@@ -41,7 +42,8 @@ themselves (a header, a side column or panel, a list) and everything in them go 
 feature, even when one fills the whole page.
 
 A plugin creates only the folders it needs: one with no page has just `src/index.ts`, `src/constants.ts`,
-`src/slots/` and `.oxlintrc.json`, and only a plugin that offers something to other plugins has a `lib/`.
+`src/slots/` and `.oxlintrc.json` (plus `src/permissions.d.ts` when its backend half declares a permission),
+and only a plugin that offers something to other plugins has a `lib/`.
 
 ## 1. Defining a new plugin
 
