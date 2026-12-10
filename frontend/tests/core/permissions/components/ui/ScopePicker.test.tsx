@@ -92,15 +92,23 @@ describe("ScopePicker", () => {
     scopes.forEach((scope) => expect(scope).not.toBeChecked());
   });
 
-  it("offers the scopes it is given in their order, one it has no words for by its name", () => {
-    renderWithIntl(<Picker scopes={["group", "conversation", "user"]} />);
+  it("offers the scopes it is given in their order, leaving out one it cannot ask the object of", () => {
+    renderWithIntl(<Picker scopes={["whitelist", "conversation", "group", "user"]} />);
 
     const scopes = screen.getAllByRole("radio");
     expect(scopes.map((scope) => scope.closest("label")?.textContent)).toEqual([
+      "Registration whitelistWho may sign up to Sparkth.",
       "GroupManage a single group and its members.",
-      "conversation",
-      "User",
     ]);
+  });
+
+  it("says so when it can offer none of the scopes it is given", () => {
+    renderWithIntl(<Picker scopes={["conversation"]} />);
+
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("This role can't be given at any scope offered here."),
+    ).toBeInTheDocument();
   });
 
   it("says so when it is given no scope", () => {

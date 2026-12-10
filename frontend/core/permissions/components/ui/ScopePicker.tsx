@@ -1,19 +1,24 @@
 "use client";
 
-import { useId, useMemo, type ReactNode } from "react";
+import { useId, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { twMerge } from "tailwind-merge";
 import { Alert } from "@/core/components/ui/Alert";
 import { Combobox } from "@/core/components/ui/Combobox";
+import { OBJECTLESS_SCOPES } from "@/core/permissions/constants";
 import { useOptionFilter, useScopeLabel } from "@/core/permissions/hooks";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import { displayNameOf } from "@/core/plugins/metadata";
 import type { PluginState } from "@/core/plugins/types";
 import type { GroupResponse, RoleResponse, Scope, ScopeObject } from "@/core/permissions/types";
 
+/** The catalog section a scope's object search takes its words from. */
+type ObjectKind = "plugins" | "groups" | "roles";
+
 /**
  * Lets the user choose where a role applies: one of `scopes`, and which plugin, group or role for
- * those three. `plugins` is null when they could not be loaded.
+ * those three. A scope whose object it cannot ask for is left out. `plugins` is null when they
+ * could not be loaded.
  */
 export function ScopePicker({
   scopes,
@@ -50,24 +55,24 @@ export function ScopePicker({
     [roles],
   );
   // The scopes that name one of their objects, with the list to search for it.
-  const objectSearches: Record<
-    string,
-    { kind: "plugins" | "groups" | "roles"; options: ScopeObject[] } | undefined
-  > = {
+  const objectSearches: Record<string, { kind: ObjectKind; options: ScopeObject[] } | undefined> = {
     plugin: { kind: "plugins", options: pluginObjects },
     group: { kind: "groups", options: groupObjects },
     role: { kind: "roles", options: roleObjects },
   };
   const objectSearch = value ? objectSearches[value.name] : undefined;
+  const offeredScopes = scopes.filter(
+    (scope) => OBJECTLESS_SCOPES.includes(scope) || scope in objectSearches,
+  );
 
-  if (scopes.length === 0) {
+  if (offeredScopes.length === 0) {
     return <p className="max-w-xl text-sm text-muted-foreground">{t("scope.none")}</p>;
   }
   return (
     <div className="space-y-4">
       <fieldset className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2.5">
         <legend className="sr-only">{t("steps.where")}</legend>
-        {scopes.map((scope) => {
+        {offeredScopes.map((scope) => {
           // The scope comes from the API, so the catalog may have no description for it.
           const descriptionKey = `scope.${scope}.description` as Parameters<typeof t.has>[0];
           return (
@@ -120,7 +125,9 @@ export function ScopePicker({
       )}
       {value?.name === "global" && (
         <Alert id={warningId} severity="warning" role="note" className="max-w-xl">
-          {t.rich("scope.global.warning", { strong })}
+          {t.rich("scope.global.warning", {
+            strong: (chunks) => <strong className="font-semibold">{chunks}</strong>,
+          })}
         </Alert>
       )}
     </div>
@@ -137,7 +144,7 @@ function ObjectSearch({
   value,
   onChange,
 }: {
-  kind: "plugins" | "groups" | "roles";
+  kind: ObjectKind;
   options: ScopeObject[];
   value: ScopeObject | null;
   onChange: (object: ScopeObject | null) => void;
@@ -172,8 +179,4 @@ function ObjectSearch({
       />
     </div>
   );
-}
-
-function strong(chunks: ReactNode) {
-  return <strong className="font-semibold">{chunks}</strong>;
 }

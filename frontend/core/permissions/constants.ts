@@ -7,6 +7,9 @@ export const MAX_SEARCH_QUERY_LENGTH = 50;
 /** The scopes the interface has a name for. */
 export const SCOPES = ["global", "plugin", "group", "user", "role", "whitelist"] as const;
 
+/** The scopes that name no object, so choosing one is the whole choice. */
+export const OBJECTLESS_SCOPES: readonly string[] = ["global", "whitelist"];
+
 /** The most users or groups one assignment can give a role to, as the API allows. */
 export const MAX_ASSIGNEES = 100;
 
