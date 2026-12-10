@@ -1,6 +1,7 @@
 {
   "permissions": {
     "title": "Accès et autorisations",
+    "breadcrumb": "Fil d'Ariane",
     "subtitle": "Consultez et gérez qui peut faire quoi dans Sparkth.",
     "picker": {
       "search": "Rechercher des permissions",
@@ -146,7 +147,6 @@
         "failed": "Impossible de supprimer le rôle. Réessayez."
       },
       "detail": {
-        "breadcrumb": "Fil d'Ariane",
         "notFound": "Ce rôle n'existe pas.",
         "loadFailed": "Impossible de charger le rôle. Réessayez plus tard.",
         "permissionsLoading": "Chargement des permissions…",
@@ -218,12 +218,42 @@
       "loadFailed": "Impossible de charger les groupes. Réessayez plus tard."
     },
     "assign": {
+      "title": "Attribuer un rôle",
+      "subtitle": "Choisissez qui reçoit l'accès, quel rôle, et où il s'applique.",
+      "loading": "Chargement des rôles et des groupes…",
+      "loadFailed": "Impossible de charger les rôles et les groupes. Réessayez plus tard.",
+      "steps": {
+        "label": "Étapes",
+        "who": "Qui",
+        "role": "Rôle",
+        "where": "Où",
+        "done": "Terminé",
+        "finished": "(terminée)"
+      },
+      "assignee": {
+        "heading": "Bénéficiaire",
+        "kind": "Attribuer à",
+        "users": "Des utilisateurs",
+        "groups": "Des groupes",
+        "groupNote": "Tous les membres des groupes reçoivent le rôle. Les utilisateurs qui rejoignent un groupe plus tard le reçoivent aussi ; ceux qui le quittent le perdent."
+      },
+      "role": {
+        "heading": "Rôle",
+        "defaultRolesNote": "{count, plural, one {{roles} n'est pas proposé : tout le monde le reçoit automatiquement.} other {{roles} ne sont pas proposés : tout le monde les reçoit automatiquement.}}",
+        "createRole": "Besoin d'autre chose ? <button>Créez un rôle</button>."
+      },
+      "next": "Suivant",
+      "back": "Retour",
+      "cancel": "Annuler",
       "users": {
+        "label": "Trouver des utilisateurs",
         "placeholder": "Rechercher par nom, e-mail ou nom d'utilisateur",
         "listLabel": "Utilisateurs correspondants",
         "detail": "{email} · {username}",
+        "hint": "Tapez au moins {min, number} lettres, puis choisissez dans la liste. Ajoutez jusqu'à {max, number} utilisateurs.",
         "searching": "Recherche…",
         "searchFailed": "Impossible de rechercher des utilisateurs. Réessayez.",
+        "noMatches": "Aucun utilisateur ne correspond à « {search} ». Un utilisateur a besoin d'un compte Sparkth pour recevoir un rôle.",
         "limitReached": "Vous avez ajouté {max, number} utilisateurs, le maximum pour une attribution.",
         "selectedLabel": "Utilisateurs choisis"
       },
