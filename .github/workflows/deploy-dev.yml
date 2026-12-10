@@ -1,6 +1,7 @@
 # Redeploys the dev VM after every image published from main. Runs on a
 # self-hosted runner on the VM (label: sparkth-dev); see "Continuous deployment
-# to a dev VM" in README.md for the runner setup.
+# to a dev VM" in README.md for the runner setup. A successful deploy then
+# points the `dev` image tag at the image it deployed.
 
 name: Deploy dev
 
@@ -28,6 +29,8 @@ jobs:
     permissions:
       contents: read
       packages: read
+    outputs:
+      digest: ${{ steps.deployed.outputs.digest }}
     env:
       SPARKTH_TAG: main
       COMPOSE: docker compose -f docker-compose.dev.yml
@@ -88,6 +91,45 @@ jobs:
           $COMPOSE logs --tail=100 sparkth
           exit 1
 
+      - name: Read the deployed image
+        id: deployed
+        run: |
+          image=$(docker image inspect "ghcr.io/edly-io/sparkth:$SPARKTH_TAG" --format '{{index .RepoDigests 0}}')
+          if [[ ! "$image" =~ ^ghcr\.io/edly-io/sparkth@sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Can't read the digest of the deployed image: $image"
+            exit 1
+          fi
+          # Only the digest: GitHub drops a job output that contains a secret's
+          # value, and the image name could equal one.
+          echo "digest=${image#*@}" >> "$GITHUB_OUTPUT"
+
       - name: Prune dangling images
         if: always()
         run: docker image prune -f
+
+  # Runs on a GitHub-hosted runner, so the VM's runner never holds a token that
+  # can write to the registry.
+  tag:
+    name: Mark the build DEV runs
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      packages: write
+    env:
+      REPO: ghcr.io/edly-io/sparkth
+      DIGEST: ${{ needs.deploy.outputs.digest }}
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Point the dev tag at the deployed image
+        run: |
+          if [[ ! "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            # The value is not printed: it failed the check, so it is not safe to log.
+            echo "::error::No valid image digest from the deploy job (GitHub drops an output that matches a secret)"
+            exit 1
+          fi
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker buildx imagetools create --tag "$REPO:dev" "$REPO@$DIGEST"

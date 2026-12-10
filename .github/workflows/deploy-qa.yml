@@ -1,0 +1,130 @@
+# Promotes the build DEV runs to the QA VM. Started by hand only, from `main`.
+# It points the `qa` image tag at the image the `dev` tag names, then deploys
+# that tag on a self-hosted runner on the QA VM (label: sparkth-qa); see
+# "Promoting a build to a QA VM" in README.md for the setup.
+#
+# This workflow was generated with LLM (Claude) assistance.
+
+name: Deploy qa
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: deploy-qa
+  cancel-in-progress: false
+
+jobs:
+  # Runs on a GitHub-hosted runner, so the VM's runner never holds a token that
+  # can write to the registry.
+  promote:
+    name: Promote DEV's build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      packages: write
+    env:
+      REPO: ghcr.io/edly-io/sparkth
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Point the qa tag at the image the dev tag names
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          if ! digest=$(docker buildx imagetools inspect "$REPO:dev" --format '{{json .Manifest}}' | jq -r .digest); then
+            echo "::error::Can't read the dev tag on $REPO; a Deploy dev run creates it"
+            exit 1
+          fi
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::The dev tag did not resolve to an image digest: $digest"
+            exit 1
+          fi
+          docker buildx imagetools create --tag "$REPO:qa" "$REPO@$digest"
+          echo "### Promoted \`$REPO@$digest\` to QA" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Deploy to QA VM
+    needs: promote
+    runs-on: [self-hosted, sparkth-qa]
+    environment: qa
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    env:
+      SPARKTH_TAG: qa
+      COMPOSE: docker compose -f docker-compose.dev.yml
+    defaults:
+      run:
+        # Explicit bash adds pipefail, so a failed pg_dumpall aborts the deploy.
+        shell: bash
+        working-directory: ${{ vars.QA_DEPLOY_DIR || '/app/sparkth' }}
+
+    steps:
+      - name: Log into GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      # The compose file and nginx config must match the image, so the commit
+      # comes from the image's own label.
+      - name: Sync checkout to the promoted image's commit
+        run: |
+          docker pull "ghcr.io/edly-io/sparkth:$SPARKTH_TAG"
+          revision=$(docker image inspect "ghcr.io/edly-io/sparkth:$SPARKTH_TAG" \
+            --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')
+          if [[ ! "$revision" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::The qa image has no commit in its revision label: $revision"
+            exit 1
+          fi
+          git fetch origin main
+          git reset --hard "$revision"
+
+      # Every compose command below needs .env.local, so it is rendered first.
+      - name: Write .env.local from the qa environment
+        env:
+          SECRETS_JSON: ${{ toJSON(secrets) }}
+          VARS_JSON: ${{ toJSON(vars) }}
+        run: |
+          umask 077
+          mkdir -p backups
+          jq -rn --argjson s "$SECRETS_JSON" --argjson v "$VARS_JSON" '
+            $s + $v | to_entries[] | select(.key | startswith("ENV_"))
+            | if (.value | contains("\u0027")) then error("\(.key) contains a single quote")
+              else "\(.key[4:])=\(.value | @sh)" end
+          ' > .env.local.new
+          [ -s .env.local.new ] || { echo "::error::No ENV_ secrets or variables found"; exit 1; }
+          if [ -f .env.local ]; then mv .env.local backups/env.local.bak; fi
+          mv .env.local.new .env.local
+
+      - name: Pull images
+        run: $COMPOSE pull
+
+      - name: Back up databases
+        run: |
+          mkdir -p backups
+          $COMPOSE exec -T db sh -c 'pg_dumpall -U "${POSTGRES_USER:-sparkth}"' \
+            | gzip > "backups/pre-deploy-$(date +%Y%m%d-%H%M%S).sql.gz"
+          ls -1t backups/pre-deploy-*.sql.gz | tail -n +8 | xargs -r rm
+
+      - name: Run migrations
+        run: $COMPOSE run --rm sparkth python -m sparkth.cli.main migrate
+
+      - name: Restart stack
+        run: $COMPOSE up -d --remove-orphans
+
+      - name: Smoke check
+        run: |
+          for i in $(seq 1 30); do
+            curl -fsS -o /dev/null "http://127.0.0.1:${SPARKTH_HTTP_PORT:-7727}/docs" && exit 0
+            sleep 2
+          done
+          $COMPOSE logs --tail=100 sparkth
+          exit 1
+
+      - name: Prune dangling images
+        if: always()
+        run: docker image prune -f
