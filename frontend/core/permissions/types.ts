@@ -1,4 +1,4 @@
-import type { ASSIGNMENT_STEPS, ASSIGNMENT_CANDIDATES } from "@/core/permissions/constants";
+import type { ASSIGNMENT_STEPS, ASSIGNEE_TYPES } from "@/core/permissions/constants";
 import type { UserSummary } from "@/core/users/client";
 import type { Schema } from "@/lib/api";
 
@@ -18,7 +18,7 @@ export type RoleAssignmentResponse = RoleAssignmentListResponse["assignments"][n
 export type SelectedUser = Pick<UserSummary, "id" | "name">;
 
 /** Who a role is given to: several users or several groups. */
-export type AssignmentCandidate = (typeof ASSIGNMENT_CANDIDATES)[number];
+export type AssigneeType = (typeof ASSIGNEE_TYPES)[number];
 
 /** One step of giving a role. */
 export type AssignmentStep = (typeof ASSIGNMENT_STEPS)[number];

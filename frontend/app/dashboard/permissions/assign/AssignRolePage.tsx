@@ -15,7 +15,7 @@ import { PEOPLE_AND_ACCESS_PATH } from "@/core/permissions/paths";
 import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
 import type {
   AssignmentStep,
-  AssignmentCandidate,
+  AssigneeType,
   GroupResponse,
   RoleResponse,
   SelectedUser,
@@ -37,7 +37,7 @@ export default function AssignRolePage() {
   const { canCreate } = useRoleAccess(token);
   const rolesAndGroups = useRolesAndGroups();
   const [step, setStep] = useState<AssignmentStep>("who");
-  const [candidate, setCandidate] = useState<AssignmentCandidate>("users");
+  const [assigneeType, setAssigneeType] = useState<AssigneeType>("users");
   const [users, setUsers] = useState<SelectedUser[]>([]);
   const [groups, setGroups] = useState<GroupResponse[]>([]);
   // The role is kept by id and looked up among the offered roles, the ones created here included.
@@ -69,7 +69,7 @@ export default function AssignRolePage() {
 
   const roles = [...rolesAndGroups.roles, ...createdRoles];
   const role = roles.find((offered) => offered.id === roleId && !offered.is_default) ?? null;
-  const hasAssignee = candidate === "users" ? users.length > 0 : groups.length > 0;
+  const hasAssignee = assigneeType === "users" ? users.length > 0 : groups.length > 0;
   const stepIndex = ASSIGNMENT_STEPS.indexOf(step);
   const stepHeadings: Record<AssignmentStep, string> = {
     who: t("assign.assignee.heading"),
@@ -101,8 +101,8 @@ export default function AssignRolePage() {
         </h2>
         {step === "who" && (
           <AssigneeStep
-            candidate={candidate}
-            onCandidateChange={setCandidate}
+            assigneeType={assigneeType}
+            onAssigneeTypeChange={setAssigneeType}
             users={users}
             onUsersChange={setUsers}
             offeredGroups={rolesAndGroups.groups}
