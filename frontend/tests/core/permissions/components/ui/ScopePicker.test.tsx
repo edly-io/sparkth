@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { renderWithIntl } from "@/tests/intl";
 import { ScopePicker } from "@/core/permissions/components/ui/ScopePicker";
-import type { GroupResponse, RoleResponse, ScopeChoice } from "@/core/permissions/types";
+import type { GroupResponse, RoleResponse, Scope } from "@/core/permissions/types";
 import type { PluginState } from "@/core/plugins/types";
 
 const COURSE_AUTHOR: RoleResponse = {
@@ -18,8 +18,20 @@ const COURSE_AUTHOR: RoleResponse = {
   group_count: 0,
   risks: [],
 };
-const CS_STAFF: GroupResponse = { id: 3, name: "CS staff", description: "Computer science" };
-const MATH: GroupResponse = { id: 4, name: "Math instructors", description: null };
+const CS_STAFF: GroupResponse = {
+  id: 3,
+  name: "CS staff",
+  description: "Computer science",
+  member_count: 0,
+  role_count: 0,
+};
+const MATH: GroupResponse = {
+  id: 4,
+  name: "Math instructors",
+  description: null,
+  member_count: 0,
+  role_count: 0,
+};
 
 /** A plugin named `pluginName`, shown as `displayName`. */
 function plugin(pluginName: string, displayName: string): PluginState {
@@ -41,15 +53,18 @@ const PLUGINS = [plugin("openedx", "Open edX"), plugin("compose", "Compose")];
 
 /** A scope picker that keeps its own choice and reports every change to `onChange`. */
 function Picker({
-  onChange = () => {},
+  scopes = ["global", "group", "plugin", "role", "whitelist"],
   plugins = PLUGINS,
+  onChange = () => {},
 }: {
-  onChange?: (choice: ScopeChoice) => void;
+  scopes?: string[];
   plugins?: PluginState[] | null;
+  onChange?: (scope: Scope) => void;
 }) {
-  const [choice, setChoice] = useState<ScopeChoice | null>(null);
+  const [choice, setChoice] = useState<Scope | null>(null);
   return (
     <ScopePicker
+      scopes={scopes}
       roles={[COURSE_AUTHOR]}
       groups={[CS_STAFF, MATH]}
       plugins={plugins}
@@ -68,13 +83,33 @@ describe("ScopePicker", () => {
 
     const scopes = screen.getAllByRole("radio");
     expect(scopes.map((scope) => scope.closest("label")?.textContent)).toEqual([
-      "PluginOnly inside a single plugin.",
+      "Whole platformEverywhere, including everything listed here.",
       "GroupManage a single group and its members.",
+      "PluginOnly inside a single plugin.",
       "RoleManage a single role and who has it.",
       "Registration whitelistWho may sign up to Sparkth.",
-      "Whole platformEverywhere, including everything listed here.",
     ]);
     scopes.forEach((scope) => expect(scope).not.toBeChecked());
+  });
+
+  it("offers the scopes it is given in their order, one it has no words for by its name", () => {
+    renderWithIntl(<Picker scopes={["group", "conversation", "user"]} />);
+
+    const scopes = screen.getAllByRole("radio");
+    expect(scopes.map((scope) => scope.closest("label")?.textContent)).toEqual([
+      "GroupManage a single group and its members.",
+      "conversation",
+      "User",
+    ]);
+  });
+
+  it("says so when it is given no scope", () => {
+    renderWithIntl(<Picker scopes={[]} />);
+
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("This role can't be given at any scope offered here."),
+    ).toBeInTheDocument();
   });
 
   it("chooses the whole platform, and warns that it applies everywhere", async () => {
@@ -83,7 +118,7 @@ describe("ScopePicker", () => {
 
     await userEvent.click(screen.getByRole("radio", { name: /Whole platform/ }));
 
-    expect(onChange).toHaveBeenLastCalledWith({ scope: "global", object: null });
+    expect(onChange).toHaveBeenLastCalledWith({ name: "global", object: null });
     const wholePlatform = screen.getByRole("radio", { name: /Whole platform/ });
     expect(wholePlatform).toBeChecked();
     expect(screen.getByRole("note")).toHaveTextContent(
@@ -98,7 +133,7 @@ describe("ScopePicker", () => {
 
     await userEvent.click(screen.getByRole("radio", { name: /Registration whitelist/ }));
 
-    expect(onChange).toHaveBeenLastCalledWith({ scope: "whitelist", object: null });
+    expect(onChange).toHaveBeenLastCalledWith({ name: "whitelist", object: null });
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
   });
@@ -108,12 +143,12 @@ describe("ScopePicker", () => {
     renderWithIntl(<Picker onChange={onChange} />);
 
     await userEvent.click(screen.getByRole("radio", { name: /^Group/ }));
-    expect(onChange).toHaveBeenLastCalledWith({ scope: "group", object: null });
+    expect(onChange).toHaveBeenLastCalledWith({ name: "group", object: null });
     await userEvent.click(screen.getByRole("combobox", { name: "Which group" }));
     await userEvent.click(screen.getByRole("option", { name: "Math instructors" }));
 
     expect(onChange).toHaveBeenLastCalledWith({
-      scope: "group",
+      name: "group",
       object: { id: "4", name: "Math instructors" },
     });
     expect(screen.getByRole("combobox", { name: "Which group" })).toHaveValue("Math instructors");
@@ -128,7 +163,7 @@ describe("ScopePicker", () => {
     await userEvent.click(screen.getByRole("option", { name: "Course author" }));
 
     expect(onChange).toHaveBeenLastCalledWith({
-      scope: "role",
+      name: "role",
       object: { id: "5", name: "Course author" },
     });
   });
@@ -142,7 +177,7 @@ describe("ScopePicker", () => {
 
     await userEvent.type(screen.getByRole("combobox", { name: "Which group" }), "x");
 
-    expect(onChange).toHaveBeenLastCalledWith({ scope: "group", object: null });
+    expect(onChange).toHaveBeenLastCalledWith({ name: "group", object: null });
   });
 
   it("starts the search again when another scope is chosen", async () => {
@@ -181,7 +216,7 @@ describe("ScopePicker", () => {
 
   it("moves between the scopes with the arrow keys", async () => {
     renderWithIntl(<Picker />);
-    await userEvent.click(screen.getByRole("radio", { name: /^Group/ }));
+    await userEvent.click(screen.getByRole("radio", { name: /^Plugin/ }));
 
     await userEvent.keyboard("{ArrowRight}");
 
@@ -201,7 +236,7 @@ describe("ScopePicker", () => {
     await userEvent.click(screen.getByRole("option", { name: "Open edX" }));
 
     expect(onChange).toHaveBeenLastCalledWith({
-      scope: "plugin",
+      name: "plugin",
       object: { id: "openedx", name: "Open edX" },
     });
   });

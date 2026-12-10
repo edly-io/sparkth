@@ -46,6 +46,7 @@ class PermissionResponse(BaseModel):
     category: str = Field(description="The category the permission is listed under, e.g. 'Users & access'.")
     risks: list[PermissionRisk] = Field(description="The reasons to think twice before granting the permission.")
     requires: list[str] = Field(description="The permissions a holder also needs for this one to be of use.")
+    scopes: list[str] = Field(description="Every scope the permission can be granted at, in alphabetical order.")
 
 
 class RoleCreate(BaseModel):
@@ -123,6 +124,8 @@ class GroupResponse(BaseModel):
     id: int
     name: str
     description: str | None
+    member_count: int = Field(description="How many members the group has. Deleted accounts are left out.")
+    role_count: int = Field(description="How many roles the group holds. A role held at several scopes counts once.")
 
 
 class GroupMembersChange(BaseModel):

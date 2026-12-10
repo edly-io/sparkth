@@ -10,6 +10,7 @@ from langgraph.types import Command
 from sparkth.lib.log import get_logger
 from sparkth.plugins.compose.constants import (
     PLANNER_STEP_REQUEST,
+    REJECT_AGENT_RETURNED_MESSAGE,
     REJECT_MISSING_STEP_NUMBER,
     REJECT_OTHER_AGENTS_STEP,
     REJECT_PLAN_AFTER_A_STEP,
@@ -17,11 +18,11 @@ from sparkth.plugins.compose.constants import (
     REJECT_STEP_AFTER_PLAN,
     REJECT_STEP_NOT_NEXT,
 )
-from sparkth.plugins.compose.enums import TurnEventType
+from sparkth.plugins.compose.enums import StepOutcome, TurnEventType
 from sparkth.plugins.compose.lib.constants import REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.plugins.compose.planner.middleware.messages import get_shown_plan, get_step_number, get_step_results
 from sparkth.plugins.compose.planner.middleware.types import Plan
-from sparkth.plugins.compose.planner.types import ExistingPlan
+from sparkth.plugins.compose.planner.types import ExistingPlan, StepResult
 
 logger = get_logger(__name__)
 
@@ -34,6 +35,18 @@ def _rejected_call(request: ToolCallRequest, reason: str) -> ToolMessage:
     call = request.tool_call
     logger.warning("Planner's call to '%s' was rejected: %s", call["name"], reason)
     return ToolMessage(reason, tool_call_id=call["id"], name=call["name"], status="error")
+
+
+def get_outcome_or_none(result: ToolMessage) -> StepOutcome | None:
+    """Get how the step that returned ``result`` stands.
+
+    Args:
+        result: what one of the planner's calls returned
+
+    Returns:
+        The step's outcome, or None when the call was not a step
+    """
+    return result.artifact.outcome if isinstance(result.artifact, StepResult) else None
 
 
 def _get_first_step_number(messages: list[AnyMessage], pending_number: int | None) -> int | None:
@@ -62,7 +75,7 @@ def get_plan(messages: list[AnyMessage], existing_plan: ExistingPlan | None, pen
         return Plan(shown, (len(step_results) + 1,))
 
     # The existing plan is carried on only when the turn's first step names a step. A first step that
-    # names none has dropped the plan for the whole turn.
+    # names none leaves the plan aside for the whole turn.
     first = _get_first_step_number(messages, pending_number)
     if existing_plan is None or first is None:
         return None
@@ -71,14 +84,11 @@ def get_plan(messages: list[AnyMessage], existing_plan: ExistingPlan | None, pen
     if step_results:
         return Plan(existing_plan.steps, (first + len(step_results),))
 
-    # A step that never ran, because the turn stopped at its limit before it or while it ran, runs next.
+    # A step that has not finished runs next, and so does the step after one that has.
     current_step = existing_plan.current_step
     if not existing_plan.has_current_step_run:
         return Plan(existing_plan.steps, (current_step,))
-
-    # A step that ran may be finished or waiting for the author's answer, and only the planner
-    # can tell, so that step or the one after it may run first.
-    return Plan(existing_plan.steps, (current_step, current_step + 1))
+    return Plan(existing_plan.steps, (current_step + 1,))
 
 
 def get_rejection_reason(tool_name: str, number: int, plan: Plan) -> str | None:
@@ -99,10 +109,11 @@ async def _run_and_report_step(
     request: ToolCallRequest, handler: ToolCallHandler, step_number: int
 ) -> ToolMessage | Command[Any]:
     """Run the call for step ``step_number``, reporting the step on the stream as started, and as run
-    once it has returned without an error."""
+    once it has finished. A step in progress, one that failed and one its agent returned to the planner are not
+    reported as run."""
     request.runtime.stream_writer({"type": TurnEventType.PLAN_STEP, "number": step_number, "ran": False})
     result = await handler(request)
-    if isinstance(result, ToolMessage) and result.status != "error":
+    if isinstance(result, ToolMessage) and get_outcome_or_none(result) is StepOutcome.FINISHED:
         request.runtime.stream_writer({"type": TurnEventType.PLAN_STEP, "number": step_number, "ran": True})
     return result
 
@@ -114,11 +125,12 @@ def enforce_plan(existing_plan: ExistingPlan | None) -> AgentMiddleware[Any, Any
 
     - A turn shows at most one plan, before its first step.
     - A turn continues the existing plan when its first step names one of that plan's steps. A first
-      step that names none drops the existing plan for the whole turn.
+      step that names none leaves the existing plan aside for the whole turn.
     - With a plan, every hand-off names the step it carries out. The steps run in order, each by the
       agent the plan gave it to.
     - An agent carrying out a step of a plan is told which step it is and its task, and to do only that step.
-    - Each step of a plan is reported on the stream when it starts, and again once it has run.
+    - Each step of a plan is reported on the stream when it starts, and again once it has finished.
+    - An agent that returned the author's message to the planner is not handed it again, with or without a plan.
     """
 
     @wrap_tool_call(name="enforce_plan")
@@ -139,6 +151,13 @@ def enforce_plan(existing_plan: ExistingPlan | None) -> AgentMiddleware[Any, Any
             if step_results:
                 return _rejected_call(request, REJECT_PLAN_AFTER_A_STEP)
             return await handler(request)
+
+        # The agent has said the message is not its work.
+        if any(
+            result.name == tool_name and get_outcome_or_none(result) is StepOutcome.RETURNED_TO_PLANNER
+            for result in step_results
+        ):
+            return _rejected_call(request, REJECT_AGENT_RETURNED_MESSAGE)
 
         # Without a plan every call runs.
         step_number = get_step_number(call)

@@ -1,4 +1,4 @@
-"""Integration tests for the attached documents in the chat completion route: a step of the rag agent
+"""Integration tests for the attached documents in a turn: a step of the rag agent
 searches them, and only the caller's own documents a request names are attached."""
 
 import json
@@ -20,7 +20,12 @@ from sparkth.lib.models import LLMConfig, User
 from sparkth.lib.settings import get_settings
 from sparkth.lib.testing import ScriptedChatModel
 from sparkth.plugins.compose.models import Conversation, ConversationAttachment
-from sparkth.plugins.compose.tests.helpers import answering_model, planning, stored_messages
+from sparkth.plugins.compose.tests.helpers import (
+    answering_model,
+    build_conversation_turn_url,
+    planning,
+    stored_messages,
+)
 from sparkth.plugins.compose.types import ConversationDocuments
 from sparkth.rag.models import DocumentChunk, DocumentChunkLink
 
@@ -95,7 +100,7 @@ def _base_patches() -> tuple[Any, ...]:
         ),
         patch("sparkth.plugins.compose.service.ComposeService.add_message", new_callable=AsyncMock),
         patch("sparkth.plugins.compose.service.ComposeService.get_conversation_messages", new_callable=AsyncMock),
-        patch("sparkth.plugins.compose.routes.completions.get_provider"),
+        patch("sparkth.plugins.compose.routes.utils.turn.get_provider"),
     )
 
 
@@ -145,12 +150,11 @@ class TestARagStep:
         )
         to_rag = AIMessage("", tool_calls=[{"name": "rag", "args": {"request": "Find the nucleus."}, "id": "rag"}])
 
-        with patch("sparkth.plugins.compose.routes.completions.get_provider", side_effect=planning(provider, to_rag)):
+        with patch("sparkth.plugins.compose.routes.utils.turn.get_provider", side_effect=planning(provider, to_rag)):
             response = await client.post(
-                "/api/v1/compose/completions",
+                build_conversation_turn_url(seeded.conv_uuid),
                 json={
                     "llm_config_id": seeded.llm_config_id,
-                    "conversation_id": seeded.conv_uuid,
                     "messages": [{"role": "user", "content": "What does the nucleus hold?"}],
                     "stream": True,
                 },
@@ -164,11 +168,11 @@ class TestARagStep:
         rows = (await analytics_session.execute(sa_select(raw_events))).mappings().all()
         events = {row["event_type"]: row["payload"] for row in rows}
         assert events["compose.rag_search_completed"]["chunks_found"] == 1
-        assert events["compose.completion_served"]["rag_used"] is True
+        assert events["compose.turn_served"]["rag_used"] is True
 
 
 class TestDocumentIdsOwnershipCheck:
-    """Tests for the document_ids ownership-filter in compose_completion (routes.py:334-356).
+    """Which of the document ids a turn names are attached.
 
     Verifies: all-owned IDs are each attached, mixed owned/unowned only attaches
     owned and logs a warning, all-unowned attaches nothing and logs a warning
@@ -205,16 +209,15 @@ class TestDocumentIdsOwnershipCheck:
                 "sparkth.plugins.compose.service.ComposeService.get_conversation_messages",
                 new_callable=AsyncMock,
             ) as mock_get_msgs,
-            patch("sparkth.plugins.compose.routes.completions.get_provider") as mock_get_provider,
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider") as mock_get_provider,
         ):
             _configure_base_mocks(mock_list, mock_add_msg, mock_get_msgs, mock_get_provider)
 
             response = await client.post(
-                "/api/v1/compose/completions",
+                build_conversation_turn_url(seed.conv_uuid),
                 json={
                     "llm_config_id": seed.llm_config_id,
                     "messages": [{"role": "user", "content": "Hello"}],
-                    "conversation_id": seed.conv_uuid,
                     "stream": False,
                     "document_ids": [document1_id, document2_id],
                 },
@@ -254,16 +257,15 @@ class TestDocumentIdsOwnershipCheck:
                 "sparkth.plugins.compose.service.ComposeService.get_conversation_messages",
                 new_callable=AsyncMock,
             ) as mock_get_msgs,
-            patch("sparkth.plugins.compose.routes.completions.get_provider") as mock_get_provider,
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider") as mock_get_provider,
         ):
             _configure_base_mocks(mock_list, mock_add_msg, mock_get_msgs, mock_get_provider)
 
             response = await client.post(
-                "/api/v1/compose/completions",
+                build_conversation_turn_url(seed.conv_uuid),
                 json={
                     "llm_config_id": seed.llm_config_id,
                     "messages": [{"role": "user", "content": "Hello"}],
-                    "conversation_id": seed.conv_uuid,
                     "stream": False,
                     "document_ids": [owned_id, unowned_id],
                 },
@@ -302,16 +304,15 @@ class TestDocumentIdsOwnershipCheck:
                 "sparkth.plugins.compose.service.ComposeService.get_conversation_messages",
                 new_callable=AsyncMock,
             ) as mock_get_msgs,
-            patch("sparkth.plugins.compose.routes.completions.get_provider") as mock_get_provider,
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider") as mock_get_provider,
         ):
             _configure_base_mocks(mock_list, mock_add_msg, mock_get_msgs, mock_get_provider)
 
             response = await client.post(
-                "/api/v1/compose/completions",
+                build_conversation_turn_url(seed.conv_uuid),
                 json={
                     "llm_config_id": seed.llm_config_id,
                     "messages": [{"role": "user", "content": "Hello"}],
-                    "conversation_id": seed.conv_uuid,
                     "stream": False,
                     "document_ids": [9997, 9998],
                 },

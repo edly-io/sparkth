@@ -1,9 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { filterPermissions, groupByCategory } from "@/core/permissions/permissionList";
-import type { PermissionResponse } from "@/core/permissions/types";
+import {
+  filterPermissions,
+  getRoleScopes,
+  groupByCategory,
+} from "@/core/permissions/permissionList";
+import type { PermissionResponse, RoleResponse } from "@/core/permissions/types";
 
 function permission(name: string, label: string, category: string): PermissionResponse {
-  return { name, label, description: "", category, risks: [], requires: [] };
+  return { name, label, description: "", category, risks: [], requires: [], scopes: ["global"] };
 }
 
 const SEE_ROLES = permission("role.read", "See roles", "Users & access");
@@ -29,5 +33,38 @@ describe("filterPermissions", () => {
     ["no match", "nothing like this", []],
   ])("keeps the permissions matching by %s, whatever the case", (_, search, matching) => {
     expect(filterPermissions(PERMISSIONS, search.toUpperCase())).toEqual(matching);
+  });
+});
+
+describe("getRoleScopes", () => {
+  function role(permissions: string[]): RoleResponse {
+    return {
+      id: 5,
+      name: "grader",
+      description: null,
+      permissions,
+      is_builtin: false,
+      is_default: false,
+      user_count: 0,
+      group_count: 0,
+      risks: [],
+    };
+  }
+  const SEE_GROUPS = { ...SEE_ROLES, name: "group.read", scopes: ["global", "group"] };
+  const SEE_ROLE = { ...SEE_ROLES, name: "role.read", scopes: ["global", "role"] };
+  const EDIT_GROUPS = { ...SEE_ROLES, name: "group.update", scopes: ["global", "group"] };
+
+  it("gives the scopes every permission of the role can be granted at", () => {
+    const permissions = [SEE_GROUPS, SEE_ROLE, EDIT_GROUPS];
+
+    expect(getRoleScopes(role(["group.read", "group.update"]), permissions)).toEqual([
+      "global",
+      "group",
+    ]);
+    expect(getRoleScopes(role(["group.read", "role.read"]), permissions)).toEqual(["global"]);
+  });
+
+  it("gives every scope the permissions name for a role that holds none", () => {
+    expect(getRoleScopes(role([]), [SEE_ROLE, SEE_GROUPS])).toEqual(["global", "group", "role"]);
   });
 });

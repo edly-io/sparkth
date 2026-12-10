@@ -35,7 +35,14 @@ from sparkth.lib.llm import BaseChatProvider, to_langchain_messages
 from sparkth.lib.log import get_logger
 from sparkth.lib.mcp.exceptions import ToolFailure
 from sparkth.lib.plugins import PluginConfigInvalidError, PluginNotConfiguredError
-from sparkth.plugins.compose.constants import STOPPED_EARLY_NOTICE, TOOL_FAILED_UNEXPECTEDLY
+from sparkth.plugins.compose.constants import (
+    REPORT_STEP_OUTCOME_CALLBACK_NAME,
+    RETURN_MESSAGE_TO_PLANNER_CALLBACK_NAME,
+    STOPPED_EARLY_NOTICE,
+    TOOL_FAILED_UNEXPECTEDLY,
+    TOOL_FAILURE_METADATA_KEY,
+)
+from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.enums import TurnEventType
 from sparkth.plugins.compose.lib.constants import REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.plugins.compose.planner import (
@@ -44,6 +51,8 @@ from sparkth.plugins.compose.planner import (
     TurnRouting,
     build_planner,
 )
+from sparkth.plugins.compose.planner.callbacks import STEP_CALLBACKS
+from sparkth.plugins.compose.planner.middleware import append_context
 from sparkth.plugins.compose.planner.turn_activity import TurnActivity
 from sparkth.plugins.compose.prompt import render_system_prompt
 from sparkth.plugins.compose.tools import convert_mcp_to_langchain_tool
@@ -179,15 +188,21 @@ async def _chat_tool_call(request: ToolCallRequest, handler: _ToolCallHandler) -
     The call waits after reporting its start until the reader of the stream asks for the next
     event, so a reader that stops there keeps the tool from ever running. It runs inside an
     ``ai_audit_context`` so the audited tool wrapper attributes it to the chat surface and to
-    the model reply that requested it.
+    the model reply that requested it. The result of a call that failed keeps how it failed. A call
+    by which the agent says how its step stands runs unreported: it is no tool call the author sees.
     """
     name = request.tool_call["name"]
+    # A callback is not a tool the author sees working, so it runs without a start or an end on the stream.
+    if name in (REPORT_STEP_OUTCOME_CALLBACK_NAME, RETURN_MESSAGE_TO_PLANNER_CALLBACK_NAME):
+        return await handler(request)
     go = asyncio.Event()
     request.runtime.stream_writer({"type": TurnEventType.TOOL_START, "name": name, "go": go})
     await go.wait()
     model = _audit_model_info(cast(AuditModelInfo, request.runtime.context), request.state["messages"])
     with ai_audit_context(AuditSource.COMPOSE, model):
         result, failure = await _classified_tool_call(request, handler)
+    if failure is not None and isinstance(result, ToolMessage):
+        result.response_metadata[TOOL_FAILURE_METADATA_KEY] = failure
     output = result.text if isinstance(result, ToolMessage) else ""
     arguments = request.tool_call["args"]
     request.runtime.stream_writer(
@@ -319,6 +334,7 @@ def build_turn_agent(
     max_tool_executions: int,
     *,
     name: str,
+    context: Context,
     structured_reply_schema: type[BaseModel] | None = None,
 ) -> CompiledStateGraph[Any, AuditModelInfo, Any, Any]:
     """Build the agent ``name`` that runs a turn's tool calls, led by ``system_prompt``.
@@ -328,7 +344,9 @@ def build_turn_agent(
     are blocked and the model is told to answer instead; a model that asks for tools again after
     that ends the turn with a notice instead of an answer (see :func:`_end_after_a_block`). The
     run's context is the :class:`AuditModelInfo` of the model the turn runs on. With
-    ``structured_reply_schema``, the agent ends with a structured reply of that shape.
+    ``structured_reply_schema``, the agent ends with a structured reply of that shape. Each of its
+    model calls reads ``context`` on its last user message. Next to ``tools``, the agent can report
+    its step's outcome and return the author's message to the planner.
     """
     limiter = ToolCallLimitMiddleware(run_limit=max_tool_executions, exit_behavior="continue")
     # The hook is listed after the limiter so that it runs first for each reply.
@@ -336,10 +354,10 @@ def build_turn_agent(
         partial(_end_after_a_block, max_tool_executions)
     )
     # The run context carries the audit identity; the library middlewares never read it.
-    middleware: list[AgentMiddleware[Any, Any, Any]] = [_chat_tool_call, limiter, ender]
+    middleware: list[AgentMiddleware[Any, Any, Any]] = [_chat_tool_call, limiter, ender, append_context(context)]
     return create_agent(
         llm,
-        tools,
+        [*tools, *STEP_CALLBACKS],
         system_prompt=system_prompt,
         middleware=middleware,
         response_format=structured_reply_schema,
@@ -370,12 +388,14 @@ def _planner_for_turn(
                     render_system_prompt(agent),
                     max_tool_executions,
                     name=agent.name,
+                    context=planner_setup.context,
                     structured_reply_schema=agent.structured_reply.schema if agent.structured_reply else None,
                 ),
             )
             for agent in planner_setup.agents
         ],
         existing_plan=planner_setup.existing_plan,
+        context=planner_setup.context,
     )
 
 
@@ -419,12 +439,14 @@ async def _turn_events(
     tool calls, and neither does what an agent writes before trying again after a failed tool call),
     ``tool_start`` and ``tool_end`` for each tool call, ``limit_reached`` when an agent's calls were
     blocked, ``usage`` with the tokens of each model reply, the planner's and the agents',
-    ``final`` with each closing model reply, and ``structured_reply`` with the reply of an
-    agent with a ``structured_reply``. A step or a call reported as
+    ``final`` with each closing model reply, ``structured_reply`` with the reply of an
+    agent with a ``structured_reply``, and ``step_ended`` with how each step stands once its agent has
+    replied. A step or a call reported as
     started runs only once this generator is asked for its next event. A refusal arrives as the
     refusal sentence. Yields ``plan`` with the steps of a plan the turn makes, and ``plan_step``
     with the number of each step of that plan or of ``planner_setup``'s existing plan, when the step
-    starts, once it has run, or when the plan waits at it.
+    starts, once it has run, or when the plan waits at it. Yields ``plan_dropped`` when the planner
+    drops that existing plan.
     """
     planner = _planner_for_turn(planner_setup, provider, max_tool_executions)
     # A structured reply is data for later steps, so the author never sees it.
@@ -565,6 +587,7 @@ async def stream_turn(
       {"type": "plan_step", "number": int, "ran": bool}
                                                — a step of that plan, or of ``planner_setup``'s
                                                  existing plan, starting, or having run
+      {"type": "plan_dropped"}                 — the planner dropped ``planner_setup``'s existing plan
       {"type": "token",     "content": str}   — text to display
       {"type": "tool_start","name": str}       — tool execution beginning
       {"type": "tool_end",  "name": str, "failure": ToolFailureKind | None}
@@ -584,6 +607,7 @@ async def stream_turn(
                     TurnEventType.ROUTED
                     | TurnEventType.PLAN
                     | TurnEventType.PLAN_STEP
+                    | TurnEventType.PLAN_DROPPED
                     | TurnEventType.TOKEN
                     | TurnEventType.TOOL_START
                     | TurnEventType.STRUCTURED_REPLY

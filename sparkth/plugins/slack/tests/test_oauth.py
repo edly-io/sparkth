@@ -10,7 +10,8 @@ from itsdangerous import BadSignature, SignatureExpired
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.models import User
-from sparkth.plugins.slack.exceptions import UserAlreadyConnectedError, WorkspaceAlreadyConnectedError
+from sparkth.lib.testing import make_user
+from sparkth.plugins.slack.exceptions import WorkspaceAlreadyConnectedError
 from sparkth.plugins.slack.models import SlackWorkspace
 from sparkth.plugins.slack.oauth import (
     decode_state,
@@ -123,32 +124,40 @@ class TestWorkspaceCRUD:
         assert ws.id is not None
         assert ws.team_id == "T_NEW"
         assert decrypt_token(ws.bot_token_encrypted) == "xoxb-real"
-        assert await service.get(session, user_id) is not None
+        assert await service.get_connected_or_none(session) is not None
 
     @pytest.mark.asyncio
-    async def test_save_raises_when_user_already_connected(self, session: AsyncSession, test_user: User) -> None:
-        user_id = cast(int, test_user.id)
-        service = WorkspaceService()
-        await service.save(session, user_id, "T_FIRST", "First", "tok1", "U1")
-        with pytest.raises(UserAlreadyConnectedError):
-            await service.save(session, user_id, "T_SECOND", "Second", "tok2", "U2")
-
-    @pytest.mark.asyncio
-    async def test_get_workspace_returns_none_when_absent(self, session: AsyncSession, test_user: User) -> None:
-        assert await WorkspaceService().get(session, cast(int, test_user.id)) is None
-
-    @pytest.mark.asyncio
-    async def test_get_workspace_returns_none_after_soft_delete(
-        self, session: AsyncSession, test_workspace: SlackWorkspace, test_user: User
+    async def test_save_raises_when_another_workspace_is_already_connected(
+        self, session: AsyncSession, test_workspace: SlackWorkspace
     ) -> None:
-        user_id = cast(int, test_user.id)
-        service = WorkspaceService()
-        await service.delete(session, user_id)
-        assert await service.get(session, user_id) is None
+        other_user = await make_user(session, "otheruser")
+        with pytest.raises(WorkspaceAlreadyConnectedError):
+            await WorkspaceService().save(session, cast(int, other_user.id), "T_SECOND", "Second", "tok2", "U2")
 
     @pytest.mark.asyncio
-    async def test_delete_workspace_when_none_is_noop(self, session: AsyncSession, test_user: User) -> None:
-        await WorkspaceService().delete(session, cast(int, test_user.id))
+    async def test_get_connected_or_none_returns_the_workspace_whoever_connected_it(
+        self, session: AsyncSession, test_workspace: SlackWorkspace
+    ) -> None:
+        connected = await WorkspaceService().get_connected_or_none(session)
+        assert connected is not None
+        assert connected.id == test_workspace.id
+
+    @pytest.mark.asyncio
+    async def test_get_connected_or_none_returns_none_when_absent(self, session: AsyncSession) -> None:
+        assert await WorkspaceService().get_connected_or_none(session) is None
+
+    @pytest.mark.asyncio
+    async def test_get_connected_or_none_returns_none_after_soft_delete(
+        self, session: AsyncSession, test_workspace: SlackWorkspace
+    ) -> None:
+        service = WorkspaceService()
+        await service.delete(session, test_workspace)
+        assert await service.get_connected_or_none(session) is None
+
+    def test_already_connected_error_carries_its_message(self) -> None:
+        assert str(WorkspaceAlreadyConnectedError()) == (
+            "A Slack workspace is already connected. Disconnect it first before connecting a new one."
+        )
 
     @pytest.mark.asyncio
     async def test_save_raises_when_team_id_already_active(self, session: AsyncSession, test_user: User) -> None:

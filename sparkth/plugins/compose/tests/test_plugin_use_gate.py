@@ -11,11 +11,12 @@ from sparkth.plugins.compose.constants import COMPOSE_PLUGIN_NAME
 BASE = "/api/v1/compose"
 UNKNOWN = "11111111-1111-4111-8111-111111111111"
 CONVERSATION = f"{BASE}/conversations/{UNKNOWN}"
-COMPLETION_BODY = {"llm_config_id": 1, "messages": [{"role": "user", "content": "hi"}]}
+TURN_BODY = {"llm_config_id": 1, "messages": [{"role": "user", "content": "hi"}]}
 
 # method, url, body, the status a caller who may use the plugin gets (every id is unknown).
 ROUTES = [
-    pytest.param("POST", f"{BASE}/completions", COMPLETION_BODY, 404, id="completions"),
+    pytest.param("POST", f"{BASE}/conversations", TURN_BODY, 404, id="start-conversation"),
+    pytest.param("POST", f"{CONVERSATION}/turns", TURN_BODY, 404, id="conversation-turn"),
     pytest.param("POST", f"{BASE}/turns/{UNKNOWN}/stop", None, 404, id="stop"),
     pytest.param("GET", f"{BASE}/conversations", None, 200, id="list-conversations"),
     pytest.param("GET", CONVERSATION, None, 404, id="get-conversation"),

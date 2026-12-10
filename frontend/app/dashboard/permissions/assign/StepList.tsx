@@ -3,19 +3,19 @@
 import { Check } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { twMerge } from "tailwind-merge";
-import { ASSIGN_STEPS } from "@/core/permissions/constants";
-import type { AssignStep } from "@/core/permissions/types";
+import { ASSIGNMENT_STEPS } from "@/core/permissions/constants";
+import type { AssignmentStep } from "@/core/permissions/types";
 
 /** The steps of giving a role, with the `current` one marked and the ones before it ticked. */
-export function StepList({ current }: { current: AssignStep }) {
+export function StepList({ current }: { current: AssignmentStep }) {
   const t = useTranslations("permissions.assign.steps");
-  const currentIndex = ASSIGN_STEPS.indexOf(current);
+  const currentIndex = ASSIGNMENT_STEPS.indexOf(current);
   return (
     <ol
       aria-label={t("label")}
       className="mt-7 flex flex-wrap gap-3 rounded-xl border border-border bg-surface-variant/40 px-4 py-2.5 text-sm"
     >
-      {ASSIGN_STEPS.map((step, index) => {
+      {ASSIGNMENT_STEPS.map((step, index) => {
         const isCurrent = index === currentIndex;
         const isFinished = index < currentIndex;
         return (
