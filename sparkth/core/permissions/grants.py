@@ -402,17 +402,17 @@ def _select_filtered_role_grants(
         (_is_granted_by_system(grants), GrantSource.GRANTED_BY_SYSTEM.value),
         else_=GrantSource.GRANTED_BY_USER.value,
     )
-    matching: Select[Any] = Select(grants, col(Role.name).label("role_name"), source.label("source")).join(
+    filtered_grants: Select[Any] = Select(grants, col(Role.name).label("role_name"), source.label("source")).join(
         Role, col(Role.id) == grants.c.role_id
     )
     if role_ids is not None:
-        matching = matching.where(grants.c.role_id.in_(role_ids))
+        filtered_grants = filtered_grants.where(grants.c.role_id.in_(role_ids))
     if scopes is not None:
-        matching = matching.where(grants.c.scope.in_(scopes))
+        filtered_grants = filtered_grants.where(grants.c.scope.in_(scopes))
     if search is not None:
         for word in search.split():
-            matching = matching.where(grants.c.assignee_name.icontains(word, autoescape=True))
-    return matching
+            filtered_grants = filtered_grants.where(grants.c.assignee_name.icontains(word, autoescape=True))
+    return filtered_grants
 
 
 def _paginate_role_grants(user_role_grants: Select[Any], limit: int, offset: int) -> Select[Any]:
@@ -497,6 +497,7 @@ async def get_role_grants_by_user(
     limit: int,
     offset: int,
     session: AsyncSession,
+    # The optional filters come last, so they can have a default.
     scopes: list[str] | None = None,
     search: str | None = None,
 ) -> RoleGrantsByUserPage:
