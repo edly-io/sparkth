@@ -653,10 +653,10 @@ What it gives depends on where the caller holds the permission:
 Two helpers sit underneath it:
 
 - `get_accessible_scope_role_assignments(user, permission, scope, session)` returns the role assignments
-  as `(scope name, object id)` pairs. It returns `None` when the permission is held everywhere and an
-  empty set when it is held nowhere.
-- The model's `get_accessible_filter(role_assignments)` turns the pairs into the condition. A record
-  matches by its own id, or when its stored parent path holds a pair as a whole segment, compared by exact
+  as `RoleAssignmentScope` objects, each with the `scope_name` and `scope_object_id` a role assignment is
+  held at. It returns `None` when the permission is held everywhere and an empty set when it is held nowhere.
+- The model's `get_accessible_filter(role_assignments)` turns them into the condition. A record matches
+  by its own id, or when its stored parent path holds one of them as a whole segment, compared by exact
   text.
 
 A route that must answer an empty list in place of 403 for a caller who holds the permission nowhere calls
