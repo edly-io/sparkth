@@ -4,7 +4,7 @@ from functools import lru_cache
 
 from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.audit import record_event
@@ -12,7 +12,7 @@ from sparkth.lib.audit.events import AuditChange, AuditOutcome, AuditTarget
 from sparkth.lib.log import get_logger
 from sparkth.lib.settings import get_settings
 from sparkth.plugins.slack.audit import SLACK_WORKSPACE_TARGET, SlackConnectedAuditEvent, SlackDisconnectedAuditEvent
-from sparkth.plugins.slack.exceptions import UserAlreadyConnectedError, WorkspaceAlreadyConnectedError
+from sparkth.plugins.slack.exceptions import WorkspaceAlreadyConnectedError
 from sparkth.plugins.slack.models import SlackWorkspace
 
 logger = get_logger(__name__)
@@ -56,14 +56,20 @@ class WorkspaceService:
         bot_token: str,
         bot_user_id: str,
     ) -> SlackWorkspace:
-        """Persist a new workspace connection and record ``slack.connected``.
+        """Connect a workspace to the instance and record ``slack.connected``.
 
         The audit row commits atomically with the workspace (fail-closed).
 
         Raises:
-            UserAlreadyConnectedError: The user already has an active workspace.
-            WorkspaceAlreadyConnectedError: The team is connected to another user.
+            WorkspaceAlreadyConnectedError: A workspace is already connected.
         """
+        # ponytail: check-then-insert, so two different teams connected at the same instant both pass;
+        # add a one-active-row constraint if that ever happens.
+        if await self.get_connected_or_none(session):
+            logger.warning(
+                "User %d tried to connect Slack workspace %s while one is already connected", user_id, team_id
+            )
+            raise WorkspaceAlreadyConnectedError()
         workspace = SlackWorkspace(
             user_id=user_id,
             team_id=team_id,
@@ -84,26 +90,19 @@ class WorkspaceService:
                     ),
                 )
         except IntegrityError:
-            existing_for_user = (
-                await session.exec(
-                    select(SlackWorkspace).where(
-                        SlackWorkspace.user_id == user_id,
-                        SlackWorkspace.is_deleted == False,  # noqa: E712
-                    )
-                )
-            ).first()
-            if existing_for_user:
-                raise UserAlreadyConnectedError(user_id)
             existing_for_team = (
                 await session.exec(
                     select(SlackWorkspace).where(
                         SlackWorkspace.team_id == team_id,
-                        SlackWorkspace.is_deleted == False,  # noqa: E712
+                        col(SlackWorkspace.is_deleted).is_(False),
                     )
                 )
             ).first()
             if existing_for_team:
-                raise WorkspaceAlreadyConnectedError(team_id)
+                logger.warning(
+                    "User %d tried to connect Slack workspace %s, which is already connected", user_id, team_id
+                )
+                raise WorkspaceAlreadyConnectedError()
 
             logger.error(
                 "Unexpected IntegrityError saving workspace for user=%d team=%s",
@@ -117,13 +116,26 @@ class WorkspaceService:
         await session.refresh(workspace)
         return workspace
 
+    async def get_connected_or_none(self, session: AsyncSession) -> SlackWorkspace | None:
+        """Return the workspace connected to the instance, whoever connected it."""
+        return (
+            await session.exec(
+                select(SlackWorkspace)
+                .where(
+                    col(SlackWorkspace.is_active).is_(True),
+                    col(SlackWorkspace.is_deleted).is_(False),
+                )
+                .order_by(col(SlackWorkspace.id))
+            )
+        ).first()
+
     async def get(self, session: AsyncSession, user_id: int) -> SlackWorkspace | None:
         return (
             await session.exec(
                 select(SlackWorkspace).where(
                     SlackWorkspace.user_id == user_id,
-                    SlackWorkspace.is_active == True,  # noqa: E712
-                    SlackWorkspace.is_deleted == False,  # noqa: E712
+                    col(SlackWorkspace.is_active).is_(True),
+                    col(SlackWorkspace.is_deleted).is_(False),
                 )
             )
         ).first()
@@ -133,29 +145,26 @@ class WorkspaceService:
             await session.exec(
                 select(SlackWorkspace).where(
                     SlackWorkspace.team_id == team_id,
-                    SlackWorkspace.is_active == True,  # noqa: E712
-                    SlackWorkspace.is_deleted == False,  # noqa: E712
+                    col(SlackWorkspace.is_active).is_(True),
+                    col(SlackWorkspace.is_deleted).is_(False),
                 )
             )
         ).first()
 
-    async def delete(self, session: AsyncSession, user_id: int) -> None:
-        """Soft-delete the user's active workspace and record ``slack.disconnected``.
+    async def delete(self, session: AsyncSession, workspace: SlackWorkspace) -> None:
+        """Soft-delete the workspace and record ``slack.disconnected``.
 
-        The audit row commits atomically with the deletion (fail-closed); a user
-        with no active workspace is a no-op that records nothing.
+        The audit row commits atomically with the deletion (fail-closed).
         """
-        workspace = await self.get(session, user_id)
-        if workspace:
-            workspace.soft_delete()
-            workspace.is_active = False
-            session.add(workspace)
-            await record_event(
-                session,
-                SlackDisconnectedAuditEvent(
-                    outcome=AuditOutcome.SUCCESS,
-                    target=AuditTarget(type=SLACK_WORKSPACE_TARGET, id=str(workspace.id)),
-                    change=AuditChange(old=_create_audit_snapshot(workspace)),
-                ),
-            )
-            await session.commit()
+        workspace.soft_delete()
+        workspace.is_active = False
+        session.add(workspace)
+        await record_event(
+            session,
+            SlackDisconnectedAuditEvent(
+                outcome=AuditOutcome.SUCCESS,
+                target=AuditTarget(type=SLACK_WORKSPACE_TARGET, id=str(workspace.id)),
+                change=AuditChange(old=_create_audit_snapshot(workspace)),
+            ),
+        )
+        await session.commit()

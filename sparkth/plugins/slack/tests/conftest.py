@@ -24,9 +24,12 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.auth import bind_request_user, get_current_user
 from sparkth.lib.models import User
+from sparkth.lib.permissions.scopes import PLUGIN
 from sparkth.lib.settings import get_settings
+from sparkth.lib.testing import grant_permission_at_scope
 from sparkth.main import app
 from sparkth.plugins.slack.config import SlackSettings
+from sparkth.plugins.slack.constants import SLACK_PLUGIN_NAME
 from sparkth.plugins.slack.models import SlackWorkspace
 from sparkth.plugins.slack.service import encrypt_token
 
@@ -55,8 +58,15 @@ def _clear_settings_cache() -> Generator[None, None, None]:
 
 
 @pytest.fixture
-def client(client: AsyncClient, default_user_roles: object) -> AsyncClient:
-    """Seeds user 1's default roles for every test that makes a request, and returns the shared ``client``."""
+async def workspace_connect_holder(session: AsyncSession, default_user_roles: object) -> None:
+    """Give user 1 the default roles and ``slack.workspace.connect`` at the Slack plugin."""
+    await grant_permission_at_scope(session, 1, "slack.workspace.connect", PLUGIN, SLACK_PLUGIN_NAME)
+    await session.commit()
+
+
+@pytest.fixture
+def client(client: AsyncClient, workspace_connect_holder: None) -> AsyncClient:
+    """Seeds user 1's roles and workspace-connect grant for every test that makes a request."""
     return client
 
 
@@ -110,7 +120,7 @@ def mock_slack_credentials() -> Generator[None, None, None]:
 @pytest.fixture
 async def slack_client(
     session: AsyncSession,
-    default_user_roles: object,
+    workspace_connect_holder: None,
     test_user: User,
     mock_slack_credentials: Any,
 ) -> AsyncGenerator[AsyncClient, None]:

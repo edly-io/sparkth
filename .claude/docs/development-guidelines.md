@@ -76,3 +76,19 @@ of any subagent that writes code.
   ```python
   @router.get("/foos", dependencies=[Depends(FOO_READ.require_globally())])
   ```
+
+- A route's docstring names the domain exceptions the route raises, never the HTTP status codes they
+  become. The exception handlers map each exception to its status, so a reader looks for the status
+  there.
+- When the docstring describes several cases, give each case its own line, starting with a hyphen:
+
+  ```python
+  """Make the foo hold exactly the listed bars, in one transaction.
+
+  Adds what is missing, removes what is not listed and returns the updated foo.
+
+  - Raises BarNotFound, changing nothing, when a bar being added is not registered.
+  - Raises BarNotAllowed when a bar cannot be held at a scope the foo is assigned at.
+  - Raises FooIsBuiltin for a foo shipped with Sparkth.
+  """
+  ```
