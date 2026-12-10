@@ -600,67 +600,69 @@ async def edit_course(course_id: int): ...
   under `global`, so `require_globally()` is right. A record the caller will own is created at
   the caller's own `user` scope: gate the route with `require_for_object(USER, get_current_user_id)`,
   where `get_current_user_id` returns the caller's id.
-- **List** uses `.require_for_any_object(scope)`. The dependency returns the ids of the objects of that
-  scope at which the caller holds the permission, as strings, or `None` when a grant at an objectless
-  ancestor (`global`) covers every object. A caller who holds the permission at no object is refused
-  with 403 and a `permission.denied` audit event. The route filters its query by the ids, so a role
-  granted at one object lists that object only. A scope whose objects have integer keys passes the ids
-  through `object_id_str_to_int`, which skips any id that is not a plain integer and keeps `None` as `None`.
-  - Grants at an object-bearing ancestor are not considered; only grants at the scope itself and at
-    objectless ancestors are.
+- **List** uses `.require_for_any_object(scope)`. The dependency tells the route where the caller holds the
+  permission, as `RoleAssignmentScope` objects. Each has the `scope_name` and `scope_object_id` a role
+  assignment is held at. It gives `None` when a role assignment at an objectless ancestor (`global`) covers
+  every object. A caller who holds the permission nowhere is refused with 403 and a `permission.denied`
+  audit event. The route narrows its own query with the result:
+  - For a scope with no ancestor object, such as `group`, `get_scope_object_ids(role_assignments)` gives the
+    ids of the objects, as strings, and keeps `None` as `None`. A scope whose objects have integer keys
+    passes the ids through `object_id_str_to_int`, which skips any id that is not a plain integer.
+  - For a scope under an ancestor object, the ids are not enough, because a role assignment at an ancestor
+    object covers records whose ids it does not name. The route uses the model's filter (see "List the
+    records under an ancestor object" below).
   - An objectless scope names no objects to list, so `require_for_any_object` raises `ValueError` for one.
   - A list route that must answer a caller who holds the permission nowhere with an empty list, not 403,
-    reads the ids with `get_accessible_scope_object_ids(user, permission, scope, session)` in its own
-    dependency. `None` means every object, an empty set means none, and no audit row is written.
+    calls `get_accessible_scope_role_assignments(user, permission, scope, session)` in its own dependency.
+    `None` means every object, an empty set means none, and no audit row is written.
   - A list of one user's records takes an optional `owner_id` query parameter and gates with
     `require_for_object(USER, get_listed_owner_id)`. It returns `owner_id`, or the caller's id when
     absent, so listing another user's records needs the permission at that user's scope or at `global`.
     An `owner_id` that names no user is not looked up: a holder gets an empty list, a non-holder 403.
 
 ```python
-from sparkth.lib.permissions import GROUP_READ, object_id_str_to_int
+from sparkth.lib.permissions import GROUP_READ, RoleAssignmentScope, get_scope_object_ids, object_id_str_to_int
 from sparkth.lib.permissions.scopes import GROUP
 
 
 @router.get("/groups")
 async def list_groups(
-    accessible_ids: set[str] | None = Depends(GROUP_READ.require_for_any_object(GROUP)),
+    role_assignments: set[RoleAssignmentScope] | None = Depends(GROUP_READ.require_for_any_object(GROUP)),
     session: AsyncSession = Depends(get_async_session),
 ) -> list[GroupResponse]:
     # None: every group. Otherwise only the groups whose id is in the set.
-    return await load_groups(object_id_str_to_int(accessible_ids), session)  # your own query
+    group_ids = object_id_str_to_int(get_scope_object_ids(role_assignments))
+    return await load_groups(group_ids, session)  # your own query
 ```
 
 **List the records under an ancestor object** — a role assignment at an ancestor object covers the records
-beneath it, and a set of ids of the scope itself cannot say that. Two helpers answer it for a scope whose
-objects are the records of a table model that inherits `ScopeObjectMixin` (see below):
+beneath it, and a set of ids of the scope itself cannot say that. When the objects of a scope are the
+records of a table model that inherits `ScopeObjectMixin` (see below), the route passes what
+`require_for_any_object` gives to the model's `get_accessible_filter(role_assignments)`. It returns a SQL
+condition for the route to add to its own query:
 
-- `get_accessible_scope_role_assignments(user, permission, scope, session)` returns where the user holds the
-  permission, as `RoleAssignmentScope` objects. Each has the `scope_name` and `scope_object_id` a role
-  assignment is held at. It returns `None` when the permission is held everywhere and an empty set when it
-  is held nowhere.
-- The model's `get_accessible_filter(role_assignments)` turns them into a SQL condition for the route to add
-  to its own query. A record matches by its own id, or when its stored parent path holds one of them as a
-  whole segment, compared by exact text. A role assignment at an ancestor object with no records beneath it
-  matches nothing.
+- A record matches by its own id, or when its stored parent path holds one of the role assignment scopes as
+  a whole segment, compared by exact text.
+- A role assignment at an ancestor object with no records beneath it matches nothing, so the route answers
+  with an empty list.
 
 `get_accessible_filter` raises `ValueError` for a model that overrides `scope_path`. The condition reads the
 stored `parent_scope_path`, so it cannot match a record by a path the model works out in another way.
 
-A list route calls the two helpers in its own dependency. No audit row is written:
-
 ```python
-from sqlalchemy import ColumnElement
-from sparkth.lib.permissions import COURSE_READ, get_accessible_scope_role_assignments
+from sqlmodel import select
+from sparkth.lib.permissions import COURSE_READ, RoleAssignmentScope
 
 
-async def get_accessible_courses(
-    user: User = Depends(get_current_user), session: AsyncSession = Depends(get_async_session)
-) -> ColumnElement[bool] | None:
-    role_assignments = await get_accessible_scope_role_assignments(user, COURSE_READ, COURSE, session)
-    if role_assignments is None:  # held everywhere: every course
-        return None
-    return Course.get_accessible_filter(role_assignments)  # an empty set matches nothing
+@router.get("/courses")
+async def list_courses(
+    role_assignments: set[RoleAssignmentScope] | None = Depends(COURSE_READ.require_for_any_object(COURSE)),
+    session: AsyncSession = Depends(get_async_session),
+) -> list[CourseResponse]:
+    statement = select(Course)
+    if role_assignments is not None:  # None: every course
+        statement = statement.where(Course.get_accessible_filter(role_assignments))
+    return await load_courses(statement, session)  # your own query
 ```
 
 **Make an object cascade** — a table model that is an object of a scope inherits `ScopeObjectMixin`,

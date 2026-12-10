@@ -19,10 +19,19 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.core.i18n import gettext_noop
 from sparkth.core.models.user import User
 from sparkth.core.permissions.dependencies import get_scope_path_dependency
-from sparkth.core.permissions.engine import can, get_accessible_scope_object_ids
+from sparkth.core.permissions.engine import can, get_accessible_scope_role_assignments
 from sparkth.core.permissions.enums import PermissionRisk
 from sparkth.core.permissions.exceptions import PermissionNotFound
-from sparkth.core.permissions.scopes import GLOBAL, GROUP, PLUGIN, ROLE, USER, WHITELIST, PermissionScope
+from sparkth.core.permissions.scopes import (
+    GLOBAL,
+    GROUP,
+    PLUGIN,
+    ROLE,
+    USER,
+    WHITELIST,
+    PermissionScope,
+    RoleAssignmentScope,
+)
 from sparkth.core.permissions.scopes.mixins import ScopeObjectMixin
 from sparkth.lib.audit import record_event_now
 from sparkth.lib.audit.events import AuditOutcome, AuditTarget, PermissionDeniedAuditEvent
@@ -262,32 +271,42 @@ class Permission:
         permission_scope.validate_names_object(True)
         return self._require_permission(permission_scope, None, scope_object_id)
 
-    def require_for_any_object(self, permission_scope: PermissionScope) -> Callable[..., Awaitable[set[str] | None]]:
+    def require_for_any_object(
+        self, permission_scope: PermissionScope
+    ) -> Callable[..., Awaitable[set[RoleAssignmentScope] | None]]:
         """Return a FastAPI dependency for a route that names no object, such as a list route.
 
-        The dependency returns the ids of the ``permission_scope`` objects at which the caller holds
-        this permission, or ``None`` when a grant at an objectless ancestor covers every object. A
-        caller who holds it at no object is refused with 403 and a ``permission.denied`` audit
-        event. The route filters its query by the returned ids.
+        The dependency tells the route where the caller holds this permission, and the route narrows its
+        own query with it. What the dependency gives depends on where the permission is held:
 
-        An objectless scope names no objects to list, so passing one raises ``ValueError`` at
-        definition time.
+        - At an objectless ancestor scope: ``None``, because every object is covered.
+        - At objects of the scope, or at ancestor objects: the scope objects the role assignments are held
+          at.
+        - Nowhere: the caller is refused with 403, and a ``permission.denied`` audit event is recorded. The
+          route never receives an empty set.
+
+        Args:
+            permission_scope: The scope whose objects the route lists.
 
         Returns:
-            The ids of the objects the caller holds the permission at, or ``None`` when a grant at an
-            objectless ancestor covers every object. A caller who holds it nowhere is refused with
-            403, so the route never receives an empty set.
+            The dependency for the route to declare.
+
+        Raises:
+            ValueError: The scope is objectless, so it names no objects to list. Raised when the route is
+                defined.
         """
         permission_scope.validate_listable()
 
         async def dependency(
             current_user: User = Depends(get_current_user),
             session: AsyncSession = Depends(get_async_session),
-        ) -> set[str] | None:
-            accessible_ids = await get_accessible_scope_object_ids(current_user, self, permission_scope, session)
-            if accessible_ids is not None and not accessible_ids:
+        ) -> set[RoleAssignmentScope] | None:
+            role_assignments = await get_accessible_scope_role_assignments(
+                current_user, self, permission_scope, session
+            )
+            if role_assignments is not None and not role_assignments:
                 await self._deny(permission_scope, None)
-            return accessible_ids
+            return role_assignments
 
         return dependency
 
