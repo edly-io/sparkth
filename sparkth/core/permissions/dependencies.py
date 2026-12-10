@@ -55,7 +55,8 @@ def _build_path_param_dependency(permission_scope: PermissionScope, scope_param:
             )
             raise RuntimeError("Permission scope is misconfigured")
         object_id = str(request.path_params[scope_param])
-        return (await get_scope_paths(permission_scope, [object_id], session))[object_id]
+        [scope_object_path] = await get_scope_paths(permission_scope, [object_id], session)
+        return scope_object_path.scope_path
 
     return resolve_scope_path
 
@@ -72,7 +73,8 @@ def _build_fixed_id_dependency(permission_scope: PermissionScope, object_id: str
     """
 
     async def resolve_scope_path(session: AsyncSession = Depends(get_async_session)) -> str:
-        return (await get_scope_paths(permission_scope, [object_id], session))[object_id]
+        [scope_object_path] = await get_scope_paths(permission_scope, [object_id], session)
+        return scope_object_path.scope_path
 
     return resolve_scope_path
 
@@ -101,8 +103,8 @@ def _build_object_dependency(
         if resolved is None:
             return None
         if isinstance(resolved, (str, int)):
-            resolved_id = str(resolved)
-            return (await get_scope_paths(permission_scope, [resolved_id], session))[resolved_id]
+            [scope_object_path] = await get_scope_paths(permission_scope, [str(resolved)], session)
+            return scope_object_path.scope_path
         return resolved.scope_path
 
     return resolve_scope_path

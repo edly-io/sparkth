@@ -87,15 +87,15 @@ async def _get_permission_check_queries(
     for check, (_, permission_scope) in zip(checks, resolved, strict=True):
         if check.scope_object_id is not None:
             object_ids_by_scope[permission_scope].append(check.scope_object_id)
-    paths_by_scope = {
-        permission_scope: await get_scope_paths(permission_scope, object_ids, session)
-        for permission_scope, object_ids in object_ids_by_scope.items()
-    }
+    scope_paths: dict[tuple[PermissionScope, str], str] = {}
+    for permission_scope, object_ids in object_ids_by_scope.items():
+        for found in await get_scope_paths(permission_scope, object_ids, session):
+            scope_paths[permission_scope, found.scope_object_id] = found.scope_path
     return [
         PermissionCheckQuery(
             permission,
             permission_scope,
-            None if check.scope_object_id is None else paths_by_scope[permission_scope][check.scope_object_id],
+            None if check.scope_object_id is None else scope_paths[permission_scope, check.scope_object_id],
         )
         for check, (permission, permission_scope) in zip(checks, resolved, strict=True)
     ]
