@@ -1,4 +1,4 @@
-"""Tests for the conversation work a completion request performs.
+"""Tests for the conversation work a turn performs.
 
 Resolving or starting the conversation, attaching the documents the caller may attach, storing
 the incoming turns and recording a pre-stream error all read and write the same rows, so they

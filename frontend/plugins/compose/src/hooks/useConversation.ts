@@ -17,6 +17,7 @@ import {
   clearStreamProgress,
   getRestoredStreamData,
   RECOVERY_PLACEHOLDER_IDS,
+  RESTORED_STREAM_ID,
 } from "@/plugins/compose/src/hooks/useChatStream";
 
 function mergeConsecutiveAttachmentMessages(messages: ChatMessage[]): ChatMessage[] {
@@ -165,6 +166,7 @@ export function useConversation(
                 }))
               : undefined,
             toolCalls: m.tool_calls ?? undefined,
+            prunedFileUsages: m.pruned_file_usages ?? undefined,
             plan: m.plan ?? undefined,
             isError: m.is_error ?? false,
             stopped: m.stopped ?? false,
@@ -184,7 +186,7 @@ export function useConversation(
 
           if (saved?.content) {
             // Partial tokens arrived before the disconnect — show what we have.
-            placeholderId = "restored-stream";
+            placeholderId = RESTORED_STREAM_ID;
             placeholderContent = saved.content;
           } else if (hasAttachments) {
             // Attachments are present, so the reply is likely still reading them.
@@ -312,6 +314,7 @@ export function useConversation(
                   }))
                 : undefined,
               toolCalls: lastApiMsg.tool_calls ?? undefined,
+              prunedFileUsages: lastApiMsg.pruned_file_usages ?? undefined,
               plan: lastApiMsg.plan ?? undefined,
               isError: lastApiMsg.is_error ?? false,
               stopped: lastApiMsg.stopped ?? false,

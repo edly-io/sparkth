@@ -3,7 +3,7 @@ import { filterPermissions, groupByCategory } from "@/core/permissions/permissio
 import type { PermissionResponse } from "@/core/permissions/types";
 
 function permission(name: string, label: string, category: string): PermissionResponse {
-  return { name, label, description: "", category, risks: [], requires: [] };
+  return { name, label, description: "", category, risks: [], requires: [], scopes: ["global"] };
 }
 
 const SEE_ROLES = permission("role.read", "See roles", "Users & access");

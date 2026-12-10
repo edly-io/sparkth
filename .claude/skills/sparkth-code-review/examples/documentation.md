@@ -239,3 +239,30 @@ Real review comments from Sparkth pull requests: docstrings, comments and guides
 > lets not specifically mention GoogleDrive here, we should keep this documentation name agnostic. We should only
 > mention that you can connect to an online drive in the resources section, in a later section we can list what drives
 > are supported as of the latest release.
+
+## Example 11
+
+**Issue:** Reword the docstring to name the three grant sources, and keep the sort-order sentence if it still holds.
+
+`sparkth/api/v1/permissions/routes/assignments.py`
+
+```diff
+-    """List a page of the active role assignments of users and groups.
++    """List the active role assignments of one page of users.
+ 
+-    User-granted permission grants are listed first, then the system-granted permission grants. Only
+-    the assignments of roles the caller may read are listed.
++    Each user's assignments come together: those given to them, those the system granted and those they hold
++    through a group. Only the assignments of roles the caller may read are listed.
+```
+
+**Review:**
+
+> lets re-word this to:
+> `Role grants come from three sources, granted by user, by system or by a group.`
+>
+> Furthermore, the doc-string being removed mentioned `User-granted permission grants are listed first, then the
+> system-granted permission grants`, since we are removing this, does this mean it is no longer true?
+>
+> if it is still true then it maybe better to keep this one line in about how these role grants are sorted, something
+> like `grants by users are listed first, then grants by groups, then grants by system.`
