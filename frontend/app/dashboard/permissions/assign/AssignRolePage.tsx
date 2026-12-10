@@ -16,14 +16,18 @@ import { GroupPicker } from "@/core/permissions/components/ui/GroupPicker";
 import { RolePicker } from "@/core/permissions/components/ui/RolePicker";
 import { UserPicker } from "@/core/permissions/components/ui/UserPicker";
 import { useRoleAccess } from "@/core/permissions/hooks";
-import { ASSIGN_STEPS, ASSIGN_TO, MAX_ASSIGNEES } from "@/core/permissions/constants";
+import {
+  ASSIGNMENT_STEPS,
+  ASSIGNMENT_CANDIDATES,
+  MAX_ASSIGNEES,
+} from "@/core/permissions/constants";
 import { MIN_SEARCH_QUERY_LENGTH } from "@/core/users/constants";
 import { PEOPLE_AND_ACCESS_PATH } from "@/core/permissions/paths";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
 import type {
-  AssignStep,
-  AssignTo,
+  AssignmentStep,
+  AssignmentCandidate,
   GroupResponse,
   RoleCreate,
   RoleResponse,
@@ -44,8 +48,8 @@ export default function AssignRolePage() {
   const access = usePermissionChecks(token, ASSIGN_ROLE_CHECKS);
   const { canCreate } = useRoleAccess(token);
   const rolesAndGroups = useRolesAndGroups();
-  const [step, setStep] = useState<AssignStep>("who");
-  const [assignTo, setAssignTo] = useState<AssignTo>("users");
+  const [step, setStep] = useState<AssignmentStep>("who");
+  const [candidate, setCandidate] = useState<AssignmentCandidate>("users");
   const [users, setUsers] = useState<SelectedUser[]>([]);
   const [groups, setGroups] = useState<GroupResponse[]>([]);
   // The role is kept by id and looked up among the offered roles, the ones created here included.
@@ -83,8 +87,8 @@ export default function AssignRolePage() {
   const defaultRoleNames = roles
     .filter((offered) => offered.is_default)
     .map((offered) => formatRoleName(offered.name));
-  const hasAssignee = assignTo === "users" ? users.length > 0 : groups.length > 0;
-  const stepIndex = ASSIGN_STEPS.indexOf(step);
+  const hasAssignee = candidate === "users" ? users.length > 0 : groups.length > 0;
+  const stepIndex = ASSIGNMENT_STEPS.indexOf(step);
 
   const createAndSelectRole = async (newRole: RoleCreate) => {
     if (!token) throw new Error("not signed in");
@@ -129,15 +133,15 @@ export default function AssignRolePage() {
             aria-label={t("assign.assignee.kind")}
             className="inline-flex gap-1 rounded-lg bg-surface-variant p-0.5"
           >
-            {ASSIGN_TO.map((kind) => (
+            {ASSIGNMENT_CANDIDATES.map((kind) => (
               <button
                 key={kind}
                 type="button"
-                aria-pressed={assignTo === kind}
-                onClick={() => setAssignTo(kind)}
+                aria-pressed={candidate === kind}
+                onClick={() => setCandidate(kind)}
                 className={twMerge(
                   "min-h-8 rounded-md px-3 text-sm font-medium text-muted-foreground",
-                  assignTo === kind
+                  candidate === kind
                     ? "bg-card font-semibold text-foreground shadow-sm"
                     : "hover:text-foreground",
                 )}
@@ -146,7 +150,7 @@ export default function AssignRolePage() {
               </button>
             ))}
           </div>
-          {assignTo === "users" ? (
+          {candidate === "users" ? (
             <UserPicker
               label={t("assign.users.label")}
               hint={t("assign.users.hint", { min: MIN_SEARCH_QUERY_LENGTH, max: MAX_ASSIGNEES })}
@@ -225,7 +229,11 @@ export default function AssignRolePage() {
           <Link href={PEOPLE_AND_ACCESS_PATH}>{t("assign.cancel")}</Link>
         </Button>
         {step !== "who" && (
-          <Button variant="ghost" size="sm" onClick={() => setStep(ASSIGN_STEPS[stepIndex - 1])}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setStep(ASSIGNMENT_STEPS[stepIndex - 1])}
+          >
             {t("assign.back")}
           </Button>
         )}
@@ -234,7 +242,7 @@ export default function AssignRolePage() {
             size="sm"
             className="ml-auto"
             disabled={step === "who" ? !hasAssignee : role === null}
-            onClick={() => setStep(ASSIGN_STEPS[stepIndex + 1])}
+            onClick={() => setStep(ASSIGNMENT_STEPS[stepIndex + 1])}
           >
             {t("assign.next")}
           </Button>

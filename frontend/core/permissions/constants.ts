@@ -11,7 +11,7 @@ export const SCOPES = ["global", "plugin", "group", "user", "role", "whitelist"]
 export const MAX_ASSIGNEES = 100;
 
 /** Who a role can be given to. */
-export const ASSIGN_TO = ["users", "groups"] as const;
+export const ASSIGNMENT_CANDIDATES = ["users", "groups"] as const;
 
 /** The steps of giving a role, in order. */
-export const ASSIGN_STEPS = ["who", "role", "where", "done"] as const;
+export const ASSIGNMENT_STEPS = ["who", "role", "where", "done"] as const;
