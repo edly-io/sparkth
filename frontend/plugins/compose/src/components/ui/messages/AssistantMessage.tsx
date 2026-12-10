@@ -3,6 +3,7 @@ import { useTranslations } from "next-intl";
 import { useId } from "react";
 import { Card } from "@/lib/components/ui/Card";
 import { ChatMessage, PlanSnapshot, StreamStatusPhase } from "@/plugins/compose/src/types";
+import { RESTORED_STREAM_ID } from "@/plugins/compose/src/hooks/useChatStream";
 import { OptionsPrompt } from "@/plugins/compose/src/components/ui/messages/OptionsPrompt";
 import {
   answeredOptions,
@@ -276,6 +277,12 @@ export function AssistantMessage({
               </div>
             )}
 
+            {message.id === RESTORED_STREAM_ID && (
+              <p className="mt-2 text-xs text-neutral-400 dark:text-neutral-500">
+                {t("stillGenerating")}
+              </p>
+            )}
+
             {message.stopped && (
               <p className="mt-2 text-xs text-neutral-400 dark:text-neutral-500">{t("stopped")}</p>
             )}
@@ -297,6 +304,14 @@ export function AssistantMessage({
             )}
           </Card>
         )}
+
+        {message.prunedFileUsages?.map(({ name, retained_percent }) => (
+          <p key={name} className="px-1 text-xs text-neutral-400 dark:text-neutral-500">
+            {retained_percent === 0
+              ? t("fileDropped", { name })
+              : t("filePruned", { name, percent: retained_percent })}
+          </p>
+        ))}
       </div>
     </div>
   );

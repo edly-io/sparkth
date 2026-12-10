@@ -231,7 +231,7 @@ from sparkth.lib.config.hooks import CONFIG_SCHEMAS
 from sparkth.lib.mcp.hooks import MCP_TOOLS, Tool
 from sparkth.lib.i18n import gettext_noop
 from sparkth.lib.permissions import PLUGIN_USE, Permission
-from sparkth.lib.permissions.scopes import PLUGIN
+from sparkth.lib.permissions.scopes import GLOBAL, PLUGIN
 from sparkth.lib.routes import register_router
 from sparkth.lib.plugins import SparkthPlugin
 
@@ -243,6 +243,8 @@ MYAPP_PROCESS = Permission.create(
     gettext_noop("Process data"),
     gettext_noop("Run My App on the data you give it."),
     gettext_noop("My App"),
+    # the scopes it can be granted at
+    (GLOBAL,),
 )
 
 
@@ -696,7 +698,7 @@ from its `__init__`, keyed by the plugin instance.
 An `Agent` has seven fields:
 
 - `name` identifies the agent: lowercase letters, digits and underscores, starting with a letter.
-  `compose`, `show_plan` and `refuse` are reserved.
+  `compose`, `show_plan`, `drop_plan` and `refuse` are reserved.
 - `title` is the heading the agent appears under, both in the system prompt and in the planner's
   list.
 - `description` is the text the planner reads to decide whether a message is this agent's.
@@ -771,7 +773,7 @@ is harmless: the loader and a plugin's own tests each build an instance, and equ
 one. `register_agent` raises, from `sparkth.plugins.compose.lib.exceptions`:
 
 - `InvalidAgentName` for a name that breaks the pattern above;
-- `ReservedAgentName` for `compose`, `show_plan` or `refuse`;
+- `ReservedAgentName` for `compose`, `show_plan`, `drop_plan` or `refuse`;
 - `DuplicateAgentName` when another agent, another plugin or a registered MCP tool already holds the name;
 - `DuplicateAgentTool` when two of the agent's tools share a name.
 
@@ -821,16 +823,18 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   something or the turn was stopped or failed, is kept with the reply until its last step has run.
   A later message carries it on from the step it is at: that step again or the one after it when it
   has run, since only the planner can tell whether its agent finished, and that step itself when it
-  hasn't. A message that runs to its end
-  without carrying the plan on, such as one about something else or one asking to stop, ends the
-  plan; one that was stopped or failed before it carried the plan on leaves it as it was. No message
+  hasn't. A message that doesn't carry the plan on, such as one about something else or a question
+  about why a step could not be done, leaves it as it was, for a later message to carry on. The plan ends only when the author asks to stop it, which
+  the planner does with its `drop_plan` tool. No message
   carries the plan on while a step left is for an agent that is no longer enabled. A message that
   reaches its limit as the planner asks for the plan's next step ends with a note
   Compose writes, not the planner: the tasks done, the tasks left, and the choices to continue or to
   stop here. The plan then waits at that step.
 - **Replies.** Each agent's reply streams as it is written, and a later step reads what earlier steps
-  returned. Once a tool call of a step has failed, what its agent writes before calling a tool again
-  never shows, and the rest of its reply shows a message at a time. An agent's question or choices
+  returned. A step whose agent's last tool call failed could not be done: the turn ends after the
+  agent's reply. On failure, the plan stays at that step as it is not done, and the next message that
+  carries the plan on runs it again. After a tool call fails in a step, the author doesn't see what
+  the agent writes while it tries again. The rest of the agent's reply shows one whole message at a time. An agent's question or choices
   are the last thing the author reads, and their answer continues that work: a reply that ends with
   choices ends the turn, whatever was left to run. All of a turn's replies are stored as one reply,
   which lists the agents its steps went to; when a step fails, what was written before it is kept as
