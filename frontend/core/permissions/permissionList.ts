@@ -28,8 +28,8 @@ export function filterPermissions(
 }
 
 /**
- * The scopes `role` can be given at, in alphabetical order: the ones every permission it holds can
- * be granted at, out of the scopes `permissions` name.
+ * The scopes `role` can be assigned at, in alphabetical order. Every permission it holds can be
+ * granted at each one.
  */
 export function getRoleScopes(role: RoleResponse, permissions: PermissionResponse[]): string[] {
   const rolePermissions = permissions.filter((permission) =>
