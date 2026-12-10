@@ -20,9 +20,17 @@ confirmations, phrasing tweaks or anything unrelated to the documents.
 ## What `rag` returns
 
 `rag` checks each document the request draws on, reads its structure and picks the sections the request needs. Its
-reply is data for the next step, never shown to the author: the text of the picked sections, followed by why any
-document couldn't be read. A document that is still being ingested, failed, or is missing is explained in the
-conversation, not turned into an error.
+reply is data, never shown to the author. It lists the selected sections and says why any document couldn't be
+read. A document that is still being ingested, failed, or is missing is explained in the conversation, not turned
+into an error.
+
+## What Compose does with the selected sections
+
+Compose fetches the text of the selected sections and adds it to the conversation's context, which the planner and
+every agent read with each model call for the rest of the turn. A section already in the context is not fetched
+again. The planner reads a short summary as the step's result. The summary lists each selected section's document
+and headings, or says that no section matched. The sections share the context with the uploaded files and are cut
+to `COMPOSE_CONTEXT_TOKEN_CAP` tokens.
 
 ## What `rag` may read
 

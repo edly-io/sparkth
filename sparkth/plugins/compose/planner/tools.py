@@ -8,12 +8,12 @@ from langchain.agents.middleware import AgentState
 from langchain.tools import ToolRuntime
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
 from langchain_core.tools import BaseTool, StructuredTool
-from langgraph.graph.state import CompiledStateGraph
 from pydantic import BaseModel, Field, create_model
 
 from sparkth.lib.audit.callbacks import AUDIT_SKIP_TAG
 from sparkth.lib.audit.events import AuditModelInfo
 from sparkth.lib.i18n import gettext
+from sparkth.lib.rag import SectionSelection
 from sparkth.plugins.compose.constants import (
     MAX_PLAN_STEPS,
     PLAN_TASK_MAX_CHARS,
@@ -26,6 +26,7 @@ from sparkth.plugins.compose.constants import (
     STEP_RESULT_TAIL_CHARS,
     TOOL_FAILURE_METADATA_KEY,
 )
+from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.enums import StepOutcome, TurnEventType
 from sparkth.plugins.compose.lib.constants import DROP_PLAN_TOOL_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.plugins.compose.planner.callbacks import get_step_outcome
@@ -102,26 +103,22 @@ def _get_tool_results(messages: Sequence[AnyMessage]) -> list[ToolMessage]:
 
 
 def _graph_runner(
-    graph: CompiledStateGraph[Any, AuditModelInfo, Any, Any],
-    name: str,
-    status: str,
-    build_context: Callable[[Any], Awaitable[str]] | None,
+    agent: AgentGraph, context: Context
 ) -> Callable[[str, ToolRuntime[AuditModelInfo, AgentState[Any]], int | None], Awaitable[tuple[str, StepResult]]]:
     """Build the tool coroutine that runs the LangGraph agent as the planner's step.
 
-    The coroutine reports ``name`` as answering the turn before the graph runs, so a turn stopped
+    The coroutine reports the agent as answering the turn before the graph runs, so a turn stopped
     mid-reply still records who was answering it. The graph runs only once the reader of the stream
     asks for the next event, so a reader that stops there keeps the step from ever starting. A
-    structured response is reported as a ``structured_reply`` event, and a graph that gives none
-    replies nothing. How the step stands once the graph has run is reported as a ``step_ended``
-    event. A step whose agent's last tool call failed, or whose agent reported it failed, has failed
-    and returns ``STEP_FAILED_NOTE`` before its reply.
+    structured response is reported as a ``structured_reply`` event. One that selects sections of the
+    attached documents adds them to ``context`` and replies with their summary, and any other replies
+    nothing, as does a graph that gives none. How the step stands once the graph has run is reported as
+    a ``step_ended`` event. A step whose agent's last tool call failed, or whose agent reported it failed,
+    has failed and returns ``STEP_FAILED_NOTE`` before its reply.
 
     Args:
-        graph: the agent's graph to run
-        name: the step's name, reported as who answers the turn
-        status: what the author reads while the step works
-        build_context: builds the reply from the graph's structured response, or None to use its last text
+        agent: the agent that does the step
+        context: the turn's context, which a selection of document sections is added to
 
     Returns:
         A coroutine returning the end of the reply marked as data, which the planner reads, and the step's
@@ -134,33 +131,42 @@ def _graph_runner(
     ) -> tuple[str, StepResult]:
         go = asyncio.Event()
         runtime.stream_writer(
-            {"type": TurnEventType.ROUTED, "routing": TurnRouting(agent=name), "status": status, "go": go}
+            {
+                "type": TurnEventType.ROUTED,
+                "routing": TurnRouting(agent=agent.spec.name),
+                "status": agent.spec.status,
+                "go": go,
+            }
         )
         await go.wait()
-        result = await graph.ainvoke(
+        result = await agent.graph.ainvoke(
             {"messages": agent_input(runtime.state["messages"], request)}, context=runtime.context
         )
 
         messages: list[AnyMessage] = result["messages"]
-        outcome = get_step_outcome(messages, step, build_context is not None)
+        outcome = get_step_outcome(messages, step, agent.spec.structured_reply is not None)
         tool_results = _get_tool_results(messages)
         # A step whose agent's last tool call failed could not be done, whatever its agent reported.
         tool_failed = bool(tool_results) and TOOL_FAILURE_METADATA_KEY in tool_results[-1].response_metadata
         if tool_failed and outcome is not StepOutcome.RETURNED_TO_PLANNER:
             outcome = StepOutcome.FAILED
-        runtime.stream_writer({"type": TurnEventType.STEP_ENDED, "agent": name, "outcome": outcome})
+        runtime.stream_writer({"type": TurnEventType.STEP_ENDED, "agent": agent.spec.name, "outcome": outcome})
         if outcome is StepOutcome.RETURNED_TO_PLANNER:
             returned = "This agent returned the author's message to you: it is not its work. Decide who answers it."
             return returned, StepResult("", outcome)
 
         # A run that ends on a callback ends on that call's result, after the agent's reply to the author.
         reply: str = next(message for message in reversed(messages) if isinstance(message, AIMessage)).text
-        if build_context is not None:
+        if agent.spec.structured_reply is not None:
             reply = ""
             structured = result.get("structured_response")
             if structured is not None:
-                runtime.stream_writer({"type": TurnEventType.STRUCTURED_REPLY, "agent": name, "reply": structured})
-                reply = await build_context(structured)
+                runtime.stream_writer(
+                    {"type": TurnEventType.STRUCTURED_REPLY, "agent": agent.spec.name, "reply": structured}
+                )
+            if isinstance(structured, SectionSelection):
+                await context.documents.add_selected_sections(structured)
+                reply = context.documents.get_selected_sections_summary(structured)
 
         note = f"{STEP_FAILED_NOTE}\n" if outcome is StepOutcome.FAILED else ""
 
@@ -174,18 +180,20 @@ def _graph_runner(
     return run
 
 
-def build_handoff_tool(agent: AgentGraph) -> BaseTool:
-    """The planner's tool for ``agent``: it runs the agent, whose reply the author reads as it is written, and
-    returns the end of that reply to the planner. The reply of an agent with a ``structured_reply`` is
-    the context built from its structured response, which the author never reads."""
-    structured_reply = agent.spec.structured_reply
+def build_handoff_tool(agent: AgentGraph, context: Context) -> BaseTool:
+    """Build the planner's tool for an agent.
+
+    The tool runs the agent and returns the end of its reply to the planner.
+
+    Args:
+        agent: The agent the tool runs.
+        context: The turn's context, which a selection of document sections is added to.
+
+    Returns:
+        The tool, named after the agent.
+    """
     return StructuredTool.from_function(
-        coroutine=_graph_runner(
-            agent.graph,
-            agent.spec.name,
-            agent.spec.status,
-            structured_reply.build_context if structured_reply else None,
-        ),
+        coroutine=_graph_runner(agent, context),
         name=agent.spec.name,
         description=agent.spec.description,
         args_schema=HandOff,
