@@ -40,6 +40,7 @@ from sparkth.plugins.compose.constants import (
     TOOL_FAILED_UNEXPECTEDLY,
     TOOL_FAILURE_METADATA_KEY,
 )
+from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.enums import TurnEventType
 from sparkth.plugins.compose.lib.constants import REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.plugins.compose.planner import (
@@ -48,6 +49,7 @@ from sparkth.plugins.compose.planner import (
     TurnRouting,
     build_planner,
 )
+from sparkth.plugins.compose.planner.middleware import append_context
 from sparkth.plugins.compose.planner.turn_activity import TurnActivity
 from sparkth.plugins.compose.prompt import render_system_prompt
 from sparkth.plugins.compose.tools import convert_mcp_to_langchain_tool
@@ -325,6 +327,7 @@ def build_turn_agent(
     max_tool_executions: int,
     *,
     name: str,
+    context: Context,
     structured_reply_schema: type[BaseModel] | None = None,
 ) -> CompiledStateGraph[Any, AuditModelInfo, Any, Any]:
     """Build the agent ``name`` that runs a turn's tool calls, led by ``system_prompt``.
@@ -334,7 +337,8 @@ def build_turn_agent(
     are blocked and the model is told to answer instead; a model that asks for tools again after
     that ends the turn with a notice instead of an answer (see :func:`_end_after_a_block`). The
     run's context is the :class:`AuditModelInfo` of the model the turn runs on. With
-    ``structured_reply_schema``, the agent ends with a structured reply of that shape.
+    ``structured_reply_schema``, the agent ends with a structured reply of that shape. Each of its
+    model calls reads ``context`` on its last user message.
     """
     limiter = ToolCallLimitMiddleware(run_limit=max_tool_executions, exit_behavior="continue")
     # The hook is listed after the limiter so that it runs first for each reply.
@@ -342,7 +346,7 @@ def build_turn_agent(
         partial(_end_after_a_block, max_tool_executions)
     )
     # The run context carries the audit identity; the library middlewares never read it.
-    middleware: list[AgentMiddleware[Any, Any, Any]] = [_chat_tool_call, limiter, ender]
+    middleware: list[AgentMiddleware[Any, Any, Any]] = [_chat_tool_call, limiter, ender, append_context(context)]
     return create_agent(
         llm,
         tools,
@@ -376,12 +380,14 @@ def _planner_for_turn(
                     render_system_prompt(agent),
                     max_tool_executions,
                     name=agent.name,
+                    context=planner_setup.context,
                     structured_reply_schema=agent.structured_reply.schema if agent.structured_reply else None,
                 ),
             )
             for agent in planner_setup.agents
         ],
         existing_plan=planner_setup.existing_plan,
+        context=planner_setup.context,
     )
 
 

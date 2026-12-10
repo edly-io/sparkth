@@ -422,23 +422,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/compose/completions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Compose Completion */
-        post: operations["compose_completion_api_v1_compose_completions_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/compose/conversations": {
         parameters: {
             query?: never;
@@ -449,7 +432,13 @@ export interface paths {
         /** List Conversations */
         get: operations["list_conversations_api_v1_compose_conversations_get"];
         put?: never;
-        post?: never;
+        /**
+         * Start Conversation
+         * @description Start a conversation owned by the caller with its first turn.
+         *
+         *     Returns the whole reply, or an event stream of it when the request asks for one.
+         */
+        post: operations["start_conversation_api_v1_compose_conversations_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -519,6 +508,28 @@ export interface paths {
         get: operations["get_last_conversation_message_api_v1_compose_conversations__conversation_id__last_message_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/compose/conversations/{conversation_id}/turns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Continue Conversation
+         * @description Run a turn in the conversation named in the path.
+         *
+         *     Returns the whole reply, or an event stream of it when the request asks for one.
+         */
+        post: operations["continue_conversation_api_v1_compose_conversations__conversation_id__turns_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1085,13 +1096,13 @@ export interface paths {
         };
         /**
          * List Groups
-         * @description List the groups the caller may read. Returns a list of GroupResponse (id, name, description).
+         * @description List the groups the caller may read. Returns the details of each group.
          */
         get: operations["list_groups_api_v1_permissions_groups_get"];
         put?: never;
         /**
          * Create Group
-         * @description Create a group. Returns the created GroupResponse (id, name, description).
+         * @description Create a group. Returns the details of the created group.
          */
         post: operations["create_group_api_v1_permissions_groups_post"];
         delete?: never;
@@ -1109,7 +1120,7 @@ export interface paths {
         };
         /**
          * Get Group
-         * @description Fetch a group by id. Returns its GroupResponse (id, name, description).
+         * @description Fetch a group by id. Returns the details of the group.
          */
         get: operations["get_group_api_v1_permissions_groups__group_id__get"];
         put?: never;
@@ -1123,7 +1134,7 @@ export interface paths {
         head?: never;
         /**
          * Update Group
-         * @description Update a group's name and/or description. Returns the updated GroupResponse.
+         * @description Update a group's name and/or description. Returns the details of the updated group.
          */
         patch: operations["update_group_api_v1_permissions_groups__group_id__patch"];
         trace?: never;
@@ -2258,70 +2269,6 @@ export interface components {
          * @enum {string}
          */
         ChartKind: "line" | "bar" | "table";
-        /** ChatCompletionRequest */
-        ChatCompletionRequest: {
-            /** Conversation Id */
-            conversation_id?: string | null;
-            /**
-             * Document Ids
-             * @description Document IDs to attach to the conversation before processing (used when attaching documents on a new conversation).
-             */
-            document_ids?: number[] | null;
-            /**
-             * Files
-             * @description The files uploaded from the computer with this turn. Kept for later turns, never in the database.
-             */
-            files?: components["schemas"]["UploadedFile"][];
-            /**
-             * Llm Config Id
-             * @description ID of the LLMConfig to use for this completion
-             */
-            llm_config_id: number;
-            /** Max Tokens */
-            max_tokens?: number | null;
-            /** Messages */
-            messages: components["schemas"]["ChatMessage"][];
-            /**
-             * Model Override
-             * @description Overrides the model in the selected LLMConfig
-             */
-            model_override?: string | null;
-            /**
-             * Stream
-             * @default false
-             */
-            stream: boolean;
-            /**
-             * Temperature
-             * @default 0.7
-             */
-            temperature: number;
-            /**
-             * Turn Id
-             * @description Client-generated id for this turn, used to stop it while it streams.
-             */
-            turn_id?: string | null;
-        };
-        /** ChatCompletionResponse */
-        ChatCompletionResponse: {
-            /** Conversation Id */
-            conversation_id?: string | null;
-            /** Cost */
-            cost?: number | null;
-            message: components["schemas"]["ChatMessage"];
-            /** Metadata */
-            metadata?: {
-                [key: string]: unknown;
-            };
-            /** Model */
-            model: string;
-            /** Provider */
-            provider: string;
-            /** Tokens Used */
-            tokens_used?: number | null;
-            /** Tool Calls */
-            tool_calls?: components["schemas"]["ToolCall"][] | null;
-        };
         /** ChatMessage */
         ChatMessage: {
             /** Content */
@@ -2462,6 +2409,68 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** ConversationTurnRequest */
+        ConversationTurnRequest: {
+            /**
+             * Document Ids
+             * @description Document IDs to attach to the conversation before processing.
+             */
+            document_ids?: number[] | null;
+            /**
+             * Files
+             * @description The files uploaded from the computer with this turn. Kept for later turns, never in the database.
+             */
+            files?: components["schemas"]["UploadedFile"][];
+            /**
+             * Llm Config Id
+             * @description ID of the LLMConfig to use for this turn
+             */
+            llm_config_id: number;
+            /** Max Tokens */
+            max_tokens?: number | null;
+            /** Messages */
+            messages: components["schemas"]["ChatMessage"][];
+            /**
+             * Model Override
+             * @description Overrides the model in the selected LLMConfig
+             */
+            model_override?: string | null;
+            /**
+             * Stream
+             * @default false
+             */
+            stream: boolean;
+            /**
+             * Temperature
+             * @default 0.7
+             */
+            temperature: number;
+            /**
+             * Turn Id
+             * @description Client-generated id for this turn, used to stop it while it streams.
+             */
+            turn_id?: string | null;
+        };
+        /** ConversationTurnResponse */
+        ConversationTurnResponse: {
+            /** Conversation Id */
+            conversation_id?: string | null;
+            /** Cost */
+            cost?: number | null;
+            message: components["schemas"]["ChatMessage"];
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /** Model */
+            model: string;
+            /** Provider */
+            provider: string;
+            /** Tokens Used */
+            tokens_used?: number | null;
+            /** Tool Calls */
+            tool_calls?: components["schemas"]["ToolCall"][] | null;
         };
         /**
          * DisplayInfo
@@ -2662,6 +2671,20 @@ export interface components {
             rag_status?: components["schemas"]["DocumentStatus"] | null;
         };
         /**
+         * FileUsage
+         * @description How much of an uploaded file is used.
+         *
+         *     Attributes:
+         *         name: The file's name.
+         *         retained_percent: Share of the file's text that is used; 0 when the file is dropped.
+         */
+        FileUsage: {
+            /** Name */
+            name: string;
+            /** Retained Percent */
+            retained_percent: number;
+        };
+        /**
          * FilterFieldType
          * @description How an event payload field is filtered: it picks the filter control and how a value is parsed.
          *
@@ -2746,8 +2769,18 @@ export interface components {
             description: string | null;
             /** Id */
             id: number;
+            /**
+             * Member Count
+             * @description How many members the group has. Deleted accounts are left out.
+             */
+            member_count: number;
             /** Name */
             name: string;
+            /**
+             * Role Count
+             * @description How many roles the group holds. A role held at several scopes counts once.
+             */
+            role_count: number;
         };
         /**
          * GroupRoleAssignmentResponse
@@ -2969,6 +3002,8 @@ export interface components {
              */
             message_type: "text" | "attachment";
             plan?: components["schemas"]["PlanSnapshot"] | null;
+            /** Pruned File Usages */
+            pruned_file_usages?: components["schemas"]["FileUsage"][] | null;
             /** Rag Sections */
             rag_sections?: components["schemas"]["RagSection"][] | null;
             /**
@@ -3543,16 +3578,30 @@ export interface components {
         /**
          * UploadedFile
          * @description A file uploaded from the computer, as the text read from it.
+         *
+         *     Attributes:
+         *         name: The file's name.
+         *         text: The text read from the file.
+         *         size: The file's size in bytes; 0 when the size is not given.
          */
         UploadedFile: {
             /** Name */
             name: string;
+            /**
+             * Size
+             * @default 0
+             */
+            size: number;
             /** Text */
             text: string;
         };
         /**
          * UploadedFileResponse
-         * @description A file uploaded from the computer that a conversation still has, without its text.
+         * @description The name and size of a file uploaded to a conversation.
+         *
+         *     Attributes:
+         *         name: The file's name.
+         *         size: The file's size in bytes, which is what counts toward the conversation's upload limit.
          */
         UploadedFileResponse: {
             /** Name */
@@ -4473,7 +4522,40 @@ export interface operations {
             };
         };
     };
-    compose_completion_api_v1_compose_completions_post: {
+    list_conversations_api_v1_compose_conversations_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+                owner_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_conversation_api_v1_compose_conversations_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -4482,7 +4564,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ChatCompletionRequest"];
+                "application/json": components["schemas"]["ConversationTurnRequest"];
             };
         };
         responses: {
@@ -4492,7 +4574,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ChatCompletionResponse"];
+                    "application/json": components["schemas"]["ConversationTurnResponse"];
                     "text/event-stream": {
                         /**
                          * Done
@@ -4591,39 +4673,6 @@ export interface operations {
                          */
                         tool_status: "running" | "done" | "failed";
                     };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_conversations_api_v1_compose_conversations_get: {
-        parameters: {
-            query?: {
-                limit?: number;
-                offset?: number;
-                owner_id?: number | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ConversationListResponse"];
                 };
             };
             /** @description Validation Error */
@@ -4785,6 +4834,139 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MessageResponse"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    continue_conversation_api_v1_compose_conversations__conversation_id__turns_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversationTurnRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationTurnResponse"];
+                    "text/event-stream": {
+                        /**
+                         * Done
+                         * @default false
+                         * @constant
+                         */
+                        done: false;
+                        /**
+                         * ResponseGenerationStatus
+                         * @description Where a streamed reply's writing stands.
+                         * @enum {string}
+                         */
+                        status: "generating";
+                    } | {
+                        /**
+                         * Done
+                         * @default false
+                         * @constant
+                         */
+                        done: false;
+                        /** RagSection */
+                        section: {
+                            /** Name */
+                            name: string;
+                            /** Source */
+                            source?: string | null;
+                            /** Type */
+                            type: string;
+                        };
+                        /**
+                         * DocumentSectionProcessingStatus
+                         * @description What a streamed reply does with a document section.
+                         * @enum {string}
+                         */
+                        status: "scanning_section" | "section_confirmed";
+                    } | {
+                        /**
+                         * Done
+                         * @default false
+                         * @constant
+                         */
+                        done: false;
+                        /**
+                         * Status
+                         * @default step
+                         * @constant
+                         */
+                        status: "step";
+                        /** Step Status */
+                        step_status: string;
+                    } | {
+                        /**
+                         * Done
+                         * @default false
+                         * @constant
+                         */
+                        done: false;
+                        /**
+                         * PlanSnapshot
+                         * @description A plan as the author sees it: its tasks, the number of the step it is at (0 before the first starts),
+                         *     and whether that step has run.
+                         */
+                        plan: {
+                            /** Current Step */
+                            current_step: number;
+                            /** Has Current Step Run */
+                            has_current_step_run: boolean;
+                            /** Tasks */
+                            tasks: string[];
+                        };
+                        /**
+                         * Status
+                         * @default plan
+                         * @constant
+                         */
+                        status: "plan";
+                    } | {
+                        /**
+                         * Done
+                         * @default false
+                         * @constant
+                         */
+                        done: false;
+                        /**
+                         * Status
+                         * @default tool_call
+                         * @constant
+                         */
+                        status: "tool_call";
+                        /** Tool Name */
+                        tool_name: string;
+                        /**
+                         * ToolExecutionStatus
+                         * @description Where a tool call stands, as reported on a streamed reply or kept with a stored one.
+                         * @enum {string}
+                         */
+                        tool_status: "running" | "done" | "failed";
+                    };
                 };
             };
             /** @description Validation Error */

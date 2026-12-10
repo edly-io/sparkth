@@ -16,10 +16,12 @@ from sparkth.plugins.compose.constants import (
     PLANNER_EXISTING_PLAN,
     PLANNER_PROMPT,
 )
+from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.lib.constants import PLANNER_AGENT_NAME
 from sparkth.plugins.compose.lib.enums import OptionsFence
 from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.planner.middleware import (
+    append_context,
     end_at_repeat_hand_off,
     end_turn_after_agent_offers_choices,
     end_turn_after_failed_step,
@@ -86,10 +88,12 @@ def build_planner(
     llm: BaseChatModel,
     agents: Sequence[AgentGraph],
     existing_plan: ExistingPlan | None,
+    context: Context,
 ) -> CompiledStateGraph[Any, AuditModelInfo, Any, Any]:
     """Build the planner on ``llm``. It gives steps to ``agents``.
 
     ``existing_plan`` is a plan from an earlier message that isn't finished, which the turn may carry on.
+    Each of the planner's model calls reads ``context`` on its last user message.
 
     Stream it with ``stream_mode`` including ``"custom"`` and ``subgraphs=True``. Each step and tool
     call waits until the reader sets the ``go`` of its ``routed`` or ``tool_start`` event.
@@ -113,6 +117,7 @@ def build_planner(
         # Outside the plan's checks, so a call they reject is recorded too.
         record_denied_agent_calls,
         enforce_plan(existing_plan),
+        append_context(context),
     ]
     return create_agent(
         llm,
