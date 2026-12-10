@@ -24,7 +24,11 @@ you have synced into [Resources](resources.md). See
 connects to.
 
 1. Open the bot's page from the sidebar (for example **Slack TA Bot**) and click its connect
-   button (for example **Connect Slack**) to connect your workspace.
+   button (for example **Connect Slack**) to connect your workspace. Connecting and disconnecting
+   need the `slack.workspace.connect` permission (the built-in `admin` role has it). A workspace is
+   connected once for everyone on the Sparkth server, so if someone has already connected it the
+   page shows it as connected. The bot answers with the settings and documents of the person who
+   connected it, and only they see its response logs.
 2. In [Settings](plugins.md), configure the bot: its name, its greeting, the message it sends
    when it finds no answer, the documents it may search, and an [AI key](ai-keys.md). Without a
    key it cannot write answers.

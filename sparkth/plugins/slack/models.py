@@ -9,20 +9,13 @@ from sparkth.plugins.slack.enums import ConnectionEventType, ResponseType
 
 
 class SlackWorkspace(TimestampedModel, SoftDeleteModel, SQLModel, table=True):
-    """Persisted Slack workspace connection per course author."""
+    """The Slack workspace connected to this instance; ``user_id`` is the user who connected it."""
 
     __tablename__ = "slack_workspaces"
     __table_args__ = (
         Index(
             "uq_slack_workspaces_team_id_active",
             "team_id",
-            unique=True,
-            postgresql_where=text("is_active = true AND is_deleted = false"),
-            sqlite_where=text("is_active = 1 AND is_deleted = 0"),
-        ),
-        Index(
-            "uq_slack_workspaces_user_id_active",
-            "user_id",
             unique=True,
             postgresql_where=text("is_active = true AND is_deleted = false"),
             sqlite_where=text("is_active = 1 AND is_deleted = 0"),

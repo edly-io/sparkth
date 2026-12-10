@@ -19,6 +19,8 @@ from sparkth.plugins.compose.constants import (
     PLAN_TASK_MAX_CHARS,
     PLAN_TASK_PATTERN,
     REFUSAL_MESSAGE,
+    REPORT_STEP_OUTCOME_CALLBACK_NAME,
+    RETURN_MESSAGE_TO_PLANNER_CALLBACK_NAME,
     STEP_FAILED_NOTE,
     STEP_RESULT_HEADING,
     STEP_RESULT_TAIL_CHARS,
@@ -26,6 +28,7 @@ from sparkth.plugins.compose.constants import (
 )
 from sparkth.plugins.compose.enums import StepOutcome, TurnEventType
 from sparkth.plugins.compose.lib.constants import DROP_PLAN_TOOL_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
+from sparkth.plugins.compose.planner.callbacks import get_step_outcome
 from sparkth.plugins.compose.planner.types import AgentGraph, PlannedStep, StepResult, TurnRouting
 
 
@@ -81,6 +84,23 @@ def agent_input(messages: Sequence[AnyMessage], request: str) -> list[AnyMessage
     return [*kept, HumanMessage(content=request)]
 
 
+def _get_tool_results(messages: Sequence[AnyMessage]) -> list[ToolMessage]:
+    """Get the results of the tools an agent called in its run, leaving out its callbacks.
+
+    Args:
+        messages: the messages of the agent's run
+
+    Returns:
+        The results in the order the tools were called
+    """
+    return [
+        message
+        for message in messages
+        if isinstance(message, ToolMessage)
+        and message.name not in [REPORT_STEP_OUTCOME_CALLBACK_NAME, RETURN_MESSAGE_TO_PLANNER_CALLBACK_NAME]
+    ]
+
+
 def _graph_runner(
     graph: CompiledStateGraph[Any, AuditModelInfo, Any, Any],
     name: str,
@@ -93,8 +113,9 @@ def _graph_runner(
     mid-reply still records who was answering it. The graph runs only once the reader of the stream
     asks for the next event, so a reader that stops there keeps the step from ever starting. A
     structured response is reported as a ``structured_reply`` event, and a graph that gives none
-    replies nothing. A step whose agent's last tool call failed returns ``STEP_FAILED_NOTE`` before
-    its reply. The number of the plan's step a call carries out plays no part in running it.
+    replies nothing. How the step stands once the graph has run is reported as a ``step_ended``
+    event. A step whose agent's last tool call failed, or whose agent reported it failed, has failed
+    and returns ``STEP_FAILED_NOTE`` before its reply.
 
     Args:
         graph: the agent's graph to run
@@ -104,8 +125,8 @@ def _graph_runner(
 
     Returns:
         A coroutine returning the end of the reply marked as data, which the planner reads, and the step's
-        result: the whole reply, which later steps read, and how the step stands. A step whose reply the
-        author never reads is finished, and any other is in progress
+        result: the whole reply, which later steps read, and how the step stands. A step whose agent returned
+        the message to the planner returns no reply, and the planner reads that the message was returned to it
     """
 
     async def run(
@@ -120,19 +141,28 @@ def _graph_runner(
             {"messages": agent_input(runtime.state["messages"], request)}, context=runtime.context
         )
 
-        reply: str = result["messages"][-1].text
-        outcome = StepOutcome.IN_PROGRESS
+        messages: list[AnyMessage] = result["messages"]
+        outcome = get_step_outcome(messages, step, build_context is not None)
+        tool_results = _get_tool_results(messages)
+        # A step whose agent's last tool call failed could not be done, whatever its agent reported.
+        tool_failed = bool(tool_results) and TOOL_FAILURE_METADATA_KEY in tool_results[-1].response_metadata
+        if tool_failed and outcome is not StepOutcome.RETURNED_TO_PLANNER:
+            outcome = StepOutcome.FAILED
+        runtime.stream_writer({"type": TurnEventType.STEP_ENDED, "agent": name, "outcome": outcome})
+        if outcome is StepOutcome.RETURNED_TO_PLANNER:
+            returned = "This agent returned the author's message to you: it is not its work. Decide who answers it."
+            return returned, StepResult("", outcome)
+
+        # A run that ends on a callback ends on that call's result, after the agent's reply to the author.
+        reply: str = next(message for message in reversed(messages) if isinstance(message, AIMessage)).text
         if build_context is not None:
             reply = ""
-            outcome = StepOutcome.FINISHED
             structured = result.get("structured_response")
             if structured is not None:
                 runtime.stream_writer({"type": TurnEventType.STRUCTURED_REPLY, "agent": name, "reply": structured})
                 reply = await build_context(structured)
 
-        tool_results = [message for message in result["messages"] if isinstance(message, ToolMessage)]
-        failed = bool(tool_results) and TOOL_FAILURE_METADATA_KEY in tool_results[-1].response_metadata
-        note = f"{STEP_FAILED_NOTE}\n" if failed else ""
+        note = f"{STEP_FAILED_NOTE}\n" if outcome is StepOutcome.FAILED else ""
 
         step_result = StepResult(reply, outcome)
         if not reply:
