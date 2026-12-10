@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
 import {
   assignRoleToGroups,
@@ -41,18 +42,11 @@ export function useRolesAndGroups(): RolesAndGroupsState {
   return rolesAndGroups;
 }
 
-/**
- * Where assigning a role stands; `notFound` means the role, or a user or group picked, no longer
- * exists, `refused` that the signed-in user may not assign this role, and `invalid` that the API
- * cannot take the assignment as it is.
- */
-type AssignStatus = "idle" | "saving" | "failed" | "notFound" | "refused" | "invalid";
-
 /** Assigns a role to users or to groups at one scope; `assign` answers whether it worked. */
 export function useAssignRole(): {
-  status: AssignStatus;
-  /** The API's reason while the status is `invalid`. */
-  invalidReason: string;
+  isSaving: boolean;
+  /** What to tell the user when assigning failed, or null. */
+  error: string | null;
   assign: (
     roleId: number,
     assigneeType: AssigneeType,
@@ -61,9 +55,10 @@ export function useAssignRole(): {
   ) => Promise<boolean>;
   reset: () => void;
 } {
+  const t = useTranslations("permissions.assign.errors");
   const { token } = useAuth();
-  const [status, setStatus] = useState<AssignStatus>("idle");
-  const [invalidReason, setInvalidReason] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const assign = async (
     roleId: number,
@@ -73,27 +68,29 @@ export function useAssignRole(): {
   ) => {
     if (!token) throw new Error("not signed in");
     const send = assigneeType === "users" ? assignRoleToUsers : assignRoleToGroups;
-    setStatus("saving");
+    setIsSaving(true);
+    setError(null);
     try {
       await send(token, roleId, ids, scope);
-      setStatus("idle");
       return true;
-    } catch (error) {
-      console.error("Assigning the role failed:", error);
-      const apiError = error instanceof ApiRequestError ? error : null;
+    } catch (caught) {
+      console.error("Assigning the role failed:", caught);
+      const apiError = caught instanceof ApiRequestError ? caught : null;
       if (apiError?.status === 404) {
-        setStatus("notFound");
+        setError(t("notFound"));
       } else if (apiError?.status === 403) {
-        setStatus("refused");
+        setError(t("refused"));
       } else if (apiError?.status === 422) {
-        setInvalidReason(apiError.message);
-        setStatus("invalid");
+        // The API says why it cannot take the assignment as it is.
+        setError(apiError.message);
       } else {
-        setStatus("failed");
+        setError(t("failed"));
       }
       return false;
+    } finally {
+      setIsSaving(false);
     }
   };
 
-  return { status, invalidReason, assign, reset: () => setStatus("idle") };
+  return { isSaving, error, assign, reset: () => setError(null) };
 }
