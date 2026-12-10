@@ -20,7 +20,6 @@ from sparkth.lib.audit import ToolFailureKind
 from sparkth.lib.log import get_logger
 from sparkth.plugins.compose.analytics.events import (
     ComposeAttachmentUnusable,
-    ComposeCompletionServedV2,
     ComposeConversationStarted,
     ComposeDocumentAttached,
     ComposeDocumentDetached,
@@ -29,6 +28,7 @@ from sparkth.plugins.compose.analytics.events import (
     ComposeRagSearchCompleted,
     ComposeToolInvoked,
     ComposeTurnFailed,
+    ComposeTurnServed,
     SearchResult,
     StopPoint,
     ToolOutcome,
@@ -170,7 +170,7 @@ async def emit_documents_detached(
     )
 
 
-async def emit_completion(
+async def emit_turn_served(
     conversation_id: str,
     attribution: AnalyticsAttribution,
     model: str,
@@ -182,14 +182,14 @@ async def emit_completion(
     agents: Sequence[str],
     stopped_at: StopPoint | None = None,
 ) -> None:
-    """Emit one completion, with who answered it and the ``agents`` its steps went to, and one
+    """Emit one served turn, with who answered it and the ``agents`` its steps went to, and one
     ``compose.tool_invoked`` per tool it executed.
 
-    One :func:`emit_events` call, so the group shares a session and a failed completion
+    One :func:`emit_events` call, so the group shares a session and a failed served-turn
     write cannot drop the tool events behind it.
     """
     events = [
-        ComposeCompletionServedV2(
+        ComposeTurnServed(
             conversation_id=conversation_id,
             provider=attribution.provider,
             model=model,
@@ -279,7 +279,7 @@ class ComposeTurnAnalytics:
             )
         )
 
-    def schedule_completion(
+    def schedule_turn_served(
         self,
         *,
         rag_used: bool,
@@ -289,9 +289,9 @@ class ComposeTurnAnalytics:
         routing: TurnRouting,
         agents: Sequence[str],
     ) -> None:
-        """Queue the completion and its tool events as one task, through one session."""
+        """Queue the served turn and its tool events as one task, through one session."""
         self.background_tasks.add_task(
-            emit_completion,
+            emit_turn_served,
             conversation_id=self.conversation_id,
             attribution=self.attribution,
             model=self.model,
@@ -338,7 +338,7 @@ class ComposeAttachmentAnalytics:
     actor_id: str
 
     def schedule_document_attached(
-        self, *, document_id: int, source: Literal["explicit", "completion_request"], occurred_at: datetime
+        self, *, document_id: int, source: Literal["explicit", "turn_request"], occurred_at: datetime
     ) -> None:
         """Queue ``compose.document_attached``. Only for a row that was actually created."""
         self.background_tasks.add_task(

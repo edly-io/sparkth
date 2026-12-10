@@ -29,6 +29,11 @@ DRIVE_FILE_NOT_FOUND_MESSAGE = lazy_gettext(
 )
 RETRIEVAL_ERROR_MESSAGE = lazy_gettext("Something went wrong while looking that up. Please try again in a moment.")
 
+# What a caller is told when connecting a workspace while one is already connected.
+WORKSPACE_ALREADY_CONNECTED_MESSAGE = lazy_gettext(
+    "A Slack workspace is already connected. Disconnect it first before connecting a new one."
+)
+
 # Greeting detection pattern
 GREETING_PATTERN = re.compile(
     r"^\s*(hi|hello|hey(\s+there)?|howdy|greetings|sup|yo|hiya|good\s+(morning|afternoon|evening))[^\w]*\s*$",

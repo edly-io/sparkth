@@ -17,6 +17,19 @@ class PermissionNotFound(Exception):
         self.permission = permission
 
 
+class PermissionNotGrantableAtScope(Exception):
+    """Raised when a role is assigned at a scope where one of its permissions cannot be granted."""
+
+    def __init__(self, permission: str, scope: str) -> None:
+        super().__init__(
+            _("The {permission} permission can't be granted at the {scope} scope.").format(
+                permission=permission, scope=scope
+            )
+        )
+        self.permission = permission
+        self.scope = scope
+
+
 class PermissionScopeNotFound(Exception):
     """Raised when a permission scope referenced by name is not registered."""
 
@@ -31,6 +44,17 @@ class RoleAlreadyExists(Exception):
     def __init__(self, name: str) -> None:
         super().__init__(_("Role already exists: {name}").format(name=name))
         self.name = name
+
+
+class RoleAlreadyAssigned(Exception):
+    """Raised when a user or a group is given a role it already holds at that scope."""
+
+    def __init__(self, role_name: str, scope: str) -> None:
+        super().__init__(
+            _("The {role_name} role is already assigned at the {scope} scope.").format(role_name=role_name, scope=scope)
+        )
+        self.role_name = role_name
+        self.scope = scope
 
 
 class RoleIsBuiltin(Exception):
