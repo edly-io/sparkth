@@ -609,9 +609,9 @@ async def edit_course(course_id: int): ...
   - An objectless scope names no objects to list, so `require_for_any_object` and
     `get_accessible_scope_object_ids` raise `ValueError` for one.
   - A scope nested under another object-bearing scope raises `ValueError` in both too. A set of ids cannot
-    say which objects a grant at an ancestor object covers. Give such a scope a table model that inherits
-    `ScopeObjectMixin` and list it with `require_for_any_record`. `group`, `role` and `plugin` have no
-    ancestor object, so they are listed by ids.
+    say which objects a role assignment at an ancestor object covers. Give such a scope a table model that
+    inherits `ScopeObjectMixin` and list it with `require_for_any_record`. `group`, `role` and `plugin`
+    have no ancestor object, so they are listed by ids.
   - A list route that must answer a caller who holds the permission nowhere with an empty list, not 403,
     reads the ids with `get_accessible_scope_object_ids(user, permission, scope, session)` in its own
     dependency. `None` means every object, an empty set means none, and no audit row is written.

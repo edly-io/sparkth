@@ -200,18 +200,18 @@ async def get_accessible_scope_object_ids(
 
     - An objectless scope has no ids to list.
     - A scope under an ancestor object cannot be listed, because a set of ids cannot name the objects a
-      grant at the ancestor object covers.
+      role assignment at the ancestor object covers.
 
     Args:
-        user: The user whose grants are read.
-        permission: The permission the grants must carry.
+        user: The user whose role assignments are read.
+        permission: The permission the role assignments must carry.
         permission_scope: The scope whose objects are listed.
         session: The database session to read through.
 
     Returns:
-        ``None`` when a grant at an objectless ancestor scope, such as ``global``, covers every object.
-        An empty set when the user holds the permission nowhere. Otherwise the ids of the objects it is
-        held at.
+        ``None`` when a role assignment at an objectless ancestor scope, such as ``global``, covers every
+        object. An empty set when the user holds the permission nowhere. Otherwise the ids of the objects
+        it is held at.
 
     Raises:
         ValueError: The scope is objectless, or an ancestor of the scope names an object.
@@ -291,14 +291,14 @@ async def get_accessible_scope_role_assignments(
 def _check_permission_grant(
     grants: set[tuple[str, str | None]], permission_scope: PermissionScope, scope_path: str | None
 ) -> bool:
-    """Say whether the grants of one permission satisfy a check at a scope.
+    """Say whether the role assignments of one permission satisfy a check at a scope.
 
     What satisfies the check depends on what it names:
 
-    - With a scope path, a grant must be on the scope chain of the path.
-    - Without a scope path, an object-bearing scope is satisfied by a grant at any of its objects, at any
-      object of an ancestor scope, or at an objectless ancestor scope.
-    - An objectless scope is satisfied by a grant at the scope itself or at an ancestor scope.
+    - With a scope path, a role assignment must be on the scope chain of the path.
+    - Without a scope path, an object-bearing scope is satisfied by a role assignment at any of its
+      objects, at any object of an ancestor scope, or at an objectless ancestor scope.
+    - An objectless scope is satisfied by a role assignment at the scope itself or at an ancestor scope.
 
     Args:
         grants: The pairs of scope name and object id at which the user holds the checked permission.
@@ -306,7 +306,7 @@ def _check_permission_grant(
         scope_path: The path of the checked object, or ``None`` for a check that names no object.
 
     Returns:
-        True when the grants satisfy the check.
+        True when the role assignments satisfy the check.
     """
     if scope_path is None and not isinstance(permission_scope, ObjectlessPermissionScope):
         covered = _reduce_accessible_role_assignments(grants, permission_scope)
@@ -317,16 +317,16 @@ def _check_permission_grant(
 async def batched_can(user: User, check_queries: list[PermissionCheckQuery], session: AsyncSession) -> list[bool]:
     """Return, in order, whether user holds each check query's permission at its scope, reading the grants once.
 
-    Grants come from the user's own active assignments and from active assignments of the groups they
-    actively belong to. What authorizes a check depends on its scope path:
+    The user's own active role assignments count, and so do those of the groups the user actively belongs
+    to. What authorizes a check depends on its scope path:
 
-    - A scope path names one object. A grant at that object, or at an ancestor object on the path,
-      authorizes.
-    - Without a path, an object-bearing scope asks about any object. A grant at any of its objects, at any
-      object of an ancestor scope, or at an objectless ancestor scope authorizes.
+    - A scope path names one object. A role assignment at that object, or at an ancestor object on the
+      path, authorizes.
+    - Without a path, an object-bearing scope asks about any object. A role assignment at any of its
+      objects, at any object of an ancestor scope, or at an objectless ancestor scope authorizes.
 
     Args:
-        user: The user whose grants are checked.
+        user: The user whose role assignments are checked.
         check_queries: The checks to answer.
         session: The database session to read through.
 
@@ -348,8 +348,8 @@ async def batched_can(user: User, check_queries: list[PermissionCheckQuery], ses
         if check_query.scope_path is None
         for parent in check_query.scope.get_parents()
     )
-    # ponytail: a check fetches every grant of its permission at the scopes it names; narrow the filter to the
-    # checked objects if users come to hold thousands of object grants.
+    # ponytail: a check fetches every role assignment of its permission at the scopes it names; narrow the
+    # filter to the checked objects if users come to hold thousands of object role assignments.
     grants = _select_user_grants(user.id, permission_names, scope_names)
     result = await session.exec(select(grants.c.permission, grants.c.scope, grants.c.scope_object_id))
     grants_by_permission: defaultdict[str, set[tuple[str, str | None]]] = defaultdict(set)

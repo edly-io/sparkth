@@ -128,7 +128,7 @@ class PermissionScope:
         """Raise ``ValueError`` when an ancestor of this scope names an object.
 
         A set of object ids can describe the objects of a scope only when every ancestor scope is
-        objectless. A grant at an ancestor object covers objects that such a set cannot name.
+        objectless. A role assignment at an ancestor object covers objects that such a set cannot name.
 
         Raises:
             ValueError: An ancestor scope is object-bearing.

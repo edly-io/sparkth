@@ -218,7 +218,7 @@ async def test_batch_keeps_answers_in_request_order_across_scopes(
 
 
 @pytest.mark.usefixtures("nested_course")
-async def test_check_without_an_object_id_is_true_for_a_grant_at_an_ancestor_object(
+async def test_check_without_an_object_id_is_true_for_a_role_assignment_at_an_ancestor_object(
     client: AsyncClient, session: AsyncSession, current_user: User
 ) -> None:
     await grant_permission_at_scope(session, cast(int, current_user.id), "analytics.read", ORG, "5")

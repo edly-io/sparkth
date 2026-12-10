@@ -193,7 +193,7 @@ async def test_soft_deleted_group_role_assignment_answers_nothing(session: Async
     assert answers == [False, False]
 
 
-async def test_any_object_check_is_true_for_a_grant_at_an_ancestor_object(session: AsyncSession) -> None:
+async def test_any_object_check_is_true_for_a_role_assignment_at_an_ancestor_object(session: AsyncSession) -> None:
     user = await make_user(session, "alice")
     await _grant_group_read(session, user, ORG.name, "5", False)
 
@@ -206,7 +206,7 @@ async def test_any_object_check_is_false_when_held_nowhere(session: AsyncSession
     assert await batched_can(user, [PermissionCheckQuery(GROUP_READ, QUIZ, None)], session) == [False]
 
 
-async def test_an_ancestor_grant_answers_only_the_checks_under_it(session: AsyncSession) -> None:
+async def test_an_ancestor_role_assignment_answers_only_the_checks_under_it(session: AsyncSession) -> None:
     user = await make_user(session, "alice")
     await _grant_group_read(session, user, ORG.name, "5", False)
     queries = [
@@ -220,7 +220,7 @@ async def test_an_ancestor_grant_answers_only_the_checks_under_it(session: Async
     assert spy.call_count == 1
 
 
-async def test_a_grant_at_an_unrelated_objectless_scope_does_not_answer_an_any_object_check(
+async def test_a_role_assignment_at_an_unrelated_objectless_scope_does_not_answer_an_any_object_check(
     session: AsyncSession,
 ) -> None:
     user = await make_user(session, "alice")
@@ -230,7 +230,7 @@ async def test_a_grant_at_an_unrelated_objectless_scope_does_not_answer_an_any_o
     assert await batched_can(user, queries, session) == [True, False]
 
 
-async def test_an_ancestor_grant_of_another_permission_does_not_answer_an_any_object_check(
+async def test_an_ancestor_role_assignment_of_another_permission_does_not_answer_an_any_object_check(
     session: AsyncSession,
 ) -> None:
     user = await make_user(session, "alice")

@@ -271,8 +271,8 @@ class Permission:
 
         - An objectless scope names no objects to list.
         - A scope under an ancestor object cannot be listed by ids, because a set of ids cannot say which
-          objects a grant at the ancestor object covers. It needs a table model and the list gate that
-          takes a model.
+          objects a role assignment at the ancestor object covers. It needs a table model and the list
+          gate that takes a model.
 
         Args:
             permission_scope: The scope whose objects the route lists.

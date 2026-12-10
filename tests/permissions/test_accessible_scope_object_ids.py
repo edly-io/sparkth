@@ -104,7 +104,7 @@ async def test_nothing_held_returns_empty_set(session: AsyncSession) -> None:
     assert await get_accessible_scope_object_ids(user, GROUP_READ, GROUP, session) == set()
 
 
-async def test_own_and_group_grants_at_several_objects_are_all_returned(session: AsyncSession) -> None:
+async def test_own_and_group_role_assignments_at_several_objects_are_all_returned(session: AsyncSession) -> None:
     user = await make_user(session, "alice")
     role = await make_role(session, "reader", [GROUP_READ.name])
     await add_role_assignment(session, user, role, GROUP.name, "7")
