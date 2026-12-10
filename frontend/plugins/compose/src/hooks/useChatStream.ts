@@ -1,10 +1,11 @@
 import { useCallback, useRef, useState } from "react";
-import { requestChatCompletionStream, stopChatTurn } from "@/plugins/compose/src/client";
+import { requestConversationTurnStream, stopTurn } from "@/plugins/compose/src/client";
 import {
   ChatMessage,
   PlanSnapshot,
   StreamStatusEvent,
   TextAttachment,
+  FileUsage,
   ToolCall,
 } from "@/plugins/compose/src/types";
 
@@ -121,9 +122,12 @@ export function clearStreamProgress(conversationId: string | null): void {
   }
 }
 
+/** Id of the placeholder holding the text a reply had written before a refresh. */
+export const RESTORED_STREAM_ID = "restored-stream";
+
 // Synthetic message IDs injected by useConversation when a response is pending after refresh.
 // handleSend strips these before starting a new stream so polling and streaming don't conflict.
-export const RECOVERY_PLACEHOLDER_IDS = new Set(["restored-stream", "pending-response"]);
+export const RECOVERY_PLACEHOLDER_IDS = new Set([RESTORED_STREAM_ID, "pending-response"]);
 
 export interface StreamProgressData {
   content: string;
@@ -157,6 +161,7 @@ async function readStream(
   let hasError = false;
   let doneRagSections: { type: string; name: string; source?: string }[] | null = null;
   let doneToolCalls: ToolCall[] | null = null;
+  let donePrunedFileUsages: FileUsage[] | null = null;
   let doneStopped = false;
   let finalPlan: PlanSnapshot | null = null;
   let lastSaveTime = 0;
@@ -228,6 +233,11 @@ async function readStream(
           }
           finalPlan = ((parsed.message as Record<string, unknown> | undefined)?.plan ??
             null) as PlanSnapshot | null;
+          const prunedFileUsages = (parsed.message as Record<string, unknown> | undefined)
+            ?.pruned_file_usages;
+          if (Array.isArray(prunedFileUsages) && prunedFileUsages.length > 0) {
+            donePrunedFileUsages = prunedFileUsages as FileUsage[];
+          }
           doneStopped = parsed.stopped === true;
           break outer;
         }
@@ -248,6 +258,7 @@ async function readStream(
     hasError,
     doneRagSections,
     doneToolCalls,
+    donePrunedFileUsages,
     doneStopped,
     finalPlan,
   };
@@ -329,8 +340,8 @@ export function useChatStream({
       setMessages((prev) => [...prev, userMessage]);
 
       // A file goes to the server once, with this message; the server keeps it for the later ones.
-      const files = attachments.flatMap(({ name, text }) =>
-        text === undefined ? [] : [{ name, text }],
+      const files = attachments.flatMap(({ name, text, size }) =>
+        text === undefined ? [] : [{ name, text, size }],
       );
       const assistantId = crypto.randomUUID();
 
@@ -346,7 +357,7 @@ export function useChatStream({
       ]);
 
       try {
-        const res = await requestChatCompletionStream(token, {
+        const res = await requestConversationTurnStream(token, conversationId, {
           // Callers run the AI-key guard first; if it is still undefined, the backend 422s and
           // the catch below surfaces its message.
           llm_config_id: llmConfigId as number,
@@ -356,7 +367,6 @@ export function useChatStream({
           stream: true,
           temperature: 0.7,
           turn_id: turnId,
-          ...(conversationId && { conversation_id: conversationId }),
           ...(documentIds && documentIds.length > 0 && { document_ids: documentIds }),
         });
 
@@ -371,6 +381,7 @@ export function useChatStream({
           hasError,
           doneRagSections,
           doneToolCalls,
+          donePrunedFileUsages,
           doneStopped,
           finalPlan,
         } = await readStream(res.body, assistantId, conversationId, setMessages, (text) =>
@@ -396,6 +407,7 @@ export function useChatStream({
                       })),
                     }),
                     ...(doneToolCalls && { toolCalls: doneToolCalls }),
+                    ...(donePrunedFileUsages && { prunedFileUsages: donePrunedFileUsages }),
                     ...(doneStopped && { stopped: true }),
                   }
                 : msg,
@@ -407,7 +419,7 @@ export function useChatStream({
           }
         }
       } catch (err) {
-        clearStreamProgress(conversationId);
+        // A refresh cuts the stream and lands here too, so the saved text stays for the reload.
         // ApiRequestError extends Error, so its message — the API's own text — flows straight
         // through; the guard now catches the no-key case before a request is ever made.
         const errorMsg = err instanceof Error ? err.message : "Something went wrong.";
@@ -436,9 +448,7 @@ export function useChatStream({
     const turnId = liveTurnRef.current?.turnId;
     if (!turnId) return;
     setIsStopping(true);
-    await stopChatTurn(token, turnId).catch((err) =>
-      console.error("Failed to stop chat turn:", err),
-    );
+    await stopTurn(token, turnId).catch((err) => console.error("Failed to stop chat turn:", err));
   }, [token]);
 
   return { handleSend, stopGeneration, isStopping, isTurnLive };

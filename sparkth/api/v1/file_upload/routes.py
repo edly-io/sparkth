@@ -2,10 +2,11 @@
 
 import io
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, UploadFile
 from pypdf import PdfReader
 
-from sparkth.api.v1.file_upload.constants import ALLOWED_TYPES, MAX_FILE_SIZE_BYTES, MAX_FILE_SIZE_MB
+from sparkth.api.v1.file_upload.constants import ALLOWED_TYPES, MAX_FILE_SIZE_BYTES
+from sparkth.api.v1.file_upload.exceptions import NoTextInFile, UnsupportedFileType, UploadedFileTooLarge
 from sparkth.api.v1.file_upload.schemas import UploadResponse
 from sparkth.lib.auth import get_current_user_id
 from sparkth.lib.i18n import _
@@ -41,18 +42,14 @@ async def parse_pdf(content: bytes) -> str:
 )
 async def upload_text(file: UploadFile = File(...)) -> UploadResponse:
     if file.content_type not in ALLOWED_TYPES:
-        raise HTTPException(
-            status_code=400,
-            detail=_("Only .txt and .pdf files are supported"),
-        )
+        raise UnsupportedFileType(_("Only .txt and .pdf files are supported"))
 
     # Reading one byte past the limit is enough to tell that a file is too large.
     content = await file.read(MAX_FILE_SIZE_BYTES + 1)
 
     if len(content) > MAX_FILE_SIZE_BYTES:
-        raise HTTPException(
-            status_code=400,
-            detail=_("File size exceeds {limit_mb}MB limit").format(limit_mb=MAX_FILE_SIZE_MB),
+        raise UploadedFileTooLarge(
+            _("File size exceeds {limit_kb} KB limit").format(limit_kb=MAX_FILE_SIZE_BYTES // 1024)
         )
 
     if file.content_type == "text/plain":
@@ -62,10 +59,10 @@ async def upload_text(file: UploadFile = File(...)) -> UploadResponse:
         text = await parse_pdf(content)
 
     else:
-        raise HTTPException(status_code=400, detail=_("Unsupported file type"))
+        raise UnsupportedFileType(_("Unsupported file type"))
 
     # A scanned PDF or an empty file gives nothing to send to the model.
     if not text.strip():
-        raise HTTPException(status_code=400, detail=_("No text could be read from this file"))
+        raise NoTextInFile(_("No text could be read from this file"))
 
     return UploadResponse(filename=file.filename, length=len(text), text=text)

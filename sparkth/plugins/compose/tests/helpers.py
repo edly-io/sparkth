@@ -26,6 +26,9 @@ from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.models import Conversation, Message
 from sparkth.plugins.compose.planner import PlannedStep, PlannerSetup, TurnRouting
 
+# The route a first message is sent to: it starts a conversation.
+START_CONVERSATION_URL = "/api/v1/compose/conversations"
+
 GOOGLE_INVALID_KEY = "Invalid API key. Please check your Google API key in AI Keys."
 GOOGLE_UNREACHABLE = "Could not reach Google. Please check your network connection."
 GOOGLE_OVERLOADED = "Google API error (503). Please try again."
@@ -172,6 +175,11 @@ async def seed_conversation(session: AsyncSession, user_id: int) -> str:
     conversation_uuid = str(conversation.uuid)
     await session.commit()
     return conversation_uuid
+
+
+def build_conversation_turn_url(conversation_uuid: UUID | str) -> str:
+    """The route a turn into the conversation with this uuid is sent to."""
+    return f"/api/v1/compose/conversations/{conversation_uuid}/turns"
 
 
 async def stored_messages(session: AsyncSession, conversation_uuid: str) -> list[Message]:

@@ -22,6 +22,7 @@ function permission(name: string, label: string): PermissionResponse {
     category: "Users & access",
     risks: [],
     requires: [],
+    scopes: ["global"],
   };
 }
 
