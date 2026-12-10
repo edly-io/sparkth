@@ -1,7 +1,7 @@
 """Model mixins for the objects a permission scope names.
 
 A table model that adopts the mixin here gets a scope and a path. A permission check uses the path
-to find the grants that cover a record. Each such model is registered under the name of its scope,
+to find the role assignments that cover a record. Each such model is registered under the name of its scope,
 so the model of a scope can be looked up by that name.
 """
 
@@ -19,7 +19,7 @@ from sparkth.lib.hooks import KeyedItemHook
 class ScopeObjectMixin(SQLModel):
     """One object of a permission scope, such as a course or a conversation.
 
-    A table model adopts this so that its records have a place in the scope tree. A role granted at an
+    A table model adopts this so that its records have a place in the scope tree. A role assigned at an
     ancestor object of a record also covers the record. A table model cannot replace ``scope_id`` with its
     own.
 
