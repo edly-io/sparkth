@@ -127,11 +127,11 @@ class PermissionScope:
     def validate_flat(self) -> None:
         """Raise ``ValueError`` when an ancestor of this scope names an object.
 
-        A set of object ids can only describe the objects of a scope whose ancestors are all objectless.
-        Under an ancestor object, a grant at that object covers objects the set cannot name.
+        A set of object ids can describe the objects of a scope only when every ancestor scope is
+        objectless. A grant at an ancestor object covers objects that such a set cannot name.
 
         Raises:
-            ValueError: When any ancestor scope is object-bearing.
+            ValueError: An ancestor scope is object-bearing.
         """
         if any(not isinstance(parent, ObjectlessPermissionScope) for parent in self.get_parents()):
             raise ValueError(

@@ -196,24 +196,25 @@ async def get_accessible_scope_object_ids(
     """Return the ids of the ``permission_scope`` objects at which ``user`` holds ``permission``.
 
     Grants come from the user's own active assignments and from active assignments of the groups
-    they actively belong to. Returns ``None`` when a grant at an objectless ancestor (``global``)
-    covers every object, otherwise the set of object ids, empty when the user holds the permission
-    nowhere.
+    they actively belong to. Two kinds of scope cannot be listed by ids:
 
-    The scope must name objects, because an objectless scope has no ids to list, and must have no ancestor
-    object, because a set of ids cannot name the objects a grant at an ancestor object covers.
+    - An objectless scope has no ids to list.
+    - A scope under an ancestor object cannot be listed, because a set of ids cannot name the objects a
+      grant at the ancestor object covers.
 
     Args:
         user: The user whose grants are read.
         permission: The permission the grants must carry.
         permission_scope: The scope whose objects are listed.
-        session: The database session to read with.
+        session: The database session to read through.
 
     Returns:
-        ``None`` when held everywhere, an empty set when held nowhere, otherwise the ids it is held at.
+        ``None`` when a grant at an objectless ancestor scope, such as ``global``, covers every object.
+        An empty set when the user holds the permission nowhere. Otherwise the ids of the objects it is
+        held at.
 
     Raises:
-        ValueError: When the scope is objectless, or an ancestor of the scope names an object.
+        ValueError: The scope is objectless, or an ancestor of the scope names an object.
     """
     permission_scope.validate_listable()
     permission_scope.validate_flat()
@@ -288,18 +289,22 @@ async def get_accessible_scope_grants(
 def _check_permission_grant(
     grants: set[tuple[str, str | None]], permission_scope: PermissionScope, scope_path: str | None
 ) -> bool:
-    """Return whether the grants of one permission satisfy a check at a scope.
+    """Say whether the grants of one permission satisfy a check at a scope.
 
-    Without a scope path, an object-bearing scope is satisfied by a grant at any of its objects, at any object of
-    an ancestor scope, or at an objectless ancestor. Otherwise a grant must be on the scope chain of the path.
+    What satisfies the check depends on what it names:
+
+    - With a scope path, a grant must be on the scope chain of the path.
+    - Without a scope path, an object-bearing scope is satisfied by a grant at any of its objects, at any
+      object of an ancestor scope, or at an objectless ancestor scope.
+    - An objectless scope is satisfied by a grant at the scope itself or at an ancestor scope.
 
     Args:
-        grants: The ``(scope, object id)`` pairs at which the user holds the checked permission.
+        grants: The pairs of scope name and object id at which the user holds the checked permission.
         permission_scope: The scope the check is made at.
         scope_path: The path of the checked object, or ``None`` for a check that names no object.
 
     Returns:
-        ``True`` when the grants satisfy the check.
+        True when the grants satisfy the check.
     """
     if scope_path is None and not isinstance(permission_scope, ObjectlessPermissionScope):
         covered = _reduce_accessible_grants(grants, permission_scope)
@@ -310,21 +315,24 @@ def _check_permission_grant(
 async def batched_can(user: User, check_queries: list[PermissionCheckQuery], session: AsyncSession) -> list[bool]:
     """Return, in order, whether user holds each check query's permission at its scope, reading the grants once.
 
-    A scope path names one object, and a grant at it or at an ancestor object on the path authorizes. Without a
-    path, an object-bearing scope asks about any object: a grant at any of its objects, at any object of an
-    ancestor scope, or at an objectless ancestor authorizes. Grants come from the user's own active assignments and
-    from active assignments of the groups they actively belong to.
+    Grants come from the user's own active assignments and from active assignments of the groups they
+    actively belong to. What authorizes a check depends on its scope path:
+
+    - A scope path names one object. A grant at that object, or at an ancestor object on the path,
+      authorizes.
+    - Without a path, an object-bearing scope asks about any object. A grant at any of its objects, at any
+      object of an ancestor scope, or at an objectless ancestor scope authorizes.
 
     Args:
         user: The user whose grants are checked.
         check_queries: The checks to answer.
-        session: The database session the grants are read through.
+        session: The database session to read through.
 
     Returns:
-        One answer per check query, in the order of ``check_queries``.
+        One answer for each check query, in the same order.
 
     Raises:
-        ValueError: A path's leaf names another scope.
+        ValueError: The last segment of a scope path names a scope other than the one checked.
     """
     if not check_queries:
         return []

@@ -267,8 +267,12 @@ class Permission:
         caller who holds it at no object is refused with 403 and a ``permission.denied`` audit
         event. The route filters its query by the returned ids.
 
-        The scope must have no ancestor object. An objectless scope names no objects to list, and a
-        scope under an ancestor object needs a table model and the list gate that takes a model.
+        Two kinds of scope cannot be listed this way:
+
+        - An objectless scope names no objects to list.
+        - A scope under an ancestor object cannot be listed by ids, because a set of ids cannot say which
+          objects a grant at the ancestor object covers. It needs a table model and the list gate that
+          takes a model.
 
         Args:
             permission_scope: The scope whose objects the route lists.
@@ -279,7 +283,8 @@ class Permission:
             403, so the route never receives an empty set.
 
         Raises:
-            ValueError: When the scope is objectless or has an ancestor object, at definition time.
+            ValueError: The scope is objectless or has an ancestor object. Raised when the route is
+                defined.
         """
         permission_scope.validate_listable()
         permission_scope.validate_flat()
