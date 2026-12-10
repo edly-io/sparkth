@@ -14,7 +14,7 @@ from sqlalchemy.orm import Mapped, Mapper
 from sqlmodel import Field, SQLModel, col
 
 from sparkth.core.permissions.constants import SCOPE_PATH_SEPARATOR, SCOPE_SEGMENT_SEPARATOR
-from sparkth.core.permissions.scopes import PermissionScope, build_scope_path
+from sparkth.core.permissions.scopes import PermissionScope, get_scope_path
 from sparkth.lib.hooks import KeyedItemHook
 
 
@@ -49,7 +49,7 @@ class ScopeObjectMixin(SQLModel):
 
         Only meaningful once the object has an id.
         """
-        return build_scope_path(self.scope, self.scope_id, self.parent_scope_path)
+        return get_scope_path(self.scope, self.scope_id, self.parent_scope_path)
 
     @classmethod
     def build_accessible_filter(cls, role_assignments: Iterable[tuple[str, str]]) -> ColumnElement[bool]:

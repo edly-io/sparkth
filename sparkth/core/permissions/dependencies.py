@@ -116,7 +116,7 @@ def _get_object_dependency(
     return resolve_scope_path
 
 
-def build_scope_path_dependency(
+def get_scope_path_dependency(
     permission_scope: PermissionScope,
     scope_param: str | None,
     scope_object_id: str | Callable[..., Awaitable[str | int | ScopeObjectMixin | None]] | None,
