@@ -216,6 +216,22 @@
       "label": "Groupes",
       "empty": "Aucun groupe pour l'instant.",
       "loadFailed": "Impossible de charger les groupes. Réessayez plus tard."
+    },
+    "assign": {
+      "users": {
+        "placeholder": "Rechercher par nom, e-mail ou nom d'utilisateur",
+        "listLabel": "Utilisateurs correspondants",
+        "detail": "{email} · {username}",
+        "searching": "Recherche…",
+        "searchFailed": "Impossible de rechercher des utilisateurs. Réessayez.",
+        "limitReached": "Vous avez ajouté {max, number} utilisateurs, le maximum pour une attribution.",
+        "selectedLabel": "Utilisateurs choisis"
+      },
+      "selection": {
+        "title": "Sélection ({count, number})",
+        "removeLabel": "Retirer {name} de la liste",
+        "added": "Déjà dans la liste"
+      }
     }
   }
 }
