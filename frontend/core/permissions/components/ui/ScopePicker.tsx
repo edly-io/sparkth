@@ -48,6 +48,7 @@ export function ScopePicker({
   const warningId = useId();
   const radioName = useId();
   const objectType = value ? OBJECT_TYPES[value.name] : undefined;
+  const pluginsFailed = objectType === "plugins" && plugins === null;
   // Built once per scope and list, so the search sees the same options on every render and keeps
   // its highlight.
   const objects = useMemo((): ScopeObject[] => {
@@ -111,21 +112,19 @@ export function ScopePicker({
           );
         })}
       </fieldset>
-      {value?.name === "plugin" && plugins === null ? (
+      {pluginsFailed && (
         <Alert severity="error" className="max-w-xl">
           {t("scope.plugins.loadFailed")}
         </Alert>
-      ) : (
-        value &&
-        objectType && (
-          <ObjectSearch
-            key={value.name}
-            objectType={objectType}
-            options={objects}
-            value={value.object}
-            onChange={(object) => onChange({ name: value.name, object })}
-          />
-        )
+      )}
+      {value && objectType && !pluginsFailed && (
+        <ObjectSearch
+          key={value.name}
+          objectType={objectType}
+          options={objects}
+          value={value.object}
+          onChange={(object) => onChange({ name: value.name, object })}
+        />
       )}
       {value?.name === "global" && (
         <Alert id={warningId} severity="warning" role="note" className="max-w-xl">
@@ -139,8 +138,8 @@ export function ScopePicker({
 }
 
 /**
- * A search over the plugins, the groups or the roles that chooses one; changing the search forgets the one
- * chosen.
+ * A search over the plugins, the groups or the roles that chooses one; changing the search forgets
+ * the one chosen.
  */
 function ObjectSearch({
   objectType,
