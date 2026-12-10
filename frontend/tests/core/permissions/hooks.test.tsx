@@ -2,7 +2,12 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 
 import { listPermissions } from "@/core/permissions/client";
-import { usePagedList, usePermissionList, useRoleAccess } from "@/core/permissions/hooks";
+import {
+  useOptionFilter,
+  usePagedList,
+  usePermissionList,
+  useRoleAccess,
+} from "@/core/permissions/hooks";
 import type { PermissionResponse } from "@/core/permissions/types";
 import { checkPermissions } from "@/lib/permissions/client";
 
@@ -285,5 +290,24 @@ describe("usePagedList", () => {
 
     expect(result.current.list.status).toBe("loading");
     expect(load).not.toHaveBeenCalled();
+  });
+});
+
+describe("useOptionFilter", () => {
+  it("keeps every option until something is searched", () => {
+    const { result } = renderHook(() => useOptionFilter(["Apple", "Banana"], (fruit) => fruit));
+
+    expect(result.current.matching).toEqual(["Apple", "Banana"]);
+  });
+
+  it("keeps the options containing the search, ignoring case and spaces around it", () => {
+    const { result } = renderHook(() =>
+      useOptionFilter(["Apple", "Banana", "Cherry"], (fruit) => fruit),
+    );
+
+    act(() => result.current.setSearch("  AN "));
+
+    expect(result.current.search).toBe("  AN ");
+    expect(result.current.matching).toEqual(["Banana"]);
   });
 });

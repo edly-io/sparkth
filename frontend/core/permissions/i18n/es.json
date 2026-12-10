@@ -227,6 +227,26 @@
         "limitReached": "Has añadido {max, number} usuarios, el máximo para una asignación.",
         "selectedLabel": "Usuarios elegidos"
       },
+      "groups": {
+        "label": "Buscar grupos",
+        "placeholder": "Busca grupos por nombre o descripción",
+        "listLabel": "Grupos que coinciden",
+        "showAll": "Mostrar todos los grupos",
+        "noMatches": "Ningún grupo coincide con «{search}».",
+        "limitReached": "Has añadido {max, number} grupos, el máximo para una asignación.",
+        "selectedLabel": "Grupos elegidos"
+      },
+      "roles": {
+        "label": "Buscar un rol",
+        "placeholder": "Busca roles por nombre o por lo que permiten",
+        "listLabel": "Roles que coinciden",
+        "showAll": "Mostrar todos los roles",
+        "noMatches": "Ningún rol coincide con «{search}».",
+        "permissionCount": "{count, plural, one {# permiso} other {# permisos}}",
+        "selected": "Rol elegido",
+        "view": "Ver el rol",
+        "opensInNewTab": "(se abre en una pestaña nueva)"
+      },
       "selection": {
         "title": "Seleccionados ({count, number})",
         "removeLabel": "Quitar a {name} de la lista",
