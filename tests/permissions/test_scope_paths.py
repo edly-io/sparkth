@@ -1,4 +1,4 @@
-"""A permission check runs at the stored path of an object, so the grants at its ancestors count."""
+"""Tests for getting the scope path of an object from its scope and its id."""
 
 from unittest.mock import patch
 
