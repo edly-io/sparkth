@@ -19,7 +19,7 @@ interface AssigneeStepProps {
   onGroupsChange: (groups: GroupResponse[]) => void;
 }
 
-/** The step that picks who gets the role: several users or several groups. */
+/** The step that picks who gets the role: users or groups. */
 export function AssigneeStep({
   assigneeType,
   onAssigneeTypeChange,

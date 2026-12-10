@@ -27,8 +27,8 @@ import { StepList } from "./StepList";
 import { AssigneeStep } from "./AssigneeStep";
 
 /**
- * Picks who gets a role, several users or several groups, then which role they get, a step each. Shows
- * the no-access page to anyone without the permissions it needs.
+ * The page that gives a role. One step picks the users or groups, and the next picks the role.
+ * Shows the no-access page to anyone without the permissions it needs.
  */
 export default function AssignRolePage() {
   const t = useTranslations("permissions");

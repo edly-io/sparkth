@@ -17,7 +17,7 @@ export type RoleAssignmentResponse = RoleAssignmentListResponse["assignments"][n
 /** A user selected in a picker, by the id and name it needs. */
 export type SelectedUser = Pick<UserSummary, "id" | "name">;
 
-/** Who a role is given to: several users or several groups. */
+/** The type of assignee a role is given to: users or groups. */
 export type AssigneeType = (typeof ASSIGNEE_TYPES)[number];
 
 /** One step of giving a role. */
