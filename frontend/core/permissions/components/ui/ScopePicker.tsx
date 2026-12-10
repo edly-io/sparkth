@@ -12,21 +12,17 @@ import { displayNameOf } from "@/core/plugins/metadata";
 import type { PluginState } from "@/core/plugins/types";
 import type { GroupResponse, RoleResponse, Scope, ScopeObject } from "@/core/permissions/types";
 
-/** The type of object a scope names, spelled as the catalog section its search takes words from. */
+/** The type of object a scope names, as the catalog spells it. */
 type ObjectType = "plugins" | "groups" | "roles";
 
-/** The scopes that name one of their objects, with the type of object each names. */
+/** The type of object each scope names. */
 const OBJECT_TYPES: Record<string, ObjectType | undefined> = {
   plugin: "plugins",
   group: "groups",
   role: "roles",
 };
 
-/**
- * Lets the user choose where a role applies: one of `scopes`, and which plugin, group or role for
- * those three. A scope whose object it cannot ask for is left out. `plugins` is null when they
- * could not be loaded.
- */
+/** Selects the scope a role is assigned at. */
 export function ScopePicker({
   scopes,
   roles,
@@ -35,10 +31,11 @@ export function ScopePicker({
   value,
   onChange,
 }: {
-  /** The scopes the role can be given at. */
+  /** The scopes the role can be assigned at. */
   scopes: string[];
   roles: RoleResponse[];
   groups: GroupResponse[];
+  /** Null when the plugins could not be loaded. */
   plugins: PluginState[] | null;
   value: Scope | null;
   onChange: (scope: Scope) => void;
@@ -49,8 +46,7 @@ export function ScopePicker({
   const radioName = useId();
   const objectType = value ? OBJECT_TYPES[value.name] : undefined;
   const pluginsFailed = objectType === "plugins" && plugins === null;
-  // Built once per scope and list, so the search sees the same options on every render and keeps
-  // its highlight.
+  // Memoised so the search keeps its highlight between renders.
   const objects = useMemo((): ScopeObject[] => {
     switch (objectType) {
       case "plugins":
@@ -137,10 +133,7 @@ export function ScopePicker({
   );
 }
 
-/**
- * A search over the plugins, the groups or the roles that chooses one; changing the search forgets
- * the one chosen.
- */
+/** Selects one of a scope's objects from a search. */
 function ObjectSearch({
   objectType,
   options,
