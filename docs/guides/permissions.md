@@ -729,11 +729,12 @@ and does not refuse the request; a failed write still fails the caller. A list t
 the caller may not use records nothing.
 
 To turn object ids into the paths a check runs at, call `get_scope_paths(scope, ids, session)` from
-`sparkth.lib.permissions`. It returns one path per requested id, keyed by the id. The id of a stored
-object of a scope that has a table model gets the object's stored path, ancestors included, so a grant
-held at an ancestor counts. Any other id (no such object, or a scope without a table model) gets the
-one-segment path `<scope name>:<id>`. An id in another spelling of the same value (`07` for `7`, an
-upper-case UUID) gets the path of the same record.
+`sparkth.lib.permissions`. It returns one `ScopeObjectPath` for each distinct id, in the order given,
+with the id in `scope_object_id` and the path in `scope_path`. The id of a stored object of a scope
+that has a table model gets the object's stored path, ancestors included, so a grant held at an
+ancestor counts. Any other id (no such object, or a scope without a table model) gets the one-segment
+path `<scope name>:<id>`. An id in another spelling of the same value (`07` for `7`, an upper-case
+UUID) gets the path of the same record.
 
 **Check the current user's permissions** — a client (e.g. the web UI) can ask whether the
 authenticated user holds permissions via `POST /api/v1/permissions/can/batch`. The body is a list of
