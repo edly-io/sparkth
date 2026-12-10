@@ -1,5 +1,5 @@
 """Middleware that trims a planner reply or ends the turn early: one call per reply, a limit on steps,
-a limit on rejected calls, no repeat hand-off and no step after an agent's choices or a step that failed."""
+a limit on rejected calls, and no step while one is in progress or after one that failed."""
 
 from collections.abc import Sequence
 from typing import Any
@@ -14,19 +14,15 @@ from sparkth.lib.log import get_logger
 from sparkth.plugins.compose.constants import (
     MAX_REJECTED_PLANNER_CALLS,
     MAX_STEPS_PER_TURN,
-    STEP_FAILED_NOTE,
     STOPPED_EARLY_NOTICE,
 )
-from sparkth.plugins.compose.enums import TurnEventType
+from sparkth.plugins.compose.enums import StepOutcome, TurnEventType
 from sparkth.plugins.compose.lib.enums import OptionsFence
 from sparkth.plugins.compose.planner.middleware.messages import get_step_number, get_step_results, with_calls
-from sparkth.plugins.compose.planner.middleware.plan import get_plan, get_rejection_reason
-from sparkth.plugins.compose.planner.types import ExistingPlan, PlannedStep, StepResult
+from sparkth.plugins.compose.planner.middleware.plan import get_outcome_or_none, get_plan, get_rejection_reason
+from sparkth.plugins.compose.planner.types import ExistingPlan, PlannedStep
 
 logger = get_logger(__name__)
-
-# The lines that open a block of choices in a reply.
-_CHOICES_FENCES = tuple(f"```{fence}" for fence in OptionsFence)
 
 
 @after_model(name="first_hand_off_only")
@@ -136,68 +132,36 @@ def enforce_rejected_call_limit(existing_plan: ExistingPlan | None) -> AgentMidd
     return enforce_rejected_call_limit
 
 
-def end_at_repeat_hand_off(existing_plan: ExistingPlan | None) -> AgentMiddleware[Any, Any, Any]:
-    """Middleware that ends the turn as it stands when the planner hands off again to the agent that
-    has just answered. ``existing_plan`` is a plan from an earlier message that isn't finished.
-
-    The author has just read that agent's reply, often a question for them. A turn that follows a plan
-    is left alone: there the same agent may do two steps in a row.
-    """
-
-    @after_model(name="end_at_repeat_hand_off")
-    def end_on_a_repeat(state: AgentState[Any], runtime: Runtime[AuditModelInfo]) -> dict[str, Any] | None:
-        messages = state["messages"]
-        reply = messages[-1]
-        if not (isinstance(reply, AIMessage) and reply.tool_calls):
-            return None
-        call = reply.tool_calls[0]
-        if get_plan(messages, existing_plan, get_step_number(call)) is not None:
-            return None
-        step_results = get_step_results(messages)
-        next_agent = call["name"]
-        if step_results and step_results[-1].name == next_agent:
-            logger.warning("Planner handed off to '%s' again right after its reply; the turn ends there", next_agent)
-            return {"messages": [with_calls(reply, [])]}
-        return None
-
-    return end_on_a_repeat
-
-
-def _agent_reply_ends_with_choices(reply: str) -> bool:
-    """Whether ``reply`` ends with a block of choices for the author, closed or left open."""
-    lines = [line.strip() for line in reply.splitlines()]
-    opening_fences = [index for index, line in enumerate(lines) if line in _CHOICES_FENCES]
-    if not opening_fences:
-        return False
-    # The block starts after the last opening fence.
-    block = lines[opening_fences[-1] + 1 :]
-    close = block.index("```") if "```" in block else len(block)
-    return any(block[:close]) and not any(block[close + 1 :])
-
-
-@before_model(can_jump_to=["end"], name="end_turn_after_agent_offers_choices")
-def end_turn_after_agent_offers_choices(
+@before_model(can_jump_to=["end"], name="wait_for_author_while_step_in_progress")
+def wait_for_author_while_step_in_progress(
     state: AgentState[Any], runtime: Runtime[AuditModelInfo]
 ) -> dict[str, Any] | None:
-    """End the turn as it stands, without asking the planner, when an agent's reply ended with
-    choices for the author.
+    """Leave the latest step with its agent while it is in progress: the planner is not asked again.
 
-    The author answers them before anything else runs.
+    A step is in progress when its agent has not reported it finished or failed, nor returned the message
+    to the planner. The agent is waiting for the author, for example for the answer to a question it asked,
+    so the turn stops at the agent's reply and the author's next message carries the step on.
+
+    Args:
+        state: the planner's conversation so far
+        runtime: the planner's run
+
+    Returns:
+        A jump to the end of the turn while the latest step is in progress, or None to ask the planner
     """
     # The result of a step that has just run, when the last message is one.
     just_ran = get_step_results(state["messages"][-1:])
     if not just_ran:
         return None
-    result = just_ran[0].artifact
-    if isinstance(result, StepResult) and _agent_reply_ends_with_choices(result.reply):
-        logger.info("Agent '%s' offered the author choices; the turn ends there", just_ran[0].name)
+    if get_outcome_or_none(just_ran[0]) is StepOutcome.IN_PROGRESS:
+        logger.info("The step of '%s' is in progress; its agent waits for the author", just_ran[0].name)
         return {"jump_to": "end"}
     return None
 
 
 @before_model(can_jump_to=["end"], name="end_turn_after_failed_step")
 def end_turn_after_failed_step(state: AgentState[Any], runtime: Runtime[AuditModelInfo]) -> dict[str, Any] | None:
-    """End the turn as it stands when the latest step failed: its agent's last tool call did not succeed.
+    """End the turn as it stands when the latest step failed.
 
     Args:
         state: the planner's conversation so far
@@ -207,7 +171,7 @@ def end_turn_after_failed_step(state: AgentState[Any], runtime: Runtime[AuditMod
         A jump to the end of the turn after a failed step, or None to ask the planner
     """
     just_ran = get_step_results(state["messages"][-1:])
-    if not just_ran or not just_ran[0].text.startswith(STEP_FAILED_NOTE):
+    if not just_ran or get_outcome_or_none(just_ran[0]) is not StepOutcome.FAILED:
         return None
     logger.info("The step of '%s' could not be done; the turn ends there", just_ran[0].name)
     return {"jump_to": "end"}
