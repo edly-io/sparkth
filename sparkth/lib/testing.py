@@ -60,7 +60,7 @@ from sparkth.core.cache import get_cache_service
 from sparkth.core.db import dispose_engine, get_engine
 from sparkth.core.models.plugin import Plugin, UserPluginPreference
 from sparkth.core.models.user import User
-from sparkth.core.permissions import PLUGIN_USE
+from sparkth.core.permissions import PERMISSIONS, PLUGIN_USE
 from sparkth.core.permissions.constants import PLUGIN_USER_ROLE, SPARKTH_USER_ROLE
 from sparkth.core.permissions.grants import revoke_role
 from sparkth.core.permissions.models import (
@@ -70,7 +70,7 @@ from sparkth.core.permissions.models import (
     Role,
     RoleAssignment,
 )
-from sparkth.core.permissions.roles import available_permissions, create_role
+from sparkth.core.permissions.roles import create_role
 from sparkth.core.permissions.scopes import GLOBAL, PLUGIN, USER, PermissionScope
 from sparkth.lib.auth import bind_request_user, get_current_user
 from sparkth.lib.i18n import LOCALE_DIRS
@@ -199,12 +199,13 @@ async def grant_permission_at_scope(
 async def default_user_roles(session: AsyncSession) -> Role:
     """Seed the built-in ``sparkth_user`` and ``plugin_user`` roles and assign both to user 1.
 
-    ``sparkth_user`` holds every registered permission and is assigned at the user's own scope;
+    ``sparkth_user`` holds every permission that can be granted at a user's scope and is assigned at the user's own;
     ``plugin_user`` holds ``plugin.use`` and is assigned at ``global``. Returns the ``sparkth_user`` role.
 
     Not autouse: a test that creates accounts, or relies on every user holding the role, opts in.
     """
-    role = await make_role(session, SPARKTH_USER_ROLE, available_permissions())
+    user_permissions = [permission.name for permission in PERMISSIONS.iter_values() if permission.is_grantable_at(USER)]
+    role = await make_role(session, SPARKTH_USER_ROLE, user_permissions)
     role.is_builtin = True
     session.add(RoleAssignment(user_id=1, role_id=cast(int, role.id), scope=USER.name, scope_object_id="1"))
     plugin_role = await make_role(session, PLUGIN_USER_ROLE, [PLUGIN_USE.name])
@@ -212,6 +213,16 @@ async def default_user_roles(session: AsyncSession) -> Role:
     session.add(RoleAssignment(user_id=1, role_id=cast(int, plugin_role.id), scope=GLOBAL.name, scope_object_id=None))
     await session.commit()
     return role
+
+
+@pytest.fixture
+async def existing_user(session: AsyncSession, default_user_roles: Role) -> None:
+    """Seed the built-in roles and create the user who holds them.
+
+    For a test that creates an account, such as signing one up. The new account is then a second user,
+    and is given the roles for the first time.
+    """
+    await make_user(session, "existing-user")
 
 
 async def restrict_plugin_use(session: AsyncSession, plugin_name: str | None) -> None:

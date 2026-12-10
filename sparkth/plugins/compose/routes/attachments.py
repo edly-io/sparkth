@@ -59,7 +59,7 @@ async def list_conversation_uploaded_files(
     conversation: Conversation = Depends(get_conversation),
 ) -> list[UploadedFileResponse]:
     uploaded_files = await get_uploaded_files(conversation.uuid)
-    return [UploadedFileResponse(name=file.name, size=len(file.text)) for file in uploaded_files]
+    return [UploadedFileResponse(name=file.name, size=file.size) for file in uploaded_files]
 
 
 @router.delete(

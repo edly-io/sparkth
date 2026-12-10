@@ -263,7 +263,7 @@ describe("assignRoleToUsers", () => {
     const spy = mockFetch([], 201);
 
     await assignRoleToUsers("test-token", 7, [17, 18], {
-      scope: "group",
+      name: "group",
       object: { id: "3", name: "CS staff" },
     });
 
@@ -283,7 +283,7 @@ describe("assignRoleToGroups", () => {
   it("POSTs the groups and a scope without an object to the role's group assignments", async () => {
     const spy = mockFetch([], 201);
 
-    await assignRoleToGroups("test-token", 7, [3], { scope: "global", object: null });
+    await assignRoleToGroups("test-token", 7, [3], { name: "global", object: null });
 
     const request = sentRequest(spy);
     expect(request.method).toBe("POST");

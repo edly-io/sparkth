@@ -8,7 +8,7 @@ import {
   listGroups,
   listRoles,
 } from "@/core/permissions/client";
-import type { AssignTo, GroupResponse, RoleResponse, ScopeChoice } from "@/core/permissions/types";
+import type { AssigneeType, GroupResponse, RoleResponse, Scope } from "@/core/permissions/types";
 import { ApiRequestError } from "@/lib/api/errors";
 
 /** Where loading the roles and groups stands: in flight, failed, or loaded with both lists. */
@@ -55,9 +55,9 @@ export function useAssignRole(): {
   invalidReason: string;
   assign: (
     roleId: number,
-    assignTo: AssignTo,
+    assigneeType: AssigneeType,
     ids: number[],
-    scope: ScopeChoice,
+    scope: Scope,
   ) => Promise<boolean>;
   reset: () => void;
 } {
@@ -65,9 +65,14 @@ export function useAssignRole(): {
   const [status, setStatus] = useState<AssignStatus>("idle");
   const [invalidReason, setInvalidReason] = useState("");
 
-  const assign = async (roleId: number, assignTo: AssignTo, ids: number[], scope: ScopeChoice) => {
+  const assign = async (
+    roleId: number,
+    assigneeType: AssigneeType,
+    ids: number[],
+    scope: Scope,
+  ) => {
     if (!token) throw new Error("not signed in");
-    const send = assignTo === "users" ? assignRoleToUsers : assignRoleToGroups;
+    const send = assigneeType === "users" ? assignRoleToUsers : assignRoleToGroups;
     setStatus("saving");
     try {
       await send(token, roleId, ids, scope);

@@ -1,4 +1,4 @@
-import type { Scope, ScopeChoice } from "@/core/permissions/types";
+import type { Scope } from "@/core/permissions/types";
 
 /** A scope as it is stored: its kind alone (`global`), or with its object (`plugin:openedx`). */
 export function getStoredScope(scope: string, scopeObjectId: string | null): string {
@@ -6,9 +6,9 @@ export function getStoredScope(scope: string, scopeObjectId: string | null): str
 }
 
 /** The scopes that name no object, such as the whole platform; a new one is added here too. */
-const OBJECTLESS_SCOPES: readonly Scope[] = ["global", "whitelist"];
+const OBJECTLESS_SCOPES: readonly string[] = ["global", "whitelist"];
 
-/** Whether a role can be assigned at `choice`: a scope is chosen, with its object if it names one. */
-export function isScopeComplete(choice: ScopeChoice | null): choice is ScopeChoice {
-  return choice !== null && (choice.object !== null || OBJECTLESS_SCOPES.includes(choice.scope));
+/** Whether a role can be assigned at `scope`: one is chosen, with its object if it names one. */
+export function isScopeComplete(scope: Scope | null): scope is Scope {
+  return scope !== null && (scope.object !== null || OBJECTLESS_SCOPES.includes(scope.name));
 }
