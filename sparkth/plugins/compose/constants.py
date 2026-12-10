@@ -93,6 +93,12 @@ REJECT_STEP_NOT_NEXT = "Not done: step {step} of the plan is not next. Steps run
 # What the planner reads when it asks for another step after the plan's last one has run.
 REJECT_STEP_AFTER_PLAN = "Not done: every step of the plan has run. Tell the author what was done."
 
+# Returned when the planner hands a message to the agent that has just returned it.
+REJECT_AGENT_RETURNED_MESSAGE = (
+    "Not done: this agent already returned the author's message to you, so it can't be given the message again. "
+    "Hand it to another agent, answer it yourself, or refuse it."
+)
+
 # How many of the planner's calls may be rejected in one turn before it is stopped.
 MAX_REJECTED_PLANNER_CALLS = 2
 
