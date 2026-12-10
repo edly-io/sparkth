@@ -6,6 +6,7 @@ import uuid
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
+import pytest
 from httpx import AsyncClient
 from pytest import MonkeyPatch, raises
 from sqlalchemy.exc import SQLAlchemyError
@@ -116,6 +117,7 @@ async def _events(session: AsyncSession, action: str) -> list[AuditEvent]:
     return list((await session.exec(select(AuditEvent).where(AuditEvent.action == action))).all())
 
 
+@pytest.mark.usefixtures("existing_user")
 async def test_registration_records_registered_event(client: AsyncClient, session: AsyncSession) -> None:
     from sparkth.core.models.whitelist import WhitelistedEmail
 
@@ -188,6 +190,7 @@ def _google_patches(email: str, google_id: str) -> tuple[Any, Any]:
     )
 
 
+@pytest.mark.usefixtures("existing_user")
 async def test_google_signup_records_registration_and_login(client: AsyncClient, session: AsyncSession) -> None:
     from sparkth.core.models.whitelist import WhitelistedEmail
 

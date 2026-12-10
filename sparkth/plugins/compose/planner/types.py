@@ -1,7 +1,7 @@
 """Types the planner builds on."""
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from langchain_core.language_models import BaseChatModel
@@ -9,6 +9,7 @@ from langgraph.graph.state import CompiledStateGraph
 
 from sparkth.lib.audit.events import AuditModelInfo
 from sparkth.plugins.compose.constants import MAX_PLAN_STEPS
+from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.enums import StepOutcome
 from sparkth.plugins.compose.lib.hooks import Agent
 
@@ -80,14 +81,16 @@ class PlanSnapshot:
 
 @dataclass(frozen=True)
 class PlannerSetup:
-    """Inputs for building the planner for one turn.
+    """What one turn's planner and agents are built from.
 
     Attributes:
         agents: Agents the planner can hand the message to.
         planner_llm: Model the planner runs on.
         existing_plan: The plan saved with the latest reply, for this turn to carry on, or None.
+        context: What the turn's model calls read besides the conversation.
     """
 
     agents: Sequence[Agent]
     planner_llm: BaseChatModel
     existing_plan: ExistingPlan | None
+    context: Context = field(default_factory=Context)

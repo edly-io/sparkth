@@ -30,6 +30,7 @@ from sparkth.plugins.compose.constants import (
     STEP_RESULT_TAIL_CHARS,
     STOPPED_EARLY_NOTICE,
 )
+from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.enums import StepOutcome, TurnEventType
 from sparkth.plugins.compose.lib.constants import DROP_PLAN_TOOL_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.plugins.compose.lib.enums import OptionsFence
@@ -113,7 +114,7 @@ def _returned(name: str, reply: str, call_id: str) -> ToolMessage:
 
 
 def _agent_graph(agent: Agent, model: ScriptedChatModel, prompt: str = "Agent prompt.") -> AgentGraph:
-    return AgentGraph(agent, build_turn_agent(model, [], prompt, 50, name=agent.name))
+    return AgentGraph(agent, build_turn_agent(model, [], prompt, 50, name=agent.name, context=Context()))
 
 
 async def _run(
@@ -124,7 +125,7 @@ async def _run(
 ) -> list[AnyMessage]:
     """Stream the planner the way a turn does, starting each step and tool call it reports, and return its
     messages. What it reports on the way is added to ``reported``."""
-    planner = build_planner(planner_model, list(agents), existing_plan)
+    planner = build_planner(planner_model, list(agents), existing_plan, Context())
     messages: list[AnyMessage] = []
     stream = planner.astream(
         {"messages": [HumanMessage("Design a course on photosynthesis.")]},
@@ -280,6 +281,7 @@ class TestHandOff:
             50,
             name=STUB_AGENT.name,
             structured_reply_schema=Picked,
+            context=Context(),
         )
         planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
 
@@ -764,7 +766,9 @@ def _publishing_agent(*outcomes: ToolFailure | None) -> AgentGraph:
     replies = [AIMessage("", tool_calls=[{**call, "id": f"publish_{n}"}]) for n in range(len(outcomes))]
     model = ScriptedChatModel(messages=iter([*replies, AIMessage("That is all I could do.")]), disable_streaming=True)
     tool = StructuredTool.from_function(func=publish, name="publish", tags=[AUDIT_AT_HANDLER_TAG])
-    return AgentGraph(STUB_AGENT, build_turn_agent(model, [tool], "Agent prompt.", 50, name=STUB_AGENT.name))
+    return AgentGraph(
+        STUB_AGENT, build_turn_agent(model, [tool], "Agent prompt.", 50, name=STUB_AGENT.name, context=Context())
+    )
 
 
 class TestAPlanFromAnEarlierMessage:
@@ -1402,6 +1406,7 @@ class TestARunThatGoesWrong:
             ScriptedChatModel(messages=calls, disable_streaming=True),
             [_agent_graph(STUB_AGENT, ScriptedChatModel(messages=iter([])))],
             existing_plan=None,
+            context=Context(),
         )
 
         result = await planner.ainvoke({"messages": [HumanMessage("Hello")]}, context=CONTEXT)
@@ -1426,8 +1431,14 @@ class TestAStreamedHandOff:
         )
         planner = build_planner(
             _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Note it")])),
-            [AgentGraph(STUB_AGENT, build_turn_agent(agent_model, [tool], "Agent prompt.", 50, name=STUB_AGENT.name))],
+            [
+                AgentGraph(
+                    STUB_AGENT,
+                    build_turn_agent(agent_model, [tool], "Agent prompt.", 50, name=STUB_AGENT.name, context=Context()),
+                )
+            ],
             existing_plan=None,
+            context=Context(),
         )
 
         stream = planner.astream(

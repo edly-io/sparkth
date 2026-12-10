@@ -1,11 +1,7 @@
 """The three ways a request can name an LLM config it cannot use.
 
 Each is one status and one sentence the user can act on, and each persists that sentence
-against the conversation so a reload still shows it — which is why the handler answers them
-itself instead of leaving them to the exception registry.
-
-The suite reached this route only on its happy path, so these three answers were unasserted.
-They are pinned here so a restructure of the handler has something to be checked against.
+against the conversation before the exception is raised, so a reload still shows it.
 """
 
 from unittest.mock import AsyncMock, MagicMock
@@ -25,6 +21,7 @@ from sparkth.main import app
 from sparkth.plugins.compose.config import get_compose_settings
 from sparkth.plugins.compose.models import Conversation, Message
 from sparkth.plugins.compose.service import ComposeService, get_compose_service
+from sparkth.plugins.compose.tests.helpers import START_CONVERSATION_URL, build_conversation_turn_url
 
 # The exception the resolve raises, the status it becomes, and a fragment of the sentence the
 # user is given. The fragment rather than the whole string: this asserts which message was
@@ -68,7 +65,7 @@ class TestUnusableConfigIsAnswered:
         raising_llm_service.resolve.side_effect = error
 
         response = await client.post(
-            "/api/v1/compose/completions",
+            START_CONVERSATION_URL,
             json={"llm_config_id": 1, "messages": [{"role": "user", "content": "hello"}]},
         )
 
@@ -98,10 +95,9 @@ class TestUnusableConfigIsAnswered:
         raising_llm_service.resolve.side_effect = error
 
         response = await client.post(
-            "/api/v1/compose/completions",
+            build_conversation_turn_url(str(conversation_uuid)),
             json={
                 "llm_config_id": 1,
-                "conversation_id": str(conversation_uuid),
                 "messages": [{"role": "user", "content": "hello"}],
             },
         )

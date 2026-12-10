@@ -12,7 +12,15 @@ const { listRoles, listPermissions } = client;
 import ComparePage from "@/app/dashboard/permissions/(tabs)/roles/compare/ComparePage";
 
 function permission(name: string, label: string, category: string): PermissionResponse {
-  return { name, label, description: `${label}.`, category, risks: [], requires: [] };
+  return {
+    name,
+    label,
+    description: `${label}.`,
+    category,
+    risks: [],
+    requires: [],
+    scopes: ["global"],
+  };
 }
 
 const ROLE: RoleResponse = {

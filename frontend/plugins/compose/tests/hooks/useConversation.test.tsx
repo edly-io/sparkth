@@ -54,6 +54,50 @@ describe("useConversation — loading history", () => {
   });
 });
 
+describe("useConversation — the files a reply did not use in full", () => {
+  const prunedFileUsages = [{ name: "notes.txt", retained_percent: 60 }];
+
+  it("keeps the files a stored reply did not use in full", async () => {
+    vi.mocked(getConversation).mockResolvedValueOnce({
+      messages: [
+        turn(1, "user", "hello"),
+        { ...turn(2, "assistant", "Here is the lesson."), pruned_file_usages: prunedFileUsages },
+      ],
+    } as Awaited<ReturnType<typeof getConversation>>);
+
+    const { result } = renderHook(() => useConversation("conv-pruned", "test-token"));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.messages[1].prunedFileUsages).toEqual(prunedFileUsages);
+  });
+
+  it("keeps them for a reply that lands after a reload", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(getConversation).mockResolvedValueOnce({
+        messages: [turn(1, "user", "hello")],
+      } as Awaited<ReturnType<typeof getConversation>>);
+      vi.mocked(getLastMessage).mockResolvedValue({
+        ...turn(2, "assistant", "Here is the lesson."),
+        pruned_file_usages: prunedFileUsages,
+      });
+
+      const { result } = renderHook(() => useConversation("conv-pruned-reload", "test-token"));
+      // The poll starts once the load has settled; its first round finds the reply.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3_000);
+      });
+
+      expect(result.current.messages.at(-1)?.prunedFileUsages).toEqual(prunedFileUsages);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("useConversation — a reply's plan", () => {
   const shown = {
     tasks: ["Write the lesson", "Build the activity"],

@@ -96,7 +96,7 @@ class PermissionScope:
     def validate_object_id(self, scope_object_id: str | None) -> None:
         """Raise ``InvalidScopeObjectId`` unless ``scope_object_id`` names an object.
 
-        An object-bearing scope must name which object; enforced by ``assign_role`` in place of a
+        An object-bearing scope must name which object; enforced by ``assign_role_to_user`` in place of a
         DB CHECK, so the database stays ignorant of the scope vocabulary (which lives in the
         ``PERMISSION_SCOPES`` hook).
         """

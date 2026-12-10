@@ -12,6 +12,7 @@ const PERMISSION: PermissionResponse = {
   category: "Users & access",
   risks: ["delegates_access", "deletes"],
   requires: [],
+  scopes: ["global"],
 };
 
 const ADMIN: RoleResponse = {

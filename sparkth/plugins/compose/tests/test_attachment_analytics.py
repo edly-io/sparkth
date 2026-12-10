@@ -22,9 +22,7 @@ from sparkth.lib.encryption import get_encryption_service
 from sparkth.lib.models import LLMConfig, User
 from sparkth.lib.settings import get_settings
 from sparkth.plugins.compose.models import Conversation
-from sparkth.plugins.compose.tests.helpers import answering_model
-
-COMPLETIONS_URL = "/api/v1/compose/completions"
+from sparkth.plugins.compose.tests.helpers import answering_model, build_conversation_turn_url
 
 
 def _attachments_url(conversation_uuid: str) -> str:
@@ -96,12 +94,11 @@ def _provider() -> MagicMock:
 
 async def _complete_turn(client: AsyncClient, config_id: int, conversation_uuid: str, **extra: Any) -> Any:
     """Drive one non-streaming turn on an existing conversation."""
-    with patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_provider()):
+    with patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_provider()):
         return await client.post(
-            COMPLETIONS_URL,
+            build_conversation_turn_url(conversation_uuid),
             json={
                 "llm_config_id": config_id,
-                "conversation_id": conversation_uuid,
                 "messages": [{"role": "user", "content": "Build a module from the attached file"}],
                 "stream": False,
                 **extra,
@@ -178,7 +175,7 @@ async def test_detaching_a_document_that_was_never_attached_emits_nothing(
     assert await _events(analytics_session, "compose.document_detached") == []
 
 
-async def test_documents_named_on_a_completion_request_are_attributed_to_that_source(
+async def test_documents_named_on_a_turn_request_are_attributed_to_that_source(
     client: AsyncClient,
     current_user: User,
     session: AsyncSession,
@@ -192,7 +189,7 @@ async def test_documents_named_on_a_completion_request_are_attributed_to_that_so
 
     assert response.status_code == 200
     assert await _events(analytics_session, "compose.document_attached") == [
-        {"conversation_id": conversation_uuid, "document_id": document_id, "source": "completion_request"}
+        {"conversation_id": conversation_uuid, "document_id": document_id, "source": "turn_request"}
     ]
 
 
