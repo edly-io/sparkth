@@ -5,6 +5,7 @@ A grant at the ``plugin`` scope can be checked against the loaded plugins before
 Each active grant removed is recorded as a ``role.unassigned`` or ``group.role_revoked`` audit event.
 """
 
+import typing
 from typing import Any
 
 from sqlalchemy import (
@@ -17,6 +18,7 @@ from sqlalchemy import (
     cast,
     delete,
     func,
+    insert,
     null,
     or_,
     union_all,
@@ -30,8 +32,18 @@ from sqlmodel.sql.expression import Select
 from sparkth.core.models.user import User
 from sparkth.core.permissions.constants import PLUGIN_USER_ROLE, SPARKTH_USER_ROLE
 from sparkth.core.permissions.enums import GrantSource
-from sparkth.core.permissions.exceptions import RoleAssignmentNotFound, RoleNotFound
-from sparkth.core.permissions.models import Group, GroupMembership, GroupRoleAssignment, Role, RoleAssignment
+from sparkth.core.permissions.exceptions import (
+    PermissionNotGrantableAtScope,
+    RoleAlreadyAssigned,
+    RoleAssignmentNotFound,
+)
+from sparkth.core.permissions.models import (
+    Group,
+    GroupMembership,
+    GroupRoleAssignment,
+    Role,
+    RoleAssignment,
+)
 from sparkth.core.permissions.scopes import GLOBAL, PLUGIN, USER, PermissionScope
 from sparkth.core.permissions.types import (
     GroupRoleGrant,
@@ -50,6 +62,9 @@ from sparkth.lib.audit.events import (
     RoleAssignedAuditEvent,
     RoleUnassignedAuditEvent,
 )
+from sparkth.lib.log import get_logger
+
+logger = get_logger(__name__)
 
 
 def validate_plugin_scope_object(permission_scope: PermissionScope, scope_object_id: str | None) -> None:
@@ -74,80 +89,127 @@ def create_grant_audit_snapshot(role_name: str, scope_name: str, scope_object_id
     return {"role": role_name, "scope": scope_name, "scope_object_id": scope_object_id}
 
 
-async def _find_active_assignment(
-    user_id: int,
-    role_id: int,
+async def assign_role_to_users(
+    role_name: str,
+    user_ids: list[int],
     permission_scope: PermissionScope,
     scope_object_id: str | None,
     session: AsyncSession,
-) -> RoleAssignment | None:
-    """Return the user's active assignment of role_id at the exact scope, or None."""
-    statement = (
-        select(RoleAssignment)
-        .where(
-            RoleAssignment.user_id == user_id,
-            RoleAssignment.role_id == role_id,
-            RoleAssignment.scope == permission_scope.name,
-            RoleAssignment.scope_object_id == scope_object_id,
-            RoleAssignment.is_deleted == False,
-        )
-        .limit(1)
-    )
-    return (await session.exec(statement)).first()
+) -> list[RoleAssignment]:
+    """Give several users a role at one scope.
+
+    The role and the scope are checked once for all the users, and the assignments are stored in one
+    insert. Each assignment records ``role.assigned`` in the caller's transaction.
+
+    Args:
+        role_name: The name of the role to give.
+        user_ids: The users who get the role.
+        permission_scope: The scope kind to give it at.
+        scope_object_id: The object the scope names, or None for a scope that names none.
+        session: The database session to write through.
+
+    Returns:
+        One assignment per user, in the order of ``user_ids``.
+
+    Raises:
+        RoleNotFound: No role has that name.
+        InvalidScopeObjectId: The scope cannot name the object id it is given.
+        PermissionNotFound: A permission of the role is no longer registered.
+        PermissionNotGrantableAtScope: A permission of the role cannot be granted at the scope.
+        RoleAlreadyAssigned: One of the users already holds the role at the scope. Nothing is stored.
+    """
+    # Importing here to avoid cyclic import
+    from sparkth.core.permissions.roles import get_role_or_raise, get_role_permissions
+
+    permission_scope.validate_object_id(scope_object_id)
+    role = await get_role_or_raise(name=role_name, session=session)
+    for permission in await get_role_permissions(typing.cast(int, role.id), session):
+        if not permission.is_grantable_at(permission_scope):
+            raise PermissionNotGrantableAtScope(permission.name, permission_scope.name)
+    return await _create_bulk_role_assignments(role, user_ids, permission_scope, scope_object_id, session)
 
 
-async def assign_role(
-    user_id: int,
+async def assign_role_to_user(
     role_name: str,
+    user_id: int,
     permission_scope: PermissionScope,
     scope_object_id: str | None,
     session: AsyncSession,
 ) -> RoleAssignment:
-    """Return the active assignment of role_name to user_id at the given permission scope, creating it if absent.
+    """Give a user a role at a scope.
 
-    Idempotent and race-safe: if a concurrent assign inserts the same (user, role, scope)
-    between the existence check and our insert, the unique index rejects ours; we recover by
-    re-querying and returning the winner instead of surfacing the IntegrityError.
+    The assignment records ``role.assigned`` in the caller's transaction.
 
-    Creating the assignment records ``role.assigned`` in the caller's transaction; returning
-    an existing (or concurrently inserted) assignment records nothing.
+    Args:
+        role_name: The name of the role to give.
+        user_id: The user who gets the role.
+        permission_scope: The scope kind to give it at.
+        scope_object_id: The object the scope names, or None for a scope that names none.
+        session: The database session to write through.
 
-    Raises RoleNotFound if the role does not exist. Raises InvalidScopeObjectId if the
-    (permission_scope, scope_object_id) pairing is invalid (see PermissionScope.validate_object_id).
+    Returns:
+        The assignment that links the user to the role at the scope.
+
+    Raises:
+        RoleNotFound: No role has that name.
+        InvalidScopeObjectId: The scope cannot name the object id it is given.
+        PermissionNotFound: A permission of the role is no longer registered.
+        PermissionNotGrantableAtScope: A permission of the role cannot be granted at the scope.
+        RoleAlreadyAssigned: The user already holds the role at the scope.
     """
-    permission_scope.validate_object_id(scope_object_id)
-    role = (await session.exec(select(Role).where(Role.name == role_name))).one_or_none()
-    if role is None or role.id is None:
-        raise RoleNotFound(role_name)
-    existing = await _find_active_assignment(user_id, role.id, permission_scope, scope_object_id, session)
-    if existing is not None:
-        return existing
+    [assignment] = await assign_role_to_users(role_name, [user_id], permission_scope, scope_object_id, session)
+    return assignment
+
+
+async def _create_bulk_role_assignments(
+    role: Role,
+    user_ids: list[int],
+    permission_scope: PermissionScope,
+    scope_object_id: str | None,
+    session: AsyncSession,
+) -> list[RoleAssignment]:
+    """Create several users' assignments of a role at a scope in one insert, and record each in the audit trail.
+
+    Args:
+        role: The role to give.
+        user_ids: The users who get the role.
+        permission_scope: The scope kind to give it at.
+        scope_object_id: The object the scope names, or None for a scope that names none.
+        session: The database session to write through.
+
+    Returns:
+        One assignment per user, in the order of ``user_ids``.
+
+    Raises:
+        RoleAlreadyAssigned: One of the users already holds the role at the scope. Nothing is stored.
+    """
+    if not user_ids:
+        return []
+    rows = [
+        {"user_id": user_id, "role_id": role.id, "scope": permission_scope.name, "scope_object_id": scope_object_id}
+        for user_id in user_ids
+    ]
     try:
         # Insert inside a savepoint so a unique-index violation rolls back cleanly without
         # poisoning the surrounding transaction.
         async with session.begin_nested():
-            assignment = RoleAssignment(
-                user_id=user_id, role_id=role.id, scope=permission_scope.name, scope_object_id=scope_object_id
-            )
-            session.add(assignment)
-            await session.flush()
-    except IntegrityError:
-        # A concurrent assign_role inserted the same (user, role, scope) after our check, so
-        # the unique index rejected ours. Re-query and return that winner to stay idempotent;
-        # if it's somehow still not visible, re-raise.
-        winner = await _find_active_assignment(user_id, role.id, permission_scope, scope_object_id, session)
-        if winner is None:
-            raise
-        return winner
-    await record_event(
-        session,
-        RoleAssignedAuditEvent(
-            outcome=AuditOutcome.SUCCESS,
-            target=AuditTarget(type="user", id=str(user_id)),
-            change=AuditChange(new=create_grant_audit_snapshot(role_name, permission_scope.name, scope_object_id)),
-        ),
-    )
-    return assignment
+            result = await session.exec(insert(RoleAssignment).values(rows).returning(RoleAssignment))
+            created = {assignment.user_id: assignment for assignment in result.scalars().all()}
+    except IntegrityError as error:
+        logger.info("Role %s is already assigned at the %s scope.", role.name, permission_scope.name)
+        raise RoleAlreadyAssigned(role.name, permission_scope.name) from error
+    # The database returns the new rows in no fixed order.
+    assignments = [created[user_id] for user_id in user_ids]
+    for assignment in assignments:
+        await record_event(
+            session,
+            RoleAssignedAuditEvent(
+                outcome=AuditOutcome.SUCCESS,
+                target=AuditTarget(type="user", id=str(assignment.user_id)),
+                change=AuditChange(new=create_grant_audit_snapshot(role.name, permission_scope.name, scope_object_id)),
+            ),
+        )
+    return assignments
 
 
 async def assign_default_roles(user_id: int, session: AsyncSession) -> list[RoleAssignment]:
@@ -156,8 +218,8 @@ async def assign_default_roles(user_id: int, session: AsyncSession) -> list[Role
     Called for every new account in the transaction that creates it. Returns both assignments,
     the user role first. Raises RoleNotFound if either role has not been seeded.
     """
-    user_role = await assign_role(user_id, SPARKTH_USER_ROLE, USER, str(user_id), session)
-    plugin_role = await assign_role(user_id, PLUGIN_USER_ROLE, GLOBAL, None, session)
+    user_role = await assign_role_to_user(SPARKTH_USER_ROLE, user_id, USER, str(user_id), session)
+    plugin_role = await assign_role_to_user(PLUGIN_USER_ROLE, user_id, GLOBAL, None, session)
     return [user_role, plugin_role]
 
 
@@ -213,8 +275,10 @@ async def get_user_assignments_of_role(
     Raises when the role does not exist. An assignment whose user account is soft-deleted or no
     longer exists is left out, and paging counts only the rows that remain.
     """
-    if await session.get(Role, role_id) is None:
-        raise RoleNotFound(str(role_id))
+    # Importing here to avoid cyclic import
+    from sparkth.core.permissions.roles import get_role_or_raise
+
+    await get_role_or_raise(role_id, session=session)
     result = await session.exec(
         select(RoleAssignment, User)
         .join(User, col(User.id) == col(RoleAssignment.user_id))

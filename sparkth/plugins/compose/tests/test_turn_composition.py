@@ -22,7 +22,7 @@ from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.lib.encryption import get_encryption_service
 from sparkth.lib.llm import small_model_for
 from sparkth.lib.models import LLMConfig, User
-from sparkth.lib.permissions import PLUGIN_USER_ROLE, assign_role, revoke_role
+from sparkth.lib.permissions import PLUGIN_USER_ROLE, assign_role_to_user, revoke_role
 from sparkth.lib.permissions.scopes import GLOBAL, PLUGIN
 from sparkth.lib.rag import get_readable_document
 from sparkth.lib.settings import get_settings
@@ -440,7 +440,7 @@ async def _limit_plugin_use(session: AsyncSession, user_id: int, *plugin_names: 
     """Let the user use Compose and the named plugins only."""
     await revoke_role(user_id, PLUGIN_USER_ROLE, GLOBAL, None, session)
     for plugin_name in ("compose", *plugin_names):
-        await assign_role(user_id, PLUGIN_USER_ROLE, PLUGIN, plugin_name, session)
+        await assign_role_to_user(PLUGIN_USER_ROLE, user_id, PLUGIN, plugin_name, session)
     await session.commit()
 
 

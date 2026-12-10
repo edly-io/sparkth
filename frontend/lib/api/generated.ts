@@ -1280,8 +1280,9 @@ export interface paths {
          * @description Give a role to groups at one scope, up to the request limit, all or nothing.
          *
          *     Every group must exist, else the request answers 404 and changes nothing; an unknown or invalid scope
-         *     answers 422 likewise. A group that already holds the role at that scope is returned unchanged, and an id
-         *     repeated in the request counts once. Returns one assignment per distinct group, in request order.
+         *     answers 422 likewise. A group that already holds the role at that scope answers 409 and changes nothing.
+         *     An id repeated in the request counts once. Returns one assignment per distinct group, in request
+         *     order.
          */
         post: operations["assign_role_to_groups_api_v1_permissions_roles__role_id__assignments_groups_post"];
         /**
@@ -1316,9 +1317,9 @@ export interface paths {
          * @description Give a role to users at one scope, up to the request limit, all or nothing.
          *
          *     Every user must exist and not be deleted, else the request answers 404 and changes nothing; an unknown
-         *     or invalid scope answers 422 likewise. A user who already holds the role at that scope is returned
-         *     unchanged, and an id repeated in the request counts once. Returns one assignment per distinct user, in
-         *     request order.
+         *     or invalid scope answers 422 likewise. A user who already holds the role at that scope answers 409 and
+         *     changes nothing. An id repeated in the request counts once. Returns one assignment per distinct
+         *     user, in request order.
          */
         post: operations["assign_role_to_users_api_v1_permissions_roles__role_id__assignments_users_post"];
         /**

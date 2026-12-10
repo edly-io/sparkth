@@ -225,7 +225,7 @@ async def test_get_group_roles_pages(session: AsyncSession) -> None:
     assert group.id is not None
     roles = [await make_role(session, name, []) for name in ("first", "second", "third")]
     for role in roles:
-        await groups.assign_role_to_group(group.id, role.name, GLOBAL, None, session)
+        await groups.assign_role_to_group(role.name, group.id, GLOBAL, None, session)
     assignments = await get_group_roles(group.id, session, limit=1, offset=1)
     assert [assignment.role_id for assignment in assignments] == [roles[1].id]
 

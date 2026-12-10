@@ -120,6 +120,11 @@ msgstr "Rol no encontrado: {role_name}"
 msgid "Permission not found: {permission}"
 msgstr "Permiso no encontrado: {permission}"
 
+#: sparkth/core/permissions/exceptions.py:25
+#, python-brace-format
+msgid "The {permission} permission can't be granted at the {scope} scope."
+msgstr "El permiso {permission} no se puede conceder en el ámbito {scope}."
+
 #: sparkth/core/permissions/exceptions.py:24
 #, python-brace-format
 msgid "Permission scope not found: {name}"
@@ -129,6 +134,11 @@ msgstr "Ámbito de permiso no encontrado: {name}"
 #, python-brace-format
 msgid "Role already exists: {name}"
 msgstr "El rol ya existe: {name}"
+
+#: sparkth/core/permissions/exceptions.py:54
+#, python-brace-format
+msgid "The {role_name} role is already assigned at the {scope} scope."
+msgstr "El rol {role_name} ya está asignado en el ámbito {scope}."
 
 #: sparkth/core/permissions/exceptions.py:41
 #, python-brace-format

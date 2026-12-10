@@ -17,7 +17,9 @@ from sparkth.lib.permissions.exceptions import (
     GroupNotFound,
     InvalidScopeObjectId,
     PermissionNotFound,
+    PermissionNotGrantableAtScope,
     PermissionScopeNotFound,
+    RoleAlreadyAssigned,
     RoleAlreadyExists,
     RoleAssignmentNotFound,
     RoleIsBuiltin,
@@ -28,9 +30,11 @@ register_exception_handler(RoleNotFound, status.HTTP_404_NOT_FOUND)
 register_exception_handler(RoleAssignmentNotFound, status.HTTP_404_NOT_FOUND)
 register_exception_handler(RoleAlreadyExists, status.HTTP_409_CONFLICT)
 register_exception_handler(RoleIsBuiltin, status.HTTP_409_CONFLICT)
+register_exception_handler(RoleAlreadyAssigned, status.HTTP_409_CONFLICT)
 register_exception_handler(GroupNotFound, status.HTTP_404_NOT_FOUND)
 register_exception_handler(GroupAlreadyExists, status.HTTP_409_CONFLICT)
 register_exception_handler(PermissionNotFound, status.HTTP_422_UNPROCESSABLE_CONTENT)
+register_exception_handler(PermissionNotGrantableAtScope, status.HTTP_422_UNPROCESSABLE_CONTENT)
 register_exception_handler(PermissionScopeNotFound, status.HTTP_422_UNPROCESSABLE_CONTENT)
 register_exception_handler(InvalidScopeObjectId, status.HTTP_422_UNPROCESSABLE_CONTENT)
 register_exception_handler(PluginNotLoaded, status.HTTP_422_UNPROCESSABLE_CONTENT)

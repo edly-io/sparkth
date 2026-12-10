@@ -83,7 +83,7 @@ async def _create_group_with_member_and_role(session: AsyncSession) -> Group:
     role = await make_role(session, _uniq("role"), [])
     assert group.id is not None and member.id is not None
     await group_engine.add_group_member(member.id, group.id, session)
-    await group_engine.assign_role_to_group(group.id, role.name, GLOBAL, None, session)
+    await group_engine.assign_role_to_group(role.name, group.id, GLOBAL, None, session)
     await session.commit()
     return group
 
@@ -155,7 +155,7 @@ async def test_delete_group_with_active_assignment_returns_204(client: AsyncClie
     role = Role(name=_uniq("granted"))
     session.add(role)
     await session.flush()
-    await group_engine.assign_role_to_group(created["id"], role.name, GLOBAL, None, session)
+    await group_engine.assign_role_to_group(role.name, created["id"], GLOBAL, None, session)
     await session.commit()
     response = await client.delete(f"/api/v1/permissions/groups/{created['id']}")
     assert response.status_code == 204
@@ -260,7 +260,7 @@ async def test_added_member_gains_and_removed_member_loses_the_group_role(
     member = await make_user(session, _uniq("member"))
     assert member.id is not None
     role = await make_role(session, _uniq("reader"), ["audit.read"])
-    await group_engine.assign_role_to_group(group.id, role.name, GLOBAL, None, session)
+    await group_engine.assign_role_to_group(role.name, group.id, GLOBAL, None, session)
     await session.commit()
     login_as(client, caller)
 
@@ -387,7 +387,7 @@ async def test_list_group_roles_pages(client: AsyncClient, session: AsyncSession
     assert group.id is not None
     roles = [await make_role(session, _uniq(name), ["audit.read"]) for name in ("first", "second", "third")]
     for role in roles:
-        await group_engine.assign_role_to_group(group.id, role.name, GLOBAL, None, session)
+        await group_engine.assign_role_to_group(role.name, group.id, GLOBAL, None, session)
     await session.commit()
     login_as(client, caller)
 
@@ -413,8 +413,8 @@ async def test_list_group_roles_returns_active_assignments(client: AsyncClient, 
     assert group.id is not None
     grader = await make_role(session, "grader", ["audit.read"])
     revoked = await make_role(session, _uniq("revoked"), ["audit.read"])
-    await group_engine.assign_role_to_group(group.id, grader.name, GLOBAL, None, session)
-    await group_engine.assign_role_to_group(group.id, revoked.name, GLOBAL, None, session)
+    await group_engine.assign_role_to_group(grader.name, group.id, GLOBAL, None, session)
+    await group_engine.assign_role_to_group(revoked.name, group.id, GLOBAL, None, session)
     await group_engine.revoke_role_from_group(group.id, revoked.name, GLOBAL, None, session)
     await session.commit()
     login_as(client, caller)
