@@ -1,4 +1,4 @@
-"""A list route gated on a model-backed scope receives the condition that matches the records the caller may see.
+"""Tests for a list route that gets a query condition matching the records the caller may see.
 
 Authored with LLM (Claude) assistance.
 """
@@ -60,15 +60,15 @@ async def quizzes(session: AsyncSession) -> None:
 
 
 async def _create_user_with_grant(session: AsyncSession, username: str, grant: tuple[str, str | None] | None) -> User:
-    """Create and commit a user who holds ``group.read`` at one scope object, or nowhere.
+    """Create a user who holds ``group.read`` at one scope object, or nowhere.
 
     Args:
-        session: The session to create the user in
-        username: The name of the new user
-        grant: The ``(scope name, object id)`` to grant ``group.read`` at, or ``None`` to grant it nowhere
+        session: The database session to write through.
+        username: The name of the new user.
+        grant: The scope name and object id to grant ``group.read`` at, or ``None`` to grant it nowhere.
 
     Returns:
-        The committed user
+        The user, committed to the database.
     """
     user = await make_user(session, username)
     if grant is not None:

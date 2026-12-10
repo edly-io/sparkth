@@ -1,5 +1,7 @@
-"""Engine tests: the grants a list of scope objects may use, at the scope and at its ancestor objects.
-Authored with LLM (Claude) assistance."""
+"""Tests for the grants that cover the objects of a scope, held at the scope or at its ancestor objects.
+
+Authored with LLM (Claude) assistance.
+"""
 
 from unittest.mock import patch
 

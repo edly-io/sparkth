@@ -206,9 +206,14 @@ class Permission:
                 functions, so a typo is an import error rather than a silent lookup miss.
             scope_param: The route path parameter carrying the scope object id, resolved from
                 ``request.path_params`` per request. A ``scope_param`` the route does not provide
-                raises 500 (a wiring error, never a silent 403). The id is looked up when the scope
-                has a table model, and the check runs at the path stored for the object, so a grant
-                at an ancestor object authorizes it. Any other id is checked at a path of one segment.
+                raises 500 (a wiring error, never a silent 403).
+
+        The path the check runs at depends on the id in ``scope_param``:
+
+        - An id of a stored object, in a scope that has a table model, is checked at the path stored
+          for the object, so a grant at an ancestor object authorizes it.
+        - An id with no stored object is checked at a path of one segment.
+        - Every id of a scope that has no table model is checked at a path of one segment too.
 
         An objectless scope takes no ``scope_param``; an object-bearing scope needs one. Any other
         combination is a wiring error and raises ``ValueError`` at definition time. A route whose
@@ -237,15 +242,19 @@ class Permission:
                 ``ValueError`` at definition time.
             scope_object_id: A fixed id string, or an async FastAPI dependency returning the id as a
                 ``str`` or ``int``, a ``ScopeObjectMixin`` record, or ``None`` when the object does not exist.
-                An id is looked up when the scope has a table model, and the check runs at the path
-                stored for the object. A record is checked at its own ``scope_path``, with no lookup.
-                Both paths include the object's ancestors, so a role granted at one of them authorizes
-                the object too. Any other id is checked at a path of one segment.
-                ``None`` is checked at the scope itself, so a
-                caller holding the permission only at objects is refused with 403 and cannot tell a
-                missing object from one they may not access; the route then raises its own
-                not-found after the check passes. The dependency runs after authentication and
-                before the permission check.
+                The dependency runs after authentication and before the permission check.
+
+        The path the check runs at depends on what ``scope_object_id`` gives:
+
+        - An id of a stored object, in a scope that has a table model, is checked at the path stored
+          for the object, so a role granted at an ancestor object authorizes it too.
+        - An id with no stored object is checked at a path of one segment.
+        - Every id of a scope that has no table model is checked at a path of one segment too.
+        - A record is checked at its own ``scope_path``, with no lookup, so a role granted at an
+          ancestor object authorizes it too.
+        - ``None`` is checked at the scope itself, so a caller holding the permission only at objects
+          is refused with 403 and cannot tell a missing object from one they may not access. The route
+          then raises its own not-found after the check passes.
         """
         permission_scope.validate_names_object(True)
         return self._require_permission(permission_scope, None, scope_object_id)
@@ -289,27 +298,27 @@ class Permission:
     def require_for_any_record(
         self, model: type[ScopeObjectMixin]
     ) -> Callable[..., Awaitable[ColumnElement[bool] | None]]:
-        """Return a FastAPI dependency for a list route over the records of a model that is an object of a scope.
+        """Return a FastAPI dependency that tells a list route which records the caller may see.
 
-        The dependency returns the condition that matches the records at which the caller holds this
-        permission, whether at the record itself or at an ancestor object above it, or ``None`` when a
-        grant at an objectless ancestor covers every record. The route adds the condition to its own query.
+        The route lists the records of a table model. The dependency gives a query condition for the
+        route to add to its own query. What it gives depends on where the caller holds this permission:
 
-        A caller who holds the permission nowhere is refused with 403 and a ``permission.denied`` audit
-        event. A caller whose grants cover no stored record is not refused: the condition matches nothing
-        and the route lists nothing.
+        - At an objectless ancestor scope: ``None``, because every record is covered and nothing needs
+          filtering.
+        - At a record, or at an ancestor object of a record: a condition that matches those records.
+        - At objects that cover no stored record: a condition that matches nothing, so the route lists
+          nothing.
+        - Nowhere: the caller is refused with 403, and a ``permission.denied`` audit event is recorded.
 
         Args:
-            model: The table model whose records the route lists. Its scope must name objects, and it must
-                be the table model registered for that scope.
+            model: The table model whose records the route lists.
 
         Returns:
-            The dependency. It resolves to the condition to add to the route's query, or ``None`` for
-            no restriction.
+            The dependency for the route to declare.
 
         Raises:
-            ValueError: When the model's scope is objectless, or the model is not the table model of its
-                scope, at definition time.
+            ValueError: The model's scope is objectless, or the model is not the table model registered
+                for its scope. Raised when the route is defined.
         """
         model.scope.validate_listable()
         if SCOPE_OBJECT_MODELS.get(model.scope.name) is not model:

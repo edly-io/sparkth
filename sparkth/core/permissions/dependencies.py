@@ -1,13 +1,18 @@
 """Helpers for the scope objects a permission check or a grant names.
 
-One helper builds the FastAPI dependency that gives a route the scope path to check. The path comes
-from a path parameter, a fixed id, or an async dependency that returns an id or a record. An
-objectless scope has no path. An id is looked up when its scope has a table model, so the check
-runs at the path stored for the record and a grant at an ancestor object counts. Any other id gets
-a path of one segment. A record the route already loaded is checked at its own path, with no
-lookup. ``object_id_str_to_int`` converts the string object ids of grants to the integer ids of the
-objects they name. One dependency names the ``user`` scope object a list route is checked at: the
-listed owner.
+One helper builds the FastAPI dependency that gives a route the scope path to check. A route names
+the object by an id, which comes from a path parameter, a fixed value or an async dependency, or by a
+record it already loaded. The path depends on which:
+
+- An id of a stored record, in a scope that has a table model, gets the path stored for the record, so
+  a grant at an ancestor object counts.
+- An id with no stored record gets a path of one segment.
+- Every id of a scope that has no table model gets a path of one segment too.
+- A loaded record gives its own path, with no lookup.
+- An objectless scope has no object, so it has no path.
+
+``object_id_str_to_int`` converts the string object ids of grants to the integer ids of the objects
+they name. One dependency names the ``user`` scope object a list route is checked at: the listed owner.
 """
 
 from collections.abc import Awaitable, Callable
@@ -81,9 +86,13 @@ def _get_object_dependency(
 ) -> _ScopePathDependency:
     """Build the dependency that gives the scope path of what another dependency returns.
 
-    An id gets the path stored for its record when the scope has a table model, and a path of one segment
-    otherwise. A record gives its own path. ``None`` means the object is missing: it has no path, so the
-    check runs at the scope itself.
+    The path depends on what that dependency returns:
+
+    - An id of a stored record, in a scope that has a table model, gives the path stored for the record.
+    - An id with no stored record gives a path of one segment.
+    - Every id of a scope that has no table model gives a path of one segment too.
+    - A record gives its own path.
+    - ``None`` means the object is missing. It has no path, so the check runs at the scope itself.
 
     Args:
         permission_scope: The scope the object belongs to.
@@ -115,9 +124,14 @@ def build_scope_path_dependency(
     """Build the dependency that gives the scope path a route's permission check runs at.
 
     A route names its object through ``scope_param`` or ``scope_object_id`` and leaves the other ``None``.
-    An id gets the path stored for its record when the scope has a table model, so a grant at an ancestor
-    object counts. A loaded record gives its own path. An objectless scope has no object: both are
-    ``None``, and so is the path.
+    The path depends on what the route gives:
+
+    - An id of a stored record, in a scope that has a table model, gets the path stored for the record, so
+      a grant at an ancestor object counts.
+    - An id with no stored record gets a path of one segment.
+    - Every id of a scope that has no table model gets a path of one segment too.
+    - A loaded record gives its own path.
+    - An objectless scope has no object: both arguments are ``None``, and so is the path.
 
     Args:
         permission_scope: The scope to check at.

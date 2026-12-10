@@ -1,6 +1,6 @@
 """Find the scope paths of stored objects.
 
-A permission check on an object runs at the object's path, so a grant held at any object above it
+A permission check on an object runs at the object's path, so a grant held at an ancestor object
 counts. The path of an object is found here from its scope and its id.
 """
 
@@ -73,10 +73,15 @@ async def get_scope_paths(
 ) -> list[ScopeObjectPath]:
     """Get the scope path a permission check runs at for each object id.
 
-    An id of a stored record gets the record's own path, which includes the objects above it. Any other
-    id gets a path of one segment, made of the scope and the id. Two spellings of one value, such as
-    ``07`` and ``7`` or an upper-case UUID, get the path of the same record. A scope with no table model
-    is not looked up.
+    The path of an id depends on what is stored:
+
+    - An id of a stored record gets the record's own path, which includes its ancestor objects.
+    - An id with no stored record gets a path of one segment, made of the scope and the id.
+    - Every id of a scope that has no table model gets a path of one segment too. Nothing is read from
+      the database for such a scope.
+
+    Two spellings of one value, such as ``07`` and ``7`` or an upper-case UUID, get the path of the same
+    record.
 
     Args:
         permission_scope: The scope the ids belong to.

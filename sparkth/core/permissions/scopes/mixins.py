@@ -22,13 +22,14 @@ class ScopeObjectMixin(SQLModel):
     """One object of a permission scope, such as a course or a conversation.
 
     A table model adopts this so that its records have a place in the scope tree. A role granted at an
-    object above a record also covers the record. A table model cannot replace ``scope_id`` with its own.
+    ancestor object of a record also covers the record. A table model cannot replace ``scope_id`` with its
+    own.
 
     Attributes:
         scope: The scope every record of the model belongs to.
         scope_id_field_name: The name of the attribute that holds a record's id in its scope. It is
             ``id`` unless the model names another.
-        parent_scope_path: The path of the object above the record, or ``None`` for a record at the
+        parent_scope_path: The path of the record's parent object, or ``None`` for a record at the
             top of the tree.
     """
 
@@ -52,18 +53,21 @@ class ScopeObjectMixin(SQLModel):
 
     @classmethod
     def build_accessible_filter(cls, grants: Iterable[tuple[str, str]]) -> ColumnElement[bool]:
-        """Build the condition that matches the records the given grants cover.
+        """Build the query condition that matches the records a set of grants covers.
 
-        A grant at the model's own scope covers the record with that id, but only when the id converts to the
-        type of the scope id column and is the canonical spelling of its value. A grant at any other scope
-        name is matched as a path segment of the stored parent path, by exact text. An id that holds the path
-        separator matches nothing.
+        Each grant is a scope name and an object id. What it matches depends on where it is held:
+
+        - A grant at the model's own scope matches the record with that id. The id must convert to the type
+          of the scope id column and be written the way the value is stored: ``7`` matches, ``07`` does not.
+        - A grant at another scope, such as an ancestor, matches every record whose stored parent path holds
+          that scope name and id as a whole segment, compared by exact text.
+        - A grant whose id holds the path separator matches nothing.
 
         Args:
-            grants: Pairs of scope name and object id, as the grants of a user name them
+            grants: The grants to match, each a pair of scope name and object id.
 
         Returns:
-            A condition on the model's table, false when no grant gives one
+            A condition on the model's table. It matches nothing when no grant gives a condition.
         """
         own_ids: list[str] = []
         conditions: list[ColumnElement[bool]] = []
@@ -107,8 +111,8 @@ def register_scope_object_model(_mapper: Mapper[ScopeObjectMixin], model: type[S
 def parse_scope_ids(model: type[ScopeObjectMixin], scope_ids: Iterable[str]) -> dict[str, object]:
     """Convert scope ids to the type of the column that holds the model's scope ids.
 
-    An id that does not convert is left out. Every spelling that converts is kept, so ``07`` and ``7``
-    both give the value 7.
+    - An id that converts is kept, in every spelling: ``07`` and ``7`` both give the value 7.
+    - An id that does not convert is left out.
 
     Args:
         model: The table model whose scope id column sets the type.
@@ -128,19 +132,19 @@ def parse_scope_ids(model: type[ScopeObjectMixin], scope_ids: Iterable[str]) -> 
 
 
 def build_segment_filter(path_column: Mapped[str | None], segment: str) -> ColumnElement[bool]:
-    """Build the condition that a stored path holds a segment as a whole segment.
+    """Build the query condition that a stored path holds a segment as a whole segment.
 
-    The path and the segment are wrapped in path separators and the condition holds when removing the wrapped
-    segment from the wrapped path changes it. The text is compared exactly, so the result is the same on
-    every database, and no character of the segment is special. A missing path never matches.
+    The text is compared exactly, so every database gives the same result and no character of the segment
+    is special. A missing path never matches.
 
     Args:
-        path_column: The column that stores the path
-        segment: The segment to find, as a scope name and an id joined by the segment separator
+        path_column: The column that stores the path.
+        segment: The segment to find: a scope name and an id, joined by the segment separator.
 
     Returns:
-        The condition on the column
+        The condition on the column.
     """
-    # Whole-segment match by exact text: LIKE ignores case on some databases and treats % and _ as wildcards.
+    # Removing the wrapped segment changes the wrapped path only when the path holds the whole segment.
+    # LIKE is not used: it ignores case on some databases and treats % and _ as wildcards.
     wrapped = literal(SCOPE_PATH_SEPARATOR) + path_column + SCOPE_PATH_SEPARATOR
     return func.replace(wrapped, f"{SCOPE_PATH_SEPARATOR}{segment}{SCOPE_PATH_SEPARATOR}", "") != wrapped

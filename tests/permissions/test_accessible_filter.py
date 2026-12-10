@@ -1,4 +1,4 @@
-"""A model builds the query filter that matches the records a set of scope grants covers."""
+"""Tests for the query condition that matches the records a set of grants covers."""
 
 import pytest
 from sqlmodel import select
