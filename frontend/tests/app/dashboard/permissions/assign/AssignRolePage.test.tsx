@@ -2,16 +2,21 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithIntl } from "@/tests/intl";
-import type { GroupResponse, RoleResponse } from "@/core/permissions/types";
+import type { GroupResponse, PermissionResponse, RoleResponse } from "@/core/permissions/types";
 
 vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token" }) }));
-const client = vi.hoisted(() => ({ listRoles: vi.fn(), listGroups: vi.fn(), createRole: vi.fn() }));
+const client = vi.hoisted(() => ({
+  listRoles: vi.fn(),
+  listGroups: vi.fn(),
+  listPermissions: vi.fn(),
+  createRole: vi.fn(),
+}));
 vi.mock("@/core/permissions/client", () => client);
 const checkPermissions = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/permissions/client", () => ({ checkPermissions }));
 const listUsers = vi.hoisted(() => vi.fn());
 vi.mock("@/core/users/client", () => ({ listUsers }));
-const { listRoles, listGroups, createRole } = client;
+const { listRoles, listGroups, listPermissions, createRole } = client;
 
 /** Answers every permission check, refusing the `refused` permissions. */
 function answerChecks(refused: string[] = []) {
@@ -32,6 +37,15 @@ const COURSE_AUTHOR: RoleResponse = {
   user_count: 0,
   group_count: 0,
   risks: [],
+};
+const USE_PLUGINS: PermissionResponse = {
+  name: "plugin.use",
+  label: "Use plugins",
+  description: "",
+  category: "Plugins",
+  risks: [],
+  requires: [],
+  scopes: ["global", "group", "plugin"],
 };
 const SPARKTH_USER: RoleResponse = {
   ...COURSE_AUTHOR,
@@ -101,6 +115,7 @@ describe("AssignRolePage", () => {
   beforeEach(() => {
     listRoles.mockReset().mockResolvedValue([COURSE_AUTHOR, SPARKTH_USER]);
     listGroups.mockReset().mockResolvedValue([CS_STAFF, MATH]);
+    listPermissions.mockReset().mockResolvedValue([USE_PLUGINS]);
     createRole.mockReset();
     checkPermissions.mockReset();
     answerChecks();
@@ -287,6 +302,29 @@ describe("AssignRolePage", () => {
     expect(screen.getByRole("combobox", { name: "Which group" })).toHaveValue("Math instructors");
   });
 
+  it("offers only the scopes the role's permissions can be granted at", async () => {
+    await renderWhereStep();
+
+    expect(
+      screen.getAllByRole("radio").map((scope) => scope.closest("label")?.textContent),
+    ).toEqual([
+      "GroupManage a single group and its members.",
+      "Whole platformEverywhere, including everything listed here.",
+    ]);
+  });
+
+  it("forgets the scope when another role is picked", async () => {
+    listRoles.mockResolvedValue([COURSE_AUTHOR, { ...COURSE_AUTHOR, id: 6, name: "grader" }]);
+    await renderWhereStep();
+    await userEvent.click(screen.getByRole("radio", { name: /Whole platform/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+
+    await pickRole(/Grader/);
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    expect(screen.getByRole("radio", { name: /Whole platform/ })).not.toBeChecked();
+  });
+
   it("links back to People & access to cancel", async () => {
     await renderLoaded();
 
@@ -296,7 +334,7 @@ describe("AssignRolePage", () => {
     );
   });
 
-  it.each(["role.assign", "role.read", "user.read", "group.read"])(
+  it.each(["role.assign", "role.read", "user.read", "group.read", "permission.read"])(
     "shows the no-access page to someone without %s",
     async (permission) => {
       answerChecks([permission]);
@@ -316,6 +354,15 @@ describe("AssignRolePage", () => {
     expect(
       screen.getByRole("status", { name: "Loading the roles and groups…" }),
     ).toBeInTheDocument();
+  });
+
+  it("says so when the permissions cannot be loaded", async () => {
+    listPermissions.mockRejectedValue(new Error("boom"));
+    renderWithIntl(<AssignRolePage />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn't load the roles and groups. Try again later.",
+    );
   });
 
   it("says so when the roles or groups cannot be loaded", async () => {

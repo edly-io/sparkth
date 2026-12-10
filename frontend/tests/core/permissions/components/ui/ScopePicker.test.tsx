@@ -4,7 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { renderWithIntl } from "@/tests/intl";
 import { ScopePicker } from "@/core/permissions/components/ui/ScopePicker";
-import type { GroupResponse, RoleResponse, ScopeChoice } from "@/core/permissions/types";
+import { SCOPES } from "@/core/permissions/constants";
+import type { GroupResponse, RoleResponse, Scope, ScopeChoice } from "@/core/permissions/types";
 
 const COURSE_AUTHOR: RoleResponse = {
   id: 5,
@@ -17,14 +18,33 @@ const COURSE_AUTHOR: RoleResponse = {
   group_count: 0,
   risks: [],
 };
-const CS_STAFF: GroupResponse = { id: 3, name: "CS staff", description: "Computer science" };
-const MATH: GroupResponse = { id: 4, name: "Math instructors", description: null };
+const CS_STAFF: GroupResponse = {
+  id: 3,
+  name: "CS staff",
+  description: "Computer science",
+  member_count: 0,
+  role_count: 0,
+};
+const MATH: GroupResponse = {
+  id: 4,
+  name: "Math instructors",
+  description: null,
+  member_count: 0,
+  role_count: 0,
+};
 
 /** A scope picker that keeps its own choice and reports every change to `onChange`. */
-function Picker({ onChange = () => {} }: { onChange?: (choice: ScopeChoice) => void }) {
+function Picker({
+  scopes = [...SCOPES],
+  onChange = () => {},
+}: {
+  scopes?: Scope[];
+  onChange?: (choice: ScopeChoice) => void;
+}) {
   const [choice, setChoice] = useState<ScopeChoice | null>(null);
   return (
     <ScopePicker
+      scopes={scopes}
       roles={[COURSE_AUTHOR]}
       groups={[CS_STAFF, MATH]}
       value={choice}
@@ -48,6 +68,16 @@ describe("ScopePicker", () => {
       "Whole platformEverywhere, including everything listed here.",
     ]);
     scopes.forEach((scope) => expect(scope).not.toBeChecked());
+  });
+
+  it("offers only the scopes it is given, in its own order", () => {
+    renderWithIntl(<Picker scopes={["global", "user", "group"]} />);
+
+    const scopes = screen.getAllByRole("radio");
+    expect(scopes.map((scope) => scope.closest("label")?.textContent)).toEqual([
+      "GroupManage a single group and its members.",
+      "Whole platformEverywhere, including everything listed here.",
+    ]);
   });
 
   it("chooses the whole platform, and warns that it applies everywhere", async () => {

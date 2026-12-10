@@ -15,19 +15,22 @@ import type {
   ScopeObject,
 } from "@/core/permissions/types";
 
-/** The scopes a role can be given at, in the order the picker shows them. */
-const OFFERED_SCOPES = ["group", "role", "whitelist", "global"] as const satisfies readonly Scope[];
+/** The scopes the picker can show, in the order it shows them. */
+const SHOWN_SCOPES = ["group", "role", "whitelist", "global"] as const satisfies readonly Scope[];
 
 /**
- * Lets the user choose where a role applies: a scope and, for one group or one role, which
- * one. Warns that the whole platform applies everywhere.
+ * Lets the user choose where a role applies, among `scopes`: a scope and, for one group or one
+ * role, which one. Warns that the whole platform applies everywhere.
  */
 export function ScopePicker({
+  scopes,
   roles,
   groups,
   value,
   onChange,
 }: {
+  /** The scopes the role can be given at. */
+  scopes: Scope[];
   roles: RoleResponse[];
   groups: GroupResponse[];
   value: ScopeChoice | null;
@@ -51,7 +54,7 @@ export function ScopePicker({
     <div className="space-y-4">
       <fieldset className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2.5">
         <legend className="sr-only">{t("steps.where")}</legend>
-        {OFFERED_SCOPES.map((scope) => (
+        {SHOWN_SCOPES.filter((scope) => scopes.includes(scope)).map((scope) => (
           <label
             key={scope}
             className={twMerge(

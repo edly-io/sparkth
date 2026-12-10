@@ -10,9 +10,10 @@ import { Button } from "@/core/components/ui/Button";
 import { Spinner } from "@/core/components/ui/Spinner";
 import { PermissionsBreadcrumb } from "@/core/permissions/components/layout/PermissionsBreadcrumb";
 import { ScopePicker } from "@/core/permissions/components/ui/ScopePicker";
-import { useRoleAccess } from "@/core/permissions/hooks";
+import { usePermissionList, useRoleAccess } from "@/core/permissions/hooks";
 import { ASSIGNMENT_STEPS } from "@/core/permissions/constants";
 import { PEOPLE_AND_ACCESS_PATH } from "@/core/permissions/paths";
+import { getRoleScopes } from "@/core/permissions/permissionList";
 import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
 import type {
   AssignmentStep,
@@ -39,16 +40,20 @@ export default function AssignRolePage() {
   const access = usePermissionChecks(token, ASSIGN_ROLE_CHECKS);
   const { canCreate } = useRoleAccess(token);
   const rolesAndGroups = useRolesAndGroups();
+  const { permissionList, load: loadPermissionList } = usePermissionList(token);
   const [step, setStep] = useState<AssignmentStep>("who");
   const [assigneeType, setAssigneeType] = useState<AssigneeType>("users");
   const [users, setUsers] = useState<SelectedUser[]>([]);
   const [groups, setGroups] = useState<GroupResponse[]>([]);
   // The role is kept by id and looked up among the offered roles, the ones created here included.
   const [roleId, setRoleId] = useState<number | null>(null);
+  // Forgotten when the role changes, since another role may not be given at the same scope.
   const [scope, setScope] = useState<ScopeChoice | null>(null);
   const [createdRoles, setCreatedRoles] = useState<RoleResponse[]>([]);
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const isFirstRender = useRef(true);
+
+  useEffect(loadPermissionList, [loadPermissionList]);
 
   // The button that changed the step is gone, so focus moves to the new step's heading.
   useEffect(() => {
@@ -60,10 +65,14 @@ export default function AssignRolePage() {
   }, [step]);
 
   if (access.includes("denied")) return <Forbidden />;
-  if (rolesAndGroups.status === "failed") {
+  if (rolesAndGroups.status === "failed" || permissionList.status === "failed") {
     return <Alert severity="error">{t("assign.loadFailed")}</Alert>;
   }
-  if (rolesAndGroups.status !== "loaded" || access.includes("checking")) {
+  if (
+    rolesAndGroups.status !== "loaded" ||
+    permissionList.status !== "loaded" ||
+    access.includes("checking")
+  ) {
     return (
       <div role="status" aria-label={t("assign.loading")} className="flex justify-center py-24">
         <Spinner />
@@ -123,16 +132,21 @@ export default function AssignRolePage() {
           <RoleStep
             roles={roles}
             selectedRole={role}
-            onSelectedRoleChange={(chosen) => setRoleId(chosen.id)}
+            onSelectedRoleChange={(chosen) => {
+              setRoleId(chosen.id);
+              setScope(null);
+            }}
             canCreate={canCreate}
             onRoleCreated={(created) => {
               setCreatedRoles((current) => [...current, created]);
               setRoleId(created.id);
+              setScope(null);
             }}
           />
         )}
         {step === "where" && (
           <ScopePicker
+            scopes={role ? getRoleScopes(role, permissionList.permissions) : []}
             roles={roles}
             groups={rolesAndGroups.groups}
             value={scope}
