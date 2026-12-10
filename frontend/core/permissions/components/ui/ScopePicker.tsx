@@ -37,6 +37,15 @@ export function ScopePicker({
     () => roles.map((role) => ({ id: String(role.id), name: formatRoleName(role.name) })),
     [roles],
   );
+  // The scopes that name one of their objects, with the list to search for it.
+  const objectSearches: Record<
+    string,
+    { kind: "groups" | "roles"; options: ScopeObject[] } | undefined
+  > = {
+    group: { kind: "groups", options: groupObjects },
+    role: { kind: "roles", options: roleObjects },
+  };
+  const objectSearch = value ? objectSearches[value.name] : undefined;
 
   if (scopes.length === 0) {
     return <p className="max-w-xl text-sm text-muted-foreground">{t("scope.none")}</p>;
@@ -80,20 +89,13 @@ export function ScopePicker({
           );
         })}
       </fieldset>
-      {value?.name === "group" && (
+      {value && objectSearch && (
         <ObjectSearch
-          kind="groups"
-          options={groupObjects}
+          key={value.name}
+          kind={objectSearch.kind}
+          options={objectSearch.options}
           value={value.object}
-          onChange={(object) => onChange({ name: "group", object })}
-        />
-      )}
-      {value?.name === "role" && (
-        <ObjectSearch
-          kind="roles"
-          options={roleObjects}
-          value={value.object}
-          onChange={(object) => onChange({ name: "role", object })}
+          onChange={(object) => onChange({ name: value.name, object })}
         />
       )}
       {value?.name === "global" && (
