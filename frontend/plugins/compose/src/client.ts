@@ -2,7 +2,7 @@ import { api, ApiRequestError } from "@/lib/api";
 import type {
   ApiConversation,
   ApiMessage,
-  ChatCompletionRequestBody,
+  ConversationTurnRequestBody,
   ConversationSummary,
   PersistedAttachment,
   UploadedFile,
@@ -27,16 +27,25 @@ function passOrWrapNetworkError(error: unknown): never {
   throw new Error(`Network error: ${message}`);
 }
 
-export async function requestChatCompletionStream(
+/**
+ * Sends one turn and returns the raw response, whose body is the reply's event stream.
+ *
+ * A turn into an open conversation goes to that conversation's route. A first message names no
+ * conversation and starts one.
+ */
+export async function requestConversationTurnStream(
   token: string | null,
-  body: ChatCompletionRequestBody,
+  conversationId: string | null,
+  body: ConversationTurnRequestBody,
 ): Promise<Response> {
+  const options = { body, parseAs: "stream" as const, headers: authHeader(token) };
   try {
-    const { response } = await api.POST("/api/v1/compose/completions", {
-      body,
-      parseAs: "stream",
-      headers: authHeader(token),
-    });
+    const { response } = conversationId
+      ? await api.POST("/api/v1/compose/conversations/{conversation_id}/turns", {
+          ...options,
+          params: { path: { conversation_id: conversationId } },
+        })
+      : await api.POST("/api/v1/compose/conversations", options);
     return response;
   } catch (error) {
     passOrWrapNetworkError(error);
@@ -44,7 +53,7 @@ export async function requestChatCompletionStream(
 }
 
 // A 404 means the turn already finished, which is the same outcome the caller wanted.
-export async function stopChatTurn(token: string | null, turnId: string): Promise<void> {
+export async function stopTurn(token: string | null, turnId: string): Promise<void> {
   try {
     await api.POST("/api/v1/compose/turns/{turn_id}/stop", {
       params: { path: { turn_id: turnId } },

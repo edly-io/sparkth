@@ -89,6 +89,6 @@ describe("UploadMenu", () => {
   it("says which files can be picked from the computer, and how much in total", () => {
     renderMenu();
 
-    expect(screen.getByText(".txt or .pdf, up to 3 MB in total")).toBeInTheDocument();
+    expect(screen.getByText(".txt or .pdf. Total attachment limit: 100 KB")).toBeInTheDocument();
   });
 });

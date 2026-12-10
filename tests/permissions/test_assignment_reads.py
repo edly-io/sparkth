@@ -6,7 +6,11 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.permissions import groups
 from sparkth.core.permissions.exceptions import RoleAssignmentNotFound, RoleNotFound
-from sparkth.core.permissions.grants import get_role_assignment, get_user_assignments_of_role
+from sparkth.core.permissions.grants import (
+    get_role_assignment,
+    get_role_assignment_scopes,
+    get_user_assignments_of_role,
+)
 from sparkth.core.permissions.groups import (
     get_group_assignments_of_role,
     get_group_members,
@@ -14,8 +18,14 @@ from sparkth.core.permissions.groups import (
     get_group_roles,
 )
 from sparkth.core.permissions.models import GroupMembership, RoleAssignment
-from sparkth.core.permissions.scopes import GLOBAL
-from sparkth.lib.testing import add_role_assignment, assign_through_group, make_role, make_user
+from sparkth.core.permissions.scopes import GLOBAL, GROUP, ROLE
+from sparkth.lib.testing import (
+    add_group_role_assignment,
+    add_role_assignment,
+    assign_through_group,
+    make_role,
+    make_user,
+)
 
 
 async def test_get_group_members_returns_each_membership_with_its_user(session: AsyncSession) -> None:
@@ -225,7 +235,7 @@ async def test_get_group_roles_pages(session: AsyncSession) -> None:
     assert group.id is not None
     roles = [await make_role(session, name, []) for name in ("first", "second", "third")]
     for role in roles:
-        await groups.assign_role_to_group(group.id, role.name, GLOBAL, None, session)
+        await groups.assign_role_to_group(role.name, group.id, GLOBAL, None, session)
     assignments = await get_group_roles(group.id, session, limit=1, offset=1)
     assert [assignment.role_id for assignment in assignments] == [roles[1].id]
 
@@ -237,3 +247,35 @@ async def test_get_group_assignments_of_role_pages(session: AsyncSession) -> Non
     assert role.id is not None
     pairs = await get_group_assignments_of_role(role.id, session, limit=1, offset=1)
     assert [group.name for _, group in pairs] == ["grp-bob-grader-global-None"]
+
+
+async def test_get_role_assignment_scopes_returns_each_scope_once_for_users_and_groups(session: AsyncSession) -> None:
+    role = await make_role(session, "grader", [])
+    assert role.id is not None
+    await add_role_assignment(session, await make_user(session, "alice"), role, "role", "7")
+    await add_role_assignment(session, await make_user(session, "bob"), role, "role", "8")
+    await add_group_role_assignment(session, "tutors", role, "group", "3")
+    await add_group_role_assignment(session, "staff", role, "global", None)
+
+    assert await get_role_assignment_scopes(role.id, session) == [GLOBAL, GROUP, ROLE]
+
+
+async def test_get_role_assignment_scopes_leaves_out_a_revoked_assignment(session: AsyncSession) -> None:
+    role = await make_role(session, "grader", [])
+    assert role.id is not None
+    assignment = await add_role_assignment(session, await make_user(session, "alice"), role, "group", "3")
+    assignment.is_deleted = True
+    await session.flush()
+
+    assert await get_role_assignment_scopes(role.id, session) == []
+
+
+async def test_get_role_assignment_scopes_leaves_out_a_scope_that_is_no_longer_registered(
+    session: AsyncSession,
+) -> None:
+    role = await make_role(session, "grader", [])
+    assert role.id is not None
+    await add_role_assignment(session, await make_user(session, "alice"), role, "retired-scope", None)
+    await add_role_assignment(session, await make_user(session, "bob"), role, "global", None)
+
+    assert await get_role_assignment_scopes(role.id, session) == [GLOBAL]

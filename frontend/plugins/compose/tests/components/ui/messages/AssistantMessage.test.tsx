@@ -386,3 +386,28 @@ describe("AssistantMessage — the running step without a plan", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+describe("AssistantMessage — files not used in full", () => {
+  it("says how much of a pruned file is used", () => {
+    renderMessage({ prunedFileUsages: [{ name: "notes.txt", retained_percent: 60 }] });
+    expect(
+      screen.getByText(
+        'Only the first 60% of "notes.txt" is used; the rest was dropped because this conversation\'s files are over the limit.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("says a dropped file is not used", () => {
+    renderMessage({ prunedFileUsages: [{ name: "week2.txt", retained_percent: 0 }] });
+    expect(
+      screen.getByText(
+        '"week2.txt" is not used because this conversation\'s files are over the limit.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("says nothing for a reply that used every file in full", () => {
+    renderMessage();
+    expect(screen.queryByText(/over the limit/)).not.toBeInTheDocument();
+  });
+});

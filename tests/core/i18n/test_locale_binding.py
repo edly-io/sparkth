@@ -233,7 +233,7 @@ class TestGateRejectionFollowsTheStoredPreference:
         await session.commit()
 
         response = await client.post(
-            "/api/v1/compose/completions",
+            "/api/v1/compose/conversations",
             json={"messages": []},
             headers={**_auth_headers("gate-locale-user"), "Accept-Language": "fr"},
         )
