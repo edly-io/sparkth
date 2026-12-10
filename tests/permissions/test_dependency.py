@@ -61,7 +61,15 @@ async def course_id_42() -> int:
 
 
 async def _seed_course_and_holder(session: AsyncSession, org_id: str) -> User:
-    """Store course 42 under ``nested_org:5``, and make a user who holds ``assignment.grade`` at ``org_id``."""
+    """Store course 42 under ``nested_org:5`` and make a user who holds ``assignment.grade`` at an org.
+
+    Args:
+        session: The database session to write through.
+        org_id: The id of the org the user holds the permission at.
+
+    Returns:
+        The user who holds the permission.
+    """
     session.add(NestedCourse(id=42, parent_scope_path="nested_org:5"))
     user = await make_user(session, "ora")
     await grant_permission_at_scope(session, cast(int, user.id), "assignment.grade", ORG, org_id)

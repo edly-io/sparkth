@@ -65,22 +65,23 @@ async def list_permissions() -> list[PermissionResponse]:
 async def _get_permission_check_queries(
     checks: list[PermissionCheck], session: AsyncSession
 ) -> list[PermissionCheckQuery]:
-    """Resolve each check's permission, then its scope, and find the scope path of the object it names.
+    """Build the permission check query for each check, with the scope path of the object it names.
 
-    Every name is resolved before anything is read, so an unknown one rejects the whole list. A model-backed
-    object is checked at its stored path, which carries its ancestors; any other object id at the one-segment path.
+    Every permission and scope name is looked up before anything is read from the database, so one unknown
+    name rejects the whole list. A check that names an object gets the path stored for that object when its
+    scope has a table model, and a path of one segment otherwise.
 
     Args:
-        checks: The checks, in request order
-        session: The database session
+        checks: The checks to answer, in request order.
+        session: The database session to read through.
 
     Returns:
-        One query per check, in the same order
+        One query for each check, in the same order.
 
     Raises:
-        PermissionNotFound: A check names a permission that is not registered
-        PermissionScopeNotFound: A check names a scope that is not registered
-        InvalidScopeObjectId: A scope object id contains a ``/``
+        PermissionNotFound: A check names a permission that is not registered.
+        PermissionScopeNotFound: A check names a scope that is not registered.
+        InvalidScopeObjectId: A scope object id contains a ``/``.
     """
     resolved = [(get_permission(check.permission), get_permission_scope(check.scope)) for check in checks]
     object_ids_by_scope: dict[PermissionScope, list[str]] = defaultdict(list)
