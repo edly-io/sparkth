@@ -2,7 +2,7 @@
 
 A user's roles are their own active assignments plus the assignments of any group they actively
 belong to, both matched against the same scope chain. It answers whether a permission or role is held
-at one scope object, and at which objects of a scope a permission is held. It gives the role
+at one scope object. It gives the role
 assignments that cover the objects of a scope, held at the scope itself or at an ancestor object. It
 also answers many permission checks at once from one read of the user's role assignments. The write
 operations (assigning and revoking roles) never cascade and live elsewhere.
@@ -199,26 +199,6 @@ def _select_user_grants(user_id: int | None, permission_names: set[str], scope_n
         scope_names,
     )
     return own_grants.union_all(group_grants).subquery()
-
-
-async def get_accessible_scope_object_ids(
-    user: User,
-    permission: "Permission",
-    permission_scope: PermissionScope,
-    session: AsyncSession,
-) -> set[str] | None:
-    """Return the ids of the ``permission_scope`` objects at which ``user`` holds ``permission``.
-
-    Grants come from the user's own active assignments and from active assignments of the groups
-    they actively belong to. Returns ``None`` when a grant at an objectless ancestor (``global``)
-    covers every object, otherwise the set of object ids, empty when the user holds the permission
-    nowhere. Grants at an object-bearing ancestor are not considered.
-    """
-    scope_name = permission_scope.name
-    scope_names = {name for name, _ in permission_scope.scope_chain(None)}
-    grants = _select_user_grants(user.id, {permission.name}, scope_names)
-    result = await session.exec(select(grants.c.scope, grants.c.scope_object_id))
-    return _reduce_grant_rows(result.all(), scope_name)
 
 
 def _reduce_accessible_role_assignments(

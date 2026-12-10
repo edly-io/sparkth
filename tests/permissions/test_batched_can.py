@@ -13,7 +13,7 @@ from sparkth.lib.permissions import (
     PermissionCheckQuery,
     batched_can,
     can,
-    get_accessible_scope_object_ids,
+    get_accessible_scope_role_assignments,
 )
 from sparkth.lib.permissions.scopes import (
     GLOBAL,
@@ -48,10 +48,10 @@ async def _grant_group_read(
 
 
 async def _answer_one_check(session: AsyncSession, user: User, scope: PermissionScope, scope_path: str | None) -> bool:
-    """Answer one ``group.read`` check with the single-object check or, for any object, the accessible-ids lookup."""
+    """Answer one ``group.read`` check with the single-object check or, for any object, the role assignment lookup."""
     if scope_path is None and not isinstance(scope, ObjectlessPermissionScope):
-        object_ids = await get_accessible_scope_object_ids(user, GROUP_READ, scope, session)
-        return object_ids is None or bool(object_ids)
+        role_assignments = await get_accessible_scope_role_assignments(user, GROUP_READ, scope, session)
+        return role_assignments is None or bool(role_assignments)
     return await can(user, GROUP_READ, scope, scope_path, session)
 
 
