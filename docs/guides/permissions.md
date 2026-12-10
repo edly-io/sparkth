@@ -496,7 +496,9 @@ as a no-op. Whether `--scope-object-id` is required depends on the kind: an
 `ObjectlessPermissionScope` must be assigned *without* one, a `PermissionScope` *with* one.
 The CLI defers this to `assign_role_to_user`, which raises `InvalidScopeObjectId` on a mismatch. For the `plugin` scope
 the CLI also checks that `--scope-object-id` names a loaded plugin, so a mistyped plugin name is rejected rather
-than stored as a grant that reaches no plugin.
+than stored as a grant that reaches no plugin. The command also refuses a scope where one of the role's
+permissions cannot be granted: it names the permission and the scope, and exits non-zero.
+Assigning a role the user already holds at that scope says so and exits non-zero too.
 
 **Revoke a role from a user** with `roles revoke-role`, which takes the same arguments and `--scope` /
 `--scope-object-id` options and removes only the assignment at that exact scope:
