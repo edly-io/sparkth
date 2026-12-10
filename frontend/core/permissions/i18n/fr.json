@@ -1,6 +1,7 @@
 {
   "permissions": {
     "title": "Accès et autorisations",
+    "breadcrumb": "Fil d'Ariane",
     "subtitle": "Consultez et gérez qui peut faire quoi dans Sparkth.",
     "picker": {
       "search": "Rechercher des permissions",
@@ -146,7 +147,6 @@
         "failed": "Impossible de supprimer le rôle. Réessayez."
       },
       "detail": {
-        "breadcrumb": "Fil d'Ariane",
         "notFound": "Ce rôle n'existe pas.",
         "loadFailed": "Impossible de charger le rôle. Réessayez plus tard.",
         "permissionsLoading": "Chargement des permissions…",
@@ -216,6 +216,72 @@
       "label": "Groupes",
       "empty": "Aucun groupe pour l'instant.",
       "loadFailed": "Impossible de charger les groupes. Réessayez plus tard."
+    },
+    "assign": {
+      "title": "Attribuer un rôle",
+      "subtitle": "Choisissez qui reçoit l'accès, quel rôle, et où il s'applique.",
+      "loading": "Chargement des rôles et des groupes…",
+      "loadFailed": "Impossible de charger les rôles et les groupes. Réessayez plus tard.",
+      "steps": {
+        "label": "Étapes",
+        "who": "Qui",
+        "role": "Rôle",
+        "where": "Où",
+        "done": "Terminé",
+        "finished": "(terminée)"
+      },
+      "assignee": {
+        "heading": "Bénéficiaire",
+        "kind": "Attribuer à",
+        "users": "Des utilisateurs",
+        "groups": "Des groupes",
+        "groupNote": "Tous les membres des groupes reçoivent le rôle. Les utilisateurs qui rejoignent un groupe plus tard le reçoivent aussi ; ceux qui le quittent le perdent."
+      },
+      "role": {
+        "heading": "Rôle",
+        "defaultRolesNote": "{count, plural, one {{roles} n'est pas proposé : tout le monde le reçoit automatiquement.} other {{roles} ne sont pas proposés : tout le monde les reçoit automatiquement.}}",
+        "createRole": "Besoin d'autre chose ? <button>Créez un rôle</button>."
+      },
+      "next": "Suivant",
+      "back": "Retour",
+      "cancel": "Annuler",
+      "users": {
+        "label": "Trouver des utilisateurs",
+        "placeholder": "Rechercher par nom, e-mail ou nom d'utilisateur",
+        "listLabel": "Utilisateurs correspondants",
+        "detail": "{email} · {username}",
+        "hint": "Tapez au moins {min, number} lettres, puis choisissez dans la liste. Ajoutez jusqu'à {max, number} utilisateurs.",
+        "searching": "Recherche…",
+        "searchFailed": "Impossible de rechercher des utilisateurs. Réessayez.",
+        "noMatches": "Aucun utilisateur ne correspond à « {search} ». Un utilisateur a besoin d'un compte Sparkth pour recevoir un rôle.",
+        "limitReached": "Vous avez ajouté {max, number} utilisateurs, le maximum pour une attribution.",
+        "selectedLabel": "Utilisateurs choisis"
+      },
+      "groups": {
+        "label": "Trouver des groupes",
+        "placeholder": "Rechercher un groupe par nom ou description",
+        "listLabel": "Groupes correspondants",
+        "showAll": "Afficher tous les groupes",
+        "noMatches": "Aucun groupe ne correspond à « {search} ».",
+        "limitReached": "Vous avez ajouté {max, number} groupes, le maximum pour une attribution.",
+        "selectedLabel": "Groupes choisis"
+      },
+      "roles": {
+        "label": "Trouver un rôle",
+        "placeholder": "Rechercher un rôle par nom ou par ce qu'il permet",
+        "listLabel": "Rôles correspondants",
+        "showAll": "Afficher tous les rôles",
+        "noMatches": "Aucun rôle ne correspond à « {search} ».",
+        "permissionCount": "{count, plural, one {# permission} other {# permissions}}",
+        "selected": "Rôle choisi",
+        "view": "Voir le rôle",
+        "opensInNewTab": "(s'ouvre dans un nouvel onglet)"
+      },
+      "selection": {
+        "title": "Sélection ({count, number})",
+        "removeLabel": "Retirer {name} de la liste",
+        "added": "Déjà dans la liste"
+      }
     }
   }
 }

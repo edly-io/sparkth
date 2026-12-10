@@ -16,10 +16,12 @@ CONVERSATION_READ = Permission.create(
     gettext_noop("Read conversations"),
     gettext_noop("Open Compose conversations and their files."),
     _CATEGORY,
+    (CONVERSATION,),
 )
 CONVERSATION_WRITE = Permission.create(
     "compose.conversation.write",
     gettext_noop("Write in conversations"),
     gettext_noop("Send messages and attach files."),
     _CATEGORY,
+    (CONVERSATION,),
 )

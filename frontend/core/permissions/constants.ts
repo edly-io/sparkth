@@ -1,14 +1,17 @@
 /** How many role assignments People & access shows before offering more. */
 export const ASSIGNMENTS_PAGE_SIZE = 50;
 
-/**
- * How long People & access waits after the last keystroke in its search box before it reloads, in
- * milliseconds.
- */
-export const ASSIGNMENT_SEARCH_DELAY_MS = 300;
-
-/** The longest assignment search the API accepts. */
-export const MAX_ASSIGNMENT_SEARCH_LENGTH = 50;
+/** The longest search text the API accepts. */
+export const MAX_SEARCH_QUERY_LENGTH = 50;
 
 /** The scopes the interface has a name for. */
 export const SCOPES = ["global", "plugin", "group", "user", "role", "whitelist"] as const;
+
+/** The most users or groups one assignment can give a role to, as the API allows. */
+export const MAX_ASSIGNEES = 100;
+
+/** The types of assignee a role can be given to. */
+export const ASSIGNEE_TYPES = ["users", "groups"] as const;
+
+/** The steps of giving a role, in order. */
+export const ASSIGNMENT_STEPS = ["who", "role", "where", "done"] as const;

@@ -35,7 +35,9 @@ from sparkth.plugins.compose.models import Conversation
 from sparkth.plugins.compose.prompt import render_system_prompt
 from sparkth.plugins.compose.tests.conftest import STUB_AGENT
 from sparkth.plugins.compose.tests.helpers import (
+    START_CONVERSATION_URL,
     answering_model,
+    build_conversation_turn_url,
     planning,
     refusal,
     seed_conversation,
@@ -178,11 +180,11 @@ class TestARefusedTurn:
 
         with (
             locale_context("es"),
-            patch("sparkth.plugins.compose.routes.completions.get_provider", side_effect=_refusing()),
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider", side_effect=_refusing()),
             patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_titling()),
         ):
             response = await client.post(
-                "/api/v1/compose/completions",
+                START_CONVERSATION_URL,
                 json={
                     "llm_config_id": llm_config_id,
                     "messages": [{"role": "user", "content": "what is 2+2?"}],
@@ -213,14 +215,13 @@ class TestARefusedTurn:
 
         with (
             locale_context("es"),
-            patch("sparkth.plugins.compose.routes.completions.get_provider", side_effect=_refusing()),
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider", side_effect=_refusing()),
         ):
             response = await client.post(
-                "/api/v1/compose/completions",
+                build_conversation_turn_url(conversation_uuid),
                 json={
                     "llm_config_id": llm_config_id,
                     "messages": [{"role": "user", "content": "what is 2+2?"}],
-                    "conversation_id": conversation_uuid,
                     "stream": True,
                 },
             )

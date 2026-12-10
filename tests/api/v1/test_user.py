@@ -27,7 +27,7 @@ from sparkth.core.models.user import User
 from sparkth.core.permissions.models import Role
 from sparkth.lib.auth import get_current_user
 from sparkth.lib.db import get_async_session
-from sparkth.lib.permissions import assign_role
+from sparkth.lib.permissions import assign_role_to_user
 from sparkth.lib.permissions.scopes import GLOBAL
 
 
@@ -75,7 +75,7 @@ async def test_me_does_not_report_an_admin_flag(client: AsyncClient, session: As
     assert user.id is not None
     session.add(Role(name="admin"))
     await session.flush()
-    await assign_role(user.id, "admin", GLOBAL, None, session)
+    await assign_role_to_user("admin", user.id, GLOBAL, None, session)
     _override_current_user(client, user)
 
     response = await client.get("/api/v1/user/me")
@@ -244,7 +244,7 @@ async def test_patch_me_does_not_report_an_admin_flag(client: AsyncClient, sessi
     assert user.id is not None
     session.add(Role(name="admin"))
     await session.flush()
-    await assign_role(user.id, "admin", GLOBAL, None, session)
+    await assign_role_to_user("admin", user.id, GLOBAL, None, session)
     await session.commit()
     _override_current_user(client, user)
 
