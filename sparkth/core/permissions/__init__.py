@@ -267,7 +267,7 @@ class Permission:
         """Return a FastAPI dependency for a route that names no object, such as a list route.
 
         The dependency returns the ids of the ``permission_scope`` objects at which the caller holds
-        this permission, or ``None`` when a grant at an objectless ancestor covers every object. A
+        this permission, or ``None`` when a role assignment at an objectless ancestor covers every object. A
         caller who holds it at no object is refused with 403 and a ``permission.denied`` audit
         event. The route filters its query by the returned ids.
 
@@ -282,8 +282,8 @@ class Permission:
             permission_scope: The scope whose objects the route lists.
 
         Returns:
-            The ids of the objects the caller holds the permission at, or ``None`` when a grant at an
-            objectless ancestor covers every object. A caller who holds it nowhere is refused with
+            The ids of the objects the caller holds the permission at, or ``None`` when a role assignment
+            at an objectless ancestor covers every object. A caller who holds it nowhere is refused with
             403, so the route never receives an empty set.
 
         Raises:

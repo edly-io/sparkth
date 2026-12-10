@@ -36,7 +36,7 @@ class PermissionCheckQuery(NamedTuple):
     """One check: does the user hold ``permission`` at ``scope``?
 
     ``scope_path`` names the checked object. Without it, an object-bearing scope asks about any of its
-    objects and an objectless scope asks about the scope itself.
+    objects, held there or at an ancestor, and an objectless scope asks about the scope itself.
     """
 
     permission: "Permission"
@@ -195,8 +195,8 @@ async def get_accessible_scope_object_ids(
 ) -> set[str] | None:
     """Return the ids of the ``permission_scope`` objects at which ``user`` holds ``permission``.
 
-    Grants come from the user's own active assignments and from active assignments of the groups
-    they actively belong to. Two kinds of scope cannot be listed by ids:
+    The user's own active role assignments count, and so do those of the groups the user actively
+    belongs to. Two kinds of scope cannot be listed by ids:
 
     - An objectless scope has no ids to list.
     - A scope under an ancestor object cannot be listed, because a set of ids cannot name the objects a
@@ -317,7 +317,7 @@ def _check_permission_grant(
 
 
 async def batched_can(user: User, check_queries: list[PermissionCheckQuery], session: AsyncSession) -> list[bool]:
-    """Return, in order, whether user holds each check query's permission at its scope, reading the grants once.
+    """Return, in order, whether user holds each check query's permission at its scope, in one read.
 
     The user's own active role assignments count, and so do those of the groups the user actively belongs
     to. What authorizes a check depends on its scope path:

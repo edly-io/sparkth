@@ -793,7 +793,8 @@ What a check answers depends on what it names:
 - With a `scope_object_id` in a scope that has no table model, the check runs at the one-segment path too.
 - Without `scope_object_id`, an object-bearing scope answers `true` when the user holds the permission in
   any of three places: at an object of the scope, at an object of an ancestor scope, or at an objectless
-  ancestor. `require_for_any_object()` and `require_for_any_record()` apply the same rule.
+  ancestor. `require_for_any_record()` lets a caller through by the same rule, and so does
+  `require_for_any_object()` for a scope with no ancestor object.
   `{"permission": "group.read", "scope": "group"}` is `true` for a role assignment at `global` or at any
   `group:<id>`. `{"permission": "assignment.grade", "scope": "course"}` is `true` for a role assignment at
   any `org:<id>`, even when no course is stored under that org.
