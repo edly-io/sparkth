@@ -41,8 +41,20 @@ const SPARKTH_USER: RoleResponse = {
   is_builtin: true,
   is_default: true,
 };
-const CS_STAFF: GroupResponse = { id: 3, name: "CS staff", description: "Computer science" };
-const MATH: GroupResponse = { id: 4, name: "Math instructors", description: null };
+const CS_STAFF: GroupResponse = {
+  id: 3,
+  name: "CS staff",
+  description: "Computer science",
+  member_count: 0,
+  role_count: 0,
+};
+const MATH: GroupResponse = {
+  id: 4,
+  name: "Math instructors",
+  description: null,
+  member_count: 0,
+  role_count: 0,
+};
 
 /** Picks a group from the group search's list. */
 async function pickGroup(name: RegExp) {
