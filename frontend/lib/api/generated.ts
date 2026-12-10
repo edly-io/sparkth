@@ -1345,14 +1345,19 @@ export interface paths {
         };
         get?: never;
         /**
-         * Set Role Permissions
+         * Update Role Permissions
          * @description Make the role grant exactly the listed permissions, in one transaction.
          *
-         *     Grants what is missing and revokes what is not listed. Refused with 422, changing nothing, when a
-         *     permission being added is not registered, and with 409 for a role shipped with Sparkth. Returns the
-         *     updated RoleResponse.
+         *     Grants what is missing and revokes what is not listed. Refused, changing nothing, with:
+         *
+         *     - RoleIsBuiltin when the role ships with Sparkth.
+         *     - PermissionNotFound when a permission being added is not registered.
+         *     - PermissionNotGrantableAtScope when a permission being added cannot be granted at a scope the role
+         *       is assigned at.
+         *
+         *     Returns the updated RoleResponse.
          */
-        put: operations["set_role_permissions_api_v1_permissions_roles__role_id__permissions_put"];
+        put: operations["update_role_permissions_api_v1_permissions_roles__role_id__permissions_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -6518,7 +6523,7 @@ export interface operations {
             };
         };
     };
-    set_role_permissions_api_v1_permissions_roles__role_id__permissions_put: {
+    update_role_permissions_api_v1_permissions_roles__role_id__permissions_put: {
         parameters: {
             query?: never;
             header?: never;

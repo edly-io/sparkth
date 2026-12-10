@@ -146,6 +146,10 @@ The request either lists the permissions, each of which must be declared, or nam
 duplicate with `duplicate_of`; the new role then starts with that role's permissions, leaving out
 any that is no longer declared.
 
+You cannot add a permission to a role that is assigned at a scope where the permission cannot be granted.
+The request answers 422 and names the permission and the scope. Revoke those assignments first, or put the
+permission in another role.
+
 A role can also be given to a user and taken from one through the API, with three routes (for a group, see
 [Groups](#groups)):
 
@@ -389,7 +393,7 @@ CLI commands are attributed to the `cli` system actor.
 | Event | Recorded by | Target | Snapshot |
 |---|---|---|---|
 | `role.created`, `role.updated`, `role.deleted` | `create_role`, `update_role`, `delete_role` | `role` | name and description (before and after for an update) |
-| `role.permission_granted`, `role.permission_revoked` | `set_role_permissions`, `create_role` (one event for each permission granted or revoked) | `role` | the permission |
+| `role.permission_granted`, `role.permission_revoked` | `update_role_permissions`, `create_role` (one event for each permission granted or revoked) | `role` | the permission |
 | `role.assigned`, `role.unassigned` | `assign_role_to_user`, `revoke_role`, `delete_role`, `delete_group` | `user` | role, scope, and scope object id |
 | `group.created`, `group.updated`, `group.deleted` | `create_group`, `update_group`, `delete_group` | `group` | name and description (before and after for an update) |
 | `group.member_added`, `group.member_removed` | `add_group_member`, `remove_group_member`, `delete_group` | `group` | the member's user id |

@@ -10,6 +10,7 @@ from sparkth.core.permissions import roles
 from sparkth.core.permissions.enums import PermissionRisk
 from sparkth.core.permissions.exceptions import (
     PermissionNotFound,
+    PermissionNotGrantableAtScope,
     RoleAlreadyExists,
     RoleIsBuiltin,
     RoleNotFound,
@@ -23,7 +24,7 @@ from sparkth.lib.permissions import (
     revoke_role,
     revoke_role_from_group,
 )
-from sparkth.lib.permissions.scopes import GLOBAL, ROLE
+from sparkth.lib.permissions.scopes import GLOBAL, GROUP, ROLE
 from sparkth.lib.testing import AuditEventsFetcher, add_role_assignment, assign_through_group, make_user
 
 
@@ -138,7 +139,7 @@ async def test_update_role_duplicate_name_raises(session: AsyncSession) -> None:
 async def test_delete_role_removes_it_and_its_grants(session: AsyncSession) -> None:
     role = await roles.create_role("grader", None, session)
     assert role.id is not None
-    await roles.set_role_permissions(role.id, ["assignment.grade"], session)
+    await roles.update_role_permissions(role.id, ["assignment.grade"], session)
     await roles.delete_role(role.id, session)
     assert (await session.exec(select(Role).where(Role.id == role.id))).first() is None
     assert (await session.exec(select(RolePermission).where(RolePermission.role_id == role.id))).all() == []
@@ -245,40 +246,40 @@ async def test_delete_role_keeps_grants_scoped_to_other_roles(session: AsyncSess
     assert all(not grant.is_deleted for grant in kept)
 
 
-async def test_set_role_permissions_adds_and_removes_to_match(session: AsyncSession) -> None:
+async def test_update_role_permissions_adds_and_removes_to_match(session: AsyncSession) -> None:
     role = await roles.create_role("grader", None, session)
     assert role.id is not None
-    await roles.set_role_permissions(role.id, ["assignment.grade"], session)
+    await roles.update_role_permissions(role.id, ["assignment.grade"], session)
 
-    await roles.set_role_permissions(role.id, ["role.read", "role.update"], session)
+    await roles.update_role_permissions(role.id, ["role.read", "role.update"], session)
 
     assert sorted(await roles.get_role_permission_names(role.id, session)) == ["role.read", "role.update"]
 
 
-async def test_set_role_permissions_to_nothing_removes_every_grant(session: AsyncSession) -> None:
+async def test_update_role_permissions_to_nothing_removes_every_grant(session: AsyncSession) -> None:
     role = await roles.create_role("grader", None, session)
     assert role.id is not None
-    await roles.set_role_permissions(role.id, ["assignment.grade"], session)
+    await roles.update_role_permissions(role.id, ["assignment.grade"], session)
 
-    await roles.set_role_permissions(role.id, [], session)
+    await roles.update_role_permissions(role.id, [], session)
 
     assert await roles.get_role_permission_names(role.id, session) == []
 
 
-async def test_set_role_permissions_returns_the_role(session: AsyncSession) -> None:
+async def test_update_role_permissions_returns_the_role(session: AsyncSession) -> None:
     role = await roles.create_role("grader", None, session)
     assert role.id is not None
-    returned = await roles.set_role_permissions(role.id, ["assignment.grade"], session)
+    returned = await roles.update_role_permissions(role.id, ["assignment.grade"], session)
     assert (returned.id, returned.name) == (role.id, "grader")
 
 
-async def test_set_role_permissions_with_an_unknown_permission_changes_nothing(session: AsyncSession) -> None:
+async def test_update_role_permissions_with_an_unknown_permission_changes_nothing(session: AsyncSession) -> None:
     role = await roles.create_role("grader", None, session)
     assert role.id is not None
-    await roles.set_role_permissions(role.id, ["assignment.grade"], session)
+    await roles.update_role_permissions(role.id, ["assignment.grade"], session)
 
     with pytest.raises(PermissionNotFound):
-        await roles.set_role_permissions(role.id, ["role.read", "bogus.unregistered"], session)
+        await roles.update_role_permissions(role.id, ["role.read", "bogus.unregistered"], session)
 
     assert await roles.get_role_permission_names(role.id, session) == ["assignment.grade"]
 
@@ -303,31 +304,80 @@ async def test_get_role_permissions_refuses_a_permission_that_is_no_longer_regis
         await roles.get_role_permissions(role.id, session)
 
 
-async def test_set_role_permissions_keeps_an_undeclared_permission_still_listed(session: AsyncSession) -> None:
+async def test_update_role_permissions_refuses_a_permission_that_cannot_be_granted_where_a_user_holds_the_role(
+    session: AsyncSession,
+) -> None:
+    role = await roles.create_role("group-manager", None, session, permissions=["group.read"])
+    user = await make_user(session, "alice")
+    assert role.id is not None and user.id is not None
+    await assign_role_to_user("group-manager", user.id, GROUP, "3", session)
+
+    with pytest.raises(PermissionNotGrantableAtScope, match="user.read"):
+        await roles.update_role_permissions(role.id, ["group.read", "user.read"], session)
+
+    assert await roles.get_role_permission_names(role.id, session) == ["group.read"]
+
+
+async def test_update_role_permissions_refuses_a_permission_that_cannot_be_granted_where_a_group_holds_the_role(
+    session: AsyncSession,
+) -> None:
+    role = await roles.create_role("group-manager", None, session, permissions=["group.read"])
+    assert role.id is not None
+    await assign_through_group(session, await make_user(session, "alice"), role, "group", "3")
+
+    with pytest.raises(PermissionNotGrantableAtScope, match="user.read"):
+        await roles.update_role_permissions(role.id, ["group.read", "user.read"], session)
+
+    assert await roles.get_role_permission_names(role.id, session) == ["group.read"]
+
+
+async def test_update_role_permissions_ignores_a_scope_the_role_is_no_longer_assigned_at(session: AsyncSession) -> None:
+    role = await roles.create_role("group-manager", None, session, permissions=["group.read"])
+    user = await make_user(session, "alice")
+    assert role.id is not None and user.id is not None
+    await assign_role_to_user("group-manager", user.id, GROUP, "3", session)
+    await revoke_role(user.id, "group-manager", GROUP, "3", session)
+
+    await roles.update_role_permissions(role.id, ["group.read", "user.read"], session)
+
+    assert sorted(await roles.get_role_permission_names(role.id, session)) == ["group.read", "user.read"]
+
+
+async def test_update_role_permissions_skips_a_scope_that_is_no_longer_registered(session: AsyncSession) -> None:
+    role = await roles.create_role("group-manager", None, session, permissions=["group.read"])
+    assert role.id is not None
+    await add_role_assignment(session, await make_user(session, "alice"), role, "retired-scope", None)
+
+    await roles.update_role_permissions(role.id, ["group.read", "user.read"], session)
+
+    assert sorted(await roles.get_role_permission_names(role.id, session)) == ["group.read", "user.read"]
+
+
+async def test_update_role_permissions_keeps_an_undeclared_permission_still_listed(session: AsyncSession) -> None:
     role = await roles.create_role("grader", None, session)
     assert role.id is not None
     session.add(RolePermission(role_id=role.id, permission="retired.permission"))
     await session.commit()
 
-    await roles.set_role_permissions(role.id, ["retired.permission", "role.read"], session)
+    await roles.update_role_permissions(role.id, ["retired.permission", "role.read"], session)
 
     assert sorted(await roles.get_role_permission_names(role.id, session)) == ["retired.permission", "role.read"]
 
 
-async def test_set_role_permissions_removes_an_undeclared_permission_left_out(session: AsyncSession) -> None:
+async def test_update_role_permissions_removes_an_undeclared_permission_left_out(session: AsyncSession) -> None:
     role = await roles.create_role("grader", None, session)
     assert role.id is not None
     session.add(RolePermission(role_id=role.id, permission="retired.permission"))
     await session.commit()
 
-    await roles.set_role_permissions(role.id, ["role.read"], session)
+    await roles.update_role_permissions(role.id, ["role.read"], session)
 
     assert await roles.get_role_permission_names(role.id, session) == ["role.read"]
 
 
-async def test_set_role_permissions_missing_role_raises(session: AsyncSession) -> None:
+async def test_update_role_permissions_missing_role_raises(session: AsyncSession) -> None:
     with pytest.raises(RoleNotFound):
-        await roles.set_role_permissions(999, ["assignment.grade"], session)
+        await roles.update_role_permissions(999, ["assignment.grade"], session)
 
 
 def test_available_permissions_includes_registered() -> None:
@@ -419,7 +469,7 @@ async def _make_builtin_role(session: AsyncSession) -> Role:
     """Create a built-in ``admin`` role that holds ``assignment.grade``."""
     role = await roles.create_role("admin", "Ships with Sparkth", session)
     assert role.id is not None
-    await roles.set_role_permissions(role.id, ["assignment.grade"], session)
+    await roles.update_role_permissions(role.id, ["assignment.grade"], session)
     role.is_builtin = True
     session.add(role)
     await session.commit()
@@ -430,8 +480,8 @@ _BUILTIN_ROLE_CHANGES: dict[str, Callable[[int, AsyncSession], Awaitable[object]
     "rename": lambda role_id, session: roles.update_role(role_id, "renamed", None, session),
     "same_name": lambda role_id, session: roles.update_role(role_id, "admin", None, session),
     "describe": lambda role_id, session: roles.update_role(role_id, None, "Changed", session),
-    "set": lambda role_id, session: roles.set_role_permissions(role_id, ["role.read"], session),
-    "set_unchanged": lambda role_id, session: roles.set_role_permissions(role_id, ["assignment.grade"], session),
+    "set": lambda role_id, session: roles.update_role_permissions(role_id, ["role.read"], session),
+    "set_unchanged": lambda role_id, session: roles.update_role_permissions(role_id, ["assignment.grade"], session),
     "delete": lambda role_id, session: roles.delete_role(role_id, session),
 }
 

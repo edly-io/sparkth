@@ -21,6 +21,7 @@ from sqlalchemy import (
     insert,
     null,
     or_,
+    union,
     union_all,
 )
 from sqlalchemy.engine import Row
@@ -44,7 +45,7 @@ from sparkth.core.permissions.models import (
     Role,
     RoleAssignment,
 )
-from sparkth.core.permissions.scopes import GLOBAL, PLUGIN, USER, PermissionScope
+from sparkth.core.permissions.scopes import GLOBAL, PERMISSION_SCOPES, PLUGIN, USER, PermissionScope
 from sparkth.core.permissions.types import (
     GroupRoleGrant,
     RoleAssignmentWithUser,
@@ -288,6 +289,28 @@ async def get_user_assignments_of_role(
         .offset(offset)
     )
     return [RoleAssignmentWithUser(assignment, user) for assignment, user in result.all()]
+
+
+async def get_role_assignment_scopes(role_id: int, session: AsyncSession) -> list[PermissionScope]:
+    """Get the scope kinds a role is assigned at, to a user or a group.
+
+    Args:
+        role_id: The role whose assignments to read.
+        session: The database session to read through.
+
+    Returns:
+        The scopes in the order of their names, each once. A revoked assignment is left out, and so is a
+        scope that is no longer registered.
+    """
+    user_scopes = select(RoleAssignment.scope).where(
+        RoleAssignment.role_id == role_id, col(RoleAssignment.is_deleted) == False
+    )
+    group_scopes = select(GroupRoleAssignment.scope).where(
+        GroupRoleAssignment.role_id == role_id, col(GroupRoleAssignment.is_deleted) == False
+    )
+    assigned_scopes = union(user_scopes, group_scopes).subquery()
+    scope_names = (await session.exec(select(assigned_scopes.c.scope))).all()
+    return [scope for name in sorted(scope_names) if (scope := PERMISSION_SCOPES.get(name)) is not None]
 
 
 async def get_role_assignment(assignment_id: int, role_id: int, session: AsyncSession) -> RoleAssignment:

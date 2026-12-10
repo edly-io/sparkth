@@ -18,12 +18,14 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.core.permissions import PERMISSIONS, Permission, get_permission
 from sparkth.core.permissions.enums import PermissionRisk
 from sparkth.core.permissions.exceptions import (
+    PermissionNotGrantableAtScope,
     RoleAlreadyExists,
     RoleIsBuiltin,
     RoleNotFound,
 )
 from sparkth.core.permissions.grants import (
     delete_grants_at_object,
+    get_role_assignment_scopes,
     record_active_group_grants_removed,
     record_active_user_grants_removed,
 )
@@ -296,15 +298,29 @@ async def get_role_assignee_counts(role_ids: list[int], session: AsyncSession) -
     }
 
 
-async def set_role_permissions(role_id: int, permissions: list[str], session: AsyncSession) -> Role:
-    """Make the role grant exactly ``permissions`` and return the role, in one transaction.
+async def update_role_permissions(role_id: int, permissions: list[str], session: AsyncSession) -> Role:
+    """Make a role grant exactly the listed permissions, in one transaction.
 
-    Grants what the role lacks and revokes what is not listed, recording ``role.permission_granted``
-    or ``role.permission_revoked`` for each change; a call that changes nothing records nothing.
-    Every permission being added must be registered, checked before anything changes; one the role
-    already holds may stay listed even if it is no longer registered. Raises RoleNotFound (no such
-    role), RoleIsBuiltin (the role ships with Sparkth) or PermissionNotFound (an added permission is
-    not registered). The role row is locked so concurrent saves apply one after the other.
+    Grants what the role lacks and revokes what is not listed. Each change records
+    ``role.permission_granted`` or ``role.permission_revoked``. A call that changes nothing records nothing.
+
+    Every permission being added is checked before anything changes. A permission the role already holds
+    may stay listed even if it is no longer registered. The role row is locked, so concurrent saves apply
+    one after the other.
+
+    Args:
+        role_id: The role to change.
+        permissions: The names of the permissions the role should grant.
+        session: The database session to write through.
+
+    Returns:
+        The role.
+
+    Raises:
+        RoleNotFound: The role does not exist.
+        RoleIsBuiltin: The role ships with Sparkth.
+        PermissionNotFound: An added permission is not registered.
+        PermissionNotGrantableAtScope: An added permission cannot be granted at a scope the role is assigned at.
     """
     role = await _get_changeable_role(role_id, session, for_update=True)
     requested_permissions = set(permissions)
@@ -313,8 +329,12 @@ async def set_role_permissions(role_id: int, permissions: list[str], session: As
     permissions_to_revoke = sorted(current_permissions - requested_permissions)
     if not permissions_to_grant and not permissions_to_revoke:
         return role
-    for permission in permissions_to_grant:
-        get_permission(permission)
+    assigned_scopes = await get_role_assignment_scopes(role_id, session)
+    for permission_name in permissions_to_grant:
+        permission = get_permission(permission_name)
+        for scope in assigned_scopes:
+            if not permission.is_grantable_at(scope):
+                raise PermissionNotGrantableAtScope(permission.name, scope.name)
     await _grant_permissions(role_id, permissions_to_grant, session)
     await _revoke_permissions(role_id, permissions_to_revoke, session)
     await session.commit()
