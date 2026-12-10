@@ -10,6 +10,8 @@ export type ConversationSummary = Schema<"ConversationResponse">;
 export type PlanSnapshot = Schema<"PlanSnapshot">;
 /** A tool call a reply made: the tool's name and where the call stands. */
 export type ToolCall = Schema<"PersistedToolCall">;
+/** A file a reply did not use in full: its name and the share of its text that is used, 0 when dropped. */
+export type FileUsage = Schema<"FileUsage">;
 /** A document attached to a conversation. */
 export type PersistedAttachment = Schema<"AttachedDocumentResponse">;
 /** A file uploaded from the computer that a conversation still has, without its text. */
@@ -73,5 +75,6 @@ export interface ChatMessage {
     state: "scanning" | "confirmed";
   }[];
   toolCalls?: ToolCall[];
+  prunedFileUsages?: FileUsage[];
   stopped?: boolean;
 }
