@@ -310,7 +310,6 @@ describe("AssignRolePage", () => {
     ).toEqual([
       "Whole platformEverywhere, including everything listed here.",
       "GroupManage a single group and its members.",
-      "Plugin",
     ]);
   });
 
