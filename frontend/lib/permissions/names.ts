@@ -1,34 +1,4 @@
-/**
- * The permissions core registers. Hand-maintained: the OpenAPI schema doesn't expose the
- * vocabulary, so keep this in sync with the backend registry.
- */
-type CorePermissionName =
-  | "analytics.read"
-  | "audit.read"
-  | "email.whitelist.read"
-  | "email.whitelist.create"
-  | "email.whitelist.delete"
-  | "role.create"
-  | "role.read"
-  | "role.update"
-  | "role.delete"
-  | "role.assign"
-  | "role.revoke"
-  | "group.create"
-  | "group.read"
-  | "group.update"
-  | "group.delete"
-  | "group.member.add"
-  | "group.member.remove"
-  | "permission.read"
-  | "user.read"
-  | "llm.config.create"
-  | "llm.config.read"
-  | "llm.config.update"
-  | "llm.config.delete"
-  | "plugin.use"
-  | "plugin.manage"
-  | "file.upload";
+import type { CorePermissionName } from "@/core/permissions/permissions";
 
 /**
  * One entry per plugin that registers permissions, valued with the union of its permission
