@@ -1,6 +1,6 @@
 """Find the scope paths of stored objects.
 
-A permission check on an object runs at the object's path, so a grant held at an ancestor object
+A permission check on an object runs at the object's path, so a role assignment held at an ancestor object
 counts. The path of an object is found here from its scope and its id.
 """
 

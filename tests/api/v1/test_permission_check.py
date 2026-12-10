@@ -162,7 +162,7 @@ COURSE_CHECK = {"permission": "analytics.read", "scope": COURSE.name, "scope_obj
 
 
 @pytest.mark.usefixtures("nested_course")
-async def test_check_at_a_nested_object_honours_a_grant_at_its_ancestor(
+async def test_check_at_a_nested_object_honours_a_role_assignment_at_its_ancestor(
     client: AsyncClient, session: AsyncSession, current_user: User
 ) -> None:
     await grant_permission_at_scope(session, cast(int, current_user.id), "analytics.read", ORG, "5")
@@ -172,7 +172,7 @@ async def test_check_at_a_nested_object_honours_a_grant_at_its_ancestor(
 
 
 @pytest.mark.usefixtures("nested_course")
-async def test_check_at_a_nested_object_is_false_without_a_grant_on_its_path(
+async def test_check_at_a_nested_object_is_false_without_a_role_assignment_on_its_path(
     client: AsyncClient, session: AsyncSession, current_user: User
 ) -> None:
     await grant_permission_at_scope(session, cast(int, current_user.id), "analytics.read", ORG, "6")
