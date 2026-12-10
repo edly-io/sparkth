@@ -18,11 +18,8 @@ import {
   type AssignmentFilters,
 } from "@/core/permissions/assignmentFilter";
 import { listRoleAssignments, revokeUserRoleAssignment } from "@/core/permissions/client";
-import {
-  ASSIGNMENT_SEARCH_DELAY_MS,
-  ASSIGNMENTS_PAGE_SIZE,
-  SCOPES,
-} from "@/core/permissions/constants";
+import { ASSIGNMENTS_PAGE_SIZE, SCOPES } from "@/core/permissions/constants";
+import { SEARCH_DELAY_MS } from "@/core/users/constants";
 import { AssigneeRolesTable } from "@/core/permissions/components/ui/AssigneeRolesTable";
 import { usePagedList, useScopeLabel, type PageRequest } from "@/core/permissions/hooks";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
@@ -50,7 +47,7 @@ export default function PeoplePage() {
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const timer = setTimeout(() => setAppliedQuery(query), ASSIGNMENT_SEARCH_DELAY_MS);
+    const timer = setTimeout(() => setAppliedQuery(query), SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
   }, [query]);
 

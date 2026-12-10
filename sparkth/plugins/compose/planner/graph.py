@@ -16,18 +16,19 @@ from sparkth.plugins.compose.constants import (
     PLANNER_EXISTING_PLAN,
     PLANNER_PROMPT,
 )
+from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.lib.constants import PLANNER_AGENT_NAME
 from sparkth.plugins.compose.lib.enums import OptionsFence
 from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.planner.middleware import (
-    end_at_repeat_hand_off,
-    end_turn_after_agent_offers_choices,
+    append_context,
     end_turn_after_failed_step,
     enforce_plan,
     enforce_rejected_call_limit,
     enforce_step_limit,
     first_hand_off_only,
     record_denied_agent_calls,
+    wait_for_author_while_step_in_progress,
 )
 from sparkth.plugins.compose.planner.tools import (
     DROP_PLAN_TOOL,
@@ -52,14 +53,13 @@ def _get_plan_or_none(existing_plan: ExistingPlan | None, agents: Sequence[str])
     return existing_plan
 
 
-def _get_step_state(number: int, plan: ExistingPlan) -> str:
-    """Where step ``number`` of ``plan`` stands, as the planner reads it: a step that has run is in
-    progress, and one that hasn't run is next."""
-    if number < plan.current_step:
+def _get_step_state(step_number: int, plan: ExistingPlan) -> str:
+    """Where step ``step_number`` of ``plan`` stands, as the planner reads it: the plan's current step is
+    done once it has finished, and the first step that isn't done is next."""
+    last_finished_step = plan.current_step if plan.has_current_step_run else plan.current_step - 1
+    if step_number <= last_finished_step:
         return "done"
-    if number > plan.current_step:
-        return "not started"
-    return "in progress" if plan.has_current_step_run else "next"
+    return "next" if step_number == last_finished_step + 1 else "not started"
 
 
 def render_planner_prompt(agents: Sequence[Agent], existing_plan: ExistingPlan | None) -> str:
@@ -86,10 +86,12 @@ def build_planner(
     llm: BaseChatModel,
     agents: Sequence[AgentGraph],
     existing_plan: ExistingPlan | None,
+    context: Context,
 ) -> CompiledStateGraph[Any, AuditModelInfo, Any, Any]:
     """Build the planner on ``llm``. It gives steps to ``agents``.
 
     ``existing_plan`` is a plan from an earlier message that isn't finished, which the turn may carry on.
+    Each of the planner's model calls reads ``context`` on its last user message.
 
     Stream it with ``stream_mode`` including ``"custom"`` and ``subgraphs=True``. Each step and tool
     call waits until the reader sets the ``go`` of its ``routed`` or ``tool_start`` event.
@@ -101,18 +103,18 @@ def build_planner(
     if existing_plan is not None:
         plan_tools.append(DROP_PLAN_TOOL)
     tools = [*(build_handoff_tool(agent) for agent in agents), *plan_tools, REFUSAL_TOOL]
-    # After-model hooks run in reverse order: a reply is trimmed to one call, checked against each limit,
-    # then checked for a repeat hand-off. The before-model hooks run each time before the planner is asked.
+    # After-model hooks run in reverse order: a reply is trimmed to one call, then checked against each
+    # limit. The before-model hooks run each time before the planner is asked.
     middleware: list[AgentMiddleware[Any, Any, Any]] = [
-        end_turn_after_agent_offers_choices,
+        wait_for_author_while_step_in_progress,
         end_turn_after_failed_step,
-        end_at_repeat_hand_off(existing_plan),
         enforce_step_limit(existing_plan),
         enforce_rejected_call_limit(existing_plan),
         first_hand_off_only,
         # Outside the plan's checks, so a call they reject is recorded too.
         record_denied_agent_calls,
         enforce_plan(existing_plan),
+        append_context(context),
     ]
     return create_agent(
         llm,

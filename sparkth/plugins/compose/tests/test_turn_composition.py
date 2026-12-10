@@ -22,7 +22,7 @@ from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.lib.encryption import get_encryption_service
 from sparkth.lib.llm import small_model_for
 from sparkth.lib.models import LLMConfig, User
-from sparkth.lib.permissions import PLUGIN_USER_ROLE, assign_role, revoke_role
+from sparkth.lib.permissions import PLUGIN_USER_ROLE, assign_role_to_user, revoke_role
 from sparkth.lib.permissions.scopes import GLOBAL, PLUGIN
 from sparkth.lib.rag import get_readable_document
 from sparkth.lib.settings import get_settings
@@ -37,13 +37,13 @@ from sparkth.plugins.compose.prompt import render_system_prompt
 from sparkth.plugins.compose.tests.helpers import (
     CANVAS_CONFIG,
     OPENEDX_CONFIG,
+    START_CONVERSATION_URL,
     STREAM_TURN,
     answering_model,
+    build_conversation_turn_url,
     planning,
     refusal,
 )
-
-COMPLETIONS_URL = "/api/v1/compose/completions"
 
 
 async def _seed_llm_config(session: AsyncSession, user_id: int) -> int:
@@ -105,9 +105,8 @@ async def _turn(
         "messages": [{"role": "user", "content": "Build it"}],
         "stream": stream,
     }
-    if conversation_uuid:
-        body["conversation_id"] = conversation_uuid
-    return await client.post(COMPLETIONS_URL, json=body)
+    url = build_conversation_turn_url(conversation_uuid) if conversation_uuid else START_CONVERSATION_URL
+    return await client.post(url, json=body)
 
 
 class TestThePlannersModel:
@@ -116,7 +115,7 @@ class TestThePlannersModel:
     async def _models_asked_for(self, client: AsyncClient, session: AsyncSession, user_id: int) -> list[str]:
         config_id = await _seed_llm_config(session, user_id)
         conversation_uuid = await _seed_conversation(session, user_id)
-        with patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_provider()) as get_provider:
+        with patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_provider()) as get_provider:
             await _turn(client, config_id, conversation_uuid)
         return [call.kwargs.get("model") or call.args[2] for call in get_provider.call_args_list]
 
@@ -161,8 +160,8 @@ class TestTheAttachedDocuments:
         await session.commit()
 
         with (
-            patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_provider()),
-            patch("sparkth.plugins.compose.routes.completions.complete_turn", new=_turn_answer()) as turn,
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_provider()),
+            patch("sparkth.plugins.compose.routes.utils.turn.complete_turn", new=_turn_answer()) as turn,
         ):
             await _turn(client, config_id, conversation_uuid)
 
@@ -192,7 +191,7 @@ class TestTheAttachedDocuments:
             yield {"type": "token", "content": "Done."}
 
         with (
-            patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_provider()),
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_provider()),
             patch(STREAM_TURN, reading_turn),
         ):
             await _turn(client, config_id, conversation_uuid, stream=True)
@@ -212,10 +211,8 @@ class TestAnUnfinishedPlan:
         reply = {"content": "Who are your learners?", "metadata": {"plan": asdict(plan)}, "routing": TurnRouting()}
 
         with (
-            patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_provider()),
-            patch(
-                "sparkth.plugins.compose.routes.completions.complete_turn", new=AsyncMock(return_value=reply)
-            ) as turn,
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_provider()),
+            patch("sparkth.plugins.compose.routes.utils.turn.complete_turn", new=AsyncMock(return_value=reply)) as turn,
         ):
             await _turn(client, config_id, conversation_uuid)
             await _turn(client, config_id, conversation_uuid)
@@ -231,7 +228,7 @@ class TestOneAssistantPerTurn:
         conversation_uuid = await _seed_conversation(session, current_user.id or 1)
 
         with patch(
-            "sparkth.plugins.compose.routes.completions.get_provider", side_effect=planning(_provider(), refusal())
+            "sparkth.plugins.compose.routes.utils.turn.get_provider", side_effect=planning(_provider(), refusal())
         ):
             response = await _turn(client, config_id, conversation_uuid)
 
@@ -245,7 +242,7 @@ class TestOneAssistantPerTurn:
         provider = _provider()
 
         with (
-            patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=provider) as get_provider,
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=provider) as get_provider,
         ):
             response = await _turn(client, config_id, conversation_uuid)
 
@@ -259,7 +256,7 @@ class TestOneAssistantPerTurn:
         config_id = await _seed_llm_config(session, current_user.id or 1)
 
         with (
-            patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_provider()) as get_provider,
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_provider()) as get_provider,
             patch("sparkth.plugins.compose.conversation_title.generate_conversation_title"),
         ):
             response = await _turn(client, config_id)
@@ -278,7 +275,7 @@ class TestOneAssistantPerTurn:
         provider = _provider()
 
         with (
-            patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=provider) as get_provider,
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=provider) as get_provider,
         ):
             response = await _turn(client, config_id, conversation_uuid)
 
@@ -342,7 +339,7 @@ class TestPluginSwitches:
         await _switch_stub(session, current_user.id or 1, True, False)
 
         with (
-            patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_provider()) as get_provider,
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_provider()) as get_provider,
         ):
             await _turn(client, config_id, conversation_uuid)
 
@@ -358,8 +355,8 @@ class TestPluginSwitches:
         app.dependency_overrides[get_compose_settings] = lambda: ComposeSettings(max_tool_executions=7)
 
         with (
-            patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_provider()),
-            patch("sparkth.plugins.compose.routes.completions.ComposeStreamProcessor") as processor_cls,
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_provider()),
+            patch("sparkth.plugins.compose.routes.utils.turn.ComposeStreamProcessor") as processor_cls,
         ):
             processor_cls.return_value.stream.return_value = _fake_stream()
             await _turn(client, config_id, conversation_uuid, stream=True)
@@ -380,7 +377,7 @@ class TestPluginSwitches:
         monkeypatch.setattr("sparkth.core.plugins.service.disabled_plugin_names", _raise_operational_error)
 
         with (
-            patch("sparkth.plugins.compose.routes.completions.get_provider") as get_provider,
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider") as get_provider,
             pytest.raises(OperationalError),
         ):
             await _turn(client, config_id, conversation_uuid)
@@ -401,8 +398,8 @@ class TestPluginSwitches:
         await _seed_lms_plugins(session, user_id, openedx_on, canvas_on, openedx_system_on)
         provider = _provider()
         with (
-            patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=provider) as get_provider,
-            patch("sparkth.plugins.compose.routes.completions.complete_turn", new=_turn_answer()) as complete_turn,
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=provider) as get_provider,
+            patch("sparkth.plugins.compose.routes.utils.turn.complete_turn", new=_turn_answer()) as complete_turn,
         ):
             await _turn(client, config_id, conversation_uuid)
         return complete_turn, get_provider
@@ -443,7 +440,7 @@ async def _limit_plugin_use(session: AsyncSession, user_id: int, *plugin_names: 
     """Let the user use Compose and the named plugins only."""
     await revoke_role(user_id, PLUGIN_USER_ROLE, GLOBAL, None, session)
     for plugin_name in ("compose", *plugin_names):
-        await assign_role(user_id, PLUGIN_USER_ROLE, PLUGIN, plugin_name, session)
+        await assign_role_to_user(PLUGIN_USER_ROLE, user_id, PLUGIN, plugin_name, session)
     await session.commit()
 
 
@@ -454,8 +451,8 @@ class TestPluginUsePermission:
         config_id = await _seed_llm_config(session, user_id)
         conversation_uuid = await _seed_conversation(session, user_id)
         with (
-            patch("sparkth.plugins.compose.routes.completions.get_provider", return_value=_provider()),
-            patch("sparkth.plugins.compose.routes.completions.complete_turn", new=_turn_answer()) as complete_turn,
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_provider()),
+            patch("sparkth.plugins.compose.routes.utils.turn.complete_turn", new=_turn_answer()) as complete_turn,
         ):
             await _turn(client, config_id, conversation_uuid)
         return complete_turn

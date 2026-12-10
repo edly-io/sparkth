@@ -1,6 +1,7 @@
 {
   "permissions": {
     "title": "Access & permissions",
+    "breadcrumb": "Breadcrumb",
     "subtitle": "See and manage who can do what in Sparkth.",
     "picker": {
       "search": "Search permissions",
@@ -153,7 +154,6 @@
         "failed": "Couldn't delete the role. Try again."
       },
       "detail": {
-        "breadcrumb": "Breadcrumb",
         "notFound": "This role doesn't exist.",
         "loadFailed": "Couldn't load the role. Try again later.",
         "permissionsLoading": "Loading the permissions…",
@@ -223,6 +223,72 @@
       "label": "Groups",
       "empty": "No groups yet.",
       "loadFailed": "Couldn't load the groups. Try again later."
+    },
+    "assign": {
+      "title": "Assign role",
+      "subtitle": "Choose who gets access, which role they get, and where it applies.",
+      "loading": "Loading the roles and groups…",
+      "loadFailed": "Couldn't load the roles and groups. Try again later.",
+      "steps": {
+        "label": "Steps",
+        "who": "Who",
+        "role": "Role",
+        "where": "Where",
+        "done": "Done",
+        "finished": "(finished)"
+      },
+      "assignee": {
+        "heading": "Assignee",
+        "kind": "Assign to",
+        "users": "Users",
+        "groups": "Groups",
+        "groupNote": "Everyone in the groups gets the role. Users who join a group later get it too; users who leave lose it."
+      },
+      "role": {
+        "heading": "Role",
+        "defaultRolesNote": "{count, plural, one {{roles} isn't listed: everyone gets it automatically.} other {{roles} aren't listed: everyone gets them automatically.}}",
+        "createRole": "Need something else? <button>Create a role</button>."
+      },
+      "next": "Next",
+      "back": "Back",
+      "cancel": "Cancel",
+      "users": {
+        "label": "Find users",
+        "placeholder": "Search by name, email or username",
+        "listLabel": "Matching users",
+        "detail": "{email} · {username}",
+        "hint": "Type at least {min, number} letters, then pick from the list. Add up to {max, number} users.",
+        "searching": "Searching…",
+        "searchFailed": "Couldn't search users. Try again.",
+        "noMatches": "No user matches “{search}”. Users need a Sparkth account before they can get a role.",
+        "limitReached": "You've added {max, number} users, the most one assignment can take.",
+        "selectedLabel": "Selected users"
+      },
+      "groups": {
+        "label": "Find groups",
+        "placeholder": "Search groups by name or description",
+        "listLabel": "Matching groups",
+        "showAll": "Show all groups",
+        "noMatches": "No group matches “{search}”.",
+        "limitReached": "You've added {max, number} groups, the most one assignment can take.",
+        "selectedLabel": "Selected groups"
+      },
+      "roles": {
+        "label": "Find a role",
+        "placeholder": "Search roles by name or what they do",
+        "listLabel": "Matching roles",
+        "showAll": "Show all roles",
+        "noMatches": "No role matches “{search}”.",
+        "permissionCount": "{count, plural, one {# permission} other {# permissions}}",
+        "selected": "Selected role",
+        "view": "View role",
+        "opensInNewTab": "(opens in a new tab)"
+      },
+      "selection": {
+        "title": "Selected ({count, number})",
+        "removeLabel": "Remove {name} from the list",
+        "added": "Added"
+      }
     }
   }
 }

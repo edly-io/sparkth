@@ -231,7 +231,7 @@ from sparkth.lib.config.hooks import CONFIG_SCHEMAS
 from sparkth.lib.mcp.hooks import MCP_TOOLS, Tool
 from sparkth.lib.i18n import gettext_noop
 from sparkth.lib.permissions import PLUGIN_USE, Permission
-from sparkth.lib.permissions.scopes import PLUGIN
+from sparkth.lib.permissions.scopes import GLOBAL, PLUGIN
 from sparkth.lib.routes import register_router
 from sparkth.lib.plugins import SparkthPlugin
 
@@ -243,6 +243,8 @@ MYAPP_PROCESS = Permission.create(
     gettext_noop("Process data"),
     gettext_noop("Run My App on the data you give it."),
     gettext_noop("My App"),
+    # the scopes it can be granted at
+    (GLOBAL,),
 )
 
 
@@ -792,15 +794,31 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   refused first message still starts a conversation.
 - **Agent.** The agent runs on the user's model, with Compose's skeleton wrapped around its
   `prompt`. The skeleton owns the date, the assistant's identity, the output language, and the
-  refusal, injection and offering-choices rules, so a prompt must not repeat them. A prompt holds
+  refusal, injection, returning-to-the-planner and offering-choices rules, so a prompt must not repeat them.
+  A prompt holds
   the agent's workflow, plus any language or guardrail rules specific to it. A prompt that shows a
   block of choices as an example takes the block's tag from `OptionsFence` in
   `sparkth.plugins.compose.lib.enums`, never a hand-written copy. A plugin may import from another
   plugin only through that plugin's `lib` package, as here.
 - **Tools.** The agent runs with its own `tools` and no others. A tool call is recorded in
   analytics under the tool's category, or under the agent's name when the tool has none.
-- **Steps.** A step is one piece of work the planner gives to one agent. It counts as one step
-  however many tools that agent calls while doing it. A request
+- **Callbacks.** A callback is how an agent tells the planner what happened to the work it was given.
+  Compose adds two callbacks to every agent, so a plugin doesn't register them or mention them in its prompt:
+  - `report_step_outcome` is for an agent performing a step of a plan. The agent calls
+    `report_step_outcome` with `finished` when the step's work is delivered, or with `failed` when
+    the step can't be performed. The call goes in the agent's closing reply to the author. An agent
+    that is still waiting for the author's answer doesn't call `report_step_outcome`, and the step
+    stays in progress. Outside a plan the call does nothing.
+  - `return_message_to_planner` is for a message that has nothing to do with the agent's work. The
+    agent writes nothing to the author, and the planner decides who answers the message instead,
+    which can't be that agent again in the same message.
+
+  The author never sees these calls among an agent's tool calls, and they are not audited.
+- **Steps.** A step is one piece of work the planner gives to one agent. A step can span across
+  multiple messages (also referred to as turns) in the conversation, before it is completed. The
+  agent can call however many tools required to complete a step. If the agent requires the author's
+  input for completing a step, it asks the author with a message. With the message from the agent,
+  the step stays in progress even though the turn has ended. A request
   can need several steps, such as writing a lesson, building an activity for it and publishing both.
   The planner shows the author its plan, a list of its tasks, each one short line, before
   the first step, also when the first step's agent still has to gather the author's requirements,
@@ -809,34 +827,42 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   fixed limit of steps a message, without asking between them. A plan may hold
   more steps than a message runs. The plan comes before the first step, and from then on every call
   names the step of the plan it carries out and is rejected if it doesn't fit; each step runs once,
-  in order, and none is skipped. An agent carrying out a step is told which step it is and to do
+  in order, and none is skipped. An agent carrying out a step is told which step it is and to perform
   only that one, asking the author first what it needs to know as it would on its own, so it leaves
-  the plan's other steps to their agents. Outside a plan, a hand-off to
-  the agent that has just answered ends the message instead of running, so a request is never handed
-  over twice.
+  the plan's other steps to their agents. The planner is asked again only once a step is finished,
+  or its agent returned the message to the planner. Until then the step is in progress and stays
+  with its agent, which is waiting for the author. The turn stops at the agent's reply, and the
+  author's next message carries the step on. Outside a plan a step never reports an outcome, so a
+  message runs one step unless its agent returns the message to the planner.
   The plan isn't part of the reply's text: the author's browser gets it as data, its tasks and the
   step it is at, when the plan is made and as each step starts and runs, and shows it above the
   reply. Each reply that showed the plan keeps it as it stood when the reply ended.
-- **Unfinished plans.** A plan a turn leaves unfinished, because an agent asked the author
-  something or the turn was stopped or failed, is kept with the reply until its last step has run.
-  A later message carries it on from the step it is at: that step again or the one after it when it
-  has run, since only the planner can tell whether its agent finished, and that step itself when it
-  hasn't. A message that doesn't carry the plan on, such as one about something else or a question
-  about why a step could not be done, leaves it as it was, for a later message to carry on. The plan ends only when the author asks to stop it, which
-  the planner does with its `drop_plan` tool. No message
+- **Unfinished plans.** A plan a turn leaves unfinished, because an agent asked the author something
+  or the turn was stopped or failed, is kept with the reply until its last step has run. A step has
+  run once its agent reported it finished: a step in progress, one that failed and one its agent
+  returned to the planner have not. A later message carries the plan on from the step it is at: the one after it
+  when it has run, and that step itself when it hasn't. When a step's agent returns the message to the
+  planner, the planner may go on to the step after it. A message that doesn't carry the plan on, such as one
+  about something else or a question about why a step could not be done, leaves it as it was, for a
+  later message to carry on. The plan ends only when the author asks to stop it, which the planner
+  does with its `drop_plan` tool. No message
   carries the plan on while a step left is for an agent that is no longer enabled. A message that
-  reaches its limit as the planner asks for the plan's next step ends with a note
-  Compose writes, not the planner: the tasks done, the tasks left, and the choices to continue or to
-  stop here. The plan then waits at that step.
-- **Replies.** Each agent's reply streams as it is written, and a later step reads what earlier steps
-  returned. A step whose agent's last tool call failed could not be done: the turn ends after the
-  agent's reply. On failure, the plan stays at that step as it is not done, and the next message that
-  carries the plan on runs it again. After a tool call fails in a step, the author doesn't see what
-  the agent writes while it tries again. The rest of the agent's reply shows one whole message at a time. An agent's question or choices
-  are the last thing the author reads, and their answer continues that work: a reply that ends with
-  choices ends the turn, whatever was left to run. All of a turn's replies are stored as one reply,
-  which lists the agents its steps went to; when a step fails, what was written before it is kept as
-  a reply marked as interrupted, followed by the error.
+  reaches its limit as the planner asks for the plan's next step ends with a note Compose writes,
+  not the planner: the tasks done, the tasks left, and the choices to continue or to stop here. The
+  plan then waits at that step.
+- **Replies.** Each agent's reply streams as it is written, and a later step reads what earlier
+  steps returned.
+  1. **A step whose agent's last tool call failed, whatever the agent reported, or whose agent
+     reported it failed.** The step has failed. The turn ends after the agent's reply.
+  2. **On failure.** The plan stays at that step as it is not finished, and the next message that
+     carries the plan on runs it again.
+  3. **After a tool call fails in a step.** The author doesn't see what the agent writes while it
+     tries again. The rest of the agent's reply shows one whole message at a time.
+  4. **An agent's question or choices.** These are what the author reads, and their
+     answer continues that work. The step is in progress, so the turn stops there.
+  5. **How a turn's replies are stored.** All of a turn's replies are stored as one reply, which
+     lists the agents its steps went to. When a step fails, what was written before it is kept as
+     a reply marked as interrupted, followed by the error.
 
 ## Reacting to a deleted document
 

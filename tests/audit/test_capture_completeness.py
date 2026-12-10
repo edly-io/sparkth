@@ -95,6 +95,7 @@ class TestNoUnauditedConstructionSites:
         Path("plugins/compose/llm.py"),  # runs agents' handler-audited, tagged tools
         Path("plugins/compose/planner/graph.py"),  # builds the planner graph; its tools are skip-tagged
         Path("plugins/compose/planner/tools.py"),  # hand-offs and refusals act on no system; skip-tagged
+        Path("plugins/compose/planner/callbacks.py"),  # an agent's step callbacks act on no system; skip-tagged
         Path("mcp/server.py"),  # direct @mcp.tool registrations, wrapped explicitly
     }
 

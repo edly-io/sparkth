@@ -2,14 +2,16 @@
 
 Module-level async functions mirroring the role engine. The CRUD functions commit
 (like ``roles.py``); the membership and assignment functions only flush (like
-``assign_role`` / ``revoke_role``), so their callers own the transaction boundary.
+``assign_role_to_user`` / ``revoke_role``), so their callers own the transaction boundary.
 Every change is recorded as a ``group.*`` audit event in that same transaction
-(``delete_group`` also records ``role.unassigned`` for the user grants scoped to the group);
-an idempotent call that changes nothing records nothing.
+(``delete_group`` also records ``role.unassigned`` for the user grants scoped to the group).
+A call that changes nothing records nothing. Giving a group a role it already holds is refused.
 Authored with LLM (Claude) assistance.
 """
 
-from sqlalchemy import delete
+import typing
+
+from sqlalchemy import delete, func, insert
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -18,8 +20,9 @@ from sparkth.core.models.user import User
 from sparkth.core.permissions.exceptions import (
     GroupAlreadyExists,
     GroupNotFound,
+    PermissionNotGrantableAtScope,
+    RoleAlreadyAssigned,
     RoleAssignmentNotFound,
-    RoleNotFound,
 )
 from sparkth.core.permissions.grants import (
     create_grant_audit_snapshot,
@@ -27,6 +30,7 @@ from sparkth.core.permissions.grants import (
     record_active_group_grants_removed,
 )
 from sparkth.core.permissions.models import Group, GroupMembership, GroupRoleAssignment, Role
+from sparkth.core.permissions.roles import get_role_or_raise, get_role_permissions
 from sparkth.core.permissions.scopes import GROUP, PermissionScope
 from sparkth.core.permissions.types import GroupMembershipWithUser, GroupRoleAssignmentWithGroup
 from sparkth.lib.audit import record_event
@@ -42,6 +46,9 @@ from sparkth.lib.audit.events import (
     GroupRoleRevokedAuditEvent,
     GroupUpdatedAuditEvent,
 )
+from sparkth.lib.log import get_logger
+
+logger = get_logger(__name__)
 
 
 def _target(group_id: int | None) -> AuditTarget:
@@ -227,7 +234,7 @@ async def _find_active_membership(user_id: int, group_id: int, session: AsyncSes
 async def add_group_member(user_id: int, group_id: int, session: AsyncSession) -> GroupMembership:
     """Return the user's active membership in the group, creating it if absent.
 
-    Idempotent and race-safe under the same savepoint pattern as assign_role. Raises
+    Idempotent and race-safe: the insert runs in a savepoint. Raises
     GroupNotFound. Rows are recorded with source="manual"; rule-derived rows will be owned
     by dynamic-membership recompute and are never created here. Creating the membership
     records ``group.member_added``; returning an existing one records nothing.
@@ -310,75 +317,169 @@ async def get_group_members(
     return [GroupMembershipWithUser(membership, user) for membership, user in result.all()]
 
 
-async def _find_active_group_assignment(
-    group_id: int,
-    role_id: int,
+async def get_group_member_counts(group_ids: list[int], session: AsyncSession) -> dict[int, int]:
+    """Count the members of each group.
+
+    A removed member and a member whose account is deleted are left out.
+
+    Args:
+        group_ids: The groups to count for.
+        session: The database session to read with.
+
+    Returns:
+        The member count of each group that has members, keyed by its id.
+    """
+    result = await session.exec(
+        select(GroupMembership.group_id, func.count())
+        .join(User, col(User.id) == col(GroupMembership.user_id))
+        .where(
+            col(GroupMembership.group_id).in_(group_ids),
+            GroupMembership.is_deleted == False,
+            User.is_deleted == False,
+        )
+        .group_by(col(GroupMembership.group_id))
+    )
+    return dict(result.all())
+
+
+async def get_group_role_counts(group_ids: list[int], session: AsyncSession) -> dict[int, int]:
+    """Count the roles each group holds.
+
+    A role counts once however many scopes the group holds it at, and a revoked role is left out.
+
+    Args:
+        group_ids: The groups to count for.
+        session: The database session to read with.
+
+    Returns:
+        The role count of each group that holds a role, keyed by its id.
+    """
+    result = await session.exec(
+        select(GroupRoleAssignment.group_id, func.count(func.distinct(GroupRoleAssignment.role_id)))
+        .where(col(GroupRoleAssignment.group_id).in_(group_ids), GroupRoleAssignment.is_deleted == False)
+        .group_by(col(GroupRoleAssignment.group_id))
+    )
+    return dict(result.all())
+
+
+async def assign_role_to_groups(
+    role_name: str,
+    group_ids: list[int],
     permission_scope: PermissionScope,
     scope_object_id: str | None,
     session: AsyncSession,
-) -> GroupRoleAssignment | None:
-    """Return the group's active assignment of role_id at the exact scope, or None."""
-    statement = (
-        select(GroupRoleAssignment)
-        .where(
-            GroupRoleAssignment.group_id == group_id,
-            GroupRoleAssignment.role_id == role_id,
-            GroupRoleAssignment.scope == permission_scope.name,
-            GroupRoleAssignment.scope_object_id == scope_object_id,
-            GroupRoleAssignment.is_deleted == False,
-        )
-        .limit(1)
-    )
-    return (await session.exec(statement)).first()
+) -> list[GroupRoleAssignment]:
+    """Give several groups a role at one scope.
+
+    The role and the scope are checked once for all the groups, and the assignments are stored in one
+    insert. Each assignment records ``group.role_assigned`` in the caller's transaction.
+
+    Args:
+        role_name: The name of the role to give.
+        group_ids: The groups that get the role.
+        permission_scope: The scope kind to give it at.
+        scope_object_id: The object the scope names, or None for a scope that names none.
+        session: The database session to write through.
+
+    Returns:
+        One assignment per group, in the order of ``group_ids``.
+
+    Raises:
+        RoleNotFound: No role has that name.
+        InvalidScopeObjectId: The scope cannot name the object id it is given.
+        PermissionNotFound: A permission of the role is no longer registered.
+        PermissionNotGrantableAtScope: A permission of the role cannot be granted at the scope.
+        RoleAlreadyAssigned: One of the groups already holds the role at the scope. Nothing is stored.
+    """
+    permission_scope.validate_object_id(scope_object_id)
+    role = await get_role_or_raise(name=role_name, session=session)
+    for permission in await get_role_permissions(typing.cast(int, role.id), session):
+        if not permission.is_grantable_at(permission_scope):
+            raise PermissionNotGrantableAtScope(permission.name, permission_scope.name)
+    return await _create_bulk_group_role_assignments(role, group_ids, permission_scope, scope_object_id, session)
 
 
 async def assign_role_to_group(
-    group_id: int,
     role_name: str,
+    group_id: int,
     permission_scope: PermissionScope,
     scope_object_id: str | None,
     session: AsyncSession,
 ) -> GroupRoleAssignment:
-    """Return the active assignment of role_name to the group at the scope, creating it if absent.
+    """Give a group a role at a scope.
 
-    Idempotent and race-safe (savepoint + re-query, like assign_role). Raises GroupNotFound,
-    RoleNotFound, or InvalidScopeObjectId if the (scope, object id) pairing is invalid.
-    Creating the assignment records ``group.role_assigned``; returning an existing one
-    records nothing.
+    The assignment records ``group.role_assigned`` in the caller's transaction.
+
+    Args:
+        role_name: The name of the role to give.
+        group_id: The group that gets the role.
+        permission_scope: The scope kind to give it at.
+        scope_object_id: The object the scope names, or None for a scope that names none.
+        session: The database session to write through.
+
+    Returns:
+        The assignment that links the group to the role at the scope.
+
+    Raises:
+        RoleNotFound: No role has that name.
+        InvalidScopeObjectId: The scope cannot name the object id it is given.
+        PermissionNotFound: A permission of the role is no longer registered.
+        PermissionNotGrantableAtScope: A permission of the role cannot be granted at the scope.
+        RoleAlreadyAssigned: The group already holds the role at the scope.
     """
-    permission_scope.validate_object_id(scope_object_id)
-    await get_group(group_id, session)
-    role = (await session.exec(select(Role).where(Role.name == role_name))).one_or_none()
-    if role is None or role.id is None:
-        raise RoleNotFound(role_name)
-    existing = await _find_active_group_assignment(group_id, role.id, permission_scope, scope_object_id, session)
-    if existing is not None:
-        return existing
+    [assignment] = await assign_role_to_groups(role_name, [group_id], permission_scope, scope_object_id, session)
+    return assignment
+
+
+async def _create_bulk_group_role_assignments(
+    role: Role,
+    group_ids: list[int],
+    permission_scope: PermissionScope,
+    scope_object_id: str | None,
+    session: AsyncSession,
+) -> list[GroupRoleAssignment]:
+    """Create several groups' assignments of a role at a scope in one insert, and record each in the audit trail.
+
+    Args:
+        role: The role to give.
+        group_ids: The groups that get the role.
+        permission_scope: The scope kind to give it at.
+        scope_object_id: The object the scope names, or None for a scope that names none.
+        session: The database session to write through.
+
+    Returns:
+        One assignment per group, in the order of ``group_ids``.
+
+    Raises:
+        RoleAlreadyAssigned: One of the groups already holds the role at the scope. Nothing is stored.
+    """
+    if not group_ids:
+        return []
+    rows = [
+        {"group_id": group_id, "role_id": role.id, "scope": permission_scope.name, "scope_object_id": scope_object_id}
+        for group_id in group_ids
+    ]
     try:
         # Insert inside a savepoint so a unique-index violation rolls back cleanly without
         # poisoning the surrounding transaction.
         async with session.begin_nested():
-            assignment = GroupRoleAssignment(
-                group_id=group_id, role_id=role.id, scope=permission_scope.name, scope_object_id=scope_object_id
-            )
-            session.add(assignment)
-            await session.flush()
-    except IntegrityError:
-        # A concurrent assign inserted the same (group, role, scope) after our check; return
-        # that winner to stay idempotent, re-raise if it's somehow still not visible.
-        winner = await _find_active_group_assignment(group_id, role.id, permission_scope, scope_object_id, session)
-        if winner is None:
-            raise
-        return winner
-    await record_event(
-        session,
-        GroupRoleAssignedAuditEvent(
-            outcome=AuditOutcome.SUCCESS,
-            target=_target(group_id),
-            change=AuditChange(new=create_grant_audit_snapshot(role_name, permission_scope.name, scope_object_id)),
-        ),
-    )
-    return assignment
+            result = await session.exec(insert(GroupRoleAssignment).values(rows).returning(GroupRoleAssignment))
+            created = {assignment.group_id: assignment for assignment in result.scalars().all()}
+    except IntegrityError as error:
+        logger.info("Role %s is already assigned at the %s scope.", role.name, permission_scope.name)
+        raise RoleAlreadyAssigned(role.name, permission_scope.name) from error
+    # The database returns the new rows in no fixed order.
+    assignments = [created[group_id] for group_id in group_ids]
+    for assignment in assignments:
+        await record_event(
+            session,
+            GroupRoleAssignedAuditEvent(
+                outcome=AuditOutcome.SUCCESS,
+                target=_target(assignment.group_id),
+                change=AuditChange(new=create_grant_audit_snapshot(role.name, permission_scope.name, scope_object_id)),
+            ),
+        )
+    return assignments
 
 
 async def revoke_role_from_group(
@@ -445,8 +546,7 @@ async def get_group_assignments_of_role(
 
     Raises when the role does not exist.
     """
-    if await session.get(Role, role_id) is None:
-        raise RoleNotFound(str(role_id))
+    await get_role_or_raise(role_id, session=session)
     result = await session.exec(
         select(GroupRoleAssignment, Group)
         .join(Group, col(Group.id) == col(GroupRoleAssignment.group_id))

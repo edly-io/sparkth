@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { getAssignmentFilters, getRoleFilterValue } from "@/core/permissions/assignmentFilter";
-import { MAX_ASSIGNMENT_SEARCH_LENGTH } from "@/core/permissions/constants";
+import { MAX_SEARCH_QUERY_LENGTH } from "@/core/permissions/constants";
 
 const ROLES = [
   { id: 1, name: "admin" },
@@ -33,9 +33,9 @@ describe("getAssignmentFilters", () => {
   });
 
   it("cuts the search to the longest the API accepts", () => {
-    const { search } = getAssignmentFilters("a".repeat(MAX_ASSIGNMENT_SEARCH_LENGTH + 5), ROLES);
+    const { search } = getAssignmentFilters("a".repeat(MAX_SEARCH_QUERY_LENGTH + 5), ROLES);
 
-    expect(search).toHaveLength(MAX_ASSIGNMENT_SEARCH_LENGTH);
+    expect(search).toHaveLength(MAX_SEARCH_QUERY_LENGTH);
   });
 
   it("asks for every role whose name is written the way the filter says", () => {

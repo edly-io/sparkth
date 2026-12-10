@@ -11,7 +11,15 @@ function permission(
   category: string,
   risks: PermissionResponse["risks"] = [],
 ): PermissionResponse {
-  return { name, label, description: `${label}, in a sentence.`, category, risks, requires: [] };
+  return {
+    name,
+    label,
+    description: `${label}, in a sentence.`,
+    category,
+    risks,
+    requires: [],
+    scopes: ["global"],
+  };
 }
 
 const PERMISSIONS = [

@@ -1,4 +1,4 @@
-"""Schema tests for the chat completions request and response."""
+"""Schema tests for a turn's request and response."""
 
 import json
 
@@ -6,29 +6,34 @@ import pytest
 from pydantic import ValidationError
 
 from sparkth.main import assemble_app
-from sparkth.plugins.compose.schemas import ChatCompletionRequest, ChatMessage, StreamStatusEvent
+from sparkth.plugins.compose.schemas import ChatMessage, ConversationTurnRequest, StreamStatusEvent
 
-COMPLETIONS_PATH = "/api/v1/compose/completions"
+TURN_PATHS = [
+    pytest.param("/api/v1/compose/conversations", id="first-message"),
+    pytest.param("/api/v1/compose/conversations/{conversation_id}/turns", id="follow-up"),
+]
 
 
-def test_completions_200_response_declares_json_and_sse_union() -> None:
+@pytest.mark.parametrize("path", TURN_PATHS)
+def test_turn_200_response_declares_json_and_sse_union(path: str) -> None:
     """The 200 response must advertise both the JSON and SSE bodies.
 
-    The route returns ChatCompletionResponse when stream=false and an SSE
-    StreamingResponse when stream=true; the generated frontend types rely on
-    the schema describing both shapes.
+    A turn route returns the JSON reply when stream=false and an SSE stream when
+    stream=true; the generated frontend types rely on the schema describing both
+    shapes.
     """
     schema = assemble_app().openapi()
-    content = schema["paths"][COMPLETIONS_PATH]["post"]["responses"]["200"]["content"]
+    content = schema["paths"][path]["post"]["responses"]["200"]["content"]
 
-    assert content["application/json"]["schema"]["$ref"] == "#/components/schemas/ChatCompletionResponse"
+    assert content["application/json"]["schema"]["$ref"] == "#/components/schemas/ConversationTurnResponse"
     assert "text/event-stream" in content
 
 
-def test_the_event_stream_schema_describes_every_status_event_in_full() -> None:
+@pytest.mark.parametrize("path", TURN_PATHS)
+def test_the_event_stream_schema_describes_every_status_event_in_full(path: str) -> None:
     """A renamed or added status changes the published schema, which says it covers status events only."""
     schema = assemble_app().openapi()
-    content = schema["paths"][COMPLETIONS_PATH]["post"]["responses"]["200"]["content"]
+    content = schema["paths"][path]["post"]["responses"]["200"]["content"]
     stream_schema = content["text/event-stream"]["schema"]
     events = {event["title"]: event for event in stream_schema["anyOf"]}
 
@@ -43,7 +48,7 @@ def test_the_event_stream_schema_describes_every_status_event_in_full() -> None:
 
 
 class TestTheRequestMustCarryAUserTurn:
-    """A completion is a reply to something a user sent.
+    """A reply answers something a user sent.
 
     Downstream code reads the last user message to know what to answer, judge for scope and
     retrieve against. A request with no user turn at all has nothing to answer, and letting it
@@ -53,14 +58,14 @@ class TestTheRequestMustCarryAUserTurn:
 
     def test_a_request_with_no_user_message_is_rejected(self) -> None:
         with pytest.raises(ValidationError, match="user message"):
-            ChatCompletionRequest(
+            ConversationTurnRequest(
                 llm_config_id=1,
                 messages=[ChatMessage(role="assistant", content="how can I help?")],
             )
 
     def test_a_user_message_anywhere_in_the_list_satisfies_it(self) -> None:
         """A system preamble ahead of the user's turn is normal, not malformed."""
-        request = ChatCompletionRequest(
+        request = ConversationTurnRequest(
             llm_config_id=1,
             messages=[
                 ChatMessage(role="system", content="be concise"),
@@ -72,7 +77,7 @@ class TestTheRequestMustCarryAUserTurn:
 
     def test_a_user_turn_with_no_text_is_still_a_user_turn(self) -> None:
         """Sending a document with no words is a real request; only the text is absent."""
-        request = ChatCompletionRequest(
+        request = ConversationTurnRequest(
             llm_config_id=1,
             messages=[
                 ChatMessage(

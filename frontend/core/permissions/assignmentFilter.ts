@@ -1,5 +1,5 @@
 import { parseQuery } from "@/core/components/ui/QueryFilterBar/queryFilter";
-import { MAX_ASSIGNMENT_SEARCH_LENGTH, SCOPES } from "@/core/permissions/constants";
+import { MAX_SEARCH_QUERY_LENGTH, SCOPES } from "@/core/permissions/constants";
 import type { RoleResponse } from "@/core/permissions/types";
 
 /** The filter key that narrows People & access by role, as in `role:admin`. */
@@ -36,7 +36,7 @@ export function getAssignmentFilters(
     .map((role) => role.id);
   const scopes = SCOPES.filter((scope) => scopeValues?.has(scope));
   return {
-    search: searchWords.join(" ").slice(0, MAX_ASSIGNMENT_SEARCH_LENGTH),
+    search: searchWords.join(" ").slice(0, MAX_SEARCH_QUERY_LENGTH),
     roleIds,
     scopes,
     hasNoMatches:
