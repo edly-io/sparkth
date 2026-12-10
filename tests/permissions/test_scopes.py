@@ -9,8 +9,8 @@ from sparkth.core.permissions.scopes import (
     PERMISSION_SCOPES,
     ObjectlessPermissionScope,
     PermissionScope,
-    build_scope_path,
     get_permission_scope,
+    get_scope_path,
 )
 from sparkth.core.permissions.scopes.mixins import (
     SCOPE_OBJECT_MODELS,
@@ -126,18 +126,18 @@ class TestScopeChain:
         assert course.scope_chain(None) == [("course", None), ("global", None)]
 
 
-def test_build_scope_path_for_root_level_object() -> None:
+def test_get_scope_path_for_root_level_object() -> None:
     org = PermissionScope("org", parent=GLOBAL)
 
-    assert build_scope_path(org, "5") == "org:5"
+    assert get_scope_path(org, "5") == "org:5"
 
 
-def test_build_scope_path_appends_to_parent_path() -> None:
+def test_get_scope_path_appends_to_parent_path() -> None:
     org = PermissionScope("org", parent=GLOBAL)
     course = PermissionScope("course", parent=org)
     quiz = PermissionScope("quiz", parent=course)
 
-    assert build_scope_path(quiz, "777", "org:5/course:123") == "org:5/course:123/quiz:777"
+    assert get_scope_path(quiz, "777", "org:5/course:123") == "org:5/course:123/quiz:777"
 
 
 def test_scope_chain_from_path_returns_pairs_leaf_to_root_then_objectless_ancestors() -> None:
@@ -210,11 +210,11 @@ def test_scope_chain_rejects_a_segment_without_a_colon(scope_path: str) -> None:
         course.scope_chain(scope_path)
 
 
-def test_build_scope_path_rejects_an_id_containing_a_slash() -> None:
+def test_get_scope_path_rejects_an_id_containing_a_slash() -> None:
     org = PermissionScope("org", parent=GLOBAL)
 
     with pytest.raises(InvalidScopeObjectId):
-        build_scope_path(org, "5/course:9")
+        get_scope_path(org, "5/course:9")
 
 
 class _Widget(ScopeObjectMixin, table=True):

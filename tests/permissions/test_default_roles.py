@@ -11,7 +11,7 @@ from sparkth.core.permissions.constants import DEFAULT_ROLES
 from sparkth.core.permissions.exceptions import RoleNotFound
 from sparkth.core.permissions.models import Role, RoleAssignment
 from sparkth.lib.permissions import PLUGIN_USE, PLUGIN_USER_ROLE, SPARKTH_USER_ROLE, assign_default_roles, can
-from sparkth.lib.permissions.scopes import GLOBAL, PLUGIN, USER, build_scope_path
+from sparkth.lib.permissions.scopes import GLOBAL, PLUGIN, USER, get_scope_path
 from sparkth.lib.testing import make_role, make_user
 from sparkth.services.whitelist import WhitelistService
 
@@ -75,7 +75,7 @@ async def test_default_roles_let_a_user_use_any_plugin(session: AsyncSession) ->
     assert user.id is not None
     await assign_default_roles(user.id, session)
 
-    assert await can(user, PLUGIN_USE, PLUGIN, build_scope_path(PLUGIN, "slack"), session)
+    assert await can(user, PLUGIN_USE, PLUGIN, get_scope_path(PLUGIN, "slack"), session)
 
 
 async def _seed_role_and_bystander(session: AsyncSession) -> None:

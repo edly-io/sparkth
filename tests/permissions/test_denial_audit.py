@@ -17,7 +17,7 @@ from sparkth.core.permissions.scopes import PERMISSION_SCOPES, PermissionScope
 from sparkth.core.security import create_access_token
 from sparkth.lib.auth import bind_request_user
 from sparkth.lib.permissions import Permission
-from sparkth.lib.permissions.scopes import GLOBAL, build_scope_path
+from sparkth.lib.permissions.scopes import GLOBAL, get_scope_path
 from sparkth.lib.testing import AuditEventsFetcher
 
 ROLES_URL = "/api/v1/permissions/roles"
@@ -200,7 +200,7 @@ async def test_a_denial_is_recorded_without_refusing_a_request(
     user = await _user(session, "recorded-hank")
     bind_request_user(user)
 
-    await Permission("quiz.read").record_denial(quiz_scope, build_scope_path(quiz_scope, "7"))
+    await Permission("quiz.read").record_denial(quiz_scope, get_scope_path(quiz_scope, "7"))
 
     (event,) = await audit_events()
     assert (event.category, event.action, event.outcome) == ("permission", "denied", "denied")
