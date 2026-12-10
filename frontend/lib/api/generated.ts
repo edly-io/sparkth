@@ -1096,13 +1096,13 @@ export interface paths {
         };
         /**
          * List Groups
-         * @description List the groups the caller may read. Returns a list of GroupResponse (id, name, description).
+         * @description List the groups the caller may read. Returns the details of each group.
          */
         get: operations["list_groups_api_v1_permissions_groups_get"];
         put?: never;
         /**
          * Create Group
-         * @description Create a group. Returns the created GroupResponse (id, name, description).
+         * @description Create a group. Returns the details of the created group.
          */
         post: operations["create_group_api_v1_permissions_groups_post"];
         delete?: never;
@@ -1120,7 +1120,7 @@ export interface paths {
         };
         /**
          * Get Group
-         * @description Fetch a group by id. Returns its GroupResponse (id, name, description).
+         * @description Fetch a group by id. Returns the details of the group.
          */
         get: operations["get_group_api_v1_permissions_groups__group_id__get"];
         put?: never;
@@ -1134,7 +1134,7 @@ export interface paths {
         head?: never;
         /**
          * Update Group
-         * @description Update a group's name and/or description. Returns the updated GroupResponse.
+         * @description Update a group's name and/or description. Returns the details of the updated group.
          */
         patch: operations["update_group_api_v1_permissions_groups__group_id__patch"];
         trace?: never;
@@ -2767,8 +2767,18 @@ export interface components {
             description: string | null;
             /** Id */
             id: number;
+            /**
+             * Member Count
+             * @description How many members the group has. Deleted accounts are left out.
+             */
+            member_count: number;
             /** Name */
             name: string;
+            /**
+             * Role Count
+             * @description How many roles the group holds. A role held at several scopes counts once.
+             */
+            role_count: number;
         };
         /**
          * GroupRoleAssignmentResponse
