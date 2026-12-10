@@ -12,8 +12,15 @@ import { displayNameOf } from "@/core/plugins/metadata";
 import type { PluginState } from "@/core/plugins/types";
 import type { GroupResponse, RoleResponse, Scope, ScopeObject } from "@/core/permissions/types";
 
-/** The catalog section a scope's object search takes its words from. */
-type ObjectKind = "plugins" | "groups" | "roles";
+/** The type of object a scope names, spelled as the catalog section its search takes words from. */
+type ObjectType = "plugins" | "groups" | "roles";
+
+/** The scopes that name one of their objects, with the type of object each names. */
+const OBJECT_TYPES: Record<string, ObjectType | undefined> = {
+  plugin: "plugins",
+  group: "groups",
+  role: "roles",
+};
 
 /**
  * Lets the user choose where a role applies: one of `scopes`, and which plugin, group or role for
@@ -40,29 +47,26 @@ export function ScopePicker({
   const getScopeLabel = useScopeLabel();
   const warningId = useId();
   const radioName = useId();
-  // Built once per list, so the search sees the same options on every render and keeps its highlight.
-  const pluginObjects = useMemo(
-    () =>
-      (plugins ?? []).map((plugin) => ({ id: plugin.plugin_name, name: displayNameOf(plugin) })),
-    [plugins],
-  );
-  const groupObjects = useMemo(
-    () => groups.map((group) => ({ id: String(group.id), name: group.name })),
-    [groups],
-  );
-  const roleObjects = useMemo(
-    () => roles.map((role) => ({ id: String(role.id), name: formatRoleName(role.name) })),
-    [roles],
-  );
-  // The scopes that name one of their objects, with the list to search for it.
-  const objectSearches: Record<string, { kind: ObjectKind; options: ScopeObject[] } | undefined> = {
-    plugin: { kind: "plugins", options: pluginObjects },
-    group: { kind: "groups", options: groupObjects },
-    role: { kind: "roles", options: roleObjects },
-  };
-  const objectSearch = value ? objectSearches[value.name] : undefined;
+  const objectType = value ? OBJECT_TYPES[value.name] : undefined;
+  // Built once per scope and list, so the search sees the same options on every render and keeps
+  // its highlight.
+  const objects = useMemo((): ScopeObject[] => {
+    switch (objectType) {
+      case "plugins":
+        return (plugins ?? []).map((plugin) => ({
+          id: plugin.plugin_name,
+          name: displayNameOf(plugin),
+        }));
+      case "groups":
+        return groups.map((group) => ({ id: String(group.id), name: group.name }));
+      case "roles":
+        return roles.map((role) => ({ id: String(role.id), name: formatRoleName(role.name) }));
+      default:
+        return [];
+    }
+  }, [objectType, plugins, groups, roles]);
   const offeredScopes = scopes.filter(
-    (scope) => OBJECTLESS_SCOPES.includes(scope) || scope in objectSearches,
+    (scope) => OBJECTLESS_SCOPES.includes(scope) || scope in OBJECT_TYPES,
   );
 
   if (offeredScopes.length === 0) {
@@ -113,11 +117,11 @@ export function ScopePicker({
         </Alert>
       ) : (
         value &&
-        objectSearch && (
+        objectType && (
           <ObjectSearch
             key={value.name}
-            kind={objectSearch.kind}
-            options={objectSearch.options}
+            objectType={objectType}
+            options={objects}
             value={value.object}
             onChange={(object) => onChange({ name: value.name, object })}
           />
@@ -139,12 +143,12 @@ export function ScopePicker({
  * chosen.
  */
 function ObjectSearch({
-  kind,
+  objectType,
   options,
   value,
   onChange,
 }: {
-  kind: ObjectKind;
+  objectType: ObjectType;
   options: ScopeObject[];
   value: ScopeObject | null;
   onChange: (object: ScopeObject | null) => void;
@@ -155,9 +159,9 @@ function ObjectSearch({
   return (
     <div className="max-w-xl">
       <Combobox
-        label={t(`scope.${kind}.which`)}
-        listLabel={t(`${kind}.listLabel`)}
-        placeholder={t(`scope.${kind}.placeholder`)}
+        label={t(`scope.${objectType}.which`)}
+        listLabel={t(`${objectType}.listLabel`)}
+        placeholder={t(`scope.${objectType}.placeholder`)}
         search={value?.name ?? search}
         onSearchChange={(text) => {
           setSearch(text);
@@ -174,8 +178,8 @@ function ObjectSearch({
           onChange(option);
         }}
         isOptionSelected={(option) => option.id === value?.id}
-        showAllLabel={t(`${kind}.showAll`)}
-        emptyMessage={t(`${kind}.noMatches`, { search: search.trim() })}
+        showAllLabel={t(`${objectType}.showAll`)}
+        emptyMessage={t(`${objectType}.noMatches`, { search: search.trim() })}
       />
     </div>
   );
