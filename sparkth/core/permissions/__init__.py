@@ -23,7 +23,7 @@ from sparkth.core.permissions.dependencies import build_scope_path_dependency
 from sparkth.core.permissions.engine import can, get_accessible_scope_grants, get_accessible_scope_object_ids
 from sparkth.core.permissions.enums import PermissionRisk
 from sparkth.core.permissions.exceptions import PermissionNotFound
-from sparkth.core.permissions.scopes import GLOBAL, PermissionScope
+from sparkth.core.permissions.scopes import GLOBAL, GROUP, PLUGIN, ROLE, USER, WHITELIST, PermissionScope
 from sparkth.core.permissions.scopes.mixins import SCOPE_OBJECT_MODELS, ScopeObjectMixin
 from sparkth.lib.audit import record_event_now
 from sparkth.lib.audit.events import AuditOutcome, AuditTarget, PermissionDeniedAuditEvent
@@ -42,10 +42,17 @@ def _describe_checked_scope(permission_scope: PermissionScope, scope_path: str |
 class Permission:
     """A permission a role can hold, and what it is for as people read it.
 
-    ``label``, ``description`` and ``category`` are English marked for translation, translated when
-    shown, and ``category`` groups related permissions. ``risks`` are the reasons to think twice before
-    granting it, and ``requires`` holds the permissions a holder also needs for it to be of use; none
-    is declared today, as the permission system has no hierarchy yet.
+    Attributes:
+        name: The name checks and grants refer to it by.
+        label: The name people see for it, such as "Create roles".
+        description: One sentence on what it allows.
+        category: The group it is listed under.
+        scopes: The scopes it declares. It can be granted at each of them.
+        allowed_at_parent_scopes: Whether it can also be granted at every parent of those scopes.
+        grantable_scopes: Every scope it can be granted at.
+        risks: The reasons to think twice before granting it.
+        requires: The permissions a holder also needs for it to be of use. None is declared today, as
+            the permission system has no hierarchy yet.
     """
 
     def __init__(
@@ -54,15 +61,32 @@ class Permission:
         label: str = "",
         description: str = "",
         category: str = "",
+        scopes: tuple[PermissionScope, ...] = (GLOBAL,),
+        allowed_at_parent_scopes: bool = True,
         risks: tuple[PermissionRisk, ...] = (),
         requires: tuple["Permission", ...] = (),
     ) -> None:
+        """Create a permission without registering it.
+
+        Args:
+            name: The name checks and grants refer to it by.
+            label: The name people see for it, such as "Create roles".
+            description: One sentence on what it allows.
+            category: The group it is listed under.
+            scopes: The scopes it declares. It can be granted at each of them.
+            allowed_at_parent_scopes: Whether it can also be granted at every parent of those scopes.
+            risks: The reasons to think twice before granting it.
+            requires: The permissions a holder also needs for it to be of use.
+        """
         self.name = name
         self.label = label
         self.description = description
         self.category = category
+        self.scopes = scopes
+        self.allowed_at_parent_scopes = allowed_at_parent_scopes
         self.risks = risks
         self.requires = requires
+        self.grantable_scopes = self._get_grantable_scopes()
 
     @classmethod
     def create(
@@ -71,17 +95,59 @@ class Permission:
         label: str,
         description: str,
         category: str,
+        scopes: tuple[PermissionScope, ...],
+        allowed_at_parent_scopes: bool = True,
         risks: tuple[PermissionRisk, ...] = (),
         requires: tuple["Permission", ...] = (),
     ) -> "Permission":
-        """Create a permission, with what it is for, and register it on the PERMISSIONS hook.
+        """Create a permission and register it.
 
-        Use this, not the bare ``Permission(name)`` constructor — the constructor does not
-        register (it is internal/test-only), and an unregistered permission authorizes nothing.
+        Declare every permission this way. A permission built with the constructor is not registered,
+        and an unregistered permission authorizes nothing.
+
+        Args:
+            name: The name checks and grants refer to it by.
+            label: The name people see for it, such as "Create roles".
+            description: One sentence on what it allows.
+            category: The group it is listed under.
+            scopes: The scopes it declares. It can be granted at each of them.
+            allowed_at_parent_scopes: Whether it can also be granted at every parent of those scopes.
+            risks: The reasons to think twice before granting it.
+            requires: The permissions a holder also needs for it to be of use.
+
+        Returns:
+            The registered permission.
+
+        Raises:
+            ValueError: A permission with that name is already registered.
         """
-        permission = cls(name, label, description, category, risks, requires)
+        permission = cls(name, label, description, category, scopes, allowed_at_parent_scopes, risks, requires)
         PERMISSIONS.add_item(permission)
         return permission
+
+    def _get_grantable_scopes(self) -> frozenset[PermissionScope]:
+        """Work out the scopes this permission can be granted at.
+
+        Returns:
+            Its own scopes alone when it is not allowed at parent scopes. Otherwise its scopes and every
+            parent of them.
+        """
+        grantable_scopes = set(self.scopes)
+        if self.allowed_at_parent_scopes:
+            for scope in self.scopes:
+                grantable_scopes.update(scope.get_parents())
+        return frozenset(grantable_scopes)
+
+    def is_grantable_at(self, permission_scope: PermissionScope) -> bool:
+        """Return whether this permission can be granted at ``permission_scope``.
+
+        Args:
+            permission_scope: The scope to ask about.
+
+        Returns:
+            True if ``permission_scope`` is one of the scopes it can be granted at.
+        """
+        return permission_scope in self.grantable_scopes
 
     async def _deny(self, permission_scope: PermissionScope, scope_path: str | None) -> NoReturn:
         """Record the refusal as a ``permission.denied`` audit event, then raise 403.
@@ -303,18 +369,21 @@ EMAIL_WHITELIST_READ = Permission.create(
     gettext_noop("See the whitelist"),
     gettext_noop("View which emails and domains may sign up."),
     _REGISTRATION_WHITELIST,
+    (WHITELIST,),
 )
 EMAIL_WHITELIST_CREATE = Permission.create(
     "email.whitelist.create",
     gettext_noop("Add to the whitelist"),
     gettext_noop("Let a new email or domain sign up."),
     _REGISTRATION_WHITELIST,
+    (WHITELIST,),
 )
 EMAIL_WHITELIST_DELETE = Permission.create(
     "email.whitelist.delete",
     gettext_noop("Remove from the whitelist"),
     gettext_noop("Stop an email or domain from signing up."),
     _REGISTRATION_WHITELIST,
+    (WHITELIST,),
     risks=(PermissionRisk.DELETES,),
 )
 
@@ -325,6 +394,7 @@ ROLE_CREATE = Permission.create(
     gettext_noop("Create roles"),
     gettext_noop("Add new roles."),
     _USERS_AND_ACCESS,
+    (GLOBAL,),
     risks=(PermissionRisk.DELEGATES_ACCESS,),
 )
 ROLE_READ = Permission.create(
@@ -332,6 +402,7 @@ ROLE_READ = Permission.create(
     gettext_noop("See roles"),
     gettext_noop("Open the list of roles, what each one allows and who holds it."),
     _USERS_AND_ACCESS,
+    (ROLE,),
     risks=(PermissionRisk.PRIVATE_DATA,),
 )
 ROLE_UPDATE = Permission.create(
@@ -339,6 +410,7 @@ ROLE_UPDATE = Permission.create(
     gettext_noop("Edit roles"),
     gettext_noop("Rename roles and change their permissions."),
     _USERS_AND_ACCESS,
+    (ROLE,),
     risks=(PermissionRisk.DELEGATES_ACCESS,),
 )
 ROLE_DELETE = Permission.create(
@@ -346,6 +418,7 @@ ROLE_DELETE = Permission.create(
     gettext_noop("Delete roles"),
     gettext_noop("Delete custom roles and take them away from everyone."),
     _USERS_AND_ACCESS,
+    (ROLE,),
     risks=(PermissionRisk.DELETES,),
 )
 ROLE_ASSIGN = Permission.create(
@@ -353,6 +426,7 @@ ROLE_ASSIGN = Permission.create(
     gettext_noop("Give roles"),
     gettext_noop("Give a role to people or groups."),
     _USERS_AND_ACCESS,
+    (ROLE,),
     risks=(PermissionRisk.DELEGATES_ACCESS,),
 )
 ROLE_REVOKE = Permission.create(
@@ -360,6 +434,7 @@ ROLE_REVOKE = Permission.create(
     gettext_noop("Take roles away"),
     gettext_noop("Take a role away from people or groups."),
     _USERS_AND_ACCESS,
+    (ROLE,),
 )
 
 # The group-management permissions gate the group-management API (sparkth/api/v1/permissions).
@@ -370,12 +445,14 @@ GROUP_CREATE = Permission.create(
     gettext_noop("Create groups"),
     gettext_noop("Add new groups."),
     _USERS_AND_ACCESS,
+    (GLOBAL,),
 )
 GROUP_READ = Permission.create(
     "group.read",
     gettext_noop("See groups"),
     gettext_noop("Open groups and their members."),
     _USERS_AND_ACCESS,
+    (GROUP,),
     risks=(PermissionRisk.PRIVATE_DATA,),
 )
 GROUP_UPDATE = Permission.create(
@@ -383,6 +460,7 @@ GROUP_UPDATE = Permission.create(
     gettext_noop("Edit groups"),
     gettext_noop("Rename groups and change their description."),
     _USERS_AND_ACCESS,
+    (GROUP,),
     risks=(PermissionRisk.DELEGATES_ACCESS,),
 )
 GROUP_DELETE = Permission.create(
@@ -390,6 +468,7 @@ GROUP_DELETE = Permission.create(
     gettext_noop("Delete groups"),
     gettext_noop("Delete groups and take their roles away from their members."),
     _USERS_AND_ACCESS,
+    (GROUP,),
     risks=(PermissionRisk.DELETES,),
 )
 GROUP_MEMBER_ADD = Permission.create(
@@ -397,6 +476,7 @@ GROUP_MEMBER_ADD = Permission.create(
     gettext_noop("Add group members"),
     gettext_noop("Add people to groups, giving them the group's roles."),
     _USERS_AND_ACCESS,
+    (GROUP,),
     risks=(PermissionRisk.DELEGATES_ACCESS,),
 )
 GROUP_MEMBER_REMOVE = Permission.create(
@@ -404,6 +484,7 @@ GROUP_MEMBER_REMOVE = Permission.create(
     gettext_noop("Remove group members"),
     gettext_noop("Take people out of groups, and the group's roles with them."),
     _USERS_AND_ACCESS,
+    (GROUP,),
 )
 
 # Reading the permission vocabulary itself (the assignable-permissions listing), distinct from
@@ -413,6 +494,7 @@ PERMISSION_READ = Permission.create(
     gettext_noop("See permissions"),
     gettext_noop("List the permissions a role can hold."),
     _USERS_AND_ACCESS,
+    (GLOBAL,),
 )
 
 # The analytics read permission gates the in-app analytics dashboards / read API.
@@ -421,6 +503,7 @@ ANALYTICS_READ = Permission.create(
     gettext_noop("View analytics"),
     gettext_noop("Open the analytics dashboards and run Explore queries."),
     _ANALYTICS_AND_AUDIT,
+    (PLUGIN,),
 )
 
 # The audit read permission gates querying and exporting the audit trail.
@@ -429,6 +512,7 @@ AUDIT_READ = Permission.create(
     gettext_noop("View the audit log"),
     gettext_noop("Read and export the record of every access change."),
     _ANALYTICS_AND_AUDIT,
+    (GLOBAL,),
     risks=(PermissionRisk.PRIVATE_DATA,),
 )
 
@@ -439,6 +523,7 @@ USER_READ = Permission.create(
     gettext_noop("See information about users"),
     gettext_noop("List the users in Sparkth with their information."),
     _USERS_AND_ACCESS,
+    (GLOBAL,),
     risks=(PermissionRisk.PRIVATE_DATA,),
 )
 
@@ -448,24 +533,28 @@ LLM_CONFIG_CREATE = Permission.create(
     gettext_noop("Add AI keys"),
     gettext_noop("Save a new AI provider and key."),
     _AI_KEYS,
+    (USER,),
 )
 LLM_CONFIG_READ = Permission.create(
     "llm.config.read",
     gettext_noop("See AI key settings"),
     gettext_noop("View saved AI providers and models."),
     _AI_KEYS,
+    (USER,),
 )
 LLM_CONFIG_UPDATE = Permission.create(
     "llm.config.update",
     gettext_noop("Change AI keys"),
     gettext_noop("Edit, rotate or switch the active AI key."),
     _AI_KEYS,
+    (USER,),
 )
 LLM_CONFIG_DELETE = Permission.create(
     "llm.config.delete",
     gettext_noop("Delete AI keys"),
     gettext_noop("Remove saved AI keys."),
     _AI_KEYS,
+    (USER,),
 )
 
 # Using a plugin's feature routes, checked at the plugin scope of the plugin's name.
@@ -474,6 +563,7 @@ PLUGIN_USE = Permission.create(
     gettext_noop("Use plugins"),
     gettext_noop("Use a plugin's features, such as Compose or Google Drive."),
     _PLUGINS_AND_FILES,
+    (PLUGIN,),
 )
 
 # Switching a plugin on or off for everyone, checked at the plugin scope of the plugin's name.
@@ -482,6 +572,7 @@ PLUGIN_MANAGE = Permission.create(
     gettext_noop("Switch plugins on or off"),
     gettext_noop("Turn a plugin on or off for every user, which hides it and refuses its requests."),
     _PLUGINS_AND_FILES,
+    (PLUGIN,),
 )
 
 # Uploading files, checked at the user scope of the uploader.
@@ -490,4 +581,5 @@ FILE_UPLOAD = Permission.create(
     gettext_noop("Upload files"),
     gettext_noop("Upload files to read in conversations."),
     _PLUGINS_AND_FILES,
+    (USER,),
 )

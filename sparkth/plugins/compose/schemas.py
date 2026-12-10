@@ -4,9 +4,10 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from sparkth.plugins.compose.constants import MAX_COMBINED_UPLOAD_MB
+from sparkth.plugins.compose.constants import MAX_UPLOADED_FILE_TEXT_CHARS
+from sparkth.plugins.compose.context.files import FileUsage
 from sparkth.plugins.compose.enums import (
     DocumentSectionProcessingStatus,
     ResponseGenerationStatus,
@@ -58,11 +59,17 @@ class ChatMessage(BaseModel):
 
 
 class UploadedFile(BaseModel):
-    """A file uploaded from the computer, as the text read from it."""
+    """A file uploaded from the computer, as the text read from it.
+
+    Attributes:
+        name: The file's name.
+        text: The text read from the file.
+        size: The file's size in bytes; 0 when the size is not given.
+    """
 
     name: str = Field(max_length=255)
-    # A file with more text than a conversation may keep can never be accepted.
-    text: str = Field(max_length=MAX_COMBINED_UPLOAD_MB * 1024 * 1024)
+    text: str = Field(max_length=MAX_UPLOADED_FILE_TEXT_CHARS)
+    size: int = Field(default=0, ge=0)
 
 
 class ToolCall(BaseModel):
@@ -71,24 +78,22 @@ class ToolCall(BaseModel):
     arguments: dict[str, Any]
 
 
-class ChatCompletionRequest(BaseModel):
-    llm_config_id: int = Field(..., description="ID of the LLMConfig to use for this completion")
+class ConversationTurnRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    llm_config_id: int = Field(..., description="ID of the LLMConfig to use for this turn")
     model_override: str | None = Field(
         default=None,
         description="Overrides the model in the selected LLMConfig",
     )
     messages: list[ChatMessage] = Field(..., min_length=1)
-    conversation_id: UUID | None = Field(default=None)
     temperature: float = Field(default=0.7, ge=0.0, le=2.0)
     max_tokens: int | None = Field(default=None, gt=0)
     stream: bool = Field(default=False)
     document_ids: list[int] | None = Field(
         default=None,
         max_length=20,
-        description=(
-            "Document IDs to attach to the conversation before processing "
-            "(used when attaching documents on a new conversation)."
-        ),
+        description="Document IDs to attach to the conversation before processing.",
     )
     turn_id: UUID | None = Field(
         default=None,
@@ -102,7 +107,7 @@ class ChatCompletionRequest(BaseModel):
     @field_validator("messages")
     @classmethod
     def validate_a_user_turn_is_present(cls, v: list[ChatMessage]) -> list[ChatMessage]:
-        """A completion answers something a user sent, so one user turn is the minimum.
+        """A reply answers something a user sent, so one user turn is the minimum.
 
         Downstream the last user message is what gets answered, judged for scope and retrieved
         against. Without one there is nothing to answer, and every reader of it would need
@@ -114,7 +119,7 @@ class ChatCompletionRequest(BaseModel):
         return v
 
 
-class ChatCompletionResponse(BaseModel):
+class ConversationTurnResponse(BaseModel):
     message: ChatMessage
     conversation_id: UUID | None = None
     model: str
@@ -198,6 +203,7 @@ class MessageResponse(BaseModel):
     rag_sections: list[RagSection] | None = None
     tool_calls: list[PersistedToolCall] | None = None
     plan: PlanSnapshot | None = None
+    pruned_file_usages: list[FileUsage] | None = None
     is_error: bool = False
     stopped: bool = False
 
@@ -244,10 +250,14 @@ class AttachedDocumentResponse(BaseModel):
 
 
 class UploadedFileResponse(BaseModel):
-    """A file uploaded from the computer that a conversation still has, without its text."""
+    """The name and size of a file uploaded to a conversation.
+
+    Attributes:
+        name: The file's name.
+        size: The file's size in bytes, which is what counts toward the conversation's upload limit.
+    """
 
     name: str
-    # The length of the file's text, which is what counts toward the conversation's upload limit.
     size: int
 
 

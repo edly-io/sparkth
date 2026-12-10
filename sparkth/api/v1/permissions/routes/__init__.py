@@ -47,6 +47,7 @@ def _build_permission_response(permission: Permission) -> PermissionResponse:
         category=gettext(permission.category),
         risks=list(permission.risks),
         requires=[required.name for required in permission.requires],
+        scopes=sorted(scope.name for scope in permission.grantable_scopes),
     )
 
 
@@ -56,8 +57,8 @@ def _build_permission_response(permission: Permission) -> PermissionResponse:
     dependencies=[Depends(PERMISSION_READ.require_globally())],
 )
 async def list_permissions() -> list[PermissionResponse]:
-    """List the permissions a role can hold, each with its label, description, category, risks and the
-    permissions it needs, in the request's language."""
+    """List the permissions a role can hold, each with its label, description, category, risks, the
+    permissions it needs and the scopes it can be granted at, in the request's language."""
     return [_build_permission_response(permission) for permission in PERMISSIONS.iter_values()]
 
 

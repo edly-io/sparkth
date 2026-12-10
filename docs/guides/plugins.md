@@ -231,7 +231,7 @@ from sparkth.lib.config.hooks import CONFIG_SCHEMAS
 from sparkth.lib.mcp.hooks import MCP_TOOLS, Tool
 from sparkth.lib.i18n import gettext_noop
 from sparkth.lib.permissions import PLUGIN_USE, Permission
-from sparkth.lib.permissions.scopes import PLUGIN
+from sparkth.lib.permissions.scopes import GLOBAL, PLUGIN
 from sparkth.lib.routes import register_router
 from sparkth.lib.plugins import SparkthPlugin
 
@@ -243,6 +243,8 @@ MYAPP_PROCESS = Permission.create(
     gettext_noop("Process data"),
     gettext_noop("Run My App on the data you give it."),
     gettext_noop("My App"),
+    # the scopes it can be granted at
+    (GLOBAL,),
 )
 
 

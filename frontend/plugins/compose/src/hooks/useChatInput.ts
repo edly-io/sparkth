@@ -9,7 +9,7 @@ import {
   removeConversationUploadedFile,
 } from "@/plugins/compose/src/client";
 import { uploadFile, UploadResponse } from "@/plugins/compose/src/upload";
-import { MAX_COMBINED_UPLOAD_BYTES, MAX_COMBINED_UPLOAD_MB } from "@/plugins/compose/src/constants";
+import { MAX_COMBINED_UPLOAD_BYTES } from "@/plugins/compose/src/constants";
 import type { AttachedDocument, AttachmentSource } from "@/plugins/compose/src/slots/attachments";
 
 interface UseChatInputProps {
@@ -94,7 +94,7 @@ export function useChatInput({
     const listedBytes = listedUploads.reduce((total, a) => total + a.size, 0);
     const newBytes = newFiles.reduce((total, file) => total + file.size, 0);
     if (listedBytes + newBytes > MAX_COMBINED_UPLOAD_BYTES) {
-      setUploadError(t("uploadLimitExceeded", { limitMb: MAX_COMBINED_UPLOAD_MB }));
+      setUploadError(t("uploadLimitExceeded", { limitKb: MAX_COMBINED_UPLOAD_BYTES / 1024 }));
       return;
     }
 

@@ -28,6 +28,8 @@ from sparkth.lib.rag import (
 from sparkth.lib.testing import AddTranslation, ScriptedChatModel
 from sparkth.plugins.compose.analytics import AnalyticsAttribution, StopPoint
 from sparkth.plugins.compose.constants import SSE_HEARTBEAT
+from sparkth.plugins.compose.context import Context
+from sparkth.plugins.compose.context.files import FileContext, FileUsage
 from sparkth.plugins.compose.detached import join_live_tasks
 from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep
 from sparkth.plugins.compose.planner.types import PlanSnapshot
@@ -97,6 +99,7 @@ def _make_processor(
     user_id: int | None = None,
     agent_tools: tuple[Tool, ...] = (),
     existing_plan: ExistingPlan | None = None,
+    context: Context | None = None,
 ) -> ComposeStreamProcessor:
     conversation = MagicMock()
     conversation.id = 1
@@ -110,7 +113,11 @@ def _make_processor(
         service=service,
         user_id=user_id,
         turn_id=turn_id,
-        planner_setup=replace(handing_off_to(replace(STUB_AGENT, tools=agent_tools)), existing_plan=existing_plan),
+        planner_setup=replace(
+            handing_off_to(replace(STUB_AGENT, tools=agent_tools)),
+            existing_plan=existing_plan,
+            context=context if context is not None else Context(),
+        ),
     )
 
 
@@ -668,6 +675,41 @@ class TestASteppedTurn:
         assert [row.get("is_error", False) for row in _stored_replies(processor)] == [True]
 
 
+class TestFilesNotUsedInFull:
+    CONTEXT = Context(FileContext(pruned_file_usages=[FileUsage("notes.txt", 60), FileUsage("late.txt", 0)]))
+    PRUNED_FILE_USAGES = [{"name": "notes.txt", "retained_percent": 60}, {"name": "late.txt", "retained_percent": 0}]
+
+    @pytest.mark.asyncio
+    async def test_a_reply_is_stored_and_sent_with_them(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(STREAM_TURN, HELLO_WORLD_TURN)
+        processor = _make_processor(context=self.CONTEXT)
+
+        payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
+
+        assert payloads[-1]["message"]["pruned_file_usages"] == self.PRUNED_FILE_USAGES
+        assert _stored_replies(processor)[-1]["metadata"]["pruned_file_usages"] == self.PRUNED_FILE_USAGES
+
+    @pytest.mark.asyncio
+    async def test_a_reply_whose_files_are_all_used_in_full_has_none(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(STREAM_TURN, HELLO_WORLD_TURN)
+        processor = _make_processor()
+
+        payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
+
+        assert payloads[-1]["message"]["pruned_file_usages"] is None
+        assert _stored_replies(processor)[-1].get("metadata") is None
+
+    @pytest.mark.asyncio
+    async def test_a_reply_cut_off_by_a_failure_is_stored_with_them(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(STREAM_TURN, _failing_mid_reply)
+        processor = _make_processor(context=self.CONTEXT)
+
+        async for _ in processor.stream():
+            pass
+
+        assert _stored_replies(processor)[0]["metadata"]["pruned_file_usages"] == self.PRUNED_FILE_USAGES
+
+
 class TestAFailedToolCall:
     @pytest.mark.asyncio
     async def test_it_is_reported_and_stored_as_failed(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -758,7 +800,7 @@ class TestADocumentSelection:
         processor.analytics = AnalyticsAttribution(provider="openai", actor_id="1")
         module = "sparkth.plugins.compose.routes.utils.stream_processor"
 
-        with patch(f"{module}.emit_completion"), patch(f"{module}.emit_rag_search_completed") as emit_search:
+        with patch(f"{module}.emit_turn_served"), patch(f"{module}.emit_rag_search_completed") as emit_search:
             async for _ in processor.stream():
                 pass
             await join_live_tasks()

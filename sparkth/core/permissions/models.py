@@ -49,7 +49,7 @@ class RoleAssignment(TimestampedModel, SoftDeleteModel, table=True):
             postgresql_where=text("is_deleted = false"),
         ),
         # The (scope, scope_object_id) pairing — objectless scopes name no object, others
-        # must — is enforced in application code (assign_role), not a DB CHECK, so the
+        # must — is enforced in application code (assign_role_to_user), not a DB CHECK, so the
         # database stays ignorant of the scope vocabulary declared via PERMISSION_SCOPES.
     )
 
