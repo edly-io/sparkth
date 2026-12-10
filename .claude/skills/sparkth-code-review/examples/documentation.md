@@ -80,7 +80,7 @@ Real review comments from Sparkth pull requests: docstrings, comments and guides
 
 ## Example 4
 
-**Issue:** Docstrings should not refer to other classes since they can drift.
+**Issue:** Docstrings should not refer to other classes, which can drift, apart from the exceptions the code raises.
 
 `app/core/audit/events.py`
 
@@ -266,3 +266,38 @@ Real review comments from Sparkth pull requests: docstrings, comments and guides
 >
 > if it is still true then it maybe better to keep this one line in about how these role grants are sorted, something
 > like `grants by users are listed first, then grants by groups, then grants by system.`
+
+## Example 12
+
+**Issue:** Name the exceptions a route raises, not the HTTP statuses, and give each case its own hyphen line.
+
+`sparkth/api/v1/permissions/routes/roles.py`
+
+```diff
+     """Make the role grant exactly the listed permissions, in one transaction.
+ 
+     Grants what is missing and revokes what is not listed. Refused with 422, changing nothing, when a
+-    permission being added is not registered, and with 409 for a role shipped with Sparkth. Returns the
+-    updated RoleResponse.
++    permission being added is not registered. Refused with 422 too when it cannot be granted at a scope
++    the role is assigned at. Refused with 409 for a role shipped with Sparkth. Returns the updated
++    RoleResponse.
+     """
+```
+
+**Review:**
+
+> Lets mention the custom exceptions that this route can raise, and not the HTTP status code. The mapping from
+> exception to status code is the job of FastAPI middleware, and anyone who wants to explore that should have to go
+> there, not come here.
+>
+> Furthermore, if we have multiple scenarios to describe lets, such as different HTTP status codes here, lets describe
+> them in separate lines prefixed by a hyphen, like this:
+>
+> ```python
+> """
+> - Refused with 422, changing nothing, when a permission being added is not registered.
+> - Refused with 422 too when it cannot be granted at a scope the role is assigned at.
+> - Refused with 409 for a role shipped with Sparkth. Returns the updated RoleResponse.
+> """
+> ```

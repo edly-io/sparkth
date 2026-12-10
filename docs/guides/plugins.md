@@ -794,13 +794,25 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   refused first message still starts a conversation.
 - **Agent.** The agent runs on the user's model, with Compose's skeleton wrapped around its
   `prompt`. The skeleton owns the date, the assistant's identity, the output language, and the
-  refusal, injection and offering-choices rules, so a prompt must not repeat them. A prompt holds
+  refusal, injection, returning-to-the-planner and offering-choices rules, so a prompt must not repeat them.
+  A prompt holds
   the agent's workflow, plus any language or guardrail rules specific to it. A prompt that shows a
   block of choices as an example takes the block's tag from `OptionsFence` in
   `sparkth.plugins.compose.lib.enums`, never a hand-written copy. A plugin may import from another
   plugin only through that plugin's `lib` package, as here.
 - **Tools.** The agent runs with its own `tools` and no others. A tool call is recorded in
   analytics under the tool's category, or under the agent's name when the tool has none.
+- **Callbacks.** A callback is how an agent tells the planner what happened to the work it was given.
+  Compose adds two callbacks to every agent, so a plugin doesn't register them or mention them in its prompt:
+  - `report_step_outcome` is for an agent performing a step of a plan. The agent calls
+    `report_step_outcome` with `finished` when the step's work is delivered, or with `failed` when
+    the step can't be performed. The call goes in the agent's closing reply to the author. An agent
+    that is still waiting for the author's answer doesn't call `report_step_outcome`, and the step
+    stays in progress. Outside a plan the call does nothing.
+  - `return_message_to_planner` is for a message that has nothing to do with the agent's work. The
+    agent writes nothing to the author, and the planner decides who answers the message instead.
+
+  The author never sees these calls among an agent's tool calls, and they are not audited.
 - **Steps.** A step is one piece of work the planner gives to one agent. It counts as one step
   however many tools that agent calls while doing it. A request
   can need several steps, such as writing a lesson, building an activity for it and publishing both.
@@ -831,8 +843,8 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   Compose writes, not the planner: the tasks done, the tasks left, and the choices to continue or to
   stop here. The plan then waits at that step.
 - **Replies.** Each agent's reply streams as it is written, and a later step reads what earlier steps
-  returned. A step whose agent's last tool call failed could not be done: the turn ends after the
-  agent's reply. On failure, the plan stays at that step as it is not done, and the next message that
+  returned. A step whose agent's last tool call failed, or whose agent reported it failed, could not
+  be done: the turn ends after the agent's reply. On failure, the plan stays at that step as it is not done, and the next message that
   carries the plan on runs it again. After a tool call fails in a step, the author doesn't see what
   the agent writes while it tries again. The rest of the agent's reply shows one whole message at a time. An agent's question or choices
   are the last thing the author reads, and their answer continues that work: a reply that ends with

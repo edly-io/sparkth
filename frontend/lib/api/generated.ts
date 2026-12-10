@@ -1832,7 +1832,7 @@ export interface paths {
         post?: never;
         /**
          * Disconnect Workspace
-         * @description Disconnect the Slack workspace for the current user.
+         * @description Disconnect the instance's Slack workspace.
          */
         delete: operations["disconnect_workspace_api_v1_slack_oauth_disconnect_delete"];
         options?: never;
@@ -1849,7 +1849,7 @@ export interface paths {
         };
         /**
          * Get Connection Status
-         * @description Return Slack connection status for the current user.
+         * @description Return the instance's Slack connection status.
          */
         get: operations["get_connection_status_api_v1_slack_oauth_status_get"];
         put?: never;
