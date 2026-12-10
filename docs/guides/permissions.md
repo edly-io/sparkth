@@ -647,11 +647,14 @@ async def create_course(org: Org, session: AsyncSession) -> Course:
 
 `scope_path` is the parent's path plus the object's own `<scope name>:<scope_id>` segment, derived
 when read, so the stored column never needs the object's own id (which an autoincrement key only
-gets on insert). `scope_id` is the record's `id` as a string; a model keyed by another attribute names
-it in `scope_id_field_name` (`scope_id_field_name = "uuid"`). A table model that overrides `scope_id` is refused
-with `ValueError` when the class is defined. Core finds a table model from its scope with no
-registration code, because every table model that adopts the mixin is registered when the class is
-defined; a scope has at most one table model, and defining a second one raises `ValueError`.
+gets on insert). `scope_id` is the record's `id` as a string. A model keyed by another attribute names
+that attribute in `scope_id_field_name`, as in `scope_id_field_name = "uuid"`. Every table model that
+adopts the mixin is registered under its scope when the class is defined, with no registration code, so
+core can find the table model of a scope. Defining the class raises `ValueError` in two cases:
+
+- The table model overrides `scope_id`.
+- The scope already has another table model.
+
 An id may not contain `/`, since it would add path segments; building the path raises
 `InvalidScopeObjectId`. A root-level object, whose parent scope is objectless, leaves
 `parent_scope_path` as `None`. **Moving an object means rewriting the `parent_scope_path`** of it
@@ -693,11 +696,14 @@ the caller may not use records nothing.
 
 To turn object ids into the paths a check runs at, call `get_scope_paths(scope, ids, session)` from
 `sparkth.lib.permissions`. It returns one `ScopeObjectPath` for each distinct id, in the order given,
-with the id in `scope_object_id` and the path in `scope_path`. The id of a stored object of a scope
-that has a table model gets the object's stored path, ancestors included, so a grant held at an
-ancestor counts. Any other id (no such object, or a scope without a table model) gets the one-segment
-path `<scope name>:<id>`. An id in another spelling of the same value (`07` for `7`, an upper-case
-UUID) gets the path of the same record.
+with the id in `scope_object_id` and the path in `scope_path`. The path depends on what is stored:
+
+- The id of a stored object, in a scope that has a table model, gets the path stored for the object.
+  That path includes the ancestor objects, so a grant held at one of them counts.
+- An id with no stored object gets the one-segment path `<scope name>:<id>`.
+- Every id of a scope that has no table model gets the one-segment path too.
+
+Two spellings of one value (`07` and `7`, or an upper-case UUID) get the path of the same record.
 
 **Check the current user's permissions** — a client (e.g. the web UI) can ask whether the
 authenticated user holds permissions via `POST /api/v1/permissions/can/batch`. The body is a list of
