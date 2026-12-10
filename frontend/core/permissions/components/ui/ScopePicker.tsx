@@ -5,23 +5,19 @@ import { useTranslations } from "next-intl";
 import { twMerge } from "tailwind-merge";
 import { Alert } from "@/core/components/ui/Alert";
 import { Combobox } from "@/core/components/ui/Combobox";
-import { useOptionFilter } from "@/core/permissions/hooks";
+import { useOptionFilter, useScopeLabel } from "@/core/permissions/hooks";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type {
   GroupResponse,
   RoleResponse,
-  Scope,
   ScopeChoice,
   ScopeObject,
 } from "@/core/permissions/types";
 
-/** The scopes the picker can show, in the order it shows them. */
-const SHOWN_SCOPES = ["group", "role", "whitelist", "global"] as const satisfies readonly Scope[];
-
 /**
  * Lets the user choose where a role applies, among `scopes`: a scope and, for one group or one
- * role, which one. Warns that the whole platform applies everywhere, and says so when it can show
- * none of `scopes`.
+ * role, which one. Warns that the whole platform applies everywhere, and says so when there is no
+ * scope to choose.
  */
 export function ScopePicker({
   scopes,
@@ -31,14 +27,14 @@ export function ScopePicker({
   onChange,
 }: {
   /** The scopes the role can be given at. */
-  scopes: Scope[];
+  scopes: string[];
   roles: RoleResponse[];
   groups: GroupResponse[];
   value: ScopeChoice | null;
   onChange: (choice: ScopeChoice) => void;
 }) {
   const t = useTranslations("permissions.assign");
-  const tScopes = useTranslations("permissions.people.scopes");
+  const getScopeLabel = useScopeLabel();
   const warningId = useId();
   const radioName = useId();
   // Built once per list, so the search sees the same options on every render and keeps its highlight.
@@ -51,43 +47,47 @@ export function ScopePicker({
     [roles],
   );
 
-  const shownScopes = SHOWN_SCOPES.filter((scope) => scopes.includes(scope));
-
-  if (shownScopes.length === 0) {
+  if (scopes.length === 0) {
     return <p className="max-w-xl text-sm text-muted-foreground">{t("scope.none")}</p>;
   }
   return (
     <div className="space-y-4">
       <fieldset className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2.5">
         <legend className="sr-only">{t("steps.where")}</legend>
-        {shownScopes.map((scope) => (
-          <label
-            key={scope}
-            className={twMerge(
-              "cursor-pointer rounded-xl border bg-card px-4 py-3 focus-within:ring-2 focus-within:ring-primary-500",
-              value?.scope === scope
-                ? "border-primary-500 bg-primary-50 ring-1 ring-primary-500 dark:bg-primary-500/10"
-                : "border-border hover:border-primary-300",
-            )}
-          >
-            <input
-              type="radio"
-              name={radioName}
-              className="sr-only"
-              checked={value?.scope === scope}
-              onChange={() => onChange({ scope, object: null })}
-              aria-describedby={
-                scope === "global" && value?.scope === "global" ? warningId : undefined
-              }
-            />
-            <span className="block text-[15px] font-semibold text-foreground">
-              {tScopes(scope)}
-            </span>
-            <span className="mt-1 block text-[13px] text-muted-foreground">
-              {t(`scope.${scope}.description`)}
-            </span>
-          </label>
-        ))}
+        {scopes.map((scope) => {
+          // The scope comes from the API, so the catalog may have no description for it.
+          const descriptionKey = `scope.${scope}.description` as Parameters<typeof t.has>[0];
+          return (
+            <label
+              key={scope}
+              className={twMerge(
+                "cursor-pointer rounded-xl border bg-card px-4 py-3 focus-within:ring-2 focus-within:ring-primary-500",
+                value?.scope === scope
+                  ? "border-primary-500 bg-primary-50 ring-1 ring-primary-500 dark:bg-primary-500/10"
+                  : "border-border hover:border-primary-300",
+              )}
+            >
+              <input
+                type="radio"
+                name={radioName}
+                className="sr-only"
+                checked={value?.scope === scope}
+                onChange={() => onChange({ scope, object: null })}
+                aria-describedby={
+                  scope === "global" && value?.scope === "global" ? warningId : undefined
+                }
+              />
+              <span className="block text-[15px] font-semibold text-foreground">
+                {getScopeLabel(scope)}
+              </span>
+              {t.has(descriptionKey) && (
+                <span className="mt-1 block text-[13px] text-muted-foreground">
+                  {t(descriptionKey)}
+                </span>
+              )}
+            </label>
+          );
+        })}
       </fieldset>
       {value?.scope === "group" && (
         <ObjectSearch

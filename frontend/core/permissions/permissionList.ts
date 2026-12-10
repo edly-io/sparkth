@@ -1,5 +1,4 @@
-import { SCOPES } from "@/core/permissions/constants";
-import type { PermissionResponse, RoleResponse, Scope } from "@/core/permissions/types";
+import type { PermissionResponse, RoleResponse } from "@/core/permissions/types";
 
 /** `permissions` by category, with the categories and each one's permissions in the order given. */
 export function groupByCategory(
@@ -28,8 +27,14 @@ export function filterPermissions(
   );
 }
 
-/** The scopes `role` can be given at: the ones every permission it holds can be granted at. */
-export function getRoleScopes(role: RoleResponse, permissions: PermissionResponse[]): Scope[] {
+/**
+ * The scopes `role` can be given at, in alphabetical order: the ones every permission it holds can
+ * be granted at, out of the scopes `permissions` name.
+ */
+export function getRoleScopes(role: RoleResponse, permissions: PermissionResponse[]): string[] {
   const held = permissions.filter((permission) => role.permissions.includes(permission.name));
-  return SCOPES.filter((scope) => held.every((permission) => permission.scopes.includes(scope)));
+  const scopes = new Set(permissions.flatMap((permission) => permission.scopes));
+  return [...scopes]
+    .filter((scope) => held.every((permission) => permission.scopes.includes(scope)))
+    .sort();
 }

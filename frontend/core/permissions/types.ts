@@ -1,4 +1,4 @@
-import type { ASSIGNMENT_STEPS, ASSIGNEE_TYPES, SCOPES } from "@/core/permissions/constants";
+import type { ASSIGNMENT_STEPS, ASSIGNEE_TYPES } from "@/core/permissions/constants";
 import type { UserSummary } from "@/core/users/client";
 import type { Schema } from "@/lib/api";
 
@@ -14,9 +14,6 @@ export type RoleAssignmentListResponse = Schema<"RoleAssignmentListResponse">;
 /** One role a user holds, given to them or held through a group; `source` tells which. */
 export type RoleAssignmentResponse = RoleAssignmentListResponse["assignments"][number];
 
-/** A scope a role can be given at. */
-export type Scope = (typeof SCOPES)[number];
-
 /** One object a scope can name, such as a group or a role, by its id and the name shown for it. */
 export interface ScopeObject {
   id: string;
@@ -25,7 +22,7 @@ export interface ScopeObject {
 
 /** Where a role is given: a scope and, for a scope that names one, which of its objects. */
 export interface ScopeChoice {
-  scope: Scope;
+  scope: string;
   object: ScopeObject | null;
 }
 

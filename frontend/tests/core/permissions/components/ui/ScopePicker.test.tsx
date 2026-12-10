@@ -4,8 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { renderWithIntl } from "@/tests/intl";
 import { ScopePicker } from "@/core/permissions/components/ui/ScopePicker";
-import { SCOPES } from "@/core/permissions/constants";
-import type { GroupResponse, RoleResponse, Scope, ScopeChoice } from "@/core/permissions/types";
+import type { GroupResponse, RoleResponse, ScopeChoice } from "@/core/permissions/types";
 
 const COURSE_AUTHOR: RoleResponse = {
   id: 5,
@@ -35,10 +34,10 @@ const MATH: GroupResponse = {
 
 /** A scope picker that keeps its own choice and reports every change to `onChange`. */
 function Picker({
-  scopes = [...SCOPES],
+  scopes = ["global", "group", "role", "whitelist"],
   onChange = () => {},
 }: {
-  scopes?: Scope[];
+  scopes?: string[];
   onChange?: (choice: ScopeChoice) => void;
 }) {
   const [choice, setChoice] = useState<ScopeChoice | null>(null);
@@ -62,26 +61,27 @@ describe("ScopePicker", () => {
 
     const scopes = screen.getAllByRole("radio");
     expect(scopes.map((scope) => scope.closest("label")?.textContent)).toEqual([
+      "Whole platformEverywhere, including everything listed here.",
       "GroupManage a single group and its members.",
       "RoleManage a single role and who has it.",
       "Registration whitelistWho may sign up to Sparkth.",
-      "Whole platformEverywhere, including everything listed here.",
     ]);
     scopes.forEach((scope) => expect(scope).not.toBeChecked());
   });
 
-  it("offers only the scopes it is given, in its own order", () => {
-    renderWithIntl(<Picker scopes={["global", "user", "group"]} />);
+  it("offers the scopes it is given in their order, one it has no words for by its name", () => {
+    renderWithIntl(<Picker scopes={["group", "conversation", "user"]} />);
 
     const scopes = screen.getAllByRole("radio");
     expect(scopes.map((scope) => scope.closest("label")?.textContent)).toEqual([
       "GroupManage a single group and its members.",
-      "Whole platformEverywhere, including everything listed here.",
+      "conversation",
+      "User",
     ]);
   });
 
-  it("says so when the role can be given at none of the scopes it shows", () => {
-    renderWithIntl(<Picker scopes={["user"]} />);
+  it("says so when it is given no scope", () => {
+    renderWithIntl(<Picker scopes={[]} />);
 
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
     expect(

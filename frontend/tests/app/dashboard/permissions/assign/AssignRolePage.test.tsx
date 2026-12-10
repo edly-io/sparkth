@@ -308,8 +308,9 @@ describe("AssignRolePage", () => {
     expect(
       screen.getAllByRole("radio").map((scope) => scope.closest("label")?.textContent),
     ).toEqual([
-      "GroupManage a single group and its members.",
       "Whole platformEverywhere, including everything listed here.",
+      "GroupManage a single group and its members.",
+      "Plugin",
     ]);
   });
 

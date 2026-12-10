@@ -64,14 +64,7 @@ describe("getRoleScopes", () => {
     expect(getRoleScopes(role(["group.read", "role.read"]), permissions)).toEqual(["global"]);
   });
 
-  it("gives every scope for a role that holds no permission", () => {
-    expect(getRoleScopes(role([]), [SEE_GROUPS])).toEqual([
-      "global",
-      "plugin",
-      "group",
-      "user",
-      "role",
-      "whitelist",
-    ]);
+  it("gives every scope the permissions name for a role that holds none", () => {
+    expect(getRoleScopes(role([]), [SEE_ROLE, SEE_GROUPS])).toEqual(["global", "group", "role"]);
   });
 });
