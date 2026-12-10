@@ -196,8 +196,8 @@ refused with 403. A page past the last one is empty and reports a `total` of 0. 
 kind) and `search` narrow the list and the total. `role_id` and `scope` each take a list of up to 50 values
 and keep the assignments that match any of them. `search` keeps the users whose name contains every word of
 the text, in any order and whatever its case. It matches the name only, never the email or username. A
-`search` of only spaces is refused. A `role_id` the caller may not read is ignored. When the caller may read
-none of them, nothing is listed.
+`search` of only spaces is refused. A `role_id` the caller does not have access to is ignored. If the caller
+has access to none of the requested roles, nothing is listed.
 
 Each assignment carries `source`, how the user got the role: `user` when someone gave it to them, `group` when
 they hold it through a group, or `system` for the two roles every account is given when it is created
