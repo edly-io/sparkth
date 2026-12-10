@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
 import { Forbidden } from "@/core/components/layout/Forbidden";
 import { Alert } from "@/core/components/ui/Alert";
@@ -14,11 +14,9 @@ import { usePermissionList, useRoleAccess } from "@/core/permissions/hooks";
 import { ASSIGNMENT_STEPS } from "@/core/permissions/constants";
 import { PEOPLE_AND_ACCESS_PATH } from "@/core/permissions/paths";
 import { getRoleScopes } from "@/core/permissions/permissionList";
-import { formatRoleName } from "@/core/permissions/roleDisplay";
 import { isScopeComplete } from "@/core/permissions/scopes";
 import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
 import type {
-  AssignedSummary,
   AssignmentStep,
   AssigneeType,
   GroupResponse,
@@ -34,21 +32,12 @@ import { RoleStep } from "./RoleStep";
 import { StepList } from "./StepList";
 import { AssigneeStep } from "./AssigneeStep";
 
-/** The message for each way assigning can fail, apart from the API's own reason. */
-const SUBMIT_ERRORS = {
-  failed: "assign.submitFailed",
-  notFound: "assign.submitNotFound",
-  refused: "assign.submitRefused",
-} as const;
-
 /**
- * The page that gives a role. One step picks the users or groups, the next picks the role, and the
- * last picks where it applies and assigns it.
+ * The page that assigns a role to users or groups, step by step.
  * Shows the no-access page to anyone without the permissions it needs.
  */
 export default function AssignRolePage() {
   const t = useTranslations("permissions");
-  const format = useFormatter();
   const { token } = useAuth();
   const access = usePermissionChecks(token, ASSIGN_ROLE_CHECKS);
   const { canCreate } = useRoleAccess(token);
@@ -64,7 +53,6 @@ export default function AssignRolePage() {
   const [roleId, setRoleId] = useState<number | null>(null);
   const [scope, setScope] = useState<Scope | null>(null);
   const [createdRoles, setCreatedRoles] = useState<RoleResponse[]>([]);
-  const [assigned, setAssigned] = useState<AssignedSummary | null>(null);
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const isFirstRender = useRef(true);
 
@@ -105,26 +93,12 @@ export default function AssignRolePage() {
     role: t("assign.role.heading"),
     where: t("assign.steps.where"),
   };
-  let submitError: string | null = null;
-  if (assignment.status === "invalid") {
-    submitError = assignment.invalidReason;
-  } else if (assignment.status !== "idle" && assignment.status !== "saving") {
-    submitError = t(SUBMIT_ERRORS[assignment.status]);
-  }
 
-  const submit = async () => {
+  const assignRole = async () => {
     // The button is only enabled with a role and a complete scope.
     if (!role || !isScopeComplete(scope)) throw new Error("nothing to assign yet");
     const ids = assignees.map(({ id }) => id);
-    if (await assignment.assign(role.id, assigneeType, ids, scope)) {
-      setAssigned({
-        role: formatRoleName(role.name),
-        assignees: format.list(assignees.map(({ name }) => name)),
-        scope: scope.name,
-        scopeObject: scope.object?.name ?? "",
-      });
-      setStep("done");
-    }
+    if (await assignment.assign(role.id, assigneeType, ids, scope)) setStep("done");
   };
 
   return (
@@ -196,12 +170,17 @@ export default function AssignRolePage() {
           )}
         </section>
       )}
-      {step === "done" && assigned && (
-        <AssignedNotice assigned={assigned} headingRef={stepHeading} />
+      {step === "done" && role && scope && (
+        <AssignedNotice
+          role={role}
+          assigneeNames={assignees.map(({ name }) => name)}
+          scope={scope}
+          headingRef={stepHeading}
+        />
       )}
-      {step === "where" && submitError && (
+      {step === "where" && assignment.error && (
         <Alert severity="error" className="mt-6">
-          {submitError}
+          {assignment.error}
         </Alert>
       )}
       {step !== "done" && (
@@ -221,14 +200,15 @@ export default function AssignRolePage() {
               {t("assign.back")}
             </Button>
           )}
+          {/* Keyed so the Next button is not reused: a double-click on Next must not assign. */}
           {step === "where" ? (
             <Button
               key="assign"
               size="sm"
               className="ml-auto"
               disabled={!isScopeComplete(scope)}
-              loading={assignment.status === "saving"}
-              onClick={submit}
+              loading={assignment.isSaving}
+              onClick={assignRole}
             >
               {t("assign.title")}
             </Button>

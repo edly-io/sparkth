@@ -34,11 +34,3 @@ export type AssigneeType = (typeof ASSIGNEE_TYPES)[number];
 
 /** One step of giving a role. */
 export type AssignmentStep = (typeof ASSIGNMENT_STEPS)[number];
-
-/** What was assigned, as the Done step says it; `scopeObject` is empty for a scope that names none. */
-export interface AssignedSummary {
-  role: string;
-  assignees: string;
-  scope: string;
-  scopeObject: string;
-}

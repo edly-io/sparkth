@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
 import {
   assignRoleToGroups,
@@ -41,18 +42,23 @@ export function useRolesAndGroups(): RolesAndGroupsState {
   return rolesAndGroups;
 }
 
-/**
- * Where assigning a role stands; `notFound` means the role, or a user or group picked, no longer
- * exists, `refused` that the signed-in user may not assign this role, and `invalid` that the API
- * cannot take the assignment as it is.
- */
-type AssignStatus = "idle" | "saving" | "failed" | "notFound" | "refused" | "invalid";
+/** Where assigning a role stands. */
+type AssignStatus =
+  | "idle"
+  | "saving"
+  | "failed"
+  // The role, or a user or group picked, no longer exists.
+  | "notFound"
+  // The signed-in user may not assign this role.
+  | "refused"
+  // The API cannot take the assignment as it is, and says why.
+  | "invalid";
 
 /** Assigns a role to users or to groups at one scope; `assign` answers whether it worked. */
 export function useAssignRole(): {
-  status: AssignStatus;
-  /** The API's reason while the status is `invalid`. */
-  invalidReason: string;
+  isSaving: boolean;
+  /** What to tell the user when assigning failed, or null. */
+  error: string | null;
   assign: (
     roleId: number,
     assigneeType: AssigneeType,
@@ -61,6 +67,7 @@ export function useAssignRole(): {
   ) => Promise<boolean>;
   reset: () => void;
 } {
+  const t = useTranslations("permissions.assign.errors");
   const { token } = useAuth();
   const [status, setStatus] = useState<AssignStatus>("idle");
   const [invalidReason, setInvalidReason] = useState("");
@@ -95,5 +102,12 @@ export function useAssignRole(): {
     }
   };
 
-  return { status, invalidReason, assign, reset: () => setStatus("idle") };
+  let error: string | null = null;
+  if (status === "invalid") {
+    error = invalidReason;
+  } else if (status !== "idle" && status !== "saving") {
+    error = t(status);
+  }
+
+  return { isSaving: status === "saving", error, assign, reset: () => setStatus("idle") };
 }
