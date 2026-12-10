@@ -20,6 +20,10 @@ from sparkth.lib.llm import small_model_for
 from sparkth.lib.models import LLMConfig
 from sparkth.lib.settings import get_settings
 from sparkth.lib.testing import ScriptedChatModel
+from sparkth.plugins.compose.constants import (
+    REPORT_STEP_OUTCOME_CALLBACK_NAME,
+    RETURN_MESSAGE_TO_PLANNER_CALLBACK_NAME,
+)
 from sparkth.plugins.compose.enums import TurnEventType
 from sparkth.plugins.compose.lib.constants import REFUSAL_TOOL_NAME
 from sparkth.plugins.compose.lib.hooks import Agent
@@ -71,6 +75,17 @@ class RecordingChatModel(ScriptedChatModel):
     def _generate(self, messages: list[BaseMessage], *args: Any, **kwargs: Any) -> Any:
         self.seen.append(messages)
         return super()._generate(messages, *args, **kwargs)
+
+
+def finished_step(reply: str) -> AIMessage:
+    """An agent's ``reply`` that reports its step of a plan finished."""
+    report = {"name": REPORT_STEP_OUTCOME_CALLBACK_NAME, "args": {"outcome": "finished"}, "id": "callback"}
+    return AIMessage(reply, tool_calls=[report])
+
+
+def returned_to_planner_step() -> AIMessage:
+    """An agent's reply that returns the author's message to the planner."""
+    return AIMessage("", tool_calls=[{"name": RETURN_MESSAGE_TO_PLANNER_CALLBACK_NAME, "args": {}, "id": "callback"}])
 
 
 def answering_model(content: str, total_tokens: int | None = None) -> RecordingChatModel:

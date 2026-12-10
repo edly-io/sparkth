@@ -37,7 +37,7 @@ class StepOutcome(StrEnum):
     IN_PROGRESS = "in_progress"
     FINISHED = "finished"
     FAILED = "failed"
-    HANDED_BACK = "handed_back"
+    RETURNED_TO_PLANNER = "returned_to_planner"
 
 
 class TurnEventType(StrEnum):
@@ -54,3 +54,4 @@ class TurnEventType(StrEnum):
     USAGE = "usage"
     FINAL = "final"
     STRUCTURED_REPLY = "structured_reply"
+    STEP_ENDED = "step_ended"
