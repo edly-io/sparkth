@@ -24,14 +24,8 @@ describe("getAssignmentFilters", () => {
       search: "",
       roleIds: [],
       scopes: [],
-      filtersByRole: false,
       hasNoMatches: false,
     });
-  });
-
-  it("says whether the query filters by role, even by one that does not exist", () => {
-    expect(getAssignmentFilters("role:nope", ROLES).filtersByRole).toBe(true);
-    expect(getAssignmentFilters("where:plugin sara", ROLES).filtersByRole).toBe(false);
   });
 
   it("searches for the free words, without the filters between them", () => {

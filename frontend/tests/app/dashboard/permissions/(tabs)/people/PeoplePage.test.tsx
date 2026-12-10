@@ -261,26 +261,24 @@ describe("PeoplePage", () => {
     expect(screen.getByRole("option", { name: "where:pluginPlugin" })).toBeInTheDocument();
   });
 
-  it("still lists when the roles cannot be loaded, but cannot filter by role", async () => {
+  it("still lists when the roles cannot be loaded, and says it cannot filter by role", async () => {
     listRoleAssignments.mockResolvedValue({ assignments: [SARA_AS_ADMIN], total: 1 });
     listRoles.mockRejectedValue(new Error("boom"));
     renderWithIntl(<PeoplePage />);
 
     expect(await screen.findByRole("table", { name: "Who has access" })).toBeInTheDocument();
-    await waitFor(() =>
-      expect(console.error).toHaveBeenCalledWith(
-        "Loading the roles to filter by failed:",
-        expect.any(Error),
-      ),
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn't load the roles, so the list can't be filtered by role. Try again later.",
+    );
+    expect(console.error).toHaveBeenCalledWith(
+      "Loading the roles to filter by failed:",
+      expect.any(Error),
     );
 
     await enterFilter("role:admin");
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Couldn't load the roles, so the list can't be filtered by role. Try again later.",
-    );
-    expect(screen.queryByText("No matching assignments found.")).not.toBeInTheDocument();
-    expect(screen.queryByText("0 people match")).not.toBeInTheDocument();
+    expect(await screen.findByText("No matching assignments found.")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
     expect(listRoleAssignments).toHaveBeenCalledTimes(1);
   });
 

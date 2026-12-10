@@ -56,10 +56,7 @@ export default function PeoplePage() {
 
   const filters = getAssignmentFilters(appliedQuery, roles);
   const listKey = `${filters.roleIds}:${filters.scopes}:${filters.search}:${revokeCount}`;
-  // Without the roles, a role's name cannot be turned into the role to ask for.
-  const roleFilterFailed = rolesFailed && filters.filtersByRole;
-  let matchCount = total;
-  if (filters.hasNoMatches) matchCount = roleFilterFailed ? undefined : 0;
+  const matchCount = filters.hasNoMatches ? 0 : total;
   const qualifiers: QueryQualifier[] = [
     {
       key: ROLE_FILTER_KEY,
@@ -94,8 +91,8 @@ export default function PeoplePage() {
           ? t("filter.matches", { count: matchCount })
           : ""}
       </p>
-      {roleFilterFailed && <Alert severity="error">{t("filter.rolesFailed")}</Alert>}
-      {filters.hasNoMatches && !roleFilterFailed && <NoAssignees message={t("noMatches")} />}
+      {rolesFailed && <Alert severity="error">{t("filter.rolesFailed")}</Alert>}
+      {filters.hasNoMatches && <NoAssignees message={t("noMatches")} />}
       {!filters.hasNoMatches && (
         <div ref={listRef} tabIndex={-1}>
           <AssigneeList

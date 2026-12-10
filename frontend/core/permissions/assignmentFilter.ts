@@ -14,8 +14,6 @@ export interface AssignmentFilters {
   search: string;
   roleIds: number[];
   scopes: string[];
-  /** Whether the query filters by role, whether or not it names one that exists. */
-  filtersByRole: boolean;
   /** Whether a filter names only roles or places that do not exist, so no one can match. */
   hasNoMatches: boolean;
 }
@@ -41,7 +39,6 @@ export function getAssignmentFilters(
     search: searchWords.join(" ").slice(0, MAX_ASSIGNMENT_SEARCH_LENGTH),
     roleIds,
     scopes,
-    filtersByRole: roleValues !== undefined,
     hasNoMatches:
       (roleValues !== undefined && roleIds.length === 0) ||
       (whereValues !== undefined && scopes.length === 0),
