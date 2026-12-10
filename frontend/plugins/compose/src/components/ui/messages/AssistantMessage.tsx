@@ -304,6 +304,14 @@ export function AssistantMessage({
             )}
           </Card>
         )}
+
+        {message.prunedFileUsages?.map(({ name, retained_percent }) => (
+          <p key={name} className="px-1 text-xs text-neutral-400 dark:text-neutral-500">
+            {retained_percent === 0
+              ? t("fileDropped", { name })
+              : t("filePruned", { name, percent: retained_percent })}
+          </p>
+        ))}
       </div>
     </div>
   );

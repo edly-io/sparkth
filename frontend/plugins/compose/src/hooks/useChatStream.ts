@@ -5,6 +5,7 @@ import {
   PlanSnapshot,
   StreamStatusEvent,
   TextAttachment,
+  FileUsage,
   ToolCall,
 } from "@/plugins/compose/src/types";
 
@@ -160,6 +161,7 @@ async function readStream(
   let hasError = false;
   let doneRagSections: { type: string; name: string; source?: string }[] | null = null;
   let doneToolCalls: ToolCall[] | null = null;
+  let donePrunedFileUsages: FileUsage[] | null = null;
   let doneStopped = false;
   let finalPlan: PlanSnapshot | null = null;
   let lastSaveTime = 0;
@@ -231,6 +233,11 @@ async function readStream(
           }
           finalPlan = ((parsed.message as Record<string, unknown> | undefined)?.plan ??
             null) as PlanSnapshot | null;
+          const prunedFileUsages = (parsed.message as Record<string, unknown> | undefined)
+            ?.pruned_file_usages;
+          if (Array.isArray(prunedFileUsages) && prunedFileUsages.length > 0) {
+            donePrunedFileUsages = prunedFileUsages as FileUsage[];
+          }
           doneStopped = parsed.stopped === true;
           break outer;
         }
@@ -251,6 +258,7 @@ async function readStream(
     hasError,
     doneRagSections,
     doneToolCalls,
+    donePrunedFileUsages,
     doneStopped,
     finalPlan,
   };
@@ -373,6 +381,7 @@ export function useChatStream({
           hasError,
           doneRagSections,
           doneToolCalls,
+          donePrunedFileUsages,
           doneStopped,
           finalPlan,
         } = await readStream(res.body, assistantId, conversationId, setMessages, (text) =>
@@ -398,6 +407,7 @@ export function useChatStream({
                       })),
                     }),
                     ...(doneToolCalls && { toolCalls: doneToolCalls }),
+                    ...(donePrunedFileUsages && { prunedFileUsages: donePrunedFileUsages }),
                     ...(doneStopped && { stopped: true }),
                   }
                 : msg,
