@@ -42,18 +42,6 @@ export function useRolesAndGroups(): RolesAndGroupsState {
   return rolesAndGroups;
 }
 
-/** Where assigning a role stands. */
-type AssignStatus =
-  | "idle"
-  | "saving"
-  | "failed"
-  // The role, or a user or group picked, no longer exists.
-  | "notFound"
-  // The signed-in user may not assign this role.
-  | "refused"
-  // The API cannot take the assignment as it is, and says why.
-  | "invalid";
-
 /** Assigns a role to users or to groups at one scope; `assign` answers whether it worked. */
 export function useAssignRole(): {
   isSaving: boolean;
@@ -69,8 +57,8 @@ export function useAssignRole(): {
 } {
   const t = useTranslations("permissions.assign.errors");
   const { token } = useAuth();
-  const [status, setStatus] = useState<AssignStatus>("idle");
-  const [invalidReason, setInvalidReason] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const assign = async (
     roleId: number,
@@ -80,34 +68,29 @@ export function useAssignRole(): {
   ) => {
     if (!token) throw new Error("not signed in");
     const send = assigneeType === "users" ? assignRoleToUsers : assignRoleToGroups;
-    setStatus("saving");
+    setIsSaving(true);
+    setError(null);
     try {
       await send(token, roleId, ids, scope);
-      setStatus("idle");
       return true;
-    } catch (error) {
-      console.error("Assigning the role failed:", error);
-      const apiError = error instanceof ApiRequestError ? error : null;
+    } catch (caught) {
+      console.error("Assigning the role failed:", caught);
+      const apiError = caught instanceof ApiRequestError ? caught : null;
       if (apiError?.status === 404) {
-        setStatus("notFound");
+        setError(t("notFound"));
       } else if (apiError?.status === 403) {
-        setStatus("refused");
+        setError(t("refused"));
       } else if (apiError?.status === 422) {
-        setInvalidReason(apiError.message);
-        setStatus("invalid");
+        // The API says why it cannot take the assignment as it is.
+        setError(apiError.message);
       } else {
-        setStatus("failed");
+        setError(t("failed"));
       }
       return false;
+    } finally {
+      setIsSaving(false);
     }
   };
 
-  let error: string | null = null;
-  if (status === "invalid") {
-    error = invalidReason;
-  } else if (status !== "idle" && status !== "saving") {
-    error = t(status);
-  }
-
-  return { isSaving: status === "saving", error, assign, reset: () => setStatus("idle") };
+  return { isSaving, error, assign, reset: () => setError(null) };
 }

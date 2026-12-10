@@ -99,8 +99,8 @@ export default function AssignRolePage() {
     setStep(ASSIGNMENT_STEPS[stepIndex - 1]);
   };
   const assignRole = async () => {
-    // The button is only enabled with a role and a complete scope.
-    if (!role || !isScopeSelected(scope)) throw new Error("nothing to assign yet");
+    // The button is only enabled with a role and a selected scope.
+    if (!role || !isScopeSelected(scope)) return;
     const ids = assignees.map(({ id }) => id);
     if (await assignment.assign(role.id, assigneeType, ids, scope)) setStep("done");
   };
@@ -182,7 +182,7 @@ export default function AssignRolePage() {
           headingRef={stepHeading}
         />
       )}
-      {step === "where" && assignment.error && (
+      {assignment.error && (
         <Alert severity="error" className="mt-6">
           {assignment.error}
         </Alert>

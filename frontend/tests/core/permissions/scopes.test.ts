@@ -12,7 +12,7 @@ describe("getStoredScope", () => {
 });
 
 describe("isScopeSelected", () => {
-  it("is complete for a scope that names no object", () => {
+  it("is selected for a scope that names no object", () => {
     expect(isScopeSelected({ name: "global", object: null })).toBe(true);
     expect(isScopeSelected({ name: "whitelist", object: null })).toBe(true);
   });
@@ -22,7 +22,7 @@ describe("isScopeSelected", () => {
     expect(isScopeSelected({ name: "group", object: { id: "3", name: "CS staff" } })).toBe(true);
   });
 
-  it("is not complete before a scope is chosen", () => {
+  it("is not selected before a scope is chosen", () => {
     expect(isScopeSelected(null)).toBe(false);
   });
 });

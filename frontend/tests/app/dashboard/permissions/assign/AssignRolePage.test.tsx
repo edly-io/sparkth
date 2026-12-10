@@ -310,6 +310,17 @@ describe("AssignRolePage", () => {
     expect(screen.getByRole("list", { name: "Selected groups" })).toHaveTextContent("CS staff");
   });
 
+  it("moves one step for a double-click on Next, even when the next step is already filled", async () => {
+    await renderRoleStep();
+    await pickRole(/Course author/);
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+
+    await userEvent.dblClick(screen.getByRole("button", { name: "Next" }));
+
+    expect(screen.getByRole("heading", { level: 2, name: "Role" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: "Where" })).not.toBeInTheDocument();
+  });
+
   it("asks where the role applies on the third step, and keeps the scope across Back", async () => {
     await renderWhereStep();
 
