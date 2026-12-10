@@ -49,7 +49,7 @@ export default function PeoplePage() {
   const [revokeCount, setRevokeCount] = useState(0);
   // How many people the list on show found, once it has loaded.
   const [total, setTotal] = useState<number>();
-  const filterBar = useRef<HTMLInputElement>(null);
+  const barRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => setAppliedQuery(query), ASSIGNMENT_SEARCH_DELAY_MS);
@@ -90,7 +90,7 @@ export default function PeoplePage() {
         suggestionsLabel={t("filter.suggestions")}
         // The count is for the applied query, so it waits while the typed one is ahead of it.
         resultCount={query === appliedQuery ? matchCount : undefined}
-        inputRef={filterBar}
+        inputRef={barRef}
       />
       <p role="status" className="sr-only">
         {appliedQuery.trim() && matchCount !== undefined
@@ -109,7 +109,7 @@ export default function PeoplePage() {
           onRevoked={() => {
             setRevokeCount((count) => count + 1);
             // The Revoke button that had focus is gone with the old list.
-            filterBar.current?.focus();
+            barRef.current?.focus();
           }}
         />
       )}

@@ -5,7 +5,7 @@ import { useAuth } from "@/core/auth/hooks";
 import { listRoles } from "@/core/permissions/client";
 import type { RoleResponse } from "@/core/permissions/types";
 
-/** The roles to filter by: none until they load, and none, with `failed` set, if loading them fails. */
+/** The roles to filter by, and whether loading them failed. The list is empty until the roles load. */
 export function useRoleOptions(): { roles: RoleResponse[]; failed: boolean } {
   const { token } = useAuth();
   const [roles, setRoles] = useState<RoleResponse[]>([]);

@@ -30,7 +30,7 @@ export function getAssignmentFilters(
   query: string,
   roles: Pick<RoleResponse, "id" | "name">[],
 ): AssignmentFilters {
-  const { words, filters } = parseQuery(query, [ROLE_FILTER_KEY, WHERE_FILTER_KEY]);
+  const { words: searchWords, filters } = parseQuery(query, [ROLE_FILTER_KEY, WHERE_FILTER_KEY]);
   const roleValues = filters.get(ROLE_FILTER_KEY);
   const whereValues = filters.get(WHERE_FILTER_KEY);
   const roleIds = roles
@@ -38,7 +38,7 @@ export function getAssignmentFilters(
     .map((role) => role.id);
   const scopes = SCOPES.filter((scope) => whereValues?.has(scope));
   return {
-    search: words.join(" ").slice(0, MAX_ASSIGNMENT_SEARCH_LENGTH),
+    search: searchWords.join(" ").slice(0, MAX_ASSIGNMENT_SEARCH_LENGTH),
     roleIds,
     scopes,
     filtersByRole: roleValues !== undefined,

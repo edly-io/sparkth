@@ -29,7 +29,7 @@
       "loadFailed": "Couldn't load who has access. Try again later.",
       "filter": {
         "label": "Filter people",
-        "placeholder": "Filter people, e.g. role:admin where:plugin sara",
+        "placeholder": "Filter people, e.g. role:admin where:plugin",
         "clear": "Clear filter",
         "suggestions": "Filter suggestions",
         "role": "Filter by role",

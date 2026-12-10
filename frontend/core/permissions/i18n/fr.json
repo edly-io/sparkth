@@ -29,7 +29,7 @@
       "loadFailed": "Impossible de charger les accès. Réessayez plus tard.",
       "filter": {
         "label": "Filtrer les personnes",
-        "placeholder": "Filtrer les personnes, p. ex. role:admin where:plugin sara",
+        "placeholder": "Filtrer les personnes, p. ex. role:admin where:plugin",
         "clear": "Effacer le filtre",
         "suggestions": "Suggestions de filtre",
         "role": "Filtrer par rôle",

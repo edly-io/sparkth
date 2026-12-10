@@ -29,7 +29,7 @@
       "loadFailed": "No se pudo cargar quién tiene acceso. Inténtalo más tarde.",
       "filter": {
         "label": "Filtrar personas",
-        "placeholder": "Filtrar personas, p. ej. role:admin where:plugin sara",
+        "placeholder": "Filtrar personas, p. ej. role:admin where:plugin",
         "clear": "Borrar filtro",
         "suggestions": "Sugerencias de filtro",
         "role": "Filtrar por rol",
