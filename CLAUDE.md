@@ -88,6 +88,7 @@ Documentation includes:
 
 - **Docstrings** — module, class, and function docstrings must reflect current behaviour.
   A docstring never names other modules, functions or classes, so it cannot go stale when they change.
+  It may name the exceptions its own code raises.
   If a function no longer does what its docstring says, update the docstring in the same commit.
   Describe what the code does now — not its history, versioning policy, or why an earlier design changed.
 - **TypeScript doc comments** — document an exported function, component, hook, type or constant with a
