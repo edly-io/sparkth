@@ -6,22 +6,26 @@ that adds its own names to the shared plugin interface.
 
 import argparse
 import sys
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Set
 from pathlib import Path
 from types import ModuleType
 
-from sparkth.core.permissions import PERMISSIONS, Permission
+from sparkth.lib.permissions import Permission
+from sparkth.lib.permissions.hooks import PERMISSIONS
 from sparkth.lib.plugins import get_plugin_loader
 from sparkth.main import assemble_app
 
-HEADER = "// Generated from the backend permission registry by `make frontend.build.api`. Do not edit.\n"
+REGENERATE_COMMAND = "make frontend.build.api"
+"""The command that regenerates the permission name files."""
+
+HEADER = f"// Generated from the backend permission registry by `{REGENERATE_COMMAND}`. Do not edit.\n"
 """First line of every generated file."""
 
 CORE_FILE = Path("core/permissions/permissions.d.ts")
 """Where the core permission names go, relative to the frontend root."""
 
-PLUGIN_FILE_GLOB = "plugins/*/src/permissions.d.ts"
-"""Matches every plugin permission name file under the frontend root."""
+PLUGIN_FILE = "plugins/{plugin}/src/permissions.d.ts"
+"""Where a plugin's permission names go, relative to the frontend root. Fill in the plugin's directory name."""
 
 PLUGINS_PACKAGE = "sparkth.plugins"
 """The package that holds the built-in plugins."""
@@ -102,7 +106,7 @@ def build_permission_files(
     files = {CORE_FILE: render_core_file(core_names)}
     for plugin, names in plugin_permission_names.items():
         if (frontend_root / "plugins" / plugin).is_dir():
-            files[Path("plugins") / plugin / "src" / "permissions.d.ts"] = render_plugin_file(plugin, names)
+            files[Path(PLUGIN_FILE.format(plugin=plugin))] = render_plugin_file(plugin, names)
 
     return files
 
@@ -117,7 +121,7 @@ def get_stale_paths(files: dict[Path, str], frontend_root: Path) -> list[Path]:
     Returns:
         The stale paths relative to the frontend root, sorted.
     """
-    on_disk = (path.relative_to(frontend_root) for path in frontend_root.glob(PLUGIN_FILE_GLOB))
+    on_disk = (path.relative_to(frontend_root) for path in frontend_root.glob(PLUGIN_FILE.format(plugin="*")))
     return sorted(path for path in on_disk if path not in files)
 
 
@@ -131,11 +135,12 @@ def get_outdated_paths(files: dict[Path, str], frontend_root: Path) -> list[Path
     Returns:
         The outdated paths relative to the frontend root, sorted.
     """
-    changed = [
-        path
-        for path, text in files.items()
-        if not (frontend_root / path).is_file() or (frontend_root / path).read_text() != text
-    ]
+    changed = []
+    for path, text in files.items():
+        file = frontend_root / path
+        if not file.is_file() or file.read_text() != text:
+            changed.append(path)
+
     return sorted(changed + get_stale_paths(files, frontend_root))
 
 
@@ -149,8 +154,9 @@ def write_permission_files(files: dict[Path, str], frontend_root: Path) -> None:
     for path in get_stale_paths(files, frontend_root):
         (frontend_root / path).unlink()
     for path, text in files.items():
-        (frontend_root / path).parent.mkdir(parents=True, exist_ok=True)
-        (frontend_root / path).write_text(text)
+        file = frontend_root / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text)
 
 
 def get_permission_names_in(modules: Iterable[ModuleType]) -> set[str]:
@@ -165,44 +171,50 @@ def get_permission_names_in(modules: Iterable[ModuleType]) -> set[str]:
     return {value.name for module in modules for value in vars(module).values() if isinstance(value, Permission)}
 
 
-def get_plugin_permission_names() -> dict[str, list[str]]:
-    """Read which permissions each loaded plugin owns.
+def get_plugin_permission_names(
+    plugin_packages: Iterable[str], modules: Mapping[str, ModuleType], registered_names: Set[str]
+) -> dict[str, list[str]]:
+    """Find which registered permissions each plugin owns.
 
-    A plugin owns a registered permission when a loaded module of its package holds it and no loaded module outside the
-    plugins package does, so a core permission that a plugin imports stays with core, and a permission that was built
-    but never registered is left out. The plugins must be loaded first.
+    A plugin owns a registered permission when a module of its package holds it and no module outside the plugins
+    package does, so a core permission that a plugin imports stays with core, and a permission that was built but
+    never registered is left out.
+
+    Args:
+        plugin_packages: The dotted package name of each loaded plugin, such as `sparkth.plugins.foo`.
+        modules: The loaded modules to look through, keyed by dotted module name.
+        registered_names: The names in the permission registry.
 
     Returns:
-        The sorted permission names keyed by the plugin's package directory name. A plugin with none has no key.
+        The sorted permission names keyed by the last part of the plugin's package name. A plugin with none has no key.
     """
-    loaded = {name: module for name, module in sys.modules.items() if name.startswith("sparkth.")}
-    registered = {permission.name for permission in PERMISSIONS.iter_values()}
-    core_names = get_permission_names_in(
-        module for name, module in loaded.items() if not name.startswith(f"{PLUGINS_PACKAGE}.")
+    held_outside_plugins = get_permission_names_in(
+        module for name, module in modules.items() if not name.startswith(f"{PLUGINS_PACKAGE}.")
     )
     plugin_permission_names: dict[str, list[str]] = {}
-    for _plugin_name, plugin in get_plugin_loader().get_loaded_plugins():
-        package = type(plugin).__module__.rpartition(".")[0]
-        names = registered & get_permission_names_in(
-            module for name, module in loaded.items() if name == package or name.startswith(f"{package}.")
+    for package in plugin_packages:
+        held = get_permission_names_in(
+            module for name, module in modules.items() if name == package or name.startswith(f"{package}.")
         )
-        if names - core_names:
-            plugin_permission_names[package.rpartition(".")[2]] = sorted(names - core_names)
+        owned = (registered_names & held) - held_outside_plugins
+        if owned:
+            plugin_permission_names[package.rpartition(".")[2]] = sorted(owned)
 
     return plugin_permission_names
 
 
-def get_core_permission_names(plugin_permission_names: dict[str, list[str]]) -> list[str]:
+def get_core_permission_names(registered_names: Set[str], plugin_permission_names: dict[str, list[str]]) -> list[str]:
     """List the registered permission names that no plugin owns.
 
     Args:
+        registered_names: The names in the permission registry.
         plugin_permission_names: The permission names each plugin owns, keyed by the plugin's directory name.
 
     Returns:
         The remaining registered names, sorted.
     """
     plugin_names = {name for names in plugin_permission_names.values() for name in names}
-    return sorted(permission.name for permission in PERMISSIONS.iter_values() if permission.name not in plugin_names)
+    return sorted(registered_names - plugin_names)
 
 
 def main() -> None:
@@ -218,8 +230,13 @@ def main() -> None:
         parser.error(f"{args.frontend_root} is not a directory")
 
     assemble_app()
-    plugin_permission_names = get_plugin_permission_names()
-    core_names = get_core_permission_names(plugin_permission_names)
+    modules = {name: module for name, module in sys.modules.items() if name.startswith("sparkth.")}
+    plugin_packages = [
+        type(plugin).__module__.rpartition(".")[0] for _name, plugin in get_plugin_loader().get_loaded_plugins()
+    ]
+    registered_names = {permission.name for permission in PERMISSIONS.iter_values()}
+    plugin_permission_names = get_plugin_permission_names(plugin_packages, modules, registered_names)
+    core_names = get_core_permission_names(registered_names, plugin_permission_names)
     files = build_permission_files(core_names, plugin_permission_names, args.frontend_root)
     if not args.check:
         write_permission_files(files, args.frontend_root)
@@ -228,7 +245,7 @@ def main() -> None:
     outdated = get_outdated_paths(files, args.frontend_root)
     if outdated:
         print(*outdated, sep="\n", file=sys.stderr)
-        print("Run `make frontend.build.api` to regenerate.", file=sys.stderr)
+        print(f"Run `{REGENERATE_COMMAND}` to regenerate.", file=sys.stderr)
         sys.exit(1)
 
 
