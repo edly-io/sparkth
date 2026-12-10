@@ -376,7 +376,7 @@ describe("PeoplePage", () => {
       expect(screen.queryByRole("button", { name: /^Revoke/ })).not.toBeInTheDocument();
     });
 
-    it("revokes a role after asking, loads the list again and moves focus to the filter", async () => {
+    it("revokes a role after asking, loads the list again and moves focus to the list", async () => {
       checkPermissions.mockResolvedValue([true]);
       listRoleAssignments
         .mockResolvedValueOnce({ assignments: [SARA_AS_ADMIN, SARA_AS_EDITOR], total: 1 })
@@ -403,7 +403,9 @@ describe("PeoplePage", () => {
       ]);
       expect(await screen.findByText("Admin")).toBeInTheDocument();
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-      expect(screen.getByRole("combobox", { name: "Filter people" })).toHaveFocus();
+      const table = screen.getByRole("table", { name: "Who has access" });
+      expect(table.closest("[tabindex='-1']")).toHaveFocus();
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     });
 
     it("no longer lists a person whose last role was revoked", async () => {

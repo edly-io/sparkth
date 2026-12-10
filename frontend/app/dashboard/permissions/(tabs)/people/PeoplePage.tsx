@@ -32,10 +32,8 @@ import { usePermissionCheck } from "@/lib/permissions/hooks";
 import { useRoleOptions } from "./hooks";
 
 /**
- * The People & access tab: who holds which role, where, and since when. A filter bar narrows it by
- * name and by `role:` and `where:`, and a screen reader hears how many people match. It says so when
- * the roles to filter by could not be loaded. A viewer who may revoke roles can revoke the ones a
- * user granted.
+ * The People & access tab: who holds which role, where, and since when, with a filter bar above.
+ * A viewer who may revoke roles can revoke the ones a user granted.
  */
 export default function PeoplePage() {
   const t = useTranslations("permissions.people");
@@ -49,7 +47,7 @@ export default function PeoplePage() {
   const [revokeCount, setRevokeCount] = useState(0);
   // How many people the list on show found, once it has loaded.
   const [total, setTotal] = useState<number>();
-  const barRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => setAppliedQuery(query), ASSIGNMENT_SEARCH_DELAY_MS);
@@ -61,7 +59,7 @@ export default function PeoplePage() {
   // Without the roles, a role's name cannot be turned into the role to ask for.
   const roleFilterFailed = rolesFailed && filters.filtersByRole;
   let matchCount = total;
-  if (filters.matchesNobody) matchCount = roleFilterFailed ? undefined : 0;
+  if (filters.hasNoMatches) matchCount = roleFilterFailed ? undefined : 0;
   const qualifiers: QueryQualifier[] = [
     {
       key: ROLE_FILTER_KEY,
@@ -90,7 +88,6 @@ export default function PeoplePage() {
         suggestionsLabel={t("filter.suggestions")}
         // The count is for the applied query, so it waits while the typed one is ahead of it.
         resultCount={query === appliedQuery ? matchCount : undefined}
-        inputRef={barRef}
       />
       <p role="status" className="sr-only">
         {appliedQuery.trim() && matchCount !== undefined
@@ -98,20 +95,20 @@ export default function PeoplePage() {
           : ""}
       </p>
       {roleFilterFailed && <Alert severity="error">{t("filter.rolesFailed")}</Alert>}
-      {filters.matchesNobody && !roleFilterFailed && <NoAssignees message={t("noMatches")} />}
-      {!filters.matchesNobody && (
-        // A new list per filter and revoke, so an answer to an earlier one changes nothing.
-        <AssigneeList
-          key={listKey}
-          initialFilters={filters}
-          onTotalChange={setTotal}
-          canRevoke={canRevoke}
-          onRevoked={() => {
-            setRevokeCount((count) => count + 1);
-            // The Revoke button that had focus is gone with the old list.
-            barRef.current?.focus();
-          }}
-        />
+      {filters.hasNoMatches && !roleFilterFailed && <NoAssignees message={t("noMatches")} />}
+      {!filters.hasNoMatches && (
+        <div ref={listRef} tabIndex={-1}>
+          <AssigneeList
+            key={listKey}
+            initialFilters={filters}
+            onTotalChange={setTotal}
+            canRevoke={canRevoke}
+            onRevoked={() => {
+              setRevokeCount((count) => count + 1);
+              listRef.current?.focus();
+            }}
+          />
+        </div>
       )}
     </div>
   );
@@ -128,9 +125,7 @@ function NoAssignees({ message }: { message: string }) {
 
 /**
  * The people whose role assignments match `initialFilters`, a page at a time. It keeps the filters
- * it starts with, so a change of filters needs a new list. `onTotalChange` gets how many people
- * match, or undefined while that is not known. With `canRevoke`, a role a user granted can be
- * revoked, after asking.
+ * it starts with, so a change of filters needs a new list.
  */
 function AssigneeList({
   initialFilters,

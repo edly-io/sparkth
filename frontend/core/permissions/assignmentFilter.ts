@@ -17,7 +17,7 @@ export interface AssignmentFilters {
   /** Whether the query filters by role, whether or not it names one that exists. */
   filtersByRole: boolean;
   /** Whether a filter names only roles or places that do not exist, so no one can match. */
-  matchesNobody: boolean;
+  hasNoMatches: boolean;
 }
 
 /** A role's name as the role filter writes it: lowercase, with spaces and commas as underscores. */
@@ -42,7 +42,7 @@ export function getAssignmentFilters(
     roleIds,
     scopes,
     filtersByRole: roleValues !== undefined,
-    matchesNobody:
+    hasNoMatches:
       (roleValues !== undefined && roleIds.length === 0) ||
       (whereValues !== undefined && scopes.length === 0),
   };

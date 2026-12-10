@@ -25,7 +25,7 @@ describe("getAssignmentFilters", () => {
       roleIds: [],
       scopes: [],
       filtersByRole: false,
-      matchesNobody: false,
+      hasNoMatches: false,
     });
   });
 
@@ -58,13 +58,13 @@ describe("getAssignmentFilters", () => {
   it("leaves out a value it does not know while it knows another", () => {
     const filters = getAssignmentFilters("role:admin,nope where:plugin,nowhere", ROLES);
 
-    expect(filters).toMatchObject({ roleIds: [1], scopes: ["plugin"], matchesNobody: false });
+    expect(filters).toMatchObject({ roleIds: [1], scopes: ["plugin"], hasNoMatches: false });
   });
 
   it.each(["role:nope", "where:nowhere", "role:admin where:nowhere"])(
     "matches nobody when %s names nothing it knows",
     (query) => {
-      expect(getAssignmentFilters(query, ROLES).matchesNobody).toBe(true);
+      expect(getAssignmentFilters(query, ROLES).hasNoMatches).toBe(true);
     },
   );
 
@@ -72,7 +72,7 @@ describe("getAssignmentFilters", () => {
     expect(getAssignmentFilters("role: where:", ROLES)).toMatchObject({
       roleIds: [],
       scopes: [],
-      matchesNobody: false,
+      hasNoMatches: false,
     });
   });
 });
