@@ -26,6 +26,9 @@ from sparkth.plugins.compose.constants import (
     REJECT_SECOND_PLAN,
     REJECT_STEP_AFTER_PLAN,
     REJECT_STEP_NOT_NEXT,
+    REPORT_STEP_OUTCOME_CALLBACK_NAME,
+    RETURN_MESSAGE_TO_PLANNER_CALLBACK_NAME,
+    STEP_FAILED_NOTE,
     STEP_RESULT_HEADING,
     STEP_RESULT_TAIL_CHARS,
     STOPPED_EARLY_NOTICE,
@@ -452,6 +455,110 @@ class TestSeveralSteps:
         )
 
         assert other_model.seen == []
+
+
+class TestStepCallbacks:
+    """An agent says how its step stands by calling back, in the same reply as its words to the author."""
+
+    @staticmethod
+    def _callback(name: str, **args: str) -> dict[str, Any]:
+        return {"name": name, "args": args, "id": "callback"}
+
+    @staticmethod
+    def _planned_step() -> list[AIMessage]:
+        """A plan of two steps, then a planner reply carrying out the first."""
+        return [
+            AIMessage("", tool_calls=[_plan((STUB_AGENT.name, "Write a lesson"), (OTHER_AGENT.name, "Build it"))]),
+            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write a lesson", step=1)]),
+        ]
+
+    @staticmethod
+    def _step_result(messages: list[AnyMessage]) -> ToolMessage:
+        return next(m for m in messages if isinstance(m, ToolMessage) and m.name == STUB_AGENT.name)
+
+    async def test_a_step_that_reports_finished_is_finished(self) -> None:
+        finished = self._callback(REPORT_STEP_OUTCOME_CALLBACK_NAME, outcome="finished")
+        stub_model = ScriptedChatModel(messages=iter([AIMessage("Done.", tool_calls=[finished])]))
+        reported: list[dict[str, Any]] = []
+
+        messages = await _run(_planner_model(*self._planned_step()), *_both_agents(stub_model), reported=reported)
+
+        assert self._step_result(messages).artifact == StepResult("Done.", StepOutcome.FINISHED)
+        assert {"type": "step_ended", "agent": STUB_AGENT.name, "outcome": "finished"} in reported
+
+    async def test_a_step_that_reports_failed_is_failed_and_the_planner_is_told(self) -> None:
+        failed = self._callback(REPORT_STEP_OUTCOME_CALLBACK_NAME, outcome="failed")
+        stub_model = ScriptedChatModel(messages=iter([AIMessage("I can't publish it.", tool_calls=[failed])]))
+
+        messages = await _run(_planner_model(*self._planned_step()), *_both_agents(stub_model))
+
+        result = self._step_result(messages)
+        assert result.artifact == StepResult("I can't publish it.", StepOutcome.FAILED)
+        assert result.text.startswith(STEP_FAILED_NOTE)
+
+    async def test_a_report_of_no_known_outcome_leaves_the_step_in_progress(self) -> None:
+        unknown = self._callback(REPORT_STEP_OUTCOME_CALLBACK_NAME, outcome="done")
+        stub_model = ScriptedChatModel(messages=iter([AIMessage("Done.", tool_calls=[unknown])]))
+
+        messages = await _run(_planner_model(*self._planned_step()), *_both_agents(stub_model))
+
+        assert self._step_result(messages).artifact == StepResult("Done.", StepOutcome.IN_PROGRESS)
+
+    async def test_a_report_outside_a_plan_is_ignored(self) -> None:
+        finished = self._callback(REPORT_STEP_OUTCOME_CALLBACK_NAME, outcome="finished")
+        stub_model = ScriptedChatModel(messages=iter([AIMessage("Done.", tool_calls=[finished])]))
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "A lesson")]))
+
+        messages = await _run(planner_model, _agent_graph(STUB_AGENT, stub_model))
+
+        assert self._step_result(messages).artifact == StepResult("Done.", StepOutcome.IN_PROGRESS)
+
+    async def test_an_agent_that_returns_the_message_to_the_planner_replies_nothing_to_later_steps(self) -> None:
+        stub_model = ScriptedChatModel(
+            messages=iter([AIMessage("", tool_calls=[self._callback(RETURN_MESSAGE_TO_PLANNER_CALLBACK_NAME)])])
+        )
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "A lesson")]))
+
+        messages = await _run(planner_model, _agent_graph(STUB_AGENT, stub_model))
+
+        result = self._step_result(messages)
+        assert result.artifact == StepResult("", StepOutcome.RETURNED_TO_PLANNER)
+        assert result.text == (
+            "This agent returned the author's message to you: it is not its work. Decide who answers it."
+        )
+
+    async def test_a_callback_shows_no_tool_card(self) -> None:
+        stub_model = ScriptedChatModel(
+            messages=iter([AIMessage("", tool_calls=[self._callback(RETURN_MESSAGE_TO_PLANNER_CALLBACK_NAME)])])
+        )
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "A lesson")]))
+        reported: list[dict[str, Any]] = []
+
+        await _run(planner_model, _agent_graph(STUB_AGENT, stub_model), reported=reported)
+
+        assert [e for e in reported if e["type"] in (TurnEventType.TOOL_START, TurnEventType.TOOL_END)] == []
+
+    async def test_a_callback_made_with_another_tool_still_counts(self) -> None:
+        published: list[str] = []
+
+        def publish_lesson() -> str:
+            """Publish the lesson."""
+            published.append("lesson")
+            return "Published."
+
+        publish = StructuredTool.from_function(func=publish_lesson, name="publish", tags=[AUDIT_AT_HANDLER_TAG])
+        finished = self._callback(REPORT_STEP_OUTCOME_CALLBACK_NAME, outcome="finished")
+        both = AIMessage("", tool_calls=[{"name": "publish", "args": {}, "id": "publish"}, finished])
+        stub_model = ScriptedChatModel(messages=iter([both, AIMessage("It is published.")]), disable_streaming=True)
+        stub = AgentGraph(
+            STUB_AGENT, build_turn_agent(stub_model, [publish], "Agent prompt.", 50, name="stub", context=Context())
+        )
+        other = _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([])))
+
+        messages = await _run(_planner_model(*self._planned_step()), stub, other)
+
+        assert published == ["lesson"]
+        assert self._step_result(messages).artifact == StepResult("It is published.", StepOutcome.FINISHED)
 
 
 class TestAStepsStatus:
