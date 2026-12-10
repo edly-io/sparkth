@@ -11,7 +11,7 @@ from sparkth.cli import roles
 from sparkth.core.models.user import User
 from sparkth.core.permissions.models import Role, RoleAssignment
 from sparkth.lib.permissions import PLUGIN_USE, PLUGIN_USER_ROLE, can
-from sparkth.lib.permissions.scopes import GLOBAL, PLUGIN, build_scope_path
+from sparkth.lib.permissions.scopes import GLOBAL, PLUGIN, get_scope_path
 from sparkth.lib.testing import AuditEventsFetcher, add_role_assignment, make_role
 
 
@@ -315,7 +315,7 @@ async def test_revoke_global_plugin_user_leaves_only_the_plugin_level_grant(cli_
 
     await roles._revoke_role("alice", PLUGIN_USER_ROLE, "global", None)
 
-    compose = build_scope_path(PLUGIN, "compose")
-    slack = build_scope_path(PLUGIN, "slack")
+    compose = get_scope_path(PLUGIN, "compose")
+    slack = get_scope_path(PLUGIN, "slack")
     assert await can(user, PLUGIN_USE, PLUGIN, compose, cli_session) is True
     assert await can(user, PLUGIN_USE, PLUGIN, slack, cli_session) is False

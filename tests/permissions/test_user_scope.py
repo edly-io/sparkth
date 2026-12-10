@@ -11,14 +11,14 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.core.models.user import User
 from sparkth.lib.auth import get_current_user_id
 from sparkth.lib.permissions import ROLE_READ, can, get_listed_owner_id
-from sparkth.lib.permissions.scopes import USER, build_scope_path
+from sparkth.lib.permissions.scopes import USER, get_scope_path
 from sparkth.lib.testing import grant_global_permission, grant_permission_at_scope, grant_permissions, make_user
 
 P = ROLE_READ
 
 
 def _path(user: User) -> str:
-    return build_scope_path(USER, str(user.id))
+    return get_scope_path(USER, str(user.id))
 
 
 async def _users(session: AsyncSession) -> tuple[User, User]:
