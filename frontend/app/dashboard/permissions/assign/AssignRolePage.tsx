@@ -1,12 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
 import { Forbidden } from "@/core/components/layout/Forbidden";
 import { Alert } from "@/core/components/ui/Alert";
-import { Button } from "@/core/components/ui/Button";
 import { Spinner } from "@/core/components/ui/Spinner";
 import { PermissionsBreadcrumb } from "@/core/permissions/components/layout/PermissionsBreadcrumb";
 import { ScopePicker } from "@/core/permissions/components/ui/ScopePicker";
@@ -14,7 +12,7 @@ import { usePermissionList, useRoleAccess } from "@/core/permissions/hooks";
 import { ASSIGNMENT_STEPS } from "@/core/permissions/constants";
 import { PEOPLE_AND_ACCESS_PATH } from "@/core/permissions/paths";
 import { getRoleScopes } from "@/core/permissions/permissionList";
-import { isScopeComplete } from "@/core/permissions/scopes";
+import { isScopeSelected } from "@/core/permissions/scopes";
 import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
 import type {
   AssignmentStep,
@@ -26,9 +24,10 @@ import type {
 } from "@/core/permissions/types";
 import { usePluginContext } from "@/core/plugins/context";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
-import { AssignedNotice } from "./AssignedNotice";
+import { AssignmentBanner } from "./AssignmentBanner";
 import { useAssignRole, useRolesAndGroups } from "./hooks";
 import { RoleStep } from "./RoleStep";
+import { StepButtons } from "./StepButtons";
 import { StepList } from "./StepList";
 import { AssigneeStep } from "./AssigneeStep";
 
@@ -94,9 +93,14 @@ export default function AssignRolePage() {
     where: t("assign.steps.where"),
   };
 
+  const goToNextStep = () => setStep(ASSIGNMENT_STEPS[stepIndex + 1]);
+  const goToPreviousStep = () => {
+    assignment.reset();
+    setStep(ASSIGNMENT_STEPS[stepIndex - 1]);
+  };
   const assignRole = async () => {
     // The button is only enabled with a role and a complete scope.
-    if (!role || !isScopeComplete(scope)) throw new Error("nothing to assign yet");
+    if (!role || !isScopeSelected(scope)) throw new Error("nothing to assign yet");
     const ids = assignees.map(({ id }) => id);
     if (await assignment.assign(role.id, assigneeType, ids, scope)) setStep("done");
   };
@@ -171,7 +175,7 @@ export default function AssignRolePage() {
         </section>
       )}
       {step === "done" && role && scope && (
-        <AssignedNotice
+        <AssignmentBanner
           role={role}
           assigneeNames={assignees.map(({ name }) => name)}
           scope={scope}
@@ -183,47 +187,29 @@ export default function AssignRolePage() {
           {assignment.error}
         </Alert>
       )}
-      {step !== "done" && (
-        <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-border pt-5">
-          <Button asChild variant="ghost" size="sm" className="border border-border">
-            <Link href={PEOPLE_AND_ACCESS_PATH}>{t("assign.cancel")}</Link>
-          </Button>
-          {step !== "who" && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                assignment.reset();
-                setStep(ASSIGNMENT_STEPS[stepIndex - 1]);
-              }}
-            >
-              {t("assign.back")}
-            </Button>
-          )}
-          {/* Keyed so the Next button is not reused: a double-click on Next must not assign. */}
-          {step === "where" ? (
-            <Button
-              key="assign"
-              size="sm"
-              className="ml-auto"
-              disabled={!isScopeComplete(scope)}
-              loading={assignment.isSaving}
-              onClick={assignRole}
-            >
-              {t("assign.title")}
-            </Button>
-          ) : (
-            <Button
-              key="next"
-              size="sm"
-              className="ml-auto"
-              disabled={step === "who" ? assignees.length === 0 : role === null}
-              onClick={() => setStep(ASSIGNMENT_STEPS[stepIndex + 1])}
-            >
-              {t("assign.next")}
-            </Button>
-          )}
-        </div>
+      {step === "who" && (
+        <StepButtons
+          label={t("assign.next")}
+          onClick={goToNextStep}
+          disabled={assignees.length === 0}
+        />
+      )}
+      {step === "role" && (
+        <StepButtons
+          label={t("assign.next")}
+          onClick={goToNextStep}
+          disabled={role === null}
+          onBack={goToPreviousStep}
+        />
+      )}
+      {step === "where" && (
+        <StepButtons
+          label={t("assign.title")}
+          onClick={assignRole}
+          disabled={!isScopeSelected(scope)}
+          loading={assignment.isSaving}
+          onBack={goToPreviousStep}
+        />
       )}
     </div>
   );

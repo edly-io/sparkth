@@ -9,7 +9,7 @@ import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type { RoleResponse, Scope } from "@/core/permissions/types";
 
 /** Says what was assigned. */
-export function AssignedNotice({
+export function AssignmentBanner({
   role,
   assigneeNames,
   scope,

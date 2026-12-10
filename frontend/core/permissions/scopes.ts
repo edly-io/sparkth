@@ -6,7 +6,7 @@ export function getStoredScope(scope: string, scopeObjectId: string | null): str
   return scopeObjectId === null ? scope : `${scope}:${scopeObjectId}`;
 }
 
-/** Whether a role can be assigned at `scope`: one is chosen, with its object if it names one. */
-export function isScopeComplete(scope: Scope | null): scope is Scope {
+/** Whether `scope` is fully selected: a scope, with its object if it names one. */
+export function isScopeSelected(scope: Scope | null): scope is Scope {
   return scope !== null && (scope.object !== null || OBJECTLESS_SCOPES.includes(scope.name));
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getStoredScope, isScopeComplete } from "@/core/permissions/scopes";
+import { getStoredScope, isScopeSelected } from "@/core/permissions/scopes";
 
 describe("getStoredScope", () => {
   it("is the scope kind alone when the scope names no object", () => {
@@ -11,18 +11,18 @@ describe("getStoredScope", () => {
   });
 });
 
-describe("isScopeComplete", () => {
+describe("isScopeSelected", () => {
   it("is complete for a scope that names no object", () => {
-    expect(isScopeComplete({ name: "global", object: null })).toBe(true);
-    expect(isScopeComplete({ name: "whitelist", object: null })).toBe(true);
+    expect(isScopeSelected({ name: "global", object: null })).toBe(true);
+    expect(isScopeSelected({ name: "whitelist", object: null })).toBe(true);
   });
 
   it("needs the object for a scope that names one", () => {
-    expect(isScopeComplete({ name: "group", object: null })).toBe(false);
-    expect(isScopeComplete({ name: "group", object: { id: "3", name: "CS staff" } })).toBe(true);
+    expect(isScopeSelected({ name: "group", object: null })).toBe(false);
+    expect(isScopeSelected({ name: "group", object: { id: "3", name: "CS staff" } })).toBe(true);
   });
 
   it("is not complete before a scope is chosen", () => {
-    expect(isScopeComplete(null)).toBe(false);
+    expect(isScopeSelected(null)).toBe(false);
   });
 });
