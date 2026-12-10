@@ -20,13 +20,14 @@ class ScopeObjectMixin(SQLModel):
     """One object of a permission scope, such as a course or a conversation.
 
     A table model adopts this so that its records have a place in the scope tree. A role granted at an
-    object above a record also covers the record. A table model cannot replace ``scope_id`` with its own.
+    ancestor object of a record also covers the record. A table model cannot replace ``scope_id`` with its
+    own.
 
     Attributes:
         scope: The scope every record of the model belongs to.
         scope_id_field_name: The name of the attribute that holds a record's id in its scope. It is
             ``id`` unless the model names another.
-        parent_scope_path: The path of the object above the record, or ``None`` for a record at the
+        parent_scope_path: The path of the record's parent object, or ``None`` for a record at the
             top of the tree.
     """
 
@@ -74,8 +75,8 @@ def register_scope_object_model(_mapper: Mapper[ScopeObjectMixin], model: type[S
 def parse_scope_ids(model: type[ScopeObjectMixin], scope_ids: Iterable[str]) -> dict[str, object]:
     """Convert scope ids to the type of the column that holds the model's scope ids.
 
-    An id that does not convert is left out. Every spelling that converts is kept, so ``07`` and ``7``
-    both give the value 7.
+    - An id that converts is kept, in every spelling: ``07`` and ``7`` both give the value 7.
+    - An id that does not convert is left out.
 
     Args:
         model: The table model whose scope id column sets the type.
