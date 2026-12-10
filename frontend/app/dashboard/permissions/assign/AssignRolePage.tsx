@@ -1,41 +1,30 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useFormatter, useTranslations } from "next-intl";
-import { twMerge } from "tailwind-merge";
+import { useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
 import { Forbidden } from "@/core/components/layout/Forbidden";
 import { Alert } from "@/core/components/ui/Alert";
 import { Button } from "@/core/components/ui/Button";
 import { Spinner } from "@/core/components/ui/Spinner";
-import { createRole } from "@/core/permissions/client";
 import { PermissionsBreadcrumb } from "@/core/permissions/components/layout/PermissionsBreadcrumb";
-import { CreateRoleDialog } from "@/core/permissions/components/ui/CreateRoleDialog";
-import { GroupPicker } from "@/core/permissions/components/ui/GroupPicker";
-import { RolePicker } from "@/core/permissions/components/ui/RolePicker";
-import { UserPicker } from "@/core/permissions/components/ui/UserPicker";
 import { useRoleAccess } from "@/core/permissions/hooks";
-import {
-  ASSIGNMENT_STEPS,
-  ASSIGNMENT_CANDIDATES,
-  MAX_ASSIGNEES,
-} from "@/core/permissions/constants";
-import { MIN_SEARCH_QUERY_LENGTH } from "@/core/users/constants";
+import { ASSIGNMENT_STEPS } from "@/core/permissions/constants";
 import { PEOPLE_AND_ACCESS_PATH } from "@/core/permissions/paths";
-import { formatRoleName } from "@/core/permissions/roleDisplay";
 import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
 import type {
   AssignmentStep,
   AssignmentCandidate,
   GroupResponse,
-  RoleCreate,
   RoleResponse,
   SelectedUser,
 } from "@/core/permissions/types";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
 import { useRolesAndGroups } from "./hooks";
+import { RoleStep } from "./RoleStep";
 import { StepList } from "./StepList";
+import { AssigneeStep } from "./AssigneeStep";
 
 /**
  * Picks who gets a role, several users or several groups, then which role they get, a step each. Shows
@@ -43,7 +32,6 @@ import { StepList } from "./StepList";
  */
 export default function AssignRolePage() {
   const t = useTranslations("permissions");
-  const format = useFormatter();
   const { token } = useAuth();
   const access = usePermissionChecks(token, ASSIGN_ROLE_CHECKS);
   const { canCreate } = useRoleAccess(token);
@@ -54,7 +42,6 @@ export default function AssignRolePage() {
   const [groups, setGroups] = useState<GroupResponse[]>([]);
   // The role is kept by id and looked up among the offered roles, the ones created here included.
   const [roleId, setRoleId] = useState<number | null>(null);
-  const [creatingRole, setCreatingRole] = useState(false);
   const [createdRoles, setCreatedRoles] = useState<RoleResponse[]>([]);
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const isFirstRender = useRef(true);
@@ -81,30 +68,15 @@ export default function AssignRolePage() {
   }
 
   const roles = [...rolesAndGroups.roles, ...createdRoles];
-  // The default roles are not offered, since giving them changes nothing.
-  const offeredRoles = roles.filter((offered) => !offered.is_default);
-  const role = offeredRoles.find((offered) => offered.id === roleId) ?? null;
-  const defaultRoleNames = roles
-    .filter((offered) => offered.is_default)
-    .map((offered) => formatRoleName(offered.name));
+  const role = roles.find((offered) => offered.id === roleId && !offered.is_default) ?? null;
   const hasAssignee = candidate === "users" ? users.length > 0 : groups.length > 0;
   const stepIndex = ASSIGNMENT_STEPS.indexOf(step);
-
-  const createAndSelectRole = async (newRole: RoleCreate) => {
-    if (!token) throw new Error("not signed in");
-    const created = await createRole(token, newRole);
-    setCreatedRoles((current) => [...current, created]);
-    setRoleId(created.id);
+  const stepHeadings: Record<AssignmentStep, string> = {
+    who: t("assign.assignee.heading"),
+    role: t("assign.role.heading"),
+    where: t("assign.steps.where"),
+    done: t("assign.steps.done"),
   };
-  const createRoleButton = (chunks: ReactNode) => (
-    <button
-      type="button"
-      onClick={() => setCreatingRole(true)}
-      className="font-medium text-primary-700 underline hover:text-primary-800"
-    >
-      {chunks}
-    </button>
-  );
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -118,111 +90,39 @@ export default function AssignRolePage() {
       </header>
       <StepList current={step} />
 
-      {step === "who" && (
-        <section aria-labelledby="assign-assignee" className="mt-7 space-y-4">
-          <h2
-            id="assign-assignee"
-            ref={stepHeading}
-            tabIndex={-1}
-            className="text-lg font-semibold text-foreground outline-none"
-          >
-            {t("assign.assignee.heading")}
-          </h2>
-          <div
-            role="group"
-            aria-label={t("assign.assignee.kind")}
-            className="inline-flex gap-1 rounded-lg bg-surface-variant p-0.5"
-          >
-            {ASSIGNMENT_CANDIDATES.map((kind) => (
-              <button
-                key={kind}
-                type="button"
-                aria-pressed={candidate === kind}
-                onClick={() => setCandidate(kind)}
-                className={twMerge(
-                  "min-h-8 rounded-md px-3 text-sm font-medium text-muted-foreground",
-                  candidate === kind
-                    ? "bg-card font-semibold text-foreground shadow-sm"
-                    : "hover:text-foreground",
-                )}
-              >
-                {t(`assign.assignee.${kind}`)}
-              </button>
-            ))}
-          </div>
-          {candidate === "users" ? (
-            <UserPicker
-              label={t("assign.users.label")}
-              hint={t("assign.users.hint", { min: MIN_SEARCH_QUERY_LENGTH, max: MAX_ASSIGNEES })}
-              getNoMatches={(search) => t("assign.users.noMatches", { search })}
-              multiple
-              selected={users}
-              onChange={setUsers}
-            />
-          ) : (
-            <div className="space-y-2">
-              <GroupPicker groups={rolesAndGroups.groups} selected={groups} onChange={setGroups} />
-              {rolesAndGroups.groups.length > 0 && (
-                <p className="max-w-xl text-[13px] text-muted-foreground">
-                  {t("assign.assignee.groupNote")}
-                </p>
-              )}
-            </div>
-          )}
-        </section>
-      )}
-
-      {step === "role" && (
-        <>
-          <section aria-labelledby="assign-role" className="mt-7 space-y-3">
-            <h2
-              id="assign-role"
-              ref={stepHeading}
-              tabIndex={-1}
-              className="text-lg font-semibold text-foreground outline-none"
-            >
-              {t("assign.role.heading")}
-            </h2>
-            <RolePicker
-              roles={offeredRoles}
-              selected={role}
-              onChange={(chosen) => setRoleId(chosen.id)}
-            />
-            <p className="flex max-w-xl flex-wrap gap-x-1 text-[13px] text-muted-foreground">
-              {defaultRoleNames.length > 0 && (
-                <span>
-                  {t("assign.role.defaultRolesNote", {
-                    roles: format.list(defaultRoleNames),
-                    count: defaultRoleNames.length,
-                  })}
-                </span>
-              )}
-              {canCreate && (
-                <span>{t.rich("assign.role.createRole", { button: createRoleButton })}</span>
-              )}
-            </p>
-          </section>
-          <CreateRoleDialog
-            open={creatingRole}
-            roles={roles}
-            onCreate={createAndSelectRole}
-            onClose={() => setCreatingRole(false)}
+      <section aria-labelledby="assign-step" className="mt-7 space-y-4">
+        <h2
+          id="assign-step"
+          ref={stepHeading}
+          tabIndex={-1}
+          className="text-lg font-semibold text-foreground outline-none"
+        >
+          {stepHeadings[step]}
+        </h2>
+        {step === "who" && (
+          <AssigneeStep
+            candidate={candidate}
+            onCandidateChange={setCandidate}
+            users={users}
+            onUsersChange={setUsers}
+            offeredGroups={rolesAndGroups.groups}
+            groups={groups}
+            onGroupsChange={setGroups}
           />
-        </>
-      )}
-
-      {step === "where" && (
-        <section aria-labelledby="assign-where" className="mt-7 space-y-4">
-          <h2
-            id="assign-where"
-            ref={stepHeading}
-            tabIndex={-1}
-            className="text-lg font-semibold text-foreground outline-none"
-          >
-            {t("assign.steps.where")}
-          </h2>
-        </section>
-      )}
+        )}
+        {step === "role" && (
+          <RoleStep
+            roles={roles}
+            selectedRole={role}
+            onSelectedRoleChange={(chosen) => setRoleId(chosen.id)}
+            canCreate={canCreate}
+            onRoleCreated={(created) => {
+              setCreatedRoles((current) => [...current, created]);
+              setRoleId(created.id);
+            }}
+          />
+        )}
+      </section>
 
       <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-border pt-5">
         <Button asChild variant="ghost" size="sm" className="border border-border">
