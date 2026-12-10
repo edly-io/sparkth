@@ -631,9 +631,9 @@ async def list_groups(
     return await load_groups(object_id_str_to_int(accessible_ids), session)  # your own query
 ```
 
-**List a scope that has a table model** — a grant at an ancestor object should list the records beneath
-it, and a set of ids of the scope itself cannot say that. When the objects of a scope are the records of a
-table model that inherits `ScopeObjectMixin` (see below), gate the list route with
+**List a scope that has a table model** — a role assignment at an ancestor object should list the records
+beneath it, and a set of ids of the scope itself cannot say that. When the objects of a scope are the
+records of a table model that inherits `ScopeObjectMixin` (see below), gate the list route with
 `.require_for_any_record(Model)`. The dependency gives the route a SQL condition to add to its own query.
 What it gives depends on where the caller holds the permission:
 
@@ -650,11 +650,12 @@ What it gives depends on where the caller holds the permission:
 
 Two helpers sit underneath it:
 
-- `get_accessible_scope_grants(user, permission, scope, session)` returns the grants as
-  `(scope name, object id)` pairs. It returns `None` when the permission is held everywhere and an empty
-  set when it is held nowhere.
-- The model's `build_accessible_filter(grants)` turns the pairs into the condition. A record matches by its
-  own id, or when its stored parent path holds a pair as a whole segment, compared by exact text.
+- `get_accessible_scope_role_assignments(user, permission, scope, session)` returns the role assignments
+  as `(scope name, object id)` pairs. It returns `None` when the permission is held everywhere and an
+  empty set when it is held nowhere.
+- The model's `build_accessible_filter(role_assignments)` turns the pairs into the condition. A record
+  matches by its own id, or when its stored parent path holds a pair as a whole segment, compared by exact
+  text.
 
 A route that must answer an empty list in place of 403 for a caller who holds the permission nowhere calls
 these two helpers in its own dependency. No audit row is written then.
