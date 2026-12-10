@@ -5,15 +5,19 @@ to find the role assignments that cover a record. Each such model is registered 
 so the model of a scope can be looked up by that name.
 """
 
+import logging
 from collections.abc import Iterable
 from typing import ClassVar
 
 from sqlalchemy import event
 from sqlalchemy.orm import Mapper
+from sqlalchemy.types import TypeDecorator
 from sqlmodel import Field, SQLModel
 
 from sparkth.core.permissions.scopes import PermissionScope, get_scope_path
 from sparkth.lib.hooks import KeyedItemHook
+
+logger = logging.getLogger(__name__)
 
 
 class ScopeObjectMixin(SQLModel):
@@ -86,10 +90,13 @@ def parse_scope_ids(model: type[ScopeObjectMixin], scope_ids: Iterable[str]) -> 
         Each id that converts, with its converted value.
     """
     column_type = getattr(model, model.scope_id_field_name).type
+    # A wrapped column type, such as the one a str field gets, has no Python type of its own.
+    if isinstance(column_type, TypeDecorator):
+        column_type = column_type.impl_instance
     parsed: dict[str, object] = {}
     for scope_id in scope_ids:
         try:
             parsed[scope_id] = column_type.python_type(scope_id)
         except ValueError:
-            continue
+            logger.warning("Skipped scope object id %r: it is not a valid id of %s", scope_id, model.__name__)
     return parsed
