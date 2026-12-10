@@ -26,16 +26,11 @@ from sparkth.lib.log import get_logger
 
 logger = get_logger(__name__)
 
-_ScopePathDependency = Callable[..., Awaitable[str | None]]
+_ScopePathDependency = Callable[..., Awaitable[str | None] | None]
 """A FastAPI dependency yielding the checked object's scope path, or ``None`` for an objectless scope."""
 
 
-async def _resolve_objectless_scope_path() -> None:
-    """The scope path dependency of an objectless scope: no object, so no path."""
-    return None
-
-
-def _build_path_param_dependency(permission_scope: PermissionScope, scope_param: str) -> _ScopePathDependency:
+def _get_path_param_dependency(permission_scope: PermissionScope, scope_param: str) -> _ScopePathDependency:
     """Build the dependency that gives the scope path of the object a route's path parameter names.
 
     The dependency raises RuntimeError when the route has no path parameter of that name.
@@ -63,7 +58,7 @@ def _build_path_param_dependency(permission_scope: PermissionScope, scope_param:
     return resolve_scope_path
 
 
-def _build_fixed_id_dependency(permission_scope: PermissionScope, object_id: str) -> _ScopePathDependency:
+def _get_fixed_id_dependency(permission_scope: PermissionScope, object_id: str) -> _ScopePathDependency:
     """Build the dependency that gives the scope path of the object a fixed id names.
 
     Args:
@@ -81,7 +76,7 @@ def _build_fixed_id_dependency(permission_scope: PermissionScope, object_id: str
     return resolve_scope_path
 
 
-def _build_object_dependency(
+def _get_object_dependency(
     permission_scope: PermissionScope, object_id: Callable[..., Awaitable[str | int | ScopeObjectMixin | None]]
 ) -> _ScopePathDependency:
     """Build the dependency that gives the scope path of what another dependency returns.
@@ -133,12 +128,13 @@ def build_scope_path_dependency(
         A FastAPI dependency that gives the scope path to check.
     """
     if scope_param is not None:
-        return _build_path_param_dependency(permission_scope, scope_param)
+        return _get_path_param_dependency(permission_scope, scope_param)
     if isinstance(scope_object_id, str):
-        return _build_fixed_id_dependency(permission_scope, scope_object_id)
+        return _get_fixed_id_dependency(permission_scope, scope_object_id)
     if scope_object_id is not None:
-        return _build_object_dependency(permission_scope, scope_object_id)
-    return _resolve_objectless_scope_path
+        return _get_object_dependency(permission_scope, scope_object_id)
+    # An objectless scope has no object, so the check has no path to run at.
+    return lambda: None
 
 
 def object_id_str_to_int(ids: set[str] | None) -> set[int] | None:
