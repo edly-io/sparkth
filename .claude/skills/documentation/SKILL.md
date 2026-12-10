@@ -8,6 +8,8 @@ description: Use when writing or rewriting anything a person reads to understand
 Write documentation the way you would explain the thing to a teammate sitting next to you. Say what
 it is for first, then what the reader needs to use it. Every sentence is plain enough to read once.
 
+Focus on the general picture of what is happening. Do not go into technical details.
+
 This covers Python docstrings, TypeScript doc comments, code comments and Markdown pages. It builds
 on the Documentation Hygiene section of [`CLAUDE.md`](../../../CLAUDE.md). Read
 [examples.md](examples.md) before you write: it shows each shape below, good text already in the
@@ -105,9 +107,14 @@ sentence, and put anything longer once in the class description.
 
 - An exported function, component, hook, type or constant gets a `/** … */` block, never `//`. The
   block follows [JSDoc](https://jsdoc.app/) syntax.
-- Start with a one-line summary. The types already document the parameters, so add an `@param`,
-  `@returns` or `@throws` tag only for something the types do not say.
-- Do not list every element a component renders, every prop or every state.
+- A comment lists up to three things, in this order, and nothing else:
+  1. **What it is for.** Always, in one line.
+  2. **What comes out.** What a function or hook gives back, or what a component shows, and what
+     happens when there is nothing to give or show. Add it when the first line does not say it.
+  3. **What it does that the types do not show.** It fetches, saves, navigates or throws. Add it
+     only when it does one of these.
+- Leave out what a component renders, its props and its states.
+- Add an `@param`, `@returns` or `@throws` tag only when one of the three needs more than a sentence.
 - Use the word the UI uses. If the button says Revoke, the comment says revoke.
 
 ## Code comments
