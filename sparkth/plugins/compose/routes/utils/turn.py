@@ -20,7 +20,7 @@ from sparkth.lib.llm import (
 )
 from sparkth.lib.log import get_logger
 from sparkth.lib.models import LLMConfig, User
-from sparkth.lib.permissions import PLUGIN_USE, can, get_accessible_scope_object_ids
+from sparkth.lib.permissions import PLUGIN_USE, can, get_accessible_scope_role_assignments, get_scope_object_ids
 from sparkth.lib.permissions.scopes import PLUGIN, USER, get_scope_path
 from sparkth.lib.rag import bind_readable_document_ids
 from sparkth.plugins.compose.analytics import (
@@ -671,9 +671,10 @@ async def run_turn(
     except UnusableAIKey as failure:
         await _record_unusable_key_failure(request, conversation_uuid, dependencies, failure)
         raise
-    allowed_plugins = await get_accessible_scope_object_ids(
+    plugin_role_assignments = await get_accessible_scope_role_assignments(
         dependencies.current_user, PLUGIN_USE, PLUGIN, dependencies.session
     )
+    allowed_plugins = get_scope_object_ids(plugin_role_assignments)
     agents = enabled_agents(dependencies.disabled_plugins, allowed_plugins)
     turn = await _open_turn(request, conversation_uuid, owner_id, llm_config, api_key, dependencies)
 

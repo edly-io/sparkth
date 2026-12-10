@@ -4,11 +4,26 @@ Authored with LLM (Claude) assistance.
 """
 
 import pytest
-from sqlmodel import select
+from pytest import raises
+from sqlmodel import Field, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.permissions import RoleAssignmentScope
+from sparkth.lib.permissions.scopes import GLOBAL, PermissionScope, ScopeObjectMixin
 from tests.permissions.nested_scopes import NestedQuiz
+
+
+class _Rerouted(ScopeObjectMixin, table=True):
+    __tablename__ = "test_nested_rerouted"
+    scope = PermissionScope("nested_rerouted", parent=GLOBAL)
+
+    id: int | None = Field(default=None, primary_key=True)
+
+    @property
+    def scope_path(self) -> str:
+        """A path that does not come from the stored parent path."""
+        return f"elsewhere:1/{self.scope.name}:{self.scope_id}"
+
 
 QUIZ_PATHS = {
     1: "nested_org:5/nested_course:9",
@@ -103,3 +118,8 @@ async def test_a_stored_path_the_scope_tree_rejects_is_matched_by_its_text(
     rows = await session.exec(select(NestedQuiz.id).where(NestedQuiz.get_accessible_filter(role_assignments)))
 
     assert sorted(i for i in rows.all() if i is not None) == expected
+
+
+def test_a_model_that_overrides_its_scope_path_has_no_filter() -> None:
+    with raises(ValueError):
+        _Rerouted.get_accessible_filter(set())

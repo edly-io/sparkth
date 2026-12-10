@@ -14,17 +14,25 @@ from collections.abc import Awaitable, Callable
 from typing import NoReturn
 
 from fastapi import Depends, HTTPException, status
-from sqlalchemy import ColumnElement
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.i18n import gettext_noop
 from sparkth.core.models.user import User
 from sparkth.core.permissions.dependencies import get_scope_path_dependency
-from sparkth.core.permissions.engine import can, get_accessible_scope_object_ids, get_accessible_scope_role_assignments
+from sparkth.core.permissions.engine import can, get_accessible_scope_role_assignments
 from sparkth.core.permissions.enums import PermissionRisk
 from sparkth.core.permissions.exceptions import PermissionNotFound
-from sparkth.core.permissions.scopes import GLOBAL, GROUP, PLUGIN, ROLE, USER, WHITELIST, PermissionScope
-from sparkth.core.permissions.scopes.mixins import SCOPE_OBJECT_MODELS, ScopeObjectMixin
+from sparkth.core.permissions.scopes import (
+    GLOBAL,
+    GROUP,
+    PLUGIN,
+    ROLE,
+    USER,
+    WHITELIST,
+    PermissionScope,
+    RoleAssignmentScope,
+)
+from sparkth.core.permissions.scopes.mixins import ScopeObjectMixin
 from sparkth.lib.audit import record_event_now
 from sparkth.lib.audit.events import AuditOutcome, AuditTarget, PermissionDeniedAuditEvent
 from sparkth.lib.auth import get_current_user
@@ -263,89 +271,42 @@ class Permission:
         permission_scope.validate_names_object(True)
         return self._require_permission(permission_scope, None, scope_object_id)
 
-    def require_for_any_object(self, permission_scope: PermissionScope) -> Callable[..., Awaitable[set[str] | None]]:
+    def require_for_any_object(
+        self, permission_scope: PermissionScope
+    ) -> Callable[..., Awaitable[set[RoleAssignmentScope] | None]]:
         """Return a FastAPI dependency for a route that names no object, such as a list route.
 
-        The dependency returns the ids of the ``permission_scope`` objects at which the caller holds
-        this permission, or ``None`` when a role assignment at an objectless ancestor covers every object. A
-        caller who holds it at no object is refused with 403 and a ``permission.denied`` audit
-        event. The route filters its query by the returned ids.
+        The dependency tells the route where the caller holds this permission, and the route narrows its
+        own query with it. What the dependency gives depends on where the permission is held:
 
-        Two kinds of scope cannot be listed this way:
-
-        - An objectless scope names no objects to list.
-        - A scope under an ancestor object cannot be listed by ids, because a set of ids cannot say which
-          objects a role assignment at the ancestor object covers. It needs a table model and the list
-          gate that takes a model.
+        - At an objectless ancestor scope: ``None``, because every object is covered.
+        - At objects of the scope, or at ancestor objects: the scope objects the role assignments are held
+          at.
+        - Nowhere: the caller is refused with 403, and a ``permission.denied`` audit event is recorded. The
+          route never receives an empty set.
 
         Args:
             permission_scope: The scope whose objects the route lists.
 
         Returns:
-            The ids of the objects the caller holds the permission at, or ``None`` when a role assignment
-            at an objectless ancestor covers every object. A caller who holds it nowhere is refused with
-            403, so the route never receives an empty set.
-
-        Raises:
-            ValueError: The scope is objectless or has an ancestor object. Raised when the route is
-                defined.
-        """
-        permission_scope.validate_listable()
-        permission_scope.validate_flat()
-
-        async def dependency(
-            current_user: User = Depends(get_current_user),
-            session: AsyncSession = Depends(get_async_session),
-        ) -> set[str] | None:
-            accessible_ids = await get_accessible_scope_object_ids(current_user, self, permission_scope, session)
-            if accessible_ids is not None and not accessible_ids:
-                await self._deny(permission_scope, None)
-            return accessible_ids
-
-        return dependency
-
-    def require_for_any_record(
-        self, model: type[ScopeObjectMixin]
-    ) -> Callable[..., Awaitable[ColumnElement[bool] | None]]:
-        """Return a FastAPI dependency that tells a list route which records the caller may see.
-
-        The route lists the records of a table model. The dependency gives a query condition for the
-        route to add to its own query. What it gives depends on where the caller holds this permission:
-
-        - At an objectless ancestor scope: ``None``, because every record is covered and nothing needs
-          filtering.
-        - At a record, or at an ancestor object of a record: a condition that matches those records.
-        - At objects that cover no stored record: a condition that matches nothing, so the route lists
-          nothing.
-        - Nowhere: the caller is refused with 403, and a ``permission.denied`` audit event is recorded.
-
-        Args:
-            model: The table model whose records the route lists.
-
-        Returns:
             The dependency for the route to declare.
 
         Raises:
-            ValueError: The model's scope is objectless, the model is not the table model registered for
-                its scope, or the model overrides ``scope_path``. Raised when the route is defined.
+            ValueError: The scope is objectless, so it names no objects to list. Raised when the route is
+                defined.
         """
-        model.scope.validate_listable()
-        if SCOPE_OBJECT_MODELS.get(model.scope.name) is not model:
-            raise ValueError(f"{model.__name__} must be a table model of scope {model.scope.name!r}")
-        # The condition reads the stored parent path, so it cannot follow a path the model works out itself.
-        if model.scope_path is not ScopeObjectMixin.scope_path:
-            raise ValueError(f"{model.__name__} overrides scope_path, so its records cannot be listed by path")
+        permission_scope.validate_listable()
 
         async def dependency(
             current_user: User = Depends(get_current_user),
             session: AsyncSession = Depends(get_async_session),
-        ) -> ColumnElement[bool] | None:
-            role_assignments = await get_accessible_scope_role_assignments(current_user, self, model.scope, session)
-            if role_assignments is None:
-                return None
-            if not role_assignments:
-                await self._deny(model.scope, None)
-            return model.get_accessible_filter(role_assignments)
+        ) -> set[RoleAssignmentScope] | None:
+            role_assignments = await get_accessible_scope_role_assignments(
+                current_user, self, permission_scope, session
+            )
+            if role_assignments is not None and not role_assignments:
+                await self._deny(permission_scope, None)
+            return role_assignments
 
         return dependency
 

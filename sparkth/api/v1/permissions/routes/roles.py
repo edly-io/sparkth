@@ -25,7 +25,15 @@ from sparkth.core.permissions import roles as role_engine
 from sparkth.core.permissions.models import Role
 from sparkth.core.permissions.types import RoleAssigneeCounts
 from sparkth.lib.db import get_async_session
-from sparkth.lib.permissions import ROLE_CREATE, ROLE_DELETE, ROLE_READ, ROLE_UPDATE, object_id_str_to_int
+from sparkth.lib.permissions import (
+    ROLE_CREATE,
+    ROLE_DELETE,
+    ROLE_READ,
+    ROLE_UPDATE,
+    RoleAssignmentScope,
+    get_scope_object_ids,
+    object_id_str_to_int,
+)
 from sparkth.lib.permissions.scopes import ROLE
 
 router = APIRouter()
@@ -67,7 +75,7 @@ async def _role_to_response(role: Role, session: AsyncSession) -> RoleResponse:
 
 @router.get("", response_model=list[RoleResponse])
 async def list_roles(
-    accessible_ids: set[str] | None = Depends(ROLE_READ.require_for_any_object(ROLE)),
+    role_assignments: set[RoleAssignmentScope] | None = Depends(ROLE_READ.require_for_any_object(ROLE)),
     session: AsyncSession = Depends(get_async_session),
 ) -> list[RoleResponse]:
     """List the roles the caller may read.
@@ -77,7 +85,8 @@ async def list_roles(
 
     Grants and assignee counts are fetched for every listed role in batched queries.
     """
-    listed_roles = await role_engine.list_roles(object_id_str_to_int(accessible_ids), session)
+    readable_role_ids = object_id_str_to_int(get_scope_object_ids(role_assignments))
+    listed_roles = await role_engine.list_roles(readable_role_ids, session)
     role_ids = [_role_id(role) for role in listed_roles]
     permissions_by_role = await role_engine.get_permissions_for_roles(role_ids, session)
     assignees_by_role = await role_engine.get_role_assignee_counts(role_ids, session)

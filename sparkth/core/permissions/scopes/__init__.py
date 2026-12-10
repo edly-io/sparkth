@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from sparkth.core.permissions.constants import SCOPE_PATH_SEPARATOR, SCOPE_SEGMENT_SEPARATOR
@@ -19,6 +20,24 @@ class RoleAssignmentScope:
 
     scope_name: str
     scope_object_id: str
+
+
+def get_scope_object_ids(role_assignment_scopes: Iterable[RoleAssignmentScope] | None) -> set[str] | None:
+    """Get the object ids that the scope objects of a user's role assignments name.
+
+    The ids say which objects a permission is held at only for a scope with no ancestor object. A role
+    assignment at an ancestor object covers objects whose ids are not among them.
+
+    Args:
+        role_assignment_scopes: The scope objects the role assignments are held at, or ``None`` when the
+            permission is held everywhere.
+
+    Returns:
+        The object ids, or ``None`` when the permission is held everywhere.
+    """
+    if role_assignment_scopes is None:
+        return None
+    return {role_assignment_scope.scope_object_id for role_assignment_scope in role_assignment_scopes}
 
 
 class PermissionScope:
@@ -138,21 +157,6 @@ class PermissionScope:
 
         An object-bearing scope has objects, so there is nothing to refuse.
         """
-
-    def validate_flat(self) -> None:
-        """Raise ``ValueError`` when an ancestor of this scope names an object.
-
-        A set of object ids can describe the objects of a scope only when every ancestor scope is
-        objectless. A role assignment at an ancestor object covers objects that such a set cannot name.
-
-        Raises:
-            ValueError: An ancestor scope is object-bearing.
-        """
-        if any(not isinstance(parent, ObjectlessPermissionScope) for parent in self.get_parents()):
-            raise ValueError(
-                f"Scope {self.name!r} has an ancestor object, so a set of ids cannot list it; give it a table "
-                "model that inherits ScopeObjectMixin and list it with require_for_any_record()"
-            )
 
     def _cascade_pairs(self) -> list[tuple[str, str | None]]:
         """This scope's contribution to a descendant's :meth:`scope_chain` when it is an ancestor.

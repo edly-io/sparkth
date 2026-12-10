@@ -15,7 +15,7 @@ from sparkth.api.v1.permissions.schemas import (
 )
 from sparkth.core.permissions import grants as grant_engine
 from sparkth.lib.db import get_async_session
-from sparkth.lib.permissions import ROLE_READ, object_id_str_to_int
+from sparkth.lib.permissions import ROLE_READ, RoleAssignmentScope, get_scope_object_ids, object_id_str_to_int
 from sparkth.lib.permissions.scopes import ROLE
 
 router = APIRouter()
@@ -24,7 +24,7 @@ router = APIRouter()
 @router.get("", response_model=RoleAssignmentListResponse)
 async def list_role_assignments(
     query: Annotated[RoleAssignmentListQuery, Query()],
-    accessible_ids: set[str] | None = Depends(ROLE_READ.require_for_any_object(ROLE)),
+    role_assignments: set[RoleAssignmentScope] | None = Depends(ROLE_READ.require_for_any_object(ROLE)),
     session: AsyncSession = Depends(get_async_session),
 ) -> RoleAssignmentListResponse:
     """List the active role assignments of one page of users.
@@ -37,7 +37,7 @@ async def list_role_assignments(
         The assignments of the users on the page, and the total number of users. A page past the last one
         is empty and reports a total of zero.
     """
-    role_ids = object_id_str_to_int(accessible_ids)
+    role_ids = object_id_str_to_int(get_scope_object_ids(role_assignments))
     if query.role_id is not None:
         role_ids = {query.role_id} if role_ids is None else role_ids & {query.role_id}
     page = await grant_engine.get_role_grants_by_user(

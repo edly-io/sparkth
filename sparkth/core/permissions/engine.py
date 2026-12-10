@@ -2,7 +2,7 @@
 
 A user's roles are their own active assignments plus the assignments of any group they actively
 belong to, both matched against the same scope chain. It answers whether a permission or role is held
-at one scope object, and at which objects of a scope a permission is held. It gives the role
+at one scope object. It gives the role
 assignments that cover the objects of a scope, held at the scope itself or at an ancestor object. It
 also answers many permission checks at once from one read of the user's role assignments. The write
 operations (assigning and revoking roles) never cascade and live elsewhere.
@@ -185,43 +185,6 @@ def _select_user_grants(user_id: int | None, permission_names: set[str], scope_n
         scope_names,
     )
     return own_grants.union_all(group_grants).subquery()
-
-
-async def get_accessible_scope_object_ids(
-    user: User,
-    permission: "Permission",
-    permission_scope: PermissionScope,
-    session: AsyncSession,
-) -> set[str] | None:
-    """Return the ids of the ``permission_scope`` objects at which ``user`` holds ``permission``.
-
-    The user's own active role assignments count, and so do those of the groups the user actively
-    belongs to. Two kinds of scope cannot be listed by ids:
-
-    - An objectless scope has no ids to list.
-    - A scope under an ancestor object cannot be listed, because a set of ids cannot name the objects a
-      role assignment at the ancestor object covers.
-
-    Args:
-        user: The user whose role assignments are read.
-        permission: The permission the role assignments must carry.
-        permission_scope: The scope whose objects are listed.
-        session: The database session to read through.
-
-    Returns:
-        ``None`` when a role assignment at an objectless ancestor scope, such as ``global``, covers every
-        object. An empty set when the user holds the permission nowhere. Otherwise the ids of the objects
-        it is held at.
-
-    Raises:
-        ValueError: The scope is objectless, or an ancestor of the scope names an object.
-    """
-    permission_scope.validate_listable()
-    permission_scope.validate_flat()
-    role_assignments = await get_accessible_scope_role_assignments(user, permission, permission_scope, session)
-    if role_assignments is None:
-        return None
-    return {role_assignment.scope_object_id for role_assignment in role_assignments}
 
 
 def _reduce_accessible_role_assignments(
