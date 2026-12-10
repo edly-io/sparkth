@@ -15,15 +15,17 @@ from sqlalchemy import delete, func
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.core.permissions import PERMISSIONS, get_permission
+from sparkth.core.permissions import PERMISSIONS, Permission, get_permission
 from sparkth.core.permissions.enums import PermissionRisk
 from sparkth.core.permissions.exceptions import (
+    PermissionNotGrantableAtScope,
     RoleAlreadyExists,
     RoleIsBuiltin,
     RoleNotFound,
 )
 from sparkth.core.permissions.grants import (
     delete_grants_at_object,
+    get_role_assignment_scopes,
     record_active_group_grants_removed,
     record_active_user_grants_removed,
 )
@@ -90,14 +92,63 @@ async def list_roles(role_ids: set[int] | None, session: AsyncSession) -> list[R
     return list((await session.exec(statement)).all())
 
 
-async def get_role(role_id: int, session: AsyncSession, *, for_update: bool = False) -> Role:
-    """Return the role with role_id, or raise RoleNotFound.
+async def get_role_by_id(id: int, session: AsyncSession, *, for_update: bool = False) -> Role | None:
+    """Get a role by its id.
 
-    ``for_update`` locks the row until the transaction ends (a no-op on SQLite).
+    Args:
+        id: The id of the role.
+        session: The database session to read through.
+        for_update: Whether to lock the row until the transaction ends. SQLite ignores the lock.
+
+    Returns:
+        The role, or None when no role has that id.
     """
-    role = await session.get(Role, role_id, with_for_update=for_update)
+    return await session.get(Role, id, with_for_update=for_update)
+
+
+async def get_role_by_name(name: str, session: AsyncSession, *, for_update: bool = False) -> Role | None:
+    """Get a role by its name.
+
+    Args:
+        name: The role's name, matched exactly.
+        session: The database session to read through.
+        for_update: Whether to lock the row until the transaction ends. SQLite ignores the lock.
+
+    Returns:
+        The role, or None when no role has that name.
+    """
+    statement = select(Role).where(Role.name == name)
+    if for_update:
+        statement = statement.with_for_update()
+    return (await session.exec(statement)).one_or_none()
+
+
+async def get_role_or_raise(
+    id: int | None = None, name: str | None = None, *, session: AsyncSession, for_update: bool = False
+) -> Role:
+    """Get a role by its id or by its name.
+
+    Args:
+        id: The id of the role. It is used when both it and the name are given.
+        name: The role's name, matched exactly.
+        session: The database session to read through.
+        for_update: Whether to lock the row until the transaction ends. SQLite ignores the lock.
+
+    Returns:
+        The role.
+
+    Raises:
+        ValueError: Neither an id nor a name is given.
+        RoleNotFound: No role has that id or name.
+    """
+    if id is not None:
+        role = await get_role_by_id(id, session, for_update=for_update)
+    elif name is not None:
+        role = await get_role_by_name(name, session, for_update=for_update)
+    else:
+        raise ValueError("No id or name provided for the role")
     if role is None:
-        raise RoleNotFound(str(role_id))
+        raise RoleNotFound(str(id) if id is not None else str(name))
     return role
 
 
@@ -106,7 +157,7 @@ async def _get_changeable_role(role_id: int, session: AsyncSession, *, for_updat
 
     ``for_update`` locks the row until the transaction ends (a no-op on SQLite).
     """
-    role = await get_role(role_id, session, for_update=for_update)
+    role = await get_role_or_raise(role_id, session=session, for_update=for_update)
     if role.is_builtin:
         raise RoleIsBuiltin(role.name)
     return role
@@ -247,35 +298,77 @@ async def get_role_assignee_counts(role_ids: list[int], session: AsyncSession) -
     }
 
 
-async def set_role_permissions(role_id: int, permissions: list[str], session: AsyncSession) -> Role:
-    """Make the role grant exactly ``permissions`` and return the role, in one transaction.
+async def update_role_permissions(role_id: int, permissions: list[str], session: AsyncSession) -> Role:
+    """Make a role grant exactly the listed permissions, in one transaction.
 
-    Grants what the role lacks and revokes what is not listed, recording ``role.permission_granted``
-    or ``role.permission_revoked`` for each change; a call that changes nothing records nothing.
-    Every permission being added must be registered, checked before anything changes; one the role
-    already holds may stay listed even if it is no longer registered. Raises RoleNotFound (no such
-    role), RoleIsBuiltin (the role ships with Sparkth) or PermissionNotFound (an added permission is
-    not registered). The role row is locked so concurrent saves apply one after the other.
+    Grants what the role lacks and revokes what is not listed. Each change records
+    ``role.permission_granted`` or ``role.permission_revoked``. A call that changes nothing records nothing.
+
+    Every permission being added is checked before anything changes. A permission the role already holds
+    may stay listed even if it is no longer registered. The role row is locked, so concurrent saves apply
+    one after the other.
+
+    Args:
+        role_id: The role to change.
+        permissions: The names of the permissions the role should grant.
+        session: The database session to write through.
+
+    Returns:
+        The role.
+
+    Raises:
+        RoleNotFound: The role does not exist.
+        RoleIsBuiltin: The role ships with Sparkth.
+        PermissionNotFound: An added permission is not registered.
+        PermissionNotGrantableAtScope: An added permission cannot be granted at a scope the role is assigned at.
     """
     role = await _get_changeable_role(role_id, session, for_update=True)
     requested_permissions = set(permissions)
-    current_permissions = set(await get_role_permissions(role_id, session))
+    current_permissions = set(await get_role_permission_names(role_id, session))
     permissions_to_grant = sorted(requested_permissions - current_permissions)
     permissions_to_revoke = sorted(current_permissions - requested_permissions)
     if not permissions_to_grant and not permissions_to_revoke:
         return role
-    for permission in permissions_to_grant:
-        get_permission(permission)
+    assigned_scopes = await get_role_assignment_scopes(role_id, session)
+    for permission_name in permissions_to_grant:
+        permission = get_permission(permission_name)
+        for scope in assigned_scopes:
+            if not permission.is_grantable_at(scope):
+                raise PermissionNotGrantableAtScope(permission.name, scope.name)
     await _grant_permissions(role_id, permissions_to_grant, session)
     await _revoke_permissions(role_id, permissions_to_revoke, session)
     await session.commit()
     return role
 
 
-async def get_role_permissions(role_id: int, session: AsyncSession) -> list[str]:
-    """Return the permission strings the role grants."""
+async def get_role_permission_names(role_id: int, session: AsyncSession) -> list[str]:
+    """Get the names of the permissions a role holds.
+
+    Args:
+        role_id: The role whose permissions to list.
+        session: The database session to read through.
+
+    Returns:
+        The permission names. A name that is no longer registered is included.
+    """
     result = await session.exec(select(RolePermission.permission).where(RolePermission.role_id == role_id))
     return list(result.all())
+
+
+async def get_role_permissions(role_id: int, session: AsyncSession) -> list[Permission]:
+    """Get the permissions a role holds.
+
+    Args:
+        role_id: The role whose permissions to list.
+        session: The database session to read through.
+
+    Returns:
+        The permissions.
+
+    Raises:
+        PermissionNotFound: A permission of the role is no longer registered.
+    """
+    return [get_permission(name) for name in await get_role_permission_names(role_id, session)]
 
 
 async def get_registered_role_permissions(role_id: int, session: AsyncSession) -> list[str]:
@@ -283,16 +376,16 @@ async def get_registered_role_permissions(role_id: int, session: AsyncSession) -
 
     Raises RoleNotFound if there is no such role.
     """
-    await get_role(role_id, session)
+    await get_role_or_raise(role_id, session=session)
     registered = set(available_permissions())
-    return [permission for permission in await get_role_permissions(role_id, session) if permission in registered]
+    return [permission for permission in await get_role_permission_names(role_id, session) if permission in registered]
 
 
 async def get_permissions_for_roles(role_ids: list[int], session: AsyncSession) -> dict[int, list[str]]:
     """Return a {role_id: [permission, ...]} map for the given roles, fetched in a single query.
 
     Every requested role_id is present in the result (roles with no grants map to an empty list).
-    Batches what would otherwise be one get_role_permissions() call per role into one SELECT.
+    Batches what would otherwise be one query per role into one SELECT.
     """
     permissions_by_role: dict[int, list[str]] = {role_id: [] for role_id in role_ids}
     if not role_ids:

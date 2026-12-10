@@ -9,7 +9,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.core.audit.models import AuditEvent
 from sparkth.core.models.user import User
 from sparkth.core.permissions import groups, roles
-from sparkth.core.permissions.grants import assign_role, revoke_role
+from sparkth.core.permissions.exceptions import RoleAlreadyAssigned
+from sparkth.core.permissions.grants import assign_role_to_user, revoke_role
 from sparkth.core.permissions.models import (
     Group,
     GroupMembership,
@@ -153,10 +154,10 @@ class TestRoleEvents:
         former_holder = await _user(session, "bob")
         assert role.id is not None and group.id is not None
         assert holder.id is not None and former_holder.id is not None
-        await assign_role(holder.id, "grader", GLOBAL, None, session)
-        await assign_role(former_holder.id, "grader", GLOBAL, None, session)
+        await assign_role_to_user("grader", holder.id, GLOBAL, None, session)
+        await assign_role_to_user("grader", former_holder.id, GLOBAL, None, session)
         await revoke_role(former_holder.id, "grader", GLOBAL, None, session)
-        await groups.assign_role_to_group(group.id, "grader", GLOBAL, None, session)
+        await groups.assign_role_to_group("grader", group.id, GLOBAL, None, session)
         before = len(await audit_events())
         await roles.delete_role(role.id, session)
 
@@ -173,7 +174,7 @@ class TestRoleEvents:
         role = await _role(session)
         holder = await _user(session, "alice")
         assert role.id is not None and holder.id is not None
-        await assign_role(holder.id, "grader", ROLE, str(role.id), session)
+        await assign_role_to_user("grader", holder.id, ROLE, str(role.id), session)
         before = len(await audit_events())
         await roles.delete_role(role.id, session)
 
@@ -203,9 +204,9 @@ class TestRoleEvents:
         holder = await _user(session, "alice")
         assert role.id is not None and group.id is not None and holder.id is not None
         role_id = role.id
-        await roles.set_role_permissions(role_id, ["assignment.grade"], session)
-        await assign_role(holder.id, "grader", GLOBAL, None, session)
-        await groups.assign_role_to_group(group.id, "grader", GLOBAL, None, session)
+        await roles.update_role_permissions(role_id, ["assignment.grade"], session)
+        await assign_role_to_user("grader", holder.id, GLOBAL, None, session)
+        await groups.assign_role_to_group("grader", group.id, GLOBAL, None, session)
         await session.commit()
         events_before = len(await audit_events())
 
@@ -227,8 +228,8 @@ class TestRoleEvents:
     ) -> None:
         role = await _role(session)
         assert role.id is not None
-        await roles.set_role_permissions(role.id, ["assignment.grade"], session)
-        await roles.set_role_permissions(role.id, ["role.read", "role.update"], session)
+        await roles.update_role_permissions(role.id, ["assignment.grade"], session)
+        await roles.update_role_permissions(role.id, ["role.read", "role.update"], session)
 
         granted_read, granted_update, revoked_grade = (await audit_events())[2:]
         _assert_envelope(granted_read, "role.permission_granted", "role", role.id)
@@ -243,8 +244,8 @@ class TestRoleEvents:
     ) -> None:
         role = await _role(session)
         assert role.id is not None
-        await roles.set_role_permissions(role.id, ["assignment.grade"], session)
-        await roles.set_role_permissions(role.id, ["assignment.grade"], session)
+        await roles.update_role_permissions(role.id, ["assignment.grade"], session)
+        await roles.update_role_permissions(role.id, ["assignment.grade"], session)
 
         assert [event.action for event in await audit_events()] == ["created", "permission_granted"]
 
@@ -252,7 +253,7 @@ class TestRoleEvents:
 class TestRoleAssignmentEvents:
     async def test_assign_records_assigned(self, session: AsyncSession, audit_events: AuditEventsFetcher) -> None:
         await _role(session)
-        await assign_role(7, "grader", GLOBAL, None, session)
+        await assign_role_to_user("grader", 7, GLOBAL, None, session)
 
         _, event = await audit_events()
         _assert_envelope(event, "role.assigned", "user", 7)
@@ -262,14 +263,15 @@ class TestRoleAssignmentEvents:
         self, session: AsyncSession, audit_events: AuditEventsFetcher
     ) -> None:
         await _role(session)
-        await assign_role(7, "grader", GLOBAL, None, session)
-        await assign_role(7, "grader", GLOBAL, None, session)
+        await assign_role_to_user("grader", 7, GLOBAL, None, session)
+        with pytest.raises(RoleAlreadyAssigned):
+            await assign_role_to_user("grader", 7, GLOBAL, None, session)
 
         assert [event.action for event in await audit_events()] == ["created", "assigned"]
 
     async def test_revoke_records_unassigned(self, session: AsyncSession, audit_events: AuditEventsFetcher) -> None:
         await _role(session)
-        await assign_role(7, "grader", GLOBAL, None, session)
+        await assign_role_to_user("grader", 7, GLOBAL, None, session)
         await revoke_role(7, "grader", GLOBAL, None, session)
 
         event = (await audit_events())[-1]
@@ -288,7 +290,7 @@ class TestRoleAssignmentEvents:
         self, session: AsyncSession, audit_events: AuditEventsFetcher
     ) -> None:
         await _role(session)
-        await assign_role(7, "grader", GLOBAL, None, session)
+        await assign_role_to_user("grader", 7, GLOBAL, None, session)
         await session.commit()
         await revoke_role(7, "grader", GLOBAL, None, session)
         assert [event.action for event in await audit_events()] == ["created", "assigned", "unassigned"]
@@ -350,7 +352,7 @@ class TestGroupEvents:
         await groups.add_group_member(member.id, group_id, session)
         await groups.add_group_member(former_member.id, group_id, session)
         await groups.remove_group_member(former_member.id, group_id, session)
-        await groups.assign_role_to_group(group_id, "grader", GLOBAL, None, session)
+        await groups.assign_role_to_group("grader", group_id, GLOBAL, None, session)
         before = len(await audit_events())
         await groups.delete_group(group_id, session)
 
@@ -387,7 +389,7 @@ class TestGroupEvents:
         group = await _group(session)
         await _role(session, "grader")
         assert group.id is not None
-        await groups.assign_role_to_group(group.id, "grader", GROUP, str(group.id), session)
+        await groups.assign_role_to_group("grader", group.id, GROUP, str(group.id), session)
         before = len(await audit_events())
         await groups.delete_group(group.id, session)
 
@@ -442,7 +444,7 @@ class TestGroupEvents:
         await _role(session)
         group = await _group(session)
         assert group.id is not None
-        await groups.assign_role_to_group(group.id, "grader", GLOBAL, None, session)
+        await groups.assign_role_to_group("grader", group.id, GLOBAL, None, session)
 
         event = (await audit_events())[-1]
         _assert_envelope(event, "group.role_assigned", "group", group.id)
@@ -454,8 +456,9 @@ class TestGroupEvents:
         await _role(session)
         group = await _group(session)
         assert group.id is not None
-        await groups.assign_role_to_group(group.id, "grader", GLOBAL, None, session)
-        await groups.assign_role_to_group(group.id, "grader", GLOBAL, None, session)
+        await groups.assign_role_to_group("grader", group.id, GLOBAL, None, session)
+        with pytest.raises(RoleAlreadyAssigned):
+            await groups.assign_role_to_group("grader", group.id, GLOBAL, None, session)
 
         assert [(event.category, event.action) for event in await audit_events()] == [
             ("role", "created"),
@@ -469,7 +472,7 @@ class TestGroupEvents:
         await _role(session)
         group = await _group(session)
         assert group.id is not None
-        await groups.assign_role_to_group(group.id, "grader", GLOBAL, None, session)
+        await groups.assign_role_to_group("grader", group.id, GLOBAL, None, session)
         await groups.revoke_role_from_group(group.id, "grader", GLOBAL, None, session)
 
         event = (await audit_events())[-1]

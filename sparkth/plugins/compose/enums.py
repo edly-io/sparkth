@@ -31,12 +31,22 @@ class ToolExecutionStatus(StrEnum):
     FAILED = "failed"
 
 
+class StepOutcome(StrEnum):
+    """How a step stands once its agent has replied."""
+
+    IN_PROGRESS = "in_progress"
+    FINISHED = "finished"
+    FAILED = "failed"
+    HANDED_BACK = "handed_back"
+
+
 class TurnEventType(StrEnum):
     """What one event of a running turn reports."""
 
     ROUTED = "routed"
     PLAN = "plan"
     PLAN_STEP = "plan_step"
+    PLAN_DROPPED = "plan_dropped"
     TOKEN = "token"
     TOOL_START = "tool_start"
     TOOL_END = "tool_end"
