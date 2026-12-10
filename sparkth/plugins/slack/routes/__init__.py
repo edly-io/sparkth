@@ -22,7 +22,7 @@ from sparkth.lib.llm import BaseChatProvider, get_llm_service, get_provider
 from sparkth.lib.log import get_logger
 from sparkth.lib.models import User
 from sparkth.lib.permissions import PLUGIN_USE, can
-from sparkth.lib.permissions.scopes import PLUGIN, build_scope_path
+from sparkth.lib.permissions.scopes import PLUGIN, get_scope_path
 from sparkth.lib.plugins import PluginService
 from sparkth.plugins.slack.client import SlackClient
 from sparkth.plugins.slack.config import SlackConfig, get_slack_settings
@@ -207,7 +207,7 @@ async def _can_use_slack(session: AsyncSession, user_id: int) -> bool:
     user = await session.get(User, user_id)
     if user is None:
         return False
-    return await can(user, PLUGIN_USE, PLUGIN, build_scope_path(PLUGIN, SLACK_PLUGIN_NAME), session)
+    return await can(user, PLUGIN_USE, PLUGIN, get_scope_path(PLUGIN, SLACK_PLUGIN_NAME), session)
 
 
 class _Reply(NamedTuple):

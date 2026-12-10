@@ -31,7 +31,7 @@ from sparkth.lib.permissions import (
     get_permission,
     get_permission_scope,
 )
-from sparkth.lib.permissions.scopes import build_scope_path
+from sparkth.lib.permissions.scopes import get_scope_path
 
 router = APIRouter()
 
@@ -64,7 +64,7 @@ def _get_permission_check_query(check: PermissionCheck) -> PermissionCheckQuery:
     """Resolve a check's permission, then its scope, and build the checked object's scope path when it names one."""
     permission = get_permission(check.permission)
     permission_scope = get_permission_scope(check.scope)
-    scope_path = None if check.scope_object_id is None else build_scope_path(permission_scope, check.scope_object_id)
+    scope_path = None if check.scope_object_id is None else get_scope_path(permission_scope, check.scope_object_id)
     return PermissionCheckQuery(permission, permission_scope, scope_path)
 
 

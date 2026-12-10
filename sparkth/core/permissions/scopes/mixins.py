@@ -8,7 +8,7 @@ from typing import ClassVar
 
 from sqlmodel import Field, SQLModel
 
-from sparkth.core.permissions.scopes import PermissionScope, build_scope_path
+from sparkth.core.permissions.scopes import PermissionScope, get_scope_path
 
 
 class ScopeObjectMixin(SQLModel):
@@ -35,4 +35,4 @@ class ScopeObjectMixin(SQLModel):
 
         Only meaningful once the object has an id.
         """
-        return build_scope_path(self.scope, self.scope_id, self.parent_scope_path)
+        return get_scope_path(self.scope, self.scope_id, self.parent_scope_path)

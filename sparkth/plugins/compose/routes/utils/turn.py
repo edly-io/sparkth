@@ -21,7 +21,7 @@ from sparkth.lib.llm import (
 from sparkth.lib.log import get_logger
 from sparkth.lib.models import LLMConfig, User
 from sparkth.lib.permissions import PLUGIN_USE, can, get_accessible_scope_object_ids
-from sparkth.lib.permissions.scopes import PLUGIN, USER, build_scope_path
+from sparkth.lib.permissions.scopes import PLUGIN, USER, get_scope_path
 from sparkth.lib.rag import bind_readable_document_ids
 from sparkth.plugins.compose.analytics import (
     ComposeAttachmentAnalytics,
@@ -154,7 +154,7 @@ async def _get_attachable_document_ids(
     """
     if not document_ids:
         return []
-    owner_scope_path = build_scope_path(USER, str(owner_id))
+    owner_scope_path = get_scope_path(USER, str(owner_id))
     if await can(current_user, CONVERSATION_WRITE, USER, owner_scope_path, session):
         return document_ids
     logger.warning(

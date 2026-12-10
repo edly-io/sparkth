@@ -11,30 +11,30 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.core.permissions.grants import validate_plugin_scope_object
 from sparkth.core.plugins.exceptions import PluginNotLoaded
 from sparkth.lib.permissions import PLUGIN_USE, can, get_permission
-from sparkth.lib.permissions.scopes import GLOBAL, PLUGIN, ROLE, build_scope_path
+from sparkth.lib.permissions.scopes import GLOBAL, PLUGIN, ROLE, get_scope_path
 from sparkth.lib.testing import grant_global_permission, grant_permission_at_scope, make_user
 
 
 async def test_user_holds_nothing_at_a_plugin_without_a_grant(session: AsyncSession) -> None:
     a = await make_user(session, "alice")
     await session.commit()
-    assert await can(a, PLUGIN_USE, PLUGIN, build_scope_path(PLUGIN, "slack"), session) is False
+    assert await can(a, PLUGIN_USE, PLUGIN, get_scope_path(PLUGIN, "slack"), session) is False
 
 
 async def test_grant_at_one_plugin_reaches_only_that_plugin(session: AsyncSession) -> None:
     a = await make_user(session, "alice")
     await grant_permission_at_scope(session, cast(int, a.id), PLUGIN_USE.name, PLUGIN, "slack")
     await session.commit()
-    assert await can(a, PLUGIN_USE, PLUGIN, build_scope_path(PLUGIN, "slack"), session) is True
-    assert await can(a, PLUGIN_USE, PLUGIN, build_scope_path(PLUGIN, "compose"), session) is False
+    assert await can(a, PLUGIN_USE, PLUGIN, get_scope_path(PLUGIN, "slack"), session) is True
+    assert await can(a, PLUGIN_USE, PLUGIN, get_scope_path(PLUGIN, "compose"), session) is False
 
 
 async def test_global_grant_reaches_every_plugin(session: AsyncSession) -> None:
     a = await make_user(session, "alice")
     await grant_global_permission(session, cast(int, a.id), PLUGIN_USE.name)
     await session.commit()
-    assert await can(a, PLUGIN_USE, PLUGIN, build_scope_path(PLUGIN, "slack"), session) is True
-    assert await can(a, PLUGIN_USE, PLUGIN, build_scope_path(PLUGIN, "open-edx"), session) is True
+    assert await can(a, PLUGIN_USE, PLUGIN, get_scope_path(PLUGIN, "slack"), session) is True
+    assert await can(a, PLUGIN_USE, PLUGIN, get_scope_path(PLUGIN, "open-edx"), session) is True
 
 
 async def test_fixed_plugin_gate(session: AsyncSession, gated_client: Callable[..., AsyncClient]) -> None:
