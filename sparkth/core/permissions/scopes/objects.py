@@ -1,7 +1,6 @@
-"""Find the objects of a permission scope and the scope path of each.
+"""Find the objects of a permission scope.
 
-A permission check on an object runs at the object's path, so a role assignment held at an ancestor object
-counts. An object is found here from its scope and its id, and it gives the path to check it at.
+An object is found from its scope and its id. It holds what is stored under the id and gives its scope path.
 """
 
 from collections.abc import Iterable
@@ -31,7 +30,7 @@ class PermissionScopeObject:
 
     @property
     def scope_path(self) -> str:
-        """The scope path a permission check runs at for the object.
+        """The scope path of the object.
 
         A stored object gives its own path, which includes its ancestor objects. An id with nothing stored
         gives a path of one segment, made of the scope and the id. Reading the path of an id that contains
