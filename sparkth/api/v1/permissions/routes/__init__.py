@@ -127,6 +127,7 @@ async def answer_permission_checks(
     - An objectless scope answers for the scope itself.
     - Raises PermissionNotFound, answering no check, when a check names a permission that is not registered.
     - Raises PermissionScopeNotFound, answering no check, when a check names a scope that is not registered.
+    - Raises InvalidScopeObjectId, answering no check, when a scope object id contains a ``/``.
     """
     answers = await batched_can(current_user, await _get_permission_check_queries(checks, session), session)
     return [
