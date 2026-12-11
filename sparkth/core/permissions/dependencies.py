@@ -65,7 +65,7 @@ def _build_object_dependency(
             return None
         if isinstance(resolved, (str, int)):
             return get_scope_path(permission_scope, str(resolved))
-        return resolved.scope_path
+        return resolved.path
 
     return resolve_scope_path
 

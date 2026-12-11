@@ -22,7 +22,7 @@ async def test_a_conversation_carries_its_owners_scope_path(session: AsyncSessio
     await session.flush()
 
     assert conversation.parent_scope_path == f"user:{owner.id}"
-    assert conversation.scope_path == f"user:{owner.id}/conversation:{conversation.uuid}"
+    assert conversation.path == f"user:{owner.id}/conversation:{conversation.uuid}"
 
 
 async def test_an_explicit_parent_scope_path_is_kept(session: AsyncSession) -> None:
@@ -51,7 +51,7 @@ async def test_a_stored_conversation_keeps_its_scope_path(session: AsyncSession)
     reloaded = await session.get(Conversation, conversation_id)
 
     assert reloaded is not None
-    assert reloaded.scope_path == f"user:{owner_id}/conversation:{reloaded.uuid}"
+    assert reloaded.path == f"user:{owner_id}/conversation:{reloaded.uuid}"
 
 
 @pytest.mark.parametrize(
@@ -91,7 +91,7 @@ async def test_which_grants_reach_the_conversation(session: AsyncSession, grant_
         await grant_permission_at_scope(session, caller.id, CONVERSATION_READ.name, grant[0], grant[1])
     await session.commit()
 
-    allowed = await can(caller, CONVERSATION_READ, CONVERSATION, conversation.scope_path, session)
+    allowed = await can(caller, CONVERSATION_READ, CONVERSATION, conversation.path, session)
 
     assert allowed is expected
 
@@ -99,7 +99,7 @@ async def test_which_grants_reach_the_conversation(session: AsyncSession, grant_
 async def test_an_unsaved_conversation_sits_under_its_owner() -> None:
     conversation = Conversation(user_id=7, provider="openai", model="gpt-4o")
 
-    assert conversation.scope_path == f"user:7/conversation:{conversation.uuid}"
+    assert conversation.path == f"user:7/conversation:{conversation.uuid}"
 
 
 async def test_a_conversation_stored_without_a_parent_path_stays_reachable_by_its_owner_grant(
@@ -125,8 +125,8 @@ async def test_a_conversation_stored_without_a_parent_path_stays_reachable_by_it
 
     assert reloaded is not None
     assert reloaded.parent_scope_path is None
-    assert reloaded.scope_path == f"user:{owner_id}/conversation:{reloaded.uuid}"
-    assert await can(caller, CONVERSATION_READ, CONVERSATION, reloaded.scope_path, session)
+    assert reloaded.path == f"user:{owner_id}/conversation:{reloaded.uuid}"
+    assert await can(caller, CONVERSATION_READ, CONVERSATION, reloaded.path, session)
 
 
 async def test_an_upper_case_conversation_id_resolves_to_the_same_stored_path(session: AsyncSession) -> None:

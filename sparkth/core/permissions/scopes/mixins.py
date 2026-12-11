@@ -46,7 +46,7 @@ class ScopeObjectMixin(SQLModel):
         return str(getattr(self, self.scope_id_field_name))
 
     @property
-    def scope_path(self) -> str:
+    def path(self) -> str:
         """The materialized path of the object: its parent's path, then its own segment.
 
         Only meaningful once the object has an id.
