@@ -2,10 +2,10 @@
 
 A user's roles are their own active assignments plus the assignments of any group they actively
 belong to, both matched against the same scope chain. It answers whether a permission or role is held
-at one scope object. It gives the role
-assignments that cover the objects of a scope, held at the scope itself or at an ancestor object. It
-also answers many permission checks at once from one read of the user's role assignments. The write
-operations (assigning and revoking roles) never cascade and live elsewhere.
+at one scope object. It gives the role assignments that cover the objects of a scope, held at the scope
+itself or at an ancestor object. It also answers many permission checks at once from one read of the
+user's role assignments. The write operations (assigning and revoking roles) never cascade and live
+elsewhere.
 """
 
 from collections import defaultdict
@@ -35,8 +35,8 @@ if TYPE_CHECKING:
 class PermissionCheckQuery(NamedTuple):
     """One check: does the user hold ``permission`` at ``scope``?
 
-    ``scope_path`` names the checked object. Without it, an object-bearing scope asks about any of its
-    objects, held there or at an ancestor, and an objectless scope asks about the scope itself.
+    ``scope_path`` names the checked object. Without it, an object-bearing scope asks whether the permission
+    is held at any of its objects or at an ancestor, and an objectless scope asks about the scope itself.
     """
 
     permission: "Permission"
@@ -263,7 +263,8 @@ def _check_permission_grant(
     - With a scope path, a role assignment must be on the scope chain of the path.
     - Without a scope path, an object-bearing scope is satisfied by a role assignment at any of its
       objects, at any object of an ancestor scope, or at an objectless ancestor scope.
-    - An objectless scope is satisfied by a role assignment at the scope itself or at an ancestor scope.
+    - An objectless scope is satisfied by a role assignment at the scope itself or at an objectless ancestor
+      scope.
 
     Args:
         grants: The pairs of scope name and object id at which the user holds the checked permission.

@@ -1081,6 +1081,7 @@ export interface paths {
          *     - An objectless scope answers for the scope itself.
          *     - Raises PermissionNotFound, answering no check, when a check names a permission that is not registered.
          *     - Raises PermissionScopeNotFound, answering no check, when a check names a scope that is not registered.
+         *     - Raises InvalidScopeObjectId, answering no check, when a scope object id contains a ``/``.
          */
         post: operations["answer_permission_checks_api_v1_permissions_can_batch_post"];
         delete?: never;

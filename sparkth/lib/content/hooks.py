@@ -169,6 +169,7 @@ async def _get_caller_allowed_plugins(session: AsyncSession) -> set[str] | None:
     role_assignments = await get_accessible_scope_role_assignments(user, PLUGIN_USE, PLUGIN, session)
     if role_assignments is None:
         return None
+    # A plugin's name is its scope object id.
     return {role_assignment.scope_object_id for role_assignment in role_assignments}
 
 

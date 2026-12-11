@@ -20,4 +20,5 @@ async def get_usable_plugin_names(
     role_assignments = await get_accessible_scope_role_assignments(current_user, PLUGIN_USE, PLUGIN, session)
     if role_assignments is None:
         return None
+    # A plugin's name is its scope object id.
     return {role_assignment.scope_object_id for role_assignment in role_assignments}
