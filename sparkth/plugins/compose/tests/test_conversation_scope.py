@@ -3,15 +3,20 @@
 from typing import cast
 
 import pytest
+from httpx import AsyncClient
 from sqlmodel import col, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from sparkth.lib.models import User
 from sparkth.lib.permissions import can, get_permission_scope_objects
 from sparkth.lib.permissions.scopes import GLOBAL, USER, PermissionScope
 from sparkth.lib.testing import grant_permission_at_scope, make_user
 from sparkth.plugins.compose.models import Conversation
 from sparkth.plugins.compose.permissions import CONVERSATION, CONVERSATION_READ
 from sparkth.plugins.compose.service import ComposeService
+from sparkth.plugins.compose.tests.helpers import seed_conversation
+
+OTHER_USER_ID = 2
 
 
 async def test_a_conversation_carries_its_owners_scope_path(session: AsyncSession) -> None:
@@ -159,3 +164,37 @@ async def test_a_conversation_stored_without_a_parent_path_resolves_under_its_ow
     [found] = await get_permission_scope_objects(CONVERSATION, [scope_id], session)
 
     assert found.path == f"user:{owner_id}/conversation:{scope_id}"
+
+
+async def test_the_probe_agrees_with_the_conversation_route(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    own_uuid = await seed_conversation(session, cast(int, current_user.id))
+    other_uuid = await seed_conversation(session, OTHER_USER_ID)
+    checks = [
+        {"permission": CONVERSATION_READ.name, "scope": CONVERSATION.name, "scope_object_id": conversation_uuid}
+        for conversation_uuid in (own_uuid, other_uuid)
+    ]
+
+    response = await client.post("/api/v1/permissions/can/batch", json=checks)
+
+    assert [item["allowed"] for item in response.json()] == [True, False]
+    assert (await client.get(f"/api/v1/compose/conversations/{own_uuid}")).status_code == 200
+    assert (await client.get(f"/api/v1/compose/conversations/{other_uuid}")).status_code == 403
+
+
+async def test_the_probe_agrees_with_the_conversation_route_for_an_upper_case_uuid(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    own_uuid = (await seed_conversation(session, cast(int, current_user.id))).upper()
+    other_uuid = (await seed_conversation(session, OTHER_USER_ID)).upper()
+    checks = [
+        {"permission": CONVERSATION_READ.name, "scope": CONVERSATION.name, "scope_object_id": conversation_uuid}
+        for conversation_uuid in (own_uuid, other_uuid)
+    ]
+
+    response = await client.post("/api/v1/permissions/can/batch", json=checks)
+
+    assert [item["allowed"] for item in response.json()] == [True, False]
+    assert (await client.get(f"/api/v1/compose/conversations/{own_uuid}")).status_code == 200
+    assert (await client.get(f"/api/v1/compose/conversations/{other_uuid}")).status_code == 403

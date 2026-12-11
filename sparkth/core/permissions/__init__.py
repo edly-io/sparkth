@@ -196,6 +196,17 @@ class Permission:
     ) -> Callable[..., Awaitable[User]]:
         """Return a FastAPI dependency enforcing this permission at a scope.
 
+        The path the check runs at depends on the id in ``scope_param``:
+
+        - An id of a stored object, in a scope that has a table model, is checked at the path stored
+          for the object, so a role assignment at an ancestor object authorizes it.
+        - An id with no stored object is checked at a path of one segment.
+        - Every id of a scope that has no table model is checked at a path of one segment too.
+
+        An objectless scope takes no ``scope_param``; an object-bearing scope needs one. Any other
+        combination is a wiring error and raises ``ValueError`` at definition time. A route whose
+        object does not come from a path parameter uses :meth:`require_for_object`.
+
         Args:
             permission_scope: The scope to check at, as a declared ``PermissionScope`` object
                 (e.g. ``GLOBAL``, ``WHITELIST``, your ``COURSE``). Pass the registered instance,
@@ -205,9 +216,8 @@ class Permission:
                 ``request.path_params`` per request. A ``scope_param`` the route does not provide
                 raises 500 (a wiring error, never a silent 403).
 
-        An objectless scope takes no ``scope_param``; an object-bearing scope needs one. Any other
-        combination is a wiring error and raises ``ValueError`` at definition time. A route whose
-        object does not come from a path parameter uses :meth:`require_for_object`.
+        Returns:
+            A FastAPI dependency that gives the authenticated user when the check passes.
         """
         permission_scope.validate_names_object(scope_param is not None)
         return self._require_permission(permission_scope, scope_param, None)
@@ -227,17 +237,27 @@ class Permission:
     ) -> Callable[..., Awaitable[User]]:
         """Return a FastAPI dependency enforcing this permission at one object of a scope.
 
+        The path the check runs at depends on what ``scope_object_id`` gives:
+
+        - An id of a stored object, in a scope that has a table model, is checked at the path stored
+          for the object, so a role assigned at an ancestor object authorizes it too.
+        - An id with no stored object is checked at a path of one segment.
+        - Every id of a scope that has no table model is checked at a path of one segment too.
+        - A record is checked at its own ``path``, with no lookup, so a role assigned at an
+          ancestor object authorizes it too.
+        - ``None`` is checked at the scope itself, so a caller holding the permission only at objects
+          is refused with 403 and cannot tell a missing object from one they may not access. The route
+          then raises its own not-found after the check passes.
+
         Args:
             permission_scope: The object-bearing scope to check at. An objectless scope raises
                 ``ValueError`` at definition time.
             scope_object_id: A fixed id string, or an async FastAPI dependency returning the id as a
                 ``str`` or ``int``, a ``ScopeObjectMixin`` record, or ``None`` when the object does not exist.
-                For a record, its ``scope_path`` is passed to the check, so a role granted at an
-                ancestor object authorizes it too. ``None`` is checked at the scope itself, so a
-                caller holding the permission only at objects is refused with 403 and cannot tell a
-                missing object from one they may not access; the route then raises its own
-                not-found after the check passes. The dependency runs after authentication and
-                before the permission check.
+                The dependency runs after authentication and before the permission check.
+
+        Returns:
+            A FastAPI dependency that gives the authenticated user when the check passes.
         """
         permission_scope.validate_names_object(True)
         return self._require_permission(permission_scope, None, scope_object_id)
