@@ -1,4 +1,7 @@
+import logging
+
 import pytest
+from sqlalchemy import inspect
 from sqlmodel import Field
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -10,8 +13,14 @@ from sparkth.core.permissions.scopes import (
     PermissionScope,
     get_permission_scope,
 )
-from sparkth.core.permissions.scopes.mixins import ScopeObjectMixin
+from sparkth.core.permissions.scopes.mixins import (
+    SCOPE_OBJECT_MODELS,
+    ScopeObjectMixin,
+    parse_scope_ids,
+    register_scope_object_model,
+)
 from sparkth.lib.permissions.scopes import GROUP, ROLE, WHITELIST
+from tests.permissions.nested_scopes import COURSE, NestedCourse
 
 
 def test_create_with_unregistered_parent_raises() -> None:
@@ -193,6 +202,79 @@ class _Widget(ScopeObjectMixin, table=True):
     scope = PermissionScope("widget", parent=GLOBAL)
 
     id: int | None = Field(default=None, primary_key=True)
+
+
+class _CodedThing(ScopeObjectMixin):
+    scope = PermissionScope("coded_thing", parent=GLOBAL)
+    scope_id_field_name = "code"
+    code: str
+
+
+class _SluggedThing(ScopeObjectMixin, table=True):
+    __tablename__ = "test_scope_object_slugged_thing"
+    scope = PermissionScope("slugged_thing", parent=GLOBAL)
+    scope_id_field_name = "slug"
+
+    id: int | None = Field(default=None, primary_key=True)
+    slug: str = Field(unique=True)
+
+
+class _SecondWidget(ScopeObjectMixin):
+    scope = _Widget.scope
+    id: int
+
+
+class _OverridingThing(ScopeObjectMixin):
+    scope = PermissionScope("overriding_thing", parent=GLOBAL)
+    id: int
+
+    @property
+    def scope_id(self) -> str:
+        return f"t{self.id}"
+
+
+def test_a_table_model_is_registered_under_its_scope() -> None:
+    assert SCOPE_OBJECT_MODELS.get("widget") is _Widget
+    assert SCOPE_OBJECT_MODELS.get(COURSE.name) is NestedCourse
+
+
+def test_a_class_without_a_table_is_not_registered() -> None:
+    assert SCOPE_OBJECT_MODELS.get("coded_thing") is None
+
+
+def test_a_second_model_for_the_same_scope_is_rejected() -> None:
+    with pytest.raises(ValueError):
+        SCOPE_OBJECT_MODELS.add_item(_SecondWidget)
+
+
+def test_a_model_that_overrides_scope_id_is_refused_and_not_registered() -> None:
+    with pytest.raises(ValueError):
+        register_scope_object_model(inspect(NestedCourse), _OverridingThing)
+
+    assert SCOPE_OBJECT_MODELS.get("overriding_thing") is None
+
+
+def test_scope_ids_parse_to_the_id_column_type_and_drop_ids_that_do_not_convert() -> None:
+    assert parse_scope_ids(_Widget, ["7", "abc"]) == {"7": 7}
+
+
+def test_every_spelling_of_a_scope_id_converts_to_the_same_value() -> None:
+    assert parse_scope_ids(_Widget, ["7", "07", " 7 ", "+7"]) == {"7": 7, "07": 7, " 7 ": 7, "+7": 7}
+
+
+def test_scope_ids_of_a_string_column_are_kept_as_written() -> None:
+    assert parse_scope_ids(_SluggedThing, ["intro", "07"]) == {"intro": "intro", "07": "07"}
+
+
+def test_a_scope_id_that_does_not_convert_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING, logger="sparkth.core.permissions.scopes.mixins"):
+        parse_scope_ids(_Widget, ["abc"])
+
+    assert "abc" in caplog.text
+
+
+def test_scope_id_reads_the_named_field() -> None:
+    assert _CodedThing(code="x9").scope_id == "x9"
 
 
 async def test_scope_object_derives_scope_path_from_its_id_and_parent_path(session: AsyncSession) -> None:

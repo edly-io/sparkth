@@ -654,7 +654,14 @@ async def create_course(org: Org, session: AsyncSession) -> Course:
 
 `path` is the parent's path plus the object's own `<scope name>:<scope_id>` segment, derived
 when read, so the stored column never needs the object's own id (which an autoincrement key only
-gets on insert). `scope_id` is the record's `id` as a string; a model keyed otherwise overrides it.
+gets on insert). `scope_id` is the record's `id` as a string. A model keyed by another attribute names
+that attribute in `scope_id_field_name`, as in `scope_id_field_name = "uuid"`. Every table model that
+adopts the mixin is registered under its scope when the class is defined, with no registration code, so
+core can find the table model of a scope. Defining the class raises `ValueError` in two cases:
+
+- The table model overrides `scope_id`.
+- The scope already has another table model.
+
 An id may not contain `/`, since it would add path segments; building the path raises
 `InvalidScopeObjectId`. A root-level object, whose parent scope is objectless, leaves
 `parent_scope_path` as `None`. **Moving an object means rewriting the `parent_scope_path`** of it
@@ -693,6 +700,19 @@ Code that turns down one thing a caller asked for by name, without refusing the 
 the same event with `await PERMISSION.record_denial(SCOPE, scope_path)`. It writes the row the same way
 and does not refuse the request; a failed write still fails the caller. A list that only leaves out what
 the caller may not use records nothing.
+
+To turn object ids into the paths a check runs at, call
+`get_permission_scope_objects(scope, ids, session)` from `sparkth.lib.permissions`. It returns one
+`PermissionScopeObject` for each distinct id, in the order given, with the id in `scope_object_id`, the
+stored object in `scope_object` (`None` when nothing is stored) and the scope path in `path`. The path
+depends on what is stored:
+
+- The id of a stored object, in a scope that has a table model, gets the path stored for the object.
+  That path includes the ancestor objects, so a role assignment held at one of them counts.
+- An id with no stored object gets the one-segment path `<scope name>:<id>`.
+- Every id of a scope that has no table model gets the one-segment path too.
+
+Two spellings of one value (`07` and `7`, or an upper-case UUID) get the same stored object.
 
 **Check the current user's permissions** — a client (e.g. the web UI) can ask whether the
 authenticated user holds permissions via `POST /api/v1/permissions/can/batch`. The body is a list of
