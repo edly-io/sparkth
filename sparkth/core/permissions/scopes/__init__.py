@@ -1,9 +1,24 @@
+from dataclasses import dataclass
+
 from sparkth.core.permissions.constants import SCOPE_PATH_SEPARATOR, SCOPE_SEGMENT_SEPARATOR
 from sparkth.core.permissions.exceptions import InvalidScopeObjectId, PermissionScopeNotFound
 from sparkth.lib.hooks import KeyedItemHook
 from sparkth.lib.log import get_logger
 
 logger = get_logger(__name__)
+
+
+@dataclass(frozen=True)
+class RoleAssignmentScope:
+    """The scope object a role assignment is held at.
+
+    Attributes:
+        scope_name: The name of the scope the object belongs to.
+        scope_object_id: The id of the object in that scope.
+    """
+
+    scope_name: str
+    scope_object_id: str
 
 
 class PermissionScope:
@@ -121,8 +136,7 @@ class PermissionScope:
     def validate_listable(self) -> None:
         """Raise ``ValueError`` unless this scope has objects to list.
 
-        An object-bearing scope has objects, so there is nothing to refuse. Called by
-        ``Permission.require_for_any_object`` at route-definition time.
+        An object-bearing scope has objects, so there is nothing to refuse.
         """
 
     def _cascade_pairs(self) -> list[tuple[str, str | None]]:
