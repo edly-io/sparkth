@@ -14,7 +14,7 @@ from tests.permissions.nested_scopes import COURSE, NestedCourse
 
 def get_id_paths(scope_objects: list[PermissionScopeObject]) -> list[tuple[str, str]]:
     """Get the id and the scope path of each object, in order."""
-    return [(found.scope_object_id, found.scope_path) for found in scope_objects]
+    return [(found.scope_object_id, found.path) for found in scope_objects]
 
 
 async def test_a_stored_object_is_found_and_gives_its_own_path(session: AsyncSession) -> None:
@@ -25,7 +25,7 @@ async def test_a_stored_object_is_found_and_gives_its_own_path(session: AsyncSes
     [found] = await get_permission_scope_objects(COURSE, ["42"], session)
 
     assert found.scope_object == course
-    assert found.scope_path == "nested_org:5/nested_course:42"
+    assert found.path == "nested_org:5/nested_course:42"
 
 
 async def test_an_id_with_nothing_stored_has_no_stored_object_and_gets_the_one_segment_path(
@@ -81,7 +81,7 @@ async def test_an_id_holding_a_slash_has_no_path(session: AsyncSession) -> None:
     [found] = await get_permission_scope_objects(COURSE, ["5/nested_course:9"], session)
 
     with pytest.raises(InvalidScopeObjectId):
-        found.scope_path
+        found.path
 
 
 async def test_the_result_holds_only_the_requested_ids(session: AsyncSession) -> None:
