@@ -3,7 +3,7 @@
 Authored with LLM (Claude) assistance.
 """
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import cast
 
 import pytest
@@ -87,17 +87,28 @@ async def test_global_holder_gets_no_restriction(
     assert response.json() == {"ids": None}
 
 
+@pytest.mark.parametrize(
+    ("endpoint", "scope_name"),
+    [
+        pytest.param(ids_route, "group", id="scope-with-no-ancestor-object"),
+        pytest.param(list_quiz_ids, "nested_quiz", id="scope-under-ancestor-objects"),
+    ],
+)
 async def test_holder_nowhere_is_refused_and_the_refusal_is_audited(
-    session: AsyncSession, gated_client: Callable[..., AsyncClient], audit_events: AuditEventsFetcher
+    session: AsyncSession,
+    gated_client: Callable[..., AsyncClient],
+    audit_events: AuditEventsFetcher,
+    endpoint: Callable[..., Awaitable[object]],
+    scope_name: str,
 ) -> None:
     user = await _user_with_grants(session, "carol", [])
-    async with gated_client(user=user, endpoint=ids_route) as client:
+    async with gated_client(user=user, endpoint=endpoint) as client:
         response = await client.get("/probe")
     assert response.status_code == 403
     (event,) = await audit_events()
     assert event.action == "denied"
     assert event.target_id == "group.read"
-    assert event.error_detail == "scope=group"
+    assert event.error_detail == f"scope={scope_name}"
 
 
 async def test_unauthenticated_request_is_refused_before_any_check(
@@ -116,7 +127,7 @@ def test_an_objectless_scope_is_a_wiring_error() -> None:
 
 @pytest.mark.usefixtures("quizzes")
 @pytest.mark.parametrize(
-    ("grant", "expected"),
+    ("role_assignment", "expected"),
     [
         pytest.param(("nested_org", "5"), [1, 3], id="ancestor-gets-its-descendants"),
         pytest.param((GLOBAL.name, None), [1, 2, 3, 4, 5], id="global-gets-every-record"),
@@ -127,23 +138,11 @@ def test_an_objectless_scope_is_a_wiring_error() -> None:
 async def test_a_nested_scope_route_lists_the_records_the_role_assignment_covers(
     session: AsyncSession,
     gated_client: Callable[..., AsyncClient],
-    grant: tuple[str, str | None],
+    role_assignment: tuple[str, str | None],
     expected: list[int],
 ) -> None:
-    user = await _user_with_grants(session, "alice", [grant])
+    user = await _user_with_grants(session, "alice", [role_assignment])
     async with gated_client(user=user, endpoint=list_quiz_ids) as client:
         response = await client.get("/probe")
     assert response.status_code == 200
     assert response.json() == {"ids": expected}
-
-
-@pytest.mark.usefixtures("quizzes")
-async def test_holder_nowhere_on_a_nested_scope_is_refused_and_the_refusal_is_audited(
-    session: AsyncSession, gated_client: Callable[..., AsyncClient], audit_events: AuditEventsFetcher
-) -> None:
-    user = await _user_with_grants(session, "carol", [])
-    async with gated_client(user=user, endpoint=list_quiz_ids) as client:
-        response = await client.get("/probe")
-    assert response.status_code == 403
-    (event,) = await audit_events()
-    assert event.error_detail == "scope=nested_quiz"
