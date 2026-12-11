@@ -7,7 +7,6 @@ from unittest.mock import patch
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.core.permissions.engine import _reduce_accessible_role_assignments
 from sparkth.lib.permissions import (
     GROUP_READ,
     GROUP_UPDATE,
@@ -85,21 +84,18 @@ async def test_reads_the_role_assignments_in_one_query(session: AsyncSession) ->
     assert spy.call_count == 1
 
 
-def test_reducing_drops_a_row_at_an_unrelated_scope() -> None:
-    assert _reduce_accessible_role_assignments([(GROUP.name, "7"), (GROUP.name, None)], QUIZ) == set()
+async def test_a_row_at_the_scope_itself_without_an_object_id_gives_nothing(session: AsyncSession) -> None:
+    user = await make_user(session, "alice")
+    role = await make_role(session, "reader", [GROUP_READ.name])
+    await add_role_assignment(session, user, role, QUIZ.name, None)
+    assert await get_accessible_scope_role_assignments(user, GROUP_READ, QUIZ, session) == set()
 
 
-def test_reducing_returns_none_for_an_objectless_ancestor_even_with_other_rows() -> None:
-    rows = [(ORG.name, "5"), (QUIZ.name, "1"), (GLOBAL.name, None)]
-    assert _reduce_accessible_role_assignments(rows, QUIZ) is None
-
-
-def test_reducing_drops_a_row_at_the_scope_itself_without_an_object_id() -> None:
-    assert _reduce_accessible_role_assignments([(QUIZ.name, None)], QUIZ) == set()
-
-
-def test_reducing_drops_a_row_at_an_objectless_scope_that_carries_an_object_id() -> None:
-    assert _reduce_accessible_role_assignments([(GLOBAL.name, "7")], QUIZ) == set()
+async def test_a_row_at_an_objectless_scope_that_carries_an_object_id_gives_nothing(session: AsyncSession) -> None:
+    user = await make_user(session, "alice")
+    role = await make_role(session, "reader", [GROUP_READ.name])
+    await add_role_assignment(session, user, role, GLOBAL.name, "7")
+    assert await get_accessible_scope_role_assignments(user, GROUP_READ, QUIZ, session) == set()
 
 
 async def test_returns_the_objects_of_a_scope_with_no_ancestor_object(session: AsyncSession) -> None:

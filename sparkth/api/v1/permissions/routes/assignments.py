@@ -39,9 +39,10 @@ async def list_role_assignments(
     """
     role_ids = object_id_str_to_int(get_scope_object_ids(role_assignments))
     if query.role_id is not None:
-        role_ids = {query.role_id} if role_ids is None else role_ids & {query.role_id}
-    page = await grant_engine.get_role_grants_by_user(
-        role_ids, session, scope=query.scope, search=query.search, limit=query.limit, offset=query.offset
+        # Keep only the requested roles the caller has access to. None means access to every role.
+        role_ids = set(query.role_id) if role_ids is None else role_ids & set(query.role_id)
+    page = await grant_engine.get_paginated_user_role_assignments(
+        role_ids, query.limit, query.offset, session, query.scope, query.search
     )
     return RoleAssignmentListResponse.model_validate(
         {"assignments": page.grants, "total": page.total}, from_attributes=True
