@@ -183,6 +183,7 @@ analytics databases), and Redis. Every service loads `.env` and then `.env.local
 
 2. Let compose pull `ghcr.io/edly-io/sparkth:main` from GHCR, the image built from the
    `main` branch, or set `SPARKTH_TAG` to a release tag (e.g. `v0.2.0`) to pin a release.
+   The `dev` and `qa` tags name the builds the dev and QA VMs run.
    To run a local build instead, build it with `make docker.build`, which tags it `latest`,
    and set `SPARKTH_TAG=latest`.
 3. Start the stack:
@@ -221,8 +222,9 @@ Kubernetes.
 time the image workflow publishes `ghcr.io/edly-io/sparkth:main`. It runs on a self-hosted
 runner on the VM, resets the checkout to the published commit, writes `.env.local` from the
 `dev` environment's secrets and variables, dumps the databases to `backups/` (the last seven
-are kept), runs `migrate` and restarts the stack with `SPARKTH_TAG=main`. It can also be
-started by hand from the Actions tab.
+are kept), runs `migrate` and restarts the stack with `SPARKTH_TAG=main`. Once the app
+answers, it points the `dev` image tag at the deployed image, so `dev` always names the build
+that last deployed successfully. It can also be started by hand from the Actions tab.
 
 To set up the VM, starting from a working stack as described above:
 
@@ -254,6 +256,48 @@ To set up the VM, starting from a working stack as described above:
 The deploy discards edits made on the VM, to `.env.local` or to tracked files in the
 checkout. Only this workflow targets the `sparkth-dev` label; keep it that way, and keep
 approval required for outside contributors' workflow runs, because this repository is public.
+
+### Promoting a build to a QA VM
+
+[`deploy-qa.yml`](.github/workflows/deploy-qa.yml) copies the build the dev VM runs to a second
+single-host stack, so QA can test a build that does not change with every merge. Nothing starts
+it automatically: run it from the Actions tab, on `main`. A run started from another branch is
+skipped.
+
+A run does this, in order:
+
+1. Points the `qa` image tag at the image the `dev` tag names.
+2. On a self-hosted runner on the QA VM, resets the checkout to the commit that image was built
+   from.
+3. Writes `.env.local` from the `qa` environment's secrets and variables.
+4. Dumps the databases to `backups/` (the last seven are kept), runs `migrate` and restarts the
+   stack with `SPARKTH_TAG=qa`.
+
+The QA VM runs the `qa` tag, and only this workflow moves that tag. A merge to `main` redeploys
+the dev VM and leaves QA as it is. Every run promotes the build `dev` names, including a run made
+only to apply a changed secret or variable. Until a dev deploy has created the `dev` tag, a run
+fails without changing QA. When the deploy on the VM fails after the tag has moved, `qa` names a
+build the VM does not run yet, and running the workflow again repairs it.
+
+To set up the VM, start from a working stack as described under [Dev deployment](#dev-deployment),
+then follow the [dev VM steps](#continuous-deployment-to-a-dev-vm) with these names:
+
+- The runner name is `sparkth-qa-vm` and its label is `sparkth-qa`.
+- The environment is `qa`, limited to `main`. If the checkout is not at `/app/sparkth`, set the
+  `QA_DEPLOY_DIR` repository variable.
+- The `ENV_` values in the `qa` environment are QA's own: its secrets and keys, its public domain
+  in `FRONTEND_BASE_URL` and the `*_REDIRECT_URI` values, and `TRUSTED_PROXY_HOPS` for the proxies
+  in front of it.
+
+To recreate the containers by hand on the QA VM, name the tag, or compose falls back to `main`:
+
+```bash
+SPARKTH_TAG=qa docker compose -f docker-compose.dev.yml up -d
+```
+
+As on the dev VM, a run discards edits made on the VM. Only this workflow's deploy job targets the
+`sparkth-qa` label; keep it that way, and keep approval required for outside contributors'
+workflow runs.
 
 ## Configuration
 
