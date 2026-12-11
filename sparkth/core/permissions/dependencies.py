@@ -7,7 +7,7 @@ record it already loaded. The path depends on which:
 - An id of a stored object, in a scope that has a table model, gets the path stored for the object, so
   a role assignment at an ancestor object counts.
 - An id with no stored object gets a path of one segment.
-- Every id of a scope that has no table model gets a path of one segment too.
+- Every id of a scope that has no table model, or no ancestor object, gets a path of one segment too.
 - A loaded record gives its own path, with no lookup.
 - An objectless scope has no object, so it has no path.
 
@@ -90,7 +90,7 @@ def _get_object_dependency(
 
     - An id of a stored object, in a scope that has a table model, gives the path stored for the object.
     - An id with no stored object gives a path of one segment.
-    - Every id of a scope that has no table model gives a path of one segment too.
+    - Every id of a scope that has no table model, or no ancestor object, gives a path of one segment too.
     - A record gives its own path.
     - ``None`` means the object is missing. It has no path, so the check runs at the scope itself.
 
@@ -129,7 +129,7 @@ def get_scope_path_dependency(
     - An id of a stored object, in a scope that has a table model, gets the path stored for the object, so
       a role assignment at an ancestor object counts.
     - An id with no stored object gets a path of one segment.
-    - Every id of a scope that has no table model gets a path of one segment too.
+    - Every id of a scope that has no table model, or no ancestor object, gets a path of one segment too.
     - A loaded record gives its own path.
     - A dependency that returns ``None`` means the object is missing. It has no path, so the check runs at
       the scope itself.

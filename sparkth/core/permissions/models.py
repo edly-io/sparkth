@@ -6,9 +6,14 @@ from sqlmodel import Field
 
 from sparkth.core.models.base import SoftDeleteModel, TimestampedModel
 from sparkth.core.permissions.constants import DEFAULT_ROLES
+from sparkth.core.permissions.scopes import GROUP, ROLE
+from sparkth.core.permissions.scopes.mixins import ScopeObjectMixin
 
 
-class Role(TimestampedModel, table=True):
+class Role(ScopeObjectMixin, TimestampedModel, table=True):
+    """A named set of permissions, an object of the role scope."""
+
+    scope = ROLE
     __tablename__ = "role"
 
     id: int | None = Field(default=None, primary_key=True)
@@ -66,12 +71,13 @@ class RoleAssignment(TimestampedModel, SoftDeleteModel, table=True):
     scope_object_id: str | None = Field(max_length=100, index=True)
 
 
-class Group(TimestampedModel, table=True):
+class Group(ScopeObjectMixin, TimestampedModel, table=True):
     """A flat, named set of users — the second assignee source for role grants.
 
-    ``group`` is a reserved SQL word, so the table is ``user_group``.
+    It is an object of the group scope. ``group`` is a reserved SQL word, so the table is ``user_group``.
     """
 
+    scope = GROUP
     __tablename__ = "user_group"
 
     id: int | None = Field(default=None, primary_key=True)
