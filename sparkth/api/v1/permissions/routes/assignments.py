@@ -13,9 +13,10 @@ from sparkth.api.v1.permissions.schemas import (
     RoleAssignmentListQuery,
     RoleAssignmentListResponse,
 )
+from sparkth.api.v1.permissions.utils import get_scope_object_ids
 from sparkth.core.permissions import grants as grant_engine
 from sparkth.lib.db import get_async_session
-from sparkth.lib.permissions import ROLE_READ, RoleAssignmentScope, get_scope_object_ids, object_id_str_to_int
+from sparkth.lib.permissions import ROLE_READ, RoleAssignmentScope, object_id_str_to_int
 from sparkth.lib.permissions.scopes import ROLE
 
 router = APIRouter()
