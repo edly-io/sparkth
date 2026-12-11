@@ -31,9 +31,11 @@ class PermissionScopeObject:
     def scope_path(self) -> str:
         """The scope path of the object.
 
-        A stored object gives its own path, which includes its ancestor objects. An id with nothing stored
-        gives a path of one segment, made of the scope and the id. Reading the path of an id that contains
-        a ``/`` raises InvalidScopeObjectId.
+        - A stored object gives its own path, which includes its ancestor objects: ``org:5/course:42``.
+        - An id with nothing stored gives a path of one segment, made of the scope and the id: ``course:99``.
+
+        Raises:
+            InvalidScopeObjectId: The id contains a ``/``.
         """
         if self.scope_object is not None:
             return self.scope_object.scope_path
