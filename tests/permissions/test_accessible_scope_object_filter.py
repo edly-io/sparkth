@@ -84,7 +84,9 @@ async def malformed_quizzes(session: AsyncSession) -> None:
 async def test_the_filter_matches_the_records_the_role_assignments_cover(
     session: AsyncSession, role_assignments: set[RoleAssignmentScope], expected: list[int]
 ) -> None:
-    rows = await session.exec(select(NestedQuiz.id).where(NestedQuiz.get_accessible_filter(role_assignments)))
+    rows = await session.exec(
+        select(NestedQuiz.id).where(NestedQuiz.get_accessible_scope_object_filter(role_assignments))
+    )
 
     assert sorted(i for i in rows.all() if i is not None) == expected
 
@@ -93,7 +95,7 @@ async def test_the_filter_matches_the_records_the_role_assignments_cover(
 async def test_a_record_without_a_stored_path_matches_only_its_own_id(session: AsyncSession) -> None:
     rows = await session.exec(
         select(NestedQuiz.id).where(
-            NestedQuiz.get_accessible_filter(
+            NestedQuiz.get_accessible_scope_object_filter(
                 {RoleAssignmentScope("nested_org", "5"), RoleAssignmentScope("nested_quiz", "5")}
             )
         )
@@ -115,11 +117,13 @@ async def test_a_record_without_a_stored_path_matches_only_its_own_id(session: A
 async def test_a_stored_path_the_scope_tree_rejects_is_matched_by_its_text(
     session: AsyncSession, role_assignments: set[RoleAssignmentScope], expected: list[int]
 ) -> None:
-    rows = await session.exec(select(NestedQuiz.id).where(NestedQuiz.get_accessible_filter(role_assignments)))
+    rows = await session.exec(
+        select(NestedQuiz.id).where(NestedQuiz.get_accessible_scope_object_filter(role_assignments))
+    )
 
     assert sorted(i for i in rows.all() if i is not None) == expected
 
 
 def test_a_model_that_overrides_its_scope_path_has_no_filter() -> None:
     with raises(ValueError):
-        _Rerouted.get_accessible_filter(set())
+        _Rerouted.get_accessible_scope_object_filter(set())
