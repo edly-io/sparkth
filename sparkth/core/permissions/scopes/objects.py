@@ -39,7 +39,7 @@ class PermissionScopeObject:
             InvalidScopeObjectId: The id contains a ``/``.
         """
         if self.scope_object is not None:
-            return self.scope_object.scope_path
+            return self.scope_object.path
         return get_scope_path(self.permission_scope, self.scope_object_id)
 
 

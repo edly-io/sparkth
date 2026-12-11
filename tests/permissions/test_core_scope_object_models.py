@@ -12,11 +12,11 @@ from sparkth.lib.testing import make_role
 
 
 def test_a_role_has_a_one_segment_scope_path() -> None:
-    assert Role(id=3, name="reader").scope_path == "role:3"
+    assert Role(id=3, name="reader").path == "role:3"
 
 
 def test_a_group_has_a_one_segment_scope_path() -> None:
-    assert Group(id=7, name="staff").scope_path == "group:7"
+    assert Group(id=7, name="staff").path == "group:7"
 
 
 async def test_the_role_filter_matches_the_roles_a_role_assignment_names(session: AsyncSession) -> None:
