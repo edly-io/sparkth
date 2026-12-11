@@ -16,5 +16,15 @@ export const MAX_ASSIGNEES = 100;
 /** The types of assignee a role can be given to. */
 export const ASSIGNEE_TYPES = ["users", "groups"] as const;
 
+/** The permission checks the role pages ask about roles, each named so its answer can be found. */
+export const ROLE_CHECK_NAMES = [
+  "create",
+  "changeAll",
+  "delete",
+  "change",
+  "revoke",
+  "assign",
+] as const;
+
 /** The steps of giving a role, in order. */
 export const ASSIGNMENT_STEPS = ["who", "role", "where", "done"] as const;

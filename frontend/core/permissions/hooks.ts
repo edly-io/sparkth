@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { listPermissions } from "@/core/permissions/client";
 import { SCOPES } from "@/core/permissions/constants";
 import { ASSIGNEE_READ_CHECKS } from "@/core/permissions/section";
-import type { PermissionResponse } from "@/core/permissions/types";
+import type { PermissionResponse, RoleCheckName } from "@/core/permissions/types";
 import type { PermissionCheckQuery } from "@/lib/permissions/client";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
 
@@ -13,9 +13,6 @@ export function useIdParam(name: string): number | null {
   const id = Number(useSearchParams()?.get(name));
   return Number.isInteger(id) && id > 0 ? id : null;
 }
-
-/** The name each role check's answer is read with. */
-type RoleCheckName = "create" | "changeAll" | "delete" | "change" | "revoke" | "assign";
 
 /**
  * What the signed-in user may do with roles, and with the role `roleId` when one is named.

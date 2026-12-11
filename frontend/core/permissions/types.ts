@@ -1,4 +1,8 @@
-import type { ASSIGNMENT_STEPS, ASSIGNEE_TYPES } from "@/core/permissions/constants";
+import type {
+  ASSIGNEE_TYPES,
+  ASSIGNMENT_STEPS,
+  ROLE_CHECK_NAMES,
+} from "@/core/permissions/constants";
 import type { UserSummary } from "@/core/users/client";
 import type { Schema } from "@/lib/api";
 
@@ -34,3 +38,6 @@ export type AssigneeType = (typeof ASSIGNEE_TYPES)[number];
 
 /** One step of giving a role. */
 export type AssignmentStep = (typeof ASSIGNMENT_STEPS)[number];
+
+/** One of the permission checks the role pages ask about roles. */
+export type RoleCheckName = (typeof ROLE_CHECK_NAMES)[number];
