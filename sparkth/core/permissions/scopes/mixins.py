@@ -56,7 +56,7 @@ class ScopeObjectMixin(SQLModel):
         return get_scope_path(self.scope, self.scope_id, self.parent_scope_path)
 
     @classmethod
-    def get_accessible_filter(cls, role_assignments: Iterable[RoleAssignmentScope]) -> ColumnElement[bool]:
+    def get_accessible_scope_object_filter(cls, role_assignments: Iterable[RoleAssignmentScope]) -> ColumnElement[bool]:
         """Build the query condition that matches the records a set of role assignments covers.
 
         Each role assignment is given as the scope object it is held at. What it matches depends on that:
@@ -90,7 +90,7 @@ class ScopeObjectMixin(SQLModel):
                 own_ids.append(scope_id)
             else:
                 segment = f"{role_assignment.scope_name}{SCOPE_SEGMENT_SEPARATOR}{scope_id}"
-                conditions.append(get_segment_filter(col(cls.parent_scope_path), segment))
+                conditions.append(get_scope_segment_filter(col(cls.parent_scope_path), segment))
         if own_ids:
             canonical = [value for scope_id, value in parse_scope_ids(cls, own_ids).items() if str(value) == scope_id]
             conditions.append(getattr(cls, cls.scope_id_field_name).in_(canonical))
@@ -145,7 +145,7 @@ def parse_scope_ids(model: type[ScopeObjectMixin], scope_ids: Iterable[str]) -> 
     return parsed
 
 
-def get_segment_filter(path_column: Mapped[str | None], segment: str) -> ColumnElement[bool]:
+def get_scope_segment_filter(path_column: Mapped[str | None], segment: str) -> ColumnElement[bool]:
     """Build the query condition that a stored path holds a segment as a whole segment.
 
     The text is compared exactly, so every database gives the same result and no character of the segment

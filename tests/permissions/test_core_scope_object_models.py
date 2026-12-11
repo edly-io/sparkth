@@ -24,7 +24,7 @@ async def test_the_role_filter_matches_the_roles_a_role_assignment_names(session
     await make_role(session, "writer", [])
     role_assignments = {RoleAssignmentScope("role", str(reader.id))}
 
-    rows = await session.exec(select(Role.name).where(Role.get_accessible_filter(role_assignments)))
+    rows = await session.exec(select(Role.name).where(Role.get_accessible_scope_object_filter(role_assignments)))
 
     assert rows.all() == ["reader"]
 
@@ -36,6 +36,6 @@ async def test_the_group_filter_matches_the_groups_a_role_assignment_names(sessi
     await session.flush()
     role_assignments = {RoleAssignmentScope("group", str(staff.id))}
 
-    rows = await session.exec(select(Group.name).where(Group.get_accessible_filter(role_assignments)))
+    rows = await session.exec(select(Group.name).where(Group.get_accessible_scope_object_filter(role_assignments)))
 
     assert rows.all() == ["staff"]

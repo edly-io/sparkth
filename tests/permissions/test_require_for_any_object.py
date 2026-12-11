@@ -55,7 +55,7 @@ async def list_quiz_ids(
     """List the ids of the quizzes the caller may see."""
     statement = select(NestedQuiz.id)
     if role_assignments is not None:
-        statement = statement.where(NestedQuiz.get_accessible_filter(role_assignments))
+        statement = statement.where(NestedQuiz.get_accessible_scope_object_filter(role_assignments))
     return {"ids": sorted(cast(int, quiz_id) for quiz_id in (await session.exec(statement)).all())}
 
 
