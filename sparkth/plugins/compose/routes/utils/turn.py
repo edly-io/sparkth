@@ -168,6 +168,23 @@ async def _get_attachable_document_ids(
     return []
 
 
+async def _get_allowed_plugins(current_user: User, session: AsyncSession) -> set[str] | None:
+    """Get the names of the plugins the user may use.
+
+    Args:
+        current_user: The user sending the turn.
+        session: The database session to read through.
+
+    Returns:
+        The plugin names, or ``None`` when the user may use every plugin.
+    """
+    role_assignments = await get_accessible_scope_role_assignments(current_user, PLUGIN_USE, PLUGIN, session)
+    if role_assignments is None:
+        return None
+    # A plugin's name is its scope object id.
+    return {role_assignment.scope_object_id for role_assignment in role_assignments}
+
+
 async def _get_usable_llm_config(
     request: ConversationTurnRequest, dependencies: TurnDependencies
 ) -> tuple[LLMConfig, str]:
@@ -671,15 +688,7 @@ async def run_turn(
     except UnusableAIKey as failure:
         await _record_unusable_key_failure(request, conversation_uuid, dependencies, failure)
         raise
-    plugin_role_assignments = await get_accessible_scope_role_assignments(
-        dependencies.current_user, PLUGIN_USE, PLUGIN, dependencies.session
-    )
-    # A plugin's name is its scope object id. None means every plugin.
-    allowed_plugins = (
-        None
-        if plugin_role_assignments is None
-        else {role_assignment.scope_object_id for role_assignment in plugin_role_assignments}
-    )
+    allowed_plugins = await _get_allowed_plugins(dependencies.current_user, dependencies.session)
     agents = enabled_agents(dependencies.disabled_plugins, allowed_plugins)
     turn = await _open_turn(request, conversation_uuid, owner_id, llm_config, api_key, dependencies)
 

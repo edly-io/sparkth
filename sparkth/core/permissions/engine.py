@@ -2,10 +2,10 @@
 
 A user's roles are their own active assignments plus the assignments of any group they actively
 belong to, both matched against the same scope chain. It answers whether a permission or role is held
-at one scope object. It gives the role
-assignments that cover the objects of a scope, held at the scope itself or at an ancestor object. It
-also answers many permission checks at once from one read of the user's role assignments. The write
-operations (assigning and revoking roles) never cascade and live elsewhere.
+at one scope object. It gives the role assignments that cover the objects of a scope, held at the scope
+itself or at an ancestor object. It also answers many permission checks at once from one read of the
+user's role assignments. The write operations (assigning and revoking roles) never cascade and live
+elsewhere.
 """
 
 from collections import defaultdict
