@@ -607,14 +607,16 @@ async def edit_course(course_id: int): ...
   permission, as `RoleAssignmentScope` objects. Each has the `scope_name` and `scope_object_id` a role
   assignment is held at. It gives `None` when a role assignment at an objectless ancestor (`global`) covers
   every object. A caller who holds the permission nowhere is refused with 403 and a `permission.denied`
-  audit event. The route narrows its own query with the result:
+  audit event. An objectless scope names no objects to list, so `require_for_any_object` raises `ValueError`
+  for one. The route narrows its own query with the result:
   - For a scope with no ancestor object, such as `group`, the `scope_object_id` of each one is the id of an
     object the caller may list, as a string. A scope whose objects have integer keys passes the ids through
     `object_id_str_to_int`, which skips any id that is not a plain integer and keeps `None` as `None`.
   - For a scope under an ancestor object, the ids are not enough, because a role assignment at an ancestor
     object covers records whose ids it does not name. The route uses the model's filter (see "List the
     records under an ancestor object" below).
-  - An objectless scope names no objects to list, so `require_for_any_object` raises `ValueError` for one.
+
+  Two kinds of list route gate another way:
   - A list route that must answer a caller who holds the permission nowhere with an empty list, not 403,
     calls `get_accessible_scope_role_assignments(user, permission, scope, session)` in its own dependency.
     `None` means every object, an empty set means none, and no audit row is written.

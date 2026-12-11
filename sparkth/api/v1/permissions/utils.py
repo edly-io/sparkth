@@ -11,7 +11,8 @@ from sparkth.lib.permissions import RoleAssignmentScope
 def get_scope_object_ids(scopes: Iterable[RoleAssignmentScope] | None) -> set[str] | None:
     """Get the object ids that a set of scope objects names.
 
-    The ids name every object only for a scope with no ancestor object, such as a role or a group.
+    A scope object of an ancestor scope gives its id too. So the ids name the objects of one scope only when
+    that scope has no ancestor object, as a role or a group has none.
 
     Args:
         scopes: The scope objects, or ``None`` when every object is meant.
