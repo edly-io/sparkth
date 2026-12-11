@@ -15,7 +15,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.models.user import User
 from sparkth.lib.db import get_async_session
-from sparkth.lib.permissions import GROUP_READ, RoleAssignmentScope, get_scope_object_ids
+from sparkth.lib.permissions import GROUP_READ, RoleAssignmentScope
 from sparkth.lib.permissions.scopes import GLOBAL, GROUP
 from sparkth.lib.testing import AuditEventsFetcher, add_role_assignment, make_role, make_user
 from tests.permissions.nested_scopes import QUIZ, NestedQuiz
@@ -44,8 +44,9 @@ async def ids_route(
     role_assignments: set[RoleAssignmentScope] | None = Depends(GROUP_READ.require_for_any_object(GROUP)),
 ) -> dict[str, list[str] | None]:
     """Echo the ids of the groups the dependency says the caller holds the permission at."""
-    object_ids = get_scope_object_ids(role_assignments)
-    return {"ids": None if object_ids is None else sorted(object_ids)}
+    if role_assignments is None:
+        return {"ids": None}
+    return {"ids": sorted(role_assignment.scope_object_id for role_assignment in role_assignments)}
 
 
 async def list_quiz_ids(
@@ -146,12 +147,3 @@ async def test_holder_nowhere_on_a_nested_scope_is_refused_and_the_refusal_is_au
     assert response.status_code == 403
     (event,) = await audit_events()
     assert event.error_detail == "scope=nested_quiz"
-
-
-def test_the_object_ids_of_role_assignment_scopes_are_their_ids() -> None:
-    role_assignments = {RoleAssignmentScope("group", "7"), RoleAssignmentScope("group", "13")}
-    assert get_scope_object_ids(role_assignments) == {"7", "13"}
-
-
-def test_the_object_ids_of_a_permission_held_everywhere_are_none() -> None:
-    assert get_scope_object_ids(None) is None

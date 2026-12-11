@@ -70,7 +70,7 @@ from sparkth.core.permissions.groups import (
     remove_group_member,
     revoke_role_from_group,
 )
-from sparkth.core.permissions.scopes import RoleAssignmentScope, get_permission_scope, get_scope_object_ids
+from sparkth.core.permissions.scopes import RoleAssignmentScope, get_permission_scope
 from sparkth.core.permissions.scopes.paths import ScopeObjectPath, get_scope_paths
 
 __all__ = [
@@ -87,7 +87,6 @@ __all__ = [
     "can",
     "get_accessible_scope_role_assignments",
     "get_listed_owner_id",
-    "get_scope_object_ids",
     "object_id_str_to_int",
     "get_group_by_name",
     "get_permission",
