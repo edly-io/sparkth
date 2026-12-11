@@ -28,7 +28,7 @@ class PermissionScopeObject:
     scope_object: ScopeObjectMixin | None
 
     @property
-    def scope_path(self) -> str:
+    def path(self) -> str:
         """The scope path of the object.
 
         - A stored object gives its own path, which includes its ancestor objects: ``org:5/course:42``.
