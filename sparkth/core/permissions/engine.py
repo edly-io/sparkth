@@ -9,7 +9,7 @@ elsewhere.
 """
 
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 from typing import TYPE_CHECKING, NamedTuple
 
 from sqlalchemy import ColumnElement, Subquery, and_, or_
@@ -35,8 +35,8 @@ if TYPE_CHECKING:
 class PermissionCheckQuery(NamedTuple):
     """One check: does the user hold ``permission`` at ``scope``?
 
-    ``scope_path`` names the checked object. Without it, an object-bearing scope asks about any of its
-    objects and an objectless scope asks about the scope itself.
+    ``scope_path`` names the checked object. Without it, an object-bearing scope asks whether the permission
+    is held at any of its objects or at an ancestor, and an objectless scope asks about the scope itself.
     """
 
     permission: "Permission"
@@ -152,20 +152,6 @@ async def has_role(
     return result.first() is not None
 
 
-def _reduce_grant_rows(grant_rows: Sequence[tuple[str, str | None]], scope_name: str) -> set[str] | None:
-    """Reduce the ``(scope, object id)`` rows of a user's grants to the ids they cover at ``scope_name``.
-
-    A row at an objectless ancestor (NULL object id) covers every object, so it returns ``None``.
-    """
-    object_ids: set[str] = set()
-    for scope, object_id in grant_rows:
-        if object_id is None and scope != scope_name:
-            return None
-        if object_id is not None and scope == scope_name:
-            object_ids.add(object_id)
-    return object_ids
-
-
 def _select_grants_with_permissions(
     model: type[RoleAssignment] | type[GroupRoleAssignment],
     owner: ColumnElement[bool],
@@ -270,25 +256,51 @@ async def get_accessible_scope_role_assignments(
 def _check_permission_grant(
     grants: set[tuple[str, str | None]], permission_scope: PermissionScope, scope_path: str | None
 ) -> bool:
-    """Whether ``grants``, the ``(scope, object id)`` pairs at which the user holds the checked permission, satisfy a
-    check at ``permission_scope``.
+    """Say whether the role assignments of one permission satisfy a check at a scope.
 
-    Without ``scope_path``, an object-bearing scope is satisfied by a grant at any of its objects or at an objectless
-    ancestor. Otherwise a grant must be on the scope chain of ``scope_path``.
+    What satisfies the check depends on what it names:
+
+    - With a scope path, a role assignment must be on the scope chain of the path.
+    - Without a scope path, an object-bearing scope is satisfied by a role assignment at any of its
+      objects, at any object of an ancestor scope, or at an objectless ancestor scope.
+    - An objectless scope is satisfied by a role assignment at the scope itself or at an objectless ancestor
+      scope.
+
+    Args:
+        grants: The pairs of scope name and object id at which the user holds the checked permission.
+        permission_scope: The scope the check is made at.
+        scope_path: The path of the checked object, or ``None`` for a check that names no object.
+
+    Returns:
+        True when the role assignments satisfy the check.
     """
     if scope_path is None and not isinstance(permission_scope, ObjectlessPermissionScope):
-        scope_names = {name for name, _ in permission_scope.scope_chain(None)}
-        covered = _reduce_grant_rows([grant for grant in grants if grant[0] in scope_names], permission_scope.name)
+        covered = _reduce_accessible_role_assignments(grants, permission_scope)
         return covered is None or bool(covered)
     return not grants.isdisjoint(permission_scope.scope_chain(scope_path))
 
 
 async def batched_can(user: User, check_queries: list[PermissionCheckQuery], session: AsyncSession) -> list[bool]:
-    """Return, in order, whether user holds each check query's permission at its scope, reading the grants once.
+    """Return, in order, whether user holds each check query's permission at its scope, in one read.
 
-    A scope path names one object, and a grant at it or at an ancestor object on the path authorizes. Grants come
-    from the user's own active assignments and from active assignments of the groups they actively belong to.
-    Raises ``ValueError`` when a path's leaf names another scope.
+    The user's own active role assignments count, and so do those of the groups the user actively belongs
+    to. What authorizes a check depends on its scope path:
+
+    - A scope path names one object. A role assignment at that object, or at an ancestor object on the
+      path, authorizes.
+    - Without a path, an object-bearing scope asks about any object. A role assignment at any of its
+      objects, at any object of an ancestor scope, or at an objectless ancestor scope authorizes.
+
+    Args:
+        user: The user whose role assignments are checked.
+        check_queries: The checks to answer.
+        session: The database session to read through.
+
+    Returns:
+        One answer for each check query, in the same order.
+
+    Raises:
+        ValueError: The last segment of a scope path names a scope other than the one checked.
     """
     if not check_queries:
         return []
@@ -296,8 +308,14 @@ async def batched_can(user: User, check_queries: list[PermissionCheckQuery], ses
     scope_names = {
         name for check_query in check_queries for name, _ in check_query.scope.scope_chain(check_query.scope_path)
     }
-    # ponytail: a check on one object fetches every grant of its permission at that scope; narrow the filter to the
-    # checked objects if users come to hold thousands of object grants.
+    scope_names.update(
+        parent.name
+        for check_query in check_queries
+        if check_query.scope_path is None
+        for parent in check_query.scope.get_parents()
+    )
+    # ponytail: a check fetches every role assignment of its permission at the scopes it names; narrow the
+    # filter to the checked objects if users come to hold thousands of object role assignments.
     grants = _select_user_grants(user.id, permission_names, scope_names)
     result = await session.exec(select(grants.c.permission, grants.c.scope, grants.c.scope_object_id))
     grants_by_permission: defaultdict[str, set[tuple[str, str | None]]] = defaultdict(set)

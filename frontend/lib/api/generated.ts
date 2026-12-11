@@ -1068,17 +1068,20 @@ export interface paths {
          * Answer Permission Checks
          * @description Return, in request order, each check with whether the current user holds its permission at its scope.
          *
-         *     A self-check any authenticated user may call about their own grants, for a capped number of
-         *     checks per request. It is not a security boundary (endpoints enforce their own permissions and
-         *     return 403); it lets a client gate UI precisely. Every permission and scope name is resolved against the
-         *     registered vocabulary first: an unknown name rejects the whole request (422) and no check is
+         *     A self-check any authenticated user may call about their own role assignments, for a capped number of
+         *     checks per request. It is not a security boundary, because endpoints enforce their own permissions. It
+         *     lets a client gate UI precisely. Every permission and scope name is looked up before any check is
          *     answered.
          *
          *     - With ``scope_object_id``, an object-bearing scope answers whether the user holds the
          *       permission at that one object.
          *     - Without ``scope_object_id`` an object-bearing scope answers whether the user holds the
-         *       permission at any of its objects.
+         *       permission at any of its objects, at any object of an ancestor scope, or at an objectless
+         *       ancestor scope.
          *     - An objectless scope answers for the scope itself.
+         *     - Raises PermissionNotFound, answering no check, when a check names a permission that is not registered.
+         *     - Raises PermissionScopeNotFound, answering no check, when a check names a scope that is not registered.
+         *     - Raises InvalidScopeObjectId, answering no check, when a scope object id contains a ``/``.
          */
         post: operations["answer_permission_checks_api_v1_permissions_can_batch_post"];
         delete?: never;
