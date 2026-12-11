@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from sparkth.api.v1.permissions.constants import (
     DEFAULT_ASSIGNMENT_PAGE_SIZE,
+    MAX_ASSIGNMENT_FILTER_VALUES,
     MAX_ASSIGNMENT_PAGE_SIZE,
     MAX_ASSIGNMENT_SEARCH_LENGTH,
     MAX_GROUP_MEMBER_CHANGES,
@@ -273,15 +274,21 @@ class GroupRoleGrantResponse(RoleGrantResponse):
 class RoleAssignmentListQuery(BaseModel):
     """Which role assignments to list: optional filters, and which page of users."""
 
-    role_id: int | None = Field(default=None, ge=1, description="Keep the assignments of this role.")
-    scope: str | None = Field(
-        default=None, max_length=MAX_SCOPE_KIND_LENGTH, description="Keep the assignments at this scope kind."
+    role_id: list[Annotated[int, Field(ge=1)]] | None = Field(
+        default=None,
+        max_length=MAX_ASSIGNMENT_FILTER_VALUES,
+        description="Filter the assignments by any of these roles.",
+    )
+    scope: list[Annotated[str, Field(max_length=MAX_SCOPE_KIND_LENGTH)]] | None = Field(
+        default=None,
+        max_length=MAX_ASSIGNMENT_FILTER_VALUES,
+        description="Filter the assignments by any of these scope kinds.",
     )
     search: str | None = Field(
         default=None,
-        min_length=1,
         max_length=MAX_ASSIGNMENT_SEARCH_LENGTH,
-        description="Keep the users whose name contains this text.",
+        pattern=r"\S",
+        description="Filter the users by name, matching every word of this text. A search of only spaces is refused.",
     )
     limit: int = Field(
         default=DEFAULT_ASSIGNMENT_PAGE_SIZE, ge=1, le=MAX_ASSIGNMENT_PAGE_SIZE, description="The most users to list."
