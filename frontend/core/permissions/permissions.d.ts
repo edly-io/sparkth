@@ -28,3 +28,12 @@ export type CorePermissionName =
   | "role.revoke"
   | "role.update"
   | "user.read";
+
+/** Every scope name that core registers. */
+export type CoreScopeName =
+  | "global"
+  | "group"
+  | "plugin"
+  | "role"
+  | "user"
+  | "whitelist";

@@ -444,7 +444,7 @@ it. Settle these before declaring one:
   accept only a `PermissionName`, defined in `frontend/lib/permissions/names.ts`. The names are
   generated from the backend registry: core's go in `frontend/core/permissions/permissions.d.ts`, and a
   plugin's go in a `permissions.d.ts` inside that plugin (see [Frontend plugins](frontend-plugins.md)). After you
-  add, rename or remove a permission, run `make frontend.build.api` to regenerate them.
+  add, rename or remove a permission or a scope kind, run `make frontend.build.api` to regenerate them.
   `make test.frontend.api` fails while they are out of date.
 
 ## Extending the permission system
