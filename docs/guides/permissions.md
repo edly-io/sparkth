@@ -91,7 +91,7 @@ database `CHECK` constraint.
 `can()` and `has_role()` cascade a grant **parent → child**. A grant at an
 `ObjectlessPermissionScope` ancestor (`global`, `whitelist`) satisfies a check at any of its
 descendants. A grant at an ancestor that names an object (one `org`) also applies to the objects
-beneath it (its `course`s), by way of the checked object's **`scope_path`**: the
+beneath it (its `course`s), by way of the checked object's **scope path**: the
 materialized path of the object, one `<scope name>:<object id>` segment per level, joined by
 `/`, root first. A quiz inside course 123 of org 5 has the path `org:5/course:123/quiz:777`,
 so a check at that quiz is satisfied by a grant at any of these, nearest first:
@@ -554,7 +554,7 @@ time (a wiring error, never a silent 403).
   FastAPI dependency returning the id as a `str` or `int`, or the loaded `ScopeObjectMixin` record:
 
     - An id is handled as in `require()`.
-    - A record is checked at its own `scope_path`, so a role assignment at an ancestor object authorizes it. The
+    - A record is checked at its own `path`, so a role assignment at an ancestor object authorizes it. The
       guard runs no lookup query for a record, so return the record when the route already loaded it.
 
   A record is checked at its own scope, so to
@@ -651,7 +651,7 @@ condition for the route to add to its own query:
 - A role assignment at an ancestor object with no records beneath it matches nothing, so the route answers
   with an empty list.
 
-`get_accessible_scope_object_filter` raises `ValueError` for a model that overrides `scope_path`. The
+`get_accessible_scope_object_filter` raises `ValueError` for a model that overrides `path`. The
 condition reads the stored `parent_scope_path`, so it cannot match a record by a path the model works out in
 another way.
 
@@ -686,13 +686,13 @@ class Course(ScopeObjectMixin, table=True):
 
 
 async def create_course(org: Org, session: AsyncSession) -> Course:
-    course = Course(parent_scope_path=org.scope_path)
+    course = Course(parent_scope_path=org.path)
     session.add(course)
     await session.flush()
-    return course  # course.scope_path is now "org:5/course:<id>"
+    return course  # course.path is now "org:5/course:<id>"
 ```
 
-`scope_path` is the parent's path plus the object's own `<scope name>:<scope_id>` segment, derived
+`path` is the parent's path plus the object's own `<scope name>:<scope_id>` segment, derived
 when read, so the stored column never needs the object's own id (which an autoincrement key only
 gets on insert). `scope_id` is the record's `id` as a string. A model keyed by another attribute names
 that attribute in `scope_id_field_name`, as in `scope_id_field_name = "uuid"`. Every table model that
@@ -719,7 +719,7 @@ async def load_course(course_id: int, session: AsyncSession = Depends(get_async_
     return await session.get(Course, course_id)  # None for a missing course: the check denies, not 404
 
 
-# The record's scope_path includes its org, so a grant at the org authorizes the edit.
+# The record's path includes its org, so a grant at the org authorizes the edit.
 @router.patch("/courses/{course_id}", dependencies=[Depends(COURSE_EDIT.require_for_object(COURSE, load_course))])
 async def edit_course(course_id: int): ...
 ```

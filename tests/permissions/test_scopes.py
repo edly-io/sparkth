@@ -310,10 +310,10 @@ async def test_scope_object_derives_scope_path_from_its_id_and_parent_path(sessi
     loaded_nested = await session.get(_Widget, 8)
 
     assert loaded_root is not None
-    assert loaded_root.scope_path == "widget:7"
+    assert loaded_root.path == "widget:7"
     assert loaded_root.scope_id == "7"
     assert loaded_nested is not None
-    assert loaded_nested.scope_path == "org:5/widget:8"
+    assert loaded_nested.path == "org:5/widget:8"
 
 
 async def test_scope_object_without_an_id_yet_can_be_inserted_with_a_parent_path(session: AsyncSession) -> None:
@@ -321,4 +321,4 @@ async def test_scope_object_without_an_id_yet_can_be_inserted_with_a_parent_path
     session.add(widget)
     await session.flush()
 
-    assert widget.scope_path == f"org:5/widget:{widget.id}"
+    assert widget.path == f"org:5/widget:{widget.id}"
