@@ -89,6 +89,14 @@ class PermissionScope:
             return []
         return [self.parent, *self.parent.get_parents()]
 
+    def get_object_bearing_parents(self) -> list["PermissionScope"]:
+        """Return the ancestors of this scope that hold objects, nearest first.
+
+        Returns:
+            The object-bearing ancestors. An empty list when every ancestor is objectless.
+        """
+        return [parent for parent in self.get_parents() if not isinstance(parent, ObjectlessPermissionScope)]
+
     def scope_chain(self, scope_path: str | None) -> list[tuple[str, str | None]]:
         """The ``(scope name, object id)`` entries, leaf first, where a grant authorizes a check at this scope.
 
@@ -117,10 +125,7 @@ class PermissionScope:
             # The names, leaf first, must be this scope then its object-bearing ancestors in order; a
             # shorter path (down to a single segment) is allowed, a different or extra segment is not.
             names = [name for name, _ in scope_chain]
-            expected = [
-                self.name,
-                *(p.name for p in self.get_parents() if not isinstance(p, ObjectlessPermissionScope)),
-            ]
+            expected = [self.name, *(parent.name for parent in self.get_object_bearing_parents())]
             if names != expected[: len(names)]:
                 raise ValueError(f"Scope path {scope_path!r} does not follow the ancestors of {self.name!r}")
         for ancestor in self.get_parents():

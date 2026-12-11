@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.core.permissions.scopes import ObjectlessPermissionScope, PermissionScope, get_scope_path
+from sparkth.core.permissions.scopes import PermissionScope, get_scope_path
 from sparkth.core.permissions.scopes.mixins import SCOPE_OBJECT_MODELS, ScopeObjectMixin, parse_scope_ids
 
 
@@ -98,10 +98,8 @@ async def get_scope_paths(
     """
     paths = {scope_id: get_scope_path(permission_scope, scope_id) for scope_id in scope_object_ids}
     model = SCOPE_OBJECT_MODELS.get(permission_scope.name)
-    has_ancestor_object = any(
-        not isinstance(parent, ObjectlessPermissionScope) for parent in permission_scope.get_parents()
-    )
-    if model is not None and has_ancestor_object:
+    # A record under objectless ancestors only has no parent path to read.
+    if model is not None and permission_scope.get_object_bearing_parents():
         for found in await get_scope_records(model, list(paths), session):
             paths[found.scope_object_id] = found.record.scope_path
     return [ScopeObjectPath(scope_id, scope_path) for scope_id, scope_path in paths.items()]
