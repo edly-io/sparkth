@@ -71,6 +71,7 @@ from sparkth.core.permissions.groups import (
     revoke_role_from_group,
 )
 from sparkth.core.permissions.scopes import get_permission_scope
+from sparkth.core.permissions.scopes.objects import get_permission_scope_objects
 
 __all__ = [
     "SPARKTH_USER_ROLE",
@@ -88,6 +89,7 @@ __all__ = [
     "get_group_by_name",
     "get_permission",
     "get_permission_scope",
+    "get_permission_scope_objects",
     "has_role",
     "remove_group_member",
     "revoke_role",
