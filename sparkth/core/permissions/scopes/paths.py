@@ -98,7 +98,7 @@ async def get_scope_paths(
     """
     paths = {scope_id: get_scope_path(permission_scope, scope_id) for scope_id in scope_object_ids}
     model = SCOPE_OBJECT_MODELS.get(permission_scope.name)
-    # A record under objectless ancestors only has no parent path to read.
+    # With no ancestor object, a record's path is its one segment, so nothing is read.
     if model is not None and permission_scope.get_object_bearing_parents():
         for found in await get_scope_records(model, list(paths), session):
             paths[found.scope_object_id] = found.record.scope_path

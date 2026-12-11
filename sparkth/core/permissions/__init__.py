@@ -210,7 +210,8 @@ class Permission:
         - An id of a stored object, in a scope that has a table model, is checked at the path stored
           for the object, so a role assignment at an ancestor object authorizes it.
         - An id with no stored object is checked at a path of one segment.
-        - Every id of a scope that has no table model is checked at a path of one segment too.
+        - Every id of a scope that has no table model, or no ancestor object, is checked at a path of
+          one segment too.
 
         An objectless scope takes no ``scope_param``; an object-bearing scope needs one. Any other
         combination is a wiring error and raises ``ValueError`` at definition time. A route whose
@@ -251,7 +252,8 @@ class Permission:
         - An id of a stored object, in a scope that has a table model, is checked at the path stored
           for the object, so a role assigned at an ancestor object authorizes it too.
         - An id with no stored object is checked at a path of one segment.
-        - Every id of a scope that has no table model is checked at a path of one segment too.
+        - Every id of a scope that has no table model, or no ancestor object, is checked at a path of
+          one segment too.
         - A record is checked at its own ``scope_path``, with no lookup, so a role assigned at an
           ancestor object authorizes it too.
         - ``None`` is checked at the scope itself, so a caller holding the permission only at objects

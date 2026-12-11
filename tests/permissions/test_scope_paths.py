@@ -8,7 +8,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.core.permissions.exceptions import InvalidScopeObjectId
 from sparkth.core.permissions.models import Group
 from sparkth.lib.permissions import ScopeObjectPath, get_scope_paths
-from sparkth.lib.permissions.scopes import GROUP, PLUGIN
+from sparkth.lib.permissions.scopes import GROUP, PermissionScope
 from tests.permissions.nested_scopes import COURSE, NestedCourse
 
 
@@ -27,8 +27,9 @@ async def test_an_id_without_a_record_gets_the_one_segment_path(session: AsyncSe
 
 
 async def test_a_scope_without_a_model_gets_one_segment_paths_and_runs_no_query(session: AsyncSession) -> None:
+    lesson = PermissionScope("nested_lesson", parent=COURSE)
     with patch.object(session, "exec", wraps=session.exec) as spy:
-        assert await get_scope_paths(PLUGIN, ["compose"], session) == [ScopeObjectPath("compose", "plugin:compose")]
+        assert await get_scope_paths(lesson, ["3"], session) == [ScopeObjectPath("3", "nested_lesson:3")]
     assert spy.call_count == 0
 
 
