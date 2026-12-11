@@ -48,7 +48,7 @@ class ScopeObjectMixin(SQLModel):
         return str(getattr(self, self.scope_id_field_name))
 
     @property
-    def scope_path(self) -> str:
+    def path(self) -> str:
         """The materialized path of the object: its parent's path, then its own segment.
 
         Only meaningful once the object has an id.
@@ -75,11 +75,11 @@ class ScopeObjectMixin(SQLModel):
             A condition on the model's table. It matches nothing when no role assignment gives a condition.
 
         Raises:
-            ValueError: The model overrides ``scope_path``.
+            ValueError: The model overrides ``path``.
         """
         # The condition reads the stored parent path, so it cannot follow a path the model works out itself.
-        if cls.scope_path is not ScopeObjectMixin.scope_path:
-            raise ValueError(f"{cls.__name__} overrides scope_path, so its records cannot be matched by path")
+        if cls.path is not ScopeObjectMixin.path:
+            raise ValueError(f"{cls.__name__} overrides path, so its records cannot be matched by path")
         own_ids: list[str] = []
         conditions: list[ColumnElement[bool]] = []
         for role_assignment in role_assignments:

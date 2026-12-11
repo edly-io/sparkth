@@ -20,7 +20,7 @@ class _Rerouted(ScopeObjectMixin, table=True):
     id: int | None = Field(default=None, primary_key=True)
 
     @property
-    def scope_path(self) -> str:
+    def path(self) -> str:
         """A path that does not come from the stored parent path."""
         return f"elsewhere:1/{self.scope.name}:{self.scope_id}"
 
@@ -124,6 +124,6 @@ async def test_a_stored_path_the_scope_tree_rejects_is_matched_by_its_text(
     assert sorted(i for i in rows.all() if i is not None) == expected
 
 
-def test_a_model_that_overrides_its_scope_path_has_no_filter() -> None:
+def test_a_model_that_overrides_its_path_has_no_filter() -> None:
     with raises(ValueError):
         _Rerouted.get_accessible_scope_object_filter(set())

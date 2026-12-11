@@ -111,7 +111,7 @@ def _get_object_dependency(
         if isinstance(resolved, (str, int)):
             [scope_object] = await get_permission_scope_objects(permission_scope, [str(resolved)], session)
             return scope_object.path
-        return resolved.scope_path
+        return resolved.path
 
     return resolve_scope_path
 
