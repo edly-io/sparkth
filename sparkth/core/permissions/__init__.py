@@ -243,7 +243,7 @@ class Permission:
           for the object, so a role assigned at an ancestor object authorizes it too.
         - An id with no stored object is checked at a path of one segment.
         - Every id of a scope that has no table model is checked at a path of one segment too.
-        - A record is checked at its own ``scope_path``, with no lookup, so a role assigned at an
+        - A record is checked at its own ``path``, with no lookup, so a role assigned at an
           ancestor object authorizes it too.
         - ``None`` is checked at the scope itself, so a caller holding the permission only at objects
           is refused with 403 and cannot tell a missing object from one they may not access. The route
