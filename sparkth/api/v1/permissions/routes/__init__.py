@@ -95,7 +95,7 @@ async def _get_permission_check_queries(
     scope_paths: dict[tuple[PermissionScope, str], str] = {}
     for permission_scope, object_ids in object_ids_by_scope.items():
         for found in await get_permission_scope_objects(permission_scope, object_ids, session):
-            scope_paths[permission_scope, found.scope_object_id] = found.scope_path
+            scope_paths[permission_scope, found.scope_object_id] = found.path
     return [
         PermissionCheckQuery(
             permission,
