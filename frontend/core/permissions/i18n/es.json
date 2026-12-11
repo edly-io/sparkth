@@ -28,11 +28,18 @@
     "people": {
       "loading": "Cargando quién tiene acceso…",
       "loadFailed": "No se pudo cargar quién tiene acceso. Inténtalo más tarde.",
-      "search": "Buscar personas",
+      "filter": {
+        "label": "Filtrar personas",
+        "placeholder": "Filtrar personas, p. ej. role:admin where:plugin",
+        "clear": "Borrar filtro",
+        "suggestions": "Sugerencias de filtro",
+        "role": "Filtrar por rol",
+        "where": "Filtrar por dónde se aplica el rol",
+        "matches": "{count, plural, one {# persona coincide} other {# personas coinciden}}",
+        "rolesFailed": "No se pudieron cargar los roles, así que la lista no se puede filtrar por rol. Inténtalo más tarde."
+      },
       "empty": "Aún no se ha dado ningún rol a nadie.",
       "noMatches": "No se encontraron asignaciones.",
-      "allRoles": "Todos los roles",
-      "anywhere": "En cualquier lugar",
       "showing": "Mostrando {shown, number} de {total, number}",
       "more": "Mostrar más",
       "moreFailed": "No se pudieron cargar más. Inténtalo de nuevo.",
