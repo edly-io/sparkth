@@ -638,7 +638,7 @@ async def list_groups(
 **List the records under an ancestor object** — a role assignment at an ancestor object covers the records
 beneath it, and a set of ids of the scope itself cannot say that. When the objects of a scope are the
 records of a table model that inherits `ScopeObjectMixin` (see below), the route passes what
-`require_for_any_object` gives to the model's `get_accessible_filter(role_assignments)`. It returns a SQL
+`require_for_any_object` gives to the model's `get_accessible_scope_object_filter(role_assignments)`. It returns a SQL
 condition for the route to add to its own query:
 
 - A record matches by its own id, or when its stored parent path holds one of the role assignment scopes as
@@ -646,8 +646,9 @@ condition for the route to add to its own query:
 - A role assignment at an ancestor object with no records beneath it matches nothing, so the route answers
   with an empty list.
 
-`get_accessible_filter` raises `ValueError` for a model that overrides `scope_path`. The condition reads the
-stored `parent_scope_path`, so it cannot match a record by a path the model works out in another way.
+`get_accessible_scope_object_filter` raises `ValueError` for a model that overrides `scope_path`. The
+condition reads the stored `parent_scope_path`, so it cannot match a record by a path the model works out in
+another way.
 
 ```python
 from sqlmodel import select
@@ -661,7 +662,7 @@ async def list_courses(
 ) -> list[CourseResponse]:
     statement = select(Course)
     if role_assignments is not None:  # None: every course
-        statement = statement.where(Course.get_accessible_filter(role_assignments))
+        statement = statement.where(Course.get_accessible_scope_object_filter(role_assignments))
     return await load_courses(statement, session)  # your own query
 ```
 
