@@ -4,9 +4,9 @@ One helper builds the FastAPI dependency that gives a route the scope path to ch
 the object by an id, which comes from a path parameter, a fixed value or an async dependency, or by a
 record it already loaded. The path depends on which:
 
-- An id of a stored record, in a scope that has a table model, gets the path stored for the record, so
+- An id of a stored object, in a scope that has a table model, gets the path stored for the object, so
   a role assignment at an ancestor object counts.
-- An id with no stored record gets a path of one segment.
+- An id with no stored object gets a path of one segment.
 - Every id of a scope that has no table model gets a path of one segment too.
 - A loaded record gives its own path, with no lookup.
 - An objectless scope has no object, so it has no path.
@@ -24,7 +24,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.core.models.user import User
 from sparkth.core.permissions.scopes import PermissionScope
 from sparkth.core.permissions.scopes.mixins import ScopeObjectMixin
-from sparkth.core.permissions.scopes.paths import get_scope_paths
+from sparkth.core.permissions.scopes.paths import get_permission_scope_objects
 from sparkth.lib.auth import get_current_user
 from sparkth.lib.db import get_async_session
 from sparkth.lib.log import get_logger
@@ -57,8 +57,8 @@ def _get_path_param_dependency(permission_scope: PermissionScope, scope_param: s
             )
             raise RuntimeError("Permission scope is misconfigured")
         object_id = str(request.path_params[scope_param])
-        [scope_object_path] = await get_scope_paths(permission_scope, [object_id], session)
-        return scope_object_path.scope_path
+        [scope_object] = await get_permission_scope_objects(permission_scope, [object_id], session)
+        return scope_object.scope_path
 
     return resolve_scope_path
 
@@ -75,8 +75,8 @@ def _get_fixed_id_dependency(permission_scope: PermissionScope, object_id: str) 
     """
 
     async def resolve_scope_path(session: AsyncSession = Depends(get_async_session)) -> str:
-        [scope_object_path] = await get_scope_paths(permission_scope, [object_id], session)
-        return scope_object_path.scope_path
+        [scope_object] = await get_permission_scope_objects(permission_scope, [object_id], session)
+        return scope_object.scope_path
 
     return resolve_scope_path
 
@@ -88,8 +88,8 @@ def _get_object_dependency(
 
     The path depends on what that dependency returns:
 
-    - An id of a stored record, in a scope that has a table model, gives the path stored for the record.
-    - An id with no stored record gives a path of one segment.
+    - An id of a stored object, in a scope that has a table model, gives the path stored for the object.
+    - An id with no stored object gives a path of one segment.
     - Every id of a scope that has no table model gives a path of one segment too.
     - A record gives its own path.
     - ``None`` means the object is missing. It has no path, so the check runs at the scope itself.
@@ -109,8 +109,8 @@ def _get_object_dependency(
         if resolved is None:
             return None
         if isinstance(resolved, (str, int)):
-            [scope_object_path] = await get_scope_paths(permission_scope, [str(resolved)], session)
-            return scope_object_path.scope_path
+            [scope_object] = await get_permission_scope_objects(permission_scope, [str(resolved)], session)
+            return scope_object.scope_path
         return resolved.scope_path
 
     return resolve_scope_path
@@ -126,9 +126,9 @@ def get_scope_path_dependency(
     A route names its object through ``scope_param`` or ``scope_object_id`` and leaves the other ``None``.
     The path depends on what the route gives:
 
-    - An id of a stored record, in a scope that has a table model, gets the path stored for the record, so
+    - An id of a stored object, in a scope that has a table model, gets the path stored for the object, so
       a role assignment at an ancestor object counts.
-    - An id with no stored record gets a path of one segment.
+    - An id with no stored object gets a path of one segment.
     - Every id of a scope that has no table model gets a path of one segment too.
     - A loaded record gives its own path.
     - A dependency that returns ``None`` means the object is missing. It has no path, so the check runs at
