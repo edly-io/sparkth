@@ -13,8 +13,9 @@ from typing import cast
 from fastapi import Depends, Query, Request
 
 from sparkth.core.models.user import User
-from sparkth.core.permissions.scopes import PermissionScope, build_scope_path
+from sparkth.core.permissions.scopes import PermissionScope
 from sparkth.core.permissions.scopes.mixins import ScopeObjectMixin
+from sparkth.core.permissions.scopes.objects import PermissionScopeObject
 from sparkth.lib.auth import get_current_user
 from sparkth.lib.log import get_logger
 
@@ -40,7 +41,7 @@ def _get_scope_param_dependency(permission_scope: PermissionScope, scope_param: 
                 list(request.path_params),
             )
             raise RuntimeError("Permission scope is misconfigured")
-        return build_scope_path(permission_scope, request.path_params[scope_param])
+        return PermissionScopeObject(permission_scope, request.path_params[scope_param]).path
 
     return resolve_scope_path
 
@@ -49,7 +50,7 @@ def _get_fixed_id_dependency(permission_scope: PermissionScope, object_id: str) 
     """A dependency building the scope path of the fixed ``object_id``."""
 
     async def resolve_scope_path() -> str:
-        return build_scope_path(permission_scope, object_id)
+        return PermissionScopeObject(permission_scope, object_id).path
 
     return resolve_scope_path
 
@@ -64,8 +65,8 @@ def _get_object_dependency(
         if resolved is None:
             return None
         if isinstance(resolved, (str, int)):
-            return build_scope_path(permission_scope, str(resolved))
-        return resolved.scope_path
+            return PermissionScopeObject(permission_scope, str(resolved)).path
+        return resolved.path
 
     return resolve_scope_path
 
