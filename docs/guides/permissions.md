@@ -746,18 +746,21 @@ the same event with `await PERMISSION.record_denial(SCOPE, scope_path)`. It writ
 and does not refuse the request; a failed write still fails the caller. A list that only leaves out what
 the caller may not use records nothing.
 
-To turn object ids into the paths a check runs at, call `get_scope_paths(scope, ids, session)` from
-`sparkth.lib.permissions`. It returns one `ScopeObjectPath` for each distinct id, in the order given,
-with the id in `scope_object_id` and the path in `scope_path`. The path depends on what is stored:
+To turn object ids into the paths a check runs at, call
+`get_permission_scope_objects(scope, ids, session)` from `sparkth.lib.permissions`. It returns one
+`PermissionScopeObject` for each distinct id, in the order given, with the id in `scope_object_id`, the
+stored object in `scope_object` (`None` when nothing is stored) and the path in `scope_path`. The path
+depends on what is stored:
 
 - The id of a stored object, in a scope that has a table model, gets the path stored for the object.
   That path includes the ancestor objects, so a role assignment held at one of them counts.
 - An id with no stored object gets the one-segment path `<scope name>:<id>`.
 - Every id of a scope that has no table model gets the one-segment path too.
-- Every id of a scope with no ancestor object gets the one-segment path too, and nothing is read.
+- Every id of a scope with no ancestor object gets the one-segment path too. Nothing is read for such a
+  scope, so `scope_object` is `None` for a role or a group even when it is stored.
 
-When the records are read, two spellings of one value (`07` and `7`, or an upper-case UUID) get the path of
-the same record.
+When the objects are read, two spellings of one value (`07` and `7`, or an upper-case UUID) get the same
+stored object.
 
 **Check the current user's permissions** — a client (e.g. the web UI) can ask whether the
 authenticated user holds permissions via `POST /api/v1/permissions/can/batch`. The body is a list of
