@@ -5,19 +5,24 @@ from typing import Any
 from pydantic import TypeAdapter, ValidationError
 
 from sparkth.lib.log import get_logger
+from sparkth.lib.rag import SectionSelection
 from sparkth.plugins.compose.models import Message
 from sparkth.plugins.compose.planner import ExistingPlan
 
 logger = get_logger(__name__)
 
 
-def get_existing_plan_or_none(conversation_messages: Sequence[Message]) -> ExistingPlan | None:
-    """The existing plan saved with the latest reply in ``conversation_messages``, or None when that reply
-    saved none or its plan can't be read.
+def _get_latest_reply_or_none(conversation_messages: Sequence[Message]) -> Message | None:
+    """Get the latest reply, skipping error messages.
 
-    Error messages are skipped: a failed turn saves its partial reply, plan included, before the
-    error message."""
-    latest_reply = next(
+    Args:
+        conversation_messages: The conversation's saved messages, oldest first.
+
+    Returns:
+        The reply, or None when the conversation has none.
+    """
+    # A failed turn saves its partial reply before the error message, so what it saved is on that reply.
+    return next(
         (
             message
             for message in reversed(conversation_messages)
@@ -25,16 +30,55 @@ def get_existing_plan_or_none(conversation_messages: Sequence[Message]) -> Exist
         ),
         None,
     )
+
+
+def get_saved_section_selection_or_none(conversation_messages: Sequence[Message]) -> SectionSelection | None:
+    """Get the document sections saved in the context of the latest reply.
+
+    Args:
+        conversation_messages: The conversation's saved messages, oldest first.
+
+    Returns:
+        The sections, or None when the reply saved no context or its context can't be read.
+    """
+    latest_reply = _get_latest_reply_or_none(conversation_messages)
     if latest_reply is None:
         return None
-    stored = parse_metadata_value(latest_reply.model_metadata, "plan")
-    if stored is None:
+    saved_context = parse_metadata_value(latest_reply.model_metadata, "context")
+    if saved_context is None:
         return None
     try:
-        return TypeAdapter(ExistingPlan).validate_python(stored)
+        return SectionSelection.model_validate(saved_context)
     except ValidationError as exc:
         logger.error(
-            "The plan stored with message %s (conversation %s) is not a valid plan; the plan is dropped: %s",
+            "Dropping the context saved with message %s (conversation %s), which can't be read: %s",
+            latest_reply.id,
+            latest_reply.conversation_id,
+            exc.errors(include_url=False, include_input=False),
+        )
+        return None
+
+
+def get_existing_plan_or_none(conversation_messages: Sequence[Message]) -> ExistingPlan | None:
+    """Get the plan saved with the latest reply.
+
+    Args:
+        conversation_messages: The conversation's saved messages, oldest first.
+
+    Returns:
+        The plan, or None when the reply saved none or its plan can't be read.
+    """
+    latest_reply = _get_latest_reply_or_none(conversation_messages)
+    if latest_reply is None:
+        return None
+    saved_plan = parse_metadata_value(latest_reply.model_metadata, "plan")
+    if saved_plan is None:
+        return None
+    try:
+        return TypeAdapter(ExistingPlan).validate_python(saved_plan)
+    except ValidationError as exc:
+        logger.error(
+            "Dropping the plan saved with message %s (conversation %s), which is not a valid plan: %s",
             latest_reply.id,
             latest_reply.conversation_id,
             exc.errors(include_url=False, include_input=False),

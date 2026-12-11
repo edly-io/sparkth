@@ -37,6 +37,7 @@ from sparkth.plugins.compose.analytics import (
 )
 from sparkth.plugins.compose.config import get_compose_settings
 from sparkth.plugins.compose.constants import LLM_PROVIDER_API_ERRORS, SSE_HEARTBEAT
+from sparkth.plugins.compose.context.documents import ContextDocument
 from sparkth.plugins.compose.context.files import FileUsage
 from sparkth.plugins.compose.detached import detach
 from sparkth.plugins.compose.enums import (
@@ -91,12 +92,26 @@ def _agent_reply_metadata(
     *,
     plan_snapshot: PlanSnapshot | None,
     pruned_file_usages: Sequence[FileUsage],
+    context_documents: Sequence[ContextDocument],
     stopped: bool,
     interrupted: bool,
 ) -> dict[str, Any]:
-    """What an agent's stored reply notes besides its text, leaving out what it doesn't have: the sections
-    it drew on, its tool calls, the agents its steps went to, the plan still in progress, the plan it showed,
-    the uploaded files it did not use in full, and whether the author stopped it or a failure cut it off."""
+    """Build what a stored reply notes besides its text.
+
+    Args:
+        rag_sections: The document sections the reply drew on.
+        tool_calls: The tools the reply called, each with how it ended.
+        agents: The agents the reply's steps went to, in order.
+        plan: The plan still in progress, or None.
+        plan_snapshot: The plan the reply showed, or None.
+        pruned_file_usages: The uploaded files the reply did not use in full.
+        context_documents: The documents in the context, each with its name and the headings of its sections.
+        stopped: Whether the author stopped the reply.
+        interrupted: Whether a failure cut the reply off.
+
+    Returns:
+        The notes, leaving out each one the reply does not have.
+    """
     metadata: dict[str, Any] = {}
     if rag_sections:
         metadata["rag_sections"] = rag_sections
@@ -110,6 +125,8 @@ def _agent_reply_metadata(
         metadata["plan_snapshot"] = asdict(plan_snapshot)
     if pruned_file_usages:
         metadata["pruned_file_usages"] = [asdict(usage) for usage in pruned_file_usages]
+    if context_documents:
+        metadata["context"] = {"documents": [document.model_dump() for document in context_documents]}
     if stopped:
         metadata["stopped"] = True
     if interrupted:
@@ -574,6 +591,7 @@ class ComposeStreamProcessor:
                 plan,
                 plan_snapshot=plan_snapshot,
                 pruned_file_usages=self.planner_setup.context.files.pruned_file_usages,
+                context_documents=self.planner_setup.context.documents.get_context_documents(),
                 stopped=False,
                 interrupted=True,
             ),
@@ -616,6 +634,7 @@ class ComposeStreamProcessor:
             plan,
             plan_snapshot=plan_snapshot,
             pruned_file_usages=self.planner_setup.context.files.pruned_file_usages,
+            context_documents=self.planner_setup.context.documents.get_context_documents(),
             stopped=stopped,
             interrupted=False,
         )

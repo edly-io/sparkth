@@ -19,7 +19,7 @@ from sparkth.lib.rag import (
 from sparkth.plugins.compose.config import get_compose_settings
 from sparkth.plugins.compose.constants import NO_SECTION_MATCHED, SECTIONS_ADDED_HEADING
 from sparkth.plugins.compose.context import documents
-from sparkth.plugins.compose.context.documents import ContextSection, DocumentContext
+from sparkth.plugins.compose.context.documents import ContextDocument, ContextSection, DocumentContext
 from sparkth.rag.models import DocumentChunk, DocumentChunkLink
 
 OWNER_ID = 1
@@ -183,3 +183,18 @@ async def test_a_section_whose_first_chunk_is_over_the_cap_is_removed(monkeypatc
     await context.add_selected_sections(_select(NUCLEUS))
 
     assert context.sections == []
+
+
+async def test_the_documents_in_the_context_are_listed_with_their_sections_headings() -> None:
+    """Each document in the context is listed once, with its name and the headings of its sections."""
+    context = DocumentContext()
+    await context.add_selected_sections(_select(MEMBRANES, NUCLEUS))
+
+    assert context.get_context_documents() == [
+        ContextDocument(document_id=10, name="Biology.pdf", sections=[MEMBRANES, NUCLEUS])
+    ]
+
+
+def test_no_sections_list_no_documents() -> None:
+    """A context with no sections lists no documents."""
+    assert DocumentContext().get_context_documents() == []
