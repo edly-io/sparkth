@@ -744,7 +744,7 @@ the caller may not use records nothing.
 To turn object ids into the paths a check runs at, call
 `get_permission_scope_objects(scope, ids, session)` from `sparkth.lib.permissions`. It returns one
 `PermissionScopeObject` for each distinct id, in the order given, with the id in `scope_object_id`, the
-stored object in `scope_object` (`None` when nothing is stored) and the path in `scope_path`. The path
+stored object in `scope_object` (`None` when nothing is stored) and the scope path in `path`. The path
 depends on what is stored:
 
 - The id of a stored object, in a scope that has a table model, gets the path stored for the object.
