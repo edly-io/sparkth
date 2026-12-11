@@ -77,12 +77,22 @@ def test_render_plugin_file_leaves_out_an_entry_without_names() -> None:
 
 def test_get_permission_and_scope_files_gives_each_owner_its_file(tmp_path: Path) -> None:
     (tmp_path / "plugins" / "foo").mkdir(parents=True)
+
     files = get_permission_and_scope_files(["a.read"], ["a"], {"foo": ["foo.bar.read"]}, {"foo": ["foo_bar"]}, tmp_path)
 
     assert files == {
         CORE_FILE: render_core_file(["a.read"], ["a"]),
         Path("plugins/foo/src/permissions.d.ts"): render_plugin_file("foo", ["foo.bar.read"], ["foo_bar"]),
     }
+
+
+def test_get_permission_and_scope_files_gives_a_plugin_with_only_scopes_its_file(tmp_path: Path) -> None:
+    (tmp_path / "plugins" / "foo").mkdir(parents=True)
+
+    files = get_permission_and_scope_files(["a.read"], ["a"], {}, {"foo": ["foo_bar"]}, tmp_path)
+
+    assert files[Path("plugins/foo/src/permissions.d.ts")] == render_plugin_file("foo", [], ["foo_bar"])
+    assert "interface PluginPermissions" not in files[Path("plugins/foo/src/permissions.d.ts")]
 
 
 def test_get_permission_and_scope_files_skips_a_plugin_without_a_frontend_directory(tmp_path: Path) -> None:
