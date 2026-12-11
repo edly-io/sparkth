@@ -104,7 +104,8 @@ The path rules:
 
 - The caller supplies the path: `can(user, permission, scope, scope_path, session)` takes it, and a
   `ScopeObjectMixin` record handed to `require_for_object()` carries it. It is the only input naming the
-  checked object.
+  checked object. A route guard that gets only an id finds the path from the scope and the id, and so does
+  the `/permissions/can/batch` probe.
 - Pass `None` for an objectless scope.
 - A single-segment path (`quiz:777`) names the object without ancestry, so only a grant at that object and
   the objectless ancestors count.
@@ -550,11 +551,23 @@ name. An objectless scope takes no `scope_param` and cannot use `require_for_obj
 scope needs a `scope_param` or `require_for_object`. A wrong combination raises `ValueError` at import
 time (a wiring error, never a silent 403).
 
-- `require(scope, scope_param)`: `scope_param` names the path parameter carrying the object id.
+- `require(scope, scope_param)`: `scope_param` names the path parameter carrying the object id. The path
+  the guard checks at depends on the id:
+
+    - An id of a stored object, in a scope that has a table model, is checked at the path stored for the
+      object, so a role assignment at an ancestor object authorizes the route.
+    - An id with no stored object is checked at the one-segment path `<scope name>:<id>`.
+    - Every id of a scope that has no table model is checked at the one-segment path too, and the guard
+      runs no lookup query for such a scope.
+
 - `require_for_object(scope, scope_object_id)`: `scope_object_id` is a fixed id string, or an async
-  FastAPI dependency returning the id as a `str` or the loaded `ScopeObjectMixin` record. An id becomes the path of that object at the checked scope;
-  a record's own `path` is checked, so a role granted at an ancestor object
-  authorizes it. A record is checked at its own scope, so to
+  FastAPI dependency returning the id as a `str` or `int`, or the loaded `ScopeObjectMixin` record:
+
+    - An id is handled as in `require()`.
+    - A record is checked at its own `path`, so a role assignment at an ancestor object authorizes it. The
+      guard runs no lookup query for a record, so return the record when the route already loaded it.
+
+  A record is checked at its own scope, so to
   authorize at an owner's scope the dependency returns the owner's record or id, not the
   child record. The dependency returns `None` for a missing record. `None` is checked at the scope
   itself, so a caller who holds the permission only at objects gets 403 (and a denial audit row)
@@ -722,13 +735,22 @@ order. Each result repeats its check and adds `allowed` (`true` or `false`), so 
 can be checked at two scopes. A single check is a list of one, and `batched_can()` answers them all
 from one read of the user's grants.
 
-With `scope_object_id`, a check covers that one object. Without it, an object-bearing scope answers
-whether the user holds the permission at any of its objects, the same check
-`require_for_any_object()` makes for a list route:
-`{"permission": "group.read", "scope": "group"}` is `true` for a grant at `global` or at any
-`group:<id>`. An objectless scope answers for the scope itself. A check without a scope, an unknown
-permission or scope name, or a `scope_object_id` containing `/` rejects the whole request with 422,
-and no check is answered.
+What a check answers depends on what it names:
+
+- With the `scope_object_id` of a stored object, in a scope that has a table model, the check runs at the
+  path stored for the object. A role assignment at an ancestor object answers `true`: `assignment.grade` held at
+  `org:5` is `true` for a `course` stored under that org.
+- With a `scope_object_id` that names no stored object, the check runs at the one-segment path
+  `<scope name>:<id>`. Only a role assignment at the object itself or at an objectless ancestor answers `true`.
+- With a `scope_object_id` in a scope that has no table model, the check runs at the one-segment path too.
+- Without `scope_object_id`, an object-bearing scope answers whether the user holds the permission at any
+  of its objects, the same check `require_for_any_object()` makes for a list route:
+  `{"permission": "group.read", "scope": "group"}` is `true` for a role assignment at `global` or at any
+  `group:<id>`.
+- An objectless scope answers for the scope itself.
+
+A check without a scope, an unknown permission or scope name, or a `scope_object_id` containing `/`
+rejects the whole request with 422, and no check is answered.
 
 The probe is a convenience for gating UI, not a security boundary, since every endpoint still
 enforces its own permission and returns 403.
