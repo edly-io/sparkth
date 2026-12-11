@@ -20,7 +20,7 @@ from sparkth.core.permissions.scopes.mixins import (
     register_scope_object_model,
 )
 from sparkth.lib.permissions.scopes import GROUP, ROLE, WHITELIST
-from tests.permissions.nested_scopes import COURSE, NestedCourse
+from tests.permissions.nested_scopes import COURSE, ORG, QUIZ, NestedCourse
 
 
 def test_create_with_unregistered_parent_raises() -> None:
@@ -63,6 +63,15 @@ def test_role_scope_registered_under_global() -> None:
     assert ROLE.get_parents() == [GLOBAL]
     # A global grant cascades to a role-scoped check; the role itself carries the checked id.
     assert ROLE.scope_chain("role:5") == [("role", "5"), ("global", None)]
+
+
+def test_object_bearing_parents_leave_out_objectless_ancestors() -> None:
+    assert QUIZ.get_object_bearing_parents() == [COURSE, ORG]
+
+
+def test_a_scope_under_objectless_ancestors_only_has_no_object_bearing_parents() -> None:
+    assert ROLE.get_object_bearing_parents() == []
+    assert GLOBAL.get_object_bearing_parents() == []
 
 
 def test_group_scope_registered_under_global() -> None:

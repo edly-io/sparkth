@@ -73,7 +73,8 @@ async def _get_permission_check_queries(
     - A check that names no object gets no path.
     - A check whose object is stored, in a scope that has a table model, gets the path stored for the object.
     - A check whose object is not stored gets a path of one segment, made of the scope and the id.
-    - A check that names an object of a scope with no table model also gets a path of one segment.
+    - A check that names an object of a scope with no table model, or with no ancestor object, also gets a
+      path of one segment.
 
     Args:
         checks: The checks to answer, in request order.

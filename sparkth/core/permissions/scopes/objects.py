@@ -22,7 +22,8 @@ class PermissionScopeObject:
     Attributes:
         permission_scope: The scope the object belongs to.
         scope_object_id: The id of the object, as it was given.
-        scope_object: The object stored under that id, or ``None`` when nothing is stored.
+        scope_object: The object stored under that id. ``None`` when nothing is stored, and for every id of a
+            scope with no ancestor object, whose objects are not read.
         parent_path: The scope path of the object's parent, or ``None`` for an object with no parent. It is
             used only when no stored object is held.
     """
@@ -62,8 +63,11 @@ async def get_permission_scope_objects(
     - An id with nothing stored gets no stored object.
     - Every id of a scope that has no table model gets no stored object. Nothing is read from the database
       for such a scope.
+    - Every id of a scope with no ancestor object gets no stored object either, because its path is always
+      one segment. Nothing is read from the database for such a scope.
 
-    Two spellings of one value, such as ``07`` and ``7`` or an upper-case UUID, get the same stored object.
+    Two spellings of one value, such as ``07`` and ``7`` or an upper-case UUID, get the same stored object
+    when the objects are read.
 
     Args:
         permission_scope: The scope the ids belong to.
@@ -76,7 +80,9 @@ async def get_permission_scope_objects(
     scope_ids = list(dict.fromkeys(scope_object_ids))
     stored_objects: dict[str, ScopeObjectMixin] = {}
     model = SCOPE_OBJECT_MODELS.get(permission_scope.name)
-    parsed = {} if model is None else parse_scope_ids(model, scope_ids)
+    # With no ancestor object, an object's path is its one segment, so nothing is read.
+    has_stored_path = bool(permission_scope.get_object_bearing_parents())
+    parsed = parse_scope_ids(model, scope_ids) if model is not None and has_stored_path else {}
     if model is not None and parsed:
         column = getattr(model, model.scope_id_field_name)
         found = await session.exec(select(model).where(col(column).in_(set(parsed.values()))))
