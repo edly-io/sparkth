@@ -400,8 +400,8 @@ class RolePermissionRevokedAuditEvent(MutationAuditEvent):
 class RoleAssignedAuditEvent(MutationAuditEvent):
     """A role was assigned to a user at a scope.
 
-    ``target`` is the user; the snapshot carries the role name, the scope kind, and
-    the scope object id. Recorded only when a new assignment was created.
+    ``target`` is the user; the snapshot carries the role's id and name, the scope,
+    and the scope object id. Recorded only when a new assignment was created.
     """
 
     event_type: ClassVar[str] = "role.assigned"

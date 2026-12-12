@@ -476,7 +476,11 @@ async def _create_bulk_group_role_assignments(
             GroupRoleAssignedAuditEvent(
                 outcome=AuditOutcome.SUCCESS,
                 target=_target(assignment.group_id),
-                change=AuditChange(new=create_grant_audit_snapshot(role.name, permission_scope.name, scope_object_id)),
+                change=AuditChange(
+                    new=create_grant_audit_snapshot(
+                        assignment.role_id, role.name, permission_scope.name, scope_object_id
+                    )
+                ),
             ),
         )
     return assignments
@@ -516,7 +520,11 @@ async def revoke_role_from_group(
             GroupRoleRevokedAuditEvent(
                 outcome=AuditOutcome.SUCCESS,
                 target=_target(group_id),
-                change=AuditChange(old=create_grant_audit_snapshot(role_name, permission_scope.name, scope_object_id)),
+                change=AuditChange(
+                    old=create_grant_audit_snapshot(
+                        assignments[0].role_id, role_name, permission_scope.name, scope_object_id
+                    )
+                ),
             ),
         )
 
