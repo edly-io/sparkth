@@ -80,9 +80,10 @@ frontend.build: frontend.build.api ## Build frontend (static export to frontend/
 	cd frontend && bun run build
 
 .PHONY: frontend.build.api
-frontend.build.api: ## Regenerate frontend API types from the backend OpenAPI schema
+frontend.build.api: ## Regenerate frontend API types and permission and scope names from the backend
 	uv run python scripts/dump_openapi.py > openapi.json
 	cd frontend && bunx openapi-typescript ../openapi.json -o ./lib/api/generated.ts
+	uv run python scripts/dump_permissions_and_scopes.py frontend
 
 .PHONY: frontend.install.dev
 frontend.install.dev: ## Install exact frontend dependencies from lockfile
@@ -253,9 +254,10 @@ test.pxc.xblock: ## Run the sparkth-pxc-xblock distribution's tests, mypy and ru
 test.frontend: lint.frontend lint.frontend.react-doctor test.frontend.api test.frontend.typecheck test.frontend.vitest test.frontend.format test.frontend.i18n ## Run frontend linting, react-doctor, api drift, typecheck, unit, formatting and i18n catalog tests
 
 .PHONY: test.frontend.api
-test.frontend.api: ## Fail when generated.ts is stale vs the current backend OpenAPI schema
+test.frontend.api: ## Fail when generated.ts or the permission and scope name files are stale vs the backend
 	uv run python scripts/dump_openapi.py > openapi.json
 	cd frontend && bunx openapi-typescript ../openapi.json -o ./lib/api/generated.ts --check
+	uv run python scripts/dump_permissions_and_scopes.py frontend --check
 
 .PHONY: test.frontend.typecheck
 test.frontend.typecheck: ## Type-check the frontend (tsc --noEmit)

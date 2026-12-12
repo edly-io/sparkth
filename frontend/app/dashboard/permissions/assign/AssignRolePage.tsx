@@ -9,11 +9,9 @@ import { Alert } from "@/core/components/ui/Alert";
 import { Button } from "@/core/components/ui/Button";
 import { Spinner } from "@/core/components/ui/Spinner";
 import { PermissionsBreadcrumb } from "@/core/permissions/components/layout/PermissionsBreadcrumb";
-import { ScopePicker } from "@/core/permissions/components/ui/ScopePicker";
 import { usePermissionList, useRoleAccess } from "@/core/permissions/hooks";
 import { ASSIGNMENT_STEPS } from "@/core/permissions/constants";
 import { PEOPLE_AND_ACCESS_PATH } from "@/core/permissions/paths";
-import { getRoleScopes } from "@/core/permissions/permissionList";
 import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
 import type {
   AssignmentStep,
@@ -27,6 +25,7 @@ import { usePluginContext } from "@/core/plugins/context";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
 import { useRolesAndGroups } from "./hooks";
 import { RoleStep } from "./RoleStep";
+import { ScopeStep } from "./ScopeStep";
 import { StepList } from "./StepList";
 import { AssigneeStep } from "./AssigneeStep";
 
@@ -133,6 +132,7 @@ export default function AssignRolePage() {
         {step === "role" && (
           <RoleStep
             roles={roles}
+            permissions={permissionList.permissions}
             selectedRole={role}
             onSelectedRoleChange={(chosen) => {
               setRoleId(chosen.id);
@@ -147,13 +147,15 @@ export default function AssignRolePage() {
           />
         )}
         {step === "where" && (
-          <ScopePicker
-            scopes={role ? getRoleScopes(role, permissionList.permissions) : []}
-            roles={roles}
+          <ScopeStep
+            role={role}
+            permissions={permissionList.permissions}
+            roles={rolesAndGroups.roles}
+            createdRoles={createdRoles}
             groups={rolesAndGroups.groups}
             plugins={pluginsError ? null : plugins}
-            value={scope}
-            onChange={setScope}
+            scope={scope}
+            onScopeChange={setScope}
           />
         )}
       </section>

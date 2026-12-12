@@ -254,6 +254,16 @@ describe("AssignRolePage", () => {
     );
   });
 
+  it("loads the permissions once, also for a role created with permissions chosen", async () => {
+    await renderRoleStep();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Create a role" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Choose permissions" }));
+
+    expect(screen.getByRole("checkbox", { name: "Use plugins" })).toBeInTheDocument();
+    expect(listPermissions).toHaveBeenCalledTimes(1);
+  });
+
   it("offers to create a role only to someone who may", async () => {
     answerChecks(["role.create"]);
     await renderRoleStep();

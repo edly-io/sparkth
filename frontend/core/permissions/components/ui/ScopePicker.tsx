@@ -1,42 +1,68 @@
 "use client";
 
-import { useId, useMemo } from "react";
+import { useId } from "react";
 import { useTranslations } from "next-intl";
 import { twMerge } from "tailwind-merge";
 import { Alert } from "@/core/components/ui/Alert";
 import { Combobox } from "@/core/components/ui/Combobox";
-import { OBJECTLESS_SCOPES } from "@/core/permissions/constants";
 import { useOptionFilter, useScopeLabel } from "@/core/permissions/hooks";
-import { formatRoleName } from "@/core/permissions/roleDisplay";
-import { displayNameOf } from "@/core/plugins/metadata";
-import type { PluginState } from "@/core/plugins/types";
-import type { GroupResponse, RoleResponse, Scope, ScopeObject } from "@/core/permissions/types";
+import type { ObjectsByScope, Scope, ScopeObject } from "@/core/permissions/types";
+import type { ScopeName } from "@/lib/permissions/names";
 
-/** The type of object a scope names, as the catalog spells it. */
-type ObjectType = "plugins" | "groups" | "roles";
+/** The text a scope's object search shows. */
+interface ScopeSearchLabels {
+  label: string;
+  placeholder: string;
+  listLabel: string;
+  showAllLabel: string;
+  getEmptyMessage: (search: string) => string;
+}
 
-/** The type of object each scope names. */
-const OBJECT_TYPES: Record<string, ObjectType | undefined> = {
-  plugin: "plugins",
-  group: "groups",
-  role: "roles",
-};
+/** The text the search for `scope`'s objects shows, or null for a scope the picker has no search for. */
+function getScopeSearchLabels(
+  scope: ScopeName,
+  t: ReturnType<typeof useTranslations<"permissions.assign">>,
+): ScopeSearchLabels | null {
+  switch (scope) {
+    case "group":
+      return {
+        label: t("scope.groups.which"),
+        placeholder: t("scope.groups.placeholder"),
+        listLabel: t("groups.listLabel"),
+        showAllLabel: t("groups.showAll"),
+        getEmptyMessage: (search) => t("groups.noMatches", { search }),
+      };
+    case "plugin":
+      return {
+        label: t("scope.plugins.which"),
+        placeholder: t("scope.plugins.placeholder"),
+        listLabel: t("plugins.listLabel"),
+        showAllLabel: t("plugins.showAll"),
+        getEmptyMessage: (search) => t("plugins.noMatches", { search }),
+      };
+    case "role":
+      return {
+        label: t("scope.roles.which"),
+        placeholder: t("scope.roles.placeholder"),
+        listLabel: t("roles.listLabel"),
+        showAllLabel: t("roles.showAll"),
+        getEmptyMessage: (search) => t("roles.noMatches", { search }),
+      };
+    default:
+      return null;
+  }
+}
 
 /** Selects the scope a role is assigned at. */
 export function ScopePicker({
   scopes,
-  roles,
-  groups,
-  plugins,
+  objects,
   value,
   onChange,
 }: {
   /** The scopes the role can be assigned at. */
-  scopes: string[];
-  roles: RoleResponse[];
-  groups: GroupResponse[];
-  /** Null when the plugins could not be loaded. */
-  plugins: PluginState[] | null;
+  scopes: ScopeName[];
+  objects: ObjectsByScope;
   value: Scope | null;
   onChange: (scope: Scope) => void;
 }) {
@@ -44,36 +70,17 @@ export function ScopePicker({
   const getScopeLabel = useScopeLabel();
   const warningId = useId();
   const radioName = useId();
-  const objectType = value ? OBJECT_TYPES[value.name] : undefined;
-  const pluginsFailed = objectType === "plugins" && plugins === null;
-  // Memoised so the search keeps its highlight between renders.
-  const objects = useMemo((): ScopeObject[] => {
-    switch (objectType) {
-      case "plugins":
-        return (plugins ?? []).map((plugin) => ({
-          id: plugin.plugin_name,
-          name: displayNameOf(plugin),
-        }));
-      case "groups":
-        return groups.map((group) => ({ id: String(group.id), name: group.name }));
-      case "roles":
-        return roles.map((role) => ({ id: String(role.id), name: formatRoleName(role.name) }));
-      default:
-        return [];
-    }
-  }, [objectType, plugins, groups, roles]);
-  const offeredScopes = scopes.filter(
-    (scope) => OBJECTLESS_SCOPES.includes(scope) || scope in OBJECT_TYPES,
-  );
+  const searchLabels = value ? getScopeSearchLabels(value.name, t) : null;
+  const searchOptions = value ? objects[value.name] : undefined;
 
-  if (offeredScopes.length === 0) {
+  if (scopes.length === 0) {
     return <p className="max-w-xl text-sm text-muted-foreground">{t("scope.none")}</p>;
   }
   return (
     <div className="space-y-4">
       <fieldset className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2.5">
         <legend className="sr-only">{t("steps.where")}</legend>
-        {offeredScopes.map((scope) => {
+        {scopes.map((scope) => {
           // The scope comes from the API, so the catalog may have no description for it.
           const descriptionKey = `scope.${scope}.description` as Parameters<typeof t.has>[0];
           return (
@@ -108,16 +115,11 @@ export function ScopePicker({
           );
         })}
       </fieldset>
-      {pluginsFailed && (
-        <Alert severity="error" className="max-w-xl">
-          {t("scope.plugins.loadFailed")}
-        </Alert>
-      )}
-      {value && objectType && !pluginsFailed && (
-        <ObjectSearch
+      {value && searchLabels && searchOptions && (
+        <ScopeObjectSearch
           key={value.name}
-          objectType={objectType}
-          options={objects}
+          labels={searchLabels}
+          options={searchOptions}
           value={value.object}
           onChange={(object) => onChange({ name: value.name, object })}
         />
@@ -134,26 +136,25 @@ export function ScopePicker({
 }
 
 /** Selects one of a scope's objects from a search. */
-function ObjectSearch({
-  objectType,
+function ScopeObjectSearch({
+  labels,
   options,
   value,
   onChange,
 }: {
-  objectType: ObjectType;
+  labels: ScopeSearchLabels;
   options: ScopeObject[];
   value: ScopeObject | null;
   onChange: (object: ScopeObject | null) => void;
 }) {
-  const t = useTranslations("permissions.assign");
   const { search, setSearch, matching } = useOptionFilter(options, (option) => option.name);
 
   return (
     <div className="max-w-xl">
       <Combobox
-        label={t(`scope.${objectType}.which`)}
-        listLabel={t(`${objectType}.listLabel`)}
-        placeholder={t(`scope.${objectType}.placeholder`)}
+        label={labels.label}
+        listLabel={labels.listLabel}
+        placeholder={labels.placeholder}
         search={value?.name ?? search}
         onSearchChange={(text) => {
           setSearch(text);
@@ -170,8 +171,8 @@ function ObjectSearch({
           onChange(option);
         }}
         isOptionSelected={(option) => option.id === value?.id}
-        showAllLabel={t(`${objectType}.showAll`)}
-        emptyMessage={t(`${objectType}.noMatches`, { search: search.trim() })}
+        showAllLabel={labels.showAllLabel}
+        emptyMessage={labels.getEmptyMessage(search.trim())}
       />
     </div>
   );
