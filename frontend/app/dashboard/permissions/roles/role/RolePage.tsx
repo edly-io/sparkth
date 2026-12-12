@@ -29,9 +29,7 @@ import { usePermissionCheck } from "@/lib/permissions/hooks";
 const TABS = ["permissions", "assignees", "history"] as const;
 
 /**
- * One role's page, for the role named by `?id=`: its heading and actions, then its permissions,
- * assignees and history on tabs. What the signed-in user may do decides the actions, edits and tabs
- * it offers.
+ * One role's page, for the role named by `?id=`, with three tabs: permissions, assignees and history.
  */
 export default function RolePage() {
   const t = useTranslations("permissions.roles.detail");
@@ -54,7 +52,6 @@ export default function RolePage() {
     usePermissionCheck(roleId === null ? null : token, "audit.read", { scope: "global" }) ===
     "allowed";
   const tabs = canReadHistory ? TABS : TABS.filter((key) => key !== "history");
-  // Losing the History tab while on it shows the permissions, not a tab bar with nothing open.
   const openTab = tab === "history" && !canReadHistory ? "permissions" : tab;
 
   // Another role opens on its permissions, whichever tab the last one was left on.
