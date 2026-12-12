@@ -441,10 +441,12 @@ it. Settle these before declaring one:
   permissions change only by migration.
 - **Does the UI check it?** The frontend checks a permission with `usePermissionCheck` (or
   `usePermissionChecks` for several), from `frontend/lib/permissions/hooks.ts`, which
-  accept only names in the `PermissionName` union in `frontend/lib/permissions/names.ts`. That
-  union mirrors the whole vocabulary by hand: a core permission is added to it directly, and a
-  plugin's permissions are declared in the plugin's own `permissions.d.ts`
-  (see [Frontend plugins](frontend-plugins.md)).
+  accept only a `PermissionName`, defined in `frontend/lib/permissions/names.ts`. The names are
+  generated from the backend registry: core's go in `frontend/core/permissions/permissions.ts`, and a
+  plugin's go in a `permissions.d.ts` inside that plugin (see [Frontend plugins](frontend-plugins.md)). Core's file
+  also lists the core scopes that name no object, such as `global`, as `CORE_OBJECTLESS_SCOPES`. After you
+  add, rename or remove a permission or a scope, run `make frontend.build.api` to regenerate them.
+  `make test.frontend.api` fails while they are out of date.
 
 ## Extending the permission system
 
