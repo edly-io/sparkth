@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import en from "@/core/i18n/catalogs/en";
 import { renderWithIntl } from "@/tests/intl";
@@ -97,5 +98,102 @@ describe("RoleHistory", () => {
     );
 
     expect(screen.queryByRole("list", { name: "Role history" })).not.toBeInTheDocument();
+  });
+
+  it("adds the next page after the entries shown, and moves focus to the first", async () => {
+    fetchAuditHistory
+      .mockResolvedValueOnce({ items: [entry(3, "role", "deleted")], next_before_id: 3 })
+      .mockResolvedValueOnce({ items: [entry(1, "role", "created")], next_before_id: null });
+    renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
+
+    const rows = within(screen.getByRole("list", { name: "Role history" })).getAllByRole(
+      "listitem",
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toHaveTextContent("Alice created the role");
+    expect(rows[1]).toHaveFocus();
+    expect(fetchAuditHistory).toHaveBeenLastCalledWith("test-token", "role", "7", 3);
+    expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
+  });
+
+  it("ignores a page of a role it no longer shows", async () => {
+    let answerMore: (page: AuditHistoryPage) => void = () => {};
+    fetchAuditHistory
+      .mockResolvedValueOnce({ items: [entry(3, "role", "deleted")], next_before_id: 3 })
+      .mockReturnValueOnce(new Promise((resolve) => (answerMore = resolve)))
+      .mockResolvedValueOnce({ items: [entry(9, "role", "created")], next_before_id: null });
+    const { rerender } = renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
+    rerender(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>
+        <RoleHistory roleId={8} permissions={[]} />
+      </NextIntlClientProvider>,
+    );
+    await screen.findByText(/created the role/);
+
+    await act(async () =>
+      answerMore({ items: [entry(1, "role", "updated")], next_before_id: null }),
+    );
+
+    const rows = within(screen.getByRole("list", { name: "Role history" })).getAllByRole(
+      "listitem",
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent("Alice created the role");
+  });
+
+  it("asks for the next page once while it loads", async () => {
+    fetchAuditHistory
+      .mockResolvedValueOnce({ items: [entry(3, "role", "deleted")], next_before_id: 3 })
+      .mockReturnValueOnce(new Promise(() => {}));
+    renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+    const more = await screen.findByRole("button", { name: "Show more" });
+
+    await userEvent.click(more);
+    await userEvent.click(more);
+
+    expect(more).toBeDisabled();
+    expect(fetchAuditHistory).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers no more on the last page", async () => {
+    fetchAuditHistory.mockResolvedValue({
+      items: [entry(1, "role", "created")],
+      next_before_id: null,
+    });
+    renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+
+    await screen.findByRole("list", { name: "Role history" });
+    expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the entries shown and says so when more can't be loaded", async () => {
+    fetchAuditHistory
+      .mockResolvedValueOnce({ items: [entry(3, "role", "deleted")], next_before_id: 3 })
+      .mockRejectedValueOnce(new Error("network down"));
+    renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load more. Try again.");
+    expect(screen.getByRole("listitem")).toHaveTextContent("Alice deleted the role");
+    expect(screen.getByRole("button", { name: "Show more" })).toBeInTheDocument();
+  });
+
+  it("adds the next page when asked again after a failure", async () => {
+    fetchAuditHistory
+      .mockResolvedValueOnce({ items: [entry(3, "role", "deleted")], next_before_id: 3 })
+      .mockRejectedValueOnce(new Error("network down"))
+      .mockResolvedValueOnce({ items: [entry(1, "role", "created")], next_before_id: null });
+    renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
+    await screen.findByRole("alert");
+
+    await userEvent.click(screen.getByRole("button", { name: "Show more" }));
+
+    expect(await screen.findAllByRole("listitem")).toHaveLength(2);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

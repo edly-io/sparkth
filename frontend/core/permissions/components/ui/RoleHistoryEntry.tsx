@@ -1,5 +1,6 @@
 "use client";
 
+import type { Ref } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import type { AuditHistoryEntry } from "@/core/audit/types";
 import { ROLE_HISTORY_EVENTS } from "@/core/permissions/constants";
@@ -59,9 +60,11 @@ function getEventMessage(
  * is named by its label in `permissions`, or by its name when it is no longer declared.
  */
 export function RoleHistoryEntry({
+  ref,
   entry,
   permissions,
 }: {
+  ref?: Ref<HTMLLIElement>;
   entry: AuditHistoryEntry;
   permissions: PermissionResponse[];
 }) {
@@ -72,7 +75,7 @@ export function RoleHistoryEntry({
   const message = getEventMessage(entry, permissions, t);
 
   return (
-    <li className="group/entry relative pb-5 pl-6 last:pb-0">
+    <li ref={ref} tabIndex={-1} className="group/entry relative pb-5 pl-6 last:pb-0">
       <span
         aria-hidden="true"
         className="absolute -bottom-[5px] left-1 top-[15px] w-0.5 bg-border group-last/entry:hidden"
