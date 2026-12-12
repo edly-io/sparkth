@@ -10,12 +10,18 @@ import type {
   ObjectsByScope,
   PermissionResponse,
   RoleResponse,
+  Scope,
 } from "@/core/permissions/types";
 import type { ScopeName } from "@/lib/permissions/names";
 
 /** A scope as it is stored: its kind alone (`global`), or with its object (`plugin:openedx`). */
 export function getStoredScope(scope: string, scopeObjectId: string | null): string {
   return scopeObjectId === null ? scope : `${scope}:${scopeObjectId}`;
+}
+
+/** Whether `scope` is fully selected: a scope, with its object if it names one. */
+export function isScopeSelected(scope: Scope | null): scope is Scope {
+  return scope !== null && (scope.object !== null || isObjectlessScope(scope.name));
 }
 
 /** Whether `scope` is a core scope that names no object, such as `global`. */

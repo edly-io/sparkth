@@ -1,17 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
 import { Forbidden } from "@/core/components/layout/Forbidden";
 import { Alert } from "@/core/components/ui/Alert";
-import { Button } from "@/core/components/ui/Button";
 import { Spinner } from "@/core/components/ui/Spinner";
 import { PermissionsBreadcrumb } from "@/core/permissions/components/layout/PermissionsBreadcrumb";
 import { usePermissionList, useRoleAccess } from "@/core/permissions/hooks";
 import { ASSIGNMENT_STEPS } from "@/core/permissions/constants";
 import { PEOPLE_AND_ACCESS_PATH } from "@/core/permissions/paths";
+import { isScopeSelected } from "@/core/permissions/scopes";
 import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
 import type {
   AssignmentStep,
@@ -23,15 +22,16 @@ import type {
 } from "@/core/permissions/types";
 import { usePluginContext } from "@/core/plugins/context";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
-import { useRolesAndGroups } from "./hooks";
+import { AssignmentBanner } from "./AssignmentBanner";
+import { useAssignRole, useRolesAndGroups } from "./hooks";
 import { RoleStep } from "./RoleStep";
 import { ScopeStep } from "./ScopeStep";
+import { StepActions } from "./StepActions";
 import { StepList } from "./StepList";
 import { AssigneeStep } from "./AssigneeStep";
 
 /**
- * The page that gives a role. One step picks the users or groups, the next picks the role, and the
- * last picks where it applies.
+ * The page that assigns a role to users or groups, step by step.
  * Shows the no-access page to anyone without the permissions it needs.
  */
 export default function AssignRolePage() {
@@ -40,6 +40,7 @@ export default function AssignRolePage() {
   const access = usePermissionChecks(token, ASSIGN_ROLE_CHECKS);
   const { canCreate } = useRoleAccess(token);
   const rolesAndGroups = useRolesAndGroups();
+  const assignment = useAssignRole();
   const { permissionList, load: loadPermissionList } = usePermissionList(token);
   const { plugins, loading: pluginsLoading, error: pluginsError } = usePluginContext();
   const [step, setStep] = useState<AssignmentStep>("who");
@@ -83,13 +84,24 @@ export default function AssignRolePage() {
 
   const roles = [...rolesAndGroups.roles, ...createdRoles];
   const role = roles.find((offered) => offered.id === roleId && !offered.is_default) ?? null;
-  const hasAssignee = assigneeType === "users" ? users.length > 0 : groups.length > 0;
+  const assignees = assigneeType === "users" ? users : groups;
   const stepIndex = ASSIGNMENT_STEPS.indexOf(step);
-  const stepHeadings: Record<AssignmentStep, string> = {
+  const stepHeadings: Record<Exclude<AssignmentStep, "done">, string> = {
     who: t("assign.assignee.heading"),
     role: t("assign.role.heading"),
     where: t("assign.steps.where"),
-    done: t("assign.steps.done"),
+  };
+
+  const goToNextStep = () => setStep(ASSIGNMENT_STEPS[stepIndex + 1]);
+  const goToPreviousStep = () => {
+    assignment.reset();
+    setStep(ASSIGNMENT_STEPS[stepIndex - 1]);
+  };
+  const assignRole = async () => {
+    // The button is only enabled with a role and a selected scope.
+    if (!role || !isScopeSelected(scope)) return;
+    const ids = assignees.map(({ id }) => id);
+    if (await assignment.assign(role.id, assigneeType, ids, scope)) setStep("done");
   };
 
   return (
@@ -104,86 +116,103 @@ export default function AssignRolePage() {
       </header>
       <StepList current={step} />
 
-      <section aria-labelledby="assign-step" className="mt-7 space-y-4">
-        <div className="space-y-1">
-          <h2
-            id="assign-step"
-            ref={stepHeading}
-            tabIndex={-1}
-            className="text-lg font-semibold text-foreground outline-none"
-          >
-            {stepHeadings[step]}
-          </h2>
-          {step === "where" && (
-            <p className="text-sm text-muted-foreground">{t("assign.scope.intro")}</p>
+      {step !== "done" && (
+        <section aria-labelledby="assign-step" className="mt-7 space-y-4">
+          <div className="space-y-1">
+            <h2
+              id="assign-step"
+              ref={stepHeading}
+              tabIndex={-1}
+              className="text-lg font-semibold text-foreground outline-none"
+            >
+              {stepHeadings[step]}
+            </h2>
+            {step === "where" && (
+              <p className="text-sm text-muted-foreground">{t("assign.scope.intro")}</p>
+            )}
+          </div>
+          {step === "who" && (
+            <>
+              <AssigneeStep
+                assigneeType={assigneeType}
+                onAssigneeTypeChange={setAssigneeType}
+                users={users}
+                onUsersChange={setUsers}
+                offeredGroups={rolesAndGroups.groups}
+                groups={groups}
+                onGroupsChange={setGroups}
+              />
+              <StepActions
+                label={t("assign.next")}
+                onClick={goToNextStep}
+                disabled={assignees.length === 0}
+              />
+            </>
           )}
-        </div>
-        {step === "who" && (
-          <AssigneeStep
-            assigneeType={assigneeType}
-            onAssigneeTypeChange={setAssigneeType}
-            users={users}
-            onUsersChange={setUsers}
-            offeredGroups={rolesAndGroups.groups}
-            groups={groups}
-            onGroupsChange={setGroups}
-          />
-        )}
-        {step === "role" && (
-          <RoleStep
-            roles={roles}
-            permissions={permissionList.permissions}
-            selectedRole={role}
-            onSelectedRoleChange={(chosen) => {
-              setRoleId(chosen.id);
-              setScope(null);
-            }}
-            canCreate={canCreate}
-            onRoleCreated={(created) => {
-              setCreatedRoles((current) => [...current, created]);
-              setRoleId(created.id);
-              setScope(null);
-            }}
-          />
-        )}
-        {step === "where" && (
-          <ScopeStep
-            role={role}
-            permissions={permissionList.permissions}
-            roles={rolesAndGroups.roles}
-            createdRoles={createdRoles}
-            groups={rolesAndGroups.groups}
-            plugins={pluginsError && plugins.length === 0 ? null : plugins}
-            scope={scope}
-            onScopeChange={setScope}
-          />
-        )}
-      </section>
-
-      <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-border pt-5">
-        <Button asChild variant="ghost" size="sm" className="border border-border">
-          <Link href={PEOPLE_AND_ACCESS_PATH}>{t("assign.cancel")}</Link>
-        </Button>
-        {step !== "who" && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setStep(ASSIGNMENT_STEPS[stepIndex - 1])}
-          >
-            {t("assign.back")}
-          </Button>
-        )}
-        {step !== "where" && (
-          <Button
-            size="sm"
-            className="ml-auto"
-            disabled={step === "who" ? !hasAssignee : role === null}
-            onClick={() => setStep(ASSIGNMENT_STEPS[stepIndex + 1])}
-          >
-            {t("assign.next")}
-          </Button>
-        )}
-      </div>
+          {step === "role" && (
+            <>
+              <RoleStep
+                roles={roles}
+                permissions={permissionList.permissions}
+                selectedRole={role}
+                onSelectedRoleChange={(chosen) => {
+                  setRoleId(chosen.id);
+                  setScope(null);
+                }}
+                canCreate={canCreate}
+                onRoleCreated={(created) => {
+                  setCreatedRoles((current) => [...current, created]);
+                  setRoleId(created.id);
+                  setScope(null);
+                }}
+              />
+              <StepActions
+                label={t("assign.next")}
+                onClick={goToNextStep}
+                disabled={role === null}
+                onBack={goToPreviousStep}
+              />
+            </>
+          )}
+          {step === "where" && (
+            <>
+              <ScopeStep
+                role={role}
+                permissions={permissionList.permissions}
+                roles={rolesAndGroups.roles}
+                createdRoles={createdRoles}
+                groups={rolesAndGroups.groups}
+                plugins={pluginsError && plugins.length === 0 ? null : plugins}
+                scope={scope}
+                onScopeChange={(chosen) => {
+                  setScope(chosen);
+                  assignment.reset();
+                }}
+              />
+              {assignment.error && (
+                <Alert severity="error" className="mt-6">
+                  {assignment.error}
+                </Alert>
+              )}
+              <StepActions
+                label={t("assign.submit")}
+                onClick={assignRole}
+                disabled={!isScopeSelected(scope)}
+                loading={assignment.isSaving}
+                onBack={goToPreviousStep}
+              />
+            </>
+          )}
+        </section>
+      )}
+      {step === "done" && role && scope && (
+        <AssignmentBanner
+          role={role}
+          assigneeNames={assignees.map(({ name }) => name)}
+          scope={scope}
+          headingRef={stepHeading}
+        />
+      )}
     </div>
   );
 }

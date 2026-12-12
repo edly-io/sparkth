@@ -4,6 +4,7 @@ import {
   getRoleScopes,
   getStoredScope,
   isObjectlessScope,
+  isScopeSelected,
 } from "@/core/permissions/scopes";
 import type { GroupResponse, PermissionResponse, RoleResponse } from "@/core/permissions/types";
 import type { PluginState } from "@/core/plugins/types";
@@ -15,6 +16,22 @@ describe("getStoredScope", () => {
 
   it("joins the scope kind and its object with a colon", () => {
     expect(getStoredScope("plugin", "openedx")).toBe("plugin:openedx");
+  });
+});
+
+describe("isScopeSelected", () => {
+  it("is selected for a scope that names no object", () => {
+    expect(isScopeSelected({ name: "global", object: null })).toBe(true);
+    expect(isScopeSelected({ name: "whitelist", object: null })).toBe(true);
+  });
+
+  it("needs the object for a scope that names one", () => {
+    expect(isScopeSelected({ name: "group", object: null })).toBe(false);
+    expect(isScopeSelected({ name: "group", object: { id: "3", name: "CS staff" } })).toBe(true);
+  });
+
+  it("is not selected before a scope is chosen", () => {
+    expect(isScopeSelected(null)).toBe(false);
   });
 });
 
