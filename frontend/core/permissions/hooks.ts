@@ -9,7 +9,7 @@ import { usePermissionChecks } from "@/lib/permissions/hooks";
 
 /**
  * What the signed-in user may do with roles, and with the role `roleId` when one is named.
- * All are false until the answer arrives.
+ * The answers about one role stay false when none is named. All are false until the answer arrives.
  */
 export function useRoleAccess(
   token: string | null,

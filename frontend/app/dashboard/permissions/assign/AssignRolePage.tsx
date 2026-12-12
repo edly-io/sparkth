@@ -167,13 +167,13 @@ export default function AssignRolePage() {
               />
             </>
           )}
-          {step === "role" && linkedRoleId !== null && !linkedRole && (
-            <p className="max-w-xl text-sm text-muted-foreground">
-              {t("assign.role.linkedRoleUnavailable")}
-            </p>
-          )}
           {step === "role" && (
             <>
+              {linkedRoleId !== null && !linkedRole && (
+                <p className="max-w-xl text-sm text-muted-foreground">
+                  {t("assign.role.linkedRoleUnavailable")}
+                </p>
+              )}
               <RoleStep
                 roles={roles}
                 permissions={permissionList.permissions}
