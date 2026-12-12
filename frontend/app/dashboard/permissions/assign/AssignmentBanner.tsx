@@ -8,22 +8,25 @@ import { PEOPLE_AND_ACCESS_PATH } from "@/core/permissions/paths";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type { RoleResponse, Scope } from "@/core/permissions/types";
 
+interface AssignmentBannerProps {
+  role: RoleResponse;
+  assigneeNames: string[];
+  scope: Scope;
+  headingRef: RefObject<HTMLHeadingElement | null>;
+}
+
 /** Says what was assigned. */
 export function AssignmentBanner({
   role,
   assigneeNames,
   scope,
   headingRef,
-}: {
-  role: RoleResponse;
-  assigneeNames: string[];
-  scope: Scope;
-  headingRef: RefObject<HTMLHeadingElement | null>;
-}) {
+}: AssignmentBannerProps) {
   const t = useTranslations("permissions.assign.done");
   const format = useFormatter();
   return (
-    <Alert severity="success" className="mt-7">
+    // A status, not an alert: the page moves focus to the heading, which announces it.
+    <Alert severity="success" role="status" className="mt-7">
       <div className="space-y-1">
         <h2 ref={headingRef} tabIndex={-1} className="font-semibold text-foreground outline-none">
           {t("title", {

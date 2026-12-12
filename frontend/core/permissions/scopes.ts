@@ -8,9 +8,9 @@ import type { PluginState } from "@/core/plugins/types";
 import type {
   GroupResponse,
   ObjectsByScope,
-  Scope,
   PermissionResponse,
   RoleResponse,
+  Scope,
 } from "@/core/permissions/types";
 import type { ScopeName } from "@/lib/permissions/names";
 

@@ -398,6 +398,8 @@ describe("AssignRolePage", () => {
         name: "Course author assigned to Sara Ahmed across the whole platform.",
       }),
     ).toHaveFocus();
+    // The focused heading announces it, so the banner is not an alert as well.
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(
       screen.getByText("It works right away and is recorded in the audit log."),
     ).toBeInTheDocument();

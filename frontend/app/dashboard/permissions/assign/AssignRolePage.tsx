@@ -25,8 +25,8 @@ import { usePermissionChecks } from "@/lib/permissions/hooks";
 import { AssignmentBanner } from "./AssignmentBanner";
 import { useAssignRole, useRolesAndGroups } from "./hooks";
 import { RoleStep } from "./RoleStep";
-import { StepActions } from "./StepActions";
 import { ScopeStep } from "./ScopeStep";
+import { StepActions } from "./StepActions";
 import { StepList } from "./StepList";
 import { AssigneeStep } from "./AssigneeStep";
 
