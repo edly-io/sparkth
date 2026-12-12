@@ -45,12 +45,25 @@ def render_union_members(names: Iterable[str], indent: str) -> str:
     return "\n".join(f'{indent}| "{name}"' for name in sorted(names)) + ";\n"
 
 
+def render_array_members(names: Iterable[str]) -> str:
+    """Render scope names as the items of a TypeScript array, sorted, one per line.
+
+    Args:
+        names: The scope names to list.
+
+    Returns:
+        The array items, each ending in a comma.
+    """
+    return "".join(f'  "{name}",\n' for name in sorted(names))
+
+
 def render_core_file(
     permission_names: Iterable[str], scope_names: Iterable[str], objectless_scope_names: Iterable[str]
 ) -> str:
     """Render the file that lists the permission and scope names core registers.
 
-    The scopes that name no object are also listed as a value, so the frontend can tell them apart while it runs.
+    The scopes are listed as values, so the frontend can go through them and tell the ones that name no object apart
+    while it runs.
 
     Args:
         permission_names: The permission names core registers.
@@ -68,12 +81,16 @@ def render_core_file(
         + render_union_members(permission_names, "  ")
         + "\n"
         + "/** Every scope name that core registers. */\n"
-        + "export type CoreScopeName =\n"
-        + render_union_members(scope_names, "  ")
+        + "export const CORE_SCOPES = [\n"
+        + render_array_members(scope_names)
+        + "] as const;\n"
+        + "\n"
+        + "/** A scope name that core registers. */\n"
+        + "export type CoreScopeName = (typeof CORE_SCOPES)[number];\n"
         + "\n"
         + "/** Every scope core registers that names no object. */\n"
         + "export const CORE_OBJECTLESS_SCOPES = [\n"
-        + "".join(f'  "{name}",\n' for name in sorted(objectless_scope_names))
+        + render_array_members(objectless_scope_names)
         + "] as const;\n"
         + "\n"
         + "/** A scope core registers that names no object. */\n"

@@ -41,9 +41,13 @@ def test_render_core_file_lists_the_names_sorted() -> None:
         + '  | "b.write";\n'
         + "\n"
         + "/** Every scope name that core registers. */\n"
-        + "export type CoreScopeName =\n"
-        + '  | "a"\n'
-        + '  | "b";\n'
+        + "export const CORE_SCOPES = [\n"
+        + '  "a",\n'
+        + '  "b",\n'
+        + "] as const;\n"
+        + "\n"
+        + "/** A scope name that core registers. */\n"
+        + "export type CoreScopeName = (typeof CORE_SCOPES)[number];\n"
         + "\n"
         + "/** Every scope core registers that names no object. */\n"
         + "export const CORE_OBJECTLESS_SCOPES = [\n"

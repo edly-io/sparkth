@@ -30,13 +30,17 @@ export type CorePermissionName =
   | "user.read";
 
 /** Every scope name that core registers. */
-export type CoreScopeName =
-  | "global"
-  | "group"
-  | "plugin"
-  | "role"
-  | "user"
-  | "whitelist";
+export const CORE_SCOPES = [
+  "global",
+  "group",
+  "plugin",
+  "role",
+  "user",
+  "whitelist",
+] as const;
+
+/** A scope name that core registers. */
+export type CoreScopeName = (typeof CORE_SCOPES)[number];
 
 /** Every scope core registers that names no object. */
 export const CORE_OBJECTLESS_SCOPES = [
