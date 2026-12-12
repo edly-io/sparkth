@@ -153,7 +153,7 @@ export default function AssignRolePage() {
             roles={rolesAndGroups.roles}
             createdRoles={createdRoles}
             groups={rolesAndGroups.groups}
-            plugins={pluginsError ? null : plugins}
+            plugins={pluginsError && plugins.length === 0 ? null : plugins}
             scope={scope}
             onScopeChange={setScope}
           />
