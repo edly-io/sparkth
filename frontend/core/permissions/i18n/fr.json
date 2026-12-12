@@ -241,7 +241,8 @@
       "role": {
         "heading": "Rôle",
         "defaultRolesNote": "{count, plural, one {{roles} n'est pas proposé : tout le monde le reçoit automatiquement.} other {{roles} ne sont pas proposés : tout le monde les reçoit automatiquement.}}",
-        "createRole": "Besoin d'autre chose ? <button>Créez un rôle</button>."
+        "createRole": "Besoin d'autre chose ? <button>Créez un rôle</button>.",
+        "linkedRoleUnavailable": "Le rôle du lien ne peut pas être attribué. Sélectionnez un rôle ci-dessous."
       },
       "scope": {
         "intro": "Un rôle donné pour une portée plus large couvre aussi tout ce qu'elle contient.",
@@ -297,7 +298,8 @@
       "done": {
         "title": "{role} attribué à {assignees} {scope, select, global {sur toute la plateforme} whitelist {pour la liste blanche d'inscription} plugin {dans le plugin {scopeObject}} group {dans le groupe {scopeObject}} role {pour le rôle {scopeObject}} user {dans les données de {scopeObject}} other {dans {scopeObject}}}.",
         "note": "Cela prend effet immédiatement et est enregistré dans le journal d'audit.",
-        "back": "Retour à Personnes et accès"
+        "back": "Retour à Personnes et accès",
+        "backToRole": "Retour à {role}"
       },
       "users": {
         "label": "Trouver des utilisateurs",

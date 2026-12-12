@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { UserPlus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
@@ -16,20 +18,25 @@ import { CORE_SCOPES } from "@/core/permissions/permissions";
 import { SEARCH_DELAY_MS } from "@/core/users/constants";
 import { AssigneeRolesTable } from "@/core/permissions/components/ui/AssigneeRolesTable";
 import { usePagedList, useScopeLabel, type PageRequest } from "@/core/permissions/hooks";
+import { ASSIGN_ROLE_PATH } from "@/core/permissions/paths";
+import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type { RoleAssignmentResponse } from "@/core/permissions/types";
 import { ApiRequestError } from "@/lib/api";
-import { usePermissionCheck } from "@/lib/permissions/hooks";
+import { usePermissionChecks } from "@/lib/permissions/hooks";
 import { useRoleOptions } from "./hooks";
 
-/**
- * The People & access tab: who holds which role, where, and since when. It can be searched and
- * filtered, and a viewer who may revoke roles can revoke the ones a user granted.
- */
+/** The People & access tab: who holds which role, where, and since when. */
 export default function PeoplePage() {
   const t = useTranslations("permissions.people");
   const { token } = useAuth();
-  const canRevoke = usePermissionCheck(token, "role.revoke", { scope: "role" }) === "allowed";
+  const tPermissions = useTranslations("permissions");
+  const [canRevoke, ...assignAllowed] = usePermissionChecks(token, [
+    { permission: "role.revoke", scope: "role" },
+    ...ASSIGN_ROLE_CHECKS,
+  ]).map((access) => access === "allowed");
+  // The Assign role page turns away anyone who fails one of these, so the link is not offered to them.
+  const canAssign = assignAllowed.every(Boolean);
   const [searchText, setSearchText] = useState("");
   const [search, setSearch] = useState("");
   // What is chosen in the "Where it applies" dropdown, such as "plugin"; empty means Anywhere.
@@ -89,6 +96,14 @@ export default function PeoplePage() {
             className="border py-1.5 pl-3 text-sm"
           />
         </div>
+        {canAssign && (
+          <Button asChild variant="outline" size="sm" className="py-2 sm:ml-auto">
+            <Link href={ASSIGN_ROLE_PATH}>
+              <UserPlus className="mr-1.5 h-4 w-4" aria-hidden="true" />
+              {tPermissions("assign.title")}
+            </Link>
+          </Button>
+        )}
       </div>
       {/* A new list per search, filter and revoke, so an answer to an earlier one changes nothing. */}
       <AssigneeList

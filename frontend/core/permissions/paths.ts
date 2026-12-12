@@ -11,3 +11,11 @@ export const ROLES_COMPARE_PATH = `${ROLES_PATH}/compare`;
 export function getRolePath(roleId: number): string {
   return `${ROLES_PATH}/role?id=${roleId}`;
 }
+
+/** Where the Assign role page lives. */
+export const ASSIGN_ROLE_PATH = "/dashboard/permissions/assign";
+
+/** Where the Assign role page lives, with the role with `roleId` already chosen. */
+export function getAssignRolePath(roleId: number): string {
+  return `${ASSIGN_ROLE_PATH}?role=${roleId}`;
+}

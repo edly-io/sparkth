@@ -9,7 +9,8 @@ import { Spinner } from "@/core/components/ui/Spinner";
 import { PermissionsBreadcrumb } from "@/core/permissions/components/layout/PermissionsBreadcrumb";
 import { usePermissionList, useRoleAccess } from "@/core/permissions/hooks";
 import { ASSIGNMENT_STEPS } from "@/core/permissions/constants";
-import { PEOPLE_AND_ACCESS_PATH } from "@/core/permissions/paths";
+import { getRolePath, PEOPLE_AND_ACCESS_PATH } from "@/core/permissions/paths";
+import { formatRoleName } from "@/core/permissions/roleDisplay";
 import { isScopeSelected } from "@/core/permissions/scopes";
 import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
 import type {
@@ -21,6 +22,7 @@ import type {
   SelectedUser,
 } from "@/core/permissions/types";
 import { usePluginContext } from "@/core/plugins/context";
+import { useIdParam } from "@/lib/navigation/hooks";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
 import { AssignmentBanner } from "./AssignmentBanner";
 import { useAssignRole, useRolesAndGroups } from "./hooks";
@@ -30,12 +32,18 @@ import { StepActions } from "./StepActions";
 import { StepList } from "./StepList";
 import { AssigneeStep } from "./AssigneeStep";
 
+/** The role among `roles` with `id`, or null for none or a default role, which is never offered. */
+function getAssignableRole(roles: RoleResponse[], id: number | null): RoleResponse | null {
+  return roles.find((offered) => offered.id === id && !offered.is_default) ?? null;
+}
+
 /**
  * The page that assigns a role to users or groups, step by step.
  * Shows the no-access page to anyone without the permissions it needs.
  */
 export default function AssignRolePage() {
   const t = useTranslations("permissions");
+  const linkedRoleId = useIdParam("role");
   const { token } = useAuth();
   const access = usePermissionChecks(token, ASSIGN_ROLE_CHECKS);
   const { canCreate } = useRoleAccess(token);
@@ -47,8 +55,9 @@ export default function AssignRolePage() {
   const [assigneeType, setAssigneeType] = useState<AssigneeType>("users");
   const [users, setUsers] = useState<SelectedUser[]>([]);
   const [groups, setGroups] = useState<GroupResponse[]>([]);
-  // The role is kept by id and looked up among the offered roles, the ones created here included.
-  const [roleId, setRoleId] = useState<number | null>(null);
+  // The role is kept by id and looked up among the offered roles, so one named by the link is chosen
+  // once they load.
+  const [roleId, setRoleId] = useState<number | null>(linkedRoleId);
   const [scope, setScope] = useState<Scope | null>(null);
   const [createdRoles, setCreatedRoles] = useState<RoleResponse[]>([]);
   const stepHeading = useRef<HTMLHeadingElement>(null);
@@ -83,7 +92,15 @@ export default function AssignRolePage() {
   }
 
   const roles = [...rolesAndGroups.roles, ...createdRoles];
-  const role = roles.find((offered) => offered.id === roleId && !offered.is_default) ?? null;
+  const role = getAssignableRole(roles, roleId);
+  const linkedRole = getAssignableRole(roles, linkedRoleId);
+  // Cancel and the Done link lead back to where the user came from.
+  const returnTo = linkedRole
+    ? {
+        href: getRolePath(linkedRole.id),
+        label: t("assign.done.backToRole", { role: formatRoleName(linkedRole.name) }),
+      }
+    : { href: PEOPLE_AND_ACCESS_PATH, label: t("assign.done.back") };
   const assignees = assigneeType === "users" ? users : groups;
   const stepIndex = ASSIGNMENT_STEPS.indexOf(step);
   const stepHeadings: Record<Exclude<AssignmentStep, "done">, string> = {
@@ -143,6 +160,7 @@ export default function AssignRolePage() {
                 onGroupsChange={setGroups}
               />
               <StepActions
+                cancelHref={returnTo.href}
                 label={t("assign.next")}
                 onClick={goToNextStep}
                 disabled={assignees.length === 0}
@@ -151,6 +169,11 @@ export default function AssignRolePage() {
           )}
           {step === "role" && (
             <>
+              {linkedRoleId !== null && !linkedRole && (
+                <p className="max-w-xl text-sm text-muted-foreground">
+                  {t("assign.role.linkedRoleUnavailable")}
+                </p>
+              )}
               <RoleStep
                 roles={roles}
                 permissions={permissionList.permissions}
@@ -167,6 +190,7 @@ export default function AssignRolePage() {
                 }}
               />
               <StepActions
+                cancelHref={returnTo.href}
                 label={t("assign.next")}
                 onClick={goToNextStep}
                 disabled={role === null}
@@ -195,6 +219,7 @@ export default function AssignRolePage() {
                 </Alert>
               )}
               <StepActions
+                cancelHref={returnTo.href}
                 label={t("assign.submit")}
                 onClick={assignRole}
                 disabled={!isScopeSelected(scope)}
@@ -211,6 +236,7 @@ export default function AssignRolePage() {
           assigneeNames={assignees.map(({ name }) => name)}
           scope={scope}
           headingRef={stepHeading}
+          returnTo={returnTo}
         />
       )}
     </div>

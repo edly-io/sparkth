@@ -4,7 +4,6 @@ import type { RefObject } from "react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { Alert } from "@/core/components/ui/Alert";
-import { PEOPLE_AND_ACCESS_PATH } from "@/core/permissions/paths";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type { RoleResponse, Scope } from "@/core/permissions/types";
 
@@ -13,6 +12,8 @@ interface AssignmentBannerProps {
   assigneeNames: string[];
   scope: Scope;
   headingRef: RefObject<HTMLHeadingElement | null>;
+  /** Where the link under the sentence leads, and its words. */
+  returnTo: { href: string; label: string };
 }
 
 /** Says what was assigned. */
@@ -21,6 +22,7 @@ export function AssignmentBanner({
   assigneeNames,
   scope,
   headingRef,
+  returnTo,
 }: AssignmentBannerProps) {
   const t = useTranslations("permissions.assign.done");
   const format = useFormatter();
@@ -38,10 +40,10 @@ export function AssignmentBanner({
         </h2>
         <p className="text-sm text-muted-foreground">{t("note")}</p>
         <Link
-          href={PEOPLE_AND_ACCESS_PATH}
+          href={returnTo.href}
           className="inline-block pt-1 text-sm font-semibold text-primary-700 underline hover:text-primary-800"
         >
-          {t("back")}
+          {returnTo.label}
         </Link>
       </div>
     </Alert>

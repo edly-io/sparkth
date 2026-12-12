@@ -241,7 +241,8 @@
       "role": {
         "heading": "Role",
         "defaultRolesNote": "{count, plural, one {{roles} isn't listed: everyone gets it automatically.} other {{roles} aren't listed: everyone gets them automatically.}}",
-        "createRole": "Need something else? <button>Create a role</button>."
+        "createRole": "Need something else? <button>Create a role</button>.",
+        "linkedRoleUnavailable": "The role in the link cannot be assigned. Select a role below."
       },
       "scope": {
         "intro": "A role given for a bigger scope also covers everything inside it.",
@@ -297,7 +298,8 @@
       "done": {
         "title": "{role} assigned to {assignees} {scope, select, global {across the whole platform} whitelist {for the registration whitelist} plugin {in the {scopeObject} plugin} group {in the {scopeObject} group} role {for the {scopeObject} role} user {in {scopeObject}'s records} other {in {scopeObject}}}.",
         "note": "It works right away and is recorded in the audit log.",
-        "back": "Back to People & access"
+        "back": "Back to People & access",
+        "backToRole": "Back to {role}"
       },
       "users": {
         "label": "Find users",

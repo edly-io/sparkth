@@ -50,9 +50,59 @@ describe("PeoplePage", () => {
   beforeEach(() => {
     listRoleAssignments.mockReset();
     listRoles.mockReset().mockResolvedValue([]);
-    checkPermissions.mockReset().mockResolvedValue([false]);
+    checkPermissions
+      .mockReset()
+      .mockImplementation((_token: string, checks: unknown[]) =>
+        Promise.resolve(checks.map(() => false)),
+      );
     revokeUserRoleAssignment.mockReset().mockResolvedValue(undefined);
     vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  it("links to assigning a role to someone who may", async () => {
+    checkPermissions.mockImplementation((_token: string, checks: { permission: string }[]) =>
+      Promise.resolve(checks.map(({ permission }) => permission !== "role.revoke")),
+    );
+    listRoleAssignments.mockResolvedValue({ assignments: [], total: 0 });
+    renderWithIntl(<PeoplePage />);
+
+    expect(await screen.findByRole("link", { name: "Assign role" })).toHaveAttribute(
+      "href",
+      "/dashboard/permissions/assign",
+    );
+  });
+
+  it("offers no Assign role to someone the Assign role page would turn away", async () => {
+    checkPermissions.mockImplementation((_token: string, checks: { permission: string }[]) =>
+      Promise.resolve(checks.map(({ permission }) => permission !== "user.read")),
+    );
+    listRoleAssignments.mockResolvedValue({ assignments: [], total: 0 });
+    renderWithIntl(<PeoplePage />);
+
+    await waitFor(() => expect(checkPermissions).toHaveBeenCalled());
+    expect(screen.queryByRole("link", { name: "Assign role" })).not.toBeInTheDocument();
+  });
+
+  it("asks about revoking and assigning roles in one request", async () => {
+    listRoleAssignments.mockResolvedValue({ assignments: [], total: 0 });
+    renderWithIntl(<PeoplePage />);
+
+    await waitFor(() => expect(checkPermissions).toHaveBeenCalled());
+    expect(checkPermissions).toHaveBeenCalledTimes(1);
+    expect(checkPermissions.mock.calls[0][1]).toEqual(
+      expect.arrayContaining([
+        { permission: "role.revoke", scope: "role" },
+        expect.objectContaining({ permission: "role.assign" }),
+      ]),
+    );
+  });
+
+  it("offers no Assign role to someone who may not assign roles", async () => {
+    listRoleAssignments.mockResolvedValue({ assignments: [], total: 0 });
+    renderWithIntl(<PeoplePage />);
+
+    await waitFor(() => expect(checkPermissions).toHaveBeenCalled());
+    expect(screen.queryByRole("link", { name: "Assign role" })).not.toBeInTheDocument();
   });
 
   it("lists each person once, however many roles they hold", async () => {
@@ -354,9 +404,10 @@ describe("PeoplePage", () => {
       renderWithIntl(<PeoplePage />);
       await screen.findByRole("table", { name: "Who has access" });
       await waitFor(() =>
-        expect(checkPermissions).toHaveBeenCalledWith("test-token", [
-          { permission: "role.revoke", scope: "role" },
-        ]),
+        expect(checkPermissions).toHaveBeenCalledWith(
+          "test-token",
+          expect.arrayContaining([{ permission: "role.revoke", scope: "role" }]),
+        ),
       );
 
       await userEvent.click(screen.getByRole("button", { name: "Show the roles of Sara Ahmed" }));

@@ -2,24 +2,29 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { listPermissions } from "@/core/permissions/client";
 import { CORE_SCOPES } from "@/core/permissions/permissions";
+import { ASSIGNEE_READ_CHECKS } from "@/core/permissions/section";
 import type { PermissionResponse } from "@/core/permissions/types";
 import type { PermissionCheckQuery } from "@/lib/permissions/client";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
 
 /**
- * What the signed-in user may do with roles, answered by one request: create one, delete the role
- * `roleId`, change it and take it away from those it is assigned to, or delete roles in general
- * when no role is named. Creating needs `role.update` everywhere as well as `role.create`, since a
- * new role can start with permissions. Each is false until the answer arrives, and `canChange` and
- * `canRevoke` stay false when no role is named.
+ * What the signed-in user may do with roles, and with the role `roleId` when one is named.
+ * The answers about one role stay false when none is named. All are false until the answer arrives.
  */
 export function useRoleAccess(
   token: string | null,
   roleId?: number,
-): { canCreate: boolean; canChange: boolean; canDelete: boolean; canRevoke: boolean } {
+): {
+  canCreate: boolean;
+  canChange: boolean;
+  canDelete: boolean;
+  canRevoke: boolean;
+  canAssign: boolean;
+} {
   const scopeObjectId = roleId === undefined ? undefined : String(roleId);
   const checks: PermissionCheckQuery[] = [
     { permission: "role.create", scope: "global" },
+    // Creating needs this too, since a new role can start with permissions.
     { permission: "role.update", scope: "global" },
     { permission: "role.delete", scope: "role", scopeObjectId },
   ];
@@ -27,6 +32,8 @@ export function useRoleAccess(
     checks.push(
       { permission: "role.update", scope: "role", scopeObjectId },
       { permission: "role.revoke", scope: "role", scopeObjectId },
+      { permission: "role.assign", scope: "role", scopeObjectId },
+      ...ASSIGNEE_READ_CHECKS,
     );
   }
   const [
@@ -35,12 +42,16 @@ export function useRoleAccess(
     deleteAllowed,
     changeAllowed = false,
     revokeAllowed = false,
+    assignAllowed = false,
+    ...assigneeReads
   ] = usePermissionChecks(token, checks).map((access) => access === "allowed");
   return {
     canCreate: createAllowed && changeAllAllowed,
     canChange: changeAllowed,
     canDelete: deleteAllowed,
     canRevoke: revokeAllowed,
+    // The Assign role page also needs to read the users and groups it is given to.
+    canAssign: assignAllowed && assigneeReads.every(Boolean),
   };
 }
 
