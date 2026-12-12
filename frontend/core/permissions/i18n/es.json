@@ -222,6 +222,8 @@
           "loading": "Cargando el historial…",
           "failed": "No se pudo cargar el historial. Inténtalo de nuevo más tarde.",
           "empty": "Todavía no hay cambios registrados para este rol.",
+          "more": "Mostrar más",
+          "moreFailed": "No se pudo cargar más. Inténtalo de nuevo.",
           "events": {
             "created": "<strong>{actor}</strong> creó el rol",
             "renamed": "<strong>{actor}</strong> cambió el nombre del rol de «{from}» a «{to}»",

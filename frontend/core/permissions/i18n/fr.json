@@ -222,6 +222,8 @@
           "loading": "Chargement de l'historique…",
           "failed": "Impossible de charger l'historique. Réessayez plus tard.",
           "empty": "Aucune modification enregistrée pour ce rôle pour le moment.",
+          "more": "Afficher plus",
+          "moreFailed": "Impossible d'en charger plus. Réessayez.",
           "events": {
             "created": "<strong>{actor}</strong> a créé le rôle",
             "renamed": "<strong>{actor}</strong> a renommé le rôle de « {from} » en « {to} »",
