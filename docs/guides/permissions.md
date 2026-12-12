@@ -398,10 +398,10 @@ CLI commands are attributed to the `cli` system actor.
 |---|---|---|---|
 | `role.created`, `role.updated`, `role.deleted` | `create_role`, `update_role`, `delete_role` | `role` | name and description (before and after for an update) |
 | `role.permission_granted`, `role.permission_revoked` | `update_role_permissions`, `create_role` (one event for each permission granted or revoked) | `role` | the permission |
-| `role.assigned`, `role.unassigned` | `assign_role_to_user`, `revoke_role`, `delete_role`, `delete_group` | `user` | role, scope, and scope object id |
+| `role.assigned`, `role.unassigned` | `assign_role_to_user`, `revoke_role`, `delete_role`, `delete_group` | `user` | role id and name, scope, and scope object id |
 | `group.created`, `group.updated`, `group.deleted` | `create_group`, `update_group`, `delete_group` | `group` | name and description (before and after for an update) |
 | `group.member_added`, `group.member_removed` | `add_group_member`, `remove_group_member`, `delete_group` | `group` | the member's user id |
-| `group.role_assigned`, `group.role_revoked` | `assign_role_to_group`, `revoke_role_from_group`, `delete_role`, `delete_group` | `group` | role, scope, and scope object id |
+| `group.role_assigned`, `group.role_revoked` | `assign_role_to_group`, `revoke_role_from_group`, `delete_role`, `delete_group` | `group` | role id and name, scope, and scope object id |
 
 The grant and add-member functions are idempotent, and so are the revoke and remove
 functions. A call that changes nothing records nothing: the grant already exists, or there is
