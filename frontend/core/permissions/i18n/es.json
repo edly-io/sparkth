@@ -216,6 +216,24 @@
             "ownAccess": "Este es tu propio acceso. Puede que después no puedas gestionar los roles.",
             "ownRecords": "{name} puede perder el acceso a sus propias conversaciones, claves de IA y archivos."
           }
+        },
+        "history": {
+          "label": "Historial del rol",
+          "loading": "Cargando el historial…",
+          "failed": "No se pudo cargar el historial. Inténtalo de nuevo más tarde.",
+          "empty": "Todavía no hay cambios registrados para este rol.",
+          "events": {
+            "created": "<strong>{actor}</strong> creó el rol",
+            "updated": "<strong>{actor}</strong> cambió el nombre o la descripción del rol",
+            "deleted": "<strong>{actor}</strong> eliminó el rol",
+            "permissionGranted": "<strong>{actor}</strong> concedió un permiso",
+            "permissionRevoked": "<strong>{actor}</strong> revocó un permiso",
+            "assigned": "<strong>{actor}</strong> asignó el rol a una persona",
+            "revoked": "<strong>{actor}</strong> revocó el rol a una persona",
+            "groupAssigned": "<strong>{actor}</strong> asignó el rol a un grupo",
+            "groupRevoked": "<strong>{actor}</strong> revocó el rol a un grupo",
+            "other": "<strong>{actor}</strong> hizo otro cambio"
+          }
         }
       },
       "cancel": "Cancelar"

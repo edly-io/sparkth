@@ -1,0 +1,63 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
+import { useAuth } from "@/core/auth/hooks";
+import { fetchAuditHistory } from "@/core/audit/client";
+import type { AuditHistoryEntry } from "@/core/audit/types";
+import { Alert } from "@/core/components/ui/Alert";
+import { Spinner } from "@/core/components/ui/Spinner";
+import { RoleHistoryEntry } from "@/core/permissions/components/ui/RoleHistoryEntry";
+
+type HistoryState =
+  | { status: "loading" }
+  | { status: "failed" }
+  | { status: "loaded"; entries: AuditHistoryEntry[] };
+
+/** A timeline of the most recent changes to the role `roleId`, most recently recorded first. */
+export function RoleHistory({ roleId }: { roleId: number }) {
+  const t = useTranslations("permissions.roles.detail.history");
+  const { token } = useAuth();
+  const [history, setHistory] = useState<HistoryState>({ status: "loading" });
+
+  useEffect(() => {
+    setHistory({ status: "loading" });
+    if (!token) return;
+    let active = true;
+    fetchAuditHistory(token, "role", String(roleId))
+      .then((page) => {
+        if (active) setHistory({ status: "loaded", entries: page.items });
+      })
+      .catch((error: unknown) => {
+        console.error("Loading the role's history failed:", error);
+        if (active) setHistory({ status: "failed" });
+      });
+    return () => {
+      active = false;
+    };
+  }, [token, roleId]);
+
+  if (history.status === "loading") {
+    return (
+      <div role="status" aria-label={t("loading")} className="flex justify-center py-8">
+        <Spinner size="md" />
+      </div>
+    );
+  }
+  if (history.status === "failed") return <Alert severity="error">{t("failed")}</Alert>;
+  if (history.entries.length === 0) {
+    return (
+      <p className="rounded-lg border border-border bg-card p-12 text-center text-muted-foreground">
+        {t("empty")}
+      </p>
+    );
+  }
+
+  return (
+    <ol aria-label={t("label")}>
+      {history.entries.map((entry) => (
+        <RoleHistoryEntry key={entry.id} entry={entry} />
+      ))}
+    </ol>
+  );
+}

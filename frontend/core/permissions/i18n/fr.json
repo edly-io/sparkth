@@ -216,6 +216,24 @@
             "ownAccess": "Il s'agit de votre propre accès. Vous ne pourrez peut-être plus gérer les rôles ensuite.",
             "ownRecords": "{name} risque de perdre l'accès à ses propres conversations, clés d'IA et fichiers."
           }
+        },
+        "history": {
+          "label": "Historique du rôle",
+          "loading": "Chargement de l'historique…",
+          "failed": "Impossible de charger l'historique. Réessayez plus tard.",
+          "empty": "Aucune modification enregistrée pour ce rôle pour le moment.",
+          "events": {
+            "created": "<strong>{actor}</strong> a créé le rôle",
+            "updated": "<strong>{actor}</strong> a modifié le nom ou la description du rôle",
+            "deleted": "<strong>{actor}</strong> a supprimé le rôle",
+            "permissionGranted": "<strong>{actor}</strong> a accordé une permission",
+            "permissionRevoked": "<strong>{actor}</strong> a révoqué une permission",
+            "assigned": "<strong>{actor}</strong> a attribué le rôle à une personne",
+            "revoked": "<strong>{actor}</strong> a révoqué le rôle d'une personne",
+            "groupAssigned": "<strong>{actor}</strong> a attribué le rôle à un groupe",
+            "groupRevoked": "<strong>{actor}</strong> a révoqué le rôle d'un groupe",
+            "other": "<strong>{actor}</strong> a fait une autre modification"
+          }
         }
       },
       "cancel": "Annuler"

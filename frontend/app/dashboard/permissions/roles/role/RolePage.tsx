@@ -17,6 +17,7 @@ import { DeleteRoleDialog } from "@/core/permissions/components/ui/DeleteRoleDia
 import { EditRoleDialog } from "@/core/permissions/components/ui/EditRoleDialog";
 import { RiskChips } from "@/core/permissions/components/ui/RiskChips";
 import { RoleAssignees } from "@/core/permissions/components/ui/RoleAssignees";
+import { RoleHistory } from "@/core/permissions/components/ui/RoleHistory";
 import { AutomaticRoleBadge, RoleTypeBadge } from "@/core/permissions/components/ui/RoleBadges";
 import { RolePermissionList } from "@/core/permissions/components/ui/RolePermissionList";
 import { usePermissionList, useRoleAccess } from "@/core/permissions/hooks";
@@ -217,7 +218,11 @@ export default function RolePage() {
             />
           )}
         </TabsContent>
-        {canReadHistory && <TabsContent value="history" />}
+        {canReadHistory && (
+          <TabsContent value="history">
+            <RoleHistory roleId={role.id} />
+          </TabsContent>
+        )}
       </Tabs>
     </div>
   );

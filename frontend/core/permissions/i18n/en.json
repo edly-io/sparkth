@@ -216,6 +216,24 @@
             "ownAccess": "This is your own access. You may not be able to manage roles afterwards.",
             "ownRecords": "{name} may lose access to their own conversations, AI keys and files."
           }
+        },
+        "history": {
+          "label": "Role history",
+          "loading": "Loading the history…",
+          "failed": "Couldn't load the history. Try again later.",
+          "empty": "No changes recorded for this role yet.",
+          "events": {
+            "created": "<strong>{actor}</strong> created the role",
+            "updated": "<strong>{actor}</strong> renamed the role or changed its description",
+            "deleted": "<strong>{actor}</strong> deleted the role",
+            "permissionGranted": "<strong>{actor}</strong> granted a permission",
+            "permissionRevoked": "<strong>{actor}</strong> revoked a permission",
+            "assigned": "<strong>{actor}</strong> assigned the role to a person",
+            "revoked": "<strong>{actor}</strong> revoked the role from a person",
+            "groupAssigned": "<strong>{actor}</strong> assigned the role to a group",
+            "groupRevoked": "<strong>{actor}</strong> revoked the role from a group",
+            "other": "<strong>{actor}</strong> made another change"
+          }
         }
       },
       "cancel": "Cancel"
