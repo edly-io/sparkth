@@ -17,7 +17,7 @@ import {
 } from "@/core/permissions/client";
 import { ApiRequestError } from "@/lib/api";
 import { usePagedList } from "@/core/permissions/hooks";
-import { getStoredScope } from "@/core/permissions/scopes";
+import { getStoredScope, isObjectlessScope } from "@/core/permissions/scopes";
 import type {
   GroupRoleAssignmentResponse,
   UserRoleAssignmentResponse,
@@ -145,7 +145,7 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
     if (appliesToOwnRecords) return t("where.own");
     if (scopeObjectId === null) {
       // A scope kind with no name here, such as one a plugin declares, shows as it is stored.
-      return scope === "global" || scope === "whitelist" ? t(`where.${scope}`) : scope;
+      return isObjectlessScope(scope) ? t(`where.${scope}`) : scope;
     }
     switch (scope) {
       case "plugin":

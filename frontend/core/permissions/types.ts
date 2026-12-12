@@ -1,6 +1,7 @@
 import type { ASSIGNMENT_STEPS, ASSIGNEE_TYPES } from "@/core/permissions/constants";
 import type { UserSummary } from "@/core/users/client";
 import type { Schema } from "@/lib/api";
+import type { ScopeName } from "@/lib/permissions/names";
 
 export type RoleResponse = Schema<"RoleResponse">;
 export type GroupResponse = Schema<"GroupResponse">;
@@ -22,7 +23,7 @@ export interface ScopeObject {
 
 /** The scope a role is assigned at, with its object if it names one. */
 export interface Scope {
-  name: string;
+  name: ScopeName;
   object: ScopeObject | null;
 }
 

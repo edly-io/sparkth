@@ -5,16 +5,22 @@ import { useTranslations } from "next-intl";
 import { twMerge } from "tailwind-merge";
 import { Alert } from "@/core/components/ui/Alert";
 import { Combobox } from "@/core/components/ui/Combobox";
-import { OBJECTLESS_SCOPES } from "@/core/permissions/constants";
 import { useOptionFilter, useScopeLabel } from "@/core/permissions/hooks";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
+import { isObjectlessScope } from "@/core/permissions/scopes";
 import type { GroupResponse, RoleResponse, Scope, ScopeObject } from "@/core/permissions/types";
+import type { ScopeName } from "@/lib/permissions/names";
 
 /** The type of object a scope names, as the catalog spells it. */
 type ObjectType = "groups" | "roles";
 
 /** The type of object each scope names. */
-const OBJECT_TYPES: Record<string, ObjectType | undefined> = { group: "groups", role: "roles" };
+const OBJECT_TYPES: Partial<Record<ScopeName, ObjectType>> = { group: "groups", role: "roles" };
+
+/** Whether the picker offers `scope`: it names no object, or the picker can list its objects. */
+function isOfferedScope(scope: string): scope is ScopeName {
+  return isObjectlessScope(scope) || scope in OBJECT_TYPES;
+}
 
 /** Selects the scope a role is assigned at. */
 export function ScopePicker({
@@ -43,13 +49,13 @@ export function ScopePicker({
         return groups.map((group) => ({ id: String(group.id), name: group.name }));
       case "roles":
         return roles.map((role) => ({ id: String(role.id), name: formatRoleName(role.name) }));
-      default:
+      case undefined:
         return [];
+      default:
+        return objectType satisfies never;
     }
   }, [objectType, groups, roles]);
-  const offeredScopes = scopes.filter(
-    (scope) => OBJECTLESS_SCOPES.includes(scope) || scope in OBJECT_TYPES,
-  );
+  const offeredScopes = scopes.filter(isOfferedScope);
 
   if (offeredScopes.length === 0) {
     return <p className="max-w-xl text-sm text-muted-foreground">{t("scope.none")}</p>;
