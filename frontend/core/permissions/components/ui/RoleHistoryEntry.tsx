@@ -4,8 +4,8 @@ import type { ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import type { AuditHistoryEntry } from "@/core/audit/types";
 
-/** The sentence of each event a role's history can hold, by the event's category and action. */
-const EVENT_SENTENCES = {
+/** The catalog key of each event a role's history can hold, by the event's category and action. */
+const ROLE_HISTORY_EVENTS = {
   "role.created": "created",
   "role.updated": "updated",
   "role.deleted": "deleted",
@@ -17,11 +17,13 @@ const EVENT_SENTENCES = {
   "group.role_revoked": "groupRevoked",
 } as const;
 
-type EventSentence = (typeof EVENT_SENTENCES)[keyof typeof EVENT_SENTENCES] | "other";
+type RoleHistoryEvent = (typeof ROLE_HISTORY_EVENTS)[keyof typeof ROLE_HISTORY_EVENTS] | "other";
 
-/** The sentence key of `entry`'s event, or "other" for an event without one. */
-function getEventSentence({ category, action }: AuditHistoryEntry): EventSentence {
-  return EVENT_SENTENCES[`${category}.${action}` as keyof typeof EVENT_SENTENCES] ?? "other";
+/** The catalog key of `entry`'s event, or "other" for an event without one. */
+function getRoleHistoryEvent({ category, action }: AuditHistoryEntry): RoleHistoryEvent {
+  return (
+    ROLE_HISTORY_EVENTS[`${category}.${action}` as keyof typeof ROLE_HISTORY_EVENTS] ?? "other"
+  );
 }
 
 /** Shows the actor's name in bold. */
@@ -45,7 +47,7 @@ export function RoleHistoryEntry({ entry }: { entry: AuditHistoryEntry }) {
         className="absolute left-0 top-[5px] h-2.5 w-2.5 rounded-full bg-primary-500"
       />
       <p className="text-sm text-foreground">
-        {t.rich(getEventSentence(entry), {
+        {t.rich(getRoleHistoryEvent(entry), {
           actor: entry.actor_label ?? entry.actor_id ?? entry.actor_type,
           strong: bold,
         })}
