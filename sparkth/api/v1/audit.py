@@ -2,7 +2,8 @@
 
 Every endpoint is gated by the ``audit.read`` permission in the global scope. The
 listing is keyset-paginated, most recently recorded first, and sends a summary per
-row; one event is read in full by id. The export streams every
+row; one event is read in full by id. One object's history lists the events that target it or
+name it in a snapshot, with their values before and after. The export streams every
 matching event as CSV or JSON Lines and records ``audit.exported`` before the first
 row leaves.
 """
@@ -28,6 +29,8 @@ from sparkth.services.audit import (
     AuditEventRecord,
     ExportFormat,
 )
+from sparkth.services.audit.schemas import AuditHistoryPage, AuditHistoryQuery
+from sparkth.services.audit.service import get_audit_history
 
 register_exception_handler(AuditEventNotFound, status.HTTP_404_NOT_FOUND)
 
@@ -47,6 +50,18 @@ async def list_events(
     null on the last page.
     """
     return await audit_service.list_events(session, query, limit=query.limit, before_id=query.before_id)
+
+
+@router.get("/history", response_model=AuditHistoryPage)
+async def list_history(
+    query: Annotated[AuditHistoryQuery, Query()],
+    session: AsyncSession = Depends(get_async_session),
+) -> AuditHistoryPage:
+    """Return one object's history, most recently recorded first: the events that target it or name it.
+
+    Pass the response's `next_before_id` as `before_id` to fetch the next page; it is null on the last page.
+    """
+    return await get_audit_history(query, session)
 
 
 @router.get("/categories", response_model=list[str])

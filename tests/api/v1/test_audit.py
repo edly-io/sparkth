@@ -14,14 +14,25 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel.ext.asyncio.session import AsyncSession
+from sqlmodel.sql.expression import SelectOfScalar
 
 from sparkth.core.audit.models import AuditEvent
 from sparkth.core.models.user import User
+from sparkth.core.permissions.models import Group
 from sparkth.lib.audit import record_event
 from sparkth.lib.audit.context import UserActor
-from sparkth.lib.audit.events import AuditOutcome, AuditTarget, LoginAuditEvent, WhitelistEntryAddedAuditEvent
+from sparkth.lib.audit.events import (
+    AuditChange,
+    AuditOutcome,
+    AuditTarget,
+    GroupRoleAssignedAuditEvent,
+    LoginAuditEvent,
+    RoleAssignedAuditEvent,
+    RoleUnassignedAuditEvent,
+    RoleUpdatedAuditEvent,
+    WhitelistEntryAddedAuditEvent,
+)
 from sparkth.lib.testing import AuditEventsFetcher, grant_global_permission
-from sparkth.services.audit import AuditEventQuery
 
 NOW = datetime.now(timezone.utc)
 # The seeded rows are all older than this; the role grants a test's setup records are newer.
@@ -51,6 +62,48 @@ async def _seed(session: AsyncSession) -> None:
     await session.commit()
 
 
+HISTORY_URL = "/api/v1/audit/history"
+ROLE_42 = {"target_type": "role", "target_id": "42"}
+
+
+async def _seed_role_history(session: AsyncSession) -> None:
+    """Record events about role 42, and events about other objects that must stay out of its history."""
+    for event in (
+        RoleUpdatedAuditEvent(
+            outcome=AuditOutcome.SUCCESS,
+            actor=ALICE,
+            target=AuditTarget(type="role", id="42"),
+            change=AuditChange(old={"name": "grader"}, new={"name": "reviewer"}),
+        ),
+        RoleAssignedAuditEvent(
+            outcome=AuditOutcome.SUCCESS,
+            actor=ALICE,
+            target=AuditTarget(type="user", id="7"),
+            change=AuditChange(new={"role_id": 42, "role": "reviewer"}),
+        ),
+        RoleUnassignedAuditEvent(
+            outcome=AuditOutcome.SUCCESS,
+            actor=BOB,
+            target=AuditTarget(type="user", id="7"),
+            change=AuditChange(old={"role_id": "42", "role": "reviewer"}),
+        ),
+        RoleUpdatedAuditEvent(
+            outcome=AuditOutcome.SUCCESS,
+            actor=ALICE,
+            target=AuditTarget(type="role", id="43"),
+            change=AuditChange(old={"name": "a"}, new={"name": "b"}),
+        ),
+        RoleAssignedAuditEvent(
+            outcome=AuditOutcome.SUCCESS,
+            actor=ALICE,
+            target=AuditTarget(type="user", id="42"),
+            change=AuditChange(new={"role_id": 43, "role": "b"}),
+        ),
+    ):
+        await record_event(session, event)
+    await session.commit()
+
+
 async def _grant(session: AsyncSession, user: User) -> None:
     await grant_global_permission(session, cast(int, user.id), "audit.read")
     await session.commit()
@@ -61,6 +114,7 @@ async def test_listing_requires_audit_read(client: AsyncClient, current_user: Us
     assert (await client.get("/api/v1/audit/categories")).status_code == 403
     assert (await client.get("/api/v1/audit/events/export")).status_code == 403
     assert (await client.get("/api/v1/audit/events/1")).status_code == 403
+    assert (await client.get(HISTORY_URL, params=ROLE_42)).status_code == 403
 
 
 async def test_lists_newest_first_without_canonical_bytes(
@@ -289,13 +343,13 @@ async def test_export_records_a_failure_when_a_batch_cannot_be_read(
     calls = 0
 
     async def failing_second_batch(
-        batch_session: AsyncSession, query: AuditEventQuery, *, limit: int, before_id: int | None
+        batch_session: AsyncSession, statement: SelectOfScalar[AuditEvent], *, limit: int, before_id: int | None
     ) -> tuple[list[AuditEvent], int | None]:
         nonlocal calls
         calls += 1
         if calls == 2:
             raise SQLAlchemyError("connection lost")
-        return await read_rows(batch_session, query, limit=limit, before_id=before_id)
+        return await read_rows(batch_session, statement, limit=limit, before_id=before_id)
 
     monkeypatch.setattr(service, "EXPORT_BATCH_SIZE", 1)
     monkeypatch.setattr(service, "_read_rows", failing_second_batch)
@@ -350,3 +404,96 @@ async def test_reading_a_missing_event_is_404(client: AsyncClient, session: Asyn
     await _grant(session, current_user)
 
     assert (await client.get("/api/v1/audit/events/999999")).status_code == 404
+
+
+async def test_history_lists_the_events_that_target_or_name_the_object(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    await _grant(session, current_user)
+    await _seed_role_history(session)
+
+    response = await client.get(HISTORY_URL, params=ROLE_42)
+
+    assert response.status_code == 200
+    unassigned, assigned, updated = response.json()["items"]
+    assert (unassigned["action"], unassigned["old_values"]) == ("unassigned", {"role_id": "42", "role": "reviewer"})
+    assert (assigned["action"], assigned["new_values"]) == ("assigned", {"role_id": 42, "role": "reviewer"})
+    assert (updated["action"], updated["target_id"]) == ("updated", "42")
+    assert (updated["old_values"], updated["new_values"]) == ({"name": "grader"}, {"name": "reviewer"})
+
+
+async def test_history_pages_with_before_id(client: AsyncClient, session: AsyncSession, current_user: User) -> None:
+    await _grant(session, current_user)
+    await _seed_role_history(session)
+
+    first = (await client.get(HISTORY_URL, params={**ROLE_42, "limit": 2})).json()
+    second = (await client.get(HISTORY_URL, params={**ROLE_42, "before_id": first["next_before_id"]})).json()
+
+    assert [i["action"] for i in first["items"]] == ["unassigned", "assigned"]
+    assert first["next_before_id"] == first["items"][-1]["id"]
+    assert [i["action"] for i in second["items"]] == ["updated"]
+    assert second["next_before_id"] is None
+
+
+async def test_history_takes_the_listing_filters(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    await _grant(session, current_user)
+    await _seed_role_history(session)
+
+    items = (await client.get(HISTORY_URL, params={**ROLE_42, "actor_id": BOB.id})).json()["items"]
+
+    assert [i["action"] for i in items] == ["unassigned"]
+
+
+async def test_history_reads_a_target_type_with_an_underscore(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    await _grant(session, current_user)
+    await _seed(session)
+
+    params = {"target_type": "whitelist_entry", "target_id": "3"}
+    items = (await client.get(HISTORY_URL, params=params)).json()["items"]
+
+    assert [i["action"] for i in items] == ["entry_added"]
+
+
+async def test_history_needs_a_target_type_and_id(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    await _grant(session, current_user)
+
+    assert (await client.get(HISTORY_URL, params={"target_type": "role"})).status_code == 422
+    assert (await client.get(HISTORY_URL, params={"target_id": "42"})).status_code == 422
+
+
+async def test_history_names_the_person_or_group_an_event_targets(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    await _grant(session, current_user)
+    sara = User(name="Sara Ahmed", username="sara", email="sara@example.com", hashed_password="x")
+    staff = Group(name="CS staff")
+    session.add_all([sara, staff])
+    await session.flush()
+    sara.soft_delete()
+    for target in (
+        AuditTarget(type="user", id=str(sara.id)),
+        AuditTarget(type="group", id=str(staff.id)),
+        AuditTarget(type="user", id="999999"),
+    ):
+        event_type = GroupRoleAssignedAuditEvent if target.type == "group" else RoleAssignedAuditEvent
+        await record_event(
+            session,
+            event_type(
+                outcome=AuditOutcome.SUCCESS, actor=ALICE, target=target, change=AuditChange(new={"role_id": 42})
+            ),
+        )
+    await record_event(
+        session,
+        RoleUpdatedAuditEvent(outcome=AuditOutcome.SUCCESS, actor=ALICE, target=AuditTarget(type="role", id="42")),
+    )
+    await session.commit()
+
+    items = (await client.get(HISTORY_URL, params=ROLE_42)).json()["items"]
+
+    assert [i["target_label"] for i in items] == [None, None, "CS staff", "Sara Ahmed"]

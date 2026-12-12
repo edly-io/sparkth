@@ -234,6 +234,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/audit/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List History
+         * @description Return one object's history, most recently recorded first: the events that target it or name it.
+         *
+         *     Pass the response's `next_before_id` as `before_id` to fetch the next page; it is null on the last page.
+         */
+        get: operations["list_history_api_v1_audit_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/google/authorize": {
         parameters: {
             query?: never;
@@ -2212,6 +2234,62 @@ export interface components {
             target_id: string | null;
             /** Target Type */
             target_type: string | null;
+        };
+        /**
+         * AuditHistoryEntry
+         * @description One event of an object's history: its summary, with the values before and after.
+         */
+        AuditHistoryEntry: {
+            /** Action */
+            action: string;
+            /** Actor Id */
+            actor_id: string | null;
+            /** Actor Label */
+            actor_label: string | null;
+            /** Actor Type */
+            actor_type: string;
+            /** Category */
+            category: string;
+            /** Id */
+            id: number;
+            /** New Values */
+            new_values: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Old Values */
+            old_values: {
+                [key: string]: unknown;
+            } | null;
+            /** Outcome */
+            outcome: string;
+            /** Source */
+            source: string;
+            /** Target Id */
+            target_id: string | null;
+            /**
+             * Target Label
+             * @description The name of the person or group the event targets, when it has one.
+             */
+            target_label?: string | null;
+            /** Target Type */
+            target_type: string | null;
+        };
+        /**
+         * AuditHistoryPage
+         * @description A page of an object's history, newest first.
+         *
+         *     Pass ``next_before_id`` back as ``before_id`` for the next one.
+         */
+        AuditHistoryPage: {
+            /** Items */
+            items: components["schemas"]["AuditHistoryEntry"][];
+            /** Next Before Id */
+            next_before_id: number | null;
         };
         /**
          * AuditOutcome
@@ -4230,6 +4308,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditEventRecord"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_history_api_v1_audit_history_get: {
+        parameters: {
+            query: {
+                from?: string | null;
+                to?: string | null;
+                actor_id?: string | null;
+                category?: string | null;
+                action?: string | null;
+                outcome?: components["schemas"]["AuditOutcome"] | null;
+                source?: components["schemas"]["AuditSource"] | null;
+                target_type: string;
+                target_id: string;
+                request_id?: string | null;
+                limit?: number;
+                before_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditHistoryPage"];
                 };
             };
             /** @description Validation Error */
