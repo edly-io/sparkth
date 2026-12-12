@@ -15,3 +15,16 @@ export const ASSIGNEE_TYPES = ["users", "groups"] as const;
 
 /** The steps of giving a role, in order. */
 export const ASSIGNMENT_STEPS = ["who", "role", "where", "done"] as const;
+
+/** The catalog key of each event a role's history can hold, by the event's category and action. */
+export const ROLE_HISTORY_EVENTS = {
+  "role.created": "created",
+  "role.updated": "updated",
+  "role.deleted": "deleted",
+  "role.permission_granted": "permissionGranted",
+  "role.permission_revoked": "permissionRevoked",
+  "role.assigned": "personAssigned",
+  "role.unassigned": "personRevoked",
+  "group.role_assigned": "groupAssigned",
+  "group.role_revoked": "groupRevoked",
+} as const;

@@ -2,25 +2,12 @@
 
 import { useFormatter, useTranslations } from "next-intl";
 import type { AuditHistoryEntry } from "@/core/audit/types";
-import type { PermissionResponse } from "@/core/permissions/types";
-
-/** The catalog key of each event a role's history can hold, by the event's category and action. */
-const ROLE_HISTORY_EVENTS = {
-  "role.created": "created",
-  "role.updated": "updated",
-  "role.deleted": "deleted",
-  "role.permission_granted": "permissionGranted",
-  "role.permission_revoked": "permissionRevoked",
-  "role.assigned": "personAssigned",
-  "role.unassigned": "personRevoked",
-  "group.role_assigned": "groupAssigned",
-  "group.role_revoked": "groupRevoked",
-} as const;
-
-type RoleHistoryEvent = (typeof ROLE_HISTORY_EVENTS)[keyof typeof ROLE_HISTORY_EVENTS] | "other";
-
-/** The catalog key of an entry's message: an update reads as a rename or a description change. */
-type RoleHistoryMessage = Exclude<RoleHistoryEvent, "updated"> | "renamed" | "described";
+import { ROLE_HISTORY_EVENTS } from "@/core/permissions/constants";
+import type {
+  PermissionResponse,
+  RoleHistoryEvent,
+  RoleHistoryMessage,
+} from "@/core/permissions/types";
 
 /** The catalog key of `entry`'s event, or "other" for an event without one. */
 function getRoleHistoryEvent({ category, action }: AuditHistoryEntry): RoleHistoryEvent {
