@@ -52,7 +52,7 @@ class FileContext(ContextSource):
         Files are kept whole, oldest first, while they fit. The first file that doesn't fit keeps the start of
         its text, as much as still fits, and every file after it is dropped.
         """
-        remaining_tokens = self.get_token_cap()
+        remaining_tokens = get_compose_settings().context_token_cap
         kept_files: list[UploadedFile] = []
         pruned_file_usages: list[FileUsage] = []
         for file in self.files:
@@ -72,12 +72,3 @@ class FileContext(ContextSource):
             pruned_file_usages.append(FileUsage(file.name, retained_percent))
         self.files = kept_files
         self.pruned_file_usages = pruned_file_usages
-
-    @classmethod
-    def get_token_cap(cls) -> int:
-        """Get the most tokens the uploaded files may take.
-
-        Returns:
-            The cap, in tokens.
-        """
-        return get_compose_settings().file_context_token_cap

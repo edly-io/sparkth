@@ -1,0 +1,121 @@
+"""The sections of the attached documents as context."""
+
+from dataclasses import dataclass, field, replace
+
+from sparkth.lib.llm import count_tokens
+from sparkth.lib.rag import RetrievedChunk, SectionRef, SectionSelection, get_section_chunks
+from sparkth.plugins.compose.config import get_compose_settings
+from sparkth.plugins.compose.constants import NO_SECTION_MATCHED, SECTIONS_ADDED_HEADING
+from sparkth.plugins.compose.context.source import ContextSource
+
+
+@dataclass(frozen=True)
+class ContextSection:
+    """A section of an attached document and its text.
+
+    Attributes:
+        document_id: The document's id.
+        chunks: The section's text, in document order. Never empty.
+    """
+
+    document_id: int
+    chunks: list[RetrievedChunk]
+
+    @property
+    def section_ref(self) -> SectionRef:
+        """Get the section's headings, which every chunk carries.
+
+        Returns:
+            The chapter, section and subsection.
+        """
+        first_chunk = self.chunks[0]
+        return SectionRef(chapter=first_chunk.chapter, section=first_chunk.section, subsection=first_chunk.subsection)
+
+
+@dataclass
+class DocumentContext(ContextSource):
+    """The sections of the attached documents in the conversation's context.
+
+    Attributes:
+        sections: The sections, oldest first.
+    """
+
+    sections: list[ContextSection] = field(default_factory=list)
+
+    async def add_selected_sections(self, section_selection: SectionSelection) -> None:
+        """Add the selected sections that are not in the context yet, then prune.
+
+        Only the sections not in the context are fetched. A section with no text is not added.
+
+        Args:
+            section_selection: The sections a request needs.
+        """
+        for document in section_selection.documents:
+            existing_section_refs = [
+                section.section_ref for section in self.sections if section.document_id == document.document_id
+            ]
+            section_chunks = await get_section_chunks(
+                document.document_id, [section.model_dump() for section in document.sections], existing_section_refs
+            )
+            chunks_by_section: dict[tuple[str | None, str | None, str | None], list[RetrievedChunk]] = {}
+            for chunk in section_chunks:
+                chunks_by_section.setdefault((chunk.chapter, chunk.section, chunk.subsection), []).append(chunk)
+            self.sections.extend(ContextSection(document.document_id, chunks) for chunks in chunks_by_section.values())
+        self.prune()
+
+    def get_selected_sections_summary(self, section_selection: SectionSelection) -> str:
+        """Get a summary of the selected sections in the context, for the planner to read.
+
+        Args:
+            section_selection: The sections a request needs.
+
+        Returns:
+            The document name and headings of each selected section in the context, or that nothing matched,
+            followed by why a document could not be read, if given.
+        """
+        selected = [
+            (document.document_id, section) for document in section_selection.documents for section in document.sections
+        ]
+        lines = [
+            f"- {context_section.chunks[0].source_name}: "
+            + " / ".join(filter(None, context_section.section_ref.model_dump().values()))
+            for context_section in self.sections
+            if (context_section.document_id, context_section.section_ref) in selected
+        ]
+        blocks = ["\n".join([SECTIONS_ADDED_HEADING, *lines]) if lines else NO_SECTION_MATCHED]
+        if section_selection.unavailable:
+            blocks.append(section_selection.unavailable)
+        return "\n\n".join(blocks)
+
+    def format(self) -> str:
+        """Format each section as its text under its document's name and its headings.
+
+        Returns:
+            The sections' text, or an empty string with no sections.
+        """
+        blocks: list[str] = []
+        for section in self.sections:
+            headings = " / ".join(filter(None, section.section_ref.model_dump().values()))
+            label = f"[Document: {section.chunks[0].source_name}" + (f", section: {headings}]" if headings else "]")
+            blocks.append("\n\n".join([label, *(chunk.content.strip() for chunk in section.chunks)]))
+        return "\n\n".join(blocks)
+
+    def prune(self) -> None:
+        """Cut the sections down to the cap.
+
+        The oldest sections are dropped first. If only one section is left and it is still over the cap,
+        chunks are removed from its end until it fits. A section left with no chunks is removed.
+        """
+        cap = get_compose_settings().context_token_cap
+        section_tokens = [sum(count_tokens(chunk.content) for chunk in section.chunks) for section in self.sections]
+        while len(self.sections) > 1 and sum(section_tokens) > cap:
+            self.sections.pop(0)
+            section_tokens.pop(0)
+        if not self.sections:
+            return
+        chunks = list(self.sections[0].chunks)
+        chunk_tokens = [count_tokens(chunk.content) for chunk in chunks]
+        while chunks and sum(chunk_tokens) > cap:
+            chunks.pop()
+            chunk_tokens.pop()
+        self.sections = [replace(self.sections[0], chunks=chunks), *self.sections[1:]] if chunks else []

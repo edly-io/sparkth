@@ -104,7 +104,7 @@ async def get_section_chunks(
     Args:
         document_id: The document to read.
         sections: The sections wanted.
-        exclude_sections: Sections the caller already holds, left out when all three headings match.
+        exclude_sections: Sections the caller already has, left out when all three headings match.
 
     Returns:
         The chunks of the wanted sections that are not excluded.
