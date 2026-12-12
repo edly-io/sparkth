@@ -3,6 +3,7 @@ import type {
   ASSIGNEE_TYPES,
   ROLE_HISTORY_EVENTS,
   ROLE_HISTORY_MESSAGES,
+  MORE_STATES,
 } from "@/core/permissions/constants";
 import type { UserSummary } from "@/core/users/client";
 import type { Schema } from "@/lib/api";
@@ -33,3 +34,6 @@ export type RoleHistoryEvent = (typeof ROLE_HISTORY_EVENTS)[keyof typeof ROLE_HI
 
 /** The catalog key of a message in a role's history. */
 export type RoleHistoryMessage = (typeof ROLE_HISTORY_MESSAGES)[number];
+
+/** Where loading the next page of a list stands. */
+export type MoreState = (typeof MORE_STATES)[number];

@@ -43,3 +43,6 @@ export const ROLE_HISTORY_MESSAGES = [
   "groupRevoked",
   "other",
 ] as const;
+
+/** Where loading the next page of a list stands. */
+export const MORE_STATES = ["idle", "loading", "failed"] as const;

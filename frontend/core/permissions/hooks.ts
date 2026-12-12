@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { listPermissions } from "@/core/permissions/client";
 import { SCOPES } from "@/core/permissions/constants";
-import type { PermissionResponse } from "@/core/permissions/types";
+import type { MoreState, PermissionResponse } from "@/core/permissions/types";
 import type { PermissionCheckQuery } from "@/lib/permissions/client";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
 
@@ -87,7 +87,7 @@ export interface PageRequest {
 /** Where a list loaded a page at a time stands; `more` says how loading the next page went. */
 export type PagedListState<T> =
   | { status: "loading" | "failed" }
-  | { status: "loaded"; entries: T[]; hasNextPage: boolean; more: "idle" | "loading" | "failed" };
+  | { status: "loaded"; entries: T[]; hasNextPage: boolean; more: MoreState };
 
 /**
  * A list loaded `pageSize` entries at a time: the first page once there is a token, the next on

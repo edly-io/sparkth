@@ -9,7 +9,7 @@ import { Alert } from "@/core/components/ui/Alert";
 import { Button } from "@/core/components/ui/Button";
 import { Spinner } from "@/core/components/ui/Spinner";
 import { RoleHistoryEntry } from "@/core/permissions/components/ui/RoleHistoryEntry";
-import type { PermissionResponse } from "@/core/permissions/types";
+import type { MoreState, PermissionResponse } from "@/core/permissions/types";
 
 type HistoryState =
   | { status: "loading" }
@@ -18,7 +18,7 @@ type HistoryState =
       status: "loaded";
       entries: AuditHistoryEntry[];
       nextBeforeId: number | null;
-      more: "idle" | "loading" | "failed";
+      more: MoreState;
     };
 
 /**
