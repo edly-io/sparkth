@@ -503,7 +503,9 @@ async def _complete_reply(
         tokens_used=tokens_used,
         metadata=response.get("metadata"),
     )
-    _schedule_turn_served_analytics(turn.turn_analytics, response, assistant_message.created_at)
+    _schedule_turn_served_analytics(
+        turn.turn_analytics, response, planner_setup.agent_in_progress is not None, assistant_message.created_at
+    )
 
     return ConversationTurnResponse(
         message=ChatMessage(
@@ -520,13 +522,17 @@ async def _complete_reply(
 
 
 def _schedule_turn_served_analytics(
-    turn_analytics: ComposeTurnAnalytics, response: dict[str, Any], occurred_at: datetime
+    turn_analytics: ComposeTurnAnalytics,
+    response: dict[str, Any],
+    routed_to_agent_in_progress: bool,
+    occurred_at: datetime,
 ) -> None:
     """Queue the analytics of a reply that was not streamed.
 
     Args:
         turn_analytics: Queues the turn's analytics events.
         response: What the turn returned.
+        routed_to_agent_in_progress: Whether the message went straight to the agent working on a step in progress.
         occurred_at: When the reply was stored.
     """
     # Executions live under metadata: response["tool_calls"] is always None, so reading
@@ -540,6 +546,8 @@ def _schedule_turn_served_analytics(
         occurred_at=occurred_at,
         routing=response["routing"],
         agents=response_metadata.get("agents") or [],
+        routed_to_agent_in_progress=routed_to_agent_in_progress,
+        returned_to_planner=response.get("was_returned_to_planner", False),
     )
     # Nothing records when a step's search returned; the reply's is the nearest moment.
     for section_selection in response.get("section_selections") or []:

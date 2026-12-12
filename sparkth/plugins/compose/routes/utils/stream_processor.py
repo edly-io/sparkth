@@ -73,7 +73,8 @@ class StreamedCompletion:
     emit runs: the emits deliberately happen after the stream has closed, so timing them
     there would place the completion later than it was. ``stopped_at`` is where the author's
     stop landed, ``None`` for a turn that ran to the end. ``routing`` is who answered it, and
-    ``agents`` the agents that ran, in order.
+    ``agents`` the agents that ran, in order. ``was_returned_to_planner`` is whether an agent returned
+    the author's message to the planner.
     """
 
     executed_tools: list[ExecutedTool]
@@ -81,6 +82,7 @@ class StreamedCompletion:
     stopped_at: StopPoint | None
     routing: TurnRouting
     agents: Sequence[str]
+    was_returned_to_planner: bool
 
 
 def _agent_reply_metadata(
@@ -158,6 +160,7 @@ class CollectedReply:
         plan: The plan in progress, or None.
         plan_snapshot: The plan shown to the author, or None.
         agent_in_progress: The agent working on a step in progress, or None.
+        was_returned_to_planner: Whether an agent returned the author's message to the planner.
     """
 
     text: str
@@ -169,6 +172,7 @@ class CollectedReply:
     plan: ExistingPlan | None
     plan_snapshot: PlanSnapshot | None
     agent_in_progress: str | None
+    was_returned_to_planner: bool
 
 
 @dataclass(frozen=True)
@@ -543,6 +547,7 @@ class ComposeStreamProcessor:
                 ),
                 plan_snapshot=turn_activity.get_plan_snapshot(),
                 agent_in_progress=turn_activity.agent_in_progress,
+                was_returned_to_planner=turn_activity.was_returned_to_planner,
             )
         except LLM_PROVIDER_API_ERRORS as e:
             logger.error("Streaming failed: %s", e)
@@ -634,6 +639,7 @@ class ComposeStreamProcessor:
         agents: Sequence[str] = (),
         plan_snapshot: PlanSnapshot | None = None,
         agent_in_progress: str | None = None,
+        was_returned_to_planner: bool = False,
     ) -> StreamedCompletion:
         """Persist the assistant message, emit the done SSE, and return what it completed.
 
@@ -652,6 +658,7 @@ class ComposeStreamProcessor:
             agents: The agents that worked on the turn, in order.
             plan_snapshot: The plan shown to the author, or None.
             agent_in_progress: The agent working on a step in progress, or None.
+            was_returned_to_planner: Whether an agent returned the author's message to the planner.
 
         Returns:
             The tools this completion executed and when the reply was stored, for the
@@ -711,6 +718,7 @@ class ComposeStreamProcessor:
             stopped_at=stopped_at,
             routing=routing,
             agents=agents,
+            was_returned_to_planner=was_returned_to_planner,
         )
 
     async def _run_llm_phase(self, bg_session: AsyncSession) -> StreamedCompletion | None:
@@ -732,6 +740,7 @@ class ComposeStreamProcessor:
             reply.agents,
             reply.plan_snapshot,
             reply.agent_in_progress,
+            reply.was_returned_to_planner,
         )
 
     async def _run(self, bg_session: AsyncSession) -> StreamedCompletion | None:
@@ -800,6 +809,8 @@ class ComposeStreamProcessor:
                 occurred_at=completion.occurred_at,
                 routing=completion.routing,
                 agents=completion.agents,
+                routed_to_agent_in_progress=self.planner_setup.agent_in_progress is not None,
+                returned_to_planner=completion.was_returned_to_planner,
                 stopped_at=completion.stopped_at,
             )
         for search in self.completed_searches:

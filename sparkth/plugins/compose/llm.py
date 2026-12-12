@@ -534,6 +534,7 @@ async def complete_turn(
 
         - ``content``: the reply's text.
         - ``routing``: which agent gave the final answer, if any, and whether the message was refused.
+        - ``was_returned_to_planner``: whether an agent returned the author's message to the planner.
         - ``section_selections``: the document sections the agents picked.
         - ``metadata``: a dict with these keys:
 
@@ -582,6 +583,7 @@ async def complete_turn(
         "model": provider.model,
         "tool_calls": None,
         "routing": turn_activity.routing,
+        "was_returned_to_planner": turn_activity.was_returned_to_planner,
         "section_selections": turn_activity.section_selections,
         "metadata": {
             **({"plan": asdict(plan_in_progress)} if plan_in_progress is not None else {}),
