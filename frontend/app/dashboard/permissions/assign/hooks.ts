@@ -80,9 +80,10 @@ export function useAssignRole(): {
         setError(t("notFound"));
       } else if (apiError?.status === 403) {
         setError(t("refused"));
+      } else if (apiError?.status === 409) {
+        setError(t("alreadyAssigned"));
       } else if (apiError?.status === 422) {
-        // The API says why it cannot take the assignment as it is.
-        setError(apiError.message);
+        setError(t("notAllowedAtScope"));
       } else {
         setError(t("failed"));
       }

@@ -483,13 +483,10 @@ describe("AssignRolePage", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("shows the API's own reason when it cannot take the assignment", async () => {
+  it("says the role can't be given at the scope chosen, not the API's own words", async () => {
     assignRoleToGroups.mockRejectedValue(
       new ApiRequestError(
-        {
-          message: "The user.read permission can't be granted at the group scope.",
-          fieldErrors: {},
-        },
+        { message: "[{'type': 'missing', 'loc': ('body', 'scope')}]", fieldErrors: {} },
         422,
       ),
     );
@@ -499,7 +496,21 @@ describe("AssignRolePage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Assign role" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The user.read permission can't be granted at the group scope.",
+      /^This role can't be given at the scope you chose\. Return to the previous step and choose a different scope\.$/,
+    );
+  });
+
+  it("says nothing was assigned when someone selected already has the role at the scope", async () => {
+    assignRoleToGroups.mockRejectedValue(
+      new ApiRequestError({ message: "Role already assigned", fieldErrors: {} }, 409),
+    );
+    await renderWhereStep();
+    await userEvent.click(screen.getByRole("radio", { name: /Whole platform/ }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Assign role" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "A user or group you selected already has this role at this scope, so nothing was assigned. Return to the first step and remove them.",
     );
   });
 

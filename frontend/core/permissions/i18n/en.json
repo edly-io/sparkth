@@ -219,6 +219,7 @@
     },
     "assign": {
       "title": "Assign role",
+      "submit": "Assign role",
       "subtitle": "Choose who gets access, which role they get, and where it applies.",
       "loading": "Loading the page…",
       "loadFailed": "Couldn't load the page. Try again later.",
@@ -287,6 +288,8 @@
       "back": "Back",
       "cancel": "Cancel",
       "errors": {
+        "alreadyAssigned": "A user or group you selected already has this role at this scope, so nothing was assigned. Return to the first step and remove them.",
+        "notAllowedAtScope": "This role can't be given at the scope you chose. Return to the previous step and choose a different scope.",
         "failed": "Couldn't assign the role. Try again.",
         "notFound": "The role, or a user or group you selected, no longer exists. Return to the earlier steps and review your selection.",
         "refused": "You don't have permission to assign this role. Return to the previous step and select a different role."

@@ -2,8 +2,8 @@
 
 import type { RefObject } from "react";
 import Link from "next/link";
-import { Check } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
+import { Alert } from "@/core/components/ui/Alert";
 import { PEOPLE_AND_ACCESS_PATH } from "@/core/permissions/paths";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type { RoleResponse, Scope } from "@/core/permissions/types";
@@ -23,8 +23,7 @@ export function AssignmentBanner({
   const t = useTranslations("permissions.assign.done");
   const format = useFormatter();
   return (
-    <div className="mt-7 flex gap-3 rounded-xl border border-success-100 bg-success-50 px-4 py-4 dark:border-success-700/40 dark:bg-success-700/15">
-      <Check className="mt-0.5 h-5 w-5 shrink-0 text-success-700" aria-hidden="true" />
+    <Alert severity="success" className="mt-7">
       <div className="space-y-1">
         <h2 ref={headingRef} tabIndex={-1} className="font-semibold text-foreground outline-none">
           {t("title", {
@@ -42,6 +41,6 @@ export function AssignmentBanner({
           {t("back")}
         </Link>
       </div>
-    </div>
+    </Alert>
   );
 }

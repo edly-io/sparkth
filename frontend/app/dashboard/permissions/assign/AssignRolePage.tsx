@@ -206,7 +206,7 @@ export default function AssignRolePage() {
       )}
       {step === "where" && (
         <StepButtons
-          label={t("assign.title")}
+          label={t("assign.submit")}
           onClick={assignRole}
           disabled={!isScopeSelected(scope)}
           loading={assignment.isSaving}
