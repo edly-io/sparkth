@@ -216,6 +216,27 @@
             "ownAccess": "This is your own access. You may not be able to manage roles afterwards.",
             "ownRecords": "{name} may lose access to their own conversations, AI keys and files."
           }
+        },
+        "history": {
+          "label": "Role history",
+          "loading": "Loading the history…",
+          "failed": "Couldn't load the history. Try again later.",
+          "empty": "No changes recorded for this role yet.",
+          "events": {
+            "created": "<strong>{actor}</strong> created the role",
+            "renamed": "<strong>{actor}</strong> renamed the role from “{from}” to “{to}”",
+            "described": "<strong>{actor}</strong> changed the role's description",
+            "deleted": "<strong>{actor}</strong> deleted the role",
+            "permissionGranted": "<strong>{actor}</strong> granted “{permission}” permission",
+            "permissionRevoked": "<strong>{actor}</strong> revoked “{permission}” permission",
+            "personAssigned": "<strong>{actor}</strong> assigned the role to <strong>{name}</strong>",
+            "personRevoked": "<strong>{actor}</strong> revoked the role from <strong>{name}</strong>",
+            "groupAssigned": "<strong>{actor}</strong> assigned the role to <strong>{name}</strong>",
+            "groupRevoked": "<strong>{actor}</strong> revoked the role from <strong>{name}</strong>",
+            "other": "<strong>{actor}</strong> made another change"
+          },
+          "unknownPerson": "person #{id}",
+          "deletedGroup": "a deleted group"
         }
       },
       "cancel": "Cancel"

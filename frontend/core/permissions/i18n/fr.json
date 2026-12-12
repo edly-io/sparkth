@@ -216,6 +216,27 @@
             "ownAccess": "Il s'agit de votre propre accès. Vous ne pourrez peut-être plus gérer les rôles ensuite.",
             "ownRecords": "{name} risque de perdre l'accès à ses propres conversations, clés d'IA et fichiers."
           }
+        },
+        "history": {
+          "label": "Historique du rôle",
+          "loading": "Chargement de l'historique…",
+          "failed": "Impossible de charger l'historique. Réessayez plus tard.",
+          "empty": "Aucune modification enregistrée pour ce rôle pour le moment.",
+          "events": {
+            "created": "<strong>{actor}</strong> a créé le rôle",
+            "renamed": "<strong>{actor}</strong> a renommé le rôle de « {from} » en « {to} »",
+            "described": "<strong>{actor}</strong> a modifié la description du rôle",
+            "deleted": "<strong>{actor}</strong> a supprimé le rôle",
+            "permissionGranted": "<strong>{actor}</strong> a accordé la permission « {permission} »",
+            "permissionRevoked": "<strong>{actor}</strong> a révoqué la permission « {permission} »",
+            "personAssigned": "<strong>{actor}</strong> a attribué le rôle à <strong>{name}</strong>",
+            "personRevoked": "<strong>{actor}</strong> a révoqué le rôle de <strong>{name}</strong>",
+            "groupAssigned": "<strong>{actor}</strong> a attribué le rôle à <strong>{name}</strong>",
+            "groupRevoked": "<strong>{actor}</strong> a révoqué le rôle de <strong>{name}</strong>",
+            "other": "<strong>{actor}</strong> a fait une autre modification"
+          },
+          "unknownPerson": "personne n° {id}",
+          "deletedGroup": "un groupe supprimé"
         }
       },
       "cancel": "Annuler"

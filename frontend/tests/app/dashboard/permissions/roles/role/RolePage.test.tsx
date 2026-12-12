@@ -30,6 +30,9 @@ const client = vi.hoisted(() => ({
 const checkPermissions = vi.hoisted(() => vi.fn());
 vi.mock("@/core/permissions/client", () => client);
 vi.mock("@/lib/permissions/client", () => ({ checkPermissions }));
+vi.mock("@/core/audit/client", () => ({
+  fetchAuditHistory: vi.fn().mockResolvedValue({ items: [], next_before_id: null }),
+}));
 vi.mock("@/core/plugins/context", () => ({ usePluginContext: () => ({ plugins: [] }) }));
 const {
   getRole,
@@ -190,12 +193,13 @@ describe("RolePage", () => {
     );
   });
 
-  it("offers a History tab to someone who can read the audit log", async () => {
+  it("offers a History tab to someone who can read the audit log, showing the role's history", async () => {
     renderWithIntl(<RolePage />);
 
     await userEvent.click(await screen.findByRole("tab", { name: "History" }));
 
-    expect(screen.getByRole("tabpanel", { name: "History" })).toBeInTheDocument();
+    const panel = within(screen.getByRole("tabpanel", { name: "History" }));
+    expect(await panel.findByText("No changes recorded for this role yet.")).toBeInTheDocument();
   });
 
   it("offers no History tab to someone who cannot read the audit log", async () => {
