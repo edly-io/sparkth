@@ -69,13 +69,14 @@ describe("ScopePicker", () => {
     scopes.forEach((scope) => expect(scope).not.toBeChecked());
   });
 
-  it("offers the scopes it is given in their order, leaving out one it cannot ask the object of", () => {
+  it("offers the core scopes it is given in their order, leaving out a plugin's", () => {
     renderWithIntl(<Picker scopes={["whitelist", "conversation", "group", "user"]} />);
 
     const scopes = screen.getAllByRole("radio");
     expect(scopes.map((scope) => scope.closest("label")?.textContent)).toEqual([
       "Registration whitelistWho may sign up to Sparkth.",
       "GroupManage a single group and its members.",
+      "User",
     ]);
   });
 

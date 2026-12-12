@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getStoredScope, isObjectlessScope } from "@/core/permissions/scopes";
+import { getStoredScope, isCoreScope, isObjectlessScope } from "@/core/permissions/scopes";
 
 describe("getStoredScope", () => {
   it("is the scope kind alone when the scope names no object", () => {
@@ -22,4 +22,17 @@ describe("isObjectlessScope", () => {
       expect(isObjectlessScope(scope)).toBe(false);
     },
   );
+});
+
+describe("isCoreScope", () => {
+  it.each(["global", "group", "plugin", "role", "user", "whitelist"])(
+    "is true for %s, which core registers",
+    (scope) => {
+      expect(isCoreScope(scope)).toBe(true);
+    },
+  );
+
+  it.each(["conversation", "course"])("is false for %s, which core does not register", (scope) => {
+    expect(isCoreScope(scope)).toBe(false);
+  });
 });

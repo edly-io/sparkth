@@ -7,19 +7,45 @@ import { Alert } from "@/core/components/ui/Alert";
 import { Combobox } from "@/core/components/ui/Combobox";
 import { useOptionFilter, useScopeLabel } from "@/core/permissions/hooks";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
-import { isObjectlessScope } from "@/core/permissions/scopes";
+import type { CoreObjectlessScopeName, CoreScopeName } from "@/core/permissions/permissions";
+import { isCoreScope, isObjectlessScope } from "@/core/permissions/scopes";
 import type { GroupResponse, RoleResponse, Scope, ScopeObject } from "@/core/permissions/types";
-import type { ScopeName } from "@/lib/permissions/names";
 
 /** The type of object a scope names, as the catalog spells it. */
 type ObjectType = "groups" | "roles";
 
-/** The type of object each scope names. */
-const OBJECT_TYPES: Partial<Record<ScopeName, ObjectType>> = { group: "groups", role: "roles" };
+/** A core scope that names an object, such as a group. */
+type ObjectScopeName = Exclude<CoreScopeName, CoreObjectlessScopeName>;
 
-/** Whether the picker offers `scope`: it names no object, or the picker can list its objects. */
-function isOfferedScope(scope: string): scope is ScopeName {
-  return isObjectlessScope(scope) || scope in OBJECT_TYPES;
+/** The objects a scope names, and the type of object they are. */
+interface ScopeObjects {
+  objectType: ObjectType;
+  objects: ScopeObject[];
+}
+
+/** The objects `scope` names, or null for a scope whose objects the picker does not list. */
+function getScopeObjects(
+  scope: ObjectScopeName,
+  groups: GroupResponse[],
+  roles: RoleResponse[],
+): ScopeObjects | null {
+  switch (scope) {
+    case "group":
+      return {
+        objectType: "groups",
+        objects: groups.map((group) => ({ id: String(group.id), name: group.name })),
+      };
+    case "role":
+      return {
+        objectType: "roles",
+        objects: roles.map((role) => ({ id: String(role.id), name: formatRoleName(role.name) })),
+      };
+    case "plugin":
+    case "user":
+      return null;
+    default:
+      return scope satisfies never;
+  }
 }
 
 /** Selects the scope a role is assigned at. */
@@ -41,21 +67,14 @@ export function ScopePicker({
   const getScopeLabel = useScopeLabel();
   const warningId = useId();
   const radioName = useId();
-  const objectType = value ? OBJECT_TYPES[value.name] : undefined;
+  const objectScope =
+    value && isCoreScope(value.name) && !isObjectlessScope(value.name) ? value.name : null;
   // Memoised so the search keeps its highlight between renders.
-  const objects = useMemo((): ScopeObject[] => {
-    switch (objectType) {
-      case "groups":
-        return groups.map((group) => ({ id: String(group.id), name: group.name }));
-      case "roles":
-        return roles.map((role) => ({ id: String(role.id), name: formatRoleName(role.name) }));
-      case undefined:
-        return [];
-      default:
-        return objectType satisfies never;
-    }
-  }, [objectType, groups, roles]);
-  const offeredScopes = scopes.filter(isOfferedScope);
+  const scopeObjects = useMemo(
+    () => (objectScope ? getScopeObjects(objectScope, groups, roles) : null),
+    [objectScope, groups, roles],
+  );
+  const offeredScopes = scopes.filter(isCoreScope);
 
   if (offeredScopes.length === 0) {
     return <p className="max-w-xl text-sm text-muted-foreground">{t("scope.none")}</p>;
@@ -99,11 +118,11 @@ export function ScopePicker({
           );
         })}
       </fieldset>
-      {value && objectType && (
+      {value && scopeObjects && (
         <ScopeObjectSearch
           key={value.name}
-          objectType={objectType}
-          options={objects}
+          objectType={scopeObjects.objectType}
+          options={scopeObjects.objects}
           value={value.object}
           onChange={(object) => onChange({ name: value.name, object })}
         />
