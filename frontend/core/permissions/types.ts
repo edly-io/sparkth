@@ -1,6 +1,7 @@
 import type { ASSIGNMENT_STEPS, ASSIGNEE_TYPES } from "@/core/permissions/constants";
 import type { UserSummary } from "@/core/users/client";
 import type { Schema } from "@/lib/api";
+import type { ScopeName } from "@/lib/permissions/names";
 
 export type RoleResponse = Schema<"RoleResponse">;
 export type GroupResponse = Schema<"GroupResponse">;
@@ -17,12 +18,17 @@ export type RoleAssignmentResponse = RoleAssignmentListResponse["assignments"][n
 /** One object a scope can name, such as a group or a role. */
 export interface ScopeObject {
   id: string;
+  /** The name people read, such as "CS staff". */
   name: string;
 }
 
+/** The objects each scope can name, for the scopes that have a list to choose from. */
+export type ObjectsByScope = Partial<Record<ScopeName, ScopeObject[]>>;
+
 /** The scope a role is assigned at, with its object if it names one. */
 export interface Scope {
-  name: string;
+  /** Which scope, such as `global` or `group`. */
+  name: ScopeName;
   object: ScopeObject | null;
 }
 

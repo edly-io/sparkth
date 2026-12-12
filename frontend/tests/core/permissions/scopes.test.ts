@@ -1,5 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { getStoredScope, isScopeSelected } from "@/core/permissions/scopes";
+import {
+  getObjectsByScope,
+  getRoleScopes,
+  getStoredScope,
+  isObjectlessScope,
+  isScopeSelected,
+} from "@/core/permissions/scopes";
+import type { GroupResponse, PermissionResponse, RoleResponse } from "@/core/permissions/types";
+import type { PluginState } from "@/core/plugins/types";
 
 describe("getStoredScope", () => {
   it("is the scope kind alone when the scope names no object", () => {
@@ -24,5 +32,107 @@ describe("isScopeSelected", () => {
 
   it("is not selected before a scope is chosen", () => {
     expect(isScopeSelected(null)).toBe(false);
+  });
+});
+
+describe("isObjectlessScope", () => {
+  it.each(["global", "whitelist"])("is true for %s, which names no object", (scope) => {
+    expect(isObjectlessScope(scope)).toBe(true);
+  });
+
+  it.each(["group", "plugin", "conversation", "course"])(
+    "is false for %s, which names an object or is not a core scope",
+    (scope) => {
+      expect(isObjectlessScope(scope)).toBe(false);
+    },
+  );
+});
+
+describe("getRoleScopes", () => {
+  function role(permissions: string[]): RoleResponse {
+    return {
+      id: 5,
+      name: "grader",
+      description: null,
+      permissions,
+      is_builtin: false,
+      is_default: false,
+      user_count: 0,
+      group_count: 0,
+      risks: [],
+    };
+  }
+  function permission(name: string, scopes: string[]): PermissionResponse {
+    return { name, label: name, description: "", category: "", risks: [], requires: [], scopes };
+  }
+  const SEE_GROUPS = permission("group.read", ["global", "group"]);
+  const SEE_ROLE = permission("role.read", ["global", "role"]);
+  const EDIT_GROUPS = permission("group.update", ["global", "group"]);
+
+  it("gives the scopes every permission of the role can be granted at", () => {
+    const permissions = [SEE_GROUPS, SEE_ROLE, EDIT_GROUPS];
+
+    expect(getRoleScopes(role(["group.read", "group.update"]), permissions)).toEqual([
+      "global",
+      "group",
+    ]);
+    expect(getRoleScopes(role(["group.read", "role.read"]), permissions)).toEqual(["global"]);
+  });
+
+  it("gives every scope the permissions name for a role that holds none", () => {
+    expect(getRoleScopes(role([]), [SEE_ROLE, SEE_GROUPS])).toEqual(["global", "group", "role"]);
+  });
+});
+
+describe("getObjectsByScope", () => {
+  it("names each group and role a scope can name, a role by its readable name", () => {
+    const group: GroupResponse = {
+      id: 3,
+      name: "CS staff",
+      description: null,
+      member_count: 0,
+      role_count: 0,
+    };
+    const role: RoleResponse = {
+      id: 5,
+      name: "course_author",
+      description: null,
+      permissions: [],
+      is_builtin: false,
+      is_default: false,
+      user_count: 0,
+      group_count: 0,
+      risks: [],
+    };
+
+    expect(getObjectsByScope([group], [role], [])).toEqual({
+      group: [{ id: "3", name: "CS staff" }],
+      role: [{ id: "5", name: "Course author" }],
+      plugin: [],
+    });
+  });
+
+  it("names each plugin by its display name", () => {
+    const openedx: PluginState = {
+      plugin_name: "openedx",
+      enabled: true,
+      system_enabled: true,
+      config: {},
+      config_schema: {},
+      is_core: true,
+      display: { display_name: "Open edX", description: "", icon: null },
+      sidebar: null,
+      has_frontend: true,
+      masked_secrets: {},
+      secrets_set: [],
+    };
+
+    expect(getObjectsByScope([], [], [openedx]).plugin).toEqual([
+      { id: "openedx", name: "Open edX" },
+    ]);
+  });
+
+  it("names no plugins when they could not be loaded", () => {
+    expect(getObjectsByScope([], [], null)).not.toHaveProperty("plugin");
   });
 });

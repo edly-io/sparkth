@@ -234,6 +234,23 @@ describe("CreateRoleDialog", () => {
     expect(listPermissions).toHaveBeenCalledWith("test-token");
   });
 
+  it("offers the permissions it is given without loading them", async () => {
+    renderWithIntl(
+      <CreateRoleDialog
+        open
+        roles={ROLES}
+        permissions={PERMISSIONS}
+        onCreate={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("radio", { name: "Choose permissions" }));
+
+    expect(screen.getByRole("checkbox", { name: "See roles" })).toBeInTheDocument();
+    expect(listPermissions).not.toHaveBeenCalled();
+  });
+
   it("says so and won't create when the permissions can't be loaded", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     listPermissions.mockRejectedValue(new Error("network down"));

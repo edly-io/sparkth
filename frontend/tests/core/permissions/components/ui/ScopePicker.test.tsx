@@ -4,8 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { renderWithIntl } from "@/tests/intl";
 import { ScopePicker } from "@/core/permissions/components/ui/ScopePicker";
-import type { GroupResponse, RoleResponse, Scope } from "@/core/permissions/types";
-import type { PluginState } from "@/core/plugins/types";
+import { getObjectsByScope } from "@/core/permissions/scopes";
+import type { GroupResponse, RoleResponse, Scope, ScopeObject } from "@/core/permissions/types";
+import type { ScopeName } from "@/lib/permissions/names";
 
 vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token" }) }));
 const listUsers = vi.hoisted(() => vi.fn());
@@ -36,42 +37,24 @@ const MATH: GroupResponse = {
   member_count: 0,
   role_count: 0,
 };
-
-/** A plugin named `pluginName`, shown as `displayName`. */
-function plugin(pluginName: string, displayName: string): PluginState {
-  return {
-    plugin_name: pluginName,
-    enabled: true,
-    system_enabled: true,
-    config: {},
-    config_schema: {},
-    is_core: true,
-    display: { display_name: displayName, description: "", icon: null },
-    sidebar: null,
-    has_frontend: true,
-    masked_secrets: {},
-    secrets_set: [],
-  };
-}
-const PLUGINS = [plugin("openedx", "Open edX"), plugin("compose", "Compose")];
+const PLUGINS: ScopeObject[] = [
+  { id: "openedx", name: "Open edX" },
+  { id: "compose", name: "Compose" },
+];
 
 /** A scope picker that keeps its own choice and reports every change to `onChange`. */
 function Picker({
   scopes = ["global", "group", "plugin", "role", "user", "whitelist"],
-  plugins = PLUGINS,
   onChange = () => {},
 }: {
-  scopes?: string[];
-  plugins?: PluginState[] | null;
+  scopes?: ScopeName[];
   onChange?: (scope: Scope) => void;
 }) {
   const [choice, setChoice] = useState<Scope | null>(null);
   return (
     <ScopePicker
       scopes={scopes}
-      roles={[COURSE_AUTHOR]}
-      groups={[CS_STAFF, MATH]}
-      plugins={plugins}
+      objects={{ ...getObjectsByScope([CS_STAFF, MATH], [COURSE_AUTHOR], null), plugin: PLUGINS }}
       value={choice}
       onChange={(next) => {
         setChoice(next);
@@ -101,24 +84,16 @@ describe("ScopePicker", () => {
     scopes.forEach((scope) => expect(scope).not.toBeChecked());
   });
 
-  it("offers the scopes it is given in their order, leaving out one it cannot ask the object of", () => {
+  it("offers every scope it is given in their order, a plugin's by the name it is stored under", () => {
     renderWithIntl(<Picker scopes={["whitelist", "conversation", "group", "user"]} />);
 
     const scopes = screen.getAllByRole("radio");
     expect(scopes.map((scope) => scope.closest("label")?.textContent)).toEqual([
       "Registration whitelistWho may sign up to Sparkth.",
+      "conversation",
       "GroupManage a single group and its members.",
       "UserOnly what belongs to that user, such as their conversations.",
     ]);
-  });
-
-  it("says so when it can offer none of the scopes it is given", () => {
-    renderWithIntl(<Picker scopes={["conversation"]} />);
-
-    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
-    expect(
-      screen.getByText("This role can't be given at any scope offered here."),
-    ).toBeInTheDocument();
   });
 
   it("says so when it is given no scope", () => {
@@ -156,6 +131,16 @@ describe("ScopePicker", () => {
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
   });
 
+  it("chooses a scope whose objects it does not list, with no search", async () => {
+    const onChange = vi.fn();
+    renderWithIntl(<Picker scopes={["global", "conversation"]} onChange={onChange} />);
+
+    await userEvent.click(screen.getByRole("radio", { name: "conversation" }));
+
+    expect(onChange).toHaveBeenLastCalledWith({ name: "conversation", object: null });
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+  });
+
   it("asks which group for one group, and chooses the group picked", async () => {
     const onChange = vi.fn();
     renderWithIntl(<Picker onChange={onChange} />);
@@ -183,6 +168,23 @@ describe("ScopePicker", () => {
     expect(onChange).toHaveBeenLastCalledWith({
       name: "role",
       object: { id: "5", name: "Course author" },
+    });
+  });
+
+  it("asks which plugin for one plugin, and chooses the plugin picked", async () => {
+    const onChange = vi.fn();
+    renderWithIntl(<Picker onChange={onChange} />);
+
+    await userEvent.click(screen.getByRole("radio", { name: /^Plugin/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Show all plugins" }));
+    expect(screen.getByRole("listbox", { name: "Matching plugins" }).textContent).toBe(
+      "Open edXCompose",
+    );
+    await userEvent.click(screen.getByRole("option", { name: "Open edX" }));
+
+    expect(onChange).toHaveBeenLastCalledWith({
+      name: "plugin",
+      object: { id: "openedx", name: "Open edX" },
     });
   });
 
@@ -218,6 +220,15 @@ describe("ScopePicker", () => {
     expect(screen.getByRole("status")).toHaveTextContent("No group matches “zz”.");
   });
 
+  it("says when no plugin matches the search", async () => {
+    renderWithIntl(<Picker />);
+    await userEvent.click(screen.getByRole("radio", { name: /^Plugin/ }));
+
+    await userEvent.type(screen.getByRole("combobox", { name: "Which plugin" }), "zz");
+
+    expect(screen.getByRole("status")).toHaveTextContent("No plugin matches “zz”.");
+  });
+
   it("keeps the group picked when its scope is clicked again", async () => {
     const onChange = vi.fn();
     renderWithIntl(<Picker onChange={onChange} />);
@@ -240,43 +251,6 @@ describe("ScopePicker", () => {
 
     expect(screen.getByRole("radio", { name: /^Role/ })).toBeChecked();
     expect(screen.getByRole("radio", { name: /^Role/ })).toHaveFocus();
-  });
-
-  it("asks which plugin for one plugin, by the name it is shown with", async () => {
-    const onChange = vi.fn();
-    renderWithIntl(<Picker onChange={onChange} />);
-
-    await userEvent.click(screen.getByRole("radio", { name: /^Plugin/ }));
-    await userEvent.click(screen.getByRole("button", { name: "Show all plugins" }));
-    expect(screen.getByRole("listbox", { name: "Matching plugins" }).textContent).toBe(
-      "Open edXCompose",
-    );
-    await userEvent.click(screen.getByRole("option", { name: "Open edX" }));
-
-    expect(onChange).toHaveBeenLastCalledWith({
-      name: "plugin",
-      object: { id: "openedx", name: "Open edX" },
-    });
-  });
-
-  it("says the plugins could not be loaded instead of asking which one", async () => {
-    renderWithIntl(<Picker plugins={null} />);
-
-    await userEvent.click(screen.getByRole("radio", { name: /^Plugin/ }));
-
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Couldn't load the plugins. Try again later.",
-    );
-    expect(screen.queryByRole("combobox", { name: "Which plugin" })).not.toBeInTheDocument();
-  });
-
-  it("says when no plugin matches the search", async () => {
-    renderWithIntl(<Picker />);
-    await userEvent.click(screen.getByRole("radio", { name: /^Plugin/ }));
-
-    await userEvent.type(screen.getByRole("combobox", { name: "Which plugin" }), "zz");
-
-    expect(screen.getByRole("status")).toHaveTextContent("No plugin matches “zz”.");
   });
 
   it("asks which user for one user's records, searching the users by name", async () => {

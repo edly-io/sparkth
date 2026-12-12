@@ -7,11 +7,9 @@ import { Forbidden } from "@/core/components/layout/Forbidden";
 import { Alert } from "@/core/components/ui/Alert";
 import { Spinner } from "@/core/components/ui/Spinner";
 import { PermissionsBreadcrumb } from "@/core/permissions/components/layout/PermissionsBreadcrumb";
-import { ScopePicker } from "@/core/permissions/components/ui/ScopePicker";
 import { usePermissionList, useRoleAccess } from "@/core/permissions/hooks";
 import { ASSIGNMENT_STEPS } from "@/core/permissions/constants";
 import { PEOPLE_AND_ACCESS_PATH } from "@/core/permissions/paths";
-import { getRoleScopes } from "@/core/permissions/permissionList";
 import { isScopeSelected } from "@/core/permissions/scopes";
 import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
 import type {
@@ -28,6 +26,7 @@ import { AssignmentBanner } from "./AssignmentBanner";
 import { useAssignRole, useRolesAndGroups } from "./hooks";
 import { RoleStep } from "./RoleStep";
 import { StepButtons } from "./StepButtons";
+import { ScopeStep } from "./ScopeStep";
 import { StepList } from "./StepList";
 import { AssigneeStep } from "./AssigneeStep";
 
@@ -146,6 +145,7 @@ export default function AssignRolePage() {
           {step === "role" && (
             <RoleStep
               roles={roles}
+              permissions={permissionList.permissions}
               selectedRole={role}
               onSelectedRoleChange={(chosen) => {
                 setRoleId(chosen.id);
@@ -160,13 +160,15 @@ export default function AssignRolePage() {
             />
           )}
           {step === "where" && (
-            <ScopePicker
-              scopes={role ? getRoleScopes(role, permissionList.permissions) : []}
-              roles={roles}
+            <ScopeStep
+              role={role}
+              permissions={permissionList.permissions}
+              roles={rolesAndGroups.roles}
+              createdRoles={createdRoles}
               groups={rolesAndGroups.groups}
-              plugins={pluginsError ? null : plugins}
-              value={scope}
-              onChange={(chosen) => {
+              plugins={pluginsError && plugins.length === 0 ? null : plugins}
+              scope={scope}
+              onScopeChange={(chosen) => {
                 setScope(chosen);
                 assignment.reset();
               }}
