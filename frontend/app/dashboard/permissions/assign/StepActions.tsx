@@ -4,15 +4,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Button } from "@/core/components/ui/Button";
 
-/** The buttons under a step of the Assign role page. */
-export function StepButtons({
-  label,
-  onClick,
-  disabled,
-  loading = false,
-  onBack,
-  cancelHref,
-}: {
+interface StepActionsProps {
   /** The words on the step's own button, such as Next. */
   label: string;
   onClick: () => void;
@@ -22,7 +14,17 @@ export function StepButtons({
   onBack?: () => void;
   /** Where Cancel leads. */
   cancelHref: string;
-}) {
+}
+
+/** The row of actions under a step of the Assign role page: Cancel, Back and the step's own button. */
+export function StepActions({
+  label,
+  onClick,
+  disabled,
+  loading = false,
+  onBack,
+  cancelHref,
+}: StepActionsProps) {
   const t = useTranslations("permissions.assign");
   return (
     <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-border pt-5">

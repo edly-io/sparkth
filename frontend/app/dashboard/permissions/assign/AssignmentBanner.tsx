@@ -2,10 +2,19 @@
 
 import type { RefObject } from "react";
 import Link from "next/link";
-import { Check } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
+import { Alert } from "@/core/components/ui/Alert";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type { RoleResponse, Scope } from "@/core/permissions/types";
+
+interface AssignmentBannerProps {
+  role: RoleResponse;
+  assigneeNames: string[];
+  scope: Scope;
+  headingRef: RefObject<HTMLHeadingElement | null>;
+  /** Where the link under the sentence leads, and its words. */
+  returnTo: { href: string; label: string };
+}
 
 /** Says what was assigned. */
 export function AssignmentBanner({
@@ -14,19 +23,12 @@ export function AssignmentBanner({
   scope,
   headingRef,
   returnTo,
-}: {
-  role: RoleResponse;
-  assigneeNames: string[];
-  scope: Scope;
-  headingRef: RefObject<HTMLHeadingElement | null>;
-  /** Where the link under the sentence leads, and its words. */
-  returnTo: { href: string; label: string };
-}) {
+}: AssignmentBannerProps) {
   const t = useTranslations("permissions.assign.done");
   const format = useFormatter();
   return (
-    <div className="mt-7 flex gap-3 rounded-xl border border-success-100 bg-success-50 px-4 py-4 dark:border-success-700/40 dark:bg-success-700/15">
-      <Check className="mt-0.5 h-5 w-5 shrink-0 text-success-700" aria-hidden="true" />
+    // A status, not an alert: the page moves focus to the heading, which announces it.
+    <Alert severity="success" role="status" className="mt-7">
       <div className="space-y-1">
         <h2 ref={headingRef} tabIndex={-1} className="font-semibold text-foreground outline-none">
           {t("title", {
@@ -44,6 +46,6 @@ export function AssignmentBanner({
           {returnTo.label}
         </Link>
       </div>
-    </div>
+    </Alert>
   );
 }

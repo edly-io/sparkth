@@ -21,13 +21,12 @@ const checkPermissions = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/permissions/client", () => ({ checkPermissions }));
 const listUsers = vi.hoisted(() => vi.fn());
 vi.mock("@/core/users/client", () => ({ listUsers }));
+const OPENEDX = {
+  plugin_name: "openedx",
+  display: { display_name: "Open edX", description: "", icon: null },
+};
 const pluginContext = vi.hoisted(() => ({
-  plugins: [
-    {
-      plugin_name: "openedx",
-      display: { display_name: "Open edX", description: "", icon: null },
-    },
-  ],
+  plugins: [] as { plugin_name: string; display: { display_name: string } }[],
   loading: false,
   error: null as string | null,
 }));
@@ -143,6 +142,7 @@ describe("AssignRolePage", () => {
     nav.query = "";
     assignRoleToUsers.mockReset().mockResolvedValue(undefined);
     assignRoleToGroups.mockReset().mockResolvedValue(undefined);
+    pluginContext.plugins = [OPENEDX];
     pluginContext.loading = false;
     pluginContext.error = null;
     checkPermissions.mockReset();
@@ -269,6 +269,16 @@ describe("AssignRolePage", () => {
     );
   });
 
+  it("loads the permissions once, also for a role created with permissions chosen", async () => {
+    await renderRoleStep();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Create a role" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Choose permissions" }));
+
+    expect(screen.getByRole("checkbox", { name: "Use plugins" })).toBeInTheDocument();
+    expect(listPermissions).toHaveBeenCalledTimes(1);
+  });
+
   it("offers to create a role only to someone who may", async () => {
     answerChecks(["role.create"]);
     await renderRoleStep();
@@ -391,6 +401,8 @@ describe("AssignRolePage", () => {
         name: "Course author assigned to Sara Ahmed across the whole platform.",
       }),
     ).toHaveFocus();
+    // The focused heading announces it, so the banner is not an alert as well.
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(
       screen.getByText("It works right away and is recorded in the audit log."),
     ).toBeInTheDocument();
@@ -476,13 +488,10 @@ describe("AssignRolePage", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("shows the API's own reason when it cannot take the assignment", async () => {
+  it("says the role can't be given at the scope chosen, not the API's own words", async () => {
     assignRoleToGroups.mockRejectedValue(
       new ApiRequestError(
-        {
-          message: "The user.read permission can't be granted at the group scope.",
-          fieldErrors: {},
-        },
+        { message: "[{'type': 'missing', 'loc': ('body', 'scope')}]", fieldErrors: {} },
         422,
       ),
     );
@@ -492,7 +501,21 @@ describe("AssignRolePage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Assign role" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The user.read permission can't be granted at the group scope.",
+      /^This role can't be given at the scope you chose\. Return to the previous step and choose a different scope\.$/,
+    );
+  });
+
+  it("says nothing was assigned when someone selected already has the role at the scope", async () => {
+    assignRoleToGroups.mockRejectedValue(
+      new ApiRequestError({ message: "Role already assigned", fieldErrors: {} }, 409),
+    );
+    await renderWhereStep();
+    await userEvent.click(screen.getByRole("radio", { name: /Whole platform/ }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Assign role" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "A user or group you selected already has this role at this scope, so nothing was assigned. Return to the first step and remove them.",
     );
   });
 
@@ -588,7 +611,19 @@ describe("AssignRolePage", () => {
     expect(screen.getByRole("status", { name: "Loading the page…" })).toBeInTheDocument();
   });
 
+  it("still offers the plugins loaded before when loading them again fails", async () => {
+    pluginContext.error = "Failed to fetch plugins";
+    await renderWhereStep();
+
+    await userEvent.click(screen.getByRole("radio", { name: /^Plugin/ }));
+    await userEvent.click(screen.getByRole("combobox", { name: "Which plugin" }));
+
+    expect(screen.getByRole("option", { name: "Open edX" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("still opens when the plugins cannot be loaded, and says so under the plugin scope", async () => {
+    pluginContext.plugins = [];
     pluginContext.error = "Failed to fetch plugins";
     await renderWhereStep();
 

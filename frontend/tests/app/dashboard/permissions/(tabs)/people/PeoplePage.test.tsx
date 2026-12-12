@@ -231,6 +231,19 @@ describe("PeoplePage", () => {
     expect(screen.queryByText("No roles have been given to anyone yet.")).not.toBeInTheDocument();
   });
 
+  it("offers every core scope as a place, in alphabetical order", async () => {
+    listRoleAssignments.mockResolvedValue({ assignments: [SARA_AS_ADMIN], total: 1 });
+    renderWithIntl(<PeoplePage />);
+    await screen.findByRole("table", { name: "Who has access" });
+
+    const where = screen.getByRole("combobox", { name: "Where it applies" });
+    expect(
+      within(where)
+        .getAllByRole("option")
+        .map((option) => option.getAttribute("value")),
+    ).toEqual(["", "global", "group", "plugin", "role", "user", "whitelist"]);
+  });
+
   it("asks for the assignments at the chosen kind of place, together with the search", async () => {
     listRoleAssignments.mockResolvedValue({ assignments: [SARA_AS_ADMIN], total: 1 });
     renderWithIntl(<PeoplePage />);

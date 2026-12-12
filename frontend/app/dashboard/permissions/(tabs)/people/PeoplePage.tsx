@@ -13,11 +13,8 @@ import { Select } from "@/core/components/ui/Select";
 import { Spinner } from "@/core/components/ui/Spinner";
 import { groupRoleAssignmentsByAssignee } from "@/core/permissions/assignees";
 import { listRoleAssignments, revokeUserRoleAssignment } from "@/core/permissions/client";
-import {
-  ASSIGNMENTS_PAGE_SIZE,
-  MAX_SEARCH_QUERY_LENGTH,
-  SCOPES,
-} from "@/core/permissions/constants";
+import { ASSIGNMENTS_PAGE_SIZE, MAX_SEARCH_QUERY_LENGTH } from "@/core/permissions/constants";
+import { CORE_SCOPES } from "@/core/permissions/permissions";
 import { SEARCH_DELAY_MS } from "@/core/users/constants";
 import { AssigneeRolesTable } from "@/core/permissions/components/ui/AssigneeRolesTable";
 import { usePagedList, useScopeLabel, type PageRequest } from "@/core/permissions/hooks";
@@ -93,7 +90,7 @@ export default function PeoplePage() {
             onChange={(event) => setScope(event.target.value)}
             options={[
               { value: "", label: t("anywhere") },
-              ...SCOPES.map((option) => ({ value: option, label: t(`scopes.${option}`) })),
+              ...CORE_SCOPES.map((option) => ({ value: option, label: t(`scopes.${option}`) })),
             ]}
             className="border py-1.5 pl-3 text-sm"
           />

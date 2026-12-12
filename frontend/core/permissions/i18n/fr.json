@@ -219,6 +219,7 @@
     },
     "assign": {
       "title": "Attribuer un rôle",
+      "submit": "Attribuer le rôle",
       "subtitle": "Choisissez qui reçoit l'accès, quel rôle, et où il s'applique.",
       "loading": "Chargement de la page…",
       "loadFailed": "Impossible de charger la page. Réessayez plus tard.",
@@ -288,6 +289,8 @@
       "back": "Retour",
       "cancel": "Annuler",
       "errors": {
+        "alreadyAssigned": "Un utilisateur ou un groupe sélectionné a déjà ce rôle dans cette portée, donc rien n'a été attribué. Revenez à la première étape et retirez-le.",
+        "notAllowedAtScope": "Ce rôle ne peut pas être donné dans la portée choisie. Revenez à l'étape précédente et choisissez une autre portée.",
         "failed": "Impossible d'attribuer le rôle. Réessayez.",
         "notFound": "Le rôle, ou un utilisateur ou un groupe sélectionné, n'existe plus. Revenez aux étapes précédentes et vérifiez votre sélection.",
         "refused": "Vous n'avez pas l'autorisation d'attribuer ce rôle. Revenez à l'étape précédente et sélectionnez un autre rôle."
