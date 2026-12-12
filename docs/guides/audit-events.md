@@ -211,8 +211,8 @@ a second, failed `audit.exported` when a batch cannot be read and the file is cu
 `/api/v1/audit/history?target_type=role&target_id=7` returns, newest first and a page at a time,
 every event that targets role 7 or names it in a snapshot as `"role_id"`. Any target type works,
 including a plugin's. Each entry carries its values before and after, so a page can say what
-changed without reading each event. It takes the listing's other filters, such as `from` and `to`,
-and needs `audit.read` at `global`.
+changed without reading each event, and the name of the person or group it targets. It takes the
+listing's other filters, such as `from` and `to`, and needs `audit.read` at `global`.
 
 ## Tests
 
