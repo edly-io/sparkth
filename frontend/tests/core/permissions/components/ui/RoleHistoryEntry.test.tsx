@@ -1,9 +1,26 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import { renderWithIntl } from "@/tests/intl";
 import type { AuditHistoryEntry } from "@/core/audit/types";
+import type { PermissionResponse } from "@/core/permissions/types";
+
+vi.mock("@/core/plugins/context", () => ({
+  usePluginContext: () => ({
+    plugins: [{ plugin_name: "openedx", display: { display_name: "Open edX" } }],
+  }),
+}));
 
 import { RoleHistoryEntry } from "@/core/permissions/components/ui/RoleHistoryEntry";
+
+const SYNC: PermissionResponse = {
+  name: "googledrive.sync",
+  label: "Sync Drive folders",
+  description: "Fetch new and changed files.",
+  category: "Google Drive",
+  risks: [],
+  requires: [],
+  scopes: ["global"],
+};
 
 function entry(fields: Partial<AuditHistoryEntry> = {}): AuditHistoryEntry {
   return {
@@ -18,6 +35,7 @@ function entry(fields: Partial<AuditHistoryEntry> = {}): AuditHistoryEntry {
     actor_label: "Alice",
     target_type: "role",
     target_id: "7",
+    target_label: null,
     old_values: null,
     new_values: null,
     ...fields,
@@ -27,10 +45,19 @@ function entry(fields: Partial<AuditHistoryEntry> = {}): AuditHistoryEntry {
 function renderEntry(fields: Partial<AuditHistoryEntry> = {}) {
   return renderWithIntl(
     <ol>
-      <RoleHistoryEntry entry={entry(fields)} />
+      <RoleHistoryEntry entry={entry(fields)} permissions={[SYNC]} />
     </ol>,
   );
 }
+
+const ASSIGNED_TO_SARA = {
+  category: "role",
+  action: "assigned",
+  target_type: "user",
+  target_id: "9",
+  target_label: "Sara Ahmed",
+  new_values: { role_id: 7, role: "course_author", scope: "plugin", scope_object_id: "openedx" },
+};
 
 describe("RoleHistoryEntry", () => {
   it("says who did what, with the actor in bold, then when", () => {
@@ -39,27 +66,95 @@ describe("RoleHistoryEntry", () => {
     const item = screen.getByRole("listitem");
     expect(item).toHaveTextContent("Alice created the role");
     expect(screen.getByText("Alice").tagName).toBe("STRONG");
+    expect(item.querySelector("time")).toHaveAttribute("dateTime", "2026-12-01T09:30:00Z");
     expect(item).toHaveTextContent("Dec 1, 2026");
   });
 
   it.each([
-    ["role", "updated", "renamed the role or changed its description"],
-    ["role", "deleted", "deleted the role"],
-    ["role", "permission_granted", "granted a permission"],
-    ["role", "permission_revoked", "revoked a permission"],
-    ["role", "assigned", "assigned the role to a person"],
-    ["role", "unassigned", "revoked the role from a person"],
-    ["group", "role_assigned", "assigned the role to a group"],
-    ["group", "role_revoked", "revoked the role from a group"],
-    ["plugin", "configured", "made another change"],
-  ])("describes %s.%s as %j", (category, action, sentence) => {
-    renderEntry({ category, action });
+    [
+      "a rename, with the old and new name",
+      { action: "updated", old_values: { name: "grader" }, new_values: { name: "marker" } },
+      "Alice renamed the role from “grader” to “marker”",
+    ],
+    [
+      "a new description",
+      {
+        action: "updated",
+        old_values: { name: "grader", description: "a" },
+        new_values: { name: "grader", description: "b" },
+      },
+      "Alice changed the role's description",
+    ],
+    ["a deletion", { action: "deleted" }, "Alice deleted the role"],
+    [
+      "a permission granted, by its label",
+      { action: "permission_granted", new_values: { permission: "googledrive.sync" } },
+      "Alice granted “Sync Drive folders”",
+    ],
+    [
+      "a permission revoked that is no longer declared, by its name",
+      { action: "permission_revoked", old_values: { permission: "openedx.course.publish" } },
+      "Alice revoked “openedx.course.publish”",
+    ],
+    [
+      "the role assigned to a person, and where",
+      ASSIGNED_TO_SARA,
+      "Alice assigned the role to Sara Ahmed at Plugin · Open edX",
+    ],
+    [
+      "the role revoked from a person",
+      {
+        action: "unassigned",
+        target_type: "user",
+        target_id: "9",
+        target_label: "Sara Ahmed",
+        old_values: { role_id: 7, scope: "global", scope_object_id: null },
+      },
+      "Alice revoked the role from Sara Ahmed at Whole platform",
+    ],
+    [
+      "the role assigned to a group",
+      {
+        category: "group",
+        action: "role_assigned",
+        target_type: "group",
+        target_id: "3",
+        target_label: "CS staff",
+        new_values: { role_id: 7, scope: "global", scope_object_id: null },
+      },
+      "Alice assigned the role to CS staff at Whole platform",
+    ],
+    [
+      "the role revoked from a deleted group",
+      {
+        category: "group",
+        action: "role_revoked",
+        target_type: "group",
+        target_id: "3",
+        old_values: { role_id: 7, scope: "global", scope_object_id: null },
+      },
+      "Alice revoked the role from a deleted group at Whole platform",
+    ],
+    [
+      "an event it has no sentence for",
+      { category: "plugin", action: "configured" },
+      "Alice made another change",
+    ],
+  ])("describes %s", (_case, fields, sentence) => {
+    renderEntry(fields);
 
-    expect(screen.getByRole("listitem")).toHaveTextContent(`Alice ${sentence}`);
+    expect(screen.getByRole("listitem")).toHaveTextContent(sentence);
+  });
+
+  it("shows the person or group in bold", () => {
+    renderEntry(ASSIGNED_TO_SARA);
+
+    expect(screen.getByText("Sara Ahmed").tagName).toBe("STRONG");
   });
 
   it("names an actor without a label by their id", () => {
     renderEntry({ actor_label: null, actor_id: "42" });
+
     expect(screen.getByRole("listitem")).toHaveTextContent("42 created the role");
   });
 });

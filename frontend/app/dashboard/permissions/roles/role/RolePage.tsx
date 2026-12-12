@@ -220,7 +220,10 @@ export default function RolePage() {
         </TabsContent>
         {canReadHistory && (
           <TabsContent value="history">
-            <RoleHistory roleId={role.id} />
+            <RoleHistory
+              roleId={role.id}
+              permissions={permissionList.status === "loaded" ? permissionList.permissions : []}
+            />
           </TabsContent>
         )}
       </Tabs>

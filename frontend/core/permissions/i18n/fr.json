@@ -224,16 +224,19 @@
           "empty": "Aucune modification enregistrée pour ce rôle pour le moment.",
           "events": {
             "created": "<strong>{actor}</strong> a créé le rôle",
-            "updated": "<strong>{actor}</strong> a modifié le nom ou la description du rôle",
+            "renamed": "<strong>{actor}</strong> a renommé le rôle de « {from} » en « {to} »",
+            "described": "<strong>{actor}</strong> a modifié la description du rôle",
             "deleted": "<strong>{actor}</strong> a supprimé le rôle",
-            "permissionGranted": "<strong>{actor}</strong> a accordé une permission",
-            "permissionRevoked": "<strong>{actor}</strong> a révoqué une permission",
-            "assigned": "<strong>{actor}</strong> a attribué le rôle à une personne",
-            "revoked": "<strong>{actor}</strong> a révoqué le rôle d'une personne",
-            "groupAssigned": "<strong>{actor}</strong> a attribué le rôle à un groupe",
-            "groupRevoked": "<strong>{actor}</strong> a révoqué le rôle d'un groupe",
+            "permissionGranted": "<strong>{actor}</strong> a accordé « {permission} »",
+            "permissionRevoked": "<strong>{actor}</strong> a révoqué « {permission} »",
+            "personAssigned": "<strong>{actor}</strong> a attribué le rôle à <strong>{name}</strong> sur {where}",
+            "personRevoked": "<strong>{actor}</strong> a révoqué le rôle de <strong>{name}</strong> sur {where}",
+            "groupAssigned": "<strong>{actor}</strong> a attribué le rôle à <strong>{name}</strong> sur {where}",
+            "groupRevoked": "<strong>{actor}</strong> a révoqué le rôle de <strong>{name}</strong> sur {where}",
             "other": "<strong>{actor}</strong> a fait une autre modification"
-          }
+          },
+          "unknownPerson": "personne n° {id}",
+          "deletedGroup": "un groupe supprimé"
         }
       },
       "cancel": "Annuler"

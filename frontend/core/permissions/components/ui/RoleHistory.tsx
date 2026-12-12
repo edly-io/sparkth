@@ -8,14 +8,24 @@ import type { AuditHistoryEntry } from "@/core/audit/types";
 import { Alert } from "@/core/components/ui/Alert";
 import { Spinner } from "@/core/components/ui/Spinner";
 import { RoleHistoryEntry } from "@/core/permissions/components/ui/RoleHistoryEntry";
+import type { PermissionResponse } from "@/core/permissions/types";
 
 type HistoryState =
   | { status: "loading" }
   | { status: "failed" }
   | { status: "loaded"; entries: AuditHistoryEntry[] };
 
-/** A timeline of the most recent changes to the role `roleId`, most recently recorded first. */
-export function RoleHistory({ roleId }: { roleId: number }) {
+/**
+ * A timeline of the most recent changes to the role `roleId`, most recently recorded first. Each
+ * permission in it is named by its label in `permissions`.
+ */
+export function RoleHistory({
+  roleId,
+  permissions,
+}: {
+  roleId: number;
+  permissions: PermissionResponse[];
+}) {
   const t = useTranslations("permissions.roles.detail.history");
   const { token } = useAuth();
   const [history, setHistory] = useState<HistoryState>({ status: "loading" });
@@ -56,7 +66,7 @@ export function RoleHistory({ roleId }: { roleId: number }) {
   return (
     <ol aria-label={t("label")}>
       {history.entries.map((entry) => (
-        <RoleHistoryEntry key={entry.id} entry={entry} />
+        <RoleHistoryEntry key={entry.id} entry={entry} permissions={permissions} />
       ))}
     </ol>
   );
