@@ -20,10 +20,11 @@ import { RiskChips } from "@/core/permissions/components/ui/RiskChips";
 import { RoleAssignees } from "@/core/permissions/components/ui/RoleAssignees";
 import { AutomaticRoleBadge, RoleTypeBadge } from "@/core/permissions/components/ui/RoleBadges";
 import { RolePermissionList } from "@/core/permissions/components/ui/RolePermissionList";
-import { useIdParam, usePermissionList, useRoleAccess } from "@/core/permissions/hooks";
+import { usePermissionList, useRoleAccess } from "@/core/permissions/hooks";
 import { ROLES_PATH, getAssignRolePath, getRolePath } from "@/core/permissions/paths";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type { RoleCreate } from "@/core/permissions/types";
+import { useIdParam } from "@/lib/navigation/hooks";
 
 /** The role page's tabs, in the order shown. */
 const TABS = ["permissions", "assignees"] as const;

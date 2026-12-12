@@ -7,7 +7,7 @@ import { Forbidden } from "@/core/components/layout/Forbidden";
 import { Alert } from "@/core/components/ui/Alert";
 import { Spinner } from "@/core/components/ui/Spinner";
 import { PermissionsBreadcrumb } from "@/core/permissions/components/layout/PermissionsBreadcrumb";
-import { useIdParam, usePermissionList, useRoleAccess } from "@/core/permissions/hooks";
+import { usePermissionList, useRoleAccess } from "@/core/permissions/hooks";
 import { ASSIGNMENT_STEPS } from "@/core/permissions/constants";
 import { getRolePath, PEOPLE_AND_ACCESS_PATH } from "@/core/permissions/paths";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
@@ -22,6 +22,7 @@ import type {
   SelectedUser,
 } from "@/core/permissions/types";
 import { usePluginContext } from "@/core/plugins/context";
+import { useIdParam } from "@/lib/navigation/hooks";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
 import { AssignmentBanner } from "./AssignmentBanner";
 import { useAssignRole, useRolesAndGroups } from "./hooks";
@@ -30,6 +31,11 @@ import { ScopeStep } from "./ScopeStep";
 import { StepActions } from "./StepActions";
 import { StepList } from "./StepList";
 import { AssigneeStep } from "./AssigneeStep";
+
+/** The role among `roles` with `id`, or null for none or a default role, which is never offered. */
+function getAssignableRole(roles: RoleResponse[], id: number | null): RoleResponse | null {
+  return roles.find((offered) => offered.id === id && !offered.is_default) ?? null;
+}
 
 /**
  * The page that assigns a role to users or groups, step by step.
@@ -86,9 +92,8 @@ export default function AssignRolePage() {
   }
 
   const roles = [...rolesAndGroups.roles, ...createdRoles];
-  const role = roles.find((offered) => offered.id === roleId && !offered.is_default) ?? null;
-  const linkedRole =
-    roles.find((offered) => offered.id === linkedRoleId && !offered.is_default) ?? null;
+  const role = getAssignableRole(roles, roleId);
+  const linkedRole = getAssignableRole(roles, linkedRoleId);
   // Cancel and the Done link lead back to where the user came from.
   const returnTo = linkedRole
     ? {

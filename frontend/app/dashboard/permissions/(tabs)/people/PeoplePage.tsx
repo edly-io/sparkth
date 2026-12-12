@@ -23,7 +23,7 @@ import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type { RoleAssignmentResponse } from "@/core/permissions/types";
 import { ApiRequestError } from "@/lib/api";
-import { usePermissionCheck, usePermissionChecks } from "@/lib/permissions/hooks";
+import { usePermissionChecks } from "@/lib/permissions/hooks";
 import { useRoleOptions } from "./hooks";
 
 /** The People & access tab: who holds which role, where, and since when. */
@@ -31,11 +31,12 @@ export default function PeoplePage() {
   const t = useTranslations("permissions.people");
   const { token } = useAuth();
   const tPermissions = useTranslations("permissions");
-  const canRevoke = usePermissionCheck(token, "role.revoke", { scope: "role" }) === "allowed";
+  const [canRevoke, ...assignAllowed] = usePermissionChecks(token, [
+    { permission: "role.revoke", scope: "role" },
+    ...ASSIGN_ROLE_CHECKS,
+  ]).map((access) => access === "allowed");
   // The Assign role page turns away anyone who fails one of these, so the link is not offered to them.
-  const canAssign = usePermissionChecks(token, ASSIGN_ROLE_CHECKS).every(
-    (access) => access === "allowed",
-  );
+  const canAssign = assignAllowed.every(Boolean);
   const [searchText, setSearchText] = useState("");
   const [search, setSearch] = useState("");
   // What is chosen in the "Where it applies" dropdown, such as "plugin"; empty means Anywhere.
