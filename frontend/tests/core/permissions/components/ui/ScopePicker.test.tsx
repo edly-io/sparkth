@@ -117,6 +117,16 @@ describe("ScopePicker", () => {
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
   });
 
+  it("chooses a scope whose objects it does not list, with no search", async () => {
+    const onChange = vi.fn();
+    renderWithIntl(<Picker scopes={["global", "conversation"]} onChange={onChange} />);
+
+    await userEvent.click(screen.getByRole("radio", { name: "conversation" }));
+
+    expect(onChange).toHaveBeenLastCalledWith({ name: "conversation", object: null });
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+  });
+
   it("asks which group for one group, and chooses the group picked", async () => {
     const onChange = vi.fn();
     renderWithIntl(<Picker onChange={onChange} />);

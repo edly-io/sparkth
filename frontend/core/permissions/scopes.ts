@@ -23,7 +23,7 @@ export function getRoleScopes(role: RoleResponse, permissions: PermissionRespons
   const rolePermissions = permissions.filter((permission) =>
     role.permissions.includes(permission.name),
   );
-  // The API names only the scopes the backend registers, which the generated names list.
+  // The API names only registered scopes; `make test.frontend.api` keeps the generated names current.
   const scopes = new Set(permissions.flatMap((permission) => permission.scopes as ScopeName[]));
   return [...scopes]
     .filter((scope) => rolePermissions.every((permission) => permission.scopes.includes(scope)))
