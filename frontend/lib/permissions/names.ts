@@ -1,4 +1,4 @@
-import type { CorePermissionName } from "@/core/permissions/permissions";
+import type { CorePermissionName, CoreScopeName } from "@/core/permissions/permissions";
 
 /**
  * One entry per plugin that registers permissions, valued with the union of its permission
@@ -13,3 +13,12 @@ export interface PluginPermissions {}
  * gated UI just never appears), into a compile error.
  */
 export type PermissionName = CorePermissionName | PluginPermissions[keyof PluginPermissions];
+
+/**
+ * One entry per plugin that registers scopes, valued with the union of its scope names. Empty
+ * here: each such plugin adds its entry from its own generated `permissions.d.ts`.
+ */
+export interface PluginScopes {}
+
+/** Every scope name the backend registers, core and plugin. */
+export type ScopeName = CoreScopeName | PluginScopes[keyof PluginScopes];

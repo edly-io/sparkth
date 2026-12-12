@@ -30,7 +30,7 @@ plugins/<pluginname>/
     i18n/           # its message catalogs and their type
     types.ts
     constants.ts    # its plugin name
-    permissions.d.ts  # its permission names, generated from the backend registry
+    permissions.d.ts  # its permission and scope names, generated from the backend registry
   lib/
     index.ts        # its public surface: the only part another plugin may import
   tests/            # its unit tests, mirroring src/, and its Playwright specs in tests/e2e/
@@ -42,7 +42,8 @@ themselves (a header, a side column or panel, a list) and everything in them go 
 feature, even when one fills the whole page.
 
 A plugin creates only the folders it needs: one with no page has just `src/index.ts`, `src/constants.ts`,
-`src/slots/` and `.oxlintrc.json` (plus `src/permissions.d.ts` when its backend half declares a permission),
+`src/slots/` and `.oxlintrc.json` (plus `src/permissions.d.ts` when its backend half declares a permission or a
+scope),
 and only a plugin that offers something to other plugins has a `lib/`.
 
 ## 1. Defining a new plugin
@@ -502,9 +503,10 @@ A plugin whose backend registers permissions adds their names to the vocabulary 
 `usePermissionChecks` are typed against, so a typo'd name fails the typecheck. Core names no plugin.
 
 The plugin's `src/permissions.d.ts` holds those names. It is generated, so never edit it. It appears when
-`make frontend.build.api` runs for a plugin whose backend declares a permission and that has a directory under
-`frontend/plugins/`. The file adds one entry, named after the plugin's directory, to the `PluginPermissions`
-interface in `lib/permissions/names.ts`:
+`make frontend.build.api` runs for a plugin whose backend declares a permission or a scope and that has a
+directory under `frontend/plugins/`. The file adds one entry, named after the plugin's directory, to the
+`PluginPermissions` interface in `lib/permissions/names.ts`. When the plugin declares a scope, it adds one to
+the `PluginScopes` interface too, which feeds the `ScopeName` type:
 
 ```ts
 // plugins/exampleplugin/src/permissions.d.ts
@@ -517,6 +519,11 @@ declare module "@/lib/permissions/names" {
     exampleplugin:
       | "example.thing.read"
       | "example.thing.write";
+  }
+
+  interface PluginScopes {
+    exampleplugin:
+      | "example_course";
   }
 }
 ```

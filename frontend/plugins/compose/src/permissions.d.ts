@@ -8,4 +8,9 @@ declare module "@/lib/permissions/names" {
       | "compose.conversation.read"
       | "compose.conversation.write";
   }
+
+  interface PluginScopes {
+    compose:
+      | "conversation";
+  }
 }

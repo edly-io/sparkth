@@ -28,3 +28,25 @@ export type CorePermissionName =
   | "role.revoke"
   | "role.update"
   | "user.read";
+
+/** Every scope name that core registers. */
+export const CORE_SCOPES = [
+  "global",
+  "group",
+  "plugin",
+  "role",
+  "user",
+  "whitelist",
+] as const;
+
+/** A scope name that core registers. */
+export type CoreScopeName = (typeof CORE_SCOPES)[number];
+
+/** Every scope core registers that names no object. */
+export const CORE_OBJECTLESS_SCOPES = [
+  "global",
+  "whitelist",
+] as const;
+
+/** A scope core registers that names no object. */
+export type CoreObjectlessScopeName = (typeof CORE_OBJECTLESS_SCOPES)[number];
