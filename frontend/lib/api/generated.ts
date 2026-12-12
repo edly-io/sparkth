@@ -4326,15 +4326,13 @@ export interface operations {
                 action?: string | null;
                 outcome?: components["schemas"]["AuditOutcome"] | null;
                 source?: components["schemas"]["AuditSource"] | null;
-                target_type?: string | null;
-                target_id?: string | null;
+                /** @description The type of object whose history to read, such as 'role'. The history lists the events that target the object, and the events whose snapshot holds its id as '<target_type>_id', such as 'role_id'. */
+                target_type: string;
+                /** @description The object's id, such as '7'. */
+                target_id: string;
                 request_id?: string | null;
                 limit?: number;
                 before_id?: number | null;
-                /** @description The target type of the object whose history to read, such as 'role'. */
-                subject_type: string;
-                /** @description The object's id, such as '7'. */
-                subject_id: string;
             };
             header?: never;
             path?: never;

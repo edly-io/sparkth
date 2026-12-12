@@ -61,7 +61,7 @@ async def _seed(session: AsyncSession) -> None:
 
 
 HISTORY_URL = "/api/v1/audit/history"
-ROLE_42 = {"subject_type": "role", "subject_id": "42"}
+ROLE_42 = {"target_type": "role", "target_id": "42"}
 
 
 async def _seed_role_history(session: AsyncSession) -> None:
@@ -404,7 +404,7 @@ async def test_reading_a_missing_event_is_404(client: AsyncClient, session: Asyn
     assert (await client.get("/api/v1/audit/events/999999")).status_code == 404
 
 
-async def test_history_lists_the_events_that_target_or_name_the_subject(
+async def test_history_lists_the_events_that_target_or_name_the_object(
     client: AsyncClient, session: AsyncSession, current_user: User
 ) -> None:
     await _grant(session, current_user)
@@ -450,17 +450,26 @@ async def test_history_reads_a_target_type_with_an_underscore(
     await _grant(session, current_user)
     await _seed(session)
 
-    params = {"subject_type": "whitelist_entry", "subject_id": "3"}
+    params = {"target_type": "whitelist_entry", "target_id": "3"}
     items = (await client.get(HISTORY_URL, params=params)).json()["items"]
 
     assert [i["action"] for i in items] == ["entry_added"]
 
 
-async def test_history_rejects_a_subject_type_that_is_not_a_target_type_name(
+async def test_history_rejects_a_malformed_target_type(
     client: AsyncClient, session: AsyncSession, current_user: User
 ) -> None:
     await _grant(session, current_user)
 
-    response = await client.get(HISTORY_URL, params={"subject_type": "Role; drop", "subject_id": "42"})
+    response = await client.get(HISTORY_URL, params={"target_type": "Role; drop", "target_id": "42"})
 
     assert response.status_code == 422
+
+
+async def test_history_needs_a_target_type_and_id(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    await _grant(session, current_user)
+
+    assert (await client.get(HISTORY_URL, params={"target_type": "role"})).status_code == 422
+    assert (await client.get(HISTORY_URL, params={"target_id": "42"})).status_code == 422

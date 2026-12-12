@@ -108,7 +108,7 @@ async def get_audit_history(query: AuditHistoryQuery, session: AsyncSession) -> 
     """Read one page of an object's history, newest first.
 
     An event belongs to the history when it targets the object, or when its snapshot names the object
-    under the key ``<subject_type>_id``. A snapshot id is compared as text, so a number matches too.
+    under the key ``<target_type>_id``. A snapshot id is compared as text, so a number matches too.
 
     Args:
         query: The object, the listing's other filters, and the page to read.
@@ -118,13 +118,14 @@ async def get_audit_history(query: AuditHistoryQuery, session: AsyncSession) -> 
         The page's events with their values before and after, and the cursor for the next page,
         which is None on the last page.
     """
-    snapshot_key = f"{query.subject_type}_id"
-    # SQLite reads a JSON number back as a number, so the cast makes 42 and "42" compare alike.
-    statement = _select(query).where(
+    snapshot_key = f"{query.target_type}_id"
+    # The listing would keep only the events that target the object; the history widens that match below.
+    statement = _select(query.model_copy(update={"target_type": None, "target_id": None})).where(
         or_(
-            and_(col(AuditEvent.target_type) == query.subject_type, col(AuditEvent.target_id) == query.subject_id),
-            cast(col(AuditEvent.old_values)[snapshot_key].as_string(), String) == query.subject_id,
-            cast(col(AuditEvent.new_values)[snapshot_key].as_string(), String) == query.subject_id,
+            and_(col(AuditEvent.target_type) == query.target_type, col(AuditEvent.target_id) == query.target_id),
+            # SQLite reads a JSON number back as a number, so the cast makes 42 and "42" compare alike.
+            cast(col(AuditEvent.old_values)[snapshot_key].as_string(), String) == query.target_id,
+            cast(col(AuditEvent.new_values)[snapshot_key].as_string(), String) == query.target_id,
         )
     )
     rows, next_before_id = await _read_rows(session, statement, limit=query.limit, before_id=query.before_id)
