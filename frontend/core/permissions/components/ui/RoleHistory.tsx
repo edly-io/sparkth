@@ -36,6 +36,7 @@ export function RoleHistory({
   const { token } = useAuth();
   const [history, setHistory] = useState<HistoryState>({ status: "loading" });
   const rows = useRef(new Map<number, HTMLLIElement>());
+  // The first entry a Show more added, focused once it is shown.
   const [focusId, setFocusId] = useState<number | null>(null);
 
   useEffect(() => {

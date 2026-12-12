@@ -144,6 +144,20 @@ describe("RoleHistory", () => {
     expect(rows[0]).toHaveTextContent("Alice created the role");
   });
 
+  it("asks for the next page once while it loads", async () => {
+    fetchAuditHistory
+      .mockResolvedValueOnce({ items: [entry(3, "role", "deleted")], next_before_id: 3 })
+      .mockReturnValueOnce(new Promise(() => {}));
+    renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+    const more = await screen.findByRole("button", { name: "Show more" });
+
+    await userEvent.click(more);
+    await userEvent.click(more);
+
+    expect(more).toBeDisabled();
+    expect(fetchAuditHistory).toHaveBeenCalledTimes(2);
+  });
+
   it("offers no more on the last page", async () => {
     fetchAuditHistory.mockResolvedValue({
       items: [entry(1, "role", "created")],
