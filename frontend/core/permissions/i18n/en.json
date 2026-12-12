@@ -254,6 +254,9 @@
         "role": {
           "description": "Manage a single role and who has it."
         },
+        "user": {
+          "description": "Only what belongs to that user, such as their conversations."
+        },
         "whitelist": {
           "description": "Who may sign up to Sparkth."
         },
@@ -273,6 +276,11 @@
         "roles": {
           "which": "Which role",
           "placeholder": "Search roles by name"
+        },
+        "users": {
+          "which": "Which user",
+          "hint": "Type at least {min, number} letters, then pick one user.",
+          "noMatches": "No user matches “{search}”."
         }
       },
       "next": "Next",
