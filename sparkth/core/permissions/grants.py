@@ -213,13 +213,16 @@ async def _create_bulk_role_assignments(
     # The database returns the new rows in no fixed order.
     assignments = [created[user_id] for user_id in user_ids]
     for assignment in assignments:
-        snapshot = create_grant_audit_snapshot(assignment.role_id, role.name, permission_scope.name, scope_object_id)
         await record_event(
             session,
             RoleAssignedAuditEvent(
                 outcome=AuditOutcome.SUCCESS,
                 target=AuditTarget(type="user", id=str(assignment.user_id)),
-                change=AuditChange(new=snapshot),
+                change=AuditChange(
+                    new=create_grant_audit_snapshot(
+                        assignment.role_id, role.name, permission_scope.name, scope_object_id
+                    )
+                ),
             ),
         )
     return assignments
@@ -270,15 +273,16 @@ async def revoke_role(
     await session.flush()
     if assignments:
         # Every revoked assignment is of the one role the query matched by name.
-        snapshot = create_grant_audit_snapshot(
-            assignments[0].role_id, role_name, permission_scope.name, scope_object_id
-        )
         await record_event(
             session,
             RoleUnassignedAuditEvent(
                 outcome=AuditOutcome.SUCCESS,
                 target=AuditTarget(type="user", id=str(user_id)),
-                change=AuditChange(old=snapshot),
+                change=AuditChange(
+                    old=create_grant_audit_snapshot(
+                        assignments[0].role_id, role_name, permission_scope.name, scope_object_id
+                    )
+                ),
             ),
         )
     return len(assignments)
@@ -351,15 +355,16 @@ async def record_active_user_grants_removed(match: ColumnElement[bool], session:
         .order_by(col(RoleAssignment.id))
     )
     for assignment, role_name in user_rows.all():
-        snapshot = create_grant_audit_snapshot(
-            assignment.role_id, role_name, assignment.scope, assignment.scope_object_id
-        )
         await record_event(
             session,
             RoleUnassignedAuditEvent(
                 outcome=AuditOutcome.SUCCESS,
                 target=AuditTarget(type="user", id=str(assignment.user_id)),
-                change=AuditChange(old=snapshot),
+                change=AuditChange(
+                    old=create_grant_audit_snapshot(
+                        assignment.role_id, role_name, assignment.scope, assignment.scope_object_id
+                    )
+                ),
             ),
         )
 
@@ -373,15 +378,16 @@ async def record_active_group_grants_removed(match: ColumnElement[bool], session
         .order_by(col(GroupRoleAssignment.id))
     )
     for assignment, role_name in group_rows.all():
-        snapshot = create_grant_audit_snapshot(
-            assignment.role_id, role_name, assignment.scope, assignment.scope_object_id
-        )
         await record_event(
             session,
             GroupRoleRevokedAuditEvent(
                 outcome=AuditOutcome.SUCCESS,
                 target=AuditTarget(type="group", id=str(assignment.group_id)),
-                change=AuditChange(old=snapshot),
+                change=AuditChange(
+                    old=create_grant_audit_snapshot(
+                        assignment.role_id, role_name, assignment.scope, assignment.scope_object_id
+                    )
+                ),
             ),
         )
 

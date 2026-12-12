@@ -471,13 +471,16 @@ async def _create_bulk_group_role_assignments(
     # The database returns the new rows in no fixed order.
     assignments = [created[group_id] for group_id in group_ids]
     for assignment in assignments:
-        snapshot = create_grant_audit_snapshot(assignment.role_id, role.name, permission_scope.name, scope_object_id)
         await record_event(
             session,
             GroupRoleAssignedAuditEvent(
                 outcome=AuditOutcome.SUCCESS,
                 target=_target(assignment.group_id),
-                change=AuditChange(new=snapshot),
+                change=AuditChange(
+                    new=create_grant_audit_snapshot(
+                        assignment.role_id, role.name, permission_scope.name, scope_object_id
+                    )
+                ),
             ),
         )
     return assignments
@@ -513,15 +516,16 @@ async def revoke_role_from_group(
     await session.flush()
     if assignments:
         # Every revoked assignment is of the one role the query matched by name.
-        snapshot = create_grant_audit_snapshot(
-            assignments[0].role_id, role_name, permission_scope.name, scope_object_id
-        )
         await record_event(
             session,
             GroupRoleRevokedAuditEvent(
                 outcome=AuditOutcome.SUCCESS,
                 target=_target(group_id),
-                change=AuditChange(old=snapshot),
+                change=AuditChange(
+                    old=create_grant_audit_snapshot(
+                        assignments[0].role_id, role_name, permission_scope.name, scope_object_id
+                    )
+                ),
             ),
         )
 
