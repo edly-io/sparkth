@@ -3,7 +3,6 @@
 import type { ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import type { AuditHistoryEntry } from "@/core/audit/types";
-import { useFormatWhere } from "@/core/permissions/hooks";
 import type { PermissionResponse } from "@/core/permissions/types";
 
 /** The catalog key of each event a role's history can hold, by the event's category and action. */
@@ -47,11 +46,8 @@ export function RoleHistoryEntry({
 }) {
   const t = useTranslations("permissions.roles.detail.history");
   const format = useFormatter();
-  const formatWhere = useFormatWhere();
   const event = getRoleHistoryEvent(entry);
   const actor = entry.actor_label ?? entry.actor_id ?? entry.actor_type;
-  // An assignment records its scope after it is made and before it is revoked.
-  const snapshot = entry.new_values ?? entry.old_values ?? {};
 
   const getSentence = (): ReactNode => {
     switch (event) {
@@ -64,7 +60,7 @@ export function RoleHistoryEntry({
       }
       case "permissionGranted":
       case "permissionRevoked": {
-        const name = String(snapshot.permission);
+        const name = String((entry.new_values ?? entry.old_values)?.permission);
         const label = permissions.find((permission) => permission.name === name)?.label ?? name;
         return t.rich(`events.${event}`, { actor, permission: label, strong: bold });
       }
@@ -73,16 +69,10 @@ export function RoleHistoryEntry({
       case "groupAssigned":
       case "groupRevoked": {
         const isPerson = entry.target_type === "user";
-        const scopeObjectId = (snapshot.scope_object_id as string | null | undefined) ?? null;
         const name =
           entry.target_label ??
           (isPerson ? t("unknownPerson", { id: entry.target_id ?? "" }) : t("deletedGroup"));
-        const where = formatWhere(
-          String(snapshot.scope),
-          scopeObjectId,
-          isPerson && snapshot.scope === "user" && scopeObjectId === entry.target_id,
-        );
-        return t.rich(`events.${event}`, { actor, name, where, strong: bold });
+        return t.rich(`events.${event}`, { actor, name, strong: bold });
       }
       default:
         return t.rich(`events.${event}`, { actor, strong: bold });

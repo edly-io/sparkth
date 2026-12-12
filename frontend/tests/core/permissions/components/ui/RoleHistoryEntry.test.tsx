@@ -1,14 +1,8 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import { screen } from "@testing-library/react";
 import { renderWithIntl } from "@/tests/intl";
 import type { AuditHistoryEntry } from "@/core/audit/types";
 import type { PermissionResponse } from "@/core/permissions/types";
-
-vi.mock("@/core/plugins/context", () => ({
-  usePluginContext: () => ({
-    plugins: [{ plugin_name: "openedx", display: { display_name: "Open edX" } }],
-  }),
-}));
 
 import { RoleHistoryEntry } from "@/core/permissions/components/ui/RoleHistoryEntry";
 
@@ -89,18 +83,14 @@ describe("RoleHistoryEntry", () => {
     [
       "a permission granted, by its label",
       { action: "permission_granted", new_values: { permission: "googledrive.sync" } },
-      "Alice granted “Sync Drive folders”",
+      "Alice granted “Sync Drive folders” permission",
     ],
     [
       "a permission revoked that is no longer declared, by its name",
       { action: "permission_revoked", old_values: { permission: "openedx.course.publish" } },
-      "Alice revoked “openedx.course.publish”",
+      "Alice revoked “openedx.course.publish” permission",
     ],
-    [
-      "the role assigned to a person, and where",
-      ASSIGNED_TO_SARA,
-      "Alice assigned the role to Sara Ahmed at Plugin · Open edX",
-    ],
+    ["the role assigned to a person", ASSIGNED_TO_SARA, "Alice assigned the role to Sara Ahmed"],
     [
       "the role revoked from a person",
       {
@@ -110,7 +100,7 @@ describe("RoleHistoryEntry", () => {
         target_label: "Sara Ahmed",
         old_values: { role_id: 7, scope: "global", scope_object_id: null },
       },
-      "Alice revoked the role from Sara Ahmed at Whole platform",
+      "Alice revoked the role from Sara Ahmed",
     ],
     [
       "the role assigned to a group",
@@ -122,7 +112,7 @@ describe("RoleHistoryEntry", () => {
         target_label: "CS staff",
         new_values: { role_id: 7, scope: "global", scope_object_id: null },
       },
-      "Alice assigned the role to CS staff at Whole platform",
+      "Alice assigned the role to CS staff",
     ],
     [
       "the role revoked from a deleted group",
@@ -133,7 +123,7 @@ describe("RoleHistoryEntry", () => {
         target_id: "3",
         old_values: { role_id: 7, scope: "global", scope_object_id: null },
       },
-      "Alice revoked the role from a deleted group at Whole platform",
+      "Alice revoked the role from a deleted group",
     ],
     [
       "an event it has no sentence for",

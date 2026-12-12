@@ -3,8 +3,6 @@ import { useTranslations } from "next-intl";
 import { listPermissions } from "@/core/permissions/client";
 import { SCOPES } from "@/core/permissions/constants";
 import type { PermissionResponse } from "@/core/permissions/types";
-import { usePluginContext } from "@/core/plugins/context";
-import { displayNameOf } from "@/core/plugins/metadata";
 import type { PermissionCheckQuery } from "@/lib/permissions/client";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
 
@@ -192,37 +190,4 @@ export function useOptionFilter<T>(
     getText(option).toLocaleLowerCase().includes(searchText),
   );
   return { search, setSearch, matching };
-}
-
-/**
- * A function that says in words where a role applies, such as "Whole platform" or "Plugin · Open edX".
- * A person who holds the role over their own records gets "Their own records".
- */
-export function useFormatWhere(): (
-  scope: string,
-  scopeObjectId: string | null,
-  appliesToOwnRecords: boolean,
-) => string {
-  const t = useTranslations("permissions.roles.detail.assignees.where");
-  const { plugins } = usePluginContext();
-
-  return (scope, scopeObjectId, appliesToOwnRecords) => {
-    if (appliesToOwnRecords) return t("own");
-    if (scopeObjectId === null) {
-      // A scope with no name here, such as one a plugin declares, shows as it is stored.
-      return scope === "global" || scope === "whitelist" ? t(scope) : scope;
-    }
-    switch (scope) {
-      case "plugin": {
-        const plugin = plugins.find(({ plugin_name }) => plugin_name === scopeObjectId);
-        return t("plugin", { id: plugin ? displayNameOf(plugin) : scopeObjectId });
-      }
-      case "group":
-      case "user":
-      case "role":
-        return t(scope, { id: scopeObjectId });
-      default:
-        return t("other", { scope, id: scopeObjectId });
-    }
-  };
 }

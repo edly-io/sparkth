@@ -8,8 +8,6 @@ import type { AuditHistoryEntry, AuditHistoryPage } from "@/core/audit/types";
 vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token", user: null }) }));
 const fetchAuditHistory = vi.hoisted(() => vi.fn());
 vi.mock("@/core/audit/client", () => ({ fetchAuditHistory }));
-vi.mock("@/core/plugins/context", () => ({ usePluginContext: () => ({ plugins: [] }) }));
-
 import { RoleHistory } from "@/core/permissions/components/ui/RoleHistory";
 
 function entry(id: number, category: string, action: string): AuditHistoryEntry {

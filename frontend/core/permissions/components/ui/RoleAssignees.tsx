@@ -16,12 +16,14 @@ import {
   type RoleAssignmentPageQuery,
 } from "@/core/permissions/client";
 import { ApiRequestError } from "@/lib/api";
-import { useFormatWhere, usePagedList } from "@/core/permissions/hooks";
+import { usePagedList } from "@/core/permissions/hooks";
 import { getStoredScope } from "@/core/permissions/scopes";
 import type {
   GroupRoleAssignmentResponse,
   UserRoleAssignmentResponse,
 } from "@/core/permissions/types";
+import { usePluginContext } from "@/core/plugins/context";
+import { displayNameOf } from "@/core/plugins/metadata";
 
 /** The key the "no one has this role" message takes focus under. */
 const EMPTY_KEY = "empty";
@@ -84,6 +86,7 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
   const tRoles = useTranslations("permissions.roles");
   const format = useFormatter();
   const { token, user } = useAuth();
+  const { plugins } = usePluginContext();
   const loadGroups = useCallback(
     async (activeToken: string, page: RoleAssignmentPageQuery) =>
       (await listRoleGroupAssignments(activeToken, roleId, page)).map(getGroupAssignee),
@@ -133,9 +136,28 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
     if (firstAdded) setFocusKey(firstAdded.key);
   };
 
-  const formatScope = useFormatWhere();
-  const formatWhere = ({ scope, scopeObjectId, appliesToOwnRecords }: Assignee) =>
-    formatScope(scope, scopeObjectId, appliesToOwnRecords);
+  const formatPlugin = (pluginName: string) => {
+    const plugin = plugins.find(({ plugin_name }) => plugin_name === pluginName);
+    return plugin ? displayNameOf(plugin) : pluginName;
+  };
+
+  const formatWhere = ({ scope, scopeObjectId, appliesToOwnRecords }: Assignee) => {
+    if (appliesToOwnRecords) return t("where.own");
+    if (scopeObjectId === null) {
+      // A scope kind with no name here, such as one a plugin declares, shows as it is stored.
+      return scope === "global" || scope === "whitelist" ? t(`where.${scope}`) : scope;
+    }
+    switch (scope) {
+      case "plugin":
+        return t("where.plugin", { id: formatPlugin(scopeObjectId) });
+      case "group":
+      case "user":
+      case "role":
+        return t(`where.${scope}`, { id: scopeObjectId });
+      default:
+        return t("where.other", { scope, id: scopeObjectId });
+    }
+  };
 
   if (lists.some(({ status }) => status === "loading")) {
     return (
