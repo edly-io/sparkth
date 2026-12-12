@@ -14,8 +14,11 @@ import pytest
 from langchain_core.messages import AIMessage, AIMessageChunk
 from langchain_core.outputs import ChatGenerationChunk
 from pydantic import BaseModel, Field
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.i18n import locale_context
+from sparkth.lib.auth import bind_current_user_id
+from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.lib.llm import BaseChatProvider, get_provider
 from sparkth.lib.mcp.hooks import Tool
 from sparkth.lib.rag import DocumentSections, SectionRef, SectionSelection
@@ -24,6 +27,7 @@ from sparkth.plugins.compose.constants import (
     MAX_REJECTED_PLANNER_CALLS,
     MAX_STEPS_PER_TURN,
     REFUSAL_MESSAGE,
+    SECTIONS_ADDED_HEADING,
     STEP_RESULT_HEADING,
 )
 from sparkth.plugins.compose.lib.constants import DROP_PLAN_TOOL_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
@@ -38,6 +42,7 @@ from sparkth.plugins.compose.tests.helpers import (
     planner_answering,
     returned_to_planner_step,
 )
+from sparkth.rag.models import DocumentChunk, DocumentChunkLink
 
 TURN = [{"role": "user", "content": "Record the steps."}]
 LIMIT_NOTICE = "I've done as much as I can in one go. Send another message and I'll carry on from here."
@@ -487,12 +492,8 @@ class _Picked(BaseModel):
     sections: list[str]
 
 
-async def _build_picked_context(picked: _Picked) -> str:
-    return "Picked " + ", ".join(picked.sections)
-
-
-# An agent whose reply is the sections it picked, built into context for later steps.
-PICKING_AGENT = replace(STUB_AGENT, structured_reply=AgentStructuredReply(_Picked, _build_picked_context))
+# An agent whose reply is the sections it picked, as data.
+PICKING_AGENT = replace(STUB_AGENT, structured_reply=AgentStructuredReply(_Picked))
 
 
 def _picked(*sections: str, text: str = "") -> AIMessage:
@@ -500,16 +501,36 @@ def _picked(*sections: str, text: str = "") -> AIMessage:
     return AIMessage(text, tool_calls=[{"name": "_Picked", "args": {"sections": list(sections)}, "id": "picked"}])
 
 
+SELECTING_AGENT = replace(STUB_AGENT, structured_reply=AgentStructuredReply(SectionSelection))
+
+
+def _selecting(section_selection: SectionSelection, text: str = "") -> AIMessage:
+    """An agent reply giving its structured response, the sections it selected."""
+    return AIMessage(
+        text, tool_calls=[{"name": "SectionSelection", "args": section_selection.model_dump(), "id": "selected"}]
+    )
+
+
 @pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
-async def test_a_structured_reply_never_shows_and_the_planner_reads_its_context(
-    stream: bool, monkeypatch: pytest.MonkeyPatch
+async def test_selected_sections_never_show_and_the_planner_reads_them_in_the_context(
+    stream: bool, session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    provider = _provider(ScriptedChatModel(messages=iter([_picked("1.2", "3.1", text="Looking.")])), monkeypatch)
+    bind_current_user_id(1)
+    session.add(Document(id=7, user_id=1, name="Biology.pdf", status=DocumentStatus.READY))
+    session.add(DocumentChunk(id=1, source_name="Biology.pdf", chapter="Cells", content="Cells divide."))
+    session.add(DocumentChunkLink(document_id=7, chunk_id=1))
+    await session.commit()
+    section_selection = SectionSelection(
+        documents=[DocumentSections(document_id=7, sections=[SectionRef(chapter="Cells")])]
+    )
+    provider = _provider(
+        ScriptedChatModel(messages=iter([_selecting(section_selection, text="Looking.")])), monkeypatch
+    )
     planner_model = RecordingChatModel(
-        messages=iter([_calling(PICKING_AGENT.name, {"request": "Find it"}), AIMessage("Found two sections.")]),
+        messages=iter([_calling(SELECTING_AGENT.name, {"request": "Find it"}), AIMessage("Found one section.")]),
         disable_streaming=True,
     )
-    planner = PlannerSetup([PICKING_AGENT], planner_model, None)
+    planner = PlannerSetup([SELECTING_AGENT], planner_model, None)
 
     if stream:
         turn = stream_turn(TURN, provider, 50, planner_setup=planner)
@@ -517,8 +538,10 @@ async def test_a_structured_reply_never_shows_and_the_planner_reads_its_context(
     else:
         shown = (await complete_turn(TURN, provider, 50, planner_setup=planner))["content"]
 
-    assert shown == "Found two sections."
-    assert planner_model.seen[1][-1].text == f"{STEP_RESULT_HEADING}\nPicked 1.2, 3.1"
+    assert shown == "Found one section."
+    assert planner_model.seen[1][-1].text == f"{STEP_RESULT_HEADING}\n{SECTIONS_ADDED_HEADING}\n- Biology.pdf: Cells"
+    document_text = "[Document: Biology.pdf, section: Cells]\n\nCells divide."
+    assert any(document_text in message.text for message in planner_model.seen[1])
 
 
 async def test_a_structured_reply_is_reported_on_the_stream(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -533,21 +556,14 @@ async def test_a_structured_reply_is_reported_on_the_stream(monkeypatch: pytest.
     assert replies == [{"type": "structured_reply", "agent": PICKING_AGENT.name, "reply": _Picked(sections=["1.2"])}]
 
 
-async def _no_context(section_selection: SectionSelection) -> str:
-    return ""
-
-
-SELECTING_AGENT = replace(STUB_AGENT, structured_reply=AgentStructuredReply(SectionSelection, _no_context))
-
-
-async def test_a_turn_returns_the_document_sections_its_steps_selected(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_a_turn_returns_the_document_sections_its_steps_selected(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bind_current_user_id(1)
     section_selection = SectionSelection(
         documents=[DocumentSections(document_id=7, sections=[SectionRef(chapter="Cells")])]
     )
-    selecting = AIMessage(
-        "", tool_calls=[{"name": "SectionSelection", "args": section_selection.model_dump(), "id": "selected"}]
-    )
-    provider = _provider(ScriptedChatModel(messages=iter([selecting])), monkeypatch)
+    provider = _provider(ScriptedChatModel(messages=iter([_selecting(section_selection)])), monkeypatch)
     planner_model = RecordingChatModel(
         messages=iter([_calling(SELECTING_AGENT.name, {"request": "Find it"}), AIMessage("")]), disable_streaming=True
     )

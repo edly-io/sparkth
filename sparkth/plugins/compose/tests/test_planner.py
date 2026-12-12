@@ -283,14 +283,11 @@ class TestHandOff:
         result = next(m for m in messages if isinstance(m, ToolMessage))
         assert result.artifact == StepResult("Who are the learners?", StepOutcome.IN_PROGRESS)
 
-    async def test_a_step_with_a_structured_reply_isfinished_step(self) -> None:
+    async def test_a_step_with_a_structured_reply_is_finished_and_replies_nothing(self) -> None:
         class Picked(BaseModel):
             sections: list[str]
 
-        async def build_context(picked: Picked) -> str:
-            return "Picked " + ", ".join(picked.sections)
-
-        picking_agent = replace(STUB_AGENT, structured_reply=AgentStructuredReply(Picked, build_context))
+        picking_agent = replace(STUB_AGENT, structured_reply=AgentStructuredReply(Picked))
         picked = AIMessage("", tool_calls=[{"name": "Picked", "args": {"sections": ["1.2"]}, "id": "picked"}])
         graph = build_turn_agent(
             ScriptedChatModel(messages=iter([picked])),
@@ -306,7 +303,7 @@ class TestHandOff:
         messages = await _run(planner_model, AgentGraph(picking_agent, graph))
 
         result = next(m for m in messages if isinstance(m, ToolMessage))
-        assert result.artifact == StepResult("Picked 1.2", StepOutcome.FINISHED)
+        assert result.artifact == StepResult("", StepOutcome.FINISHED)
 
     async def test_the_planner_reads_only_the_end_of_a_long_reply(self) -> None:
         lesson = "".join(str(n % 10) for n in range(STEP_RESULT_TAIL_CHARS * 3))

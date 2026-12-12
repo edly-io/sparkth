@@ -8,9 +8,7 @@ user or that the user may not use. A plugin registers one agent from its ``__ini
     register_agent(self, Agent(NAME, TITLE, DESCRIPTION, PROMPT, STATUS, tools=(...)))
 """
 
-from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any
 
 from pydantic import BaseModel
 
@@ -31,15 +29,13 @@ logger = get_logger(__name__)
 
 @dataclass(frozen=True)
 class AgentStructuredReply:
-    """An agent's reply as data instead of text, and how later steps read it.
+    """An agent's reply as data instead of text. The author never reads it.
 
-    ``schema`` is the shape of the reply. ``build_context`` is an async function that takes a reply of
-    that shape and builds the context the planner and later steps read from it, as text, such as the
-    passages a reply points to. The author never reads it.
+    Attributes:
+        schema: The shape of the reply.
     """
 
     schema: type[BaseModel]
-    build_context: Callable[[Any], Awaitable[str]]
 
 
 @dataclass(frozen=True)

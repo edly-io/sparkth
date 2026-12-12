@@ -102,7 +102,7 @@ def build_planner(
     existing_plan = _get_plan_or_none(existing_plan, agent_names)
     if existing_plan is not None:
         plan_tools.append(DROP_PLAN_TOOL)
-    tools = [*(build_handoff_tool(agent) for agent in agents), *plan_tools, REFUSAL_TOOL]
+    tools = [*(build_handoff_tool(agent, context) for agent in agents), *plan_tools, REFUSAL_TOOL]
     # After-model hooks run in reverse order: a reply is trimmed to one call, then checked against each
     # limit. The before-model hooks run each time before the planner is asked.
     middleware: list[AgentMiddleware[Any, Any, Any]] = [
