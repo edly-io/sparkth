@@ -112,10 +112,9 @@ def _connection_lost() -> Iterator[AIMessage]:
 
 
 async def _events(runs: list[str], provider: BaseChatProvider, max_tool_executions: int = 50) -> list[dict[str, Any]]:
-    """What the author's client receives from one streamed turn of the recording agent: everything but its
-    routing."""
+    """The tokens and tool events of one streamed turn of the recording agent."""
     turn = stream_turn(TURN, provider, max_tool_executions, planner_setup=_recording(runs))
-    return [event async for event in turn if event["type"] != "routed"]
+    return [event async for event in turn if event["type"] not in ("routed", "step_ended")]
 
 
 @pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
@@ -575,8 +574,7 @@ async def test_an_agents_own_tool_runs(monkeypatch: pytest.MonkeyPatch) -> None:
     runs: list[str] = []
     provider = _provider(ScriptedChatModel(messages=iter([_calls(1), AIMessage("Recorded.")])), monkeypatch)
 
-    turn = stream_turn(TURN, provider, 50, planner_setup=_recording(runs))
-    events = [event async for event in turn if event["type"] != "routed"]
+    events = await _events(runs, provider)
 
     assert events == [TOOL_START, TOOL_END, {"type": "token", "content": "Recorded."}]
     assert runs == ["start 1", "end 1"]
@@ -832,6 +830,23 @@ async def test_a_turn_that_finishes_an_existing_plan_saves_none(monkeypatch: pyt
     assert response["metadata"]["agents"] == [OTHER_AGENT.name]
 
 
+async def test_a_turn_saves_the_agent_of_a_step_in_progress_and_none_once_it_finished(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    provider = _provider(
+        ScriptedChatModel(messages=iter([AIMessage("Who is it for?"), finished_step("Here is the activity.")])),
+        monkeypatch,
+    )
+    existing_plan = ExistingPlan(WRITE_THEN_BUILD, current_step=1)
+    step = _calling(OTHER_AGENT.name, {"request": "Build it", "step": 2}, "c1")
+
+    waiting = await complete_turn(TURN, provider, 50, planner_setup=_planned_turn(step, existing_plan=existing_plan))
+    finished = await complete_turn(TURN, provider, 50, planner_setup=_planned_turn(step, existing_plan=existing_plan))
+
+    assert waiting["metadata"]["agent_in_progress"] == OTHER_AGENT.name
+    assert "agent_in_progress" not in finished["metadata"]
+
+
 async def test_a_turn_about_something_else_leaves_the_existing_plan_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
     provider = _provider(ScriptedChatModel(messages=iter([])), monkeypatch)
     existing_plan = ExistingPlan(WRITE_THEN_BUILD, current_step=1)
@@ -886,3 +901,12 @@ async def test_a_turn_stopped_at_its_limit_leaves_the_plan_waiting_at_the_next_s
         ExistingPlan(steps, current_step=MAX_STEPS_PER_TURN + 1, has_current_step_run=False)
     )
     assert response["content"].endswith("Continue\nStop here\n```")
+
+
+async def test_a_streamed_turn_reports_how_its_step_ended(monkeypatch: pytest.MonkeyPatch) -> None:
+    provider = _provider(ScriptedChatModel(messages=iter([AIMessage("Who are your learners?")])), monkeypatch)
+
+    turn = stream_turn(TURN, provider, 50, planner_setup=handing_off_to(STUB_AGENT))
+    ended = [event async for event in turn if event["type"] == "step_ended"]
+
+    assert ended == [{"type": "step_ended", "agent": STUB_AGENT.name, "outcome": "in_progress"}]

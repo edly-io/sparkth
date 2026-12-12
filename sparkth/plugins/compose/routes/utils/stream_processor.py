@@ -91,12 +91,26 @@ def _agent_reply_metadata(
     *,
     plan_snapshot: PlanSnapshot | None,
     pruned_file_usages: Sequence[FileUsage],
+    agent_in_progress: str | None,
     stopped: bool,
     interrupted: bool,
 ) -> dict[str, Any]:
-    """What an agent's stored reply notes besides its text, leaving out what it doesn't have: the sections
-    it drew on, its tool calls, the agents its steps went to, the plan still in progress, the plan it showed,
-    the uploaded files it did not use in full, and whether the author stopped it or a failure cut it off."""
+    """Build the metadata saved with a reply.
+
+    Args:
+        rag_sections: The document sections the reply used.
+        tool_calls: The tool calls made in the turn.
+        agents: The agents that worked on the turn.
+        plan: The plan in progress, or None.
+        plan_snapshot: The plan shown to the author, or None.
+        pruned_file_usages: The uploaded files not used in full.
+        agent_in_progress: The agent working on a step in progress, or None.
+        stopped: Whether the author stopped the turn.
+        interrupted: Whether a failure cut the turn short.
+
+    Returns:
+        The metadata, with only the keys that have a value.
+    """
     metadata: dict[str, Any] = {}
     if rag_sections:
         metadata["rag_sections"] = rag_sections
@@ -110,6 +124,8 @@ def _agent_reply_metadata(
         metadata["plan_snapshot"] = asdict(plan_snapshot)
     if pruned_file_usages:
         metadata["pruned_file_usages"] = [asdict(usage) for usage in pruned_file_usages]
+    if agent_in_progress is not None:
+        metadata["agent_in_progress"] = agent_in_progress
     if stopped:
         metadata["stopped"] = True
     if interrupted:
@@ -130,9 +146,19 @@ def _get_stored_tool_calls(tool_calls: list[dict[str, Any]]) -> list[dict[str, s
 
 @dataclass(frozen=True)
 class CollectedReply:
-    """What a turn streamed: its text, its tool calls, the document sections it drew on, whether the author
-    stopped it, who answered last, the agents that ran its steps, in order, the plan still in
-    progress, if any, and the plan it showed, if any."""
+    """What a turn streamed.
+
+    Attributes:
+        text: The reply's text.
+        tool_calls: The tool calls made in the turn.
+        rag_sections: The document sections the reply used.
+        stopped: Whether the author stopped the turn.
+        routing: Which agent gave the latest answer, if any, and whether the message was refused.
+        agents: The agents that worked on the turn, in order.
+        plan: The plan in progress, or None.
+        plan_snapshot: The plan shown to the author, or None.
+        agent_in_progress: The agent working on a step in progress, or None.
+    """
 
     text: str
     tool_calls: list[dict[str, Any]]
@@ -142,6 +168,7 @@ class CollectedReply:
     agents: list[str]
     plan: ExistingPlan | None
     plan_snapshot: PlanSnapshot | None
+    agent_in_progress: str | None
 
 
 @dataclass(frozen=True)
@@ -515,6 +542,7 @@ class ComposeStreamProcessor:
                     turn_activity.get_plan_left_when_cut_short() if stopped else turn_activity.get_plan_in_progress()
                 ),
                 plan_snapshot=turn_activity.get_plan_snapshot(),
+                agent_in_progress=turn_activity.agent_in_progress,
             )
         except LLM_PROVIDER_API_ERRORS as e:
             logger.error("Streaming failed: %s", e)
@@ -525,6 +553,7 @@ class ComposeStreamProcessor:
                 turn_activity.agents,
                 turn_activity.get_plan_left_when_cut_short(),
                 turn_activity.get_plan_snapshot(),
+                turn_activity.agent_in_progress,
                 bg_session,
             )
             await self._persist_and_emit_error(
@@ -540,6 +569,7 @@ class ComposeStreamProcessor:
                 turn_activity.agents,
                 turn_activity.get_plan_left_when_cut_short(),
                 turn_activity.get_plan_snapshot(),
+                turn_activity.agent_in_progress,
                 bg_session,
             )
             await self._persist_and_emit_error(
@@ -555,11 +585,23 @@ class ComposeStreamProcessor:
         agents: list[str],
         plan: ExistingPlan | None,
         plan_snapshot: PlanSnapshot | None,
+        agent_in_progress: str | None,
         bg_session: AsyncSession,
     ) -> None:
-        """Store what a failed turn wrote before it failed, if anything, as a reply of its own, with the
-        sections it drew on and the plan it showed, marked as interrupted: its last step may have been cut
-        off mid-sentence."""
+        """Save the text a turn wrote before it failed, as a separate reply.
+
+        The reply is marked as interrupted, because it may end mid-sentence.
+
+        Args:
+            text: The text the turn wrote. Nothing is saved when it is empty.
+            rag_sections: The document sections the reply used.
+            tool_calls: The tool calls made in the turn.
+            agents: The agents that worked on the turn.
+            plan: The plan in progress, or None.
+            plan_snapshot: The plan shown to the author, or None.
+            agent_in_progress: The agent working on a step in progress, or None.
+            bg_session: The database session to save the reply with.
+        """
         if not text:
             return
         await self.service.add_message(
@@ -574,6 +616,7 @@ class ComposeStreamProcessor:
                 plan,
                 plan_snapshot=plan_snapshot,
                 pruned_file_usages=self.planner_setup.context.files.pruned_file_usages,
+                agent_in_progress=agent_in_progress,
                 stopped=False,
                 interrupted=True,
             ),
@@ -590,17 +633,25 @@ class ComposeStreamProcessor:
         routing: TurnRouting = TurnRouting(),
         agents: Sequence[str] = (),
         plan_snapshot: PlanSnapshot | None = None,
+        agent_in_progress: str | None = None,
     ) -> StreamedCompletion:
         """Persist the assistant message, emit the done SSE, and return what it completed.
 
         The done payload includes the full message object so the client can update its
-        state without a separate fetch after the stream closes. ``stopped_at`` marks a turn
-        that ended early because the author asked it to, so a boolean ``stopped`` is written
-        into the message metadata (for a page reload to still show it) and onto the done
-        payload itself. ``routing`` is who answered the turn last and ``agents`` the agents that
-        ran, in order; before the model runs there is neither. ``plan`` is the plan
-        still in progress, which before the model runs is the one the turn was given, and ``plan_snapshot``
-        the plan the turn showed.
+        state without a separate fetch after the stream closes.
+
+        Args:
+            full_response: The reply's text.
+            rag_sections: The document sections the reply used.
+            completed_tool_calls: The tool calls made in the turn.
+            bg_session: The database session to save the reply with.
+            plan: The plan in progress, or None. Before the model runs, it is the plan the turn was given.
+            stopped_at: Where the author stopped the turn, or None. A stopped turn gets ``stopped`` in the
+                message metadata, so a page reload still shows it, and in the done payload.
+            routing: Which agent gave the latest answer, if any, and whether the message was refused.
+            agents: The agents that worked on the turn, in order.
+            plan_snapshot: The plan shown to the author, or None.
+            agent_in_progress: The agent working on a step in progress, or None.
 
         Returns:
             The tools this completion executed and when the reply was stored, for the
@@ -616,6 +667,7 @@ class ComposeStreamProcessor:
             plan,
             plan_snapshot=plan_snapshot,
             pruned_file_usages=self.planner_setup.context.files.pruned_file_usages,
+            agent_in_progress=agent_in_progress,
             stopped=stopped,
             interrupted=False,
         )
@@ -679,6 +731,7 @@ class ComposeStreamProcessor:
             reply.routing,
             reply.agents,
             reply.plan_snapshot,
+            reply.agent_in_progress,
         )
 
     async def _run(self, bg_session: AsyncSession) -> StreamedCompletion | None:

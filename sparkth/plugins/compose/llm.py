@@ -513,11 +513,28 @@ async def complete_turn(
 ) -> dict[str, Any]:
     """Run one non-streamed turn on the planner and return its answer.
 
-    The answer is the text a streamed turn would have shown, ``routing`` says who answered it last,
-    ``section_selections`` holds the document sections its steps selected, and ``metadata`` lists the
-    agents the turn's steps went to, every tool call it made and the tokens of all its model replies, the
-    planner's and the agents', and holds the plan still in progress, if any, for the next message to carry
-    on.
+    Args:
+        messages: The conversation so far, ending with the author's message.
+        provider: The chat provider the agents use.
+        max_tool_executions: The most tool calls the turn may make.
+        planner_setup: The planner's agents, its model and the plan to carry on.
+
+    Returns:
+        The reply, with these keys:
+
+        - ``content``: the reply's text.
+        - ``routing``: which agent gave the final answer, if any, and whether the message was refused.
+        - ``section_selections``: the document sections the agents picked.
+        - ``metadata``: a dict with these keys:
+
+          - ``plan``: the plan in progress, if any.
+          - ``agent_in_progress``: the agent working on a step in progress, if any.
+          - ``agents``: the agents that worked on this turn, in order.
+          - ``tool_executions``: the tool calls made in this turn.
+          - ``num_executions``: how many tool calls were made.
+          - ``limit_reached``: whether the turn hit its tool call limit.
+          - ``response_metadata``: the provider's details about the final answer.
+          - ``usage_metadata``: the tokens used by the planner and the agents.
     """
     tokens: list[str] = []
     tool_executions: list[dict[str, Any]] = []
@@ -558,6 +575,7 @@ async def complete_turn(
         "section_selections": turn_activity.section_selections,
         "metadata": {
             **({"plan": asdict(plan_in_progress)} if plan_in_progress is not None else {}),
+            **({"agent_in_progress": turn_activity.agent_in_progress} if turn_activity.agent_in_progress else {}),
             "agents": turn_activity.agents,
             "tool_executions": tool_executions,
             "num_executions": len(tool_executions),
@@ -588,6 +606,8 @@ async def stream_turn(
                                                — a step of that plan, or of ``planner_setup``'s
                                                  existing plan, starting, or having run
       {"type": "plan_dropped"}                 — the planner dropped ``planner_setup``'s existing plan
+      {"type": "step_ended", "agent": str, "outcome": StepOutcome}
+                                               — how a step stands once its agent has replied
       {"type": "token",     "content": str}   — text to display
       {"type": "tool_start","name": str}       — tool execution beginning
       {"type": "tool_end",  "name": str, "failure": ToolFailureKind | None}
@@ -611,6 +631,7 @@ async def stream_turn(
                     | TurnEventType.TOKEN
                     | TurnEventType.TOOL_START
                     | TurnEventType.STRUCTURED_REPLY
+                    | TurnEventType.STEP_ENDED
                 ):
                     yield event
                 case TurnEventType.TOOL_END:

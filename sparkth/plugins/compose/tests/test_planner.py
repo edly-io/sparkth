@@ -1184,6 +1184,32 @@ class TestTurnActivity:
             turn_activity.record(event)
         return turn_activity
 
+    @staticmethod
+    def _step_ended(outcome: StepOutcome) -> dict[str, Any]:
+        return {"type": TurnEventType.STEP_ENDED, "agent": STUB_AGENT.name, "outcome": outcome}
+
+    def test_the_agent_of_a_step_in_progress_is_kept(self) -> None:
+        turn_activity = self._recorded(None, self._step_ended(StepOutcome.IN_PROGRESS))
+
+        assert turn_activity.agent_in_progress == STUB_AGENT.name
+
+    @pytest.mark.parametrize("outcome", [StepOutcome.FINISHED, StepOutcome.FAILED, StepOutcome.RETURNED_TO_PLANNER])
+    def test_a_step_that_ended_any_other_way_leaves_no_agent_in_progress(self, outcome: StepOutcome) -> None:
+        turn_activity = self._recorded(None, self._step_ended(StepOutcome.IN_PROGRESS), self._step_ended(outcome))
+
+        assert turn_activity.agent_in_progress is None
+
+    def test_the_agent_in_progress_a_turn_was_given_is_kept_until_a_step_ends(self) -> None:
+        assert TurnActivity(None, STUB_AGENT.name).agent_in_progress == STUB_AGENT.name
+
+    def test_a_message_returned_to_the_planner_is_remembered(self) -> None:
+        turn_activity = self._recorded(
+            None, self._step_ended(StepOutcome.RETURNED_TO_PLANNER), self._step_ended(StepOutcome.FINISHED)
+        )
+
+        assert turn_activity.was_returned_to_planner
+        assert not self._recorded(None, self._step_ended(StepOutcome.FINISHED)).was_returned_to_planner
+
     def test_each_agent_a_step_went_to_is_kept_in_order(self) -> None:
         turn_activity = self._recorded(None, routed(STUB_AGENT.name), routed(OTHER_AGENT.name))
 

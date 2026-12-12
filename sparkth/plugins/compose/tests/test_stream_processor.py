@@ -494,6 +494,36 @@ class TestAPlannedTurn:
         assert _stored_replies(processor)[-1]["metadata"]["plan"] == asdict(FIRST_IN_PROGRESS)
 
     @pytest.mark.asyncio
+    async def test_the_reply_keeps_the_agent_of_a_step_in_progress(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        events: list[dict[str, Any]] = [
+            routed(STUB_AGENT.name),
+            {"type": "token", "content": "Who are your learners?"},
+            {"type": "step_ended", "agent": STUB_AGENT.name, "outcome": "in_progress"},
+        ]
+        monkeypatch.setattr(STREAM_TURN, partial(replay_turn, events))
+        processor = _make_processor()
+
+        async for _ in processor.stream():
+            pass
+
+        assert _stored_replies(processor)[-1]["metadata"]["agent_in_progress"] == STUB_AGENT.name
+
+    @pytest.mark.asyncio
+    async def test_the_reply_keeps_no_agent_once_its_step_finished(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        events: list[dict[str, Any]] = [
+            routed(STUB_AGENT.name),
+            {"type": "token", "content": "Done."},
+            {"type": "step_ended", "agent": STUB_AGENT.name, "outcome": "finished"},
+        ]
+        monkeypatch.setattr(STREAM_TURN, partial(replay_turn, events))
+        processor = _make_processor()
+
+        async for _ in processor.stream():
+            pass
+
+        assert "agent_in_progress" not in _stored_replies(processor)[-1]["metadata"]
+
+    @pytest.mark.asyncio
     async def test_the_reply_keeps_no_plan_once_its_last_step_ran(self, monkeypatch: pytest.MonkeyPatch) -> None:
         events: list[dict[str, Any]] = [
             plan_step(2, ran=False),
