@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import userEvent from "@testing-library/user-event";
 import { renderWithIntl } from "@/tests/intl";
@@ -7,7 +7,8 @@ import { ApiRequestError } from "@/lib/api";
 import en from "@/core/i18n/catalogs/en";
 import type { PermissionResponse, RoleResponse } from "@/core/permissions/types";
 
-vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token", user: null }) }));
+const auth = vi.hoisted(() => ({ token: "test-token" }));
+vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: auth.token, user: null }) }));
 const nav = vi.hoisted(() => ({ query: "id=7", push: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(nav.query),
@@ -88,9 +89,15 @@ async function findPermission(label: string, user: Pick<typeof userEvent, "click
   return within(list).getByRole("checkbox", { name: label });
 }
 
+/** Answers every permission check as allowed, except `audit.read`. */
+async function denyAuditRead(_token: string, checks: { permission: string }[]) {
+  return checks.map(({ permission }) => permission !== "audit.read");
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   nav.query = "id=7";
+  auth.token = "test-token";
   getRole.mockResolvedValue(ROLE);
   checkPermissions.mockResolvedValue([true, true, true, true, true]);
   listPermissions.mockResolvedValue([
@@ -181,6 +188,50 @@ describe("RolePage", () => {
       "aria-selected",
       "true",
     );
+  });
+
+  it("offers a History tab to someone who can read the audit log", async () => {
+    renderWithIntl(<RolePage />);
+
+    await userEvent.click(await screen.findByRole("tab", { name: "History" }));
+
+    expect(screen.getByRole("tabpanel", { name: "History" })).toBeInTheDocument();
+  });
+
+  it("offers no History tab to someone who cannot read the audit log", async () => {
+    checkPermissions.mockImplementation(denyAuditRead);
+    renderWithIntl(<RolePage />);
+
+    await screen.findByRole("tab", { name: "Assignees" });
+    await waitFor(() =>
+      expect(checkPermissions).toHaveBeenCalledWith("test-token", [
+        { permission: "audit.read", scope: "global" },
+      ]),
+    );
+    await act(async () => {});
+
+    expect(screen.queryByRole("tab", { name: "History" })).not.toBeInTheDocument();
+  });
+
+  it("opens the permissions when the History tab it was on is taken away", async () => {
+    const { rerender } = renderWithIntl(<RolePage />);
+    await userEvent.click(await screen.findByRole("tab", { name: "History" }));
+
+    checkPermissions.mockImplementation(denyAuditRead);
+    auth.token = "new-token";
+    rerender(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>
+        <RolePage />
+      </NextIntlClientProvider>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "Permissions" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      ),
+    );
+    expect(screen.queryByRole("tab", { name: "History" })).not.toBeInTheDocument();
   });
 
   it("shows a spinner while the permissions load", async () => {
@@ -320,11 +371,14 @@ describe("RolePage", () => {
     expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
   });
 
-  it("asks once what the user may do with this role", async () => {
+  it("asks once what the user may do with this role, and once whether they may read its history", async () => {
     renderWithIntl(<RolePage />);
 
     await screen.findByRole("heading", { level: 1, name: "Course author" });
-    expect(checkPermissions).toHaveBeenCalledTimes(1);
+    expect(checkPermissions).toHaveBeenCalledTimes(2);
+    expect(checkPermissions).toHaveBeenCalledWith("test-token", [
+      { permission: "audit.read", scope: "global" },
+    ]);
     expect(checkPermissions).toHaveBeenCalledWith("test-token", [
       { permission: "role.create", scope: "global" },
       { permission: "role.update", scope: "global" },

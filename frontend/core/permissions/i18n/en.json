@@ -174,7 +174,8 @@
         "tabs": {
           "label": "Role sections",
           "permissions": "Permissions",
-          "assignees": "Assignees"
+          "assignees": "Assignees",
+          "history": "History"
         },
         "assignees": {
           "label": "Groups and people with this role",

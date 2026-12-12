@@ -23,13 +23,13 @@ import { usePermissionList, useRoleAccess } from "@/core/permissions/hooks";
 import { ROLES_PATH, getRolePath } from "@/core/permissions/paths";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type { RoleCreate } from "@/core/permissions/types";
+import { usePermissionCheck } from "@/lib/permissions/hooks";
 
 /** The role page's tabs, in the order shown. */
-const TABS = ["permissions", "assignees"] as const;
+const TABS = ["permissions", "assignees", "history"] as const;
 
 /**
- * One role's page, for the role named by `?id=`: its heading and actions, then its permissions and
- * its assignees on two tabs. What the signed-in user may do decides the actions and edits it offers.
+ * One role's page, for the role named by `?id=`, with three tabs: permissions, assignees and history.
  */
 export default function RolePage() {
   const t = useTranslations("permissions.roles.detail");
@@ -48,6 +48,11 @@ export default function RolePage() {
     roleId ?? undefined,
   );
   const { permissionList, load: loadPermissionList } = usePermissionList(token);
+  const canReadHistory =
+    usePermissionCheck(roleId === null ? null : token, "audit.read", { scope: "global" }) ===
+    "allowed";
+  const tabs = canReadHistory ? TABS : TABS.filter((key) => key !== "history");
+  const openTab = tab === "history" && !canReadHistory ? "permissions" : tab;
 
   // Another role opens on its permissions, whichever tab the last one was left on.
   useEffect(() => setTab("permissions"), [roleId]);
@@ -156,9 +161,9 @@ export default function RolePage() {
         onSave={saveDetails}
         onClose={() => setEditing(false)}
       />
-      <Tabs value={tab} onValueChange={setTab} className="space-y-6">
+      <Tabs value={openTab} onValueChange={setTab} className="space-y-6">
         <TabsList aria-label={t("tabs.label")}>
-          {TABS.map((key) => (
+          {tabs.map((key) => (
             <TabsTrigger key={key} value={key}>
               {t(`tabs.${key}`)}
             </TabsTrigger>
@@ -212,6 +217,7 @@ export default function RolePage() {
             />
           )}
         </TabsContent>
+        {canReadHistory && <TabsContent value="history" />}
       </Tabs>
     </div>
   );

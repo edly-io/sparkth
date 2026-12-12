@@ -5,6 +5,7 @@ import {
   fetchAuditCategories,
   fetchAuditEvent,
   fetchAuditEvents,
+  fetchAuditHistory,
 } from "@/core/audit/client";
 import { AUDIT_OUTCOMES, AUDIT_SOURCES } from "@/core/audit/types";
 import { ApiRequestError } from "@/lib/api";
@@ -47,6 +48,23 @@ describe("fetchAuditEvents", () => {
 
     expect(error).toBeInstanceOf(ApiRequestError);
     expect((error as ApiRequestError).status).toBe(403);
+  });
+});
+
+describe("fetchAuditHistory", () => {
+  it("GETs /api/v1/audit/history for the object, from before `beforeId`", async () => {
+    const page = { items: [], next_before_id: null };
+    const spy = mockFetch(page);
+
+    const result = await fetchAuditHistory("test-token", "role", "7", 42);
+
+    const url = new URL(sentRequest(spy).url);
+    expect(url.pathname).toBe("/api/v1/audit/history");
+    expect(url.searchParams.get("target_type")).toBe("role");
+    expect(url.searchParams.get("target_id")).toBe("7");
+    expect(url.searchParams.get("before_id")).toBe("42");
+    expect(sentRequest(spy).headers.get("authorization")).toBe("Bearer test-token");
+    expect(result).toEqual(page);
   });
 });
 
