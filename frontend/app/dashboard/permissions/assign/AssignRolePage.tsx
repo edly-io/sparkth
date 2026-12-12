@@ -130,6 +130,7 @@ export default function AssignRolePage() {
         {step === "role" && (
           <RoleStep
             roles={roles}
+            permissions={permissionList.permissions}
             selectedRole={role}
             onSelectedRoleChange={(chosen) => {
               setRoleId(chosen.id);

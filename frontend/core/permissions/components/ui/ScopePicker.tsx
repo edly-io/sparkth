@@ -100,7 +100,7 @@ export function ScopePicker({
         })}
       </fieldset>
       {value && objectType && (
-        <ObjectSearch
+        <ScopeObjectSearch
           key={value.name}
           objectType={objectType}
           options={objects}
@@ -120,7 +120,7 @@ export function ScopePicker({
 }
 
 /** Selects one of a scope's objects from a search. */
-function ObjectSearch({
+function ScopeObjectSearch({
   objectType,
   options,
   value,

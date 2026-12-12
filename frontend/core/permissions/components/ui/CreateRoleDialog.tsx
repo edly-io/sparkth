@@ -18,10 +18,10 @@ import { Select } from "@/core/components/ui/Select";
 import { Spinner } from "@/core/components/ui/Spinner";
 import { PermissionPicker } from "@/core/permissions/components/ui/PermissionPicker";
 import { RoleDetailsFields } from "@/core/permissions/components/ui/RoleDetailsFields";
-import { usePermissionList } from "@/core/permissions/hooks";
+import { usePermissionList, type PermissionListState } from "@/core/permissions/hooks";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import { toggleItem } from "@/core/permissions/sets";
-import type { RoleCreate, RoleResponse } from "@/core/permissions/types";
+import type { PermissionResponse, RoleCreate, RoleResponse } from "@/core/permissions/types";
 
 /** Where the new role's first permissions come from. */
 type PermissionSource = "none" | "duplicate" | "choose";
@@ -36,12 +36,15 @@ type PermissionSource = "none" | "duplicate" | "choose";
 export function CreateRoleDialog({
   open,
   roles,
+  permissions,
   duplicateOf,
   onCreate,
   onClose,
 }: {
   open: boolean;
   roles: RoleResponse[];
+  /** The permissions to choose from, when the caller has them; left out, the dialog loads them. */
+  permissions?: PermissionResponse[];
   /** One of `roles` to start as a duplicate of: selected when the dialog opens, with its description. */
   duplicateOf?: RoleResponse;
   onCreate: (role: RoleCreate) => Promise<void>;
@@ -56,7 +59,13 @@ export function CreateRoleDialog({
           <DialogDescription>{t("intro")}</DialogDescription>
         </DialogHeader>
         {/* Mounted per opening, so the form starts afresh each time. */}
-        <RoleForm roles={roles} duplicateOf={duplicateOf} onCreate={onCreate} onClose={onClose} />
+        <RoleForm
+          roles={roles}
+          permissions={permissions}
+          duplicateOf={duplicateOf}
+          onCreate={onCreate}
+          onClose={onClose}
+        />
       </DialogContent>
     </Dialog>
   );
@@ -64,11 +73,13 @@ export function CreateRoleDialog({
 
 function RoleForm({
   roles,
+  permissions,
   duplicateOf,
   onCreate,
   onClose,
 }: {
   roles: RoleResponse[];
+  permissions: PermissionResponse[] | undefined;
   duplicateOf: RoleResponse | undefined;
   onCreate: (role: RoleCreate) => Promise<void>;
   onClose: () => void;
@@ -85,14 +96,18 @@ function RoleForm({
   // may only arrive after the dialog opens).
   const duplicateRoleId = selectedRoleId ?? roles[0]?.id;
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
-  const { permissionList, load: loadPermissionList } = usePermissionList(token);
+  const { permissionList: loadedPermissionList, load: loadPermissionList } =
+    usePermissionList(token);
+  const permissionList: PermissionListState = permissions
+    ? { status: "loaded", permissions }
+    : loadedPermissionList;
   const [nameError, setNameError] = useState<string>();
   const [createFailed, setCreateFailed] = useState(false);
   const [creating, setCreating] = useState(false);
 
   useEffect(() => {
-    if (permissionSource === "choose") loadPermissionList();
-  }, [permissionSource, loadPermissionList]);
+    if (permissionSource === "choose" && !permissions) loadPermissionList();
+  }, [permissionSource, permissions, loadPermissionList]);
 
   // The request fields for the permission source chosen: none, the role to duplicate, or a list.
   const getPermissionSourceFields = (): Pick<RoleCreate, "permissions" | "duplicate_of"> => {
