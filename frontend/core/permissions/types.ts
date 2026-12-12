@@ -17,17 +17,15 @@ export type RoleAssignmentResponse = RoleAssignmentListResponse["assignments"][n
 
 /** One object a scope can name, such as a group or a role. */
 export interface ScopeObject {
-  /** What the API knows the object by: a group's or role's id. */
   id: string;
-  /** The object's name as the user reads it, such as "CS staff". */
+  /** The name people read, such as "CS staff". */
   name: string;
 }
 
 /** The scope a role is assigned at, with its object if it names one. */
 export interface Scope {
-  /** Which scope it is, as the API names it: `global`, `group`, `role` and so on. */
+  /** Which scope, such as `global` or `group`. */
   name: ScopeName;
-  /** The object picked, or null for a scope that names none or before one is picked. */
   object: ScopeObject | null;
 }
 

@@ -7,12 +7,8 @@ import { Alert } from "@/core/components/ui/Alert";
 import { Combobox } from "@/core/components/ui/Combobox";
 import { useOptionFilter, useScopeLabel } from "@/core/permissions/hooks";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
-import type { CoreObjectlessScopeName, CoreScopeName } from "@/core/permissions/permissions";
 import type { GroupResponse, RoleResponse, Scope, ScopeObject } from "@/core/permissions/types";
 import type { ScopeName } from "@/lib/permissions/names";
-
-/** A core scope that names an object, such as a group. */
-type ObjectScopeName = Exclude<CoreScopeName, CoreObjectlessScopeName>;
 
 /** The objects a scope names, with the words their search shows. */
 interface ScopeObjects {
@@ -50,14 +46,7 @@ function getScopeObjects(
         showAllLabel: t("roles.showAll"),
         getEmptyMessage: (search) => t("roles.noMatches", { search }),
       };
-    case "plugin":
-    case "user":
-    case null:
-      return null;
     default:
-      // Only scopes that name no object, or a plugin's, are left: a core scope that names one
-      // fails to compile until it has a case above.
-      scope satisfies Exclude<ScopeName, ObjectScopeName>;
       return null;
   }
 }
