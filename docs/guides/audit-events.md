@@ -118,6 +118,10 @@ helper per shape keeps what gets sealed in a single place a reviewer can check.
   evidence of *what* was deleted. Keep it to the identifying field, not the whole row.
 - **Unverified identity goes on the target, never the actor.** A failed login records the typed
   username as `AuditTarget(type="username", id=...)` with an `AnonymousActor`.
+- **Name another object the event involves as `<target type>_id`.** Giving a role to a user targets
+  the user, so its snapshot names the role as `"role_id"`. An object's history then finds the event
+  (see [Reading an object's history](#reading-an-objects-history)). Use the key only for a Sparkth
+  object of that target type; give an outside system's id another name, such as Slack's `team_id`.
 
 **`error_detail` is free text, so it is the riskiest field.** Use `scrub_error_detail(exc)`, which
 strips Pydantic inputs, masks secret-keyed assignments and bounds the length, or a fixed string
@@ -203,6 +207,14 @@ add a third without the same properties.
 Reading the trail never unlocks it. Exports through `/api/v1/audit/events/export` record
 `audit.exported` with the format and filters before streaming, so bulk reads leave a trace, and
 a second, failed `audit.exported` when a batch cannot be read and the file is cut short.
+
+## Reading an object's history
+
+`/api/v1/audit/history?subject_type=role&subject_id=7` returns, newest first and a page at a time,
+every event that targets role 7 or names it in a snapshot as `"role_id"`. Any target type works,
+including a plugin's. Each entry carries its values before and after, so a page can say what
+changed without reading each event. It takes the listing's other filters, such as `from` and `to`,
+and needs `audit.read` at `global`.
 
 ## Tests
 

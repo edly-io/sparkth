@@ -1,5 +1,5 @@
 """Request and response schemas for reading the audit trail: the filter set, one row
-in summary and in full, a page of rows, and the export query."""
+in summary and in full, a page of rows, an object's history, and the export query."""
 
 import re
 from datetime import datetime
@@ -122,4 +122,36 @@ class AuditEventPage(BaseModel):
     """
 
     items: list[AuditEventSummary]
+    next_before_id: int | None
+
+
+class AuditHistoryQuery(AuditEventPageQuery):
+    """The listing's filters and page, kept to the events of one object.
+
+    An event belongs to the object when it targets it, or when its snapshot names it under the
+    key ``<subject_type>_id``.
+    """
+
+    subject_type: str = Field(
+        max_length=100,
+        pattern=r"^[a-z][a-z0-9_]*$",
+        description="The target type of the object whose history to read, such as 'role'.",
+    )
+    subject_id: str = Field(min_length=1, max_length=255, description="The object's id, such as '7'.")
+
+
+class AuditHistoryEntry(AuditEventSummary):
+    """One event of an object's history: its summary, with the values before and after."""
+
+    old_values: dict[str, Any] | None
+    new_values: dict[str, Any] | None
+
+
+class AuditHistoryPage(BaseModel):
+    """A page of an object's history, newest first.
+
+    Pass ``next_before_id`` back as ``before_id`` for the next one.
+    """
+
+    items: list[AuditHistoryEntry]
     next_before_id: int | None
