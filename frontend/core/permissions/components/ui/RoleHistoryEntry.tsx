@@ -9,12 +9,15 @@ import type {
   RoleHistoryMessage,
 } from "@/core/permissions/types";
 
-/** The catalog key of `entry`'s event, or "other" for an event without one. */
-function getRoleHistoryEvent({ category, action }: AuditHistoryEntry): RoleHistoryEvent {
+/** The catalog key of `entry`'s event, or null for an event the history has no name for. */
+function getRoleHistoryEventOrNull({
+  category,
+  action,
+}: AuditHistoryEntry): RoleHistoryEvent | null {
   const key = `${category}.${action}`;
   return Object.hasOwn(ROLE_HISTORY_EVENTS, key)
     ? ROLE_HISTORY_EVENTS[key as keyof typeof ROLE_HISTORY_EVENTS]
-    : "other";
+    : null;
 }
 
 /** The catalog key of `entry`'s message, and the values it fills in. */
@@ -23,7 +26,7 @@ function getEventMessage(
   permissions: PermissionResponse[],
   t: ReturnType<typeof useTranslations<"permissions.roles.detail.history">>,
 ): { key: RoleHistoryMessage; values?: Record<string, string> } {
-  const event = getRoleHistoryEvent(entry);
+  const event = getRoleHistoryEventOrNull(entry);
   switch (event) {
     case "updated": {
       const from = String(entry.old_values?.name ?? "");
@@ -47,7 +50,7 @@ function getEventMessage(
       return { key: event, values: { name } };
     }
     default:
-      return { key: event };
+      return { key: event ?? "other" };
   }
 }
 

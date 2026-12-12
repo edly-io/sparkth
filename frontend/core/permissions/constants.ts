@@ -28,3 +28,18 @@ export const ROLE_HISTORY_EVENTS = {
   "group.role_assigned": "groupAssigned",
   "group.role_revoked": "groupRevoked",
 } as const;
+
+/** The catalog key of each message a role's history can show. */
+export const ROLE_HISTORY_MESSAGES = [
+  "created",
+  "renamed",
+  "described",
+  "deleted",
+  "permissionGranted",
+  "permissionRevoked",
+  "personAssigned",
+  "personRevoked",
+  "groupAssigned",
+  "groupRevoked",
+  "other",
+] as const;
