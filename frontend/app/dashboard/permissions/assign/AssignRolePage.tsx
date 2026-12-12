@@ -132,47 +132,76 @@ export default function AssignRolePage() {
             )}
           </div>
           {step === "who" && (
-            <AssigneeStep
-              assigneeType={assigneeType}
-              onAssigneeTypeChange={setAssigneeType}
-              users={users}
-              onUsersChange={setUsers}
-              offeredGroups={rolesAndGroups.groups}
-              groups={groups}
-              onGroupsChange={setGroups}
-            />
+            <>
+              <AssigneeStep
+                assigneeType={assigneeType}
+                onAssigneeTypeChange={setAssigneeType}
+                users={users}
+                onUsersChange={setUsers}
+                offeredGroups={rolesAndGroups.groups}
+                groups={groups}
+                onGroupsChange={setGroups}
+              />
+              <StepActions
+                label={t("assign.next")}
+                onClick={goToNextStep}
+                disabled={assignees.length === 0}
+              />
+            </>
           )}
           {step === "role" && (
-            <RoleStep
-              roles={roles}
-              permissions={permissionList.permissions}
-              selectedRole={role}
-              onSelectedRoleChange={(chosen) => {
-                setRoleId(chosen.id);
-                setScope(null);
-              }}
-              canCreate={canCreate}
-              onRoleCreated={(created) => {
-                setCreatedRoles((current) => [...current, created]);
-                setRoleId(created.id);
-                setScope(null);
-              }}
-            />
+            <>
+              <RoleStep
+                roles={roles}
+                permissions={permissionList.permissions}
+                selectedRole={role}
+                onSelectedRoleChange={(chosen) => {
+                  setRoleId(chosen.id);
+                  setScope(null);
+                }}
+                canCreate={canCreate}
+                onRoleCreated={(created) => {
+                  setCreatedRoles((current) => [...current, created]);
+                  setRoleId(created.id);
+                  setScope(null);
+                }}
+              />
+              <StepActions
+                label={t("assign.next")}
+                onClick={goToNextStep}
+                disabled={role === null}
+                onBack={goToPreviousStep}
+              />
+            </>
           )}
           {step === "where" && (
-            <ScopeStep
-              role={role}
-              permissions={permissionList.permissions}
-              roles={rolesAndGroups.roles}
-              createdRoles={createdRoles}
-              groups={rolesAndGroups.groups}
-              plugins={pluginsError && plugins.length === 0 ? null : plugins}
-              scope={scope}
-              onScopeChange={(chosen) => {
-                setScope(chosen);
-                assignment.reset();
-              }}
-            />
+            <>
+              <ScopeStep
+                role={role}
+                permissions={permissionList.permissions}
+                roles={rolesAndGroups.roles}
+                createdRoles={createdRoles}
+                groups={rolesAndGroups.groups}
+                plugins={pluginsError && plugins.length === 0 ? null : plugins}
+                scope={scope}
+                onScopeChange={(chosen) => {
+                  setScope(chosen);
+                  assignment.reset();
+                }}
+              />
+              {assignment.error && (
+                <Alert severity="error" className="mt-6">
+                  {assignment.error}
+                </Alert>
+              )}
+              <StepActions
+                label={t("assign.submit")}
+                onClick={assignRole}
+                disabled={!isScopeSelected(scope)}
+                loading={assignment.isSaving}
+                onBack={goToPreviousStep}
+              />
+            </>
           )}
         </section>
       )}
@@ -182,35 +211,6 @@ export default function AssignRolePage() {
           assigneeNames={assignees.map(({ name }) => name)}
           scope={scope}
           headingRef={stepHeading}
-        />
-      )}
-      {assignment.error && (
-        <Alert severity="error" className="mt-6">
-          {assignment.error}
-        </Alert>
-      )}
-      {step === "who" && (
-        <StepActions
-          label={t("assign.next")}
-          onClick={goToNextStep}
-          disabled={assignees.length === 0}
-        />
-      )}
-      {step === "role" && (
-        <StepActions
-          label={t("assign.next")}
-          onClick={goToNextStep}
-          disabled={role === null}
-          onBack={goToPreviousStep}
-        />
-      )}
-      {step === "where" && (
-        <StepActions
-          label={t("assign.submit")}
-          onClick={assignRole}
-          disabled={!isScopeSelected(scope)}
-          loading={assignment.isSaving}
-          onBack={goToPreviousStep}
         />
       )}
     </div>
