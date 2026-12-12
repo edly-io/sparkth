@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field, replace
 
 from sparkth.lib.llm import count_tokens
-from sparkth.lib.rag import RetrievedChunk, SectionRef, SectionSelection, get_section_chunks
+from sparkth.lib.rag import DocumentSections, RetrievedChunk, SectionRef, SectionSelection, get_section_chunks
 from sparkth.plugins.compose.config import get_compose_settings
 from sparkth.plugins.compose.constants import NO_SECTION_MATCHED, SECTIONS_ADDED_HEADING
 from sparkth.plugins.compose.context.source import ContextSource
@@ -30,6 +30,18 @@ class ContextSection:
         """
         first_chunk = self.chunks[0]
         return SectionRef(chapter=first_chunk.chapter, section=first_chunk.section, subsection=first_chunk.subsection)
+
+
+class ContextDocument(DocumentSections):
+    """An attached document in the context, as saved with a reply.
+
+    Attributes:
+        document_id: The document the sections belong to.
+        name: What the document was called when the reply was saved.
+        sections: The headings of each of its sections in the context.
+    """
+
+    name: str
 
 
 @dataclass
@@ -62,6 +74,21 @@ class DocumentContext(ContextSource):
                 chunks_by_section.setdefault((chunk.chapter, chunk.section, chunk.subsection), []).append(chunk)
             self.sections.extend(ContextSection(document.document_id, chunks) for chunks in chunks_by_section.values())
         self.prune()
+
+    def get_context_documents(self) -> list[ContextDocument]:
+        """Get each document in the context with its name and the headings of its sections, to save with a reply.
+
+        Returns:
+            The documents, in the order their first section was added.
+        """
+        context_documents: dict[int, ContextDocument] = {}
+        for section in self.sections:
+            context_document = context_documents.setdefault(
+                section.document_id,
+                ContextDocument(document_id=section.document_id, name=section.chunks[0].source_name, sections=[]),
+            )
+            context_document.sections.append(section.section_ref)
+        return list(context_documents.values())
 
     def get_selected_sections_summary(self, section_selection: SectionSelection) -> str:
         """Get a summary of the selected sections in the context, for the planner to read.

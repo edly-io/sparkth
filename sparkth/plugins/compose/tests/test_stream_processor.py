@@ -21,6 +21,7 @@ from sparkth.lib.llm import get_provider
 from sparkth.lib.mcp.hooks import Tool
 from sparkth.lib.rag import (
     DocumentSections,
+    RetrievedChunk,
     SectionRef,
     SectionSelection,
     bind_readable_document_ids,
@@ -29,6 +30,7 @@ from sparkth.lib.testing import AddTranslation, ScriptedChatModel
 from sparkth.plugins.compose.analytics import AnalyticsAttribution, StopPoint
 from sparkth.plugins.compose.constants import SSE_HEARTBEAT
 from sparkth.plugins.compose.context import Context
+from sparkth.plugins.compose.context.documents import ContextSection, DocumentContext
 from sparkth.plugins.compose.context.files import FileContext, FileUsage
 from sparkth.plugins.compose.detached import join_live_tasks
 from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep
@@ -1114,3 +1116,48 @@ class TestStreamHeartbeat:
         chunks = [chunk async for chunk in processor.stream()]
 
         assert all(chunk.startswith("data: ") for chunk in chunks)
+
+
+class TestTheContextsDocumentSections:
+    """The documents in the context reach the stored reply."""
+
+    CONTEXT = Context(
+        documents=DocumentContext(
+            [
+                ContextSection(
+                    10, [RetrievedChunk("Biology.pdf", "Cells", "Nucleus", None, "The nucleus holds the DNA.")]
+                )
+            ]
+        )
+    )
+    SAVED_CONTEXT = {
+        "documents": [
+            {
+                "document_id": 10,
+                "name": "Biology.pdf",
+                "sections": [{"chapter": "Cells", "section": "Nucleus", "subsection": None}],
+            }
+        ]
+    }
+
+    @pytest.mark.asyncio
+    async def test_a_reply_is_stored_with_them(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A reply is stored with the documents in the context and the headings of their sections."""
+        monkeypatch.setattr(STREAM_TURN, HELLO_WORLD_TURN)
+        processor = _make_processor(context=self.CONTEXT)
+
+        async for _ in processor.stream():
+            pass
+
+        assert _stored_replies(processor)[-1]["metadata"]["context"] == self.SAVED_CONTEXT
+
+    @pytest.mark.asyncio
+    async def test_a_reply_cut_off_by_a_failure_is_stored_with_them(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A reply that a failure cut off is still stored with them."""
+        monkeypatch.setattr(STREAM_TURN, _failing_mid_reply)
+        processor = _make_processor(context=self.CONTEXT)
+
+        async for _ in processor.stream():
+            pass
+
+        assert _stored_replies(processor)[0]["metadata"]["context"] == self.SAVED_CONTEXT

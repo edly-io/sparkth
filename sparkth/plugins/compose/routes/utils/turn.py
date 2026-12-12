@@ -50,7 +50,7 @@ from sparkth.plugins.compose.models import Conversation, Message
 from sparkth.plugins.compose.permissions import CONVERSATION_WRITE
 from sparkth.plugins.compose.planner import PlannerSetup
 from sparkth.plugins.compose.routes.dependencies import TurnDependencies
-from sparkth.plugins.compose.routes.utils import get_existing_plan_or_none
+from sparkth.plugins.compose.routes.utils import get_existing_plan_or_none, get_saved_section_selection_or_none
 from sparkth.plugins.compose.routes.utils.live_turns import (
     claim_conversation,
     release_conversation,
@@ -399,15 +399,19 @@ async def _list_attached_documents(turn: _Turn) -> list[Document]:
     return attached_documents
 
 
-def _build_planner_setup(
+async def _build_planner_setup(
     turn: _Turn, agents: list[Agent], conversation_messages: list[Message], file_context: FileContext
 ) -> PlannerSetup:
     """Return the planner's inputs for the turn.
 
+    The document sections saved with the latest reply are fetched again, so only the sections of a document
+    the turn may still read are in the context.
+
     Args:
         turn: The turn's data.
         agents: The agents the planner can hand the message to.
-        conversation_messages: The conversation's stored messages, which may carry a plan to continue.
+        conversation_messages: The conversation's saved messages, which may carry a plan to continue and
+            the document sections in the context.
         file_context: The conversation's uploaded files, cut to their token cap.
 
     Returns:
@@ -421,12 +425,11 @@ def _build_planner_setup(
         else turn.model
     )
     planner_llm = get_provider(turn.provider_name, turn.api_key, planner_model, temperature=0).create_llm()
-    return PlannerSetup(
-        agents,
-        planner_llm,
-        get_existing_plan_or_none(conversation_messages),
-        Context(files=file_context),
-    )
+    context = Context(files=file_context)
+    saved_section_selection = get_saved_section_selection_or_none(conversation_messages)
+    if saved_section_selection is not None:
+        await context.documents.add_selected_sections(saved_section_selection)
+    return PlannerSetup(agents, planner_llm, get_existing_plan_or_none(conversation_messages), context)
 
 
 def _build_stream_processor(
@@ -490,6 +493,9 @@ async def _complete_reply(
     pruned_file_usages = planner_setup.context.files.pruned_file_usages
     if pruned_file_usages:
         response["metadata"]["pruned_file_usages"] = [asdict(usage) for usage in pruned_file_usages]
+    context_documents = planner_setup.context.documents.get_context_documents()
+    if context_documents:
+        response["metadata"]["context"] = {"documents": [document.model_dump() for document in context_documents]}
     tokens_used = response["metadata"].get("usage_metadata", {}).get("total_tokens")
     tool_calls = response.get("tool_calls")
 
@@ -695,7 +701,7 @@ async def run_turn(
             temperature=request.temperature,
         )
         messages = assemble_provider_messages(request, conversation_messages, attached_documents)
-        planner_setup = _build_planner_setup(turn, agents, conversation_messages, file_context)
+        planner_setup = await _build_planner_setup(turn, agents, conversation_messages, file_context)
 
         if request.stream:
             processor = _build_stream_processor(turn, provider, messages, planner_setup)

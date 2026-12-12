@@ -32,6 +32,11 @@ again. The planner reads a short summary as the step's result. The summary lists
 and headings, or says that no section matched. The sections share the context with the uploaded files and are cut
 to `COMPOSE_CONTEXT_TOKEN_CAP` tokens.
 
+Each reply is saved with the id and name of each document in the context and the headings of its sections, not
+their text. The next message fetches the text of those sections again, so they are in its context before any step runs.
+The sections of a document that is no longer attached, ready or readable are left out. An error message saves no
+context, so the next message reads the reply before it.
+
 ## What `rag` may read
 
 Only documents that are attached to the conversation the turn belongs to and that the requesting user owns. The route
