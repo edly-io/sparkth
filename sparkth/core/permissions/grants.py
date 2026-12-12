@@ -86,13 +86,13 @@ def create_grant_audit_snapshot(
 ) -> dict[str, int | str | None]:
     """Build the audit snapshot of a role given at a scope, to a user or to a group.
 
-    Takes the scope's stored name, so a grant whose scope kind is no longer registered can
+    Takes the scope's stored name, so a grant whose scope is no longer registered can
     still be snapshotted from its own row.
 
     Args:
         role_id: The role given.
         role_name: That role's name when the grant changed.
-        scope_name: The scope kind it is given at.
+        scope_name: The scope it is given at.
         scope_object_id: The object the scope names, or None for a scope that names none.
 
     Returns:
