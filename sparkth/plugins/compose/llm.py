@@ -371,8 +371,17 @@ def _planner_for_turn(
     provider: BaseChatProvider,
     max_tool_executions: int,
 ) -> CompiledStateGraph[Any, AuditModelInfo, Any, Any]:
-    """The turn's planner on ``planner_setup``'s model, handing off to its agents, which each run on the
-    provider's model with their own prompt and their own tools, and carrying on its existing plan.
+    """Build the planner for one turn.
+
+    Each agent runs on the provider's model, with the agent's own prompt and tools.
+
+    Args:
+        planner_setup: The planner's model and agents, the existing plan and the agent in progress.
+        provider: The provider of the agents' model.
+        max_tool_executions: The most tool calls an agent may make in one step.
+
+    Returns:
+        The planner.
     """
     # Made to stream, so a reply reaches the author as it is written: a model made with streaming off
     # writes the whole reply first.
@@ -396,6 +405,7 @@ def _planner_for_turn(
         ],
         existing_plan=planner_setup.existing_plan,
         context=planner_setup.context,
+        agent_in_progress=planner_setup.agent_in_progress,
     )
 
 
@@ -541,7 +551,7 @@ async def complete_turn(
     limit_reached = False
     usage: UsageMetadata | None = None
     final: AIMessage | None = None
-    turn_activity = TurnActivity(planner_setup.existing_plan)
+    turn_activity = TurnActivity(planner_setup.existing_plan, planner_setup.agent_in_progress)
     events = _turn_events(messages, provider, max_tool_executions, planner_setup)
     async with aclosing(events):
         async for event in events:

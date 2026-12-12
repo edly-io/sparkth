@@ -220,6 +220,26 @@ class TestAnUnfinishedPlan:
         assert [call.kwargs["planner_setup"].existing_plan for call in turn.await_args_list] == [None, plan]
 
 
+class TestAStepInProgress:
+    async def test_the_next_message_is_given_the_agent_in_progress_saved_with_the_latest_reply(
+        self, client: AsyncClient, current_user: User, session: AsyncSession, stub_agent: Agent
+    ) -> None:
+        config_id = await _seed_llm_config(session, current_user.id or 1)
+        conversation_uuid = await _seed_conversation(session, current_user.id or 1)
+        metadata = {"agent_in_progress": stub_agent.name}
+        reply = {"content": "Who are your learners?", "metadata": metadata, "routing": TurnRouting()}
+
+        with (
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_provider()),
+            patch("sparkth.plugins.compose.routes.utils.turn.complete_turn", new=AsyncMock(return_value=reply)) as turn,
+        ):
+            await _turn(client, config_id, conversation_uuid)
+            await _turn(client, config_id, conversation_uuid)
+
+        given = [call.kwargs["planner_setup"].agent_in_progress for call in turn.await_args_list]
+        assert given == [None, stub_agent.name]
+
+
 class TestOneAssistantPerTurn:
     async def test_a_message_no_agent_covers_is_refused(
         self, client: AsyncClient, current_user: User, session: AsyncSession, stub_agent: Agent
