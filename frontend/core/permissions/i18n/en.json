@@ -245,6 +245,9 @@
       "scope": {
         "intro": "A role given for a bigger scope also covers everything inside it.",
         "none": "This role can't be given at any scope offered here.",
+        "plugin": {
+          "description": "Only inside a single plugin."
+        },
         "group": {
           "description": "Manage a single group and its members."
         },
@@ -257,6 +260,11 @@
         "global": {
           "description": "Everywhere, including everything listed here.",
           "warning": "<strong>This applies everywhere in Sparkth</strong>, including every plugin and every user's records."
+        },
+        "plugins": {
+          "which": "Which plugin",
+          "placeholder": "Search plugins by name",
+          "loadFailed": "Couldn't load the plugins. Try again later."
         },
         "groups": {
           "which": "Which group",
@@ -281,6 +289,11 @@
         "noMatches": "No user matches “{search}”. Users need a Sparkth account before they can get a role.",
         "limitReached": "You've added {max, number} users, the most one assignment can take.",
         "selectedLabel": "Selected users"
+      },
+      "plugins": {
+        "listLabel": "Matching plugins",
+        "showAll": "Show all plugins",
+        "noMatches": "No plugin matches “{search}”."
       },
       "groups": {
         "label": "Find groups",

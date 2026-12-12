@@ -3,6 +3,8 @@ import {
   type CoreObjectlessScopeName,
 } from "@/core/permissions/permissions";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
+import { displayNameOf } from "@/core/plugins/metadata";
+import type { PluginState } from "@/core/plugins/types";
 import type {
   GroupResponse,
   ObjectsByScope,
@@ -36,10 +38,17 @@ export function getRoleScopes(role: RoleResponse, permissions: PermissionRespons
     .sort();
 }
 
-/** The groups and roles a scope can name, a role by its readable name. */
-export function getObjectsByScope(groups: GroupResponse[], roles: RoleResponse[]): ObjectsByScope {
+/** The groups, roles and plugins a scope can name, leaving out the plugins when they failed to load. */
+export function getObjectsByScope(
+  groups: GroupResponse[],
+  roles: RoleResponse[],
+  plugins: PluginState[] | null,
+): ObjectsByScope {
   return {
     group: groups.map((group) => ({ id: String(group.id), name: group.name })),
     role: roles.map((role) => ({ id: String(role.id), name: formatRoleName(role.name) })),
+    ...(plugins && {
+      plugin: plugins.map((plugin) => ({ id: plugin.plugin_name, name: displayNameOf(plugin) })),
+    }),
   };
 }

@@ -32,6 +32,14 @@ function getScopeSearchLabels(
         showAllLabel: t("groups.showAll"),
         getEmptyMessage: (search) => t("groups.noMatches", { search }),
       };
+    case "plugin":
+      return {
+        label: t("scope.plugins.which"),
+        placeholder: t("scope.plugins.placeholder"),
+        listLabel: t("plugins.listLabel"),
+        showAllLabel: t("plugins.showAll"),
+        getEmptyMessage: (search) => t("plugins.noMatches", { search }),
+      };
     case "role":
       return {
         label: t("scope.roles.which"),

@@ -6,6 +6,7 @@ import {
   isObjectlessScope,
 } from "@/core/permissions/scopes";
 import type { GroupResponse, PermissionResponse, RoleResponse } from "@/core/permissions/types";
+import type { PluginState } from "@/core/plugins/types";
 
 describe("getStoredScope", () => {
   it("is the scope kind alone when the scope names no object", () => {
@@ -87,9 +88,34 @@ describe("getObjectsByScope", () => {
       risks: [],
     };
 
-    expect(getObjectsByScope([group], [role])).toEqual({
+    expect(getObjectsByScope([group], [role], [])).toEqual({
       group: [{ id: "3", name: "CS staff" }],
       role: [{ id: "5", name: "Course author" }],
+      plugin: [],
     });
+  });
+
+  it("names each plugin by its display name", () => {
+    const openedx: PluginState = {
+      plugin_name: "openedx",
+      enabled: true,
+      system_enabled: true,
+      config: {},
+      config_schema: {},
+      is_core: true,
+      display: { display_name: "Open edX", description: "", icon: null },
+      sidebar: null,
+      has_frontend: true,
+      masked_secrets: {},
+      secrets_set: [],
+    };
+
+    expect(getObjectsByScope([], [], [openedx]).plugin).toEqual([
+      { id: "openedx", name: "Open edX" },
+    ]);
+  });
+
+  it("names no plugins when they could not be loaded", () => {
+    expect(getObjectsByScope([], [], null)).not.toHaveProperty("plugin");
   });
 });

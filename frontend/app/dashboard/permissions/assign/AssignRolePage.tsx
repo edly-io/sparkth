@@ -21,6 +21,7 @@ import type {
   Scope,
   SelectedUser,
 } from "@/core/permissions/types";
+import { usePluginContext } from "@/core/plugins/context";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
 import { useRolesAndGroups } from "./hooks";
 import { RoleStep } from "./RoleStep";
@@ -40,6 +41,7 @@ export default function AssignRolePage() {
   const { canCreate } = useRoleAccess(token);
   const rolesAndGroups = useRolesAndGroups();
   const { permissionList, load: loadPermissionList } = usePermissionList(token);
+  const { plugins, loading: pluginsLoading, error: pluginsError } = usePluginContext();
   const [step, setStep] = useState<AssignmentStep>("who");
   const [assigneeType, setAssigneeType] = useState<AssigneeType>("users");
   const [users, setUsers] = useState<SelectedUser[]>([]);
@@ -69,6 +71,7 @@ export default function AssignRolePage() {
   if (
     rolesAndGroups.status !== "loaded" ||
     permissionList.status !== "loaded" ||
+    pluginsLoading ||
     access.includes("checking")
   ) {
     return (
@@ -150,6 +153,7 @@ export default function AssignRolePage() {
             roles={rolesAndGroups.roles}
             createdRoles={createdRoles}
             groups={rolesAndGroups.groups}
+            plugins={pluginsError && plugins.length === 0 ? null : plugins}
             scope={scope}
             onScopeChange={setScope}
           />

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { renderWithIntl } from "@/tests/intl";
 import { ScopePicker } from "@/core/permissions/components/ui/ScopePicker";
 import { getObjectsByScope } from "@/core/permissions/scopes";
-import type { GroupResponse, RoleResponse, Scope } from "@/core/permissions/types";
+import type { GroupResponse, RoleResponse, Scope, ScopeObject } from "@/core/permissions/types";
 import type { ScopeName } from "@/lib/permissions/names";
 
 const COURSE_AUTHOR: RoleResponse = {
@@ -33,10 +33,14 @@ const MATH: GroupResponse = {
   member_count: 0,
   role_count: 0,
 };
+const PLUGINS: ScopeObject[] = [
+  { id: "openedx", name: "Open edX" },
+  { id: "compose", name: "Compose" },
+];
 
 /** A scope picker that keeps its own choice and reports every change to `onChange`. */
 function Picker({
-  scopes = ["global", "group", "role", "whitelist"],
+  scopes = ["global", "group", "plugin", "role", "whitelist"],
   onChange = () => {},
 }: {
   scopes?: ScopeName[];
@@ -46,7 +50,7 @@ function Picker({
   return (
     <ScopePicker
       scopes={scopes}
-      objects={getObjectsByScope([CS_STAFF, MATH], [COURSE_AUTHOR])}
+      objects={{ ...getObjectsByScope([CS_STAFF, MATH], [COURSE_AUTHOR], null), plugin: PLUGINS }}
       value={choice}
       onChange={(next) => {
         setChoice(next);
@@ -64,6 +68,7 @@ describe("ScopePicker", () => {
     expect(scopes.map((scope) => scope.closest("label")?.textContent)).toEqual([
       "Whole platformEverywhere, including everything listed here.",
       "GroupManage a single group and its members.",
+      "PluginOnly inside a single plugin.",
       "RoleManage a single role and who has it.",
       "Registration whitelistWho may sign up to Sparkth.",
     ]);
@@ -157,6 +162,23 @@ describe("ScopePicker", () => {
     });
   });
 
+  it("asks which plugin for one plugin, and chooses the plugin picked", async () => {
+    const onChange = vi.fn();
+    renderWithIntl(<Picker onChange={onChange} />);
+
+    await userEvent.click(screen.getByRole("radio", { name: /^Plugin/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Show all plugins" }));
+    expect(screen.getByRole("listbox", { name: "Matching plugins" }).textContent).toBe(
+      "Open edXCompose",
+    );
+    await userEvent.click(screen.getByRole("option", { name: "Open edX" }));
+
+    expect(onChange).toHaveBeenLastCalledWith({
+      name: "plugin",
+      object: { id: "openedx", name: "Open edX" },
+    });
+  });
+
   it("forgets the group picked once the search changes", async () => {
     const onChange = vi.fn();
     renderWithIntl(<Picker onChange={onChange} />);
@@ -189,6 +211,15 @@ describe("ScopePicker", () => {
     expect(screen.getByRole("status")).toHaveTextContent("No group matches “zz”.");
   });
 
+  it("says when no plugin matches the search", async () => {
+    renderWithIntl(<Picker />);
+    await userEvent.click(screen.getByRole("radio", { name: /^Plugin/ }));
+
+    await userEvent.type(screen.getByRole("combobox", { name: "Which plugin" }), "zz");
+
+    expect(screen.getByRole("status")).toHaveTextContent("No plugin matches “zz”.");
+  });
+
   it("keeps the group picked when its scope is clicked again", async () => {
     const onChange = vi.fn();
     renderWithIntl(<Picker onChange={onChange} />);
@@ -205,7 +236,7 @@ describe("ScopePicker", () => {
 
   it("moves between the scopes with the arrow keys", async () => {
     renderWithIntl(<Picker />);
-    await userEvent.click(screen.getByRole("radio", { name: /^Group/ }));
+    await userEvent.click(screen.getByRole("radio", { name: /^Plugin/ }));
 
     await userEvent.keyboard("{ArrowRight}");
 

@@ -245,6 +245,9 @@
       "scope": {
         "intro": "Un rol dado para un ámbito más amplio también cubre todo lo que contiene.",
         "none": "Este rol no se puede dar en ninguno de los ámbitos que se ofrecen aquí.",
+        "plugin": {
+          "description": "Solo dentro de un único plugin."
+        },
         "group": {
           "description": "Gestionar un solo grupo y sus miembros."
         },
@@ -257,6 +260,11 @@
         "global": {
           "description": "En todas partes, incluido todo lo que aparece aquí.",
           "warning": "<strong>Esto se aplica en todo Sparkth</strong>, incluidos todos los plugins y los registros de cada usuario."
+        },
+        "plugins": {
+          "which": "Qué plugin",
+          "placeholder": "Busca plugins por nombre",
+          "loadFailed": "No se pudieron cargar los plugins. Inténtalo más tarde."
         },
         "groups": {
           "which": "Qué grupo",
@@ -281,6 +289,11 @@
         "noMatches": "Ningún usuario coincide con «{search}». Un usuario necesita una cuenta de Sparkth para recibir un rol.",
         "limitReached": "Has añadido {max, number} usuarios, el máximo para una asignación.",
         "selectedLabel": "Usuarios elegidos"
+      },
+      "plugins": {
+        "listLabel": "Plugins que coinciden",
+        "showAll": "Mostrar todos los plugins",
+        "noMatches": "Ningún plugin coincide con «{search}»."
       },
       "groups": {
         "label": "Buscar grupos",
