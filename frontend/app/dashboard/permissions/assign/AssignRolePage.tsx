@@ -25,7 +25,7 @@ import { usePermissionChecks } from "@/lib/permissions/hooks";
 import { AssignmentBanner } from "./AssignmentBanner";
 import { useAssignRole, useRolesAndGroups } from "./hooks";
 import { RoleStep } from "./RoleStep";
-import { StepButtons } from "./StepButtons";
+import { StepActions } from "./StepActions";
 import { ScopeStep } from "./ScopeStep";
 import { StepList } from "./StepList";
 import { AssigneeStep } from "./AssigneeStep";
@@ -190,14 +190,14 @@ export default function AssignRolePage() {
         </Alert>
       )}
       {step === "who" && (
-        <StepButtons
+        <StepActions
           label={t("assign.next")}
           onClick={goToNextStep}
           disabled={assignees.length === 0}
         />
       )}
       {step === "role" && (
-        <StepButtons
+        <StepActions
           label={t("assign.next")}
           onClick={goToNextStep}
           disabled={role === null}
@@ -205,7 +205,7 @@ export default function AssignRolePage() {
         />
       )}
       {step === "where" && (
-        <StepButtons
+        <StepActions
           label={t("assign.submit")}
           onClick={assignRole}
           disabled={!isScopeSelected(scope)}

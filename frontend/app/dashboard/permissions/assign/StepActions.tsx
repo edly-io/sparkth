@@ -5,8 +5,8 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/core/components/ui/Button";
 import { PEOPLE_AND_ACCESS_PATH } from "@/core/permissions/paths";
 
-/** The buttons under a step of the Assign role page. */
-export function StepButtons({
+/** The row of actions under a step of the Assign role page: Cancel, Back and the step's own button. */
+export function StepActions({
   label,
   onClick,
   disabled,
