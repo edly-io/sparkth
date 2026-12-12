@@ -7,11 +7,13 @@ import { createRole } from "@/core/permissions/client";
 import { CreateRoleDialog } from "@/core/permissions/components/ui/CreateRoleDialog";
 import { RolePicker } from "@/core/permissions/components/ui/RolePicker";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
-import type { RoleCreate, RoleResponse } from "@/core/permissions/types";
+import type { PermissionResponse, RoleCreate, RoleResponse } from "@/core/permissions/types";
 
 interface RoleStepProps {
   /** Every role, the default ones included. */
   roles: RoleResponse[];
+  /** Every permission, for a role created here to choose from. */
+  permissions: PermissionResponse[];
   selectedRole: RoleResponse | null;
   onSelectedRoleChange: (role: RoleResponse) => void;
   canCreate: boolean;
@@ -21,6 +23,7 @@ interface RoleStepProps {
 /** The step that picks the role to give, or creates one. */
 export function RoleStep({
   roles,
+  permissions,
   selectedRole,
   onSelectedRoleChange,
   canCreate,
@@ -67,6 +70,7 @@ export function RoleStep({
       <CreateRoleDialog
         open={creatingRole}
         roles={roles}
+        permissions={permissions}
         onCreate={createAndSelectRole}
         onClose={() => setCreatingRole(false)}
       />

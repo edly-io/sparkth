@@ -220,8 +220,8 @@
     "assign": {
       "title": "Assign role",
       "subtitle": "Choose who gets access, which role they get, and where it applies.",
-      "loading": "Loading the roles and groups…",
-      "loadFailed": "Couldn't load the roles and groups. Try again later.",
+      "loading": "Loading the page…",
+      "loadFailed": "Couldn't load the page. Try again later.",
       "steps": {
         "label": "Steps",
         "who": "Who",
@@ -241,6 +241,31 @@
         "heading": "Role",
         "defaultRolesNote": "{count, plural, one {{roles} isn't listed: everyone gets it automatically.} other {{roles} aren't listed: everyone gets them automatically.}}",
         "createRole": "Need something else? <button>Create a role</button>."
+      },
+      "scope": {
+        "intro": "A role given for a bigger scope also covers everything inside it.",
+        "none": "This role can't be given at any scope offered here.",
+        "group": {
+          "description": "Manage a single group and its members."
+        },
+        "role": {
+          "description": "Manage a single role and who has it."
+        },
+        "whitelist": {
+          "description": "Who may sign up to Sparkth."
+        },
+        "global": {
+          "description": "Everywhere, including everything listed here.",
+          "warning": "<strong>This applies everywhere in Sparkth</strong>, including every plugin and every user's records."
+        },
+        "groups": {
+          "which": "Which group",
+          "placeholder": "Search groups by name"
+        },
+        "roles": {
+          "which": "Which role",
+          "placeholder": "Search roles by name"
+        }
       },
       "next": "Next",
       "back": "Back",

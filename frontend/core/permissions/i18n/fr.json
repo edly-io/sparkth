@@ -220,8 +220,8 @@
     "assign": {
       "title": "Attribuer un rôle",
       "subtitle": "Choisissez qui reçoit l'accès, quel rôle, et où il s'applique.",
-      "loading": "Chargement des rôles et des groupes…",
-      "loadFailed": "Impossible de charger les rôles et les groupes. Réessayez plus tard.",
+      "loading": "Chargement de la page…",
+      "loadFailed": "Impossible de charger la page. Réessayez plus tard.",
       "steps": {
         "label": "Étapes",
         "who": "Qui",
@@ -241,6 +241,31 @@
         "heading": "Rôle",
         "defaultRolesNote": "{count, plural, one {{roles} n'est pas proposé : tout le monde le reçoit automatiquement.} other {{roles} ne sont pas proposés : tout le monde les reçoit automatiquement.}}",
         "createRole": "Besoin d'autre chose ? <button>Créez un rôle</button>."
+      },
+      "scope": {
+        "intro": "Un rôle donné pour une portée plus large couvre aussi tout ce qu'elle contient.",
+        "none": "Ce rôle ne peut être donné à aucune des portées proposées ici.",
+        "group": {
+          "description": "Gérer un seul groupe et ses membres."
+        },
+        "role": {
+          "description": "Gérer un seul rôle et qui le détient."
+        },
+        "whitelist": {
+          "description": "Qui peut s'inscrire à Sparkth."
+        },
+        "global": {
+          "description": "Partout, y compris tout ce qui est listé ici.",
+          "warning": "<strong>Ceci s'applique partout dans Sparkth</strong>, y compris chaque plugin et les données de chaque utilisateur."
+        },
+        "groups": {
+          "which": "Quel groupe",
+          "placeholder": "Rechercher un groupe par nom"
+        },
+        "roles": {
+          "which": "Quel rôle",
+          "placeholder": "Rechercher un rôle par nom"
+        }
       },
       "next": "Suivant",
       "back": "Retour",
