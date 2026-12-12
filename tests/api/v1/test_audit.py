@@ -18,12 +18,14 @@ from sqlmodel.sql.expression import SelectOfScalar
 
 from sparkth.core.audit.models import AuditEvent
 from sparkth.core.models.user import User
+from sparkth.core.permissions.models import Group
 from sparkth.lib.audit import record_event
 from sparkth.lib.audit.context import UserActor
 from sparkth.lib.audit.events import (
     AuditChange,
     AuditOutcome,
     AuditTarget,
+    GroupRoleAssignedAuditEvent,
     LoginAuditEvent,
     RoleAssignedAuditEvent,
     RoleUnassignedAuditEvent,
@@ -463,3 +465,35 @@ async def test_history_needs_a_target_type_and_id(
 
     assert (await client.get(HISTORY_URL, params={"target_type": "role"})).status_code == 422
     assert (await client.get(HISTORY_URL, params={"target_id": "42"})).status_code == 422
+
+
+async def test_history_names_the_person_or_group_an_event_targets(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    await _grant(session, current_user)
+    sara = User(name="Sara Ahmed", username="sara", email="sara@example.com", hashed_password="x")
+    staff = Group(name="CS staff")
+    session.add_all([sara, staff])
+    await session.flush()
+    sara.soft_delete()
+    for target in (
+        AuditTarget(type="user", id=str(sara.id)),
+        AuditTarget(type="group", id=str(staff.id)),
+        AuditTarget(type="user", id="999999"),
+    ):
+        event_type = GroupRoleAssignedAuditEvent if target.type == "group" else RoleAssignedAuditEvent
+        await record_event(
+            session,
+            event_type(
+                outcome=AuditOutcome.SUCCESS, actor=ALICE, target=target, change=AuditChange(new={"role_id": 42})
+            ),
+        )
+    await record_event(
+        session,
+        RoleUpdatedAuditEvent(outcome=AuditOutcome.SUCCESS, actor=ALICE, target=AuditTarget(type="role", id="42")),
+    )
+    await session.commit()
+
+    items = (await client.get(HISTORY_URL, params=ROLE_42)).json()["items"]
+
+    assert [i["target_label"] for i in items] == [None, None, "CS staff", "Sara Ahmed"]

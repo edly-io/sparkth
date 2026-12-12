@@ -16,6 +16,8 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql.expression import SelectOfScalar
 
+from sparkth.core.models.user import User
+from sparkth.core.permissions.models import Group
 from sparkth.lib.audit import record_event_now, scrub_error_detail
 from sparkth.lib.audit.context import UserActor
 from sparkth.lib.audit.events import AuditChange, AuditExportedAuditEvent, AuditOutcome, AuditTarget
@@ -129,9 +131,39 @@ async def get_audit_history(query: AuditHistoryQuery, session: AsyncSession) -> 
         )
     )
     rows, next_before_id = await _read_rows(session, statement, limit=query.limit, before_id=query.before_id)
-    return AuditHistoryPage(
-        items=[AuditHistoryEntry.model_validate(row) for row in rows], next_before_id=next_before_id
-    )
+    labels = await _get_target_labels(rows, session)
+    items = [
+        AuditHistoryEntry.model_validate(row).model_copy(
+            update={"target_label": labels.get((row.target_type, row.target_id))}
+        )
+        for row in rows
+    ]
+    return AuditHistoryPage(items=items, next_before_id=next_before_id)
+
+
+async def _get_target_labels(rows: list[AuditEvent], session: AsyncSession) -> dict[tuple[str | None, str | None], str]:
+    """Get the name of each person and group that ``rows`` target.
+
+    A person who has since been removed keeps their name; a deleted group has none.
+
+    Args:
+        rows: The events to name the targets of.
+        session: The database session to read through.
+
+    Returns:
+        Each name, keyed by the target's type and id.
+    """
+    labels: dict[tuple[str | None, str | None], str] = {}
+    for target_type, model in (("user", User), ("group", Group)):
+        ids = {
+            int(target_id)
+            for row in rows
+            if row.target_type == target_type and (target_id := row.target_id) and target_id.isdigit()
+        }
+        if ids:
+            named = await session.exec(select(model.id, model.name).where(col(model.id).in_(ids)))
+            labels.update({(target_type, str(named_id)): name for named_id, name in named.all()})
+    return labels
 
 
 async def get_event(session: AsyncSession, event_id: int) -> AuditEventRecord:

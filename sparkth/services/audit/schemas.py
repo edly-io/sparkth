@@ -138,6 +138,9 @@ class AuditHistoryEntry(AuditEventSummary):
 
     old_values: dict[str, Any] | None
     new_values: dict[str, Any] | None
+    target_label: str | None = Field(
+        default=None, description="The name of the person or group the event targets, when it has one."
+    )
 
 
 class AuditHistoryPage(BaseModel):
