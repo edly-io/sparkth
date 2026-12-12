@@ -118,10 +118,8 @@ helper per shape keeps what gets sealed in a single place a reviewer can check.
   evidence of *what* was deleted. Keep it to the identifying field, not the whole row.
 - **Unverified identity goes on the target, never the actor.** A failed login records the typed
   username as `AuditTarget(type="username", id=...)` with an `AnonymousActor`.
-- **Name another Sparkth object the event involves as `<target type>_id`**, such as `"role_id"` when a
-  role is given to a user, so the [object's history](#reading-an-objects-history) finds the event. Name
-  an id from outside Sparkth differently, or it shows in the history of the Sparkth object that has the
-  same id.
+- **Store the id of any other object the event is about as `<type>_id`**, such as `"role_id"`, so
+  that object's [history](#reading-an-objects-history) lists the event too.
 
 **`error_detail` is free text, so it is the riskiest field.** Use `scrub_error_detail(exc)`, which
 strips Pydantic inputs, masks secret-keyed assignments and bounds the length, or a fixed string
