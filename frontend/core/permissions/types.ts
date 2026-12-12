@@ -27,6 +27,7 @@ export interface ScopeObject {
 export interface Scope {
   /** Which scope it is, as the API names it: `global`, `group`, `role` and so on. */
   name: ScopeName;
+  /** The object picked, or null for a scope that names none or before one is picked. */
   object: ScopeObject | null;
 }
 

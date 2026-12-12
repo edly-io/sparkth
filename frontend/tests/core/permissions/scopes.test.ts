@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { getStoredScope, isCoreScope, isObjectlessScope } from "@/core/permissions/scopes";
+import { getRoleScopes, getStoredScope, isObjectlessScope } from "@/core/permissions/scopes";
+import type { PermissionResponse, RoleResponse } from "@/core/permissions/types";
 
 describe("getStoredScope", () => {
   it("is the scope kind alone when the scope names no object", () => {
@@ -24,15 +25,38 @@ describe("isObjectlessScope", () => {
   );
 });
 
-describe("isCoreScope", () => {
-  it.each(["global", "group", "plugin", "role", "user", "whitelist"])(
-    "is true for %s, which core registers",
-    (scope) => {
-      expect(isCoreScope(scope)).toBe(true);
-    },
-  );
+describe("getRoleScopes", () => {
+  function role(permissions: string[]): RoleResponse {
+    return {
+      id: 5,
+      name: "grader",
+      description: null,
+      permissions,
+      is_builtin: false,
+      is_default: false,
+      user_count: 0,
+      group_count: 0,
+      risks: [],
+    };
+  }
+  function permission(name: string, scopes: string[]): PermissionResponse {
+    return { name, label: name, description: "", category: "", risks: [], requires: [], scopes };
+  }
+  const SEE_GROUPS = permission("group.read", ["global", "group"]);
+  const SEE_ROLE = permission("role.read", ["global", "role"]);
+  const EDIT_GROUPS = permission("group.update", ["global", "group"]);
 
-  it.each(["conversation", "course"])("is false for %s, which core does not register", (scope) => {
-    expect(isCoreScope(scope)).toBe(false);
+  it("gives the scopes every permission of the role can be granted at", () => {
+    const permissions = [SEE_GROUPS, SEE_ROLE, EDIT_GROUPS];
+
+    expect(getRoleScopes(role(["group.read", "group.update"]), permissions)).toEqual([
+      "global",
+      "group",
+    ]);
+    expect(getRoleScopes(role(["group.read", "role.read"]), permissions)).toEqual(["global"]);
+  });
+
+  it("gives every scope the permissions name for a role that holds none", () => {
+    expect(getRoleScopes(role([]), [SEE_ROLE, SEE_GROUPS])).toEqual(["global", "group", "role"]);
   });
 });

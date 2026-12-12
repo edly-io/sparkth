@@ -13,7 +13,7 @@ import { ScopePicker } from "@/core/permissions/components/ui/ScopePicker";
 import { usePermissionList, useRoleAccess } from "@/core/permissions/hooks";
 import { ASSIGNMENT_STEPS } from "@/core/permissions/constants";
 import { PEOPLE_AND_ACCESS_PATH } from "@/core/permissions/paths";
-import { getRoleScopes } from "@/core/permissions/permissionList";
+import { getRoleScopes } from "@/core/permissions/scopes";
 import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
 import type {
   AssignmentStep,

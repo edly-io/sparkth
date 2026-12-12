@@ -5,6 +5,7 @@ import { useState } from "react";
 import { renderWithIntl } from "@/tests/intl";
 import { ScopePicker } from "@/core/permissions/components/ui/ScopePicker";
 import type { GroupResponse, RoleResponse, Scope } from "@/core/permissions/types";
+import type { ScopeName } from "@/lib/permissions/names";
 
 const COURSE_AUTHOR: RoleResponse = {
   id: 5,
@@ -37,7 +38,7 @@ function Picker({
   scopes = ["global", "group", "role", "whitelist"],
   onChange = () => {},
 }: {
-  scopes?: string[];
+  scopes?: ScopeName[];
   onChange?: (scope: Scope) => void;
 }) {
   const [choice, setChoice] = useState<Scope | null>(null);
@@ -69,24 +70,16 @@ describe("ScopePicker", () => {
     scopes.forEach((scope) => expect(scope).not.toBeChecked());
   });
 
-  it("offers the core scopes it is given in their order, leaving out a plugin's", () => {
+  it("offers every scope it is given in their order, a plugin's by the name it is stored under", () => {
     renderWithIntl(<Picker scopes={["whitelist", "conversation", "group", "user"]} />);
 
     const scopes = screen.getAllByRole("radio");
     expect(scopes.map((scope) => scope.closest("label")?.textContent)).toEqual([
       "Registration whitelistWho may sign up to Sparkth.",
+      "conversation",
       "GroupManage a single group and its members.",
       "User",
     ]);
-  });
-
-  it("says so when it can offer none of the scopes it is given", () => {
-    renderWithIntl(<Picker scopes={["conversation"]} />);
-
-    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
-    expect(
-      screen.getByText("This role can't be given at any scope offered here."),
-    ).toBeInTheDocument();
   });
 
   it("says so when it is given no scope", () => {

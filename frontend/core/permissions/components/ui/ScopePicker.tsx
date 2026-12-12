@@ -8,43 +8,57 @@ import { Combobox } from "@/core/components/ui/Combobox";
 import { useOptionFilter, useScopeLabel } from "@/core/permissions/hooks";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type { CoreObjectlessScopeName, CoreScopeName } from "@/core/permissions/permissions";
-import { isCoreScope, isObjectlessScope } from "@/core/permissions/scopes";
 import type { GroupResponse, RoleResponse, Scope, ScopeObject } from "@/core/permissions/types";
-
-/** The type of object a scope names, as the catalog spells it. */
-type ObjectType = "groups" | "roles";
+import type { ScopeName } from "@/lib/permissions/names";
 
 /** A core scope that names an object, such as a group. */
 type ObjectScopeName = Exclude<CoreScopeName, CoreObjectlessScopeName>;
 
-/** The objects a scope names, and the type of object they are. */
+/** The objects a scope names, with the words their search shows. */
 interface ScopeObjects {
-  objectType: ObjectType;
   objects: ScopeObject[];
+  label: string;
+  placeholder: string;
+  listLabel: string;
+  showAllLabel: string;
+  getEmptyMessage: (search: string) => string;
 }
 
-/** The objects `scope` names, or null for a scope whose objects the picker does not list. */
+/** The objects `scope` names, or null for no scope or one whose objects the picker does not list. */
 function getScopeObjects(
-  scope: ObjectScopeName,
+  scope: ScopeName | null,
   groups: GroupResponse[],
   roles: RoleResponse[],
+  t: ReturnType<typeof useTranslations<"permissions.assign">>,
 ): ScopeObjects | null {
   switch (scope) {
     case "group":
       return {
-        objectType: "groups",
         objects: groups.map((group) => ({ id: String(group.id), name: group.name })),
+        label: t("scope.groups.which"),
+        placeholder: t("scope.groups.placeholder"),
+        listLabel: t("groups.listLabel"),
+        showAllLabel: t("groups.showAll"),
+        getEmptyMessage: (search) => t("groups.noMatches", { search }),
       };
     case "role":
       return {
-        objectType: "roles",
         objects: roles.map((role) => ({ id: String(role.id), name: formatRoleName(role.name) })),
+        label: t("scope.roles.which"),
+        placeholder: t("scope.roles.placeholder"),
+        listLabel: t("roles.listLabel"),
+        showAllLabel: t("roles.showAll"),
+        getEmptyMessage: (search) => t("roles.noMatches", { search }),
       };
     case "plugin":
     case "user":
+    case null:
       return null;
     default:
-      return scope satisfies never;
+      // Only scopes that name no object, or a plugin's, are left: a core scope that names one
+      // fails to compile until it has a case above.
+      scope satisfies Exclude<ScopeName, ObjectScopeName>;
+      return null;
   }
 }
 
@@ -57,7 +71,7 @@ export function ScopePicker({
   onChange,
 }: {
   /** The scopes the role can be assigned at. */
-  scopes: string[];
+  scopes: ScopeName[];
   roles: RoleResponse[];
   groups: GroupResponse[];
   value: Scope | null;
@@ -67,23 +81,21 @@ export function ScopePicker({
   const getScopeLabel = useScopeLabel();
   const warningId = useId();
   const radioName = useId();
-  const objectScope =
-    value && isCoreScope(value.name) && !isObjectlessScope(value.name) ? value.name : null;
+  const scopeName = value?.name ?? null;
   // Memoised so the search keeps its highlight between renders.
   const scopeObjects = useMemo(
-    () => (objectScope ? getScopeObjects(objectScope, groups, roles) : null),
-    [objectScope, groups, roles],
+    () => getScopeObjects(scopeName, groups, roles, t),
+    [scopeName, groups, roles, t],
   );
-  const offeredScopes = scopes.filter(isCoreScope);
 
-  if (offeredScopes.length === 0) {
+  if (scopes.length === 0) {
     return <p className="max-w-xl text-sm text-muted-foreground">{t("scope.none")}</p>;
   }
   return (
     <div className="space-y-4">
       <fieldset className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2.5">
         <legend className="sr-only">{t("steps.where")}</legend>
-        {offeredScopes.map((scope) => {
+        {scopes.map((scope) => {
           // The scope comes from the API, so the catalog may have no description for it.
           const descriptionKey = `scope.${scope}.description` as Parameters<typeof t.has>[0];
           return (
@@ -121,8 +133,7 @@ export function ScopePicker({
       {value && scopeObjects && (
         <ScopeObjectSearch
           key={value.name}
-          objectType={scopeObjects.objectType}
-          options={scopeObjects.objects}
+          scopeObjects={scopeObjects}
           value={value.object}
           onChange={(object) => onChange({ name: value.name, object })}
         />
@@ -140,25 +151,25 @@ export function ScopePicker({
 
 /** Selects one of a scope's objects from a search. */
 function ScopeObjectSearch({
-  objectType,
-  options,
+  scopeObjects,
   value,
   onChange,
 }: {
-  objectType: ObjectType;
-  options: ScopeObject[];
+  scopeObjects: ScopeObjects;
   value: ScopeObject | null;
   onChange: (object: ScopeObject | null) => void;
 }) {
-  const t = useTranslations("permissions.assign");
-  const { search, setSearch, matching } = useOptionFilter(options, (option) => option.name);
+  const { search, setSearch, matching } = useOptionFilter(
+    scopeObjects.objects,
+    (option) => option.name,
+  );
 
   return (
     <div className="max-w-xl">
       <Combobox
-        label={t(`scope.${objectType}.which`)}
-        listLabel={t(`${objectType}.listLabel`)}
-        placeholder={t(`scope.${objectType}.placeholder`)}
+        label={scopeObjects.label}
+        listLabel={scopeObjects.listLabel}
+        placeholder={scopeObjects.placeholder}
         search={value?.name ?? search}
         onSearchChange={(text) => {
           setSearch(text);
@@ -175,8 +186,8 @@ function ScopeObjectSearch({
           onChange(option);
         }}
         isOptionSelected={(option) => option.id === value?.id}
-        showAllLabel={t(`${objectType}.showAll`)}
-        emptyMessage={t(`${objectType}.noMatches`, { search: search.trim() })}
+        showAllLabel={scopeObjects.showAllLabel}
+        emptyMessage={scopeObjects.getEmptyMessage(search.trim())}
       />
     </div>
   );
