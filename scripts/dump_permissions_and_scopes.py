@@ -1,7 +1,7 @@
 """Write the frontend permission and scope name files from the backend permission and scope registries.
 
-Core gets one declaration file listing its permission and scope names. Each plugin that has a frontend directory gets
-one that adds its own names to the shared plugin interfaces.
+Core gets one file listing its permission and scope names and the scopes that name no object. Each plugin that has a
+frontend directory gets one that adds its own names to the shared plugin interfaces.
 """
 
 import argparse
@@ -12,7 +12,7 @@ from types import ModuleType
 
 from sparkth.lib.permissions import Permission
 from sparkth.lib.permissions.hooks import PERMISSION_SCOPES, PERMISSIONS
-from sparkth.lib.permissions.scopes import PermissionScope
+from sparkth.lib.permissions.scopes import ObjectlessPermissionScope, PermissionScope
 from sparkth.lib.plugins import get_plugin_loader
 from sparkth.main import assemble_app
 
@@ -22,7 +22,7 @@ REGENERATE_COMMAND = "make frontend.build.api"
 HEADER = f"// Generated from the backend permission registry by `{REGENERATE_COMMAND}`. Do not edit.\n"
 """First line of every generated file."""
 
-CORE_FILE = Path("core/permissions/permissions.d.ts")
+CORE_FILE = Path("core/permissions/permissions.ts")
 """Where the core permission and scope names go, relative to the frontend root."""
 
 PLUGIN_FILE = "plugins/{plugin}/src/permissions.d.ts"
@@ -45,12 +45,17 @@ def render_union_members(names: Iterable[str], indent: str) -> str:
     return "\n".join(f'{indent}| "{name}"' for name in sorted(names)) + ";\n"
 
 
-def render_core_file(permission_names: Iterable[str], scope_names: Iterable[str]) -> str:
-    """Render the declaration file that lists the permission and scope names core registers.
+def render_core_file(
+    permission_names: Iterable[str], scope_names: Iterable[str], objectless_scope_names: Iterable[str]
+) -> str:
+    """Render the file that lists the permission and scope names core registers.
+
+    The scopes that name no object are also listed as a value, so the frontend can tell them apart while it runs.
 
     Args:
         permission_names: The permission names core registers.
         scope_names: The scope names core registers.
+        objectless_scope_names: The scope names core registers that name no object.
 
     Returns:
         The file's text.
@@ -65,6 +70,14 @@ def render_core_file(permission_names: Iterable[str], scope_names: Iterable[str]
         + "/** Every scope name that core registers. */\n"
         + "export type CoreScopeName =\n"
         + render_union_members(scope_names, "  ")
+        + "\n"
+        + "/** Every scope core registers that names no object. */\n"
+        + "export const CORE_OBJECTLESS_SCOPES = [\n"
+        + "".join(f'  "{name}",\n' for name in sorted(objectless_scope_names))
+        + "] as const;\n"
+        + "\n"
+        + "/** A scope core registers that names no object. */\n"
+        + "export type CoreObjectlessScopeName = (typeof CORE_OBJECTLESS_SCOPES)[number];\n"
     )
 
 
@@ -114,6 +127,7 @@ def render_plugin_file(plugin: str, permission_names: Iterable[str], scope_names
 def get_permission_and_scope_files(
     core_permission_names: Iterable[str],
     core_scope_names: Iterable[str],
+    core_objectless_scope_names: Iterable[str],
     plugin_permission_names: dict[str, list[str]],
     plugin_scope_names: dict[str, list[str]],
     frontend_root: Path,
@@ -125,6 +139,7 @@ def get_permission_and_scope_files(
     Args:
         core_permission_names: The permission names core registers.
         core_scope_names: The scope names core registers.
+        core_objectless_scope_names: The scope names core registers that name no object.
         plugin_permission_names: The permission names each plugin registers, keyed by the plugin's directory name.
         plugin_scope_names: The scope names each plugin registers, keyed by the plugin's directory name.
         frontend_root: The frontend directory, used to tell which plugins have a frontend.
@@ -132,7 +147,7 @@ def get_permission_and_scope_files(
     Returns:
         The file text for core and for each plugin that has a frontend, keyed by path relative to the frontend root.
     """
-    files = {CORE_FILE: render_core_file(core_permission_names, core_scope_names)}
+    files = {CORE_FILE: render_core_file(core_permission_names, core_scope_names, core_objectless_scope_names)}
     for plugin in plugin_permission_names.keys() | plugin_scope_names.keys():
         if (frontend_root / "plugins" / plugin).is_dir():
             files[Path(PLUGIN_FILE.format(plugin=plugin))] = render_plugin_file(
@@ -289,8 +304,18 @@ def main() -> None:
     )
     core_permission_names = get_core_permission_or_scope_names(registered_permission_names, plugin_permission_names)
     core_scope_names = get_core_permission_or_scope_names(registered_scope_names, plugin_scope_names)
+    core_objectless_scope_names = [
+        scope.name
+        for scope in PERMISSION_SCOPES.iter_values()
+        if isinstance(scope, ObjectlessPermissionScope) and scope.name in core_scope_names
+    ]
     files = get_permission_and_scope_files(
-        core_permission_names, core_scope_names, plugin_permission_names, plugin_scope_names, args.frontend_root
+        core_permission_names,
+        core_scope_names,
+        core_objectless_scope_names,
+        plugin_permission_names,
+        plugin_scope_names,
+        args.frontend_root,
     )
     if not args.check:
         write_permission_and_scope_files(files, args.frontend_root)

@@ -32,7 +32,7 @@ HEADER = "// Generated from the backend permission registry by `make frontend.bu
 
 
 def test_render_core_file_lists_the_names_sorted() -> None:
-    assert render_core_file(["b.write", "a.read"], ["b", "a"]) == (
+    assert render_core_file(["b.write", "a.read"], ["b", "a"], ["b", "a"]) == (
         HEADER
         + "\n"
         + "/** Every permission name that core registers. */\n"
@@ -44,6 +44,15 @@ def test_render_core_file_lists_the_names_sorted() -> None:
         + "export type CoreScopeName =\n"
         + '  | "a"\n'
         + '  | "b";\n'
+        + "\n"
+        + "/** Every scope core registers that names no object. */\n"
+        + "export const CORE_OBJECTLESS_SCOPES = [\n"
+        + '  "a",\n'
+        + '  "b",\n'
+        + "] as const;\n"
+        + "\n"
+        + "/** A scope core registers that names no object. */\n"
+        + "export type CoreObjectlessScopeName = (typeof CORE_OBJECTLESS_SCOPES)[number];\n"
     )
 
 
@@ -78,10 +87,12 @@ def test_render_plugin_file_leaves_out_an_entry_without_names() -> None:
 def test_get_permission_and_scope_files_gives_each_owner_its_file(tmp_path: Path) -> None:
     (tmp_path / "plugins" / "foo").mkdir(parents=True)
 
-    files = get_permission_and_scope_files(["a.read"], ["a"], {"foo": ["foo.bar.read"]}, {"foo": ["foo_bar"]}, tmp_path)
+    files = get_permission_and_scope_files(
+        ["a.read"], ["a"], ["a"], {"foo": ["foo.bar.read"]}, {"foo": ["foo_bar"]}, tmp_path
+    )
 
     assert files == {
-        CORE_FILE: render_core_file(["a.read"], ["a"]),
+        CORE_FILE: render_core_file(["a.read"], ["a"], ["a"]),
         Path("plugins/foo/src/permissions.d.ts"): render_plugin_file("foo", ["foo.bar.read"], ["foo_bar"]),
     }
 
@@ -89,14 +100,14 @@ def test_get_permission_and_scope_files_gives_each_owner_its_file(tmp_path: Path
 def test_get_permission_and_scope_files_gives_a_plugin_with_only_scopes_its_file(tmp_path: Path) -> None:
     (tmp_path / "plugins" / "foo").mkdir(parents=True)
 
-    files = get_permission_and_scope_files(["a.read"], ["a"], {}, {"foo": ["foo_bar"]}, tmp_path)
+    files = get_permission_and_scope_files(["a.read"], ["a"], ["a"], {}, {"foo": ["foo_bar"]}, tmp_path)
 
     assert files[Path("plugins/foo/src/permissions.d.ts")] == render_plugin_file("foo", [], ["foo_bar"])
     assert "interface PluginPermissions" not in files[Path("plugins/foo/src/permissions.d.ts")]
 
 
 def test_get_permission_and_scope_files_skips_a_plugin_without_a_frontend_directory(tmp_path: Path) -> None:
-    files = get_permission_and_scope_files(["a.read"], ["a"], {"foo": ["foo.bar.read"]}, {}, tmp_path)
+    files = get_permission_and_scope_files(["a.read"], ["a"], ["a"], {"foo": ["foo.bar.read"]}, {}, tmp_path)
 
     assert list(files) == [CORE_FILE]
 
@@ -244,6 +255,12 @@ def test_script_writes_each_owner_its_scope_names(frontend_root: Path) -> None:
     assert '"user"' in core_file
     assert '"conversation"' in compose_file
     assert '"conversation"' not in core_file
+
+
+def test_script_lists_only_the_objectless_core_scopes_as_objectless(frontend_root: Path) -> None:
+    core_file = (frontend_root / CORE_FILE).read_text()
+
+    assert 'export const CORE_OBJECTLESS_SCOPES = [\n  "global",\n  "whitelist",\n] as const;' in core_file
 
 
 def test_check_passes_on_fresh_files_and_fails_on_an_edited_one(frontend_root: Path, tmp_path: Path) -> None:

@@ -37,3 +37,12 @@ export type CoreScopeName =
   | "role"
   | "user"
   | "whitelist";
+
+/** Every scope core registers that names no object. */
+export const CORE_OBJECTLESS_SCOPES = [
+  "global",
+  "whitelist",
+] as const;
+
+/** A scope core registers that names no object. */
+export type CoreObjectlessScopeName = (typeof CORE_OBJECTLESS_SCOPES)[number];

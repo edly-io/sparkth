@@ -1,7 +1,7 @@
 {
   "ignorePatterns": [
     "lib/api/generated.ts",
-    "core/permissions/permissions.d.ts",
+    "core/permissions/permissions.ts",
     "plugins/*/src/permissions.d.ts"
   ]
 }

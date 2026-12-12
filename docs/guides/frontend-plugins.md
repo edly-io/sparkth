@@ -43,7 +43,7 @@ feature, even when one fills the whole page.
 
 A plugin creates only the folders it needs: one with no page has just `src/index.ts`, `src/constants.ts`,
 `src/slots/` and `.oxlintrc.json` (plus `src/permissions.d.ts` when its backend half declares a permission or a
-scope kind),
+scope),
 and only a plugin that offers something to other plugins has a `lib/`.
 
 ## 1. Defining a new plugin
@@ -503,9 +503,9 @@ A plugin whose backend registers permissions adds their names to the vocabulary 
 `usePermissionChecks` are typed against, so a typo'd name fails the typecheck. Core names no plugin.
 
 The plugin's `src/permissions.d.ts` holds those names. It is generated, so never edit it. It appears when
-`make frontend.build.api` runs for a plugin whose backend declares a permission or a scope kind and that has a
+`make frontend.build.api` runs for a plugin whose backend declares a permission or a scope and that has a
 directory under `frontend/plugins/`. The file adds one entry, named after the plugin's directory, to the
-`PluginPermissions` interface in `lib/permissions/names.ts`. When the plugin declares a scope kind, it adds one to
+`PluginPermissions` interface in `lib/permissions/names.ts`. When the plugin declares a scope, it adds one to
 the `PluginScopes` interface too, which feeds the `ScopeName` type:
 
 ```ts
