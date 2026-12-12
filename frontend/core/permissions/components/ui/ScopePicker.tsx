@@ -1,18 +1,16 @@
 "use client";
 
-import { useId, useMemo } from "react";
+import { useId } from "react";
 import { useTranslations } from "next-intl";
 import { twMerge } from "tailwind-merge";
 import { Alert } from "@/core/components/ui/Alert";
 import { Combobox } from "@/core/components/ui/Combobox";
 import { useOptionFilter, useScopeLabel } from "@/core/permissions/hooks";
-import { formatRoleName } from "@/core/permissions/roleDisplay";
-import type { GroupResponse, RoleResponse, Scope, ScopeObject } from "@/core/permissions/types";
+import type { ObjectsByScope, Scope, ScopeObject } from "@/core/permissions/types";
 import type { ScopeName } from "@/lib/permissions/names";
 
-/** The objects a scope names, with the words their search shows. */
-interface ScopeObjects {
-  objects: ScopeObject[];
+/** The text a scope's object search shows. */
+interface ScopeSearchLabels {
   label: string;
   placeholder: string;
   listLabel: string;
@@ -20,17 +18,14 @@ interface ScopeObjects {
   getEmptyMessage: (search: string) => string;
 }
 
-/** The objects `scope` names, or null for no scope or one whose objects the picker does not list. */
-function getScopeObjects(
-  scope: ScopeName | null,
-  groups: GroupResponse[],
-  roles: RoleResponse[],
+/** The text the search for `scope`'s objects shows, or null for a scope the picker has no search for. */
+function getScopeSearchLabels(
+  scope: ScopeName,
   t: ReturnType<typeof useTranslations<"permissions.assign">>,
-): ScopeObjects | null {
+): ScopeSearchLabels | null {
   switch (scope) {
     case "group":
       return {
-        objects: groups.map((group) => ({ id: String(group.id), name: group.name })),
         label: t("scope.groups.which"),
         placeholder: t("scope.groups.placeholder"),
         listLabel: t("groups.listLabel"),
@@ -39,7 +34,6 @@ function getScopeObjects(
       };
     case "role":
       return {
-        objects: roles.map((role) => ({ id: String(role.id), name: formatRoleName(role.name) })),
         label: t("scope.roles.which"),
         placeholder: t("scope.roles.placeholder"),
         listLabel: t("roles.listLabel"),
@@ -54,15 +48,13 @@ function getScopeObjects(
 /** Selects the scope a role is assigned at. */
 export function ScopePicker({
   scopes,
-  roles,
-  groups,
+  objects,
   value,
   onChange,
 }: {
   /** The scopes the role can be assigned at. */
   scopes: ScopeName[];
-  roles: RoleResponse[];
-  groups: GroupResponse[];
+  objects: ObjectsByScope;
   value: Scope | null;
   onChange: (scope: Scope) => void;
 }) {
@@ -70,12 +62,8 @@ export function ScopePicker({
   const getScopeLabel = useScopeLabel();
   const warningId = useId();
   const radioName = useId();
-  const scopeName = value?.name ?? null;
-  // Memoised so the search keeps its highlight between renders.
-  const scopeObjects = useMemo(
-    () => getScopeObjects(scopeName, groups, roles, t),
-    [scopeName, groups, roles, t],
-  );
+  const searchLabels = value ? getScopeSearchLabels(value.name, t) : null;
+  const searchOptions = value ? objects[value.name] : undefined;
 
   if (scopes.length === 0) {
     return <p className="max-w-xl text-sm text-muted-foreground">{t("scope.none")}</p>;
@@ -119,10 +107,11 @@ export function ScopePicker({
           );
         })}
       </fieldset>
-      {value && scopeObjects && (
+      {value && searchLabels && searchOptions && (
         <ScopeObjectSearch
           key={value.name}
-          scopeObjects={scopeObjects}
+          labels={searchLabels}
+          options={searchOptions}
           value={value.object}
           onChange={(object) => onChange({ name: value.name, object })}
         />
@@ -140,25 +129,24 @@ export function ScopePicker({
 
 /** Selects one of a scope's objects from a search. */
 function ScopeObjectSearch({
-  scopeObjects,
+  labels,
+  options,
   value,
   onChange,
 }: {
-  scopeObjects: ScopeObjects;
+  labels: ScopeSearchLabels;
+  options: ScopeObject[];
   value: ScopeObject | null;
   onChange: (object: ScopeObject | null) => void;
 }) {
-  const { search, setSearch, matching } = useOptionFilter(
-    scopeObjects.objects,
-    (option) => option.name,
-  );
+  const { search, setSearch, matching } = useOptionFilter(options, (option) => option.name);
 
   return (
     <div className="max-w-xl">
       <Combobox
-        label={scopeObjects.label}
-        listLabel={scopeObjects.listLabel}
-        placeholder={scopeObjects.placeholder}
+        label={labels.label}
+        listLabel={labels.listLabel}
+        placeholder={labels.placeholder}
         search={value?.name ?? search}
         onSearchChange={(text) => {
           setSearch(text);
@@ -175,8 +163,8 @@ function ScopeObjectSearch({
           onChange(option);
         }}
         isOptionSelected={(option) => option.id === value?.id}
-        showAllLabel={scopeObjects.showAllLabel}
-        emptyMessage={scopeObjects.getEmptyMessage(search.trim())}
+        showAllLabel={labels.showAllLabel}
+        emptyMessage={labels.getEmptyMessage(search.trim())}
       />
     </div>
   );

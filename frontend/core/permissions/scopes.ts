@@ -2,7 +2,13 @@ import {
   CORE_OBJECTLESS_SCOPES,
   type CoreObjectlessScopeName,
 } from "@/core/permissions/permissions";
-import type { PermissionResponse, RoleResponse } from "@/core/permissions/types";
+import { formatRoleName } from "@/core/permissions/roleDisplay";
+import type {
+  GroupResponse,
+  ObjectsByScope,
+  PermissionResponse,
+  RoleResponse,
+} from "@/core/permissions/types";
 import type { ScopeName } from "@/lib/permissions/names";
 
 /** A scope as it is stored: its kind alone (`global`), or with its object (`plugin:openedx`). */
@@ -28,4 +34,12 @@ export function getRoleScopes(role: RoleResponse, permissions: PermissionRespons
   return [...scopes]
     .filter((scope) => rolePermissions.every((permission) => permission.scopes.includes(scope)))
     .sort();
+}
+
+/** The groups and roles a scope can name, a role by its readable name. */
+export function getObjectsByScope(groups: GroupResponse[], roles: RoleResponse[]): ObjectsByScope {
+  return {
+    group: groups.map((group) => ({ id: String(group.id), name: group.name })),
+    role: roles.map((role) => ({ id: String(role.id), name: formatRoleName(role.name) })),
+  };
 }

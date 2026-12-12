@@ -1,6 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { getRoleScopes, getStoredScope, isObjectlessScope } from "@/core/permissions/scopes";
-import type { PermissionResponse, RoleResponse } from "@/core/permissions/types";
+import {
+  getObjectsByScope,
+  getRoleScopes,
+  getStoredScope,
+  isObjectlessScope,
+} from "@/core/permissions/scopes";
+import type { GroupResponse, PermissionResponse, RoleResponse } from "@/core/permissions/types";
 
 describe("getStoredScope", () => {
   it("is the scope kind alone when the scope names no object", () => {
@@ -58,5 +63,33 @@ describe("getRoleScopes", () => {
 
   it("gives every scope the permissions name for a role that holds none", () => {
     expect(getRoleScopes(role([]), [SEE_ROLE, SEE_GROUPS])).toEqual(["global", "group", "role"]);
+  });
+});
+
+describe("getObjectsByScope", () => {
+  it("names each group and role a scope can name, a role by its readable name", () => {
+    const group: GroupResponse = {
+      id: 3,
+      name: "CS staff",
+      description: null,
+      member_count: 0,
+      role_count: 0,
+    };
+    const role: RoleResponse = {
+      id: 5,
+      name: "course_author",
+      description: null,
+      permissions: [],
+      is_builtin: false,
+      is_default: false,
+      user_count: 0,
+      group_count: 0,
+      risks: [],
+    };
+
+    expect(getObjectsByScope([group], [role])).toEqual({
+      group: [{ id: "3", name: "CS staff" }],
+      role: [{ id: "5", name: "Course author" }],
+    });
   });
 });

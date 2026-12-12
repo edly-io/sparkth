@@ -22,6 +22,9 @@ export interface ScopeObject {
   name: string;
 }
 
+/** The objects each scope can name, for the scopes that have a list to choose from. */
+export type ObjectsByScope = Partial<Record<ScopeName, ScopeObject[]>>;
+
 /** The scope a role is assigned at, with its object if it names one. */
 export interface Scope {
   /** Which scope, such as `global` or `group`. */

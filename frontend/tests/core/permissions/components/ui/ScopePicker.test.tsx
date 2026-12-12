@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { renderWithIntl } from "@/tests/intl";
 import { ScopePicker } from "@/core/permissions/components/ui/ScopePicker";
+import { getObjectsByScope } from "@/core/permissions/scopes";
 import type { GroupResponse, RoleResponse, Scope } from "@/core/permissions/types";
 import type { ScopeName } from "@/lib/permissions/names";
 
@@ -45,8 +46,7 @@ function Picker({
   return (
     <ScopePicker
       scopes={scopes}
-      roles={[COURSE_AUTHOR]}
-      groups={[CS_STAFF, MATH]}
+      objects={getObjectsByScope([CS_STAFF, MATH], [COURSE_AUTHOR])}
       value={choice}
       onChange={(next) => {
         setChoice(next);
