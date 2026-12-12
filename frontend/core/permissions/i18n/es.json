@@ -174,7 +174,8 @@
         "tabs": {
           "label": "Secciones del rol",
           "permissions": "Permisos",
-          "assignees": "Asignaciones"
+          "assignees": "Asignaciones",
+          "history": "Historial"
         },
         "assignees": {
           "label": "Grupos y personas con este rol",

@@ -4,6 +4,7 @@ import type { operations } from "@/lib/api/generated";
 export type AuditEventSummary = Schema<"AuditEventSummary">;
 export type AuditEventRecord = Schema<"AuditEventRecord">;
 export type AuditEventPage = Schema<"AuditEventPage">;
+export type AuditHistoryPage = Schema<"AuditHistoryPage">;
 export type AuditOutcome = Schema<"AuditOutcome">;
 export type AuditSource = Schema<"AuditSource">;
 export type AuditExportFormat = Schema<"ExportFormat">;

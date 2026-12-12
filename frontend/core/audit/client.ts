@@ -5,6 +5,7 @@ import type {
   AuditExport,
   AuditExportFormat,
   AuditFilters,
+  AuditHistoryPage,
   ListQuery,
 } from "@/core/audit/types";
 
@@ -28,6 +29,24 @@ export async function fetchAuditEvents(
   return call<AuditEventPage>(() =>
     api.GET("/api/v1/audit/events", {
       params: { query: { ...activeFilters(filters), before_id: beforeId } },
+      headers: bearer(token),
+    }),
+  );
+}
+
+/**
+ * One page of an object's history, most recently recorded first: the events that target it or name it.
+ * Pass `next_before_id` back as `beforeId` for the next page.
+ */
+export async function fetchAuditHistory(
+  token: string,
+  targetType: string,
+  targetId: string,
+  beforeId?: number,
+): Promise<AuditHistoryPage> {
+  return call<AuditHistoryPage>(() =>
+    api.GET("/api/v1/audit/history", {
+      params: { query: { target_type: targetType, target_id: targetId, before_id: beforeId } },
       headers: bearer(token),
     }),
   );
