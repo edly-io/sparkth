@@ -62,7 +62,7 @@ async def _filler_role(session: AsyncSession) -> None:
     await session.flush()
 
 
-def _global_grant(role: Role) -> dict[str, object]:
+def _global_assignment(role: Role) -> dict[str, object]:
     """Return the snapshot of ``role`` given at the global scope."""
     return {"role_id": role.id, "role": role.name, "scope": "global", "scope_object_id": None}
 
@@ -172,9 +172,9 @@ class TestRoleEvents:
 
         unassigned, group_revoked, deleted = (await audit_events())[before:]
         _assert_envelope(unassigned, "role.unassigned", "user", holder.id)
-        assert unassigned.old_values == _global_grant(role)
+        assert unassigned.old_values == _global_assignment(role)
         _assert_envelope(group_revoked, "group.role_revoked", "group", group.id)
-        assert group_revoked.old_values == _global_grant(role)
+        assert group_revoked.old_values == _global_assignment(role)
         _assert_envelope(deleted, "role.deleted", "role", role.id)
 
     async def test_delete_records_one_event_for_a_row_matching_both_cascades(
@@ -271,7 +271,7 @@ class TestRoleAssignmentEvents:
 
         _, event = await audit_events()
         _assert_envelope(event, "role.assigned", "user", 7)
-        assert event.new_values == _global_grant(role)
+        assert event.new_values == _global_assignment(role)
 
     async def test_repeated_assign_records_nothing(
         self, session: AsyncSession, audit_events: AuditEventsFetcher
@@ -290,7 +290,7 @@ class TestRoleAssignmentEvents:
 
         event = (await audit_events())[-1]
         _assert_envelope(event, "role.unassigned", "user", 7)
-        assert event.old_values == _global_grant(role)
+        assert event.old_values == _global_assignment(role)
 
     async def test_revoking_an_absent_assignment_records_nothing(
         self, session: AsyncSession, audit_events: AuditEventsFetcher
@@ -374,7 +374,7 @@ class TestGroupEvents:
         _assert_envelope(member_removed, "group.member_removed", "group", group_id)
         assert member_removed.old_values == {"user_id": member.id}
         _assert_envelope(role_revoked, "group.role_revoked", "group", group_id)
-        assert role_revoked.old_values == _global_grant(role)
+        assert role_revoked.old_values == _global_assignment(role)
         _assert_envelope(deleted, "group.deleted", "group", group_id)
 
     async def test_delete_records_unassigned_for_grants_scoped_to_group(
@@ -467,7 +467,7 @@ class TestGroupEvents:
 
         event = (await audit_events())[-1]
         _assert_envelope(event, "group.role_assigned", "group", group.id)
-        assert event.new_values == _global_grant(role)
+        assert event.new_values == _global_assignment(role)
 
     async def test_repeated_assign_role_records_nothing(
         self, session: AsyncSession, audit_events: AuditEventsFetcher
@@ -496,7 +496,7 @@ class TestGroupEvents:
 
         event = (await audit_events())[-1]
         _assert_envelope(event, "group.role_revoked", "group", group.id)
-        assert event.old_values == _global_grant(role)
+        assert event.old_values == _global_assignment(role)
 
     async def test_revoking_an_absent_group_role_records_nothing(
         self, session: AsyncSession, audit_events: AuditEventsFetcher

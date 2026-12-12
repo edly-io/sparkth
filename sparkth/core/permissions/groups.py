@@ -515,7 +515,6 @@ async def revoke_role_from_group(
         assignment.soft_delete()
     await session.flush()
     if assignments:
-        # Every revoked assignment is of the one role the query matched by name.
         await record_event(
             session,
             GroupRoleRevokedAuditEvent(
