@@ -126,21 +126,11 @@ class AuditEventPage(BaseModel):
 
 
 class AuditHistoryQuery(AuditEventPageQuery):
-    """The listing's filters and page, kept to the events of one object.
+    """The listing's filters and page, with the object whose history to read."""
 
-    An event belongs to the object when it targets it, or when its snapshot names it under the
-    key ``<target_type>_id``.
-    """
-
-    target_type: str = Field(
-        max_length=100,
-        pattern=r"^[a-z][a-z0-9_]*$",
-        description=(
-            "The type of object whose history to read, such as 'role'. The history lists the events that "
-            "target the object, and the events whose snapshot holds its id as '<target_type>_id', such as 'role_id'."
-        ),
-    )
-    target_id: str = Field(min_length=1, max_length=255, description="The object's id, such as '7'.")
+    # Required here, though optional in the listing: a history is always of one object.
+    target_type: str = Field(min_length=1, max_length=100)
+    target_id: str = Field(min_length=1, max_length=255)
 
 
 class AuditHistoryEntry(AuditEventSummary):

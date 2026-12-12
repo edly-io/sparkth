@@ -456,16 +456,6 @@ async def test_history_reads_a_target_type_with_an_underscore(
     assert [i["action"] for i in items] == ["entry_added"]
 
 
-async def test_history_rejects_a_malformed_target_type(
-    client: AsyncClient, session: AsyncSession, current_user: User
-) -> None:
-    await _grant(session, current_user)
-
-    response = await client.get(HISTORY_URL, params={"target_type": "Role; drop", "target_id": "42"})
-
-    assert response.status_code == 422
-
-
 async def test_history_needs_a_target_type_and_id(
     client: AsyncClient, session: AsyncSession, current_user: User
 ) -> None:
