@@ -12,27 +12,28 @@ function getEventMessage(
   permissions: PermissionResponse[],
   t: ReturnType<typeof useTranslations<"permissions.roles.detail.history">>,
 ): { key: RoleHistoryMessage; values?: Record<string, string> } {
-  const name = `${event.category}.${event.action}`;
-  const message: RoleHistoryMessage = Object.hasOwn(ROLE_HISTORY_EVENTS, name)
-    ? ROLE_HISTORY_EVENTS[name as keyof typeof ROLE_HISTORY_EVENTS]
+  const eventName = `${event.category}.${event.action}`;
+  const message: RoleHistoryMessage = Object.hasOwn(ROLE_HISTORY_EVENTS, eventName)
+    ? ROLE_HISTORY_EVENTS[eventName as keyof typeof ROLE_HISTORY_EVENTS]
     : "other";
   switch (message) {
     case "renamed": {
-      const from = String(event.old_values?.name ?? "");
-      const to = String(event.new_values?.name ?? "");
+      const from = event.old_values?.name;
+      const to = event.new_values?.name;
       // An update that keeps the name changed the description.
-      return from === to ? { key: "described" } : { key: message, values: { from, to } };
+      return typeof from === "string" && typeof to === "string" && from !== to
+        ? { key: message, values: { from, to } }
+        : { key: "described" };
     }
     case "permissionGranted":
     case "permissionRevoked": {
-      const permission = String((event.new_values ?? event.old_values)?.permission);
+      const permission = (event.new_values ?? event.old_values)?.permission;
+      if (typeof permission !== "string") return { key: "other" };
       const label = permissions.find(({ name }) => name === permission)?.label ?? permission;
       return { key: message, values: { permission: label } };
     }
-    case "personAssigned":
-    case "personRevoked":
-    case "groupAssigned":
-    case "groupRevoked": {
+    case "assigned":
+    case "revoked": {
       const isPerson = event.target_type === "user";
       const assignee =
         event.target_label ??
@@ -59,7 +60,11 @@ export function RoleHistoryEvent({
 }) {
   const t = useTranslations("permissions.roles.detail.history");
   const format = useFormatter();
-  const actor = event.actor_label ?? event.actor_id ?? event.actor_type;
+  const actor =
+    event.actor_label ??
+    (event.actor_type === "user" && event.actor_id
+      ? t("unknownPerson", { id: event.actor_id })
+      : (event.actor_id ?? event.actor_type));
 
   const message = getEventMessage(event, permissions, t);
 
@@ -77,7 +82,7 @@ export function RoleHistoryEvent({
         {t.rich(`events.${message.key}`, {
           ...message.values,
           actor,
-          strong: (chunks) => <strong className="font-semibold text-foreground">{chunks}</strong>,
+          strong: (chunks) => <strong className="font-semibold">{chunks}</strong>,
         })}
       </p>
       <time dateTime={event.occurred_at} className="mt-0.5 block text-xs text-muted-foreground">

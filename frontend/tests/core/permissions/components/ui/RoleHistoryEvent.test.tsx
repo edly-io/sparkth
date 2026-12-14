@@ -126,6 +126,21 @@ describe("RoleHistoryEvent", () => {
       "Alice revoked the role from a deleted group",
     ],
     [
+      "the role assigned to a person it has no name for",
+      { ...ASSIGNED_TO_SARA, target_label: null },
+      "Alice assigned the role to person #9",
+    ],
+    [
+      "a permission change whose snapshot names no permission",
+      { action: "permission_granted", new_values: {} },
+      "Alice made another change",
+    ],
+    [
+      "an update whose snapshot has no earlier name",
+      { action: "updated", old_values: null, new_values: { name: "marker" } },
+      "Alice changed the role's description",
+    ],
+    [
       "an event it has no sentence for",
       { category: "plugin", action: "configured" },
       "Alice made another change",
@@ -142,9 +157,15 @@ describe("RoleHistoryEvent", () => {
     expect(screen.getByText("Sara Ahmed").tagName).toBe("STRONG");
   });
 
-  it("names an actor without a label by their id", () => {
+  it("names a person without a label by their id", () => {
     renderEvent({ actor_label: null, actor_id: "42" });
 
-    expect(screen.getByRole("listitem")).toHaveTextContent("42 created the role");
+    expect(screen.getByRole("listitem")).toHaveTextContent("person #42 created the role");
+  });
+
+  it("names an actor that is not a person by its type", () => {
+    renderEvent({ actor_type: "system", actor_label: null, actor_id: null });
+
+    expect(screen.getByRole("listitem")).toHaveTextContent("system created the role");
   });
 });

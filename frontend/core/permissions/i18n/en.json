@@ -232,10 +232,8 @@
             "deleted": "<strong>{actor}</strong> deleted the role",
             "permissionGranted": "<strong>{actor}</strong> granted “{permission}” permission",
             "permissionRevoked": "<strong>{actor}</strong> revoked “{permission}” permission",
-            "personAssigned": "<strong>{actor}</strong> assigned the role to <strong>{name}</strong>",
-            "personRevoked": "<strong>{actor}</strong> revoked the role from <strong>{name}</strong>",
-            "groupAssigned": "<strong>{actor}</strong> assigned the role to <strong>{name}</strong>",
-            "groupRevoked": "<strong>{actor}</strong> revoked the role from <strong>{name}</strong>",
+            "assigned": "<strong>{actor}</strong> assigned the role to <strong>{name}</strong>",
+            "revoked": "<strong>{actor}</strong> revoked the role from <strong>{name}</strong>",
             "other": "<strong>{actor}</strong> made another change"
           },
           "unknownPerson": "person #{id}",

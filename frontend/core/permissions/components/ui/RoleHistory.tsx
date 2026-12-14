@@ -109,7 +109,7 @@ export function RoleHistory({
 
   return (
     <div className="flex flex-col gap-4">
-      <ol aria-label={t("label")}>
+      <ol role="list" aria-label={t("label")}>
         {history.events.map((event) => (
           <RoleHistoryEvent
             key={event.id}

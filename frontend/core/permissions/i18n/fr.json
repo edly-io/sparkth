@@ -232,10 +232,8 @@
             "deleted": "<strong>{actor}</strong> a supprimé le rôle",
             "permissionGranted": "<strong>{actor}</strong> a accordé la permission « {permission} »",
             "permissionRevoked": "<strong>{actor}</strong> a révoqué la permission « {permission} »",
-            "personAssigned": "<strong>{actor}</strong> a attribué le rôle à <strong>{name}</strong>",
-            "personRevoked": "<strong>{actor}</strong> a révoqué le rôle de <strong>{name}</strong>",
-            "groupAssigned": "<strong>{actor}</strong> a attribué le rôle à <strong>{name}</strong>",
-            "groupRevoked": "<strong>{actor}</strong> a révoqué le rôle de <strong>{name}</strong>",
+            "assigned": "<strong>{actor}</strong> a attribué le rôle à <strong>{name}</strong>",
+            "revoked": "<strong>{actor}</strong> a révoqué le rôle attribué à <strong>{name}</strong>",
             "other": "<strong>{actor}</strong> a fait une autre modification"
           },
           "unknownPerson": "personne n° {id}",
