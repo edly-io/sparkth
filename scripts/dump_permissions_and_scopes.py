@@ -7,6 +7,7 @@ frontend directory gets one that adds its own names to the shared plugin interfa
 import argparse
 import sys
 from collections.abc import Iterable, Mapping, Set
+from itertools import chain
 from pathlib import Path
 from types import ModuleType
 
@@ -19,13 +20,13 @@ from sparkth.main import assemble_app
 REGENERATE_COMMAND = "make frontend.build.api"
 """The command that regenerates the permission and scope name files."""
 
-HEADER = f"// Generated from the backend permission registry by `{REGENERATE_COMMAND}`. Do not edit.\n"
+HEADER = f"// Generated from the backend permission and scope registries by `{REGENERATE_COMMAND}`. Do not edit.\n"
 """First line of every generated file."""
 
 CORE_FILE = Path("core/permissions/permissions.ts")
 """Where the core permission and scope names go, relative to the frontend root."""
 
-PLUGIN_FILE = "plugins/{plugin}/src/permissions.d.ts"
+PLUGIN_FILE = "plugins/{plugin}/src/permissions.ts"
 """Where a plugin's permission and scope names go, relative to the frontend root. Fill in its directory name."""
 
 PLUGINS_PACKAGE = "sparkth.plugins"
@@ -113,9 +114,9 @@ def render_plugin_interface(interface: str, plugin: str, names: Iterable[str]) -
 
 
 def render_plugin_file(plugin: str, permission_names: Iterable[str], scope_names: Iterable[str]) -> str:
-    """Render the declaration file that adds a plugin's permission and scope names to the shared plugin interfaces.
+    """Render the file that lists a plugin's scope names and adds its names to the shared plugin interfaces.
 
-    An interface the plugin has no names for is left out.
+    The scope list and an interface the plugin has no names for are left out.
 
     Args:
         plugin: The plugin's directory name, used as the interface key.
@@ -128,12 +129,19 @@ def render_plugin_file(plugin: str, permission_names: Iterable[str], scope_names
     interfaces = []
     if permission_names:
         interfaces.append(render_plugin_interface("PluginPermissions", plugin, permission_names))
+    scope_list = "export {};\n"
     if scope_names:
-        interfaces.append(render_plugin_interface("PluginScopes", plugin, scope_names))
+        interfaces.append(f"  interface PluginScopes {{\n    {plugin}: (typeof PERMISSION_SCOPES)[number];\n  }}\n")
+        scope_list = (
+            "/** Every scope name that the plugin registers. */\n"
+            + "export const PERMISSION_SCOPES = [\n"
+            + render_array_members(scope_names)
+            + "] as const;\n"
+        )
     return (
         HEADER
         + "\n"
-        + "export {};\n"
+        + scope_list
         + "\n"
         + 'declare module "@/lib/permissions/names" {\n'
         + "\n".join(interfaces)
@@ -297,7 +305,8 @@ def get_core_permission_or_scope_names(
 def main() -> None:
     """Write the permission and scope name files under a frontend root, or with `--check` report the outdated ones.
 
-    Exits 1 when `--check` finds outdated files, and 2 when the frontend root is not a directory.
+    Exits 1 when `--check` finds outdated files, 2 when the frontend root is not a directory, and 3 when a plugin
+    registers a scope that names no object, which a plugin's file cannot say.
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("frontend_root", type=Path, help="The frontend directory to write into.")
@@ -321,11 +330,15 @@ def main() -> None:
     )
     core_permission_names = get_core_permission_or_scope_names(registered_permission_names, plugin_permission_names)
     core_scope_names = get_core_permission_or_scope_names(registered_scope_names, plugin_scope_names)
-    core_objectless_scope_names = [
-        scope.name
-        for scope in PERMISSION_SCOPES.iter_values()
-        if isinstance(scope, ObjectlessPermissionScope) and scope.name in core_scope_names
-    ]
+    objectless_scope_names = {
+        scope.name for scope in PERMISSION_SCOPES.iter_values() if isinstance(scope, ObjectlessPermissionScope)
+    }
+    plugin_objectless_scope_names = sorted(
+        objectless_scope_names.intersection(chain.from_iterable(plugin_scope_names.values()))
+    )
+    if plugin_objectless_scope_names:
+        parser.exit(3, f"A plugin scope must name an object: {', '.join(plugin_objectless_scope_names)}\n")
+    core_objectless_scope_names = sorted(objectless_scope_names.intersection(core_scope_names))
     files = get_permission_and_scope_files(
         core_permission_names,
         core_scope_names,
