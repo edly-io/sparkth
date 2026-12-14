@@ -74,7 +74,7 @@ async def _role_to_response(role: Role, session: AsyncSession) -> RoleResponse:
 
 @router.get("", response_model=list[RoleResponse])
 async def list_roles(
-    role_assignments: set[PermissionScopeObject] | None = Depends(ROLE_READ.require_for_any_object(ROLE)),
+    accessible_scope_objects: set[PermissionScopeObject] | None = Depends(ROLE_READ.require_for_any_object(ROLE)),
     session: AsyncSession = Depends(get_async_session),
 ) -> list[RoleResponse]:
     """List the roles the caller may read.
@@ -84,7 +84,7 @@ async def list_roles(
 
     Grants and assignee counts are fetched for every listed role in batched queries.
     """
-    readable_role_ids = object_id_str_to_int(get_scope_object_ids(role_assignments))
+    readable_role_ids = object_id_str_to_int(get_scope_object_ids(accessible_scope_objects))
     listed_roles = await role_engine.list_roles(readable_role_ids, session)
     role_ids = [_role_id(role) for role in listed_roles]
     permissions_by_role = await role_engine.get_permissions_for_roles(role_ids, session)
