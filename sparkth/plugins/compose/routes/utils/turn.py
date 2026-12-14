@@ -20,8 +20,9 @@ from sparkth.lib.llm import (
 )
 from sparkth.lib.log import get_logger
 from sparkth.lib.models import LLMConfig, User
-from sparkth.lib.permissions import PLUGIN_USE, can, get_accessible_scope_role_assignments
-from sparkth.lib.permissions.scopes import PLUGIN, USER, PermissionScopeObject
+from sparkth.lib.permissions import can
+from sparkth.lib.permissions.scopes import USER, PermissionScopeObject
+from sparkth.lib.plugins import get_allowed_plugin_names
 from sparkth.lib.rag import bind_readable_document_ids
 from sparkth.plugins.compose.analytics import (
     ComposeAttachmentAnalytics,
@@ -166,23 +167,6 @@ async def _get_attachable_document_ids(
         conversation_uuid,
     )
     return []
-
-
-async def _get_allowed_plugins(current_user: User, session: AsyncSession) -> set[str] | None:
-    """Get the names of the plugins the user may use.
-
-    Args:
-        current_user: The user sending the turn.
-        session: The database session to read through.
-
-    Returns:
-        The plugin names, or ``None`` when the user may use every plugin.
-    """
-    role_assignments = await get_accessible_scope_role_assignments(current_user, PLUGIN_USE, PLUGIN, session)
-    if role_assignments is None:
-        return None
-    # A plugin's name is its scope object id.
-    return {role_assignment.scope_object_id for role_assignment in role_assignments}
 
 
 async def _get_usable_llm_config(
@@ -688,7 +672,7 @@ async def run_turn(
     except UnusableAIKey as failure:
         await _record_unusable_key_failure(request, conversation_uuid, dependencies, failure)
         raise
-    allowed_plugins = await _get_allowed_plugins(dependencies.current_user, dependencies.session)
+    allowed_plugins = await get_allowed_plugin_names(dependencies.current_user, dependencies.session)
     agents = enabled_agents(dependencies.disabled_plugins, allowed_plugins)
     turn = await _open_turn(request, conversation_uuid, owner_id, llm_config, api_key, dependencies)
 
