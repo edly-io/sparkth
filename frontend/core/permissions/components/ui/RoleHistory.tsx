@@ -129,6 +129,7 @@ export function RoleHistory({
           size="sm"
           className="self-start"
           loading={history.more === "loading"}
+          spinnerLabel={t("loadingMore")}
           onClick={showMore}
         >
           {t("more")}

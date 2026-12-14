@@ -195,5 +195,6 @@ describe("RoleHistory", () => {
 
     expect(await screen.findAllByRole("listitem")).toHaveLength(2);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(fetchAuditHistory).toHaveBeenLastCalledWith("test-token", "role", "7", 3);
   });
 });

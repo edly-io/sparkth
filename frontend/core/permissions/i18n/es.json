@@ -223,6 +223,7 @@
           "failed": "No se pudo cargar el historial. Inténtalo de nuevo más tarde.",
           "empty": "Todavía no hay cambios registrados para este rol.",
           "more": "Mostrar más",
+          "loadingMore": "Cargando",
           "moreFailed": "No se pudo cargar más. Inténtalo de nuevo.",
           "events": {
             "created": "<strong>{actor}</strong> creó el rol",

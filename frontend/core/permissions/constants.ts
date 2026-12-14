@@ -45,5 +45,5 @@ export const ROLE_HISTORY_EVENTS = {
   "group.role_revoked": "groupRevoked",
 } as const satisfies Record<string, (typeof ROLE_HISTORY_MESSAGES)[number]>;
 
-/** Where loading the next page of a list stands. */
+/** The states loading the next page of a list can be in. */
 export const MORE_STATES = ["idle", "loading", "failed"] as const;
