@@ -59,7 +59,11 @@ class Conversation(ScopeObjectMixin, TimestampedModel, SQLModel, table=True):
 
     @property
     def path(self) -> str:
-        """The conversation's path: its stored parent, or its owner's user scope when none is stored."""
+        """The scope path of the conversation: its parent path, then its own segment.
+
+        - With a stored parent path, that parent comes first: ``user:7`` gives ``user:7/conversation:<uuid>``.
+        - With none stored, the owner's user scope comes first: owner 9 gives ``user:9/conversation:<uuid>``.
+        """
         parent = self.parent_scope_path or PermissionScopeObject(USER, str(self.user_id)).path
         return PermissionScopeObject(self.scope, self.scope_id, parent_path=parent).path
 
