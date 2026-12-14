@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
+import { Avatar } from "@/core/components/ui/Avatar";
 import { Button } from "@/core/components/ui/Button";
 import type { AssigneeRoles } from "@/core/permissions/assignees";
-import { AssigneeAvatar } from "@/core/permissions/components/ui/AssigneeAvatar";
 import { Badge } from "@/core/permissions/components/ui/Badge";
 import { AutomaticRoleBadge } from "@/core/permissions/components/ui/RoleBadges";
 import { useScopeLabel } from "@/core/permissions/hooks";
@@ -65,7 +65,7 @@ function AssigneeRows({
         </td>
         <th scope="row" className="px-4 py-3 font-normal">
           <div className="flex items-center gap-3">
-            <AssigneeAvatar name={assignee.name} isGroup={false} />
+            <Avatar name={assignee.name} />
             <div className="min-w-0 break-words">
               <p className="font-semibold text-foreground">{assignee.name}</p>
               <p className="text-xs text-muted-foreground">@{assignee.username}</p>
