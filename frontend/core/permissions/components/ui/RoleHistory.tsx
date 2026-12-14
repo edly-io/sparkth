@@ -4,16 +4,16 @@ import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
 import { fetchAuditHistory } from "@/core/audit/client";
-import type { AuditHistoryEntry } from "@/core/audit/types";
+import type { AuditHistoryEvent } from "@/core/audit/types";
 import { Alert } from "@/core/components/ui/Alert";
 import { Spinner } from "@/core/components/ui/Spinner";
-import { RoleHistoryEntry } from "@/core/permissions/components/ui/RoleHistoryEntry";
+import { RoleHistoryEvent } from "@/core/permissions/components/ui/RoleHistoryEvent";
 import type { PermissionResponse } from "@/core/permissions/types";
 
 type HistoryState =
   | { status: "loading" }
   | { status: "failed" }
-  | { status: "loaded"; entries: AuditHistoryEntry[] };
+  | { status: "loaded"; events: AuditHistoryEvent[] };
 
 /**
  * A timeline of the most recent changes to the role `roleId`, most recently recorded first. Each
@@ -36,7 +36,7 @@ export function RoleHistory({
     let active = true;
     fetchAuditHistory(token, "role", String(roleId))
       .then((page) => {
-        if (active) setHistory({ status: "loaded", entries: page.items });
+        if (active) setHistory({ status: "loaded", events: page.items });
       })
       .catch((error: unknown) => {
         console.error("Loading the role's history failed:", error);
@@ -55,7 +55,7 @@ export function RoleHistory({
     );
   }
   if (history.status === "failed") return <Alert severity="error">{t("failed")}</Alert>;
-  if (history.entries.length === 0) {
+  if (history.events.length === 0) {
     return (
       <p className="rounded-lg border border-border bg-card p-12 text-center text-muted-foreground">
         {t("empty")}
@@ -65,8 +65,8 @@ export function RoleHistory({
 
   return (
     <ol aria-label={t("label")}>
-      {history.entries.map((entry) => (
-        <RoleHistoryEntry key={entry.id} entry={entry} permissions={permissions} />
+      {history.events.map((event) => (
+        <RoleHistoryEvent key={event.id} event={event} permissions={permissions} />
       ))}
     </ol>
   );
