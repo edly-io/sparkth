@@ -12,6 +12,7 @@ from sparkth.core.permissions.scopes import (
     ObjectlessPermissionScope,
     PermissionScope,
     get_permission_scope,
+    get_scope_path,
 )
 from sparkth.core.permissions.scopes.mixins import (
     SCOPE_OBJECT_MODELS,
@@ -275,6 +276,24 @@ def test_a_scope_id_that_does_not_convert_is_logged(caplog: pytest.LogCaptureFix
 
 def test_scope_id_reads_the_named_field() -> None:
     assert _CodedThing(code="x9").scope_id == "x9"
+
+
+def test_scope_path_of_a_root_level_object_is_one_segment() -> None:
+    assert get_scope_path("org", "5") == "org:5"
+
+
+def test_scope_path_follows_the_parent_path() -> None:
+    assert get_scope_path("quiz", "777", "org:5/course:123") == "org:5/course:123/quiz:777"
+
+
+def test_scope_path_rejects_an_id_containing_a_slash() -> None:
+    with pytest.raises(InvalidScopeObjectId):
+        get_scope_path("org", "5/course:9")
+
+
+def test_a_record_whose_scope_id_contains_a_slash_cannot_give_its_path() -> None:
+    with pytest.raises(InvalidScopeObjectId):
+        _SluggedThing(slug="a/b").path
 
 
 async def test_scope_object_derives_scope_path_from_its_id_and_parent_path(session: AsyncSession) -> None:
