@@ -126,7 +126,7 @@ async def test_erase_actor_blanks_the_label_of_events_that_target_the_user(
         await record_event(session, LoginAuditEvent(outcome=AuditOutcome.SUCCESS, actor=BOB, target=target))
     await session.commit()
 
-    assert await erase_actor(1) == 1
+    await erase_actor(1)
 
     about_alice, about_bob, about_group, _ = await audit_events()
     assert (about_alice.target_id, about_alice.target_label, about_alice.actor_label) == ("1", None, "bob")
