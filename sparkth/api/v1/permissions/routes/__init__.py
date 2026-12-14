@@ -19,19 +19,20 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.api.v1.permissions.constants import MAX_PERMISSION_CHECKS
 from sparkth.api.v1.permissions.routes import assignments, groups, role_assignments, roles
 from sparkth.api.v1.permissions.schemas import PermissionCheck, PermissionCheckResult, PermissionResponse
-from sparkth.core.models.user import User
-from sparkth.core.permissions import PERMISSIONS, Permission
-from sparkth.core.permissions.scopes.objects import PermissionScopeObject
 from sparkth.lib.auth import get_current_user
 from sparkth.lib.db import get_async_session
 from sparkth.lib.i18n import gettext
+from sparkth.lib.models import User
 from sparkth.lib.permissions import (
     PERMISSION_READ,
+    Permission,
     PermissionCheckQuery,
     batched_can,
     get_permission,
     get_permission_scope,
 )
+from sparkth.lib.permissions.hooks import PERMISSIONS
+from sparkth.lib.permissions.scopes import PermissionScopeObject
 
 router = APIRouter()
 
