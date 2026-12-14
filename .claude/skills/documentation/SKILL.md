@@ -54,8 +54,8 @@ form, and the docstring section of the
 for its sections. The generated docs read that style. Where this skill is silent, those two decide.
 
 The summary sits on the same line as the opening quotes. It is one line that
-starts with an imperative verb (`Get`, `Return`, `Say whether`, `Record`) and gives the purpose, not
-the mechanics. It does not repeat the function's name.
+starts with an imperative verb (`Get`, `Return`, `Say whether`, `Record`) and says what the code does,
+not how. It does not repeat the function's name.
 
 **Functions and methods** get every section that applies, in this order:
 
@@ -103,6 +103,9 @@ sentence, and put anything longer once in the class description.
 
 - Other modules, functions and classes. They get renamed and the docstring goes stale. `Raises:`
   naming its exception is the one exception.
+- Anything about the callers: who calls it, where it is used or what a caller does with the result.
+  This holds when no caller is named too, as in "used by the login page" or "so the frontend can show
+  it". Callers change without the code changing, and the docstring goes stale.
 - Types, and a walk through the body.
 - Why the design is the way it is. That goes in a `#` note beside the line.
 
@@ -116,7 +119,7 @@ sentence, and put anything longer once in the class description.
      happens when there is nothing to give or show. Add it when the first line does not say it.
   3. **What it does that the types do not show.** It fetches, saves, navigates or throws. Add it
      only when it does one of these.
-- Leave out what a component renders, its props and its states.
+- Leave out what a component renders, its props, its states and anything about its callers.
 - Add an `@param`, `@returns` or `@throws` tag only when one of the three needs more than a sentence.
 - Use the word the UI uses. If the button says Revoke, the comment says revoke.
 

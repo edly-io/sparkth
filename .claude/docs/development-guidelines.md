@@ -68,6 +68,21 @@ of any subagent that writes code.
 - Take the session from `sparkth/lib/db.py`: the `get_async_session` dependency in a route handler,
   and `session_scope` in code that runs outside a request.
 
+## Docstrings
+
+- A function or class docstring says only what the function or class does. It holds no information about
+  its callers: who calls it, where it is used or what a caller does with the result. This holds whether a
+  caller is named or only described. Callers change without the function changing, and the docstring goes
+  stale:
+
+  ```python
+  # Avoid
+  """Get the user's foos. The bar route calls it to decide which bars to show."""
+
+  # Prefer
+  """Get the user's foos."""
+  ```
+
 ## Routes
 
 - A route that needs a permission only as a gate declares it in the `dependencies=[...]` argument of

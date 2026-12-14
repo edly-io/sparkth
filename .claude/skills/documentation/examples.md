@@ -56,8 +56,8 @@ class LanguageInfo(NamedTuple):
     """Display names for a supported language.
 
     Attributes:
-        name: The language's name in English, for logs and admin screens.
-        native_name: The language's name in that language, for the picker users see.
+        name: The language's name in English, such as "German".
+        native_name: The language's name in that language, such as "Deutsch".
     """
 ```
 
@@ -257,7 +257,7 @@ class Permission:
     """A permission a role can hold.
 
     Attributes:
-        name: The name checks and grants refer to it by.
+        name: The name that identifies it, such as "role.create".
         label: What it lets its holder do, in English marked for translation.
         description: One sentence on what it allows, in English marked for translation.
         category: The group it is listed under, in English marked for translation.
@@ -273,7 +273,7 @@ class Permission:
     The label, description and category are written in English and translated when shown.
 
     Attributes:
-        name: The name checks and grants refer to it by.
+        name: The name that identifies it, such as "role.create".
         label: The name people see for it, such as "Create roles".
         description: One sentence on what it allows.
         category: The group it is listed under.
@@ -300,6 +300,36 @@ async def delete_role(role_id: int, session: AsyncSession) -> None:
     Raises:
         RoleNotFound: No role has that id.
         RoleIsBuiltin: The role is shipped with Sparkth.
+    """
+```
+
+A docstring that says who calls the function and what the caller does with the result:
+
+```python
+async def get_foo_or_none(session: AsyncSession, name: str) -> Foo | None:
+    """Get a foo by its name. Used by the bar route and the foo settings page.
+
+    Args:
+        session: The database session to read through.
+        name: The name to look for.
+
+    Returns:
+        The foo, or None so the settings page can show its error.
+    """
+```
+
+Plain. It says only what the function does:
+
+```python
+async def get_foo_or_none(session: AsyncSession, name: str) -> Foo | None:
+    """Get a foo by its name.
+
+    Args:
+        session: The database session to read through.
+        name: The name to look for.
+
+    Returns:
+        The foo, or None when no foo has that name.
     """
 ```
 
