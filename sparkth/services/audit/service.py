@@ -10,7 +10,7 @@ import json
 from collections.abc import AsyncIterator
 from typing import Any
 
-from sqlalchemy import ColumnElement, String, and_, cast, or_
+from sqlalchemy import String, and_, cast, or_
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -34,7 +34,7 @@ from sparkth.services.audit.schemas import (
     AuditEventQuery,
     AuditEventRecord,
     AuditEventSummary,
-    AuditHistoryEntry,
+    AuditHistoryEvent,
     AuditHistoryPage,
     AuditHistoryQuery,
 )
@@ -48,7 +48,21 @@ _EXACT_FILTERS = AuditEventQuery.model_fields.keys() - {"from_", "to"}
 
 
 def _select(query: AuditEventQuery) -> SelectOfScalar[AuditEvent]:
-    statement = select(AuditEvent).filter_by(**query.model_dump(include=_EXACT_FILTERS, exclude_none=True))
+    exact_filters = _EXACT_FILTERS
+    statement = select(AuditEvent)
+    if isinstance(query, AuditHistoryQuery):
+        # A history holds the events that target the object, or whose snapshot names it.
+        exact_filters = exact_filters - {"target_type", "target_id"}
+        snapshot_key = f"{query.target_type}_id"
+        statement = statement.where(
+            or_(
+                and_(col(AuditEvent.target_type) == query.target_type, col(AuditEvent.target_id) == query.target_id),
+                # SQLite reads a JSON number back as a number, so the cast makes 42 and "42" compare alike.
+                cast(col(AuditEvent.old_values)[snapshot_key].as_string(), String) == query.target_id,
+                cast(col(AuditEvent.new_values)[snapshot_key].as_string(), String) == query.target_id,
+            )
+        )
+    statement = statement.filter_by(**query.model_dump(include=exact_filters, exclude_none=True))
     if query.from_ is not None:
         statement = statement.where(col(AuditEvent.occurred_at) >= query.from_)
     if query.to is not None:
@@ -83,20 +97,10 @@ def _render(records: list[AuditEventRecord], export_format: ExportFormat) -> str
 
 
 async def _read_rows(
-    session: AsyncSession,
-    query: AuditEventQuery,
-    *,
-    limit: int,
-    before_id: int | None,
-    match: ColumnElement[bool] | None = None,
+    session: AsyncSession, query: AuditEventQuery, *, limit: int, before_id: int | None
 ) -> tuple[list[AuditEvent], int | None]:
-    """Return up to ``limit`` rows older than ``before_id``, newest id first, and the next cursor.
-
-    ``match`` keeps only the rows that also meet it.
-    """
+    """Return up to ``limit`` rows older than ``before_id``, newest id first, and the next cursor."""
     statement = _select(query)
-    if match is not None:
-        statement = statement.where(match)
     if before_id is not None:
         statement = statement.where(col(AuditEvent.id) < before_id)
     rows = list((await session.exec(statement.order_by(col(AuditEvent.id).desc()).limit(limit + 1))).all())
@@ -131,24 +135,10 @@ async def get_audit_history(query: AuditHistoryQuery, session: AsyncSession) -> 
         The page's events with their values before and after, and the cursor for the next page,
         which is None on the last page.
     """
-    snapshot_key = f"{query.target_type}_id"
-    match = or_(
-        and_(col(AuditEvent.target_type) == query.target_type, col(AuditEvent.target_id) == query.target_id),
-        # SQLite reads a JSON number back as a number, so the cast makes 42 and "42" compare alike.
-        cast(col(AuditEvent.old_values)[snapshot_key].as_string(), String) == query.target_id,
-        cast(col(AuditEvent.new_values)[snapshot_key].as_string(), String) == query.target_id,
-    )
-    # The listing's own target filter would keep only the events that target the object, so it is left out.
-    rows, next_before_id = await _read_rows(
-        session,
-        query.model_copy(update={"target_type": None, "target_id": None}),
-        limit=query.limit,
-        before_id=query.before_id,
-        match=match,
-    )
+    rows, next_before_id = await _read_rows(session, query, limit=query.limit, before_id=query.before_id)
     labels = await _get_target_labels(rows, session)
     items = [
-        AuditHistoryEntry.model_validate(row).model_copy(
+        AuditHistoryEvent.model_validate(row).model_copy(
             update={"target_label": labels.get((row.target_type, row.target_id))}
         )
         for row in rows

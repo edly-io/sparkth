@@ -2236,10 +2236,10 @@ export interface components {
             target_type: string | null;
         };
         /**
-         * AuditHistoryEntry
+         * AuditHistoryEvent
          * @description One event of an object's history: its summary, with the values before and after.
          */
-        AuditHistoryEntry: {
+        AuditHistoryEvent: {
             /** Action */
             action: string;
             /** Actor Id */
@@ -2287,7 +2287,7 @@ export interface components {
          */
         AuditHistoryPage: {
             /** Items */
-            items: components["schemas"]["AuditHistoryEntry"][];
+            items: components["schemas"]["AuditHistoryEvent"][];
             /** Next Before Id */
             next_before_id: number | null;
         };
