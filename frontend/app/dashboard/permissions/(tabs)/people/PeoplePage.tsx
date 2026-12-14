@@ -8,12 +8,19 @@ import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
 import { Button } from "@/core/components/ui/Button";
 import { ConfirmDialog } from "@/core/components/ui/ConfirmDialog";
-import { Input } from "@/core/components/ui/Input";
-import { Select } from "@/core/components/ui/Select";
+import { QueryFilterBar } from "@/core/components/ui/QueryFilterBar/QueryFilterBar";
+import type { QueryQualifier } from "@/core/components/ui/QueryFilterBar/queryFilter";
 import { Spinner } from "@/core/components/ui/Spinner";
 import { groupRoleAssignmentsByAssignee } from "@/core/permissions/assignees";
+import {
+  getAssignmentFilters,
+  getRoleFilterValue,
+  ROLE_FILTER_KEY,
+  SCOPE_FILTER_KEY,
+  type AssignmentFilters,
+} from "@/core/permissions/assignmentFilter";
 import { listRoleAssignments, revokeUserRoleAssignment } from "@/core/permissions/client";
-import { ASSIGNMENTS_PAGE_SIZE, MAX_SEARCH_QUERY_LENGTH } from "@/core/permissions/constants";
+import { ASSIGNMENTS_PAGE_SIZE } from "@/core/permissions/constants";
 import { CORE_SCOPES } from "@/core/permissions/permissions";
 import { SEARCH_DELAY_MS } from "@/core/users/constants";
 import { AssigneeRolesTable } from "@/core/permissions/components/ui/AssigneeRolesTable";
@@ -26,7 +33,10 @@ import { ApiRequestError } from "@/lib/api";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
 import { useRoleOptions } from "./hooks";
 
-/** The People & access tab: who holds which role, where, and since when. */
+/**
+ * The People & access tab: who holds which role, where, and since when, with a filter bar above.
+ * A viewer who may revoke roles can revoke the ones a user granted.
+ */
 export default function PeoplePage() {
   const t = useTranslations("permissions.people");
   const { token } = useAuth();
@@ -37,67 +47,58 @@ export default function PeoplePage() {
   ]).map((access) => access === "allowed");
   // The Assign role page turns away anyone who fails one of these, so the link is not offered to them.
   const canAssign = assignAllowed.every(Boolean);
-  const [searchText, setSearchText] = useState("");
-  const [search, setSearch] = useState("");
-  // What is chosen in the "Where it applies" dropdown, such as "plugin"; empty means Anywhere.
-  const [scope, setScope] = useState("");
-  const roles = useRoleOptions();
-  // The id of the role chosen in the "Role" dropdown, as its option's value; empty means All roles.
-  const [roleId, setRoleId] = useState("");
+  const [query, setQuery] = useState("");
+  // The query the list shows: the typed one, once the viewer has stopped typing.
+  const [appliedQuery, setAppliedQuery] = useState("");
+  const { roles, failed: rolesFailed } = useRoleOptions();
   // How many roles the viewer has revoked here; each one loads the list again.
   const [revokeCount, setRevokeCount] = useState(0);
-  const searchBox = useRef<HTMLInputElement>(null);
+  // How many people the list on show found, once it has loaded.
+  const [total, setTotal] = useState<number>();
+  const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const timer = setTimeout(() => setSearch(searchText.trim()), SEARCH_DELAY_MS);
+    const timer = setTimeout(() => setAppliedQuery(query), SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [searchText]);
+  }, [query]);
+
+  const filters = getAssignmentFilters(appliedQuery, roles);
+  const listKey = `${filters.roleIds}:${filters.scopes}:${filters.search}:${revokeCount}`;
+  const matchCount = filters.hasNoMatches ? 0 : total;
+  const qualifiers: QueryQualifier[] = [
+    {
+      key: ROLE_FILTER_KEY,
+      description: t("filter.role"),
+      values: roles.map((role) => ({
+        value: getRoleFilterValue(role.name),
+        description: formatRoleName(role.name),
+      })),
+    },
+    {
+      key: SCOPE_FILTER_KEY,
+      description: t("filter.where"),
+      values: CORE_SCOPES.map((scope) => ({ value: scope, description: t(`scopes.${scope}`) })),
+    },
+  ];
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-        <div className="sm:w-96">
-          <Input
-            ref={searchBox}
-            id="assignment-search"
-            type="search"
-            aria-label={t("search")}
-            placeholder={t("search")}
-            value={searchText}
-            maxLength={MAX_SEARCH_QUERY_LENGTH}
-            onChange={(event) => setSearchText(event.target.value)}
-            className="border px-3 py-1.5 text-sm"
-          />
-        </div>
-        <div className="sm:w-56">
-          <Select
-            aria-label={t("role")}
-            value={roleId}
-            onChange={(event) => setRoleId(event.target.value)}
-            options={[
-              { value: "", label: t("allRoles") },
-              ...roles.map((role) => ({
-                value: String(role.id),
-                label: formatRoleName(role.name),
-              })),
-            ]}
-            className="border py-1.5 pl-3 text-sm"
-          />
-        </div>
-        <div className="sm:w-56">
-          <Select
-            aria-label={t("where")}
-            value={scope}
-            onChange={(event) => setScope(event.target.value)}
-            options={[
-              { value: "", label: t("anywhere") },
-              ...CORE_SCOPES.map((option) => ({ value: option, label: t(`scopes.${option}`) })),
-            ]}
-            className="border py-1.5 pl-3 text-sm"
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+        <div className="min-w-0 flex-1">
+          <QueryFilterBar
+            value={query}
+            onChange={setQuery}
+            qualifiers={qualifiers}
+            label={t("filter.label")}
+            placeholder={t("filter.placeholder")}
+            clearLabel={t("filter.clear")}
+            suggestionsLabel={t("filter.suggestions")}
+            // The count is for the applied query, so it waits while the typed one is ahead of it.
+            resultCount={query === appliedQuery ? matchCount : undefined}
           />
         </div>
         {canAssign && (
-          <Button asChild variant="outline" size="sm" className="py-2 sm:ml-auto">
+          <Button asChild variant="outline" size="sm" className="py-2">
             <Link href={ASSIGN_ROLE_PATH}>
               <UserPlus className="mr-1.5 h-4 w-4" aria-hidden="true" />
               {tPermissions("assign.title")}
@@ -105,37 +106,52 @@ export default function PeoplePage() {
           </Button>
         )}
       </div>
-      {/* A new list per search, filter and revoke, so an answer to an earlier one changes nothing. */}
-      <AssigneeList
-        key={`${roleId}:${scope}:${search}:${revokeCount}`}
-        search={search}
-        scope={scope}
-        roleId={roleId}
-        canRevoke={canRevoke}
-        onRevoked={() => {
-          setRevokeCount((count) => count + 1);
-          // The Revoke button that had focus is gone with the old list.
-          searchBox.current?.focus();
-        }}
-      />
+      <p role="status" className="sr-only">
+        {appliedQuery.trim() && matchCount !== undefined
+          ? t("filter.matches", { count: matchCount })
+          : ""}
+      </p>
+      {rolesFailed && <Alert severity="error">{t("filter.rolesFailed")}</Alert>}
+      {filters.hasNoMatches && <NoAssignees message={t("noMatches")} />}
+      {!filters.hasNoMatches && (
+        <div ref={listRef} tabIndex={-1}>
+          <AssigneeList
+            key={listKey}
+            initialFilters={filters}
+            onTotalChange={setTotal}
+            canRevoke={canRevoke}
+            onRevoked={() => {
+              setRevokeCount((count) => count + 1);
+              listRef.current?.focus();
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 }
 
+/** What the tab shows in place of the table when it lists no one. */
+function NoAssignees({ message }: { message: string }) {
+  return (
+    <p className="rounded-lg border border-border bg-card p-12 text-center text-muted-foreground">
+      {message}
+    </p>
+  );
+}
+
 /**
- * The people whose role assignments match `search`, `scope` and `roleId` (an empty one is left
- * out), a page at a time. With `canRevoke`, a role a user granted can be revoked, after asking.
+ * The people whose role assignments match `initialFilters`, a page at a time. It keeps the filters
+ * it starts with, so a change of filters needs a new list.
  */
 function AssigneeList({
-  search,
-  scope,
-  roleId,
+  initialFilters,
+  onTotalChange,
   canRevoke,
   onRevoked,
 }: {
-  search: string;
-  scope: string;
-  roleId: string;
+  initialFilters: AssignmentFilters;
+  onTotalChange: (total: number | undefined) => void;
   canRevoke: boolean;
   onRevoked: () => void;
 }) {
@@ -143,20 +159,22 @@ function AssigneeList({
   const tRoles = useTranslations("permissions.roles");
   const getScopeLabel = useScopeLabel();
   const { token, user } = useAuth();
-  const [total, setTotal] = useState(0);
+  const [{ search, roleIds, scopes }] = useState(initialFilters);
+  const [total, setTotal] = useState<number>();
+  useEffect(() => onTotalChange(total), [total, onTotalChange]);
   const getAssignees = useCallback(
     async (activeToken: string, page: PageRequest) => {
       const response = await listRoleAssignments(activeToken, {
         ...page,
         ...(search && { search }),
-        ...(scope && { scope }),
-        ...(roleId && { role_id: Number(roleId) }),
+        ...(scopes.length > 0 && { scope: scopes }),
+        ...(roleIds.length > 0 && { role_id: roleIds }),
       });
       // A page past the end is empty and says the total is 0. Keep the total we already have.
       if (page.offset === 0 || response.assignments.length > 0) setTotal(response.total);
       return groupRoleAssignmentsByAssignee(response.assignments);
     },
-    [search, scope, roleId],
+    [search, scopes, roleIds],
   );
   const { list, loadMore } = usePagedList(token, getAssignees, ASSIGNMENTS_PAGE_SIZE);
   // The first person "Show more" added; the table moves focus to them.
@@ -186,11 +204,8 @@ function AssigneeList({
       return <Alert severity="error">{t("loadFailed")}</Alert>;
     case "loaded":
       if (list.entries.length === 0) {
-        return (
-          <p className="rounded-lg border border-border bg-card p-12 text-center text-muted-foreground">
-            {search || scope || roleId ? t("noMatches") : t("empty")}
-          </p>
-        );
+        const filtered = search !== "" || scopes.length > 0 || roleIds.length > 0;
+        return <NoAssignees message={filtered ? t("noMatches") : t("empty")} />;
       }
       return (
         <div className="space-y-4">
@@ -202,7 +217,7 @@ function AssigneeList({
           {list.more === "failed" && <Alert severity="error">{t("moreFailed")}</Alert>}
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm text-muted-foreground">
-              {t("showing", { shown: list.entries.length, total })}
+              {t("showing", { shown: list.entries.length, total: total ?? 0 })}
             </p>
             {list.hasNextPage && (
               <Button
