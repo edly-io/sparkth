@@ -19,7 +19,7 @@ from sparkth.main import assemble_app
 REGENERATE_COMMAND = "make frontend.build.api"
 """The command that regenerates the permission and scope name files."""
 
-HEADER = f"// Generated from the backend permission registry by `{REGENERATE_COMMAND}`. Do not edit.\n"
+HEADER = f"// Generated from the backend permission and scope registries by `{REGENERATE_COMMAND}`. Do not edit.\n"
 """First line of every generated file."""
 
 CORE_FILE = Path("core/permissions/permissions.ts")

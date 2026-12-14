@@ -510,7 +510,7 @@ the `PluginScopes` interface too, which feeds the `ScopeName` type:
 
 ```ts
 // plugins/exampleplugin/src/permissions.d.ts
-// Generated from the backend permission registry by `make frontend.build.api`. Do not edit.
+// Generated from the backend permission and scope registries by `make frontend.build.api`. Do not edit.
 
 export {};
 

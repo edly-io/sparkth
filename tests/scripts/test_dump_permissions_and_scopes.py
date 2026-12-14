@@ -28,7 +28,7 @@ PXC_FILE = Path(PLUGIN_FILE.format(plugin="pxc"))
 COMPOSE_FILE = Path(PLUGIN_FILE.format(plugin="compose"))
 FOO_FILE = Path(PLUGIN_FILE.format(plugin="foo"))
 FILES = {CORE_FILE: "core\n", FOO_FILE: "foo\n"}
-HEADER = "// Generated from the backend permission registry by `make frontend.build.api`. Do not edit.\n"
+HEADER = "// Generated from the backend permission and scope registries by `make frontend.build.api`. Do not edit.\n"
 
 
 def test_render_core_file_lists_the_names_sorted() -> None:
