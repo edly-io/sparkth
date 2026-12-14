@@ -1574,6 +1574,12 @@ class TestCallsToAgentsItWasNotGiven:
 
 
 class TestPlannerPrompt:
+    def test_it_is_told_to_run_the_step_that_uses_a_result_the_author_never_reads(self) -> None:
+        """A step whose result the author never reads is followed by the step that uses the result."""
+        prompt = render_planner_prompt([STUB_AGENT], existing_plan=None)
+
+        assert "When the author never reads what a step returned" in prompt
+
     def test_it_is_told_never_to_claim_work_no_step_of_the_message_did(self) -> None:
         """Earlier replies read as if the assistant did the work itself, which a planner may copy."""
         prompt = render_planner_prompt([STUB_AGENT], existing_plan=None)
