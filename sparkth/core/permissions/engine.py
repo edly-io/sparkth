@@ -262,8 +262,8 @@ async def get_accessible_scope_role_assignments(
     return _reduce_accessible_role_assignments(result.all(), chain)
 
 
-def _check_permission_grant(
-    grants: set[tuple[str, str | None]], permission_scope: PermissionScope, scope_path: str | None
+def _check_permission_role_assignments(
+    role_assignments: set[tuple[str, str | None]], permission_scope: PermissionScope, scope_path: str | None
 ) -> bool:
     """Say whether the role assignments of one permission satisfy a check at a scope.
 
@@ -276,7 +276,7 @@ def _check_permission_grant(
       scope.
 
     Args:
-        grants: The pairs of scope name and object id at which the user holds the checked permission.
+        role_assignments: The pairs of scope name and object id at which the user holds the checked permission.
         permission_scope: The scope the check is made at.
         scope_path: The path of the checked object, or ``None`` for a check that names no object.
 
@@ -284,9 +284,11 @@ def _check_permission_grant(
         True when the role assignments satisfy the check.
     """
     if scope_path is None and not isinstance(permission_scope, ObjectlessPermissionScope):
-        covered = _reduce_accessible_role_assignments(grants, [permission_scope, *permission_scope.get_parents()])
+        covered = _reduce_accessible_role_assignments(
+            role_assignments, [permission_scope, *permission_scope.get_parents()]
+        )
         return covered is None or bool(covered)
-    return not grants.isdisjoint(permission_scope.scope_chain(scope_path))
+    return not role_assignments.isdisjoint(permission_scope.scope_chain(scope_path))
 
 
 async def batched_can(user: User, check_queries: list[PermissionCheckQuery], session: AsyncSession) -> list[bool]:
@@ -331,7 +333,7 @@ async def batched_can(user: User, check_queries: list[PermissionCheckQuery], ses
     for permission_name, scope, scope_object_id in result.all():
         grants_by_permission[permission_name].add((scope, scope_object_id))
     return [
-        _check_permission_grant(
+        _check_permission_role_assignments(
             grants_by_permission[check_query.permission.name], check_query.scope, check_query.scope_path
         )
         for check_query in check_queries
