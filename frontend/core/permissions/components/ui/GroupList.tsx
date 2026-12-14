@@ -8,17 +8,17 @@ import type { GroupResponse } from "@/core/permissions/types";
 
 /**
  * The groups, each a link to its page, with its member and role counts.
- * With a group open, it marks that group and leaves the descriptions out.
+ * With a group selected, it marks that group and leaves the descriptions out.
  */
 export function GroupList({
   groups,
-  openGroupId,
+  selectedGroupId,
 }: {
   groups: GroupResponse[];
-  openGroupId?: number;
+  selectedGroupId?: number;
 }) {
   const t = useTranslations("permissions.groups");
-  const isGroupOpen = openGroupId !== undefined;
+  const isGroupSelected = selectedGroupId !== undefined;
   return (
     <ul
       aria-label={t("label")}
@@ -28,13 +28,13 @@ export function GroupList({
         <li key={group.id}>
           <Link
             href={getGroupPath(group.id)}
-            aria-current={group.id === openGroupId ? "page" : undefined}
+            aria-current={group.id === selectedGroupId ? "page" : undefined}
             className="flex flex-wrap items-center gap-4 px-4 py-3 hover:bg-surface-variant aria-[current=page]:bg-primary-50 dark:aria-[current=page]:bg-primary-900/30"
           >
             <GroupAvatar />
             <div className="min-w-0 flex-1">
               <p className="font-medium text-foreground">{group.name}</p>
-              {!isGroupOpen && group.description && (
+              {!isGroupSelected && group.description && (
                 <p className="mt-1 text-sm text-muted-foreground">{group.description}</p>
               )}
             </div>

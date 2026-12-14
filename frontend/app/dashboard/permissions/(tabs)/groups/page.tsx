@@ -9,8 +9,7 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  // The open group comes from the query string, which a static export only reads under Suspense;
-  // the spinner matches the page's own while the groups load, so loading shows as one.
+  // useSearchParams needs Suspense in a static export.
   return (
     <Suspense
       fallback={

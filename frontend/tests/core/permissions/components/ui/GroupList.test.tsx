@@ -57,7 +57,7 @@ describe("GroupList", () => {
     );
   });
 
-  it("marks no group as open when none is", () => {
+  it("marks no group when none is selected", () => {
     renderWithIntl(<GroupList groups={[staff, reviewers]} />);
 
     for (const link of screen.getAllByRole("link")) {
@@ -65,8 +65,8 @@ describe("GroupList", () => {
     }
   });
 
-  it("marks the open group and leaves the descriptions out beside it", () => {
-    renderWithIntl(<GroupList groups={[staff, reviewers]} openGroupId={1} />);
+  it("marks the selected group and leaves the descriptions out beside it", () => {
+    renderWithIntl(<GroupList groups={[staff, reviewers]} selectedGroupId={1} />);
 
     expect(screen.getByRole("link", { name: /CS staff/ })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: /Course reviewers/ })).not.toHaveAttribute(

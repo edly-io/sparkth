@@ -11,32 +11,32 @@ import { useIdParam } from "@/lib/navigation/hooks";
 
 /**
  * The Groups tab: every group the signed-in user may read, or, with `?group=` in the address,
- * that group open beside the list.
+ * that group beside the list.
  */
 export default function GroupsPage() {
   const t = useTranslations("permissions.groups");
-  const openGroupId = useIdParam("group");
+  const selectedGroupId = useIdParam("group");
   return (
     <ListLoader load={listGroups} empty={t("empty")} loadFailed={t("loadFailed")}>
-      {(groups) => <GroupsLayout groups={groups} openGroupId={openGroupId} />}
+      {(groups) => <GroupsLayout groups={groups} selectedGroupId={selectedGroupId} />}
     </ListLoader>
   );
 }
 
-// The full list, or the open group beside a narrowed list; a group not in the list gets a note.
+// The full list, or the selected group beside a narrowed list; a group not in the list gets a note.
 function GroupsLayout({
   groups,
-  openGroupId,
+  selectedGroupId,
 }: {
   groups: GroupResponse[];
-  openGroupId: number | null;
+  selectedGroupId: number | null;
 }) {
   const t = useTranslations("permissions.groups");
-  const openGroup = groups.find((group) => group.id === openGroupId);
-  if (!openGroup) {
+  const selectedGroup = groups.find((group) => group.id === selectedGroupId);
+  if (!selectedGroup) {
     return (
       <div className="space-y-4">
-        {openGroupId !== null && <Alert severity="warning">{t("notFound")}</Alert>}
+        {selectedGroupId !== null && <Alert severity="warning">{t("notFound")}</Alert>}
         <GroupList groups={groups} />
       </div>
     );
@@ -44,10 +44,10 @@ function GroupsLayout({
   return (
     <div className="flex items-start gap-6">
       <aside className="hidden w-72 shrink-0 sm:block">
-        <GroupList groups={groups} openGroupId={openGroup.id} />
+        <GroupList groups={groups} selectedGroupId={selectedGroup.id} />
       </aside>
       <section className="min-w-0 flex-1">
-        <GroupHeader group={openGroup} />
+        <GroupHeader group={selectedGroup} />
       </section>
     </div>
   );
