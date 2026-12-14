@@ -145,7 +145,7 @@ export function validateLLMConfigName(name: string): string {
 export function slotItems<T>(slot: Slot<T>): [plugin: string, item: T][] {
 ```
 
-TypeScript types, constants and components:
+TypeScript types and components:
 
 ```ts
 // frontend/core/auth/client.ts
@@ -158,10 +158,6 @@ export type RegisterResponse = Schema<"User">;
 // frontend/core/whitelist/client.ts
 /** An entry on the registration email whitelist: one address or one domain. */
 export type WhitelistEntry = Schema<"WhitelistedEmailResponse">;
-
-// frontend/core/sidebar/gatedSidebarLinks.ts
-/** The permission-gated sidebar links, in the order the sidebar shows them. */
-export const GATED_SIDEBAR_LINKS: GatedSidebarLink[] = [
 
 // frontend/core/sidebar/components/ui/SidebarLink/SidebarLink.tsx
 /** One link in the sidebar: an icon and a label, or only the icon while the sidebar is collapsed. */
