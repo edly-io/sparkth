@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import { getReplySections } from "@/plugins/compose/src/contextSections";
+import { getReplySections, getStreamedReplySections } from "@/plugins/compose/src/contextSections";
 
 const BIOLOGY = {
   document_id: 10,
@@ -53,5 +53,48 @@ describe("getReplySections", () => {
 
   it("returns nothing for a reply that drew on no section", () => {
     expect(getReplySections({})).toBeUndefined();
+  });
+});
+
+describe("getStreamedReplySections", () => {
+  const CELLS = {
+    type: "chapter",
+    name: "Cells",
+    source: "Biology.pdf",
+    state: "confirmed" as const,
+  };
+  const LIGHT = {
+    type: "chapter",
+    name: "Light",
+    source: "Physics.pdf",
+    state: "confirmed" as const,
+  };
+
+  it("starts a section no reply lists as scanning", () => {
+    expect(getStreamedReplySections([CELLS], [], [])).toEqual([{ ...CELLS, state: "scanning" }]);
+  });
+
+  it("confirms at once a section an earlier reply lists", () => {
+    expect(getStreamedReplySections([CELLS, LIGHT], [], [CELLS])).toEqual([
+      CELLS,
+      { ...LIGHT, state: "scanning" },
+    ]);
+  });
+
+  it("keeps the state of a section the reply already lists", () => {
+    const scanning = { ...CELLS, state: "scanning" as const };
+
+    expect(getStreamedReplySections([CELLS, LIGHT], [scanning, LIGHT], [])).toEqual([
+      scanning,
+      LIGHT,
+    ]);
+  });
+
+  it("tells apart sections of the same name in different documents", () => {
+    const otherCells = { ...CELLS, source: "Anatomy.pdf" };
+
+    expect(getStreamedReplySections([otherCells], [], [CELLS])).toEqual([
+      { ...otherCells, state: "scanning" },
+    ]);
   });
 });

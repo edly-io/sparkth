@@ -11,12 +11,9 @@ import httpx
 import pytest
 from langchain_core.messages import AIMessage
 from pydantic import Field
-from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.i18n import locale_context
 from sparkth.lib.audit import ToolFailureKind
-from sparkth.lib.auth import bind_current_user_id
-from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.lib.llm import get_provider
 from sparkth.lib.mcp.hooks import Tool
 from sparkth.lib.rag import (
@@ -24,7 +21,6 @@ from sparkth.lib.rag import (
     RetrievedChunk,
     SectionRef,
     SectionSelection,
-    bind_readable_document_ids,
 )
 from sparkth.lib.testing import AddTranslation, ScriptedChatModel
 from sparkth.plugins.compose.analytics import AnalyticsAttribution, StopPoint
@@ -36,7 +32,7 @@ from sparkth.plugins.compose.detached import join_live_tasks
 from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep
 from sparkth.plugins.compose.planner.types import PlanSnapshot
 from sparkth.plugins.compose.routes.utils.live_turns import claim_conversation, release_conversation, request_stop
-from sparkth.plugins.compose.routes.utils.stream_processor import ComposeStreamProcessor, _build_rag_section
+from sparkth.plugins.compose.routes.utils.stream_processor import ComposeStreamProcessor
 from sparkth.plugins.compose.tests.conftest import OTHER_AGENT, STUB_AGENT
 from sparkth.plugins.compose.tests.helpers import (
     STREAM_TURN,
@@ -304,19 +300,6 @@ async def _failing_mid_reply(
     yield routed(STUB_AGENT.name)
     yield {"type": "token", "content": "Here is the le"}
     raise httpx.RemoteProtocolError("connection reset by peer")
-
-
-class TestBuildRagSection:
-    def test_its_kind_is_its_deepest_heading(self) -> None:
-        assert _build_rag_section("C", "S", "Sub", "doc.pdf")["type"] == "subsection"
-        assert _build_rag_section("C", "S", None, "doc.pdf")["type"] == "section"
-        assert _build_rag_section("C", None, None, "doc.pdf")["type"] == "chapter"
-
-    def test_its_name_joins_its_headings(self) -> None:
-        assert _build_rag_section("Ch1", "S1", "Sub1", "doc.pdf")["name"] == "Ch1 / S1 / Sub1"
-
-    def test_its_name_is_general_without_headings(self) -> None:
-        assert _build_rag_section(None, None, None, "doc.pdf")["name"] == "General"
 
 
 class TestCollectStreamResponse:
@@ -787,43 +770,53 @@ SELECTING_TURN = partial(
 
 class TestADocumentSelection:
     @pytest.mark.asyncio
-    async def test_the_reply_lists_the_sections_selected_from_the_authors_ready_documents(
-        self, session: AsyncSession, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        session.add(Document(id=10, user_id=1, name="Biology.pdf", status=DocumentStatus.READY))
-        session.add(Document(id=11, user_id=2, name="Secret.pdf", status=DocumentStatus.READY))
-        session.add(Document(id=12, user_id=1, name="Draft.pdf", status=DocumentStatus.PROCESSING))
-        await session.commit()
-        bind_current_user_id(1)
+    async def test_a_selection_sends_the_documents_in_the_context(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A selection sends the documents in the context again, after the ones the turn started with."""
         monkeypatch.setattr(STREAM_TURN, SELECTING_TURN)
-        processor = _make_processor()
+        processor = _make_processor(context=_context_with_the_nucleus())
 
         payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
 
-        assert [p["section"] for p in payloads if p.get("status") == "scanning_section"] == [
-            {"type": "section", "name": "Cells / Membranes", "source": "Biology.pdf"},
-            {"type": "chapter", "name": "Cells", "source": "Biology.pdf"},
+        context_documents = [
+            {
+                "document_id": 10,
+                "name": "Biology.pdf",
+                "sections": [{"chapter": "Cells", "section": "Nucleus", "subsection": None}],
+            }
+        ]
+        assert [p["context_documents"] for p in payloads if p.get("status") == "context_updated"] == [
+            context_documents,
+            context_documents,
         ]
 
     @pytest.mark.asyncio
-    async def test_the_reply_leaves_out_a_document_the_turn_may_not_read(
-        self, session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    async def test_a_turn_with_sections_in_its_context_sends_them_before_any_step(
+        self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        session.add(Document(id=10, user_id=1, name="Biology.pdf", status=DocumentStatus.READY))
-        await session.commit()
-        bind_current_user_id(1)
-        bind_readable_document_ids([])
+        """A turn that starts with document sections in its context sends them first, with no search."""
+        monkeypatch.setattr(STREAM_TURN, HELLO_WORLD_TURN)
+        processor = _make_processor(context=_context_with_the_nucleus())
+
+        payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
+
+        assert payloads[0]["status"] == "context_updated"
+        assert [document["name"] for document in payloads[0]["context_documents"]] == ["Biology.pdf"]
+
+    @pytest.mark.asyncio
+    async def test_a_selection_that_adds_nothing_to_an_empty_context_sends_no_documents(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A turn whose context has no document sections sends no context event."""
         monkeypatch.setattr(STREAM_TURN, SELECTING_TURN)
         processor = _make_processor()
 
         payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
 
-        assert not [p for p in payloads if p.get("status") == "scanning_section"]
+        assert not [p for p in payloads if p.get("status") == "context_updated"]
 
     @pytest.mark.asyncio
     async def test_the_reply_is_stored_and_sent_without_rag_sections(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """A reply after a document selection neither saves nor sends ``rag_sections``."""
-        bind_current_user_id(1)
         monkeypatch.setattr(STREAM_TURN, SELECTING_TURN)
         processor = _make_processor()
 
