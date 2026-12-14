@@ -17,9 +17,9 @@ from sparkth.core.permissions.scopes import (
 from sparkth.core.permissions.scopes.mixins import (
     SCOPE_OBJECT_MODELS,
     ScopeObjectMixin,
-    parse_scope_ids,
     register_scope_object_model,
 )
+from sparkth.core.permissions.scopes.objects import parse_scope_ids
 from sparkth.lib.permissions.scopes import GROUP, ROLE, WHITELIST
 from tests.permissions.nested_scopes import COURSE, NestedCourse
 
@@ -268,7 +268,7 @@ def test_scope_ids_of_a_string_column_are_kept_as_written() -> None:
 
 
 def test_a_scope_id_that_does_not_convert_is_logged(caplog: pytest.LogCaptureFixture) -> None:
-    with caplog.at_level(logging.WARNING, logger="sparkth.core.permissions.scopes.mixins"):
+    with caplog.at_level(logging.WARNING, logger="sparkth.core.permissions.scopes.objects"):
         parse_scope_ids(_Widget, ["abc"])
 
     assert "abc" in caplog.text
