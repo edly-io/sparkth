@@ -42,16 +42,16 @@ function applyStatusEvent(
       const sections = getReplySections(event) ?? [];
       setMessages((prev) => {
         const earlierSections = prev.flatMap((msg) =>
-          msg.id === assistantId ? [] : (msg.ragSections ?? []),
+          msg.id === assistantId ? [] : (msg.contextSections ?? []),
         );
         return prev.map((msg) =>
           msg.id === assistantId
             ? {
                 ...msg,
                 statusPhase: undefined,
-                ragSections: getStreamedReplySections(
+                contextSections: getStreamedReplySections(
                   sections,
-                  msg.ragSections ?? [],
+                  msg.contextSections ?? [],
                   earlierSections,
                 ),
               }
@@ -62,7 +62,7 @@ function applyStatusEvent(
         () =>
           update((msg) => ({
             ...msg,
-            ragSections: msg.ragSections?.map((s) => ({ ...s, state: "confirmed" })),
+            contextSections: msg.contextSections?.map((s) => ({ ...s, state: "confirmed" })),
           })),
         SECTION_SCANNING_MS,
       );
@@ -175,7 +175,7 @@ async function readStream(
   let buffer = "";
   let newConversationId: string | null = null;
   let hasError = false;
-  let doneRagSections: ChatMessage["ragSections"];
+  let doneContextSections: ChatMessage["contextSections"];
   let doneToolCalls: ToolCall[] | null = null;
   let donePrunedFileUsages: FileUsage[] | null = null;
   let doneStopped = false;
@@ -235,7 +235,7 @@ async function readStream(
           if (parsed.conversation_id) newConversationId = String(parsed.conversation_id);
           if (parsed.content) assistantText = parsed.content;
           const sections = getReplySections((parsed.message ?? {}) as Partial<ApiMessage>);
-          if (sections?.length) doneRagSections = sections;
+          if (sections?.length) doneContextSections = sections;
           const toolCallsFromDone = (parsed.message as Record<string, unknown> | undefined)
             ?.tool_calls;
           if (Array.isArray(toolCallsFromDone) && toolCallsFromDone.length > 0) {
@@ -266,7 +266,7 @@ async function readStream(
     assistantText,
     newConversationId,
     hasError,
-    doneRagSections,
+    doneContextSections,
     doneToolCalls,
     donePrunedFileUsages,
     doneStopped,
@@ -389,7 +389,7 @@ export function useChatStream({
           assistantText,
           newConversationId,
           hasError,
-          doneRagSections,
+          doneContextSections,
           doneToolCalls,
           donePrunedFileUsages,
           doneStopped,
@@ -410,7 +410,7 @@ export function useChatStream({
                     statusPhase: undefined,
                     stepLabel: undefined,
                     ...(finalPlan && { plan: finalPlan }),
-                    ...(doneRagSections && { ragSections: doneRagSections }),
+                    ...(doneContextSections && { contextSections: doneContextSections }),
                     ...(doneToolCalls && { toolCalls: doneToolCalls }),
                     ...(donePrunedFileUsages && { prunedFileUsages: donePrunedFileUsages }),
                     ...(doneStopped && { stopped: true }),
