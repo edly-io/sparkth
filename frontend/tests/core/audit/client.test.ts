@@ -66,6 +66,14 @@ describe("fetchAuditHistory", () => {
     expect(sentRequest(spy).headers.get("authorization")).toBe("Bearer test-token");
     expect(result).toEqual(page);
   });
+
+  it("asks for the first page when no `beforeId` is given", async () => {
+    const spy = mockFetch({ items: [], next_before_id: null });
+
+    await fetchAuditHistory("test-token", "role", "7");
+
+    expect(new URL(sentRequest(spy).url).searchParams.has("before_id")).toBe(false);
+  });
 });
 
 describe("fetchAuditEvent", () => {

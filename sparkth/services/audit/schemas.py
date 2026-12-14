@@ -129,8 +129,9 @@ class AuditHistoryQuery(AuditEventPageQuery):
     """The listing's filters and page, with the object whose history to read."""
 
     # Required here, though optional in the listing: a history is always of one object.
-    target_type: str = Field(min_length=1, max_length=100)
-    target_id: str = Field(min_length=1, max_length=255)
+    # The type becomes part of a snapshot key, so it takes only the characters a target type is written with.
+    target_type: str = Field(min_length=1, max_length=100, pattern=r"^[a-z][a-z0-9_.-]*$")
+    target_id: str = Field(min_length=1, max_length=255, pattern=r"^[^\x00-\x1f\x7f]+$")
 
 
 class AuditHistoryEvent(AuditEventSummary):
