@@ -119,7 +119,10 @@ To write a path by hand, name the object and read its `path`. Give the id as a s
 its parent as `parent_path` when it has one:
 
 ```python
-from sparkth.lib.permissions.scopes import USER, PermissionScopeObject
+from sparkth.lib.permissions.scopes import GLOBAL, USER, PermissionScope, PermissionScopeObject
+
+ORG = PermissionScope.create("org", parent=GLOBAL)
+COURSE = PermissionScope.create("course", parent=ORG)
 
 PermissionScopeObject(USER, str(user_id)).path  # "user:5"
 PermissionScopeObject(COURSE, "123", parent_path="org:5").path  # "org:5/course:123"
@@ -455,10 +458,11 @@ it. Settle these before declaring one:
   permissions change only by migration.
 - **Does the UI check it?** The frontend checks a permission with `usePermissionCheck` (or
   `usePermissionChecks` for several), from `frontend/lib/permissions/hooks.ts`, which
-  accept only names in the `PermissionName` union in `frontend/lib/permissions/names.ts`. That
-  union mirrors the whole vocabulary by hand: a core permission is added to it directly, and a
-  plugin's permissions are declared in the plugin's own `permissions.d.ts`
-  (see [Frontend plugins](frontend-plugins.md)).
+  accept only a `PermissionName`, defined in `frontend/lib/permissions/names.ts`. The names are
+  generated from the backend registry: core's go in `frontend/core/permissions/permissions.d.ts`, and a
+  plugin's go in a `permissions.d.ts` inside that plugin (see [Frontend plugins](frontend-plugins.md)). After you
+  add, rename or remove a permission, run `make frontend.build.api` to regenerate them.
+  `make test.frontend.api` fails while they are out of date.
 
 ## Extending the permission system
 
