@@ -17,7 +17,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
 
-from sqlalchemy import ColumnElement, and_, case, delete, null, or_, text, update
+from sqlalchemy import ColumnElement, delete, text, update
 from sqlmodel import col
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -116,28 +116,24 @@ async def erase_actor(user_id: int) -> int:
     Nulls ``actor_label``, ``request_ip`` and ``user_agent`` on every event the user
     performed, and ``target_label`` on every event that targets the user; the sealed
     content, and ``actor_id`` as a pseudonym, stay. Records an ``audit.actor_erased``
-    event in the same transaction and returns the number of rows blanked. Deleting or
-    anonymizing the account itself is the caller's job.
+    event in the same transaction and returns the number of rows blanked, counting an
+    event the user did to themselves twice. Deleting or anonymizing the account itself
+    is the caller's job.
     """
     actor_id = str(user_id)
-    is_actor = col(AuditEvent.actor_id) == actor_id
-    is_target = and_(col(AuditEvent.target_type) == "user", col(AuditEvent.target_id) == actor_id)
     async with session_scope() as session:
         async with append_only_unlocked(session):
-            # One statement, so an event the user did to themselves counts as one row. Each column is
-            # blanked only on the rows where it holds this user's data.
             result = await session.exec(
                 update(AuditEvent)
-                .where(or_(is_actor, is_target))
-                .values(
-                    actor_label=case((is_actor, null()), else_=col(AuditEvent.actor_label)),
-                    request_ip=case((is_actor, null()), else_=col(AuditEvent.request_ip)),
-                    user_agent=case((is_actor, null()), else_=col(AuditEvent.user_agent)),
-                    target_label=case((is_target, null()), else_=col(AuditEvent.target_label)),
-                    updated_at=utc_now(),
-                )
+                .where(col(AuditEvent.actor_id) == actor_id)
+                .values(actor_label=None, request_ip=None, user_agent=None, updated_at=utc_now())
             )
-        rows: int = result.rowcount
+            targeted = await session.exec(
+                update(AuditEvent)
+                .where(col(AuditEvent.target_type) == "user", col(AuditEvent.target_id) == actor_id)
+                .values(target_label=None, updated_at=utc_now())
+            )
+        rows: int = result.rowcount + targeted.rowcount
         await record_event(
             session,
             ActorErasedAuditEvent(

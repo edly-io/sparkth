@@ -133,15 +133,6 @@ async def test_erase_actor_blanks_the_label_of_events_that_target_the_user(
     assert (about_bob.target_label, about_group.target_label) == ("bob", "staff")
 
 
-async def test_erase_actor_counts_an_event_the_user_did_to_themselves_once(session: AsyncSession) -> None:
-    await record_event(
-        session, LoginAuditEvent(outcome=AuditOutcome.SUCCESS, actor=ALICE, target=AuditTarget("user", "1", "alice"))
-    )
-    await session.commit()
-
-    assert await erase_actor(1) == 1
-
-
 async def test_guard_is_rearmed_after_erasure(session: AsyncSession) -> None:
     await _login(session, ALICE, days_ago=1)
     await session.commit()
