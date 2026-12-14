@@ -16,7 +16,6 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql.expression import SelectOfScalar
 
-from sparkth.core.models.user import User
 from sparkth.core.permissions.models import Group
 from sparkth.lib.audit import record_event_now, scrub_error_detail
 from sparkth.lib.audit.context import UserActor
@@ -24,7 +23,7 @@ from sparkth.lib.audit.events import AuditChange, AuditExportedAuditEvent, Audit
 from sparkth.lib.audit.hooks import AUDIT_EVENTS
 from sparkth.lib.db import session_scope
 from sparkth.lib.log import get_logger
-from sparkth.lib.models import AuditEvent
+from sparkth.lib.models import AuditEvent, User
 from sparkth.services.audit.constants import CSV_BOM, EXPORT_BATCH_SIZE, FORMULA_PREFIXES
 from sparkth.services.audit.enums import ExportFormat
 from sparkth.services.audit.exceptions import AuditEventNotFound
