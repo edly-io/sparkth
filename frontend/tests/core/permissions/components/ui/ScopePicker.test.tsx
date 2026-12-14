@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { renderWithIntl } from "@/tests/intl";
@@ -7,6 +7,10 @@ import { ScopePicker } from "@/core/permissions/components/ui/ScopePicker";
 import { getObjectsByScope } from "@/core/permissions/scopes";
 import type { GroupResponse, RoleResponse, Scope, ScopeObject } from "@/core/permissions/types";
 import type { ScopeName } from "@/lib/permissions/names";
+
+vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token" }) }));
+const listUsers = vi.hoisted(() => vi.fn());
+vi.mock("@/core/users/client", () => ({ listUsers }));
 
 const COURSE_AUTHOR: RoleResponse = {
   id: 5,
@@ -40,7 +44,7 @@ const PLUGINS: ScopeObject[] = [
 
 /** A scope picker that keeps its own choice and reports every change to `onChange`. */
 function Picker({
-  scopes = ["global", "group", "plugin", "role", "whitelist"],
+  scopes = ["global", "group", "plugin", "role", "user", "whitelist"],
   onChange = () => {},
 }: {
   scopes?: ScopeName[];
@@ -61,6 +65,10 @@ function Picker({
 }
 
 describe("ScopePicker", () => {
+  beforeEach(() => {
+    listUsers.mockReset();
+  });
+
   it("offers each scope with what it covers, with none chosen", () => {
     renderWithIntl(<Picker />);
 
@@ -70,6 +78,7 @@ describe("ScopePicker", () => {
       "GroupManage a single group and its members.",
       "PluginOnly inside a single plugin.",
       "RoleManage a single role and who has it.",
+      "UserOnly what belongs to that user, such as their conversations.",
       "Registration whitelistWho may sign up to Sparkth.",
     ]);
     scopes.forEach((scope) => expect(scope).not.toBeChecked());
@@ -83,7 +92,7 @@ describe("ScopePicker", () => {
       "Registration whitelistWho may sign up to Sparkth.",
       "conversation",
       "GroupManage a single group and its members.",
-      "User",
+      "UserOnly what belongs to that user, such as their conversations.",
     ]);
   });
 
@@ -242,5 +251,54 @@ describe("ScopePicker", () => {
 
     expect(screen.getByRole("radio", { name: /^Role/ })).toBeChecked();
     expect(screen.getByRole("radio", { name: /^Role/ })).toHaveFocus();
+  });
+
+  it("asks which user for one user's records, searching the users by name", async () => {
+    listUsers.mockResolvedValue([
+      { id: 17, name: "Sara Ahmed", username: "sara", email: "sara@example.com" },
+    ]);
+    const onChange = vi.fn();
+    renderWithIntl(<Picker onChange={onChange} />);
+
+    await userEvent.click(screen.getByRole("radio", { name: /^User/ }));
+    const search = screen.getByRole("combobox", { name: "Which user" });
+    expect(search).toHaveAccessibleDescription("Type at least 2 letters, then pick one user.");
+    await userEvent.type(search, "sa");
+    await userEvent.click(await screen.findByRole("option", { name: /Sara Ahmed/ }));
+
+    expect(onChange).toHaveBeenLastCalledWith({
+      name: "user",
+      object: { id: "17", name: "Sara Ahmed" },
+    });
+    expect(search).toHaveValue("Sara Ahmed");
+  });
+
+  it("says when no user matches the search", async () => {
+    listUsers.mockResolvedValue([]);
+    renderWithIntl(<Picker />);
+    await userEvent.click(screen.getByRole("radio", { name: /^User/ }));
+
+    await userEvent.type(screen.getByRole("combobox", { name: "Which user" }), "zz");
+
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(/^No user matches “zz”\.$/),
+    );
+  });
+
+  it("does not search again for the user chosen", async () => {
+    listUsers.mockResolvedValueOnce([
+      { id: 17, name: "Sara Ahmed", username: "sara", email: "sara@example.com" },
+    ]);
+    renderWithIntl(<Picker />);
+    await userEvent.click(screen.getByRole("radio", { name: /^User/ }));
+    await userEvent.type(screen.getByRole("combobox", { name: "Which user" }), "sa");
+    await userEvent.click(await screen.findByRole("option", { name: /Sara Ahmed/ }));
+    listUsers.mockRejectedValue(new Error("boom"));
+
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    expect(listUsers).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Which user" })).toHaveValue("Sara Ahmed");
   });
 });
