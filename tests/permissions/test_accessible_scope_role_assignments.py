@@ -3,17 +3,14 @@
 Authored with LLM (Claude) assistance.
 """
 
+import logging
 from unittest.mock import patch
 
+import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.lib.permissions import (
-    GROUP_READ,
-    GROUP_UPDATE,
-    RoleAssignmentScope,
-    get_accessible_scope_role_assignments,
-)
-from sparkth.lib.permissions.scopes import GLOBAL
+from sparkth.lib.permissions import GROUP_READ, GROUP_UPDATE, get_accessible_scope_role_assignments
+from sparkth.lib.permissions.scopes import GLOBAL, PermissionScopeObject
 from sparkth.lib.testing import add_role_assignment, assign_through_group, make_role, make_user
 from tests.permissions.nested_scopes import COURSE, ORG, QUIZ
 
@@ -25,9 +22,9 @@ async def test_returns_role_assignments_at_the_scope_and_at_its_ancestor_objects
     await add_role_assignment(session, user, role, COURSE.name, "9")
     await add_role_assignment(session, user, role, ORG.name, "5")
     assert await get_accessible_scope_role_assignments(user, GROUP_READ, QUIZ, session) == {
-        RoleAssignmentScope("nested_quiz", "1"),
-        RoleAssignmentScope("nested_course", "9"),
-        RoleAssignmentScope("nested_org", "5"),
+        PermissionScopeObject(QUIZ, "1"),
+        PermissionScopeObject(COURSE, "9"),
+        PermissionScopeObject(ORG, "5"),
     }
 
 
@@ -36,7 +33,17 @@ async def test_returns_role_assignments_held_through_a_group(session: AsyncSessi
     role = await make_role(session, "reader", [GROUP_READ.name])
     await assign_through_group(session, user, role, ORG.name, "5")
     assert await get_accessible_scope_role_assignments(user, GROUP_READ, QUIZ, session) == {
-        RoleAssignmentScope("nested_org", "5")
+        PermissionScopeObject(ORG, "5")
+    }
+
+
+async def test_one_object_held_twice_gives_one_entry(session: AsyncSession) -> None:
+    user = await make_user(session, "alice")
+    role = await make_role(session, "reader", [GROUP_READ.name])
+    await add_role_assignment(session, user, role, ORG.name, "5")
+    await assign_through_group(session, user, role, ORG.name, "5")
+    assert await get_accessible_scope_role_assignments(user, GROUP_READ, QUIZ, session) == {
+        PermissionScopeObject(ORG, "5")
     }
 
 
@@ -60,6 +67,21 @@ async def test_a_row_without_an_object_id_at_an_ancestor_object_scope_gives_noth
     assert await get_accessible_scope_role_assignments(user, GROUP_READ, QUIZ, session) == set()
 
 
+async def test_a_row_whose_object_id_holds_a_slash_is_dropped_and_logged(
+    session: AsyncSession, caplog: pytest.LogCaptureFixture
+) -> None:
+    user = await make_user(session, "alice")
+    role = await make_role(session, "reader", [GROUP_READ.name])
+    await add_role_assignment(session, user, role, ORG.name, "5/nested_course:9")
+    await add_role_assignment(session, user, role, COURSE.name, "9")
+
+    with caplog.at_level(logging.WARNING):
+        role_assignments = await get_accessible_scope_role_assignments(user, GROUP_READ, QUIZ, session)
+
+    assert role_assignments == {PermissionScopeObject(COURSE, "9")}
+    assert "5/nested_course:9" in caplog.text
+
+
 async def test_revoked_role_assignments_other_permissions_and_other_users_are_left_out(session: AsyncSession) -> None:
     user = await make_user(session, "alice")
     other = await make_user(session, "bob")
@@ -80,7 +102,7 @@ async def test_reads_the_role_assignments_in_one_query(session: AsyncSession) ->
     await assign_through_group(session, user, role, ORG.name, "5")
     with patch.object(session, "exec", wraps=session.exec) as spy:
         role_assignments = await get_accessible_scope_role_assignments(user, GROUP_READ, QUIZ, session)
-    assert role_assignments == {RoleAssignmentScope("nested_course", "9"), RoleAssignmentScope("nested_org", "5")}
+    assert role_assignments == {PermissionScopeObject(COURSE, "9"), PermissionScopeObject(ORG, "5")}
     assert spy.call_count == 1
 
 

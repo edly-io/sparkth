@@ -71,20 +71,20 @@ from sparkth.core.permissions.groups import (
     remove_group_member,
     revoke_role_from_group,
 )
-from sparkth.core.permissions.scopes import RoleAssignmentScope, get_permission_scope
-from sparkth.core.permissions.scopes.objects import get_permission_scope_objects
+from sparkth.core.permissions.scopes import get_permission_scope
+from sparkth.core.permissions.scopes.objects import get_accessible_scope_object_filter, get_permission_scope_objects
 
 __all__ = [
     "SPARKTH_USER_ROLE",
     "PLUGIN_USER_ROLE",
     "PermissionCheckQuery",
-    "RoleAssignmentScope",
     "assign_default_roles",
     "add_group_member",
     "assign_role_to_user",
     "assign_role_to_group",
     "batched_can",
     "can",
+    "get_accessible_scope_object_filter",
     "get_accessible_scope_object_ids",
     "get_accessible_scope_role_assignments",
     "get_listed_owner_id",
