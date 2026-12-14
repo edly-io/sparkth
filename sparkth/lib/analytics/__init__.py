@@ -74,6 +74,7 @@ from sparkth.core.analytics.reads import (
     summarize,
 )
 from sparkth.core.analytics.schemas.base import AnalyticsEventSchema
+from sparkth.core.analytics.schemas.v1 import LoginMethod
 from sparkth.core.analytics.types import Count, SummaryFigure
 from sparkth.lib.db import analytics_session_scope
 from sparkth.lib.log import get_logger
@@ -128,6 +129,7 @@ __all__ = [
     "emit_events",
     "PendingEvent",
     "get_event_schema",
+    "LoginMethod",
     "LoginsPoint",
     "get_logins",
     "ingest_event",

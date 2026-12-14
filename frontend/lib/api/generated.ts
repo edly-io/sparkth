@@ -989,6 +989,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/openedx/studio/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Session
+         * @description Open a Studio session for the author whose JWT the body carries, or refresh their live one.
+         *
+         *     Called by Studio without a Sparkth token: the author's JWT, signed by a registered Open edX
+         *     site, is the credential. The reply carries a Sparkth token that expires no later than that JWT.
+         *     Emits ``user.registered`` when the call creates the account and ``user.logged_in`` when it
+         *     starts a session, both after the reply is sent.
+         *
+         *     - Raises StudioSessionsDisabled while Studio sessions are switched off.
+         *     - Raises OpenEdxSiteNotFound for a site that is not registered or is disabled.
+         *     - Raises InvalidAuthorToken for a JWT the site did not sign, or one about to expire.
+         *     - Raises AuthorEmailNotVerified when the site has not verified the author's email.
+         *     - Raises AuthorEmailAlreadyRegistered when a new author's email already belongs to an account.
+         *     - Raises CourseAccessDenied when the author may not edit the course.
+         *     - Raises ComposeDisabledForCourse when Compose is switched off for the course.
+         *     - Raises CourseAccessCheckFailed when Studio cannot confirm the author's access.
+         *     - Raises AuthorEmailTooLong when a new author's email is longer than an account can hold.
+         *     - Raises StudioSessionStoreUnavailable when the cache cannot keep the session.
+         */
+        post: operations["create_session_api_v1_openedx_studio_session_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/parser/upload": {
         parameters: {
             query?: never;
@@ -3466,6 +3502,56 @@ export interface components {
             team_name?: string | null;
         };
         /**
+         * StudioSessionRequest
+         * @description What Studio sends to open a session for the signed-in author.
+         *
+         *     Attributes:
+         *         site_id: The id the Open edX site is registered under.
+         *         course_key: The course the author is working in.
+         *         token: The JWT Studio minted for the author.
+         */
+        StudioSessionRequest: {
+            /** Course Key */
+            course_key: string;
+            /** Site Id */
+            site_id: string;
+            /** Token */
+            token: string;
+        };
+        /**
+         * StudioSessionResponse
+         * @description An opened Studio session: the Sparkth token to send with later requests, and who it acts as.
+         */
+        StudioSessionResponse: {
+            /** Access Token */
+            access_token: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Site Id */
+            site_id: string;
+            /**
+             * Token Type
+             * @default bearer
+             */
+            token_type: string;
+            user: components["schemas"]["StudioSessionUser"];
+        };
+        /**
+         * StudioSessionUser
+         * @description The Sparkth user a Studio session acts as.
+         */
+        StudioSessionUser: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Username */
+            username: string;
+        };
+        /**
          * SummaryCount
          * @description A figure's count for a period and for the equal-length period before it.
          */
@@ -5762,6 +5848,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProviderCatalogResponse"];
+                };
+            };
+        };
+    };
+    create_session_api_v1_openedx_studio_session_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioSessionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

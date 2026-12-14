@@ -1,7 +1,7 @@
 """Analytics event schema: ``user.logged_in`` (v1).
 
-Emitted from a background task by both login routes: password login and the Google
-callback. The user is identified by the row's ``actor_id``.
+Emitted from a background task by every login route: password login, the Google callback
+and the start of an Open edX Studio session. The user is identified by the row's ``actor_id``.
 
 Rows written before ``method`` existed carried the username instead; analytics migration
 ``6ccbebfb6a25`` replaced it with ``method: password``, the only route that emitted then.
@@ -21,6 +21,7 @@ class LoginMethod(StrEnum):
 
     PASSWORD = "password"
     GOOGLE = "google"
+    OPENEDX = "openedx"
 
 
 class UserLoggedIn(AnalyticsEventSchema):

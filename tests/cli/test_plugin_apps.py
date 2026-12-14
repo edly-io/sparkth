@@ -44,3 +44,12 @@ def test_a_plugin_command_runs_under_the_plugin_name() -> None:
     assert result.exit_code == 0
     assert "hello from the plugin" in result.output
 
+
+def test_the_open_edx_plugin_contributes_its_site_command() -> None:
+    root = typer.Typer()
+
+    mount_plugin_apps(root)
+    result = CliRunner().invoke(root, ["openedx", "register-site", "--help"])
+
+    assert result.exit_code == 0
+    assert "JSON file" in result.output

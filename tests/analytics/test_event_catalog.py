@@ -85,7 +85,7 @@ def test_catalog_lists_core_events_sorted() -> None:
 
     assert [e.event_type for e in entries] == sorted(e.event_type for e in entries)
     logged_in = next(e for e in entries if e.event_type == "user.logged_in")
-    assert next(f for f in logged_in.fields if f.name == "method").values == ["password", "google"]
+    assert next(f for f in logged_in.fields if f.name == "method").values == ["password", "google", "openedx"]
     assert catalog_entry("nope.nothing") is None
 
 

@@ -17,7 +17,8 @@
       "methodValue": "{count} ({share})",
       "methods": {
         "password": "E-mail et mot de passe",
-        "google": "Google"
+        "google": "Google",
+        "openedx": "Open edX"
       }
     },
     "authoring": {
