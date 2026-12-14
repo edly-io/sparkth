@@ -48,21 +48,7 @@ _EXACT_FILTERS = AuditEventQuery.model_fields.keys() - {"from_", "to"}
 
 
 def _select(query: AuditEventQuery) -> SelectOfScalar[AuditEvent]:
-    exact_filters = _EXACT_FILTERS
-    statement = select(AuditEvent)
-    if isinstance(query, AuditHistoryQuery):
-        # A history holds the events that target the object, or whose snapshot names it.
-        exact_filters = exact_filters - {"target_type", "target_id"}
-        snapshot_key = f"{query.target_type}_id"
-        statement = statement.where(
-            or_(
-                and_(col(AuditEvent.target_type) == query.target_type, col(AuditEvent.target_id) == query.target_id),
-                # SQLite reads a JSON number back as a number, so the cast makes 42 and "42" compare alike.
-                cast(col(AuditEvent.old_values)[snapshot_key].as_string(), String) == query.target_id,
-                cast(col(AuditEvent.new_values)[snapshot_key].as_string(), String) == query.target_id,
-            )
-        )
-    statement = statement.filter_by(**query.model_dump(include=exact_filters, exclude_none=True))
+    statement = select(AuditEvent).filter_by(**query.model_dump(include=_EXACT_FILTERS, exclude_none=True))
     if query.from_ is not None:
         statement = statement.where(col(AuditEvent.occurred_at) >= query.from_)
     if query.to is not None:
@@ -135,7 +121,22 @@ async def get_audit_history(query: AuditHistoryQuery, session: AsyncSession) -> 
         The page's events with their values before and after, and the cursor for the next page,
         which is None on the last page.
     """
-    rows, next_before_id = await _read_rows(session, query, limit=query.limit, before_id=query.before_id)
+    snapshot_key = f"{query.target_type}_id"
+    # The listing's own target filter would keep only the events that target the object, so it is left out.
+    statement = _select(query.model_copy(update={"target_type": None, "target_id": None})).where(
+        or_(
+            and_(col(AuditEvent.target_type) == query.target_type, col(AuditEvent.target_id) == query.target_id),
+            # SQLite reads a JSON number back as a number, so the cast makes 42 and "42" compare alike.
+            cast(col(AuditEvent.old_values)[snapshot_key].as_string(), String) == query.target_id,
+            cast(col(AuditEvent.new_values)[snapshot_key].as_string(), String) == query.target_id,
+        )
+    )
+    if query.before_id is not None:
+        statement = statement.where(col(AuditEvent.id) < query.before_id)
+    # One row more than the page shows: getting it means there is another page.
+    found = list((await session.exec(statement.order_by(col(AuditEvent.id).desc()).limit(query.limit + 1))).all())
+    rows = found[: query.limit]
+    next_before_id = rows[-1].id if len(found) > query.limit else None
     labels = await _get_target_labels(rows, session)
     items = [
         AuditHistoryEvent.model_validate(row).model_copy(
@@ -163,7 +164,10 @@ async def _get_target_labels(rows: list[AuditEvent], session: AsyncSession) -> d
         ids = {
             int(target_id)
             for row in rows
-            if row.target_type == target_type and (target_id := row.target_id) and target_id.isdigit()
+            if row.target_type == target_type
+            and (target_id := row.target_id)
+            and target_id.isascii()
+            and target_id.isdecimal()
         }
         if ids:
             named = await session.exec(select(model.id, model.name).where(col(model.id).in_(ids)))

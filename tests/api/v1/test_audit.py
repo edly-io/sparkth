@@ -441,9 +441,11 @@ async def test_history_takes_the_listing_filters(
     await _grant(session, current_user)
     await _seed_role_history(session)
 
-    items = (await client.get(HISTORY_URL, params={**ROLE_42, "actor_id": BOB.id})).json()["items"]
+    by_bob = (await client.get(HISTORY_URL, params={**ROLE_42, "actor_id": BOB.id})).json()["items"]
+    too_old = (await client.get(HISTORY_URL, params={**ROLE_42, "to": SEEDED_UNTIL})).json()["items"]
 
-    assert [i["action"] for i in items] == ["unassigned"]
+    assert [i["action"] for i in by_bob] == ["unassigned"]
+    assert too_old == []
 
 
 async def test_history_reads_a_target_type_with_an_underscore(
@@ -465,6 +467,17 @@ async def test_history_needs_a_target_type_and_id(
 
     assert (await client.get(HISTORY_URL, params={"target_type": "role"})).status_code == 422
     assert (await client.get(HISTORY_URL, params={"target_id": "42"})).status_code == 422
+
+
+@pytest.mark.parametrize(
+    "params", [{"target_type": 'ro"le', "target_id": "42"}, {"target_type": "role", "target_id": "4\x002"}]
+)
+async def test_history_refuses_a_target_it_cannot_look_up(
+    client: AsyncClient, session: AsyncSession, current_user: User, params: dict[str, str]
+) -> None:
+    await _grant(session, current_user)
+
+    assert (await client.get(HISTORY_URL, params=params)).status_code == 422
 
 
 async def test_history_names_the_person_or_group_an_event_targets(
