@@ -213,7 +213,7 @@ describe("PeoplePage", () => {
     await waitFor(() => expect(listRoleAssignments).toHaveBeenCalledTimes(2));
     expect(listRoleAssignments.mock.lastCall).toEqual([
       "test-token",
-      { limit: ASSIGNMENTS_PAGE_SIZE + 1, offset: 0, search: "sar", scope: ["plugin", "group"] },
+      { limit: ASSIGNMENTS_PAGE_SIZE + 1, offset: 0, search: "sar", scope: ["group", "plugin"] },
     ]);
 
     await userEvent.click(screen.getByRole("button", { name: "Clear filter" }));

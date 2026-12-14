@@ -16,4 +16,5 @@ export const ASSIGN_ROLE_CHECKS: PermissionCheckQuery[] = [
   { permission: "role.read", scope: "role" },
   { permission: "user.read", scope: "global" },
   { permission: "group.read", scope: "group" },
+  { permission: "permission.read", scope: "global" },
 ];

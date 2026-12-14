@@ -2,16 +2,21 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithIntl } from "@/tests/intl";
-import type { GroupResponse, RoleResponse } from "@/core/permissions/types";
+import type { GroupResponse, PermissionResponse, RoleResponse } from "@/core/permissions/types";
 
 vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token" }) }));
-const client = vi.hoisted(() => ({ listRoles: vi.fn(), listGroups: vi.fn(), createRole: vi.fn() }));
+const client = vi.hoisted(() => ({
+  listRoles: vi.fn(),
+  listGroups: vi.fn(),
+  listPermissions: vi.fn(),
+  createRole: vi.fn(),
+}));
 vi.mock("@/core/permissions/client", () => client);
 const checkPermissions = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/permissions/client", () => ({ checkPermissions }));
 const listUsers = vi.hoisted(() => vi.fn());
 vi.mock("@/core/users/client", () => ({ listUsers }));
-const { listRoles, listGroups, createRole } = client;
+const { listRoles, listGroups, listPermissions, createRole } = client;
 
 /** Answers every permission check, refusing the `refused` permissions. */
 function answerChecks(refused: string[] = []) {
@@ -32,6 +37,15 @@ const COURSE_AUTHOR: RoleResponse = {
   user_count: 0,
   group_count: 0,
   risks: [],
+};
+const USE_PLUGINS: PermissionResponse = {
+  name: "plugin.use",
+  label: "Use plugins",
+  description: "",
+  category: "Plugins",
+  risks: [],
+  requires: [],
+  scopes: ["global", "group", "plugin"],
 };
 const SPARKTH_USER: RoleResponse = {
   ...COURSE_AUTHOR,
@@ -74,7 +88,7 @@ async function pickRole(name: RegExp) {
   await userEvent.click(screen.getByRole("option", { name }));
 }
 
-/** Shows the page once its roles and groups have loaded. */
+/** Shows the page once it has loaded. */
 async function renderLoaded() {
   renderWithIntl(<AssignRolePage />);
   await screen.findByRole("combobox", { name: "Find users" });
@@ -87,10 +101,21 @@ async function renderRoleStep() {
   await userEvent.click(screen.getByRole("button", { name: "Next" }));
 }
 
+/** Shows the page on its Where step, with a group and a role picked. */
+async function renderWhereStep() {
+  await renderLoaded();
+  await userEvent.click(screen.getByRole("button", { name: "Groups" }));
+  await pickGroup(/CS staff/);
+  await userEvent.click(screen.getByRole("button", { name: "Next" }));
+  await pickRole(/Course author/);
+  await userEvent.click(screen.getByRole("button", { name: "Next" }));
+}
+
 describe("AssignRolePage", () => {
   beforeEach(() => {
     listRoles.mockReset().mockResolvedValue([COURSE_AUTHOR, SPARKTH_USER]);
     listGroups.mockReset().mockResolvedValue([CS_STAFF, MATH]);
+    listPermissions.mockReset().mockResolvedValue([USE_PLUGINS]);
     createRole.mockReset();
     checkPermissions.mockReset();
     answerChecks();
@@ -216,6 +241,16 @@ describe("AssignRolePage", () => {
     );
   });
 
+  it("loads the permissions once, also for a role created with permissions chosen", async () => {
+    await renderRoleStep();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Create a role" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Choose permissions" }));
+
+    expect(screen.getByRole("checkbox", { name: "Use plugins" })).toBeInTheDocument();
+    expect(listPermissions).toHaveBeenCalledTimes(1);
+  });
+
   it("offers to create a role only to someone who may", async () => {
     answerChecks(["role.create"]);
     await renderRoleStep();
@@ -260,6 +295,47 @@ describe("AssignRolePage", () => {
     expect(screen.getByRole("list", { name: "Selected groups" })).toHaveTextContent("CS staff");
   });
 
+  it("asks where the role applies on the third step, and keeps the scope across Back", async () => {
+    await renderWhereStep();
+
+    expect(screen.getByRole("heading", { level: 2, name: "Where" })).toBeInTheDocument();
+    expect(
+      screen.getByText("A role given for a bigger scope also covers everything inside it."),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: /^Group/ }));
+    await userEvent.click(screen.getByRole("combobox", { name: "Which group" }));
+    await userEvent.click(screen.getByRole("option", { name: "Math instructors" }));
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    expect(screen.getByRole("radio", { name: /^Group/ })).toBeChecked();
+    expect(screen.getByRole("combobox", { name: "Which group" })).toHaveValue("Math instructors");
+  });
+
+  it("offers only the scopes the role's permissions can be granted at", async () => {
+    await renderWhereStep();
+
+    expect(
+      screen.getAllByRole("radio").map((scope) => scope.closest("label")?.textContent),
+    ).toEqual([
+      "Whole platformEverywhere, including everything listed here.",
+      "GroupManage a single group and its members.",
+      "Plugin",
+    ]);
+  });
+
+  it("forgets the scope when another role is picked", async () => {
+    listRoles.mockResolvedValue([COURSE_AUTHOR, { ...COURSE_AUTHOR, id: 6, name: "grader" }]);
+    await renderWhereStep();
+    await userEvent.click(screen.getByRole("radio", { name: /Whole platform/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+
+    await pickRole(/Grader/);
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    expect(screen.getByRole("radio", { name: /Whole platform/ })).not.toBeChecked();
+  });
+
   it("links back to People & access to cancel", async () => {
     await renderLoaded();
 
@@ -269,7 +345,7 @@ describe("AssignRolePage", () => {
     );
   });
 
-  it.each(["role.assign", "role.read", "user.read", "group.read"])(
+  it.each(["role.assign", "role.read", "user.read", "group.read", "permission.read"])(
     "shows the no-access page to someone without %s",
     async (permission) => {
       answerChecks([permission]);
@@ -282,13 +358,20 @@ describe("AssignRolePage", () => {
     },
   );
 
-  it("shows a spinner while the roles and groups load", () => {
+  it("shows a spinner while the page loads", () => {
     listRoles.mockReturnValue(new Promise(() => {}));
     renderWithIntl(<AssignRolePage />);
 
-    expect(
-      screen.getByRole("status", { name: "Loading the roles and groups…" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Loading the page…" })).toBeInTheDocument();
+  });
+
+  it("says so when the permissions cannot be loaded", async () => {
+    listPermissions.mockRejectedValue(new Error("boom"));
+    renderWithIntl(<AssignRolePage />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn't load the page. Try again later.",
+    );
   });
 
   it("says so when the roles or groups cannot be loaded", async () => {
@@ -296,7 +379,7 @@ describe("AssignRolePage", () => {
     renderWithIntl(<AssignRolePage />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Couldn't load the roles and groups. Try again later.",
+      "Couldn't load the page. Try again later.",
     );
   });
 });

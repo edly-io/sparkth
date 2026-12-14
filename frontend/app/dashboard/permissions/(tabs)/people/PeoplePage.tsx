@@ -18,7 +18,8 @@ import {
   type AssignmentFilters,
 } from "@/core/permissions/assignmentFilter";
 import { listRoleAssignments, revokeUserRoleAssignment } from "@/core/permissions/client";
-import { ASSIGNMENTS_PAGE_SIZE, SCOPES } from "@/core/permissions/constants";
+import { ASSIGNMENTS_PAGE_SIZE } from "@/core/permissions/constants";
+import { PERMISSION_SCOPES } from "@/core/permissions/permissions";
 import { SEARCH_DELAY_MS } from "@/core/users/constants";
 import { AssigneeRolesTable } from "@/core/permissions/components/ui/AssigneeRolesTable";
 import { usePagedList, useScopeLabel, type PageRequest } from "@/core/permissions/hooks";
@@ -66,7 +67,10 @@ export default function PeoplePage() {
     {
       key: SCOPE_FILTER_KEY,
       description: t("filter.where"),
-      values: SCOPES.map((scope) => ({ value: scope, description: t(`scopes.${scope}`) })),
+      values: PERMISSION_SCOPES.map((scope) => ({
+        value: scope,
+        description: t(`scopes.${scope}`),
+      })),
     },
   ];
 
