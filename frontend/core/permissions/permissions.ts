@@ -1,4 +1,4 @@
-// Generated from the backend permission registry by `make frontend.build.api`. Do not edit.
+// Generated from the backend permission and scope registries by `make frontend.build.api`. Do not edit.
 
 /** Every permission name that core registers. */
 export type CorePermissionName =
