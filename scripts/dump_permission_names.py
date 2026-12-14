@@ -86,7 +86,7 @@ def render_plugin_file(plugin: str, names: Iterable[str]) -> str:
     )
 
 
-def build_permission_files(
+def get_permission_files(
     core_names: Iterable[str],
     plugin_permission_names: dict[str, list[str]],
     frontend_root: Path,
@@ -237,7 +237,7 @@ def main() -> None:
     registered_names = {permission.name for permission in PERMISSIONS.iter_values()}
     plugin_permission_names = get_plugin_permission_names(plugin_packages, modules, registered_names)
     core_names = get_core_permission_names(registered_names, plugin_permission_names)
-    files = build_permission_files(core_names, plugin_permission_names, args.frontend_root)
+    files = get_permission_files(core_names, plugin_permission_names, args.frontend_root)
     if not args.check:
         write_permission_files(files, args.frontend_root)
         return
