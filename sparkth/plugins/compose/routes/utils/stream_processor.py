@@ -18,11 +18,10 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.audit import ToolFailureKind
 from sparkth.lib.db import session_scope
-from sparkth.lib.documents import DocumentStatus
 from sparkth.lib.i18n import _, gettext
 from sparkth.lib.llm import BaseChatProvider
 from sparkth.lib.log import get_logger
-from sparkth.lib.rag import SectionSelection, get_readable_document
+from sparkth.lib.rag import SectionSelection
 from sparkth.plugins.compose.analytics import (
     AnalyticsAttribution,
     ComposeRagSearchCompleted,
@@ -40,7 +39,6 @@ from sparkth.plugins.compose.constants import LLM_PROVIDER_API_ERRORS, SSE_HEART
 from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.detached import detach
 from sparkth.plugins.compose.enums import (
-    DocumentSectionProcessingStatus,
     ResponseGenerationStatus,
     ToolExecutionStatus,
     TurnEventType,
@@ -52,9 +50,8 @@ from sparkth.plugins.compose.planner.turn_activity import TurnActivity
 from sparkth.plugins.compose.planner.types import PlanSnapshot
 from sparkth.plugins.compose.routes.utils.live_turns import register_turn, release_conversation, release_turn
 from sparkth.plugins.compose.schemas import (
-    DocumentSectionProcessingEvent,
+    ContextUpdatedEvent,
     PlanEvent,
-    RagSection,
     ResponseGenerationEvent,
     StepEvent,
     StreamStatusEvent,
@@ -180,16 +177,6 @@ class CompletedSearch:
 
     event: ComposeRagSearchCompleted
     occurred_at: datetime
-
-
-def _build_rag_section(
-    chapter: str | None, section: str | None, subsection: str | None, source: str | None
-) -> dict[str, str | None]:
-    """Build a section the turn drew on, as the author reads it in the reply's sources: its kind (the
-    deepest heading it has), its headings joined into its name, and the document it came from."""
-    label = "subsection" if subsection else "section" if section else "chapter"
-    parts = [part for part in (chapter, section, subsection) if part]
-    return {"type": label, "name": " / ".join(parts) if parts else "General", "source": source}
 
 
 def streaming_error_message(exc: Exception) -> str:
@@ -324,22 +311,6 @@ class ComposeStreamProcessor:
         self.queue: asyncio.Queue[str | None] = asyncio.Queue()
         self.disconnected: asyncio.Event = asyncio.Event()
 
-    async def _get_selected_rag_sections(
-        self, section_selection: SectionSelection, bg_session: AsyncSession
-    ) -> list[dict[str, str | None]]:
-        """The sections a step selected, once each, from the ready documents the turn may read, those the
-        author owns and attached to the conversation: the only ones whose text the step passed on."""
-        rag_sections: list[dict[str, str | None]] = []
-        for document_sections in section_selection.documents:
-            document = await get_readable_document(bg_session, document_sections.document_id)
-            if document is None or document.status != DocumentStatus.READY:
-                continue
-            for section in document_sections.sections:
-                rag_section = _build_rag_section(section.chapter, section.section, section.subsection, document.name)
-                if rag_section not in rag_sections:
-                    rag_sections.append(rag_section)
-        return rag_sections
-
     def _record_document_search(self, chunks_found: int, document_count: int) -> None:
         """Record a document search that returned, for its analytics to be emitted once the stream closes."""
         if self.analytics is None:
@@ -427,22 +398,11 @@ class ComposeStreamProcessor:
                 actor_id=self.analytics.actor_id,
             )
 
-    async def _emit_rag_section_events(self, rag_sections: list[dict[str, str | None]]) -> None:
-        """Two-pass emit (scanning then confirmed) lets the UI animate each section
-        before marking it resolved, rather than all sections appearing at once.
-        """
-        sections = [RagSection.model_validate(section) for section in rag_sections]
-        for section in sections:
-            await self._emit_status(
-                DocumentSectionProcessingEvent(status=DocumentSectionProcessingStatus.SCANNING_SECTION, section=section)
-            )
-        for section in sections:
-            await self._emit_status(
-                DocumentSectionProcessingEvent(
-                    status=DocumentSectionProcessingStatus.SECTION_CONFIRMED, section=section
-                )
-            )
-        await self._emit_status(ResponseGenerationEvent(status=ResponseGenerationStatus.GENERATING))
+    async def _emit_context_documents(self) -> None:
+        """Send the documents in the context with the headings of their sections, when the context has any."""
+        context_documents = self.planner_setup.context.documents.get_context_documents()
+        if context_documents:
+            await self._emit_status(ContextUpdatedEvent(context_documents=context_documents))
 
     async def _collect_stream_response(self, bg_session: AsyncSession) -> CollectedReply | None:
         """Returns None when a streaming error is handled; the error SSE and DB write are already done.
@@ -470,6 +430,8 @@ class ComposeStreamProcessor:
         max_tool_executions = self.max_tool_executions
         if max_tool_executions is None:
             max_tool_executions = get_compose_settings().max_tool_executions
+        # The sections earlier messages added are listed from the start, whether or not a step searches.
+        await self._emit_context_documents()
         try:
             turn = stream_turn(
                 self.messages,
@@ -522,9 +484,8 @@ class ComposeStreamProcessor:
                                 sum(len(document.sections) for document in section_selection.documents),
                                 len(section_selection.documents),
                             )
-                        await self._emit_rag_section_events(
-                            await self._get_selected_rag_sections(section_selection, bg_session)
-                        )
+                            await self._emit_context_documents()
+                        await self._emit_status(ResponseGenerationEvent(status=ResponseGenerationStatus.GENERATING))
                     if self._stop_is_requested():
                         stopped = True
                         break

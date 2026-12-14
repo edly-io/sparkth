@@ -170,12 +170,13 @@ def _graph_runner(
         if agent.spec.structured_reply is not None:
             reply = ""
             if structured is not None:
-                runtime.stream_writer(
-                    {"type": TurnEventType.STRUCTURED_REPLY, "agent": agent.spec.name, "reply": structured}
-                )
                 if isinstance(structured, SectionSelection):
                     await context.documents.add_selected_sections(structured)
                     reply = context.documents.get_selected_sections_summary(structured)
+                # Written after the sections are added, so a reader of the event finds them in the context.
+                runtime.stream_writer(
+                    {"type": TurnEventType.STRUCTURED_REPLY, "agent": agent.spec.name, "reply": structured}
+                )
 
         note = f"{STEP_FAILED_NOTE}\n" if outcome is StepOutcome.FAILED else ""
 

@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { requestConversationTurnStream, stopTurn } from "@/plugins/compose/src/client";
-import { getReplySections } from "@/plugins/compose/src/contextSections";
+import { getReplySections, getStreamedReplySections } from "@/plugins/compose/src/contextSections";
 import {
   type ApiMessage,
   ChatMessage,
@@ -26,6 +26,9 @@ interface UseChatStreamOptions {
   onNewConversation: (id: string) => void;
 }
 
+/** How long a section added to the context shows as scanning before it shows as confirmed. */
+const SECTION_SCANNING_MS = 600;
+
 function applyStatusEvent(
   event: StreamStatusEvent,
   assistantId: string,
@@ -35,23 +38,34 @@ function applyStatusEvent(
     setMessages((prev) => prev.map((msg) => (msg.id === assistantId ? change(msg) : msg)));
 
   switch (event.status) {
-    case "scanning_section": {
-      const { section } = event;
-      update((msg) => ({
-        ...msg,
-        statusPhase: undefined,
-        ragSections: [...(msg.ragSections ?? []), { ...section, state: "scanning" }],
-      }));
-      break;
-    }
-    case "section_confirmed": {
-      const { name } = event.section;
-      update((msg) => ({
-        ...msg,
-        ragSections: msg.ragSections?.map((s) =>
-          s.name === name ? { ...s, state: "confirmed" } : s,
-        ),
-      }));
+    case "context_updated": {
+      const sections = getReplySections(event) ?? [];
+      setMessages((prev) => {
+        const earlierSections = prev.flatMap((msg) =>
+          msg.id === assistantId ? [] : (msg.ragSections ?? []),
+        );
+        return prev.map((msg) =>
+          msg.id === assistantId
+            ? {
+                ...msg,
+                statusPhase: undefined,
+                ragSections: getStreamedReplySections(
+                  sections,
+                  msg.ragSections ?? [],
+                  earlierSections,
+                ),
+              }
+            : msg,
+        );
+      });
+      setTimeout(
+        () =>
+          update((msg) => ({
+            ...msg,
+            ragSections: msg.ragSections?.map((s) => ({ ...s, state: "confirmed" })),
+          })),
+        SECTION_SCANNING_MS,
+      );
       break;
     }
     case "generating": {
