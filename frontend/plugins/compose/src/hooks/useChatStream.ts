@@ -1,6 +1,8 @@
 import { useCallback, useRef, useState } from "react";
 import { requestConversationTurnStream, stopTurn } from "@/plugins/compose/src/client";
+import { getReplySections } from "@/plugins/compose/src/contextSections";
 import {
+  type ApiMessage,
   ChatMessage,
   PlanSnapshot,
   StreamStatusEvent,
@@ -159,7 +161,7 @@ async function readStream(
   let buffer = "";
   let newConversationId: string | null = null;
   let hasError = false;
-  let doneRagSections: { type: string; name: string; source?: string }[] | null = null;
+  let doneRagSections: ChatMessage["ragSections"];
   let doneToolCalls: ToolCall[] | null = null;
   let donePrunedFileUsages: FileUsage[] | null = null;
   let doneStopped = false;
@@ -218,14 +220,8 @@ async function readStream(
         if (parsed.done) {
           if (parsed.conversation_id) newConversationId = String(parsed.conversation_id);
           if (parsed.content) assistantText = parsed.content;
-          const sections = (parsed.message as Record<string, unknown> | undefined)?.rag_sections;
-          if (Array.isArray(sections) && sections.length > 0) {
-            doneRagSections = sections as {
-              type: string;
-              name: string;
-              source?: string;
-            }[];
-          }
+          const sections = getReplySections((parsed.message ?? {}) as Partial<ApiMessage>);
+          if (sections?.length) doneRagSections = sections;
           const toolCallsFromDone = (parsed.message as Record<string, unknown> | undefined)
             ?.tool_calls;
           if (Array.isArray(toolCallsFromDone) && toolCallsFromDone.length > 0) {
@@ -400,12 +396,7 @@ export function useChatStream({
                     statusPhase: undefined,
                     stepLabel: undefined,
                     ...(finalPlan && { plan: finalPlan }),
-                    ...(doneRagSections && {
-                      ragSections: doneRagSections.map((s) => ({
-                        ...s,
-                        state: "confirmed" as const,
-                      })),
-                    }),
+                    ...(doneRagSections && { ragSections: doneRagSections }),
                     ...(doneToolCalls && { toolCalls: doneToolCalls }),
                     ...(donePrunedFileUsages && { prunedFileUsages: donePrunedFileUsages }),
                     ...(doneStopped && { stopped: true }),

@@ -54,6 +54,29 @@ describe("useConversation — loading history", () => {
   });
 });
 
+describe("useConversation — the sections a reply drew on", () => {
+  it("lists the sections in a stored reply's context", async () => {
+    const biology = {
+      document_id: 10,
+      name: "Biology.pdf",
+      sections: [{ chapter: "Cells", section: "Nucleus", subsection: null }],
+    };
+    vi.mocked(getConversation).mockResolvedValueOnce({
+      messages: [
+        turn(1, "user", "hello"),
+        { ...turn(2, "assistant", "Here is the summary."), context_documents: [biology] },
+      ],
+    } as Awaited<ReturnType<typeof getConversation>>);
+
+    const { result } = renderHook(() => useConversation("conv-sections", "test-token"));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.messages[1].ragSections).toEqual([
+      { type: "section", name: "Cells / Nucleus", source: "Biology.pdf", state: "confirmed" },
+    ]);
+  });
+});
+
 describe("useConversation — the files a reply did not use in full", () => {
   const prunedFileUsages = [{ name: "notes.txt", retained_percent: 60 }];
 

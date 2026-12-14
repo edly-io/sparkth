@@ -38,6 +38,9 @@ The sections of a document that is no longer attached, ready or readable are lef
 context, so the next message reads the reply before it. The API returns the saved documents with each reply, as
 `context_documents` on a stored message and on the final message of a streamed reply.
 
+The list under a finished reply shows every section in that reply's context, which includes the sections earlier
+messages added. A reply saved before `context_documents` existed shows the sections saved in its `rag_sections`.
+
 ## What `rag` may read
 
 Only documents that are attached to the conversation the turn belongs to and that the requesting user owns. The route
