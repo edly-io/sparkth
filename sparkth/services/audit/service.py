@@ -160,16 +160,16 @@ def _select_history(query: AuditHistoryQuery) -> SelectOfScalar[AuditEvent]:
 
 
 async def _get_target_labels(rows: list[AuditEvent], session: AsyncSession) -> dict[tuple[str | None, str | None], str]:
-    """Get the name of each person and group that ``rows`` target.
+    """Get the label of each person and group that ``rows`` target.
 
-    A person who has since been removed keeps their name; a deleted group has none.
+    The label is the target's name. A person who has since been removed keeps theirs; a deleted group has none.
 
     Args:
-        rows: The events to name the targets of.
+        rows: The events to label the targets of.
         session: The database session to read through.
 
     Returns:
-        Each name, keyed by the target's type and id.
+        Each label, keyed by the target's type and id.
     """
     labels: dict[tuple[str | None, str | None], str] = {}
     for target_type, model in (("user", User), ("group", Group)):
