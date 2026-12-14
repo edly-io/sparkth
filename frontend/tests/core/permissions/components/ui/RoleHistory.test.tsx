@@ -4,14 +4,14 @@ import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import en from "@/core/i18n/catalogs/en";
 import { renderWithIntl } from "@/tests/intl";
-import type { AuditHistoryEntry, AuditHistoryPage } from "@/core/audit/types";
+import type { AuditHistoryEvent, AuditHistoryPage } from "@/core/audit/types";
 
 vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token", user: null }) }));
 const fetchAuditHistory = vi.hoisted(() => vi.fn());
 vi.mock("@/core/audit/client", () => ({ fetchAuditHistory }));
 import { RoleHistory } from "@/core/permissions/components/ui/RoleHistory";
 
-function entry(id: number, category: string, action: string): AuditHistoryEntry {
+function event(id: number, category: string, action: string): AuditHistoryEvent {
   return {
     id,
     category,
@@ -39,9 +39,9 @@ describe("RoleHistory", () => {
   it("lists the role's history in the order the server sends it, most recent first", async () => {
     fetchAuditHistory.mockResolvedValue({
       items: [
-        entry(3, "role", "deleted"),
-        entry(2, "role", "updated"),
-        entry(1, "role", "created"),
+        event(3, "role", "deleted"),
+        event(2, "role", "updated"),
+        event(1, "role", "created"),
       ],
       next_before_id: null,
     });
@@ -94,16 +94,16 @@ describe("RoleHistory", () => {
     expect(await screen.findByText("No changes recorded for this role yet.")).toBeInTheDocument();
 
     await act(async () =>
-      answerFirst({ items: [entry(1, "role", "created")], next_before_id: null }),
+      answerFirst({ items: [event(1, "role", "created")], next_before_id: null }),
     );
 
     expect(screen.queryByRole("list", { name: "Role history" })).not.toBeInTheDocument();
   });
 
-  it("adds the next page after the entries shown, and moves focus to the first", async () => {
+  it("adds the next page after the events shown, and moves focus to the first", async () => {
     fetchAuditHistory
-      .mockResolvedValueOnce({ items: [entry(3, "role", "deleted")], next_before_id: 3 })
-      .mockResolvedValueOnce({ items: [entry(1, "role", "created")], next_before_id: null });
+      .mockResolvedValueOnce({ items: [event(3, "role", "deleted")], next_before_id: 3 })
+      .mockResolvedValueOnce({ items: [event(1, "role", "created")], next_before_id: null });
     renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
 
     await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
@@ -121,9 +121,9 @@ describe("RoleHistory", () => {
   it("ignores a page of a role it no longer shows", async () => {
     let answerMore: (page: AuditHistoryPage) => void = () => {};
     fetchAuditHistory
-      .mockResolvedValueOnce({ items: [entry(3, "role", "deleted")], next_before_id: 3 })
+      .mockResolvedValueOnce({ items: [event(3, "role", "deleted")], next_before_id: 3 })
       .mockReturnValueOnce(new Promise((resolve) => (answerMore = resolve)))
-      .mockResolvedValueOnce({ items: [entry(9, "role", "created")], next_before_id: null });
+      .mockResolvedValueOnce({ items: [event(9, "role", "created")], next_before_id: null });
     const { rerender } = renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
     await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
     rerender(
@@ -134,7 +134,7 @@ describe("RoleHistory", () => {
     await screen.findByText(/created the role/);
 
     await act(async () =>
-      answerMore({ items: [entry(1, "role", "updated")], next_before_id: null }),
+      answerMore({ items: [event(1, "role", "updated")], next_before_id: null }),
     );
 
     const rows = within(screen.getByRole("list", { name: "Role history" })).getAllByRole(
@@ -146,7 +146,7 @@ describe("RoleHistory", () => {
 
   it("asks for the next page once while it loads", async () => {
     fetchAuditHistory
-      .mockResolvedValueOnce({ items: [entry(3, "role", "deleted")], next_before_id: 3 })
+      .mockResolvedValueOnce({ items: [event(3, "role", "deleted")], next_before_id: 3 })
       .mockReturnValueOnce(new Promise(() => {}));
     renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
     const more = await screen.findByRole("button", { name: "Show more" });
@@ -160,7 +160,7 @@ describe("RoleHistory", () => {
 
   it("offers no more on the last page", async () => {
     fetchAuditHistory.mockResolvedValue({
-      items: [entry(1, "role", "created")],
+      items: [event(1, "role", "created")],
       next_before_id: null,
     });
     renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
@@ -169,9 +169,9 @@ describe("RoleHistory", () => {
     expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
   });
 
-  it("keeps the entries shown and says so when more can't be loaded", async () => {
+  it("keeps the events shown and says so when more can't be loaded", async () => {
     fetchAuditHistory
-      .mockResolvedValueOnce({ items: [entry(3, "role", "deleted")], next_before_id: 3 })
+      .mockResolvedValueOnce({ items: [event(3, "role", "deleted")], next_before_id: 3 })
       .mockRejectedValueOnce(new Error("network down"));
     renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
 
@@ -184,9 +184,9 @@ describe("RoleHistory", () => {
 
   it("adds the next page when asked again after a failure", async () => {
     fetchAuditHistory
-      .mockResolvedValueOnce({ items: [entry(3, "role", "deleted")], next_before_id: 3 })
+      .mockResolvedValueOnce({ items: [event(3, "role", "deleted")], next_before_id: 3 })
       .mockRejectedValueOnce(new Error("network down"))
-      .mockResolvedValueOnce({ items: [entry(1, "role", "created")], next_before_id: null });
+      .mockResolvedValueOnce({ items: [event(1, "role", "created")], next_before_id: null });
     renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
     await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
     await screen.findByRole("alert");

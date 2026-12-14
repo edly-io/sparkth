@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { screen } from "@testing-library/react";
 import { renderWithIntl } from "@/tests/intl";
-import type { AuditHistoryEntry } from "@/core/audit/types";
+import type { AuditHistoryEvent } from "@/core/audit/types";
 import type { PermissionResponse } from "@/core/permissions/types";
 
-import { RoleHistoryEntry } from "@/core/permissions/components/ui/RoleHistoryEntry";
+import { RoleHistoryEvent } from "@/core/permissions/components/ui/RoleHistoryEvent";
 
 const SYNC: PermissionResponse = {
   name: "googledrive.sync",
@@ -16,7 +16,7 @@ const SYNC: PermissionResponse = {
   scopes: ["global"],
 };
 
-function entry(fields: Partial<AuditHistoryEntry> = {}): AuditHistoryEntry {
+function event(fields: Partial<AuditHistoryEvent> = {}): AuditHistoryEvent {
   return {
     id: 1,
     category: "role",
@@ -36,10 +36,10 @@ function entry(fields: Partial<AuditHistoryEntry> = {}): AuditHistoryEntry {
   };
 }
 
-function renderEntry(fields: Partial<AuditHistoryEntry> = {}) {
+function renderEvent(fields: Partial<AuditHistoryEvent> = {}) {
   return renderWithIntl(
     <ol>
-      <RoleHistoryEntry entry={entry(fields)} permissions={[SYNC]} />
+      <RoleHistoryEvent event={event(fields)} permissions={[SYNC]} />
     </ol>,
   );
 }
@@ -53,9 +53,9 @@ const ASSIGNED_TO_SARA = {
   new_values: { role_id: 7, role: "course_author", scope: "plugin", scope_object_id: "openedx" },
 };
 
-describe("RoleHistoryEntry", () => {
+describe("RoleHistoryEvent", () => {
   it("says who did what, with the actor in bold, then when", () => {
-    renderEntry();
+    renderEvent();
 
     const item = screen.getByRole("listitem");
     expect(item).toHaveTextContent("Alice created the role");
@@ -131,19 +131,19 @@ describe("RoleHistoryEntry", () => {
       "Alice made another change",
     ],
   ])("describes %s", (_case, fields, sentence) => {
-    renderEntry(fields);
+    renderEvent(fields);
 
     expect(screen.getByRole("listitem")).toHaveTextContent(sentence);
   });
 
   it("shows the person or group in bold", () => {
-    renderEntry(ASSIGNED_TO_SARA);
+    renderEvent(ASSIGNED_TO_SARA);
 
     expect(screen.getByText("Sara Ahmed").tagName).toBe("STRONG");
   });
 
   it("names an actor without a label by their id", () => {
-    renderEntry({ actor_label: null, actor_id: "42" });
+    renderEvent({ actor_label: null, actor_id: "42" });
 
     expect(screen.getByRole("listitem")).toHaveTextContent("42 created the role");
   });

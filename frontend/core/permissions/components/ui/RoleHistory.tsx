@@ -4,11 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
 import { fetchAuditHistory } from "@/core/audit/client";
-import type { AuditHistoryEntry } from "@/core/audit/types";
+import type { AuditHistoryEvent } from "@/core/audit/types";
 import { Alert } from "@/core/components/ui/Alert";
 import { Button } from "@/core/components/ui/Button";
 import { Spinner } from "@/core/components/ui/Spinner";
-import { RoleHistoryEntry } from "@/core/permissions/components/ui/RoleHistoryEntry";
+import { RoleHistoryEvent } from "@/core/permissions/components/ui/RoleHistoryEvent";
 import type { MoreState, PermissionResponse } from "@/core/permissions/types";
 
 type HistoryState =
@@ -16,7 +16,7 @@ type HistoryState =
   | { status: "failed" }
   | {
       status: "loaded";
-      entries: AuditHistoryEntry[];
+      events: AuditHistoryEvent[];
       nextBeforeId: number | null;
       more: MoreState;
     };
@@ -36,7 +36,7 @@ export function RoleHistory({
   const { token } = useAuth();
   const [history, setHistory] = useState<HistoryState>({ status: "loading" });
   const rows = useRef(new Map<number, HTMLLIElement>());
-  // The first entry a Show more added, focused once it is shown.
+  // The first event a Show more added, focused once it is shown.
   const [focusId, setFocusId] = useState<number | null>(null);
 
   useEffect(() => {
@@ -54,7 +54,7 @@ export function RoleHistory({
         if (!active) return;
         setHistory({
           status: "loaded",
-          entries: page.items,
+          events: page.items,
           nextBeforeId: page.next_before_id,
           more: "idle",
         });
@@ -80,7 +80,7 @@ export function RoleHistory({
       const page = await fetchAuditHistory(token, "role", String(roleId), history.nextBeforeId);
       finish({
         status: "loaded",
-        entries: [...history.entries, ...page.items],
+        events: [...history.events, ...page.items],
         nextBeforeId: page.next_before_id,
         more: "idle",
       });
@@ -99,7 +99,7 @@ export function RoleHistory({
     );
   }
   if (history.status === "failed") return <Alert severity="error">{t("failed")}</Alert>;
-  if (history.entries.length === 0) {
+  if (history.events.length === 0) {
     return (
       <p className="rounded-lg border border-border bg-card p-12 text-center text-muted-foreground">
         {t("empty")}
@@ -110,14 +110,14 @@ export function RoleHistory({
   return (
     <div className="flex flex-col gap-4">
       <ol aria-label={t("label")}>
-        {history.entries.map((entry) => (
-          <RoleHistoryEntry
-            key={entry.id}
+        {history.events.map((event) => (
+          <RoleHistoryEvent
+            key={event.id}
             ref={(row) => {
-              if (row) rows.current.set(entry.id, row);
-              else rows.current.delete(entry.id);
+              if (row) rows.current.set(event.id, row);
+              else rows.current.delete(event.id);
             }}
-            entry={entry}
+            event={event}
             permissions={permissions}
           />
         ))}
