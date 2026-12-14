@@ -647,11 +647,13 @@ from sparkth.lib.permissions.scopes import GROUP, PermissionScopeObject
 
 @router.get("/groups")
 async def list_groups(
-    role_assignments: set[PermissionScopeObject] | None = Depends(GROUP_READ.require_for_any_object(GROUP)),
+    accessible_scope_objects: set[PermissionScopeObject] | None = Depends(GROUP_READ.require_for_any_object(GROUP)),
     session: AsyncSession = Depends(get_async_session),
 ) -> list[GroupResponse]:
     # None: every group. Otherwise only the groups whose id is in the set.
-    group_ids = None if role_assignments is None else {scope.scope_object_id for scope in role_assignments}
+    group_ids = None
+    if accessible_scope_objects is not None:
+        group_ids = {scope_object.scope_object_id for scope_object in accessible_scope_objects}
     return await load_groups(object_id_str_to_int(group_ids), session)  # your own query
 ```
 
@@ -678,12 +680,12 @@ from sparkth.lib.permissions.scopes import PermissionScopeObject
 
 @router.get("/courses")
 async def list_courses(
-    role_assignments: set[PermissionScopeObject] | None = Depends(COURSE_READ.require_for_any_object(COURSE)),
+    accessible_scope_objects: set[PermissionScopeObject] | None = Depends(COURSE_READ.require_for_any_object(COURSE)),
     session: AsyncSession = Depends(get_async_session),
 ) -> list[CourseResponse]:
     statement = select(Course)
-    if role_assignments is not None:  # None: every course
-        statement = statement.where(get_accessible_scope_object_filter(Course, role_assignments))
+    if accessible_scope_objects is not None:  # None: every course
+        statement = statement.where(get_accessible_scope_object_filter(Course, accessible_scope_objects))
     return await load_courses(statement, session)  # your own query
 ```
 
