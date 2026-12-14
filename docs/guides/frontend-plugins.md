@@ -30,7 +30,7 @@ plugins/<pluginname>/
     i18n/           # its message catalogs and their type
     types.ts
     constants.ts    # its plugin name
-    permissions.d.ts  # its permission and scope names, generated from the backend registry
+    permissions.ts    # its permission and scope names, generated from the backend registries
   lib/
     index.ts        # its public surface: the only part another plugin may import
   tests/            # its unit tests, mirroring src/, and its Playwright specs in tests/e2e/
@@ -42,7 +42,7 @@ themselves (a header, a side column or panel, a list) and everything in them go 
 feature, even when one fills the whole page.
 
 A plugin creates only the folders it needs: one with no page has just `src/index.ts`, `src/constants.ts`,
-`src/slots/` and `.oxlintrc.json` (plus `src/permissions.d.ts` when its backend half declares a permission or a
+`src/slots/` and `.oxlintrc.json` (plus `src/permissions.ts` when its backend half declares a permission or a
 scope),
 and only a plugin that offers something to other plugins has a `lib/`.
 
@@ -502,17 +502,21 @@ names the plugin (`plugin: "<pluginname>"`); the entry shows only while that plu
 A plugin whose backend registers permissions adds their names to the vocabulary that `usePermissionCheck` and
 `usePermissionChecks` are typed against, so a typo'd name fails the typecheck. Core names no plugin.
 
-The plugin's `src/permissions.d.ts` holds those names. It is generated, so never edit it. It appears when
+The plugin's `src/permissions.ts` holds those names. It is generated, so never edit it. It appears when
 `make frontend.build.api` runs for a plugin whose backend declares a permission or a scope and that has a
 directory under `frontend/plugins/`. The file adds one entry, named after the plugin's directory, to the
-`PluginPermissions` interface in `lib/permissions/names.ts`. When the plugin declares a scope, it adds one to
-the `PluginScopes` interface too, which feeds the `ScopeName` type:
+`PluginPermissions` interface in `lib/permissions/names.ts`. When the plugin declares a scope, the file lists
+the plugin's scopes as `PERMISSION_SCOPES` and adds an entry to the `PluginScopes` interface, which feeds the
+`ScopeName` type. A plugin scope must name an object: the command stops with an error for one that names none.
 
 ```ts
-// plugins/exampleplugin/src/permissions.d.ts
+// plugins/exampleplugin/src/permissions.ts
 // Generated from the backend permission and scope registries by `make frontend.build.api`. Do not edit.
 
-export {};
+/** Every scope name that the plugin registers. */
+export const PERMISSION_SCOPES = [
+  "example_course",
+] as const;
 
 declare module "@/lib/permissions/names" {
   interface PluginPermissions {
@@ -522,8 +526,7 @@ declare module "@/lib/permissions/names" {
   }
 
   interface PluginScopes {
-    exampleplugin:
-      | "example_course";
+    exampleplugin: (typeof PERMISSION_SCOPES)[number];
   }
 }
 ```

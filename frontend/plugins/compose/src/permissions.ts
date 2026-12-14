@@ -1,6 +1,9 @@
 // Generated from the backend permission and scope registries by `make frontend.build.api`. Do not edit.
 
-export {};
+/** Every scope name that the plugin registers. */
+export const PERMISSION_SCOPES = [
+  "conversation",
+] as const;
 
 declare module "@/lib/permissions/names" {
   interface PluginPermissions {
@@ -10,7 +13,6 @@ declare module "@/lib/permissions/names" {
   }
 
   interface PluginScopes {
-    compose:
-      | "conversation";
+    compose: (typeof PERMISSION_SCOPES)[number];
   }
 }
