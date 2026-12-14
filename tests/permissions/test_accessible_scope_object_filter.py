@@ -4,7 +4,6 @@ Authored with LLM (Claude) assistance.
 """
 
 import pytest
-from pytest import raises
 from sqlmodel import Field, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -132,5 +131,5 @@ async def test_a_stored_path_the_scope_tree_rejects_is_matched_by_its_text(
 
 
 def test_a_model_that_overrides_its_path_has_no_filter() -> None:
-    with raises(ValueError):
+    with pytest.raises(ValueError):
         get_accessible_scope_object_filter(_Rerouted, set())
