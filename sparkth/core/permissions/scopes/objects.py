@@ -21,17 +21,21 @@ class PermissionScopeObject:
     scope_object_id: str
     parent_path: str | None = None
 
-    @property
-    def path(self) -> str:
-        """The scope path of the object: the parent path, then one segment made of the scope and the id.
-
-        - With no parent path, the path is the segment alone: ``course:99``.
-        - With a parent path, the segment follows it: ``org:5/course:99``.
+    def __post_init__(self) -> None:
+        """Reject an id that would add ancestor segments to the path.
 
         Raises:
             InvalidScopeObjectId: The id contains a ``/``.
         """
         if SCOPE_PATH_SEPARATOR in self.scope_object_id:
             raise InvalidScopeObjectId(self.permission_scope.name, self.scope_object_id)
+
+    @property
+    def path(self) -> str:
+        """The scope path of the object: the parent path, then one segment made of the scope and the id.
+
+        - With no parent path, the path is the segment alone: ``course:99``.
+        - With a parent path, the segment follows it: ``org:5/course:99``.
+        """
         segment = f"{self.permission_scope.name}{SCOPE_SEGMENT_SEPARATOR}{self.scope_object_id}"
         return segment if self.parent_path is None else f"{self.parent_path}{SCOPE_PATH_SEPARATOR}{segment}"
