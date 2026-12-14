@@ -16,4 +16,10 @@ describe("AssigneeAvatar", () => {
     expect(container).toHaveTextContent(/^$/);
     expect(container.querySelector("svg")).not.toBeNull();
   });
+
+  it.each([false, true])("takes the size given, for a group: %s", (isGroup) => {
+    const { container } = render(<AssigneeAvatar name="CS staff" isGroup={isGroup} size="lg" />);
+
+    expect(container.firstElementChild).toHaveClass("h-12", "w-12");
+  });
 });
