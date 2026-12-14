@@ -160,7 +160,7 @@ export function useConversation(
                     },
                   ]
                 : undefined,
-            ragSections: getReplySections(m),
+            contextSections: getReplySections(m),
             toolCalls: m.tool_calls ?? undefined,
             prunedFileUsages: m.pruned_file_usages ?? undefined,
             plan: m.plan ?? undefined,
@@ -303,7 +303,7 @@ export function useConversation(
               id: String(lastApiMsg.id),
               role: "assistant" as const,
               content: lastApiMsg.content,
-              ragSections: getReplySections(lastApiMsg),
+              contextSections: getReplySections(lastApiMsg),
               toolCalls: lastApiMsg.tool_calls ?? undefined,
               prunedFileUsages: lastApiMsg.pruned_file_usages ?? undefined,
               plan: lastApiMsg.plan ?? undefined,

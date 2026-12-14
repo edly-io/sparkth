@@ -71,7 +71,7 @@ describe("useConversation — the sections a reply drew on", () => {
     const { result } = renderHook(() => useConversation("conv-sections", "test-token"));
 
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.messages[1].ragSections).toEqual([
+    expect(result.current.messages[1].contextSections).toEqual([
       { type: "section", name: "Cells / Nucleus", source: "Biology.pdf", state: "confirmed" },
     ]);
   });

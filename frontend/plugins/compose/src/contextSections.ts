@@ -1,6 +1,6 @@
 import type { ApiMessage, ChatMessage } from "@/plugins/compose/src/types";
 
-type Section = NonNullable<ChatMessage["ragSections"]>[number];
+type Section = NonNullable<ChatMessage["contextSections"]>[number];
 
 function isSameSection(a: Section, b: Section): boolean {
   return a.name === b.name && a.source === b.source;
@@ -12,7 +12,7 @@ function isSameSection(a: Section, b: Section): boolean {
  */
 export function getReplySections(
   message: Pick<ApiMessage, "context_documents" | "rag_sections">,
-): ChatMessage["ragSections"] {
+): ChatMessage["contextSections"] {
   if (message.context_documents?.length) {
     return message.context_documents.flatMap((document) =>
       document.sections.map((section) => {

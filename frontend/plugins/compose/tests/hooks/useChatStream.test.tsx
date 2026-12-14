@@ -174,7 +174,7 @@ describe("useChatStream — the plan and the running step", () => {
     await act(async () => {
       await stream.send();
     });
-    expect(stream.assistant()?.ragSections).toEqual([
+    expect(stream.assistant()?.contextSections).toEqual([
       { type: "section", name: "Cells / Nucleus", source: "Biology.pdf", state: "confirmed" },
     ]);
   });
@@ -206,9 +206,9 @@ describe("useChatStream — the plan and the running step", () => {
       await stream.send();
     });
     const section = { type: "chapter", name: "Light", source: "Physics.pdf" };
-    expect(stream.assistant()?.ragSections).toEqual([{ ...section, state: "scanning" }]);
+    expect(stream.assistant()?.contextSections).toEqual([{ ...section, state: "scanning" }]);
     await waitFor(() =>
-      expect(stream.assistant()?.ragSections).toEqual([{ ...section, state: "confirmed" }]),
+      expect(stream.assistant()?.contextSections).toEqual([{ ...section, state: "confirmed" }]),
     );
   });
 
@@ -218,7 +218,7 @@ describe("useChatStream — the plan and the running step", () => {
       id: "earlier",
       role: "assistant",
       content: "Light travels in waves.",
-      ragSections: [{ ...light, state: "confirmed" }],
+      contextSections: [{ ...light, state: "confirmed" }],
     };
     const stream = runStream(
       [
@@ -243,7 +243,7 @@ describe("useChatStream — the plan and the running step", () => {
       stream
         .replies()
         .at(-1)
-        ?.ragSections?.map((s) => s.state),
+        ?.contextSections?.map((s) => s.state),
     ).toEqual(["confirmed", "scanning"]);
   });
 
@@ -258,9 +258,9 @@ describe("useChatStream — the plan and the running step", () => {
     await act(async () => {
       await stream.send();
     });
-    expect(stream.assistant()?.ragSections?.map((s) => s.name)).toEqual(["Light", "Sound"]);
+    expect(stream.assistant()?.contextSections?.map((s) => s.name)).toEqual(["Light", "Sound"]);
     await waitFor(() =>
-      expect(stream.assistant()?.ragSections?.map((s) => s.state)).toEqual([
+      expect(stream.assistant()?.contextSections?.map((s) => s.state)).toEqual([
         "confirmed",
         "confirmed",
       ]),
