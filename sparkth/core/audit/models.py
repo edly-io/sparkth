@@ -45,10 +45,10 @@ class AuditEvent(TimestampedModel, SQLModel, table=True):
     ``canonical_bytes`` holds the pinned canonical serialization of the event
     (see :mod:`sparkth.core.audit.canonical`) so the tamper-evidence sealer can
     later hash exactly what was written, byte for byte. The seal deliberately
-    leaves out ``actor_label``, ``target_label``, ``request_ip`` and ``user_agent``: they are the
-    personal data a GDPR erasure blanks (``actor_id`` stays, as a pseudonym
-    that only the ``user`` table can resolve), and they must be erasable
-    without touching the sealed content.
+    leaves out ``actor_label``, ``target_label``, ``request_ip`` and
+    ``user_agent``: they are the personal data a GDPR erasure blanks
+    (``actor_id`` stays, as a pseudonym that only the ``user`` table can
+    resolve), and they must be erasable without touching the sealed content.
     """
 
     __tablename__ = "audit_events"

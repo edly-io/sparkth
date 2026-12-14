@@ -116,8 +116,14 @@ async def erase_actor(user_id: int) -> int:
     Nulls ``actor_label``, ``request_ip`` and ``user_agent`` on every event the user
     performed, and ``target_label`` on every event that targets the user; the sealed
     content, and ``actor_id`` as a pseudonym, stay. Records an ``audit.actor_erased``
-    event in the same transaction and returns the number of events the user performed.
-    Deleting or anonymizing the account itself is the caller's job.
+    event in the same transaction. Deleting or anonymizing the account itself is the
+    caller's job.
+
+    Args:
+        user_id: The user whose personal data to blank.
+
+    Returns:
+        The number of events the user performed. Events that only target the user are not counted.
     """
     actor_id = str(user_id)
     async with session_scope() as session:

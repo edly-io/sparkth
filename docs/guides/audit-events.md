@@ -116,6 +116,8 @@ helper per shape keeps what gets sealed in a single place a reviewer can check.
   reason.)
 - **A person's name goes on the target's `label`, never in a snapshot.** Like `actor_label`, the
   label sits outside the seal, and a GDPR erasure blanks it on every event that targets the user.
+  Erasure reaches only a target of type `user`, so never put a person's name or email in the label
+  of any other target.
 - **Never content.** Message bodies, course content, prompts, model output. Record the name or id
   of the thing and its shape (chunk counts, sizes), not the thing.
 - **Names identifying the target are fine**, unlike analytics. A deleted document's name is the
