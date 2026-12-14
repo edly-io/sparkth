@@ -86,7 +86,6 @@ class StreamedCompletion:
 
 
 def _agent_reply_metadata(
-    rag_sections: list[dict[str, str | None]],
     tool_calls: list[dict[str, str]],
     agents: Sequence[str],
     plan: ExistingPlan | None,
@@ -100,7 +99,6 @@ def _agent_reply_metadata(
     """Build the metadata saved with a reply.
 
     Args:
-        rag_sections: The document sections the reply used.
         tool_calls: The tool calls made in the turn.
         agents: The agents that worked on the turn.
         plan: The plan in progress, or None.
@@ -114,8 +112,6 @@ def _agent_reply_metadata(
         The metadata, with only the keys that have a value.
     """
     metadata: dict[str, Any] = {}
-    if rag_sections:
-        metadata["rag_sections"] = rag_sections
     if tool_calls:
         metadata["tool_calls"] = tool_calls
     if agents:
@@ -155,7 +151,6 @@ class CollectedReply:
     Attributes:
         text: The reply's text.
         tool_calls: The tool calls made in the turn.
-        rag_sections: The document sections the reply used.
         stopped: Whether the author stopped the turn.
         routing: Which agent gave the latest answer, if any, and whether the message was refused.
         agents: The agents that worked on the turn, in order.
@@ -167,7 +162,6 @@ class CollectedReply:
 
     text: str
     tool_calls: list[dict[str, Any]]
-    rag_sections: list[dict[str, str | None]]
     stopped: bool
     routing: TurnRouting
     agents: list[str]
@@ -470,7 +464,6 @@ class ComposeStreamProcessor:
         """
         full_response = ""
         completed_tool_calls: list[dict[str, Any]] = []
-        rag_sections: list[dict[str, str | None]] = []
         stopped = False
         tool_running = False
         turn_activity = TurnActivity(self.planner_setup.existing_plan, self.planner_setup.agent_in_progress)
@@ -529,9 +522,9 @@ class ComposeStreamProcessor:
                                 sum(len(document.sections) for document in section_selection.documents),
                                 len(section_selection.documents),
                             )
-                        selected = await self._get_selected_rag_sections(section_selection, bg_session)
-                        rag_sections.extend(section for section in selected if section not in rag_sections)
-                        await self._emit_rag_section_events(selected)
+                        await self._emit_rag_section_events(
+                            await self._get_selected_rag_sections(section_selection, bg_session)
+                        )
                     if self._stop_is_requested():
                         stopped = True
                         break
@@ -540,7 +533,6 @@ class ComposeStreamProcessor:
             return CollectedReply(
                 text=full_response,
                 tool_calls=completed_tool_calls,
-                rag_sections=rag_sections,
                 stopped=stopped,
                 routing=turn_activity.routing,
                 agents=turn_activity.agents,
@@ -555,7 +547,6 @@ class ComposeStreamProcessor:
             logger.error("Streaming failed: %s", e)
             await self._persist_partial_reply(
                 full_response,
-                rag_sections,
                 completed_tool_calls,
                 turn_activity.agents,
                 turn_activity.get_plan_left_when_cut_short(),
@@ -571,7 +562,6 @@ class ComposeStreamProcessor:
             logger.exception("Unexpected streaming error: %s", e)
             await self._persist_partial_reply(
                 full_response,
-                rag_sections,
                 completed_tool_calls,
                 turn_activity.agents,
                 turn_activity.get_plan_left_when_cut_short(),
@@ -587,7 +577,6 @@ class ComposeStreamProcessor:
     async def _persist_partial_reply(
         self,
         text: str,
-        rag_sections: list[dict[str, str | None]],
         tool_calls: list[dict[str, Any]],
         agents: list[str],
         plan: ExistingPlan | None,
@@ -601,7 +590,6 @@ class ComposeStreamProcessor:
 
         Args:
             text: The text the turn wrote. Nothing is saved when it is empty.
-            rag_sections: The document sections the reply used.
             tool_calls: The tool calls made in the turn.
             agents: The agents that worked on the turn.
             plan: The plan in progress, or None.
@@ -617,7 +605,6 @@ class ComposeStreamProcessor:
             role="assistant",
             content=text,
             metadata=_agent_reply_metadata(
-                rag_sections,
                 _get_stored_tool_calls(tool_calls),
                 agents,
                 plan,
@@ -632,7 +619,6 @@ class ComposeStreamProcessor:
     async def _persist_and_emit_done(
         self,
         full_response: str,
-        rag_sections: list[dict[str, str | None]],
         completed_tool_calls: list[dict[str, Any]],
         bg_session: AsyncSession,
         plan: ExistingPlan | None,
@@ -650,7 +636,6 @@ class ComposeStreamProcessor:
 
         Args:
             full_response: The reply's text.
-            rag_sections: The document sections the reply used.
             completed_tool_calls: The tool calls made in the turn.
             bg_session: The database session to save the reply with.
             plan: The plan in progress, or None. Before the model runs, it is the plan the turn was given.
@@ -670,7 +655,6 @@ class ComposeStreamProcessor:
         tool_calls = _get_stored_tool_calls(completed_tool_calls)
         stopped = stopped_at is not None
         metadata = _agent_reply_metadata(
-            rag_sections,
             tool_calls,
             agents,
             plan,
@@ -700,7 +684,6 @@ class ComposeStreamProcessor:
                     "message_type": "text",
                     "attachment_name": None,
                     "attachment_size": None,
-                    "rag_sections": rag_sections or None,
                     "tool_calls": tool_calls or None,
                     "plan": asdict(plan_snapshot) if plan_snapshot is not None else None,
                     "pruned_file_usages": metadata.get("pruned_file_usages"),
@@ -734,7 +717,6 @@ class ComposeStreamProcessor:
             return None
         return await self._persist_and_emit_done(
             reply.text,
-            reply.rag_sections,
             reply.tool_calls,
             bg_session,
             reply.plan,
@@ -756,7 +738,6 @@ class ComposeStreamProcessor:
         if self._stop_is_requested():
             return await self._persist_and_emit_done(
                 "",
-                [],
                 [],
                 bg_session,
                 self.planner_setup.existing_plan,

@@ -39,7 +39,8 @@ context, so the next message reads the reply before it. The API returns the save
 `context_documents` on a stored message and on the final message of a streamed reply.
 
 The list under a finished reply shows every section in that reply's context, which includes the sections earlier
-messages added. A reply saved before `context_documents` existed shows the sections saved in its `rag_sections`.
+messages added. A reply saved before `context_documents` existed shows the sections saved in its `rag_sections`,
+which new replies no longer save.
 
 ## What `rag` may read
 
