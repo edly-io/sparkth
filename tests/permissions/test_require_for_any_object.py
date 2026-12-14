@@ -9,7 +9,6 @@ from typing import cast
 import pytest
 from fastapi import Depends
 from httpx import AsyncClient
-from pytest import raises
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -134,7 +133,7 @@ async def test_unauthenticated_request_is_refused_before_any_check(
 
 
 def test_an_objectless_scope_is_a_wiring_error() -> None:
-    with raises(ValueError):
+    with pytest.raises(ValueError):
         GROUP_READ.require_for_any_object(GLOBAL)
 
 
