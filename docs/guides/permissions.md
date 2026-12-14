@@ -119,7 +119,10 @@ To write a path by hand, name the object and read its `path`. Give the id as a s
 its parent as `parent_path` when it has one:
 
 ```python
-from sparkth.lib.permissions.scopes import USER, PermissionScopeObject
+from sparkth.lib.permissions.scopes import GLOBAL, USER, PermissionScope, PermissionScopeObject
+
+ORG = PermissionScope.create("org", parent=GLOBAL)
+COURSE = PermissionScope.create("course", parent=ORG)
 
 PermissionScopeObject(USER, str(user_id)).path  # "user:5"
 PermissionScopeObject(COURSE, "123", parent_path="org:5").path  # "org:5/course:123"
