@@ -2402,6 +2402,29 @@ export interface components {
             type: "connection";
         };
         /**
+         * ContextDocument
+         * @description An attached document in the context, as saved with a reply.
+         *
+         *     Attributes:
+         *         document_id: The document the sections belong to.
+         *         name: What the document was called when the reply was saved.
+         *         sections: The headings of each of its sections in the context.
+         */
+        ContextDocument: {
+            /**
+             * Document Id
+             * @description The document's id.
+             */
+            document_id: number;
+            /** Name */
+            name: string;
+            /**
+             * Sections
+             * @description The sections the request needs.
+             */
+            sections: components["schemas"]["SectionRef"][];
+        };
+        /**
          * ConversationAttachmentCreate
          * @description Request body for attaching a document to a conversation.
          */
@@ -3067,6 +3090,8 @@ export interface components {
             attachment_size: number | null;
             /** Content */
             content: string;
+            /** Context Documents */
+            context_documents?: components["schemas"]["ContextDocument"][] | null;
             /** Cost */
             cost: number | null;
             /**
@@ -3510,6 +3535,24 @@ export interface components {
             description?: string | null;
             /** Name */
             name?: string | null;
+        };
+        /** SectionRef */
+        SectionRef: {
+            /**
+             * Chapter
+             * @description The chapter title
+             */
+            chapter?: string | null;
+            /**
+             * Section
+             * @description The section title
+             */
+            section?: string | null;
+            /**
+             * Subsection
+             * @description The subsection title
+             */
+            subsection?: string | null;
         };
         /**
          * SidebarEntry
