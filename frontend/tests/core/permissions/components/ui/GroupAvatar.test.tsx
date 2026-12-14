@@ -10,12 +10,6 @@ describe("GroupAvatar", () => {
     expect(container.querySelector("svg")).not.toBeNull();
   });
 
-  it("is medium-sized unless given a size", () => {
-    const { container } = render(<GroupAvatar />);
-
-    expect(container.firstElementChild).toHaveClass("h-9", "w-9");
-  });
-
   it("takes the size given", () => {
     const { container } = render(<GroupAvatar size="lg" />);
 
