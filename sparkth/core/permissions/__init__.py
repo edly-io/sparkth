@@ -30,9 +30,9 @@ from sparkth.core.permissions.scopes import (
     USER,
     WHITELIST,
     PermissionScope,
-    RoleAssignmentScope,
 )
 from sparkth.core.permissions.scopes.mixins import ScopeObjectMixin
+from sparkth.core.permissions.scopes.objects import PermissionScopeObject
 from sparkth.lib.audit import record_event_now
 from sparkth.lib.audit.events import AuditOutcome, AuditTarget, PermissionDeniedAuditEvent
 from sparkth.lib.auth import get_current_user
@@ -273,7 +273,7 @@ class Permission:
 
     def require_for_any_object(
         self, permission_scope: PermissionScope
-    ) -> Callable[..., Awaitable[set[RoleAssignmentScope] | None]]:
+    ) -> Callable[..., Awaitable[set[PermissionScopeObject] | None]]:
         """Return a FastAPI dependency for a route that names no object, such as a list route.
 
         The dependency tells the route where the caller holds this permission, and the route narrows its
@@ -300,7 +300,7 @@ class Permission:
         async def dependency(
             current_user: User = Depends(get_current_user),
             session: AsyncSession = Depends(get_async_session),
-        ) -> set[RoleAssignmentScope] | None:
+        ) -> set[PermissionScopeObject] | None:
             role_assignments = await get_accessible_scope_role_assignments(
                 current_user, self, permission_scope, session
             )

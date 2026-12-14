@@ -15,8 +15,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.models.user import User
 from sparkth.lib.db import get_async_session
-from sparkth.lib.permissions import GROUP_READ, RoleAssignmentScope
-from sparkth.lib.permissions.scopes import GLOBAL, GROUP
+from sparkth.lib.permissions import GROUP_READ, get_accessible_scope_object_filter
+from sparkth.lib.permissions.scopes import GLOBAL, GROUP, PermissionScopeObject
 from sparkth.lib.testing import AuditEventsFetcher, add_role_assignment, make_role, make_user
 from tests.permissions.nested_scopes import QUIZ, NestedQuiz
 
@@ -41,7 +41,7 @@ async def _user_with_grants(session: AsyncSession, username: str, grants: list[t
 
 
 async def ids_route(
-    role_assignments: set[RoleAssignmentScope] | None = Depends(GROUP_READ.require_for_any_object(GROUP)),
+    role_assignments: set[PermissionScopeObject] | None = Depends(GROUP_READ.require_for_any_object(GROUP)),
 ) -> dict[str, list[str] | None]:
     """Echo the ids of the groups the dependency says the caller holds the permission at."""
     if role_assignments is None:
@@ -50,13 +50,13 @@ async def ids_route(
 
 
 async def list_quiz_ids(
-    role_assignments: set[RoleAssignmentScope] | None = Depends(GROUP_READ.require_for_any_object(QUIZ)),
+    role_assignments: set[PermissionScopeObject] | None = Depends(GROUP_READ.require_for_any_object(QUIZ)),
     session: AsyncSession = Depends(get_async_session),
 ) -> dict[str, list[int]]:
     """List the ids of the quizzes the caller may see."""
     statement = select(NestedQuiz.id)
     if role_assignments is not None:
-        statement = statement.where(NestedQuiz.get_accessible_scope_object_filter(role_assignments))
+        statement = statement.where(get_accessible_scope_object_filter(NestedQuiz, role_assignments))
     return {"ids": sorted(cast(int, quiz_id) for quiz_id in (await session.exec(statement)).all())}
 
 
@@ -109,6 +109,19 @@ async def test_holder_nowhere_is_refused_and_the_refusal_is_audited(
     assert event.action == "denied"
     assert event.target_id == "group.read"
     assert event.error_detail == f"scope={scope_name}"
+
+
+async def test_a_holder_only_at_an_object_id_with_a_slash_is_refused(
+    session: AsyncSession, gated_client: Callable[..., AsyncClient]
+) -> None:
+    user = await make_user(session, "dave")
+    role = await make_role(session, "reader", ["group.read"])
+    await add_role_assignment(session, user, role, "nested_org", "5/nested_course:9")
+    await session.commit()
+    await session.refresh(user)
+    async with gated_client(user=user, endpoint=list_quiz_ids) as client:
+        response = await client.get("/probe")
+    assert response.status_code == 403
 
 
 async def test_unauthenticated_request_is_refused_before_any_check(

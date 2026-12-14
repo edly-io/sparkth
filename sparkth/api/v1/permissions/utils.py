@@ -5,10 +5,10 @@ Authored with LLM (Claude) assistance.
 
 from collections.abc import Iterable
 
-from sparkth.lib.permissions import RoleAssignmentScope
+from sparkth.lib.permissions.scopes import PermissionScopeObject
 
 
-def get_scope_object_ids(scopes: Iterable[RoleAssignmentScope] | None) -> set[str] | None:
+def get_scope_object_ids(scopes: Iterable[PermissionScopeObject] | None) -> set[str] | None:
     """Get the object ids that a set of scope objects names.
 
     A scope object of an ancestor scope gives its id too. So the ids name the objects of one scope only when
