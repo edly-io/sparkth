@@ -220,8 +220,11 @@ is returned together, and `total` is the number of users across all pages. Group
 role a group holds is listed once for each of its members. It lists only the assignments of roles the caller
 holds `role.read` at; a caller who holds it at `global` sees every role, and one who holds it at no role is
 refused with 403. A page past the last one is empty and reports a `total` of 0. `role_id`, `scope` (a scope
-kind) and `search` (text the user's name contains, whatever its case) narrow the list and the total. `search`
-matches the name only, never the email or username, and a `role_id` the caller may not read lists nothing.
+kind) and `search` narrow the list and the total. `role_id` and `scope` each take a list of up to 10 values
+and keep the assignments that match any of them. `search` keeps the users whose name contains every word of
+the text, in any order and whatever its case. It matches the name only, never the email or username. A
+`search` of only spaces is refused. A `role_id` the caller does not have access to is ignored. If the caller
+has access to none of the requested roles, nothing is listed.
 
 Each assignment carries `source`, how the user got the role: `user` when someone gave it to them, `group` when
 they hold it through a group, or `system` for the two roles every account is given when it is created
@@ -442,8 +445,8 @@ it. Settle these before declaring one:
 - **Does the UI check it?** The frontend checks a permission with `usePermissionCheck` (or
   `usePermissionChecks` for several), from `frontend/lib/permissions/hooks.ts`, which
   accept only a `PermissionName`, defined in `frontend/lib/permissions/names.ts`. The names are
-  generated from the backend registry: core's go in `frontend/core/permissions/permissions.ts`, and a
-  plugin's go in a `permissions.d.ts` inside that plugin (see [Frontend plugins](frontend-plugins.md)). Core's file
+  generated from the backend registries: core's go in `frontend/core/permissions/permissions.ts`, and a
+  plugin's go in a `permissions.ts` inside that plugin (see [Frontend plugins](frontend-plugins.md)). Core's file
   also lists its scopes as `PERMISSION_SCOPES`, and the ones that name no object, such as `global`, as
   `OBJECTLESS_PERMISSION_SCOPES`. After you add, rename or remove a permission or a scope, run
   `make frontend.build.api` to regenerate them.
