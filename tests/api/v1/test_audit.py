@@ -14,6 +14,7 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel.ext.asyncio.session import AsyncSession
+from sqlmodel.sql.expression import SelectOfScalar
 
 from sparkth.core.audit.models import AuditEvent
 from sparkth.core.models.user import User
@@ -32,7 +33,6 @@ from sparkth.lib.audit.events import (
     WhitelistEntryAddedAuditEvent,
 )
 from sparkth.lib.testing import AuditEventsFetcher, grant_global_permission
-from sparkth.services.audit import AuditEventQuery
 
 NOW = datetime.now(timezone.utc)
 # The seeded rows are all older than this; the role grants a test's setup records are newer.
@@ -343,13 +343,13 @@ async def test_export_records_a_failure_when_a_batch_cannot_be_read(
     calls = 0
 
     async def failing_second_batch(
-        batch_session: AsyncSession, query: AuditEventQuery, *, limit: int, before_id: int | None
+        batch_session: AsyncSession, statement: SelectOfScalar[AuditEvent], *, limit: int, before_id: int | None
     ) -> tuple[list[AuditEvent], int | None]:
         nonlocal calls
         calls += 1
         if calls == 2:
             raise SQLAlchemyError("connection lost")
-        return await read_rows(batch_session, query, limit=limit, before_id=before_id)
+        return await read_rows(batch_session, statement, limit=limit, before_id=before_id)
 
     monkeypatch.setattr(service, "EXPORT_BATCH_SIZE", 1)
     monkeypatch.setattr(service, "_read_rows", failing_second_batch)
