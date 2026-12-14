@@ -214,6 +214,9 @@ including a plugin's. Each event carries its values before and after, so a page 
 changed without reading each event, and the name of the person or group it targets. It takes the
 listing's other filters, such as `from` and `to`, and needs `audit.read` at `global`.
 
+Two kinds of event are missing from a history: one recorded before its snapshot carried the
+object's id, and a role assigned at the object as a scope, which stores the id as `"scope_object_id"`.
+
 ## Tests
 
 Follow TDD, and assert on rows that actually landed, using the `audit_events` fixture from
