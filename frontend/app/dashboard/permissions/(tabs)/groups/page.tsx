@@ -1,4 +1,6 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
+import { Spinner } from "@/core/components/ui/Spinner";
 import GroupsPage from "./GroupsPage";
 
 export const metadata: Metadata = {
@@ -7,5 +9,17 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <GroupsPage />;
+  // The open group comes from the query string, which a static export only reads under Suspense;
+  // the spinner matches the page's own while the groups load, so loading shows as one.
+  return (
+    <Suspense
+      fallback={
+        <div className="flex justify-center py-24">
+          <Spinner />
+        </div>
+      }
+    >
+      <GroupsPage />
+    </Suspense>
+  );
 }

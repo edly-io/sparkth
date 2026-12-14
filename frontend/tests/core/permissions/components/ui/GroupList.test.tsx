@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { screen, within } from "@testing-library/react";
 import { renderWithIntl } from "@/tests/intl";
 import { GroupList } from "@/core/permissions/components/ui/GroupList";
+import { getGroupPath } from "@/core/permissions/paths";
 import type { GroupResponse } from "@/core/permissions/types";
 
 const staff: GroupResponse = {
@@ -44,5 +45,33 @@ describe("GroupList", () => {
     renderWithIntl(<GroupList groups={[{ ...reviewers, member_count: 0, role_count: 0 }]} />);
 
     expect(screen.getByRole("listitem")).toHaveTextContent("0 members · 0 roles");
+  });
+
+  it("links each group to its own page", () => {
+    renderWithIntl(<GroupList groups={[staff, reviewers]} />);
+
+    expect(screen.getByRole("link", { name: /CS staff/ })).toHaveAttribute("href", getGroupPath(1));
+    expect(screen.getByRole("link", { name: /Course reviewers/ })).toHaveAttribute(
+      "href",
+      getGroupPath(2),
+    );
+  });
+
+  it("marks no group as open when none is", () => {
+    renderWithIntl(<GroupList groups={[staff, reviewers]} />);
+
+    for (const link of screen.getAllByRole("link")) {
+      expect(link).not.toHaveAttribute("aria-current");
+    }
+  });
+
+  it("marks the open group and leaves the descriptions out beside it", () => {
+    renderWithIntl(<GroupList groups={[staff, reviewers]} openGroupId={1} />);
+
+    expect(screen.getByRole("link", { name: /CS staff/ })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: /Course reviewers/ })).not.toHaveAttribute(
+      "aria-current",
+    );
+    expect(screen.queryByText("Computer science instructors.")).not.toBeInTheDocument();
   });
 });

@@ -1,32 +1,47 @@
 "use client";
 
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { GroupAvatar } from "@/core/permissions/components/ui/GroupAvatar";
+import { getGroupPath } from "@/core/permissions/paths";
 import type { GroupResponse } from "@/core/permissions/types";
 
-/** The groups, each with its name, description and how many members and roles it has. */
-export function GroupList({ groups }: { groups: GroupResponse[] }) {
+/**
+ * The groups, each a link to its page, with its member and role counts.
+ * With a group open, it marks that group and leaves the descriptions out.
+ */
+export function GroupList({
+  groups,
+  openGroupId,
+}: {
+  groups: GroupResponse[];
+  openGroupId?: number;
+}) {
   const t = useTranslations("permissions.groups");
+  const isGroupOpen = openGroupId !== undefined;
   return (
     <ul
       aria-label={t("label")}
-      className="divide-y divide-border rounded-lg border border-border bg-card"
+      className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card"
     >
       {groups.map((group) => (
-        <li key={group.id} className="flex items-center gap-4 px-4 py-3">
-          <GroupAvatar />
-          {/* Wraps apart from the avatar, so on a narrow row the counts drop under the name. */}
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
-            <div className="min-w-0 flex-1 basis-48 break-words">
+        <li key={group.id}>
+          <Link
+            href={getGroupPath(group.id)}
+            aria-current={group.id === openGroupId ? "page" : undefined}
+            className="flex flex-wrap items-center gap-4 px-4 py-3 hover:bg-surface-variant aria-[current=page]:bg-primary-50 dark:aria-[current=page]:bg-primary-900/30"
+          >
+            <GroupAvatar />
+            <div className="min-w-0 flex-1">
               <p className="font-medium text-foreground">{group.name}</p>
-              {group.description && (
+              {!isGroupOpen && group.description && (
                 <p className="mt-1 text-sm text-muted-foreground">{group.description}</p>
               )}
             </div>
             <p className="whitespace-nowrap text-sm text-muted-foreground">
               {t("counts", { members: group.member_count, roles: group.role_count })}
             </p>
-          </div>
+          </Link>
         </li>
       ))}
     </ul>
