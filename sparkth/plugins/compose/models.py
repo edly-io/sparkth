@@ -58,8 +58,8 @@ class Conversation(ScopeObjectMixin, TimestampedModel, SQLModel, table=True):
         return str(self.uuid)
 
     @property
-    def scope_path(self) -> str:
-        """The conversation's scope path: its stored parent, or its owner's user scope when none is stored."""
+    def path(self) -> str:
+        """The conversation's path: its stored parent, or its owner's user scope when none is stored."""
         parent = self.parent_scope_path or PermissionScopeObject(USER, str(self.user_id)).path
         return PermissionScopeObject(self.scope, self.scope_id, parent_path=parent).path
 
