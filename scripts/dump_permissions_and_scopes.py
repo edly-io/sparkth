@@ -81,20 +81,20 @@ def render_core_file(
         + render_union_members(permission_names, "  ")
         + "\n"
         + "/** Every scope name that core registers. */\n"
-        + "export const CORE_SCOPES = [\n"
+        + "export const PERMISSION_SCOPES = [\n"
         + render_array_members(scope_names)
         + "] as const;\n"
         + "\n"
         + "/** A scope name that core registers. */\n"
-        + "export type CoreScopeName = (typeof CORE_SCOPES)[number];\n"
+        + "export type PermissionScopeName = (typeof PERMISSION_SCOPES)[number];\n"
         + "\n"
         + "/** Every scope core registers that names no object. */\n"
-        + "export const CORE_OBJECTLESS_SCOPES = [\n"
+        + "export const OBJECTLESS_PERMISSION_SCOPES = [\n"
         + render_array_members(objectless_scope_names)
         + "] as const;\n"
         + "\n"
         + "/** A scope core registers that names no object. */\n"
-        + "export type CoreObjectlessScopeName = (typeof CORE_OBJECTLESS_SCOPES)[number];\n"
+        + "export type ObjectlessPermissionScopeName = (typeof OBJECTLESS_PERMISSION_SCOPES)[number];\n"
     )
 
 
