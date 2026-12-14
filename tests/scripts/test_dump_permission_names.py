@@ -10,9 +10,9 @@ import pytest
 from scripts.dump_permission_names import (
     CORE_FILE,
     PLUGIN_FILE,
-    build_permission_files,
     get_core_permission_names,
     get_outdated_paths,
+    get_permission_files,
     get_plugin_permission_names,
     main,
     render_core_file,
@@ -56,10 +56,10 @@ def test_render_plugin_file_adds_the_plugin_entry() -> None:
     )
 
 
-def test_build_permission_files_gives_each_owner_its_file(tmp_path: Path) -> None:
+def test_get_permission_files_gives_each_owner_its_file(tmp_path: Path) -> None:
     (tmp_path / "plugins" / "foo").mkdir(parents=True)
 
-    files = build_permission_files(["a.read"], {"foo": ["foo.bar.read"]}, tmp_path)
+    files = get_permission_files(["a.read"], {"foo": ["foo.bar.read"]}, tmp_path)
 
     assert files == {
         CORE_FILE: render_core_file(["a.read"]),
@@ -67,8 +67,8 @@ def test_build_permission_files_gives_each_owner_its_file(tmp_path: Path) -> Non
     }
 
 
-def test_build_permission_files_skips_a_plugin_without_a_frontend_directory(tmp_path: Path) -> None:
-    files = build_permission_files(["a.read"], {"foo": ["foo.bar.read"]}, tmp_path)
+def test_get_permission_files_skips_a_plugin_without_a_frontend_directory(tmp_path: Path) -> None:
+    files = get_permission_files(["a.read"], {"foo": ["foo.bar.read"]}, tmp_path)
 
     assert list(files) == [CORE_FILE]
 
