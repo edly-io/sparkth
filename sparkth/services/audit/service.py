@@ -82,10 +82,9 @@ def _render(records: list[AuditEventRecord], export_format: ExportFormat) -> str
 
 
 async def _read_rows(
-    session: AsyncSession, query: AuditEventQuery, *, limit: int, before_id: int | None
+    session: AsyncSession, statement: SelectOfScalar[AuditEvent], *, limit: int, before_id: int | None
 ) -> tuple[list[AuditEvent], int | None]:
-    """Return up to ``limit`` rows older than ``before_id``, newest id first, and the next cursor."""
-    statement = _select(query)
+    """Return up to ``limit`` rows of ``statement`` older than ``before_id``, newest id first, and the next cursor."""
     if before_id is not None:
         statement = statement.where(col(AuditEvent.id) < before_id)
     rows = list((await session.exec(statement.order_by(col(AuditEvent.id).desc()).limit(limit + 1))).all())
@@ -102,7 +101,7 @@ async def list_events(
     new events are appended. ``next_before_id`` is ``None`` on the last page. Read one
     event in full with :func:`get_event`.
     """
-    rows, next_before_id = await _read_rows(session, query, limit=limit, before_id=before_id)
+    rows, next_before_id = await _read_rows(session, _select(query), limit=limit, before_id=before_id)
     return AuditEventPage(items=[AuditEventSummary.model_validate(row) for row in rows], next_before_id=next_before_id)
 
 
@@ -117,13 +116,9 @@ async def get_audit_history(query: AuditHistoryQuery, session: AsyncSession) -> 
         The page's events with their values before and after, and the cursor for the next page,
         which is None on the last page.
     """
-    statement = _select_history(query)
-    if query.before_id is not None:
-        statement = statement.where(col(AuditEvent.id) < query.before_id)
-    # One row more than the page shows: getting it means there is another page.
-    found = list((await session.exec(statement.order_by(col(AuditEvent.id).desc()).limit(query.limit + 1))).all())
-    rows = found[: query.limit]
-    next_before_id = rows[-1].id if len(found) > query.limit else None
+    rows, next_before_id = await _read_rows(
+        session, _select_history(query), limit=query.limit, before_id=query.before_id
+    )
     labels = await _get_target_labels(rows, session)
     items = [
         AuditHistoryEvent.model_validate(row).model_copy(
@@ -240,7 +235,9 @@ async def export_lines(actor: UserActor, query: AuditEventExportQuery) -> AsyncI
     while True:
         try:
             async with session_scope() as session:
-                rows, next_before_id = await _read_rows(session, query, limit=EXPORT_BATCH_SIZE, before_id=before_id)
+                rows, next_before_id = await _read_rows(
+                    session, _select(query), limit=EXPORT_BATCH_SIZE, before_id=before_id
+                )
                 records = [AuditEventRecord.model_validate(row) for row in rows]
         except SQLAlchemyError as exc:
             logger.exception("Audit export by user %s failed before id %s", actor.id, before_id)
