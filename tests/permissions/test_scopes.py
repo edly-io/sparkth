@@ -12,13 +12,14 @@ from sparkth.core.permissions.scopes import (
     ObjectlessPermissionScope,
     PermissionScope,
     get_permission_scope,
+    get_scope_path,
 )
 from sparkth.core.permissions.scopes.mixins import (
     SCOPE_OBJECT_MODELS,
     ScopeObjectMixin,
-    parse_scope_ids,
     register_scope_object_model,
 )
+from sparkth.core.permissions.scopes.objects import parse_scope_ids
 from sparkth.lib.permissions.scopes import GROUP, ROLE, WHITELIST
 from tests.permissions.nested_scopes import COURSE, NestedCourse
 
@@ -267,7 +268,7 @@ def test_scope_ids_of_a_string_column_are_kept_as_written() -> None:
 
 
 def test_a_scope_id_that_does_not_convert_is_logged(caplog: pytest.LogCaptureFixture) -> None:
-    with caplog.at_level(logging.WARNING, logger="sparkth.core.permissions.scopes.mixins"):
+    with caplog.at_level(logging.WARNING, logger="sparkth.core.permissions.scopes.objects"):
         parse_scope_ids(_Widget, ["abc"])
 
     assert "abc" in caplog.text
@@ -275,6 +276,24 @@ def test_a_scope_id_that_does_not_convert_is_logged(caplog: pytest.LogCaptureFix
 
 def test_scope_id_reads_the_named_field() -> None:
     assert _CodedThing(code="x9").scope_id == "x9"
+
+
+def test_scope_path_of_a_root_level_object_is_one_segment() -> None:
+    assert get_scope_path("org", "5") == "org:5"
+
+
+def test_scope_path_follows_the_parent_path() -> None:
+    assert get_scope_path("quiz", "777", "org:5/course:123") == "org:5/course:123/quiz:777"
+
+
+def test_scope_path_rejects_an_id_containing_a_slash() -> None:
+    with pytest.raises(InvalidScopeObjectId):
+        get_scope_path("org", "5/course:9")
+
+
+def test_a_record_whose_scope_id_contains_a_slash_cannot_give_its_path() -> None:
+    with pytest.raises(InvalidScopeObjectId):
+        _SluggedThing(slug="a/b").path
 
 
 async def test_scope_object_derives_scope_path_from_its_id_and_parent_path(session: AsyncSession) -> None:
