@@ -92,7 +92,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   nav.query = "id=7";
   getRole.mockResolvedValue(ROLE);
-  checkPermissions.mockResolvedValue([true, true, true, true, true]);
+  checkPermissions.mockResolvedValue([true, true, true, true, true, true, true, true]);
   listPermissions.mockResolvedValue([
     permission("role.read", "See roles"),
     permission("role.update", "Edit roles"),
@@ -331,7 +331,35 @@ describe("RolePage", () => {
       { permission: "role.delete", scope: "role", scopeObjectId: "7" },
       { permission: "role.update", scope: "role", scopeObjectId: "7" },
       { permission: "role.revoke", scope: "role", scopeObjectId: "7" },
+      { permission: "role.assign", scope: "role", scopeObjectId: "7" },
+      { permission: "user.read", scope: "global" },
+      { permission: "group.read", scope: "group" },
     ]);
+  });
+
+  it("links to assigning this role to someone who may", async () => {
+    renderWithIntl(<RolePage />);
+
+    expect(await screen.findByRole("link", { name: "Assign role" })).toHaveAttribute(
+      "href",
+      "/dashboard/permissions/assign?role=7",
+    );
+  });
+
+  it("offers no Assign role on a role everyone already gets", async () => {
+    getRole.mockResolvedValue({ ...ROLE, is_default: true });
+    renderWithIntl(<RolePage />);
+
+    await screen.findByRole("heading", { level: 1, name: "Course author" });
+    expect(screen.queryByRole("link", { name: "Assign role" })).not.toBeInTheDocument();
+  });
+
+  it("offers no Assign role to someone who may not assign this role", async () => {
+    checkPermissions.mockResolvedValue([true, true, true, true, true, false, true, true]);
+    renderWithIntl(<RolePage />);
+
+    await screen.findByRole("heading", { level: 1, name: "Course author" });
+    expect(screen.queryByRole("link", { name: "Assign role" })).not.toBeInTheDocument();
   });
 
   it("offers Revoke on the assignees to someone who may take this role away", async () => {

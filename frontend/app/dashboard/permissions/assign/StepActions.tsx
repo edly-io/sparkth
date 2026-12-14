@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Button } from "@/core/components/ui/Button";
-import { PEOPLE_AND_ACCESS_PATH } from "@/core/permissions/paths";
 
 interface StepActionsProps {
   /** The words on the step's own button, such as Next. */
@@ -13,6 +12,8 @@ interface StepActionsProps {
   loading?: boolean;
   /** Left out on the first step, which has no Back button. */
   onBack?: () => void;
+  /** Where Cancel leads. */
+  cancelHref: string;
 }
 
 /** The row of actions under a step of the Assign role page: Cancel, Back and the step's own button. */
@@ -22,12 +23,13 @@ export function StepActions({
   disabled,
   loading = false,
   onBack,
+  cancelHref,
 }: StepActionsProps) {
   const t = useTranslations("permissions.assign");
   return (
     <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-border pt-5">
       <Button asChild variant="ghost" size="sm" className="border border-border">
-        <Link href={PEOPLE_AND_ACCESS_PATH}>{t("cancel")}</Link>
+        <Link href={cancelHref}>{t("cancel")}</Link>
       </Button>
       {onBack && (
         <Button variant="ghost" size="sm" onClick={onBack}>
