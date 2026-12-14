@@ -1,6 +1,6 @@
 import {
-  CORE_OBJECTLESS_SCOPES,
-  type CoreObjectlessScopeName,
+  OBJECTLESS_PERMISSION_SCOPES,
+  type ObjectlessPermissionScopeName,
 } from "@/core/permissions/permissions";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type {
@@ -17,8 +17,8 @@ export function getStoredScope(scope: string, scopeObjectId: string | null): str
 }
 
 /** Whether `scope` is a core scope that names no object, such as `global`. */
-export function isObjectlessScope(scope: string): scope is CoreObjectlessScopeName {
-  return CORE_OBJECTLESS_SCOPES.some((objectless) => objectless === scope);
+export function isObjectlessScope(scope: string): scope is ObjectlessPermissionScopeName {
+  return OBJECTLESS_PERMISSION_SCOPES.some((objectless) => objectless === scope);
 }
 
 /**
