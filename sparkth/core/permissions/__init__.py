@@ -232,7 +232,7 @@ class Permission:
                 ``ValueError`` at definition time.
             scope_object_id: A fixed id string, or an async FastAPI dependency returning the id as a
                 ``str`` or ``int``, a ``ScopeObjectMixin`` record, or ``None`` when the object does not exist.
-                For a record, its ``scope_path`` is passed to the check, so a role granted at an
+                For a record, its ``path`` is passed to the check, so a role assigned at an
                 ancestor object authorizes it too. ``None`` is checked at the scope itself, so a
                 caller holding the permission only at objects is refused with 403 and cannot tell a
                 missing object from one they may not access; the route then raises its own
