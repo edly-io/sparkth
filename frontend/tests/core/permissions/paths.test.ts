@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
   ASSIGN_ROLE_PATH,
+  GROUPS_PATH,
   ROLES_PATH,
   getAssignRolePath,
+  getGroupPath,
   getRolePath,
 } from "@/core/permissions/paths";
 
@@ -17,5 +19,11 @@ describe("getAssignRolePath", () => {
   it("is the Assign role page with the role filled in", () => {
     expect(getAssignRolePath(7)).toBe(`${ASSIGN_ROLE_PATH}?role=7`);
     expect(ASSIGN_ROLE_PATH).toBe("/dashboard/permissions/assign");
+  });
+});
+
+describe("getGroupPath", () => {
+  it("is the Groups tab, naming the open group by id", () => {
+    expect(getGroupPath(4)).toBe(`${GROUPS_PATH}?group=4`);
   });
 });

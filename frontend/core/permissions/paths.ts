@@ -22,3 +22,8 @@ export const ASSIGN_ROLE_PATH = "/dashboard/permissions/assign";
 export function getAssignRolePath(roleId: number): string {
   return `${ASSIGN_ROLE_PATH}?role=${roleId}`;
 }
+
+/** Where the group with `groupId` opens, beside the list of groups. */
+export function getGroupPath(groupId: number): string {
+  return `${GROUPS_PATH}?group=${groupId}`;
+}
