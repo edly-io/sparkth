@@ -158,6 +158,33 @@ describe("RoleHistory", () => {
     expect(fetchAuditHistory).toHaveBeenCalledTimes(2);
   });
 
+  it("moves focus to the first event added again after another role was shown", async () => {
+    const firstPage = { items: [event(3, "role", "deleted")], next_before_id: 3 };
+    const nextPage = { items: [event(1, "role", "created")], next_before_id: null };
+    fetchAuditHistory
+      .mockResolvedValueOnce(firstPage)
+      .mockResolvedValueOnce(nextPage)
+      .mockResolvedValueOnce({ items: [], next_before_id: null })
+      .mockResolvedValueOnce(firstPage)
+      .mockResolvedValueOnce(nextPage);
+    const { rerender } = renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
+    for (const roleId of [8, 7]) {
+      rerender(
+        <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>
+          <RoleHistory roleId={roleId} permissions={[]} />
+        </NextIntlClientProvider>,
+      );
+      await screen.findByText(
+        roleId === 8 ? "No changes recorded for this role yet." : /deleted the role/,
+      );
+    }
+
+    await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
+
+    expect(screen.getAllByRole("listitem")[1]).toHaveFocus();
+  });
+
   it("offers no more on the last page", async () => {
     fetchAuditHistory.mockResolvedValue({
       items: [event(1, "role", "created")],
