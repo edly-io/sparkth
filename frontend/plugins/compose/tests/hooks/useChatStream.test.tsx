@@ -161,6 +161,24 @@ describe("useChatStream — the plan and the running step", () => {
     expect(stream.assistant()?.prunedFileUsages).toEqual(prunedFileUsages);
   });
 
+  it("lists the sections in the finished reply's context", async () => {
+    const biology = {
+      document_id: 10,
+      name: "Biology.pdf",
+      sections: [{ chapter: "Cells", section: "Nucleus", subsection: null }],
+    };
+    const stream = runStream([
+      { token: "Here is the summary.", done: false },
+      { ...DONE, message: { context_documents: [biology] } },
+    ]);
+    await act(async () => {
+      await stream.send();
+    });
+    expect(stream.assistant()?.ragSections).toEqual([
+      { type: "section", name: "Cells / Nucleus", source: "Biology.pdf", state: "confirmed" },
+    ]);
+  });
+
   it("names the running step while the reply is written, then drops it", async () => {
     const stream = runStream([
       { status: "step", step_status: "Working on your course design…", done: false },
