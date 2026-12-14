@@ -24,10 +24,8 @@ export const ROLE_HISTORY_MESSAGES = [
   "deleted",
   "permissionGranted",
   "permissionRevoked",
-  "personAssigned",
-  "personRevoked",
-  "groupAssigned",
-  "groupRevoked",
+  "assigned",
+  "revoked",
   "other",
 ] as const;
 
@@ -39,8 +37,8 @@ export const ROLE_HISTORY_EVENTS = {
   "role.deleted": "deleted",
   "role.permission_granted": "permissionGranted",
   "role.permission_revoked": "permissionRevoked",
-  "role.assigned": "personAssigned",
-  "role.unassigned": "personRevoked",
-  "group.role_assigned": "groupAssigned",
-  "group.role_revoked": "groupRevoked",
+  "role.assigned": "assigned",
+  "role.unassigned": "revoked",
+  "group.role_assigned": "assigned",
+  "group.role_revoked": "revoked",
 } as const satisfies Record<string, (typeof ROLE_HISTORY_MESSAGES)[number]>;

@@ -64,7 +64,7 @@ export function RoleHistory({
   }
 
   return (
-    <ol aria-label={t("label")}>
+    <ol role="list" aria-label={t("label")}>
       {history.events.map((event) => (
         <RoleHistoryEvent key={event.id} event={event} permissions={permissions} />
       ))}
