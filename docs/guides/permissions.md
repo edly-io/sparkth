@@ -653,13 +653,13 @@ beneath it, and a set of ids of the scope itself cannot say that. Two helpers an
 objects are the records of a table model that inherits `ScopeObjectMixin` (see below):
 
 - `get_accessible_scope_role_assignments(user, permission, scope, session)` returns where the user holds the
-  permission, as `RoleAssignmentScope` objects. Each has the `scope_name` and `scope_object_id` a role
+  permission, as `PermissionScopeObject` values. Each has the `permission_scope` and `scope_object_id` a role
   assignment is held at. It returns `None` when the permission is held everywhere and an empty set when it
-  is held nowhere.
-- The model's `get_accessible_scope_object_filter(role_assignments)` turns them into a SQL condition for the
-  route to add to its own query. A record matches by its own id, or when its stored parent path holds one of
-  them as a whole segment, compared by exact text. A role assignment at an ancestor object with no records
-  beneath it matches nothing.
+  is held nowhere. A role assignment whose object id contains a `/` names no object, so it is left out.
+- `get_accessible_scope_object_filter(model, scope_objects)` turns them into a SQL condition for the route
+  to add to its own query. A record of the model matches by its own id, or when its stored parent path holds
+  one of them as a whole segment, compared by exact text. A role assignment at an ancestor object with no
+  records beneath it matches nothing.
 
 `get_accessible_scope_object_filter` raises `ValueError` for a model that overrides `path`. The
 condition reads the stored `parent_scope_path`, so it cannot match a record by a path the model works out in
@@ -669,7 +669,11 @@ A list route calls the two helpers in its own dependency. No audit row is writte
 
 ```python
 from sqlalchemy import ColumnElement
-from sparkth.lib.permissions import COURSE_READ, get_accessible_scope_role_assignments
+from sparkth.lib.permissions import (
+    COURSE_READ,
+    get_accessible_scope_object_filter,
+    get_accessible_scope_role_assignments,
+)
 
 
 async def get_accessible_courses(
@@ -678,7 +682,7 @@ async def get_accessible_courses(
     role_assignments = await get_accessible_scope_role_assignments(user, COURSE_READ, COURSE, session)
     if role_assignments is None:  # held everywhere: every course
         return None
-    return Course.get_accessible_scope_object_filter(role_assignments)  # an empty set matches nothing
+    return get_accessible_scope_object_filter(Course, role_assignments)  # an empty set matches nothing
 ```
 
 **Make an object cascade** — a table model that is an object of a scope inherits `ScopeObjectMixin`,
