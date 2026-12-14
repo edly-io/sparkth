@@ -30,11 +30,11 @@ def test_path_of_an_object_follows_its_parent_path() -> None:
     assert PermissionScopeObject(quiz, "777", parent_path="org:5/course:123").path == "org:5/course:123/quiz:777"
 
 
-def test_path_rejects_an_id_containing_a_slash() -> None:
+def test_an_id_containing_a_slash_is_rejected_when_the_object_is_created() -> None:
     org = PermissionScope("org", parent=GLOBAL)
 
     with pytest.raises(InvalidScopeObjectId):
-        PermissionScopeObject(org, "5/course:9").path
+        PermissionScopeObject(org, "5/course:9")
 
 
 async def test_a_stored_object_is_found_and_gives_its_own_path(session: AsyncSession) -> None:
@@ -84,11 +84,9 @@ async def test_no_ids_gives_no_objects_and_runs_no_query(session: AsyncSession) 
     assert spy.call_count == 0
 
 
-async def test_an_id_holding_a_slash_has_no_path(session: AsyncSession) -> None:
-    [found] = await get_permission_scope_objects(COURSE, ["5/nested_course:9"], session)
-
+async def test_an_id_holding_a_slash_is_rejected_by_the_lookup(session: AsyncSession) -> None:
     with pytest.raises(InvalidScopeObjectId):
-        found.path
+        await get_permission_scope_objects(COURSE, ["5/nested_course:9"], session)
 
 
 async def test_the_result_holds_only_the_requested_ids(session: AsyncSession) -> None:
