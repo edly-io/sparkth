@@ -41,22 +41,22 @@ def test_render_core_file_lists_the_names_sorted() -> None:
         + '  | "b.write";\n'
         + "\n"
         + "/** Every scope name that core registers. */\n"
-        + "export const CORE_SCOPES = [\n"
+        + "export const PERMISSION_SCOPES = [\n"
         + '  "a",\n'
         + '  "b",\n'
         + "] as const;\n"
         + "\n"
         + "/** A scope name that core registers. */\n"
-        + "export type CoreScopeName = (typeof CORE_SCOPES)[number];\n"
+        + "export type PermissionScopeName = (typeof PERMISSION_SCOPES)[number];\n"
         + "\n"
         + "/** Every scope core registers that names no object. */\n"
-        + "export const CORE_OBJECTLESS_SCOPES = [\n"
+        + "export const OBJECTLESS_PERMISSION_SCOPES = [\n"
         + '  "a",\n'
         + '  "b",\n'
         + "] as const;\n"
         + "\n"
         + "/** A scope core registers that names no object. */\n"
-        + "export type CoreObjectlessScopeName = (typeof CORE_OBJECTLESS_SCOPES)[number];\n"
+        + "export type ObjectlessPermissionScopeName = (typeof OBJECTLESS_PERMISSION_SCOPES)[number];\n"
     )
 
 
@@ -264,7 +264,7 @@ def test_script_writes_each_owner_its_scope_names(frontend_root: Path) -> None:
 def test_script_lists_only_the_objectless_core_scopes_as_objectless(frontend_root: Path) -> None:
     core_file = (frontend_root / CORE_FILE).read_text()
 
-    assert 'export const CORE_OBJECTLESS_SCOPES = [\n  "global",\n  "whitelist",\n] as const;' in core_file
+    assert 'export const OBJECTLESS_PERMISSION_SCOPES = [\n  "global",\n  "whitelist",\n] as const;' in core_file
 
 
 def test_check_passes_on_fresh_files_and_fails_on_an_edited_one(frontend_root: Path, tmp_path: Path) -> None:
