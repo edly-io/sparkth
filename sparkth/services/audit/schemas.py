@@ -105,6 +105,7 @@ class AuditEventRecord(BaseModel):
     error_detail: str | None
     target_type: str | None
     target_id: str | None
+    target_label: str | None
     old_values: dict[str, Any] | None
     new_values: dict[str, Any] | None
     tool_name: str | None

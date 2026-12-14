@@ -15,7 +15,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.core.audit.models import AuditEvent
 from sparkth.lib.audit import erase_actor, purge_expired_events, record_event
 from sparkth.lib.audit.context import AuditRequestContext, UserActor, audit_context
-from sparkth.lib.audit.events import AuditOutcome, LoginAuditEvent, ToolInvokedAuditEvent
+from sparkth.lib.audit.events import AuditOutcome, AuditTarget, LoginAuditEvent, ToolInvokedAuditEvent
 from sparkth.lib.settings import get_settings
 from sparkth.lib.testing import AuditEventsFetcher
 
@@ -113,6 +113,33 @@ async def test_erase_actor_blanks_only_that_actors_origin_columns(
     assert (erased.category, erased.action, erased.actor_type) == ("audit", "actor_erased", "system")
     assert (erased.target_type, erased.target_id, erased.old_values) == ("user", "1", {"rows": 1})
     assert b"alice" not in alice.canonical_bytes
+
+
+async def test_erase_actor_blanks_the_label_of_events_that_target_the_user(
+    session: AsyncSession, audit_events: AuditEventsFetcher
+) -> None:
+    for target in (
+        AuditTarget("user", "1", "alice"),
+        AuditTarget("user", "2", "bob"),
+        AuditTarget("group", "1", "staff"),
+    ):
+        await record_event(session, LoginAuditEvent(outcome=AuditOutcome.SUCCESS, actor=BOB, target=target))
+    await session.commit()
+
+    assert await erase_actor(1) == 1
+
+    about_alice, about_bob, about_group, _ = await audit_events()
+    assert (about_alice.target_id, about_alice.target_label, about_alice.actor_label) == ("1", None, "bob")
+    assert (about_bob.target_label, about_group.target_label) == ("bob", "staff")
+
+
+async def test_erase_actor_counts_an_event_the_user_did_to_themselves_once(session: AsyncSession) -> None:
+    await record_event(
+        session, LoginAuditEvent(outcome=AuditOutcome.SUCCESS, actor=ALICE, target=AuditTarget("user", "1", "alice"))
+    )
+    await session.commit()
+
+    assert await erase_actor(1) == 1
 
 
 async def test_guard_is_rearmed_after_erasure(session: AsyncSession) -> None:

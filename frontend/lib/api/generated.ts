@@ -2168,6 +2168,8 @@ export interface components {
             source: string;
             /** Target Id */
             target_id: string | null;
+            /** Target Label */
+            target_label: string | null;
             /** Target Type */
             target_type: string | null;
             /** Tool Args */

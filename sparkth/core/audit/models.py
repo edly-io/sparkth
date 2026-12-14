@@ -45,7 +45,7 @@ class AuditEvent(TimestampedModel, SQLModel, table=True):
     ``canonical_bytes`` holds the pinned canonical serialization of the event
     (see :mod:`sparkth.core.audit.canonical`) so the tamper-evidence sealer can
     later hash exactly what was written, byte for byte. The seal deliberately
-    leaves out ``actor_label``, ``request_ip`` and ``user_agent``: they are the
+    leaves out ``actor_label``, ``target_label``, ``request_ip`` and ``user_agent``: they are the
     personal data a GDPR erasure blanks (``actor_id`` stays, as a pseudonym
     that only the ``user`` table can resolve), and they must be erasable
     without touching the sealed content.
@@ -83,6 +83,7 @@ class AuditEvent(TimestampedModel, SQLModel, table=True):
     error_detail: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
     target_type: str | None = Field(default=None, max_length=100)
     target_id: str | None = Field(default=None, max_length=255)
+    target_label: str | None = Field(default=None, max_length=255)
 
     # Before/after snapshots of a mutation (AU-3 "what effect"), redacted
     # before persistence. The pair encodes the mutation kind: a create has no
@@ -169,6 +170,7 @@ class AuditEvent(TimestampedModel, SQLModel, table=True):
             error_detail=event.error_detail,
             target_type=target.type if target is not None else None,
             target_id=target.id if target is not None else None,
+            target_label=target.label if target is not None else None,
             old_values=redacted_old,
             new_values=redacted_new,
             tool_name=tool.name if tool is not None else None,

@@ -3,9 +3,10 @@
 Retention (NIST AU-11, EU AI Act Art. 19) is a per-category window configured by
 ``AUDIT_RETENTION_DAYS`` and ``AUDIT_RETENTION_OVERRIDES``; :func:`purge_expired_events`
 deletes whole rows past it. Erasure (GDPR Art. 17) never deletes: :func:`erase_actor`
-blanks the personal-data columns that sit outside the sealed canonical bytes
-(``actor_label``, ``request_ip``, ``user_agent``) for one actor, leaving ``actor_id``
-as a pseudonym that nothing resolves once the account is gone. Both run inside
+blanks the personal-data columns that sit outside the sealed canonical bytes for one
+user: ``actor_label``, ``request_ip`` and ``user_agent`` on the events they performed, and
+``target_label`` on the events that target them. ``actor_id`` stays, as a pseudonym that
+nothing resolves once the account is gone. Both run inside
 :func:`append_only_unlocked` and record their own audit event in the same
 transaction, so the trail explains its own gaps.
 
@@ -16,7 +17,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
 
-from sqlalchemy import ColumnElement, delete, text, update
+from sqlalchemy import ColumnElement, and_, case, delete, null, or_, text, update
 from sqlmodel import col
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -113,17 +114,28 @@ async def erase_actor(user_id: int) -> int:
     """Blank the personal data recorded about ``user_id`` across the trail.
 
     Nulls ``actor_label``, ``request_ip`` and ``user_agent`` on every event the user
-    performed; the sealed content, and ``actor_id`` as a pseudonym, stay. Records an
-    ``audit.actor_erased`` event in the same transaction and returns the number of
-    rows blanked. Deleting or anonymizing the account itself is the caller's job.
+    performed, and ``target_label`` on every event that targets the user; the sealed
+    content, and ``actor_id`` as a pseudonym, stay. Records an ``audit.actor_erased``
+    event in the same transaction and returns the number of rows blanked. Deleting or
+    anonymizing the account itself is the caller's job.
     """
     actor_id = str(user_id)
+    is_actor = col(AuditEvent.actor_id) == actor_id
+    is_target = and_(col(AuditEvent.target_type) == "user", col(AuditEvent.target_id) == actor_id)
     async with session_scope() as session:
         async with append_only_unlocked(session):
+            # One statement, so an event the user did to themselves counts as one row. Each column is
+            # blanked only on the rows where it holds this user's data.
             result = await session.exec(
                 update(AuditEvent)
-                .where(col(AuditEvent.actor_id) == actor_id)
-                .values(actor_label=None, request_ip=None, user_agent=None, updated_at=utc_now())
+                .where(or_(is_actor, is_target))
+                .values(
+                    actor_label=case((is_actor, null()), else_=col(AuditEvent.actor_label)),
+                    request_ip=case((is_actor, null()), else_=col(AuditEvent.request_ip)),
+                    user_agent=case((is_actor, null()), else_=col(AuditEvent.user_agent)),
+                    target_label=case((is_target, null()), else_=col(AuditEvent.target_label)),
+                    updated_at=utc_now(),
+                )
             )
         rows: int = result.rowcount
         await record_event(

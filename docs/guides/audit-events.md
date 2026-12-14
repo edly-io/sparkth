@@ -42,6 +42,8 @@ neither is derived from the other.
   wrong.
 - **What is the target?** The entity acted on, as `AuditTarget(type, id)`. Pick a `type` that is
   stable and already used where one exists (`document`, `llm_config`, `user_plugin_preference`, `username`).
+  Pass the target's name as the optional third value, `label`, when a page will show it. The trail
+  keeps it as the name was when the event was recorded, so it survives a rename or a deletion.
 - **Which outcomes exist?** `success`, `failure`, `denied`. A refusal the system decided on is
   `denied`, an error is `failure`. Record the negative paths, not only the happy one: a trail
   with only successes cannot answer "who tried".
@@ -112,6 +114,8 @@ helper per shape keeps what gets sealed in a single place a reviewer can check.
   which sits outside the seal so a GDPR erasure can blank it. A username copied into `change.new`
   is sealed and can never be erased. (`auth.registered` records only the `method` for this
   reason.)
+- **A person's name goes on the target's `label`, never in a snapshot.** Like `actor_label`, the
+  label sits outside the seal, and a GDPR erasure blanks it on every event that targets the user.
 - **Never content.** Message bodies, course content, prompts, model output. Record the name or id
   of the thing and its shape (chunk counts, sizes), not the thing.
 - **Names identifying the target are fine**, unlike analytics. A deleted document's name is the

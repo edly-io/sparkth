@@ -13,6 +13,7 @@ from sparkth.lib.audit.events import (
     AIActionAuditEvent,
     AuditChange,
     AuditOutcome,
+    AuditTarget,
     AuditToolCall,
     LoginAuditEvent,
 )
@@ -41,6 +42,23 @@ def test_from_event_flattens_event_actor_and_context() -> None:
     assert row.source == "rest"
     assert row.occurred_at is not None
     assert row.canonical_bytes
+
+
+def test_from_event_stores_the_target_label_outside_the_seal() -> None:
+    event = LoginAuditEvent(outcome=AuditOutcome.SUCCESS, target=AuditTarget("user", "12", "alice"))
+
+    row = AuditEvent.from_event(event, AuditSystemContext())
+
+    assert (row.target_type, row.target_id, row.target_label) == ("user", "12", "alice")
+    assert b"alice" not in row.canonical_bytes
+
+
+def test_from_event_leaves_the_target_label_empty_when_the_target_has_none() -> None:
+    event = LoginAuditEvent(outcome=AuditOutcome.SUCCESS, target=AuditTarget("user", "12"))
+
+    row = AuditEvent.from_event(event, AuditSystemContext())
+
+    assert row.target_label is None
 
 
 def test_from_event_falls_back_to_anonymous_actor() -> None:

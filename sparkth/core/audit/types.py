@@ -110,10 +110,17 @@ AuditContext = AuditRequestContext | AuditSystemContext
 
 @dataclass(frozen=True, slots=True)
 class AuditTarget:
-    """The entity the action acted on (the NIST AU-3 what field)."""
+    """The entity the action acted on (the NIST AU-3 what field).
+
+    Attributes:
+        type: The kind of entity, such as ``user`` or ``group``.
+        id: The entity's id.
+        label: The entity's name when the event was recorded, for display only.
+    """
 
     type: str
     id: str | None = None
+    label: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
