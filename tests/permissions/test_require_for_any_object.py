@@ -40,22 +40,22 @@ async def _user_with_grants(session: AsyncSession, username: str, grants: list[t
 
 
 async def ids_route(
-    role_assignments: set[PermissionScopeObject] | None = Depends(GROUP_READ.require_for_any_object(GROUP)),
+    accessible_scope_objects: set[PermissionScopeObject] | None = Depends(GROUP_READ.require_for_any_object(GROUP)),
 ) -> dict[str, list[str] | None]:
     """Echo the ids of the groups the dependency says the caller holds the permission at."""
-    if role_assignments is None:
+    if accessible_scope_objects is None:
         return {"ids": None}
-    return {"ids": sorted(role_assignment.scope_object_id for role_assignment in role_assignments)}
+    return {"ids": sorted(scope_object.scope_object_id for scope_object in accessible_scope_objects)}
 
 
 async def list_quiz_ids(
-    role_assignments: set[PermissionScopeObject] | None = Depends(GROUP_READ.require_for_any_object(QUIZ)),
+    accessible_scope_objects: set[PermissionScopeObject] | None = Depends(GROUP_READ.require_for_any_object(QUIZ)),
     session: AsyncSession = Depends(get_async_session),
 ) -> dict[str, list[int]]:
     """List the ids of the quizzes the caller may see."""
     statement = select(NestedQuiz.id)
-    if role_assignments is not None:
-        statement = statement.where(get_accessible_scope_object_filter(NestedQuiz, role_assignments))
+    if accessible_scope_objects is not None:
+        statement = statement.where(get_accessible_scope_object_filter(NestedQuiz, accessible_scope_objects))
     return {"ids": sorted(cast(int, quiz_id) for quiz_id in (await session.exec(statement)).all())}
 
 

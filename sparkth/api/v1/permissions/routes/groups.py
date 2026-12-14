@@ -70,11 +70,11 @@ def _create_group_response(group: Group, member_counts: dict[int, int], role_cou
 
 @router.get("", response_model=list[GroupResponse])
 async def list_groups(
-    role_assignments: set[PermissionScopeObject] | None = Depends(GROUP_READ.require_for_any_object(GROUP)),
+    accessible_scope_objects: set[PermissionScopeObject] | None = Depends(GROUP_READ.require_for_any_object(GROUP)),
     session: AsyncSession = Depends(get_async_session),
 ) -> list[GroupResponse]:
     """List the groups the caller may read. Returns the details of each group."""
-    readable_group_ids = object_id_str_to_int(get_scope_object_ids(role_assignments))
+    readable_group_ids = object_id_str_to_int(get_scope_object_ids(accessible_scope_objects))
     groups = await group_engine.list_groups(readable_group_ids, session)
     group_ids = [group.id for group in groups if group.id is not None]
     member_counts = await group_engine.get_group_member_counts(group_ids, session)
