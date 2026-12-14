@@ -222,7 +222,8 @@
     "groups": {
       "label": "Groupes",
       "empty": "Aucun groupe pour l'instant.",
-      "loadFailed": "Impossible de charger les groupes. Réessayez plus tard."
+      "loadFailed": "Impossible de charger les groupes. Réessayez plus tard.",
+      "counts": "{members, plural, one {# membre} other {# membres}} · {roles, plural, one {# rôle} other {# rôles}}"
     },
     "assign": {
       "title": "Attribuer un rôle",

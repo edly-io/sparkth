@@ -222,7 +222,8 @@
     "groups": {
       "label": "Groups",
       "empty": "No groups yet.",
-      "loadFailed": "Couldn't load the groups. Try again later."
+      "loadFailed": "Couldn't load the groups. Try again later.",
+      "counts": "{members, plural, one {# member} other {# members}} · {roles, plural, one {# role} other {# roles}}"
     },
     "assign": {
       "title": "Assign role",

@@ -7,9 +7,15 @@ import { renderWithIntl } from "@/tests/intl";
 const auth = vi.hoisted(() => ({ token: "test-token" as string | null }));
 vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: auth.token }) }));
 
-import { NamedEntryList } from "@/core/permissions/components/ui/NamedEntryList";
+import { ListLoader } from "@/core/permissions/components/ui/ListLoader";
 
-const load = vi.fn();
+interface Entry {
+  id: number;
+  name: string;
+  description: string | null;
+}
+
+const load = vi.fn<(token: string) => Promise<Entry[]>>();
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -19,15 +25,25 @@ beforeEach(() => {
 
 // A new element each call, so a re-render reaches the list and it reads the token again.
 const list = () => (
-  <NamedEntryList label="Roles" load={load} empty="No roles yet." loadFailed="Couldn't load." />
+  <ListLoader load={load} empty="No roles yet." loadFailed="Couldn't load.">
+    {(entries) => (
+      <ul aria-label="Roles">
+        {entries.map(({ id, name, description }) => (
+          <li key={id}>
+            {name} {description}
+          </li>
+        ))}
+      </ul>
+    )}
+  </ListLoader>
 );
 
 function renderList() {
   return renderWithIntl(list());
 }
 
-describe("NamedEntryList", () => {
-  it("lists each entry's name and description in the order loaded", async () => {
+describe("ListLoader", () => {
+  it("hands its children the entries in the order loaded", async () => {
     load.mockResolvedValue([
       { id: 1, name: "admin", description: "Everything" },
       { id: 2, name: "viewer", description: null },
