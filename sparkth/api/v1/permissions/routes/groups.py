@@ -35,10 +35,9 @@ from sparkth.lib.permissions import (
     GROUP_MEMBER_REMOVE,
     GROUP_READ,
     GROUP_UPDATE,
-    RoleAssignmentScope,
     object_id_str_to_int,
 )
-from sparkth.lib.permissions.scopes import GROUP
+from sparkth.lib.permissions.scopes import GROUP, PermissionScopeObject
 from sparkth.services.users.service import get_user
 
 router = APIRouter()
@@ -71,7 +70,7 @@ def _create_group_response(group: Group, member_counts: dict[int, int], role_cou
 
 @router.get("", response_model=list[GroupResponse])
 async def list_groups(
-    role_assignments: set[RoleAssignmentScope] | None = Depends(GROUP_READ.require_for_any_object(GROUP)),
+    role_assignments: set[PermissionScopeObject] | None = Depends(GROUP_READ.require_for_any_object(GROUP)),
     session: AsyncSession = Depends(get_async_session),
 ) -> list[GroupResponse]:
     """List the groups the caller may read. Returns the details of each group."""

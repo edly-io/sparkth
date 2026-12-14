@@ -7,7 +7,8 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.permissions.models import Group, Role
-from sparkth.lib.permissions import RoleAssignmentScope
+from sparkth.lib.permissions import get_accessible_scope_object_filter
+from sparkth.lib.permissions.scopes import GROUP, ROLE, PermissionScopeObject
 from sparkth.lib.testing import make_role
 
 
@@ -22,9 +23,9 @@ def test_a_group_has_a_one_segment_scope_path() -> None:
 async def test_the_role_filter_matches_the_roles_a_role_assignment_names(session: AsyncSession) -> None:
     reader = await make_role(session, "reader", [])
     await make_role(session, "writer", [])
-    role_assignments = {RoleAssignmentScope("role", str(reader.id))}
+    role_assignments = {PermissionScopeObject(ROLE, str(reader.id))}
 
-    rows = await session.exec(select(Role.name).where(Role.get_accessible_scope_object_filter(role_assignments)))
+    rows = await session.exec(select(Role.name).where(get_accessible_scope_object_filter(Role, role_assignments)))
 
     assert rows.all() == ["reader"]
 
@@ -34,8 +35,8 @@ async def test_the_group_filter_matches_the_groups_a_role_assignment_names(sessi
     session.add(staff)
     session.add(Group(name="guests"))
     await session.flush()
-    role_assignments = {RoleAssignmentScope("group", str(staff.id))}
+    role_assignments = {PermissionScopeObject(GROUP, str(staff.id))}
 
-    rows = await session.exec(select(Group.name).where(Group.get_accessible_scope_object_filter(role_assignments)))
+    rows = await session.exec(select(Group.name).where(get_accessible_scope_object_filter(Group, role_assignments)))
 
     assert rows.all() == ["staff"]

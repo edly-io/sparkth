@@ -8,9 +8,12 @@ from pytest import raises
 from sqlmodel import Field, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.lib.permissions import RoleAssignmentScope
-from sparkth.lib.permissions.scopes import GLOBAL, PermissionScope, ScopeObjectMixin
-from tests.permissions.nested_scopes import NestedQuiz
+from sparkth.lib.permissions import get_accessible_scope_object_filter
+from sparkth.lib.permissions.scopes import GLOBAL, PermissionScope, PermissionScopeObject, ScopeObjectMixin
+from tests.permissions.nested_scopes import COURSE, ORG, QUIZ, NestedQuiz
+
+# A scope whose name is the end of the name of a stored scope.
+SUFFIX_NAMED_SCOPE = PermissionScope("course", parent=GLOBAL)
 
 
 class _Rerouted(ScopeObjectMixin, table=True):
@@ -55,37 +58,39 @@ async def malformed_quizzes(session: AsyncSession) -> None:
 
 @pytest.mark.usefixtures("quizzes")
 @pytest.mark.parametrize(
-    ("role_assignments", "expected"),
+    ("scope_objects", "expected"),
     [
-        pytest.param({RoleAssignmentScope("nested_org", "5")}, [1, 3], id="ancestor-at-the-root"),
-        pytest.param({RoleAssignmentScope("nested_course", "9")}, [1, 4], id="ancestor-as-last-or-only-segment"),
-        pytest.param({RoleAssignmentScope("nested_quiz", "2")}, [2], id="the-object-itself"),
+        pytest.param({PermissionScopeObject(ORG, "5")}, [1, 3], id="ancestor-at-the-root"),
+        pytest.param({PermissionScopeObject(COURSE, "9")}, [1, 4], id="ancestor-as-last-or-only-segment"),
         pytest.param(
-            {RoleAssignmentScope("nested_org", "5"), RoleAssignmentScope("nested_quiz", "2")}, [1, 2, 3], id="combined"
+            {PermissionScopeObject(COURSE, "9", parent_path="nested_org:5")},
+            [1, 4],
+            id="ancestor-given-with-a-parent-path",
         ),
-        pytest.param({RoleAssignmentScope("nested_org", "5_")}, [], id="underscore-is-literal"),
-        pytest.param({RoleAssignmentScope("nested_org", "%")}, [], id="percent-is-literal"),
-        pytest.param({RoleAssignmentScope("nested_quiz", "abc")}, [], id="id-that-does-not-fit"),
+        pytest.param({PermissionScopeObject(QUIZ, "2")}, [2], id="the-object-itself"),
+        pytest.param({PermissionScopeObject(ORG, "5"), PermissionScopeObject(QUIZ, "2")}, [1, 2, 3], id="combined"),
+        pytest.param({PermissionScopeObject(ORG, "5_")}, [], id="underscore-is-literal"),
+        pytest.param({PermissionScopeObject(ORG, "%")}, [], id="percent-is-literal"),
+        pytest.param({PermissionScopeObject(QUIZ, "abc")}, [], id="id-that-does-not-fit"),
         pytest.param(set(), [], id="no-role-assignments"),
-        pytest.param({RoleAssignmentScope("nested_org", "5/nested_course:9")}, [], id="slash-in-an-id-matches-nothing"),
-        pytest.param({RoleAssignmentScope("nested_course", "1")}, [], id="segment-prefix-does-not-match"),
-        pytest.param({RoleAssignmentScope("nested_quiz", "02")}, [], id="non-canonical-own-id"),
+        pytest.param({PermissionScopeObject(COURSE, "1")}, [], id="segment-prefix-does-not-match"),
+        pytest.param({PermissionScopeObject(QUIZ, "02")}, [], id="non-canonical-own-id"),
         pytest.param(
-            {RoleAssignmentScope("nested_quiz", "02"), RoleAssignmentScope("nested_quiz", "3")},
+            {PermissionScopeObject(QUIZ, "02"), PermissionScopeObject(QUIZ, "3")},
             [3],
             id="non-canonical-own-id-beside-a-canonical-one",
         ),
-        pytest.param({RoleAssignmentScope("course", "9")}, [], id="name-that-ends-a-stored-name-in-the-last-segment"),
         pytest.param(
-            {RoleAssignmentScope("nested_course", "1_")}, [], id="underscore-is-literal-past-the-first-segment"
+            {PermissionScopeObject(SUFFIX_NAMED_SCOPE, "9")}, [], id="name-that-ends-a-stored-name-in-the-last-segment"
         ),
+        pytest.param({PermissionScopeObject(COURSE, "1_")}, [], id="underscore-is-literal-past-the-first-segment"),
     ],
 )
 async def test_the_filter_matches_the_records_the_role_assignments_cover(
-    session: AsyncSession, role_assignments: set[RoleAssignmentScope], expected: list[int]
+    session: AsyncSession, scope_objects: set[PermissionScopeObject], expected: list[int]
 ) -> None:
     rows = await session.exec(
-        select(NestedQuiz.id).where(NestedQuiz.get_accessible_scope_object_filter(role_assignments))
+        select(NestedQuiz.id).where(get_accessible_scope_object_filter(NestedQuiz, scope_objects))
     )
 
     assert sorted(i for i in rows.all() if i is not None) == expected
@@ -95,8 +100,8 @@ async def test_the_filter_matches_the_records_the_role_assignments_cover(
 async def test_a_record_without_a_stored_path_matches_only_its_own_id(session: AsyncSession) -> None:
     rows = await session.exec(
         select(NestedQuiz.id).where(
-            NestedQuiz.get_accessible_scope_object_filter(
-                {RoleAssignmentScope("nested_org", "5"), RoleAssignmentScope("nested_quiz", "5")}
+            get_accessible_scope_object_filter(
+                NestedQuiz, {PermissionScopeObject(ORG, "5"), PermissionScopeObject(QUIZ, "5")}
             )
         )
     )
@@ -106,19 +111,21 @@ async def test_a_record_without_a_stored_path_matches_only_its_own_id(session: A
 
 @pytest.mark.usefixtures("quizzes", "malformed_quizzes")
 @pytest.mark.parametrize(
-    ("role_assignments", "expected"),
+    ("scope_objects", "expected"),
     [
-        pytest.param({RoleAssignmentScope("nested_course", "12")}, [6], id="segment-in-the-middle"),
-        pytest.param({RoleAssignmentScope("course", "12")}, [], id="name-that-ends-a-stored-name-in-a-middle-segment"),
-        pytest.param({RoleAssignmentScope("nested_org", "5")}, [1, 3], id="name-in-another-case-does-not-match"),
-        pytest.param({RoleAssignmentScope("nested_course", "13")}, [7], id="segment-after-a-name-in-another-case"),
+        pytest.param({PermissionScopeObject(COURSE, "12")}, [6], id="segment-in-the-middle"),
+        pytest.param(
+            {PermissionScopeObject(SUFFIX_NAMED_SCOPE, "12")}, [], id="name-that-ends-a-stored-name-in-a-middle-segment"
+        ),
+        pytest.param({PermissionScopeObject(ORG, "5")}, [1, 3], id="name-in-another-case-does-not-match"),
+        pytest.param({PermissionScopeObject(COURSE, "13")}, [7], id="segment-after-a-name-in-another-case"),
     ],
 )
 async def test_a_stored_path_the_scope_tree_rejects_is_matched_by_its_text(
-    session: AsyncSession, role_assignments: set[RoleAssignmentScope], expected: list[int]
+    session: AsyncSession, scope_objects: set[PermissionScopeObject], expected: list[int]
 ) -> None:
     rows = await session.exec(
-        select(NestedQuiz.id).where(NestedQuiz.get_accessible_scope_object_filter(role_assignments))
+        select(NestedQuiz.id).where(get_accessible_scope_object_filter(NestedQuiz, scope_objects))
     )
 
     assert sorted(i for i in rows.all() if i is not None) == expected
@@ -126,4 +133,4 @@ async def test_a_stored_path_the_scope_tree_rejects_is_matched_by_its_text(
 
 def test_a_model_that_overrides_its_path_has_no_filter() -> None:
     with raises(ValueError):
-        _Rerouted.get_accessible_scope_object_filter(set())
+        get_accessible_scope_object_filter(_Rerouted, set())

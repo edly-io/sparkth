@@ -16,8 +16,8 @@ from sparkth.api.v1.permissions.schemas import (
 from sparkth.api.v1.permissions.utils import get_scope_object_ids
 from sparkth.core.permissions import grants as grant_engine
 from sparkth.lib.db import get_async_session
-from sparkth.lib.permissions import ROLE_READ, RoleAssignmentScope, object_id_str_to_int
-from sparkth.lib.permissions.scopes import ROLE
+from sparkth.lib.permissions import ROLE_READ, object_id_str_to_int
+from sparkth.lib.permissions.scopes import ROLE, PermissionScopeObject
 
 router = APIRouter()
 
@@ -25,7 +25,7 @@ router = APIRouter()
 @router.get("", response_model=RoleAssignmentListResponse)
 async def list_role_assignments(
     query: Annotated[RoleAssignmentListQuery, Query()],
-    role_read_scopes: set[RoleAssignmentScope] | None = Depends(ROLE_READ.require_for_any_object(ROLE)),
+    role_read_scopes: set[PermissionScopeObject] | None = Depends(ROLE_READ.require_for_any_object(ROLE)),
     session: AsyncSession = Depends(get_async_session),
 ) -> RoleAssignmentListResponse:
     """List the active role assignments of one page of users.

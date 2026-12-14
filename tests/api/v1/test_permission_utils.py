@@ -4,11 +4,11 @@ Authored with LLM (Claude) assistance.
 """
 
 from sparkth.api.v1.permissions.utils import get_scope_object_ids
-from sparkth.lib.permissions import RoleAssignmentScope
+from sparkth.lib.permissions.scopes import GROUP, PermissionScopeObject
 
 
 def test_the_object_ids_of_scope_objects_are_their_ids() -> None:
-    scopes = {RoleAssignmentScope("group", "7"), RoleAssignmentScope("group", "13")}
+    scopes = {PermissionScopeObject(GROUP, "7"), PermissionScopeObject(GROUP, "13")}
     assert get_scope_object_ids(scopes) == {"7", "13"}
 
 

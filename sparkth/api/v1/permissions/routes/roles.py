@@ -31,10 +31,9 @@ from sparkth.lib.permissions import (
     ROLE_DELETE,
     ROLE_READ,
     ROLE_UPDATE,
-    RoleAssignmentScope,
     object_id_str_to_int,
 )
-from sparkth.lib.permissions.scopes import ROLE
+from sparkth.lib.permissions.scopes import ROLE, PermissionScopeObject
 
 router = APIRouter()
 
@@ -75,7 +74,7 @@ async def _role_to_response(role: Role, session: AsyncSession) -> RoleResponse:
 
 @router.get("", response_model=list[RoleResponse])
 async def list_roles(
-    role_assignments: set[RoleAssignmentScope] | None = Depends(ROLE_READ.require_for_any_object(ROLE)),
+    role_assignments: set[PermissionScopeObject] | None = Depends(ROLE_READ.require_for_any_object(ROLE)),
     session: AsyncSession = Depends(get_async_session),
 ) -> list[RoleResponse]:
     """List the roles the caller may read.
