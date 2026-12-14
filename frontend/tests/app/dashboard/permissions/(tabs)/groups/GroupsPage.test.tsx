@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { screen, within } from "@testing-library/react";
 import { renderWithIntl } from "@/tests/intl";
+import type { GroupResponse } from "@/core/permissions/types";
 
 vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token" }) }));
 const listGroups = vi.hoisted(() => vi.fn());
@@ -10,8 +11,14 @@ vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(n
 
 import GroupsPage from "@/app/dashboard/permissions/(tabs)/groups/GroupsPage";
 
-const editors = { id: 3, name: "Editors", description: null, member_count: 4, role_count: 1 };
-const reviewers = {
+const editors: GroupResponse = {
+  id: 3,
+  name: "Editors",
+  description: null,
+  member_count: 4,
+  role_count: 1,
+};
+const reviewers: GroupResponse = {
   id: 5,
   name: "Reviewers",
   description: "Check courses before release.",

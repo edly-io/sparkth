@@ -18,12 +18,13 @@ export default function GroupsPage() {
   const openGroupId = useIdParam("group");
   return (
     <ListLoader load={listGroups} empty={t("empty")} loadFailed={t("loadFailed")}>
-      {(groups) => <GroupsView groups={groups} openGroupId={openGroupId} />}
+      {(groups) => <GroupsLayout groups={groups} openGroupId={openGroupId} />}
     </ListLoader>
   );
 }
 
-function GroupsView({
+// The full list, or the open group beside a narrowed list; a group not in the list gets a note.
+function GroupsLayout({
   groups,
   openGroupId,
 }: {
