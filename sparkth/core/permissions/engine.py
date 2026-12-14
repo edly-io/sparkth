@@ -227,7 +227,7 @@ async def get_accessible_scope_object_ids(
 
 
 def _reduce_accessible_role_assignments(
-    role_assignment_rows: Iterable[tuple[str, str | None]], permission_scope: PermissionScope
+    role_assignment_rows: Iterable[tuple[str, str | None]], chain: list[PermissionScope]
 ) -> set[PermissionScopeObject] | None:
     """Reduce a user's role assignment rows to the scope objects whose role assignments cover a scope's objects.
 
@@ -246,13 +246,12 @@ def _reduce_accessible_role_assignments(
     Args:
         role_assignment_rows: The rows of the role assignments the user holds, each a scope name and an
             object id.
-        permission_scope: The scope whose objects are listed.
+        chain: The scope whose objects are listed, then its ancestor scopes.
 
     Returns:
         ``None`` when the permission is held everywhere. An empty set when it is held nowhere. Otherwise
         the scope objects the role assignments are held at.
     """
-    chain = [permission_scope, *permission_scope.get_parents()]
     objectless_names = {scope.name for scope in chain if isinstance(scope, ObjectlessPermissionScope)}
     object_scopes = {scope.name: scope for scope in chain if scope.name not in objectless_names}
     scope_objects: set[PermissionScopeObject] = set()
@@ -291,10 +290,10 @@ async def get_accessible_scope_role_assignments(
         ``None`` when a role assignment at an objectless scope covers every object. An empty set when the
         permission is held nowhere. Otherwise the scope objects the role assignments are held at.
     """
-    scope_names = {permission_scope.name, *(parent.name for parent in permission_scope.get_parents())}
-    role_assignments = _select_user_grants(user.id, {permission.name}, scope_names)
+    chain = [permission_scope, *permission_scope.get_parents()]
+    role_assignments = _select_user_grants(user.id, {permission.name}, {scope.name for scope in chain})
     result = await session.exec(select(role_assignments.c.scope, role_assignments.c.scope_object_id))
-    return _reduce_accessible_role_assignments(result.all(), permission_scope)
+    return _reduce_accessible_role_assignments(result.all(), chain)
 
 
 def _check_permission_grant(
