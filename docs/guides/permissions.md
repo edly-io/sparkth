@@ -111,9 +111,8 @@ The path rules:
 - The path must end at a segment named after the checked scope (`quiz:777` for a check at `quiz`). Any
   segments before it must be the ancestors of that scope that name an object, in order
   (`org:5/course:123/quiz:777`). Any other path raises `ValueError`.
-- An object id may not contain `/` wherever it becomes a path: `PermissionScopeObject.path`,
-  `build_scope_path`, the ids given to `require_for_object()`, and `scope_object_id` on
-  `/permissions/can/batch` (answered with 422).
+- An object id may not contain `/` wherever it becomes a path: `PermissionScopeObject.path`, the ids given to
+  `require_for_object()`, and `scope_object_id` on `/permissions/can/batch` (answered with 422).
 
 To write a path by hand, name the object and read its `path`. Give the id as a string, and the path of
 its parent as `parent_path` when it has one:
