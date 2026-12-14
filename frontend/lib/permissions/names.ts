@@ -1,4 +1,4 @@
-import type { CorePermissionName, CoreScopeName } from "@/core/permissions/permissions";
+import type { CorePermissionName, PermissionScopeName } from "@/core/permissions/permissions";
 
 /**
  * One entry per plugin that registers permissions, valued with the union of its permission
@@ -21,4 +21,4 @@ export type PermissionName = CorePermissionName | PluginPermissions[keyof Plugin
 export interface PluginScopes {}
 
 /** Every scope name the backend registers, core and plugin. */
-export type ScopeName = CoreScopeName | PluginScopes[keyof PluginScopes];
+export type ScopeName = PermissionScopeName | PluginScopes[keyof PluginScopes];
