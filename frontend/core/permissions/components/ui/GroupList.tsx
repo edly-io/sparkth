@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { AssigneeAvatar } from "@/core/permissions/components/ui/AssigneeAvatar";
+import { GroupAvatar } from "@/core/permissions/components/ui/GroupAvatar";
 import type { GroupResponse } from "@/core/permissions/types";
 
 /** The groups, each with its name, description and how many members and roles it has. */
@@ -14,7 +14,7 @@ export function GroupList({ groups }: { groups: GroupResponse[] }) {
     >
       {groups.map((group) => (
         <li key={group.id} className="flex flex-wrap items-center gap-4 px-4 py-3">
-          <AssigneeAvatar name={group.name} isGroup />
+          <GroupAvatar />
           <div className="min-w-0 flex-1">
             <p className="font-medium text-foreground">{group.name}</p>
             {group.description && (
