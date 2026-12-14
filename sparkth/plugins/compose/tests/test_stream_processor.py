@@ -1179,7 +1179,7 @@ def _context_with_the_nucleus() -> Context:
 
 
 class TestTheContextsDocumentSections:
-    """The documents in the context reach the stored reply."""
+    """The documents in the context reach the stored reply and the reply the author is sent."""
 
     SAVED_CONTEXT_DOCUMENTS = [
         {
@@ -1190,15 +1190,27 @@ class TestTheContextsDocumentSections:
     ]
 
     @pytest.mark.asyncio
-    async def test_a_reply_is_stored_with_them(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """A reply is stored with the documents in the context and the headings of their sections."""
+    async def test_a_reply_is_stored_and_sent_with_them(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A reply is stored and sent with the documents in the context and the headings of their sections."""
         monkeypatch.setattr(STREAM_TURN, HELLO_WORLD_TURN)
         processor = _make_processor(context=_context_with_the_nucleus())
 
-        async for _ in processor.stream():
-            pass
+        payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
 
         assert _stored_replies(processor)[-1]["metadata"]["context_documents"] == self.SAVED_CONTEXT_DOCUMENTS
+        assert payloads[-1]["message"]["context_documents"] == self.SAVED_CONTEXT_DOCUMENTS
+
+    @pytest.mark.asyncio
+    async def test_a_reply_with_no_sections_in_its_context_is_sent_with_none(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A reply whose context has no document sections is sent with no documents."""
+        monkeypatch.setattr(STREAM_TURN, HELLO_WORLD_TURN)
+        processor = _make_processor()
+
+        payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
+
+        assert payloads[-1]["message"]["context_documents"] is None
 
     @pytest.mark.asyncio
     async def test_a_reply_cut_off_by_a_failure_is_stored_with_them(self, monkeypatch: pytest.MonkeyPatch) -> None:

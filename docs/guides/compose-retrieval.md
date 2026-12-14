@@ -35,7 +35,8 @@ oldest first. Uploaded files have their own cap of the same size.
 Each reply is saved with the id and name of each document in the context and the headings of its sections, not
 their text. The next message fetches the text of those sections again, so they are in its context before any step runs.
 The sections of a document that is no longer attached, ready or readable are left out. An error message saves no
-context, so the next message reads the reply before it.
+context, so the next message reads the reply before it. The API returns the saved documents with each reply, as
+`context_documents` on a stored message and on the final message of a streamed reply.
 
 ## What `rag` may read
 

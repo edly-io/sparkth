@@ -704,6 +704,7 @@ class ComposeStreamProcessor:
                     "tool_calls": tool_calls or None,
                     "plan": asdict(plan_snapshot) if plan_snapshot is not None else None,
                     "pruned_file_usages": metadata.get("pruned_file_usages"),
+                    "context_documents": metadata.get("context_documents"),
                     "stopped": stopped,
                 },
             }

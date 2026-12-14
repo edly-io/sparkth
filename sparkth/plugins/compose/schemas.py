@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from sparkth.plugins.compose.constants import MAX_UPLOADED_FILE_TEXT_CHARS
+from sparkth.plugins.compose.context.documents import ContextDocument
 from sparkth.plugins.compose.context.files import FileUsage
 from sparkth.plugins.compose.enums import (
     DocumentSectionProcessingStatus,
@@ -204,6 +205,7 @@ class MessageResponse(BaseModel):
     tool_calls: list[PersistedToolCall] | None = None
     plan: PlanSnapshot | None = None
     pruned_file_usages: list[FileUsage] | None = None
+    context_documents: list[ContextDocument] | None = None
     is_error: bool = False
     stopped: bool = False
 

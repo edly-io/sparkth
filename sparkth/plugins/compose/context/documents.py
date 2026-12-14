@@ -105,7 +105,7 @@ class DocumentContext(ContextSource):
         for section in self.sections:
             context_document = context_documents.setdefault(
                 section.document_id,
-                ContextDocument(document_id=section.document_id, name=section.chunks[0].source_name, sections=[]),
+                ContextDocument(document_id=section.document_id, name=section.source_name, sections=[]),
             )
             context_document.sections.append(section.section_ref)
         return list(context_documents.values())
