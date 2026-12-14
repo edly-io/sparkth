@@ -6,7 +6,6 @@ its scope, so the model of a scope can be looked up by that name. The mixin also
 condition that matches the records a set of role assignments covers.
 """
 
-import logging
 from collections.abc import Iterable
 from typing import ClassVar
 
@@ -16,10 +15,11 @@ from sqlalchemy.types import TypeDecorator
 from sqlmodel import Field, SQLModel, col
 
 from sparkth.core.permissions.constants import SCOPE_PATH_SEPARATOR, SCOPE_SEGMENT_SEPARATOR
-from sparkth.core.permissions.scopes import PermissionScope, RoleAssignmentScope
+from sparkth.core.permissions.scopes import PermissionScope, RoleAssignmentScope, get_scope_path
 from sparkth.lib.hooks import KeyedItemHook
+from sparkth.lib.log import get_logger
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class ScopeObjectMixin(SQLModel):
@@ -52,11 +52,11 @@ class ScopeObjectMixin(SQLModel):
         """The materialized path of the object: its parent's path, then its own segment.
 
         Only meaningful once the object has an id.
-        """
-        # The scope object module imports this one, so the import waits until the property is read.
-        from sparkth.core.permissions.scopes.objects import PermissionScopeObject
 
-        return PermissionScopeObject(self.scope, self.scope_id, parent_path=self.parent_scope_path).path
+        Raises:
+            InvalidScopeObjectId: The record's scope id contains a ``/``.
+        """
+        return get_scope_path(self.scope.name, self.scope_id, self.parent_scope_path)
 
     @classmethod
     def get_accessible_scope_object_filter(cls, role_assignments: Iterable[RoleAssignmentScope]) -> ColumnElement[bool]:

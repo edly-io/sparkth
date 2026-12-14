@@ -9,9 +9,9 @@ from dataclasses import dataclass
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.core.permissions.constants import SCOPE_PATH_SEPARATOR, SCOPE_SEGMENT_SEPARATOR
+from sparkth.core.permissions.constants import SCOPE_PATH_SEPARATOR
 from sparkth.core.permissions.exceptions import InvalidScopeObjectId
-from sparkth.core.permissions.scopes import PermissionScope
+from sparkth.core.permissions.scopes import PermissionScope, get_scope_path
 from sparkth.core.permissions.scopes.mixins import SCOPE_OBJECT_MODELS, ScopeObjectMixin, parse_scope_ids
 
 
@@ -52,8 +52,7 @@ class PermissionScopeObject:
         """
         if self.scope_object is not None:
             return self.scope_object.path
-        segment = f"{self.permission_scope.name}{SCOPE_SEGMENT_SEPARATOR}{self.scope_object_id}"
-        return segment if self.parent_path is None else f"{self.parent_path}{SCOPE_PATH_SEPARATOR}{segment}"
+        return get_scope_path(self.permission_scope.name, self.scope_object_id, self.parent_path)
 
 
 async def get_permission_scope_objects(
@@ -85,12 +84,13 @@ async def get_permission_scope_objects(
         InvalidScopeObjectId: An id contains a ``/``.
     """
     scope_ids = list(dict.fromkeys(scope_object_ids))
-    stored_objects: dict[str, ScopeObjectMixin] = {}
     model = SCOPE_OBJECT_MODELS.get(permission_scope.name)
     # With no ancestor object, an object's path is its one segment, so nothing is read.
-    has_stored_path = bool(permission_scope.get_object_bearing_parents())
-    parsed = parse_scope_ids(model, scope_ids) if model is not None and has_stored_path else {}
-    if model is not None and parsed:
+    if model is None or not permission_scope.get_object_bearing_parents():
+        return [PermissionScopeObject(permission_scope, scope_id) for scope_id in scope_ids]
+    stored_objects: dict[str, ScopeObjectMixin] = {}
+    parsed = parse_scope_ids(model, scope_ids)
+    if parsed:
         column = getattr(model, model.scope_id_field_name)
         found = await session.exec(select(model).where(col(column).in_(set(parsed.values()))))
         objects_by_value = {getattr(scope_object, model.scope_id_field_name): scope_object for scope_object in found}
