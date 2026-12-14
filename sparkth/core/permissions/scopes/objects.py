@@ -3,7 +3,6 @@
 An object is found from its scope and its id. It holds what is stored under the id and gives its scope path.
 """
 
-import logging
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -15,8 +14,9 @@ from sparkth.core.permissions.constants import SCOPE_PATH_SEPARATOR
 from sparkth.core.permissions.exceptions import InvalidScopeObjectId
 from sparkth.core.permissions.scopes import PermissionScope, get_scope_path
 from sparkth.core.permissions.scopes.mixins import SCOPE_OBJECT_MODELS, ScopeObjectMixin
+from sparkth.lib.log import get_logger
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 @dataclass(frozen=True)
