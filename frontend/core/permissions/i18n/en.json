@@ -223,7 +223,10 @@
       "label": "Groups",
       "empty": "No groups yet.",
       "loadFailed": "Couldn't load the groups. Try again later.",
-      "counts": "{members, plural, one {# member} other {# members}} · {roles, plural, one {# role} other {# roles}}"
+      "counts": "{members, plural, one {# member} other {# members}} · {roles, plural, one {# role} other {# roles}}",
+      "header": {
+        "showAll": "Show all groups"
+      }
     },
     "assign": {
       "title": "Assign role",

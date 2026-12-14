@@ -223,7 +223,10 @@
       "label": "Grupos",
       "empty": "Aún no hay grupos.",
       "loadFailed": "No se pudieron cargar los grupos. Inténtalo más tarde.",
-      "counts": "{members, plural, one {# miembro} other {# miembros}} · {roles, plural, one {# rol} other {# roles}}"
+      "counts": "{members, plural, one {# miembro} other {# miembros}} · {roles, plural, one {# rol} other {# roles}}",
+      "header": {
+        "showAll": "Mostrar todos los grupos"
+      }
     },
     "assign": {
       "title": "Asignar rol",
