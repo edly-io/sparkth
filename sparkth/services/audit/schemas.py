@@ -133,7 +133,7 @@ class AuditHistoryQuery(AuditEventPageQuery):
     target_id: str = Field(min_length=1, max_length=255)
 
 
-class AuditHistoryEntry(AuditEventSummary):
+class AuditHistoryEvent(AuditEventSummary):
     """One event of an object's history: its summary, with the values before and after."""
 
     old_values: dict[str, Any] | None
@@ -149,5 +149,5 @@ class AuditHistoryPage(BaseModel):
     Pass ``next_before_id`` back as ``before_id`` for the next one.
     """
 
-    items: list[AuditHistoryEntry]
+    items: list[AuditHistoryEvent]
     next_before_id: int | None
