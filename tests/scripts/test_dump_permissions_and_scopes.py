@@ -1,12 +1,13 @@
 import shutil
 import subprocess
 import sys
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping, Set
 from pathlib import Path
 from types import ModuleType
 
 import pytest
 
+from scripts import dump_permissions_and_scopes
 from scripts.dump_permissions_and_scopes import (
     CORE_FILE,
     PLUGIN_FILE,
@@ -28,7 +29,7 @@ PXC_FILE = Path(PLUGIN_FILE.format(plugin="pxc"))
 COMPOSE_FILE = Path(PLUGIN_FILE.format(plugin="compose"))
 FOO_FILE = Path(PLUGIN_FILE.format(plugin="foo"))
 FILES = {CORE_FILE: "core\n", FOO_FILE: "foo\n"}
-HEADER = "// Generated from the backend permission registry by `make frontend.build.api`. Do not edit.\n"
+HEADER = "// Generated from the backend permission and scope registries by `make frontend.build.api`. Do not edit.\n"
 
 
 def test_render_core_file_lists_the_names_sorted() -> None:
@@ -64,7 +65,10 @@ def test_render_plugin_file_adds_the_plugin_entries() -> None:
     assert render_plugin_file("foo", ["foo.bar.write", "foo.bar.read"], ["foo_bar"]) == (
         HEADER
         + "\n"
-        + "export {};\n"
+        + "/** Every scope name that the plugin registers. */\n"
+        + "export const PERMISSION_SCOPES = [\n"
+        + '  "foo_bar",\n'
+        + "] as const;\n"
         + "\n"
         + 'declare module "@/lib/permissions/names" {\n'
         + "  interface PluginPermissions {\n"
@@ -74,18 +78,25 @@ def test_render_plugin_file_adds_the_plugin_entries() -> None:
         + "  }\n"
         + "\n"
         + "  interface PluginScopes {\n"
-        + "    foo:\n"
-        + '      | "foo_bar";\n'
+        + "    foo: (typeof PERMISSION_SCOPES)[number];\n"
         + "  }\n"
         + "}\n"
     )
 
 
-def test_render_plugin_file_leaves_out_an_entry_without_names() -> None:
-    text = render_plugin_file("foo", ["foo.bar.read"], [])
-
-    assert "interface PluginPermissions" in text
-    assert "interface PluginScopes" not in text
+def test_render_plugin_file_without_scopes_lists_none() -> None:
+    assert render_plugin_file("foo", ["foo.bar.read"], []) == (
+        HEADER
+        + "\n"
+        + "export {};\n"
+        + "\n"
+        + 'declare module "@/lib/permissions/names" {\n'
+        + "  interface PluginPermissions {\n"
+        + "    foo:\n"
+        + '      | "foo.bar.read";\n'
+        + "  }\n"
+        + "}\n"
+    )
 
 
 def test_get_permission_and_scope_files_gives_each_owner_its_file(tmp_path: Path) -> None:
@@ -97,7 +108,7 @@ def test_get_permission_and_scope_files_gives_each_owner_its_file(tmp_path: Path
 
     assert files == {
         CORE_FILE: render_core_file(["a.read"], ["a"], ["a"]),
-        Path("plugins/foo/src/permissions.d.ts"): render_plugin_file("foo", ["foo.bar.read"], ["foo_bar"]),
+        Path("plugins/foo/src/permissions.ts"): render_plugin_file("foo", ["foo.bar.read"], ["foo_bar"]),
     }
 
 
@@ -106,8 +117,8 @@ def test_get_permission_and_scope_files_gives_a_plugin_with_only_scopes_its_file
 
     files = get_permission_and_scope_files(["a.read"], ["a"], ["a"], {}, {"foo": ["foo_bar"]}, tmp_path)
 
-    assert files[Path("plugins/foo/src/permissions.d.ts")] == render_plugin_file("foo", [], ["foo_bar"])
-    assert "interface PluginPermissions" not in files[Path("plugins/foo/src/permissions.d.ts")]
+    assert files[Path("plugins/foo/src/permissions.ts")] == render_plugin_file("foo", [], ["foo_bar"])
+    assert "interface PluginPermissions" not in files[Path("plugins/foo/src/permissions.ts")]
 
 
 def test_get_permission_and_scope_files_skips_a_plugin_without_a_frontend_directory(tmp_path: Path) -> None:
@@ -218,6 +229,31 @@ def test_core_names_are_the_registered_names_no_plugin_owns_sorted() -> None:
     ]
 
 
+def _get_names_with_global_as_a_plugin_scope(
+    plugin_packages: Iterable[str],
+    modules: Mapping[str, ModuleType],
+    registered_names: Set[str],
+    kind: type[Permission | PermissionScope],
+) -> dict[str, list[str]]:
+    return {"foo": ["global"]} if kind is PermissionScope else {}
+
+
+def test_script_refuses_a_plugin_scope_that_names_no_object(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(
+        dump_permissions_and_scopes, "get_plugin_permission_or_scope_names", _get_names_with_global_as_a_plugin_scope
+    )
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), str(tmp_path)])
+
+    with pytest.raises(SystemExit) as exit_info:
+        main()
+
+    assert exit_info.value.code == 3
+    assert "global" in capsys.readouterr().err
+    assert not (tmp_path / CORE_FILE).exists()
+
+
 def _run_script(frontend_root: Path, *flags: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(SCRIPT), str(frontend_root), *flags], capture_output=True, text=True, cwd=REPO_ROOT
@@ -257,7 +293,7 @@ def test_script_writes_each_owner_its_scope_names(frontend_root: Path) -> None:
 
     assert '"global"' in core_file
     assert '"user"' in core_file
-    assert '"conversation"' in compose_file
+    assert 'export const PERMISSION_SCOPES = [\n  "conversation",\n] as const;' in compose_file
     assert '"conversation"' not in core_file
 
 
