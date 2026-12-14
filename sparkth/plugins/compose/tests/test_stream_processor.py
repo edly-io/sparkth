@@ -297,16 +297,6 @@ async def _failing_in_a_planned_step(
     raise httpx.RemoteProtocolError("connection reset by peer")
 
 
-async def _failing_after_a_selection(
-    messages: list[dict[str, Any]], provider: Any, max_tool_executions: int, **planner: Any
-) -> AsyncGenerator[dict[str, Any], None]:
-    """A single step that selects document sections, then fails partway through its reply."""
-    yield routed(STUB_AGENT.name)
-    yield {"type": "structured_reply", "agent": STUB_AGENT.name, "reply": SectionSelection()}
-    yield {"type": "token", "content": "Here is the le"}
-    raise httpx.RemoteProtocolError("connection reset by peer")
-
-
 async def _failing_mid_reply(
     messages: list[dict[str, Any]], provider: Any, max_tool_executions: int, **planner: Any
 ) -> AsyncGenerator[dict[str, Any], None]:
@@ -704,21 +694,6 @@ class TestASteppedTurn:
         assert error["is_error"] is True
 
     @pytest.mark.asyncio
-    async def test_a_reply_cut_off_by_a_failure_keeps_the_sources_it_drew_on(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """A reload shows the kept text with its source pills, as it does for a finished reply."""
-        sections: list[dict[str, str | None]] = [{"type": "chapter", "name": "Cells", "source": "biology.pdf"}]
-        monkeypatch.setattr(STREAM_TURN, _failing_after_a_selection)
-        processor = _make_processor()
-
-        with patch.object(processor, "_get_selected_rag_sections", AsyncMock(return_value=sections)):
-            await processor._run_llm_phase(MagicMock())
-
-        written = _stored_replies(processor)[0]
-        assert written["metadata"]["rag_sections"] == sections
-
-    @pytest.mark.asyncio
     async def test_a_turn_that_fails_before_any_text_stores_only_the_error(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -823,10 +798,9 @@ class TestADocumentSelection:
         monkeypatch.setattr(STREAM_TURN, SELECTING_TURN)
         processor = _make_processor()
 
-        async for _ in processor.stream():
-            pass
+        payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
 
-        assert _stored_replies(processor)[-1]["metadata"]["rag_sections"] == [
+        assert [p["section"] for p in payloads if p.get("status") == "scanning_section"] == [
             {"type": "section", "name": "Cells / Membranes", "source": "Biology.pdf"},
             {"type": "chapter", "name": "Cells", "source": "Biology.pdf"},
         ]
@@ -842,10 +816,21 @@ class TestADocumentSelection:
         monkeypatch.setattr(STREAM_TURN, SELECTING_TURN)
         processor = _make_processor()
 
-        async for _ in processor.stream():
-            pass
+        payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
+
+        assert not [p for p in payloads if p.get("status") == "scanning_section"]
+
+    @pytest.mark.asyncio
+    async def test_the_reply_is_stored_and_sent_without_rag_sections(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A reply after a document selection neither saves nor sends ``rag_sections``."""
+        bind_current_user_id(1)
+        monkeypatch.setattr(STREAM_TURN, SELECTING_TURN)
+        processor = _make_processor()
+
+        payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
 
         assert "rag_sections" not in _stored_replies(processor)[-1]["metadata"]
+        assert "rag_sections" not in payloads[-1]["message"]
 
     @pytest.mark.asyncio
     async def test_a_selection_is_reported_as_a_search_of_the_sections_selected(
@@ -867,25 +852,17 @@ class TestADocumentSelection:
 
 class TestPersistAndEmitDone:
     @pytest.mark.asyncio
-    async def test_calls_add_message_with_rag_sections_in_metadata(self) -> None:
-        processor = _make_processor()
-        sections: list[dict[str, str | None]] = [{"type": "section", "name": "Intro", "source": "doc.pdf"}]
-        await processor._persist_and_emit_done("response", sections, [], MagicMock(), plan=None)
-        call_kwargs = processor.service.add_message.call_args.kwargs  # type: ignore[attr-defined]
-        assert call_kwargs["metadata"]["rag_sections"] == sections
-
-    @pytest.mark.asyncio
     async def test_calls_add_message_with_tool_calls_in_metadata(self) -> None:
         processor = _make_processor()
         tool_calls = [{"name": "search_web"}]
-        await processor._persist_and_emit_done("response", [], tool_calls, MagicMock(), plan=None)
+        await processor._persist_and_emit_done("response", tool_calls, MagicMock(), plan=None)
         call_kwargs = processor.service.add_message.call_args.kwargs  # type: ignore[attr-defined]
         assert call_kwargs["metadata"]["tool_calls"] == [{"name": "search_web", "status": "done"}]
 
     @pytest.mark.asyncio
     async def test_calls_add_message_without_metadata_when_none(self) -> None:
         processor = _make_processor()
-        await processor._persist_and_emit_done("response", [], [], MagicMock(), plan=None)
+        await processor._persist_and_emit_done("response", [], MagicMock(), plan=None)
         call_kwargs = processor.service.add_message.call_args.kwargs  # type: ignore[attr-defined]
         assert call_kwargs.get("metadata") is None
 
@@ -894,7 +871,7 @@ class TestPersistAndEmitDone:
         import json
 
         processor = _make_processor()
-        await processor._persist_and_emit_done("Hello", [], [], MagicMock(), plan=None)
+        await processor._persist_and_emit_done("Hello", [], MagicMock(), plan=None)
         payload = await processor.queue.get()
         assert payload is not None
         data = json.loads(payload)
