@@ -11,6 +11,14 @@ guide](../guides/plugins.md) for the how-to; this page is the generated referenc
 
 ::: sparkth.lib.routes
 
+## Cross-origin access
+
+::: sparkth.lib.cors
+
+## Command-line commands
+
+::: sparkth.lib.cli
+
 ## MCP tools
 
 ::: sparkth.lib.mcp.hooks
