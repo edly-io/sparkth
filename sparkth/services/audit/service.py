@@ -110,9 +110,6 @@ async def list_events(
 async def get_audit_history(query: AuditHistoryQuery, session: AsyncSession) -> AuditHistoryPage:
     """Read one page of an object's history, newest first.
 
-    An event belongs to the history when it targets the object, or when its snapshot names the object
-    under the key ``<target_type>_id``. A snapshot id is compared as text, so a number matches too.
-
     Args:
         query: The object, the listing's other filters, and the page to read.
         session: The database session to read through.
@@ -121,16 +118,7 @@ async def get_audit_history(query: AuditHistoryQuery, session: AsyncSession) -> 
         The page's events with their values before and after, and the cursor for the next page,
         which is None on the last page.
     """
-    snapshot_key = f"{query.target_type}_id"
-    # The listing's own target filter would keep only the events that target the object, so it is left out.
-    statement = _select(query.model_copy(update={"target_type": None, "target_id": None})).where(
-        or_(
-            and_(col(AuditEvent.target_type) == query.target_type, col(AuditEvent.target_id) == query.target_id),
-            # SQLite reads a JSON number back as a number, so the cast makes 42 and "42" compare alike.
-            cast(col(AuditEvent.old_values)[snapshot_key].as_string(), String) == query.target_id,
-            cast(col(AuditEvent.new_values)[snapshot_key].as_string(), String) == query.target_id,
-        )
-    )
+    statement = _select_history(query)
     if query.before_id is not None:
         statement = statement.where(col(AuditEvent.id) < query.before_id)
     # One row more than the page shows: getting it means there is another page.
@@ -145,6 +133,30 @@ async def get_audit_history(query: AuditHistoryQuery, session: AsyncSession) -> 
         for row in rows
     ]
     return AuditHistoryPage(items=items, next_before_id=next_before_id)
+
+
+def _select_history(query: AuditHistoryQuery) -> SelectOfScalar[AuditEvent]:
+    """Select the events of an object's history that pass the listing's other filters.
+
+    An event belongs to the history when it targets the object, or when its snapshot names the object
+    under the key ``<target_type>_id``. A snapshot id is compared as text, so a number matches too.
+
+    Args:
+        query: The object and the listing's other filters.
+
+    Returns:
+        The statement that selects those events, in no set order.
+    """
+    snapshot_key = f"{query.target_type}_id"
+    # The listing's own target filter would keep only the events that target the object, so it is left out.
+    return _select(query.model_copy(update={"target_type": None, "target_id": None})).where(
+        or_(
+            and_(col(AuditEvent.target_type) == query.target_type, col(AuditEvent.target_id) == query.target_id),
+            # SQLite reads a JSON number back as a number, so the cast makes 42 and "42" compare alike.
+            cast(col(AuditEvent.old_values)[snapshot_key].as_string(), String) == query.target_id,
+            cast(col(AuditEvent.new_values)[snapshot_key].as_string(), String) == query.target_id,
+        )
+    )
 
 
 async def _get_target_labels(rows: list[AuditEvent], session: AsyncSession) -> dict[tuple[str | None, str | None], str]:
