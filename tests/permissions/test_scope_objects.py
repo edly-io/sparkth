@@ -18,8 +18,8 @@ def test_path_of_an_object_follows_its_parent_path() -> None:
     assert PermissionScopeObject(quiz, "777", parent_path="org:5/course:123").path == "org:5/course:123/quiz:777"
 
 
-def test_path_rejects_an_id_containing_a_slash() -> None:
+def test_an_id_containing_a_slash_is_rejected_when_the_object_is_created() -> None:
     org = PermissionScope("org", parent=GLOBAL)
 
     with pytest.raises(InvalidScopeObjectId):
-        PermissionScopeObject(org, "5/course:9").path
+        PermissionScopeObject(org, "5/course:9")
