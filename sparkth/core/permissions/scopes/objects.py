@@ -1,10 +1,22 @@
-"""The object of a permission scope and its scope path."""
+"""Find the objects of a permission scope.
 
+An object is found from its scope and its id. It holds what is stored under the id and gives its scope path.
+"""
+
+from collections.abc import Iterable
 from dataclasses import dataclass
 
-from sparkth.core.permissions.constants import SCOPE_PATH_SEPARATOR, SCOPE_SEGMENT_SEPARATOR
+from sqlalchemy.types import TypeDecorator
+from sqlmodel import col, select
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from sparkth.core.permissions.constants import SCOPE_PATH_SEPARATOR
 from sparkth.core.permissions.exceptions import InvalidScopeObjectId
-from sparkth.core.permissions.scopes import PermissionScope
+from sparkth.core.permissions.scopes import PermissionScope, get_scope_path
+from sparkth.core.permissions.scopes.mixins import SCOPE_OBJECT_MODELS, ScopeObjectMixin
+from sparkth.lib.log import get_logger
+
+logger = get_logger(__name__)
 
 
 @dataclass(frozen=True)
@@ -14,11 +26,14 @@ class PermissionScopeObject:
     Attributes:
         permission_scope: The scope the object belongs to.
         scope_object_id: The id of the object, as it was given.
-        parent_path: The scope path of the object's parent, or ``None`` for an object with no parent.
+        scope_object: The object stored under that id, or ``None`` when nothing is stored.
+        parent_path: The scope path of the object's parent, or ``None`` for an object with no parent. It is
+            used only when no stored object is held.
     """
 
     permission_scope: PermissionScope
     scope_object_id: str
+    scope_object: ScopeObjectMixin | None = None
     parent_path: str | None = None
 
     def __post_init__(self) -> None:
@@ -32,10 +47,79 @@ class PermissionScopeObject:
 
     @property
     def path(self) -> str:
-        """The scope path of the object: the parent path, then one segment made of the scope and the id.
+        """The scope path of the object.
 
-        - With no parent path, the path is the segment alone: ``course:99``.
-        - With a parent path, the segment follows it: ``org:5/course:99``.
+        - A stored object gives its own path, which includes its ancestor objects: ``org:5/course:42``.
+        - With nothing stored, the path is the parent path, then one segment made of the scope and the id:
+          ``org:5/course:99``, or ``course:99`` with no parent path.
         """
-        segment = f"{self.permission_scope.name}{SCOPE_SEGMENT_SEPARATOR}{self.scope_object_id}"
-        return segment if self.parent_path is None else f"{self.parent_path}{SCOPE_PATH_SEPARATOR}{segment}"
+        if self.scope_object is not None:
+            return self.scope_object.path
+        return get_scope_path(self.permission_scope.name, self.scope_object_id, self.parent_path)
+
+
+def parse_scope_ids(model: type[ScopeObjectMixin], scope_ids: Iterable[str]) -> dict[str, object]:
+    """Convert scope ids to the type of the column that holds the model's scope ids.
+
+    - An id that converts is kept, in every spelling: ``07`` and ``7`` both give the value 7.
+    - An id that does not convert is left out.
+
+    Args:
+        model: The table model whose scope id column sets the type.
+        scope_ids: The ids to convert, as they are written in a scope path.
+
+    Returns:
+        Each id that converts, with its converted value.
+    """
+    column_type = getattr(model, model.scope_id_field_name).type
+    # A wrapped column type, such as the one a str field gets, has no Python type of its own.
+    if isinstance(column_type, TypeDecorator):
+        column_type = column_type.impl_instance
+    parsed: dict[str, object] = {}
+    for scope_id in scope_ids:
+        try:
+            parsed[scope_id] = column_type.python_type(scope_id)
+        except ValueError:
+            logger.warning("Skipped scope object id %r: it is not a valid id of %s", scope_id, model.__name__)
+    return parsed
+
+
+async def get_permission_scope_objects(
+    permission_scope: PermissionScope, scope_object_ids: Iterable[str], session: AsyncSession
+) -> list[PermissionScopeObject]:
+    """Get the objects of a scope that a set of ids names, in one query.
+
+    What an id gets depends on what is stored:
+
+    - An id of a stored object gets that object.
+    - An id with nothing stored gets no stored object.
+    - Every id of a scope that has no table model gets no stored object. Nothing is read from the database
+      for such a scope.
+
+    Two spellings of one value, such as ``07`` and ``7`` or an upper-case UUID, get the same stored object.
+
+    Args:
+        permission_scope: The scope the ids belong to.
+        scope_object_ids: The ids to look for, as they are written in a scope path.
+        session: The database session to read through.
+
+    Returns:
+        One entry for each distinct id, in the order the ids were given.
+
+    Raises:
+        InvalidScopeObjectId: An id contains a ``/``.
+    """
+    scope_ids = list(dict.fromkeys(scope_object_ids))
+    model = SCOPE_OBJECT_MODELS.get(permission_scope.name)
+    if model is None:
+        return [PermissionScopeObject(permission_scope, scope_id) for scope_id in scope_ids]
+    stored_objects: dict[str, ScopeObjectMixin] = {}
+    parsed = parse_scope_ids(model, scope_ids)
+    if parsed:
+        column = getattr(model, model.scope_id_field_name)
+        found = await session.exec(select(model).where(col(column).in_(set(parsed.values()))))
+        objects_by_value = {getattr(scope_object, model.scope_id_field_name): scope_object for scope_object in found}
+        stored_objects = {
+            scope_id: objects_by_value[value] for scope_id, value in parsed.items() if value in objects_by_value
+        }
+    return [PermissionScopeObject(permission_scope, scope_id, stored_objects.get(scope_id)) for scope_id in scope_ids]
