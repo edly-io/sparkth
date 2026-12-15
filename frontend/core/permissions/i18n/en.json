@@ -223,8 +223,11 @@
       "label": "Groups",
       "empty": "No groups yet.",
       "loadFailed": "Couldn't load the groups. Try again later.",
-      "notFound": "That group doesn't exist or you can't see it.",
-      "counts": "{members, plural, one {# member} other {# members}} · {roles, plural, one {# role} other {# roles}}"
+      "counts": "{members, plural, one {# member} other {# members}} · {roles, plural, one {# role} other {# roles}}",
+      "detail": {
+        "notFound": "This group doesn't exist.",
+        "loadFailed": "Couldn't load the group. Try again later."
+      }
     },
     "assign": {
       "title": "Assign role",

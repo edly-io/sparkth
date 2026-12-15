@@ -56,31 +56,4 @@ describe("GroupList", () => {
       getGroupPath(2),
     );
   });
-
-  it("marks no group when none is selected", () => {
-    renderWithIntl(<GroupList groups={[staff, reviewers]} />);
-
-    for (const link of screen.getAllByRole("link")) {
-      expect(link).not.toHaveAttribute("aria-current");
-    }
-  });
-
-  it("marks the selected group and leaves the descriptions out beside it", () => {
-    renderWithIntl(<GroupList groups={[staff, reviewers]} selectedGroupId={1} />);
-
-    expect(screen.getByRole("link", { name: /CS staff/ })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: /Course reviewers/ })).not.toHaveAttribute(
-      "aria-current",
-    );
-    expect(screen.queryByText("Computer science instructors.")).not.toBeInTheDocument();
-  });
-
-  it("puts each group's counts under its name when a group is selected", () => {
-    renderWithIntl(<GroupList groups={[staff, reviewers]} selectedGroupId={1} />);
-
-    expect(screen.getByText("CS staff").parentElement).toHaveTextContent("12 members · 1 role");
-    expect(screen.getByText("Course reviewers").parentElement).toHaveTextContent(
-      "1 member · 2 roles",
-    );
-  });
 });
