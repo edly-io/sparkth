@@ -8,6 +8,7 @@ from fastapi.responses import StreamingResponse
 from langchain_core.exceptions import LangChainException
 from pydantic import ValidationError
 from sqlmodel.ext.asyncio.session import AsyncSession
+from uuid6 import uuid7
 
 from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.lib.i18n import _
@@ -36,11 +37,12 @@ from sparkth.plugins.compose.constants import LLM_PROVIDER_API_ERRORS
 from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.context.files import FileContext
 from sparkth.plugins.compose.conversation_title import extract_title_from_messages, schedule_title_generation
-from sparkth.plugins.compose.enums import PlannerModel
+from sparkth.plugins.compose.enums import PlannerModel, TurnMode
 from sparkth.plugins.compose.exceptions import (
     AIKeyDeactivated,
     AIKeyHasNoModel,
     AIKeyNotFound,
+    ApprovedPlanGone,
     ConversationBusy,
     ProviderFailedTurn,
     SiteAIKeyUnavailable,
@@ -53,8 +55,13 @@ from sparkth.plugins.compose.llm import complete_turn
 from sparkth.plugins.compose.models import Conversation, Message
 from sparkth.plugins.compose.permissions import CONVERSATION_WRITE
 from sparkth.plugins.compose.planner import PlannerSetup
+from sparkth.plugins.compose.planner.types import PlanSnapshot
 from sparkth.plugins.compose.routes.dependencies import TurnDependencies
-from sparkth.plugins.compose.routes.utils import get_agent_in_progress_or_none, get_existing_plan_or_none
+from sparkth.plugins.compose.routes.utils import (
+    get_agent_in_progress_or_none,
+    get_existing_plan_or_none,
+    get_plan_id_awaiting_approval_or_none,
+)
 from sparkth.plugins.compose.routes.utils.live_turns import (
     claim_conversation,
     release_conversation,
@@ -108,6 +115,8 @@ class _Turn:
         attachment_analytics: Queues the turn's attachment events.
         studio_turn: Where in a course the author is and what the turn changed there, for a turn sent
             from an Open edX Studio page; ``None`` for any other turn.
+        plan_id: The id a plan the turn shows can be approved with, for a turn that only shows its plan;
+            ``None`` for a turn that runs.
     """
 
     request: ConversationTurnRequest
@@ -120,6 +129,7 @@ class _Turn:
     turn_analytics: ComposeTurnAnalytics
     attachment_analytics: ComposeAttachmentAnalytics
     studio_turn: StudioTurn | None = None
+    plan_id: UUID | None = None
 
     @property
     def user_id(self) -> int:
@@ -347,6 +357,7 @@ async def _open_turn(
             actor_id=str(user_id),
         ),
         studio_turn=StudioTurn(request.context) if request.context is not None else None,
+        plan_id=uuid7() if request.mode is TurnMode.PLAN_ONLY else None,
     )
     if conversation_was_created:
         _schedule_new_conversation_tasks(turn)
@@ -509,6 +520,8 @@ def _build_planner_setup(
         Context(files=file_context),
         get_agent_in_progress_or_none(conversation_messages, agents),
         turn.request.context,
+        turn.request.mode,
+        turn.request.approved_plan_id is not None,
     )
 
 
@@ -544,6 +557,7 @@ def _build_stream_processor(
         max_tool_executions=turn.dependencies.config.max_tool_executions,
         planner_setup=planner_setup,
         studio_turn=turn.studio_turn,
+        plan_id=turn.plan_id,
     )
 
 
@@ -556,7 +570,8 @@ async def _complete_reply(
     """Run the turn to its end, store the reply and return it.
 
     A turn sent from a Studio page is bound for its tools first, and its reply is stored and
-    returned with every block the turn changed.
+    returned with every block the turn changed. A turn that only shows its plan stores and returns
+    the plan with the id it can be approved with.
 
     Args:
         turn: The turn's data.
@@ -582,6 +597,11 @@ async def _complete_reply(
     tokens_used = response["metadata"].get("usage_metadata", {}).get("total_tokens")
     tool_calls = response.get("tool_calls")
     change_set = get_change_set_or_none(turn.studio_turn)
+    plan_snapshot = response["metadata"].get("plan_snapshot")
+    # Only a plan the turn showed can be approved: a turn that showed none stores no id.
+    plan_id = turn.plan_id if plan_snapshot is not None else None
+    if plan_id is not None:
+        response["metadata"]["plan_id"] = str(plan_id)
 
     assistant_message = await turn.dependencies.service.add_message(
         session=turn.dependencies.session,
@@ -609,6 +629,8 @@ async def _complete_reply(
         tool_calls=tool_calls,
         metadata=response.get("metadata", {}),
         change_set=turn.studio_turn.changes if turn.studio_turn is not None else None,
+        plan=PlanSnapshot(**plan_snapshot) if plan_snapshot is not None else None,
+        plan_id=plan_id,
     )
 
 
@@ -736,6 +758,52 @@ def _record_unexpected_failure(turn: _Turn, exc: Exception) -> None:
     )
 
 
+async def _ensure_plan_awaits_approval(
+    request: ConversationTurnRequest,
+    conversation_uuid: UUID | None,
+    agents: list[Agent],
+    dependencies: TurnDependencies,
+) -> None:
+    """Refuse a turn that approves a plan unless that plan is the one waiting in its conversation.
+
+    A plan waits for approval when the conversation's latest reply showed it without running any of
+    it. Every step of the plan must also belong to an agent the turn can use. Does nothing for a
+    turn that approves no plan.
+
+    Args:
+        request: The turn's request, which may name the plan the author approved.
+        conversation_uuid: The conversation the turn goes into, or None when it starts one.
+        agents: The agents the turn can hand steps to.
+        dependencies: The caller, the stores and the settings the turn runs with.
+
+    Raises:
+        ApprovedPlanGone: The plan the request approves is not waiting in the conversation, or one of
+            its steps belongs to an agent the turn cannot use.
+        ConversationNotFound: No conversation has the given uuid.
+    """
+    if request.approved_plan_id is None:
+        return
+    messages: list[Message] = []
+    if conversation_uuid is not None:
+        conversation = await dependencies.service.get_conversation(dependencies.session, conversation_uuid)
+        messages = await dependencies.service.get_conversation_messages(
+            dependencies.session, cast(int, conversation.id)
+        )
+    plan = get_existing_plan_or_none(messages)
+    usable = {agent.name for agent in agents}
+    if (
+        plan is None
+        or get_plan_id_awaiting_approval_or_none(messages) != str(request.approved_plan_id)
+        or any(step.agent not in usable for step in plan.steps)
+    ):
+        logger.warning(
+            "Refused a turn of user %s that approves a plan which is not waiting (conversation %s)",
+            dependencies.current_user.id,
+            conversation_uuid,
+        )
+        raise ApprovedPlanGone(_("This plan is no longer waiting to be run. Ask for a new plan."))
+
+
 async def _keep_changes_of_failed_turn(turn: _Turn, detail: str) -> None:
     """Store what a Studio turn wrote to its course before it failed, with the error the author is shown.
 
@@ -768,6 +836,7 @@ async def run_turn(
     The caller's AI key and plugins run the turn. The conversation and what the turn stores belong to its owner.
     A turn sent from an Open edX Studio session is checked against that session first. It may run
     on the site's AI key, and it stores every course block it changed, also when it fails.
+    A turn can ask for the plan only, which is shown and waits, and a later turn can approve that plan.
 
     Args:
         request: The turn's messages, files, documents and model settings.
@@ -786,6 +855,7 @@ async def run_turn(
         AIKeyNotFound: The caller has no AI key with the id the request names.
         AIKeyHasNoModel: The AI key the request names has no model set.
         AIKeyDeactivated: The AI key the request names is deactivated.
+        ApprovedPlanGone: The plan the request approves is not the one waiting in the conversation.
         ProviderFailedTurn: The AI provider failed the turn.
         TurnFailedUnexpectedly: The turn failed for a reason that is neither the AI key nor the provider.
         ConversationBusy: A reply is still being generated in the conversation.
@@ -803,6 +873,7 @@ async def run_turn(
         dependencies.current_user, PLUGIN_USE, PLUGIN, dependencies.session
     )
     agents = enabled_agents(dependencies.disabled_plugins, allowed_plugins)
+    await _ensure_plan_awaits_approval(request, conversation_uuid, agents, dependencies)
     turn = await _open_turn(request, conversation_uuid, owner_id, llm_config, api_key, studio_grant, dependencies)
 
     if not claim_conversation(str(turn.conversation.uuid)):

@@ -1,10 +1,10 @@
 import base64
 import binascii
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from sparkth.plugins.compose.constants import MAX_UPLOADED_FILE_TEXT_CHARS
 from sparkth.plugins.compose.context.files import FileUsage
@@ -12,6 +12,7 @@ from sparkth.plugins.compose.enums import (
     DocumentSectionProcessingStatus,
     ResponseGenerationStatus,
     ToolExecutionStatus,
+    TurnMode,
 )
 from sparkth.plugins.compose.lib.studio import BlockChange, StudioTurnContext
 from sparkth.plugins.compose.models import MessageRole, MessageType
@@ -117,6 +118,20 @@ class ConversationTurnRequest(BaseModel):
             "Studio, for the session's own site and a course the author may edit."
         ),
     )
+    mode: TurnMode = Field(
+        default=TurnMode.RUN,
+        description=(
+            "What the turn does with the message: 'run' answers it, and 'plan_only' shows the plan for it and "
+            "stops before anything runs, so the author can approve the plan."
+        ),
+    )
+    approved_plan_id: UUID | None = Field(
+        default=None,
+        description=(
+            "The id of the plan the author approved, from the reply of a 'plan_only' turn of this conversation. "
+            "The turn then runs that plan from its first step. Only with mode 'run'."
+        ),
+    )
 
     @field_validator("messages")
     @classmethod
@@ -132,6 +147,17 @@ class ConversationTurnRequest(BaseModel):
             raise ValueError("messages must include at least one user message")
         return v
 
+    @model_validator(mode="after")
+    def validate_a_plan_is_approved_only_when_running(self) -> Self:
+        """Refuse a turn that approves a plan while asking only for a plan.
+
+        Raises:
+            ValueError: The request names an approved plan and its mode is plan only.
+        """
+        if self.approved_plan_id is not None and self.mode is TurnMode.PLAN_ONLY:
+            raise ValueError("approved_plan_id cannot be sent with mode 'plan_only'")
+        return self
+
 
 class ConversationTurnResponse(BaseModel):
     message: ChatMessage
@@ -145,6 +171,11 @@ class ConversationTurnResponse(BaseModel):
     change_set: list[BlockChange] | None = Field(
         default=None,
         description="Every course block the turn changed. Present only on a turn sent with a Studio context.",
+    )
+    plan: PlanSnapshot | None = Field(default=None, description="The plan the turn showed or carried on, if any.")
+    plan_id: UUID | None = Field(
+        default=None,
+        description="The id to approve the plan with. Present only when a 'plan_only' turn showed a plan.",
     )
 
 
@@ -181,10 +212,14 @@ class StepEvent(StreamStatusEvent):
 
 
 class PlanEvent(StreamStatusEvent):
-    """The plan is shown, or its running step moves."""
+    """The plan is shown, or its running step moves.
+
+    ``plan_id`` is the id to approve the plan with. It is set only in a turn that shows the plan and stops.
+    """
 
     status: Literal["plan"] = "plan"
     plan: PlanSnapshot
+    plan_id: UUID | None = None
 
 
 class ToolExecutionEvent(StreamStatusEvent):
@@ -240,6 +275,7 @@ class MessageResponse(BaseModel):
     is_error: bool = False
     stopped: bool = False
     change_set: list[BlockChange] | None = None
+    plan_id: UUID | None = None
 
 
 class ConversationResponse(BaseModel):

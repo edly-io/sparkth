@@ -55,3 +55,10 @@ class TurnEventType(StrEnum):
     FINAL = "final"
     STRUCTURED_REPLY = "structured_reply"
     STEP_STATUS_UPDATED = "step_status_updated"
+
+
+class TurnMode(StrEnum):
+    """What a turn is asked to do with the author's message."""
+
+    RUN = "run"
+    PLAN_ONLY = "plan_only"

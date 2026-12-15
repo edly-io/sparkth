@@ -5,6 +5,7 @@ from contextlib import aclosing
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from typing import Any, cast
+from uuid import UUID
 
 import aiohttp
 import anthropic
@@ -44,6 +45,7 @@ from sparkth.plugins.compose.enums import (
     ResponseGenerationStatus,
     ToolExecutionStatus,
     TurnEventType,
+    TurnMode,
 )
 from sparkth.plugins.compose.lib.studio import StudioTurn, bind_studio_turn
 from sparkth.plugins.compose.llm import stream_turn
@@ -99,6 +101,7 @@ def _agent_reply_metadata(
     agent_in_progress: str | None,
     stopped: bool,
     interrupted: bool,
+    plan_id: str | None = None,
 ) -> dict[str, Any]:
     """Build the metadata saved with a reply.
 
@@ -112,6 +115,7 @@ def _agent_reply_metadata(
         agent_in_progress: The agent working on a step in progress, or None.
         stopped: Whether the author stopped the turn.
         interrupted: Whether a failure cut the turn short.
+        plan_id: The id to approve the plan with, when the turn showed its plan and stopped, or None.
 
     Returns:
         The metadata, with only the keys that have a value.
@@ -135,6 +139,8 @@ def _agent_reply_metadata(
         metadata["stopped"] = True
     if interrupted:
         metadata["interrupted"] = True
+    if plan_id is not None:
+        metadata["plan_id"] = plan_id
     return metadata
 
 
@@ -296,6 +302,9 @@ class ComposeStreamProcessor:
     sent as the last status event before the stream's final event, and stored with the last
     message the turn writes, whether the turn finished, was stopped or failed.
 
+    ``plan_id`` is set for a turn that only shows its plan. The plan it shows is sent and stored with
+    that id, which the author's next turn approves it with.
+
     The background task also frees the conversation for its next turn when it ends.
     """
 
@@ -312,6 +321,7 @@ class ComposeStreamProcessor:
         *,
         planner_setup: PlannerSetup,
         studio_turn: StudioTurn | None = None,
+        plan_id: UUID | None = None,
     ) -> None:
         self.provider = provider
         self.planner_setup = planner_setup
@@ -337,6 +347,7 @@ class ComposeStreamProcessor:
         self.queue: asyncio.Queue[str | None] = asyncio.Queue()
         self.disconnected: asyncio.Event = asyncio.Event()
         self.studio_turn = studio_turn
+        self.plan_id = plan_id
         # True once a message of the turn carries the change set, so a failure after that stores it no second time.
         self.is_change_set_stored = False
 
@@ -496,7 +507,11 @@ class ComposeStreamProcessor:
         rag_sections: list[dict[str, str | None]] = []
         stopped = False
         tool_running = False
-        turn_activity = TurnActivity(self.planner_setup.existing_plan, self.planner_setup.agent_in_progress)
+        turn_activity = TurnActivity(
+            self.planner_setup.existing_plan,
+            self.planner_setup.agent_in_progress,
+            self.planner_setup.mode is TurnMode.PLAN_ONLY,
+        )
         max_tool_executions = self.max_tool_executions
         if max_tool_executions is None:
             max_tool_executions = get_compose_settings().max_tool_executions
@@ -522,7 +537,7 @@ class ComposeStreamProcessor:
                     elif event["type"] in (TurnEventType.PLAN, TurnEventType.PLAN_STEP):
                         plan = turn_activity.get_plan_snapshot()
                         if plan:
-                            await self._emit_status(PlanEvent(plan=plan))
+                            await self._emit_status(PlanEvent(plan=plan, plan_id=self.plan_id))
                     elif event["type"] == TurnEventType.TOKEN:
                         token = event["content"]
                         full_response += token
@@ -703,6 +718,8 @@ class ComposeStreamProcessor:
             agent_in_progress=agent_in_progress,
             stopped=stopped,
             interrupted=False,
+            # Only a plan the turn showed can be approved: a turn that showed none stores no id.
+            plan_id=str(self.plan_id) if self.plan_id is not None and plan_snapshot is not None else None,
         )
         change_set = get_change_set_or_none(self.studio_turn)
         assistant_message = await self.service.add_message(
@@ -734,6 +751,7 @@ class ComposeStreamProcessor:
                     "pruned_file_usages": metadata.get("pruned_file_usages"),
                     "stopped": stopped,
                     "change_set": change_set,
+                    "plan_id": metadata.get("plan_id"),
                 },
             }
         )

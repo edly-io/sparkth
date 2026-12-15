@@ -2529,6 +2529,11 @@ export interface components {
         };
         /** ConversationTurnRequest */
         ConversationTurnRequest: {
+            /**
+             * Approved Plan Id
+             * @description The id of the plan the author approved, from the reply of a 'plan_only' turn of this conversation. The turn then runs that plan from its first step. Only with mode 'run'.
+             */
+            approved_plan_id?: string | null;
             /** @description Where in an Open edX course the author is. Accepted only in a session opened from Open edX Studio, for the session's own site and a course the author may edit. */
             context?: components["schemas"]["StudioTurnContext"] | null;
             /**
@@ -2550,6 +2555,11 @@ export interface components {
             max_tokens?: number | null;
             /** Messages */
             messages: components["schemas"]["ChatMessage"][];
+            /**
+             * @description What the turn does with the message: 'run' answers it, and 'plan_only' shows the plan for it and stops before anything runs, so the author can approve the plan.
+             * @default run
+             */
+            mode: components["schemas"]["TurnMode"];
             /**
              * Model Override
              * @description Overrides the model in the selected LLMConfig
@@ -2589,6 +2599,13 @@ export interface components {
             };
             /** Model */
             model: string;
+            /** @description The plan the turn showed or carried on, if any. */
+            plan?: components["schemas"]["PlanSnapshot"] | null;
+            /**
+             * Plan Id
+             * @description The id to approve the plan with. Present only when a 'plan_only' turn showed a plan.
+             */
+            plan_id?: string | null;
             /** Provider */
             provider: string;
             /** Tokens Used */
@@ -3128,6 +3145,8 @@ export interface components {
              */
             message_type: "text" | "attachment";
             plan?: components["schemas"]["PlanSnapshot"] | null;
+            /** Plan Id */
+            plan_id?: string | null;
             /** Pruned File Usages */
             pruned_file_usages?: components["schemas"]["FileUsage"][] | null;
             /** Rag Sections */
@@ -3759,6 +3778,12 @@ export interface components {
          * @enum {string}
          */
         ToolExecutionStatus: "running" | "done" | "failed";
+        /**
+         * TurnMode
+         * @description What a turn is asked to do with the author's message.
+         * @enum {string}
+         */
+        TurnMode: "run" | "plan_only";
         /**
          * UndoChangesRequest
          * @description What Studio sends to undo blocks a Compose reply created.
@@ -4906,6 +4931,8 @@ export interface operations {
                             /** Tasks */
                             tasks: string[];
                         };
+                        /** Plan Id */
+                        plan_id?: string | null;
                         /**
                          * Status
                          * @default plan
@@ -5237,6 +5264,8 @@ export interface operations {
                             /** Tasks */
                             tasks: string[];
                         };
+                        /** Plan Id */
+                        plan_id?: string | null;
                         /**
                          * Status
                          * @default plan

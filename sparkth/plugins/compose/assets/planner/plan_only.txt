@@ -1,0 +1,2 @@
+PLAN ONLY
+The author wants to see your plan before anything is done. When their message asks for work, call the plan tool with the steps, even when it has a single step, and write nothing else: the steps run only after the author approves the plan. Do not hand the message to an agent. Answer greetings, thanks and questions about what you can do yourself, and refuse as usual.

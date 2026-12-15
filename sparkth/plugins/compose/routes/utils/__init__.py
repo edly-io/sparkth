@@ -72,6 +72,25 @@ def get_existing_plan_or_none(conversation_messages: Sequence[Message]) -> Exist
         return None
 
 
+def get_plan_id_awaiting_approval_or_none(conversation_messages: Sequence[Message]) -> str | None:
+    """Get the id of the plan that waits for the author's approval, from the conversation's latest reply.
+
+    A plan waits for approval when the latest reply showed it without running any of it.
+
+    Args:
+        conversation_messages: The conversation's saved messages.
+
+    Returns:
+        The plan's id, or None when the latest reply holds no plan that waits for approval.
+    """
+    latest_reply = _get_latest_reply_or_none(conversation_messages)
+    plan = get_existing_plan_or_none(conversation_messages)
+    if latest_reply is None or plan is None or plan.current_step != 1 or plan.has_current_step_run:
+        return None
+    plan_id = parse_metadata_value(latest_reply.model_metadata, "plan_id")
+    return plan_id if isinstance(plan_id, str) else None
+
+
 def parse_metadata_value(model_metadata: str | None, key: str) -> Any:
     """The value under ``key`` in a JSON-serialised metadata string, or None when it has none or can't
     be read."""

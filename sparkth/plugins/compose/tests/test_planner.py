@@ -814,8 +814,8 @@ WRITE_THEN_BUILD = ExistingPlan(
 class TestAnExistingPlansLimits:
     @pytest.mark.parametrize(
         ("step_count", "current_step"),
-        [(1, 1), (MAX_PLAN_STEPS + 1, 1), (2, 0), (2, 3)],
-        ids=["one_step", "too_many_steps", "current_step_before_the_first", "current_step_after_the_last"],
+        [(0, 1), (MAX_PLAN_STEPS + 1, 1), (2, 0), (2, 3)],
+        ids=["no_steps", "too_many_steps", "current_step_before_the_first", "current_step_after_the_last"],
     )
     def test_a_plan_outside_them_is_refused(self, step_count: int, current_step: int) -> None:
         steps = tuple(PlannedStep(STUB_AGENT.name, f"Step {number}") for number in range(1, step_count + 1))

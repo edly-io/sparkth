@@ -56,6 +56,13 @@ class StudioDocumentsNotAllowed(Exception):
     """Raised when a turn attaches documents or files in a course that does not let Compose read them."""
 
 
+class ApprovedPlanGone(Exception):
+    """Raised when a turn approves a plan that is not the one waiting for approval in its conversation.
+
+    The plan was never shown there, was approved already, or another message came after it.
+    """
+
+
 class ProviderFailedTurn(Exception):
     """Raised when the AI provider fails a turn. The message is the sentence the user is shown."""
 

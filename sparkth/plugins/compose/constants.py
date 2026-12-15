@@ -27,6 +27,8 @@ SSE_HEARTBEAT = ": keepalive\n\n"
 SYSTEM_PROMPT_SKELETON = read_asset(__file__, "system_prompt_skeleton.txt")
 PLANNER_PROMPT = read_asset(__file__, "planner/prompt.txt")
 PLANNER_EXISTING_PLAN = read_asset(__file__, "planner/load_existing_plan.txt")
+# What the planner is told in a turn that only shows the plan, for the author to approve before anything runs.
+PLANNER_PLAN_ONLY = read_asset(__file__, "planner/plan_only.txt")
 # What an agent is asked when it carries out a step of a plan: which step it is, and its request.
 PLANNER_STEP_REQUEST = read_asset(__file__, "planner/plan_step_request.txt")
 # What the planner and its agents are told about the course a turn was sent from, for a turn sent from Open edX Studio.
@@ -122,6 +124,16 @@ REJECT_AGENT_RETURNED_MESSAGE = (
     "Not done: this agent already returned the author's message to you, so it can't be given the message again. "
     "Hand it to another agent, answer it yourself, or refuse it."
 )
+
+# What the planner reads when it hands a step to an agent in a turn that only shows the plan.
+REJECT_STEP_BEFORE_APPROVAL = (
+    "Not done: the author wants to see the plan first, and nothing runs until they approve it. Call the plan "
+    "tool with the steps, even when there is a single step."
+)
+
+# How many steps the planner's plan needs at least. A turn that only shows the plan also plans a single step.
+MIN_PLAN_STEPS = 2
+MIN_PLAN_STEPS_FOR_APPROVAL = 1
 
 # How many of the planner's calls may be rejected in one turn before it is stopped.
 MAX_REJECTED_PLANNER_CALLS = 2

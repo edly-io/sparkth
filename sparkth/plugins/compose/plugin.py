@@ -25,6 +25,7 @@ from sparkth.plugins.compose.exceptions import (
     AIKeyDeactivated,
     AIKeyHasNoModel,
     AIKeyNotFound,
+    ApprovedPlanGone,
     ConversationBusy,
     ConversationNotFound,
     DocumentNotFound,
@@ -62,6 +63,7 @@ register_exception_handler(ProviderFailedTurn, status.HTTP_502_BAD_GATEWAY)
 register_exception_handler(TurnFailedUnexpectedly, status.HTTP_500_INTERNAL_SERVER_ERROR)
 register_exception_handler(TurnNotRunning, status.HTTP_404_NOT_FOUND)
 register_exception_handler(ChangeSetNotFound, status.HTTP_404_NOT_FOUND)
+register_exception_handler(ApprovedPlanGone, status.HTTP_410_GONE)
 
 
 class ComposePlugin(SparkthPlugin):
