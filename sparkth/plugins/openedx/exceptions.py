@@ -1,8 +1,11 @@
 """Open edX plugin exceptions."""
 
+from sparkth.lib.exceptions import AuthenticationError
+from sparkth.lib.mcp.exceptions import ToolFailure
+
 
 class StudioSessionsDisabled(Exception):
-    """Raised when a Studio session is asked for while Studio sessions are switched off."""
+    """Raised when a Studio session is asked for, or a turn is sent in one, while Studio sessions are switched off."""
 
 
 class OpenEdxSiteNotFound(Exception):
@@ -47,3 +50,26 @@ class CourseAccessCheckFailed(Exception):
 
 class StudioSessionStoreUnavailable(Exception):
     """Raised when a Studio session cannot be kept because the cache did not store the author's token."""
+
+
+class StudioSessionExpired(AuthenticationError, ToolFailure):
+    """Raised when a Studio session has no author token to act with, or Open edX no longer accepts it.
+
+    The message is the sentence the author is shown. It is an authentication error, so a tool that
+    meets it during a call reports it like any other, and a tool failure, so an agent reads the
+    sentence when it is raised before the call starts.
+    """
+
+    def __init__(self, message: str) -> None:
+        super().__init__(401, message)
+
+    def _format_message(self) -> str:
+        """Return the sentence alone, without the status the base class appends."""
+        return self.message
+
+
+class StudioToolRefused(ToolFailure):
+    """Raised when a tool is asked for something a Studio session may not do.
+
+    The message is written for the agent that called the tool, to pass on to the author.
+    """

@@ -35,30 +35,105 @@ def access_token_cache(user_id: int, config: OpenEdxConfig) -> tuple[CacheServic
     return cache, cache.make_key(OPENEDX_ACCESS_TOKEN_CACHE_PREFIX, str(user_id), digest)
 
 
-class OpenEdxClient(BaseHttpClient):
-    """HTTP client for the Open edX LMS and Studio REST APIs.
+class OpenEdxApiClient(BaseHttpClient):
+    """HTTP client for the Open edX LMS and Studio REST APIs, with an access token its subclass supplies.
 
-    Built from the user's stored ``OpenEdxConfig``. It grants its own access token with the
-    configured credentials on first use and caches it for ``user_id``, the Sparkth user the client
-    acts for, and those settings, so the token is shared by that user's later calls and never
-    reaches the model. A 401 drops the cached token and the request is retried once with a fresh one.
+    ``user_id`` is the Sparkth user the client acts for. A subclass says where Studio is, loads the
+    token before the first request, and decides what a token Open edX rejects means.
+    """
+
+    def __init__(self, lms_url: str, user_id: int) -> None:
+        super().__init__(lms_url, Auth.JWT)
+        self.user_id = user_id
+        self.access_token: str | None = None
+
+    @property
+    def studio_url(self) -> str:
+        """The Studio base URL, without a trailing slash."""
+        raise NotImplementedError
+
+    @property
+    def token(self) -> str | None:
+        return self.access_token
+
+    async def _load_token(self) -> None:
+        """Set the access token the client's requests carry."""
+        raise NotImplementedError
+
+    async def _replace_rejected_token(self) -> None:
+        """Set a new access token after Open edX rejected the current one, or raise when there is none to get."""
+        raise NotImplementedError
+
+    async def _request_dict(
+        self,
+        method: Method,
+        endpoint: str,
+        *,
+        base_url: str | None = None,
+        params: dict[str, Any] | None = None,
+        payload: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Call ``_request`` with the user's token and assert the response is a JSON object.
+
+        A 401 replaces the token and retries once; a second 401 propagates.
+        """
+        if self.access_token is None:
+            await self._load_token()
+        try:
+            result = await self._request(method, endpoint, base_url=base_url, params=params, payload=payload)
+        except LMSRequestError as e:
+            if e.status_code != 401:
+                raise
+            logger.warning(f"Open edX rejected the token for {method} {endpoint} (user {self.user_id})")
+            await self._replace_rejected_token()
+            result = await self._request(method, endpoint, base_url=base_url, params=params, payload=payload)
+        if not isinstance(result, dict):
+            raise ValueError(f"Expected JSON object from {method} {endpoint}, got {type(result).__name__}")
+        return result
+
+    async def authenticate(self) -> dict[str, Any]:
+        """Return the authenticated user's profile from the LMS user API."""
+        return await self._request_dict(Method.GET, "api/user/v1/me")
+
+    async def get(self, base_url: str, endpoint: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Send a GET request to ``base_url/endpoint`` and return the response as a JSON object."""
+        return await self._request_dict(Method.GET, endpoint, base_url=base_url, params=params)
+
+    async def post(self, base_url: str, endpoint: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """Send a POST request with a JSON body to ``base_url/endpoint`` and return the response as a JSON object."""
+        return await self._request_dict(Method.POST, endpoint, base_url=base_url, payload=payload)
+
+    async def put(self, base_url: str, endpoint: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """Send a PUT request with a JSON body to ``base_url/endpoint`` and return the response as a JSON object."""
+        return await self._request_dict(Method.PUT, endpoint, base_url=base_url, payload=payload)
+
+    async def patch(self, base_url: str, endpoint: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """Send a PATCH request with a JSON body to ``base_url/endpoint`` and return the response as a JSON object."""
+        return await self._request_dict(Method.PATCH, endpoint, base_url=base_url, payload=payload)
+
+    async def delete(self, base_url: str, endpoint: str) -> dict[str, Any]:
+        """Send a DELETE request to ``base_url/endpoint`` and return the response as a JSON object."""
+        return await self._request_dict(Method.DELETE, endpoint, base_url=base_url)
+
+
+class OpenEdxClient(OpenEdxApiClient):
+    """Open edX client built from the user's stored ``OpenEdxConfig``.
+
+    It grants its own access token with the configured credentials on first use and caches it for
+    ``user_id``, the Sparkth user the client acts for, and those settings, so the token is shared
+    by that user's later calls and never reaches the model. A 401 drops the cached token and the
+    request is retried once with a fresh one.
     """
 
     def __init__(self, config: OpenEdxConfig, user_id: int) -> None:
-        super().__init__(str(config.lms_url), Auth.JWT)
+        super().__init__(str(config.lms_url), user_id)
         self.config = config
-        self.user_id = user_id
         self.client_id = "login-service-client-id"
-        self.access_token: str | None = None
 
     @property
     def studio_url(self) -> str:
         """The Studio base URL from the stored settings, without a trailing slash."""
         return str(self.config.studio_url).rstrip("/")
-
-    @property
-    def token(self) -> str | None:
-        return self.access_token
 
     async def get_token(self) -> TokenResponse:
         """Exchange the configured username/password for a JWT via the OAuth2 password grant."""
@@ -117,57 +192,8 @@ class OpenEdxClient(BaseHttpClient):
         await cache.set(key, granted.access_token, ttl)
         self.access_token = granted.access_token
 
-    async def _request_dict(
-        self,
-        method: Method,
-        endpoint: str,
-        *,
-        base_url: str | None = None,
-        params: dict[str, Any] | None = None,
-        payload: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
-        """Call ``_request`` with the user's token and assert the response is a JSON object.
-
-        A 401 drops the cached token, grants a new one and retries once; a second 401 propagates.
-        """
-        if self.access_token is None:
-            await self._load_token()
-        try:
-            result = await self._request(method, endpoint, base_url=base_url, params=params, payload=payload)
-        except LMSRequestError as e:
-            if e.status_code != 401:
-                raise
-            logger.warning(
-                f"Open edX rejected the token for {method} {endpoint} (user {self.user_id}); granting a new one"
-            )
-            cache, key = access_token_cache(self.user_id, self.config)
-            await cache.delete(key)
-            await self._load_token()
-            result = await self._request(method, endpoint, base_url=base_url, params=params, payload=payload)
-        if not isinstance(result, dict):
-            raise ValueError(f"Expected JSON object from {method} {endpoint}, got {type(result).__name__}")
-        return result
-
-    async def authenticate(self) -> dict[str, Any]:
-        """Return the authenticated user's profile from the LMS user API."""
-        return await self._request_dict(Method.GET, "api/user/v1/me")
-
-    async def get(self, base_url: str, endpoint: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
-        """Send a GET request to ``base_url/endpoint`` and return the response as a JSON object."""
-        return await self._request_dict(Method.GET, endpoint, base_url=base_url, params=params)
-
-    async def post(self, base_url: str, endpoint: str, payload: dict[str, Any]) -> dict[str, Any]:
-        """Send a POST request with a JSON body to ``base_url/endpoint`` and return the response as a JSON object."""
-        return await self._request_dict(Method.POST, endpoint, base_url=base_url, payload=payload)
-
-    async def put(self, base_url: str, endpoint: str, payload: dict[str, Any]) -> dict[str, Any]:
-        """Send a PUT request with a JSON body to ``base_url/endpoint`` and return the response as a JSON object."""
-        return await self._request_dict(Method.PUT, endpoint, base_url=base_url, payload=payload)
-
-    async def patch(self, base_url: str, endpoint: str, payload: dict[str, Any]) -> dict[str, Any]:
-        """Send a PATCH request with a JSON body to ``base_url/endpoint`` and return the response as a JSON object."""
-        return await self._request_dict(Method.PATCH, endpoint, base_url=base_url, payload=payload)
-
-    async def delete(self, base_url: str, endpoint: str) -> dict[str, Any]:
-        """Send a DELETE request to ``base_url/endpoint`` and return the response as a JSON object."""
-        return await self._request_dict(Method.DELETE, endpoint, base_url=base_url)
+    async def _replace_rejected_token(self) -> None:
+        """Drop the cached token Open edX rejected, then grant a new one and cache it."""
+        cache, key = access_token_cache(self.user_id, self.config)
+        await cache.delete(key)
+        await self._load_token()

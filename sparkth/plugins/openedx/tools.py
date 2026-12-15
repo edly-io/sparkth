@@ -24,10 +24,13 @@ from sparkth.lib.exceptions import AuthenticationError, LMSRequestError
 from sparkth.lib.log import get_logger
 from sparkth.lib.mcp.hooks import Tool
 from sparkth.lib.plugins import load_plugin_config
-from sparkth.plugins.openedx.client import OpenEdxClient
+from sparkth.plugins.compose.lib.enums import ChangeAction
+from sparkth.plugins.compose.lib.studio import BlockChange, get_block_type, get_studio_turn_or_none
+from sparkth.plugins.openedx.client import OpenEdxApiClient, OpenEdxClient
 from sparkth.plugins.openedx.config import OpenEdxConfig
 from sparkth.plugins.openedx.constants import OPENEDX_PLUGIN_NAME
 from sparkth.plugins.openedx.enums import Component
+from sparkth.plugins.openedx.exceptions import StudioToolRefused
 from sparkth.plugins.openedx.schemas import (
     AddPluginContentArgs,
     BlockContentArgs,
@@ -39,8 +42,17 @@ from sparkth.plugins.openedx.schemas import (
     UpdateXBlockPayload,
     XBlockPayload,
 )
+from sparkth.plugins.openedx.studio.policy import CourseAction, CourseCall
+from sparkth.plugins.openedx.studio.session import get_studio_site_id_or_none
+from sparkth.plugins.openedx.studio.tool_calls import ANOTHER_COURSE, NO_COURSE_IN_SCOPE, open_studio_client
 
 logger = get_logger(__name__)
+
+# What an agent reads when it is asked to publish in a Studio session.
+STUDIO_NEVER_PUBLISHES = (
+    "Compose never publishes. Everything it writes stays a draft, and the author publishes it with "
+    "Studio's own Publish button. Nothing was published."
+)
 
 
 def _lms_error(
@@ -62,22 +74,122 @@ def _lms_error(
     return {"error": error}
 
 
-async def _open_client() -> OpenEdxClient:
-    """Build a client for the calling user from their stored Open edX settings.
+async def _open_client(call: CourseCall | None = None) -> OpenEdxApiClient:
+    """Build a client for the calling user.
 
-    The one place the tools read the caller: the settings and the cached access token are theirs.
+    The one place the tools read the caller. Outside a Studio session the client is built from the
+    caller's stored Open edX settings, and ``call`` is not looked at. In a Studio session it acts
+    as the author with the token their session cached, never with stored settings, and ``call``
+    is checked first: it must stay inside the course the turn was sent from, and within what the
+    page it was sent from and the course's settings let Compose write.
+
+    Args:
+        call: What the tool is about to do in a course, or ``None`` for a tool that works in no course.
+
+    Returns:
+        The client. The caller closes it.
+
+    Raises:
+        StudioToolRefused: In a Studio session, the call is one the session may not make.
+        StudioSessionExpired: In a Studio session, no author token is cached.
     """
-    config = await load_plugin_config(OPENEDX_PLUGIN_NAME, OpenEdxConfig)
-    return OpenEdxClient(config, current_user_id())
+    site_id = get_studio_site_id_or_none()
+    if site_id is None:
+        config = await load_plugin_config(OPENEDX_PLUGIN_NAME, OpenEdxConfig)
+        return OpenEdxClient(config, current_user_id())
+    return await open_studio_client(site_id, current_user_id(), call)
+
+
+def _refuse_in_studio_session(reason: str) -> None:
+    """Refuse a tool that a Studio session never runs. Does nothing outside a Studio session.
+
+    Args:
+        reason: What the agent reads and passes on to the author.
+
+    Raises:
+        StudioToolRefused: The running request is a Studio session.
+    """
+    if get_studio_site_id_or_none() is not None:
+        logger.info("Refused a tool a Studio session never runs")
+        raise StudioToolRefused(reason)
+
+
+def _get_course_in_scope_refusal() -> str:
+    """Return what an agent reads when it asks a Studio session to work outside the open course."""
+    turn = get_studio_turn_or_none()
+    return ANOTHER_COURSE.format(course=turn.context.course_key) if turn is not None else NO_COURSE_IN_SCOPE
+
+
+def _get_created_locator_or_none(created: object) -> str | None:
+    """Return the usage key of the block Studio just created, from its answer, or ``None`` when it names none."""
+    answer = created[0] if isinstance(created, list) and created else created
+    if not isinstance(answer, dict):
+        return None
+    locator = answer.get("locator") or answer.get("usage_key") or answer.get("id")
+    return locator if isinstance(locator, str) else None
+
+
+def _record_created_block(course_id: str, locator: str, category: str, display_name: str, parent: str) -> None:
+    """List a block the running Studio turn created among the turn's changes.
+
+    Does nothing outside a turn sent from Studio.
+    """
+    turn = get_studio_turn_or_none()
+    if turn is None:
+        return
+    turn.changes.append(
+        BlockChange(
+            action=ChangeAction.CREATED,
+            locator=locator,
+            block_type=category,
+            display_name=display_name,
+            parent_locator=parent,
+            course_key=course_id,
+        )
+    )
+
+
+def _record_updated_block(course_id: str, locator: str, metadata: dict[str, Any] | None) -> None:
+    """List a block the running Studio turn updated among the turn's changes.
+
+    An update to a block the same turn created is part of creating it: no second change is
+    listed, and the created one takes the new title when the update sets one. Does nothing
+    outside a turn sent from Studio.
+    """
+    turn = get_studio_turn_or_none()
+    if turn is None:
+        return
+    display_name = (metadata or {}).get("display_name")
+    listed = next((change for change in turn.changes if change.locator == locator), None)
+    if listed is not None:
+        if isinstance(display_name, str):
+            listed.display_name = display_name
+        return
+    turn.changes.append(
+        BlockChange(
+            action=ChangeAction.UPDATED,
+            locator=locator,
+            block_type=get_block_type(locator),
+            display_name=display_name if isinstance(display_name, str) else "",
+            course_key=course_id,
+        )
+    )
 
 
 async def create_basic_component(
-    client: OpenEdxClient,
+    client: OpenEdxApiClient,
     course_id: str,
     unit_locator: str,
     kind: str,
     display_name: str,
 ) -> str:
+    """Create an empty component in a unit and return its usage key.
+
+    In a turn sent from Studio, the new block is listed among the turn's changes.
+
+    Raises:
+        LMSRequestError: Studio refuses the request, or its answer names no block.
+    """
     create_url = f"api/contentstore/v0/xblock/{course_id}"
 
     payload = {
@@ -91,18 +203,11 @@ async def create_basic_component(
     except AuthenticationError as e:
         raise LMSRequestError(Method.POST, create_url, e.status_code, e.message) from e
 
-    if isinstance(created, dict):
-        locator = created.get("locator") or created.get("usage_key") or created.get("id")
-        if isinstance(locator, str):
-            return locator
-
-    if isinstance(created, list) and created:
-        first = created[0]
-        locator = first.get("locator") or first.get("usage_key") or first.get("id")
-        if isinstance(locator, str):
-            return locator
-
-    raise LMSRequestError(Method.POST, create_url, 500, "Invalid response format: missing locator")
+    locator = _get_created_locator_or_none(created)
+    if locator is None:
+        raise LMSRequestError(Method.POST, create_url, 500, "Invalid response format: missing locator")
+    _record_created_block(course_id, locator, kind, display_name, unit_locator)
+    return locator
 
 
 def _xblock_endpoint(course_id: str, locator: str) -> str:
@@ -111,7 +216,7 @@ def _xblock_endpoint(course_id: str, locator: str) -> str:
 
 
 async def update_xblock_content(
-    client: OpenEdxClient,
+    client: OpenEdxApiClient,
     course_id: str,
     locator: str,
     data: str | None,
@@ -123,6 +228,8 @@ async def update_xblock_content(
     ``publish`` is Open edX's own directive on this endpoint: ``make_public`` releases the block
     and everything under it to learners. It is the one change that carries no ``data`` or
     ``metadata``, which is why the guard below accepts a body holding nothing else.
+
+    In a turn sent from Studio, a content change is listed among the turn's changes.
     """
     endpoint = _xblock_endpoint(course_id, locator)
 
@@ -147,6 +254,8 @@ async def update_xblock_content(
             f"Updating XBlock {locator} for course ({course_id}) failed: {err.message}",
         ) from err
 
+    if data is not None or metadata is not None:
+        _record_updated_block(course_id, locator, metadata)
     return response
 
 
@@ -185,7 +294,7 @@ async def openedx_check_settings() -> dict[str, Any]:
             return {"error": {"message": str(err)}}
 
 
-async def set_course_language(course_id: str, language: str, client: OpenEdxClient) -> None:
+async def set_course_language(course_id: str, language: str, client: OpenEdxApiClient) -> None:
     """Set ``language`` as an existing course's Open edX language.
 
     The course-run creation endpoint has no language field, so this is a second call. The
@@ -208,7 +317,7 @@ async def set_course_language(course_id: str, language: str, client: OpenEdxClie
     await client.put(client.studio_url, endpoint, details)
 
 
-async def _apply_course_language(payload: CreateCourseArgs, created: dict[str, Any], client: OpenEdxClient) -> None:
+async def _apply_course_language(payload: CreateCourseArgs, created: dict[str, Any], client: OpenEdxApiClient) -> None:
     """Best-effort language tagging for a course that has just been created.
 
     Only called with a truthy ``payload.language`` (the caller gates on it).
@@ -240,7 +349,7 @@ def _course_block_locator(course_id: str) -> str:
     return f"block-v1:{course_id.removeprefix('course-v1:')}+type@course+block@course"
 
 
-async def _hide_course_from_learners(created: dict[str, Any], client: OpenEdxClient) -> bool:
+async def _hide_course_from_learners(created: dict[str, Any], client: OpenEdxApiClient) -> bool:
     """Staff-lock a newly created course, and report whether the lock is on.
 
     Sections and subsections are published the moment they are created, so without this gate the
@@ -311,6 +420,7 @@ async def openedx_create_course_run(payload: CreateCourseArgs) -> dict[str, Any]
                 }
             }
     """
+    _refuse_in_studio_session(_get_course_in_scope_refusal())
     course_data = {
         "org": payload.org,
         "number": payload.number,
@@ -364,6 +474,7 @@ async def openedx_list_course_runs(payload: ListCourseRunsArgs) -> dict[str, Any
                 }
             }
     """
+    _refuse_in_studio_session(_get_course_in_scope_refusal())
     page = payload.page or 1
     page_size = payload.page_size or 20
     endpoint = f"api/v1/course_runs/?page={page}&page_size={page_size}"
@@ -416,10 +527,16 @@ async def openedx_create_xblock(payload: XBlockPayload) -> dict[str, Any]:
         "display_name": payload.display_name,
     }
     endpoint = f"api/contentstore/v0/xblock/{payload.course_id}"
+    call = CourseCall(payload.course_id, CourseAction.CREATE, payload.parent_locator, payload.category)
 
-    async with await _open_client() as client:
+    async with await _open_client(call) as client:
         try:
             res = await client.post(client.studio_url, endpoint, xblock_data)
+            locator = _get_created_locator_or_none(res)
+            if locator is not None:
+                _record_created_block(
+                    payload.course_id, locator, payload.category, payload.display_name, payload.parent_locator
+                )
 
             return {"response": res}
 
@@ -487,9 +604,10 @@ async def openedx_create_problem_or_html(payload: ProblemOrHtmlArgs) -> dict[str
             }`
 
     """
-    async with await _open_client() as client:
-        component = payload.kind or Component.PROBLEM
+    component = payload.kind or Component.PROBLEM
+    call = CourseCall(payload.course_id, CourseAction.CREATE, payload.unit_locator, component)
 
+    async with await _open_client(call) as client:
         if payload.display_name:
             name = payload.display_name
         else:
@@ -570,7 +688,9 @@ async def openedx_update_xblock(payload: UpdateXBlockPayload) -> dict[str, Any]:
     dict[str, Any]: A dictionary containing the XBlock update result
 
     """
-    async with await _open_client() as client:
+    call = CourseCall(payload.course_id, CourseAction.UPDATE, payload.locator)
+
+    async with await _open_client(call) as client:
         try:
             response = await update_xblock_content(
                 client,
@@ -638,6 +758,7 @@ async def openedx_publish_content(payload: PublishContentArgs) -> dict[str, Any]
                 }
             }
     """
+    _refuse_in_studio_session(STUDIO_NEVER_PUBLISHES)
     async with await _open_client() as client:
         releases_the_course = payload.locator == _course_block_locator(payload.course_id)
         # Lifting the gate and releasing the drafts travel in one request, so learners never meet a
@@ -696,7 +817,7 @@ async def openedx_get_course_tree_raw(payload: CourseTreeRequest) -> dict[str, A
         "requested_fields": ("children,display_name,type,graded,student_view_url,block_id,due,start,format"),
     }
 
-    async with await _open_client() as client:
+    async with await _open_client(CourseCall(payload.course_id, CourseAction.READ)) as client:
         try:
             response = await client.get(client.base_url, "api/courses/v1/blocks/", params)
 
@@ -743,8 +864,9 @@ async def openedx_get_block_contentstore(payload: BlockContentArgs) -> dict[str,
     encoded_locator = quote(payload.locator, safe="")
 
     endpoint = f"api/contentstore/v0/xblock/{payload.course_id}/{encoded_locator}"
+    call = CourseCall(payload.course_id, CourseAction.READ, payload.locator)
 
-    async with await _open_client() as client:
+    async with await _open_client(call) as client:
         try:
             response = await client.get(client.studio_url, endpoint)
 
@@ -844,7 +966,9 @@ async def openedx_add_plugin_content(payload: AddPluginContentArgs) -> dict[str,
             `locator` when the contributor could not record the placement: that block has no
             attributes and is the caller's to delete before placing the content again.
     """
-    async with await _open_client() as client:
+    call = CourseCall(payload.course_id, CourseAction.CREATE, payload.unit_locator, is_activity=True)
+
+    async with await _open_client(call) as client:
         try:
             contributor = await enabled_content_contributor(payload.contributor)
         except UnknownContentContributorError as err:
@@ -872,7 +996,7 @@ async def openedx_add_plugin_content(payload: AddPluginContentArgs) -> dict[str,
 
 
 async def _create_contributed_block(
-    payload: AddPluginContentArgs, contributor: ContentContributor, block: ContentBlock, client: OpenEdxClient
+    payload: AddPluginContentArgs, contributor: ContentContributor, block: ContentBlock, client: OpenEdxApiClient
 ) -> dict[str, Any]:
     """Create ``block`` in the payload's unit, record its placement, then write its attributes.
 

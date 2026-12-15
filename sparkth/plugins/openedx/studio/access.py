@@ -16,13 +16,31 @@ from sparkth.lib.http import BaseHttpClient
 from sparkth.lib.i18n import _
 from sparkth.lib.log import get_logger
 from sparkth.plugins.openedx.constants import STUDIO_ACCESS_CHECK_TIMEOUT_SECONDS
-from sparkth.plugins.openedx.exceptions import CourseAccessCheckFailed, CourseAccessDenied
+from sparkth.plugins.openedx.exceptions import (
+    ComposeDisabledForCourse,
+    CourseAccessCheckFailed,
+    CourseAccessDenied,
+)
 from sparkth.plugins.openedx.models import OpenEdxSite
 
 logger = get_logger(__name__)
 
 # The statuses Studio answers with when the author may not edit the course or the course is unknown.
 _REFUSAL_STATUSES = (401, 403, 404)
+
+
+class CourseComposeSettings(BaseModel):
+    """What a course lets Compose do. A course that sends no settings allows everything.
+
+    Attributes:
+        enabled: Whether Compose is switched on in the course's own settings.
+        allow_activities: Whether Compose may add activities other plugins build.
+        allow_documents: Whether Compose may read documents the author attaches.
+    """
+
+    enabled: bool = True
+    allow_activities: bool = True
+    allow_documents: bool = True
 
 
 class CourseAccess(BaseModel):
@@ -37,6 +55,7 @@ class CourseAccess(BaseModel):
         role: The author's role in the course.
         can_write: Whether the author may edit the course.
         enabled: Whether Compose is switched on for the course.
+        settings: What the course lets Compose do.
     """
 
     lms_user_id: int
@@ -47,6 +66,7 @@ class CourseAccess(BaseModel):
     role: Literal["instructor", "staff", "global_staff"]
     can_write: bool
     enabled: bool
+    settings: CourseComposeSettings = Field(default_factory=CourseComposeSettings)
 
 
 class StudioAccessClient(BaseHttpClient):
@@ -106,3 +126,19 @@ async def get_course_access(site: OpenEdxSite, course_key: str, author_token: st
         logger.error(f"Open edX site '{site.id}' answered the course access check for another course")
         raise CourseAccessCheckFailed(_("Studio could not confirm your access to this course"))
     return access
+
+
+def ensure_compose_allowed(access: CourseAccess) -> None:
+    """Refuse an access answer that does not let its author use Compose in the course.
+
+    Args:
+        access: Studio's answer for the author and the course.
+
+    Raises:
+        CourseAccessDenied: The author may not edit the course.
+        ComposeDisabledForCourse: Compose is switched off for the course.
+    """
+    if not access.can_write:
+        raise CourseAccessDenied(_("You need edit access to this course"))
+    if not access.enabled or not access.settings.enabled:
+        raise ComposeDisabledForCourse(_("Compose is switched off for this course"))

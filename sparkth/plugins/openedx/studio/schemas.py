@@ -7,8 +7,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
-# A course key in its string form, such as "course-v1:Org+Num+Run".
-COURSE_KEY_PATTERN = r"^course-v1:[^/+\s]+\+[^/+\s]+\+[^/+\s]+$"
+from sparkth.plugins.compose.lib.studio import COURSE_KEY_PATTERN, SITE_ID_PATTERN
 
 
 class StudioSessionRequest(BaseModel):
@@ -22,7 +21,7 @@ class StudioSessionRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    site_id: str = Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$", max_length=64)
+    site_id: str = Field(pattern=SITE_ID_PATTERN, max_length=64)
     course_key: str = Field(max_length=255, pattern=COURSE_KEY_PATTERN)
     token: str = Field(min_length=1, max_length=8192, repr=False)
 
