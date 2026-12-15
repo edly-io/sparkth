@@ -121,8 +121,7 @@ class PermissionScope:
     def validate_listable(self) -> None:
         """Raise ``ValueError`` unless this scope has objects to list.
 
-        An object-bearing scope has objects, so there is nothing to refuse. Called by
-        ``Permission.require_for_any_object`` at route-definition time.
+        An object-bearing scope has objects, so there is nothing to refuse.
         """
 
     def _cascade_pairs(self) -> list[tuple[str, str | None]]:

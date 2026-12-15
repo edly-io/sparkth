@@ -2,13 +2,14 @@
 
 A user's roles are their own active assignments plus the assignments of any group they actively
 belong to, both matched against the same scope chain. It answers whether a permission or role is held
-at one scope object, and at which objects of a scope a permission is held. It also answers many
-permission checks at once from one read of the user's grants. The write operations (assigning and
-revoking roles) never cascade and live elsewhere.
+at one scope object, and at which objects of a scope a permission is held. It gives the role
+assignments that cover the objects of a scope, held at the scope itself or at an ancestor object. It
+also answers many permission checks at once from one read of the user's role assignments. The write
+operations (assigning and revoking roles) never cascade and live elsewhere.
 """
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING, NamedTuple
 
 from sqlalchemy import ColumnElement, Subquery, and_, or_
@@ -18,6 +19,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql.expression import Select, SelectOfScalar
 
 from sparkth.core.models.user import User
+from sparkth.core.permissions.exceptions import InvalidScopeObjectId
 from sparkth.core.permissions.models import (
     GroupMembership,
     GroupRoleAssignment,
@@ -26,9 +28,13 @@ from sparkth.core.permissions.models import (
     RolePermission,
 )
 from sparkth.core.permissions.scopes import ObjectlessPermissionScope, PermissionScope
+from sparkth.core.permissions.scopes.objects import PermissionScopeObject
+from sparkth.lib.log import get_logger
 
 if TYPE_CHECKING:
     from sparkth.core.permissions import Permission
+
+logger = get_logger(__name__)
 
 
 class PermissionCheckQuery(NamedTuple):
@@ -218,6 +224,76 @@ async def get_accessible_scope_object_ids(
     grants = _select_user_grants(user.id, {permission.name}, scope_names)
     result = await session.exec(select(grants.c.scope, grants.c.scope_object_id))
     return _reduce_grant_rows(result.all(), scope_name)
+
+
+def _reduce_accessible_role_assignments(
+    role_assignment_rows: Iterable[tuple[str, str | None]], chain: list[PermissionScope]
+) -> set[PermissionScopeObject] | None:
+    """Reduce a user's role assignment rows to the scope objects whose role assignments cover a scope's objects.
+
+    Each row is a scope name and an object id. The chain is the scope and its ancestor scopes. A row counts
+    by where it sits on the chain:
+
+    - A row at an objectless scope on the chain, with no object id, covers every object. The scope itself
+      counts when it is objectless.
+    - A row at the scope or at an object-bearing ancestor scope, with an object id, gives the scope
+      object it is held at.
+    - A row at an object-bearing scope with no object id gives nothing and is dropped.
+    - A row at an objectless scope with an object id is dropped too.
+    - A row at a scope outside the chain is dropped too.
+    - A row whose object id no scope object can have, because it contains a ``/``, is dropped and logged.
+
+    Args:
+        role_assignment_rows: The rows of the role assignments the user holds, each a scope name and an
+            object id.
+        chain: The scope whose objects are listed, then its ancestor scopes.
+
+    Returns:
+        ``None`` when the permission is held everywhere. An empty set when it is held nowhere. Otherwise
+        the scope objects the role assignments are held at.
+    """
+    objectless_names = {scope.name for scope in chain if isinstance(scope, ObjectlessPermissionScope)}
+    object_scopes = {scope.name: scope for scope in chain if scope.name not in objectless_names}
+    scope_objects: set[PermissionScopeObject] = set()
+    for scope_name, object_id in role_assignment_rows:
+        if scope_name in objectless_names and object_id is None:
+            return None
+        if scope_name not in object_scopes or object_id is None:
+            continue
+        try:
+            scope_objects.add(PermissionScopeObject(object_scopes[scope_name], object_id))
+        except InvalidScopeObjectId:
+            logger.warning("Skipped a role assignment at scope %s: %r is not a valid object id", scope_name, object_id)
+    return scope_objects
+
+
+async def get_accessible_scope_role_assignments(
+    user: User,
+    permission: "Permission",
+    permission_scope: PermissionScope,
+    session: AsyncSession,
+) -> set[PermissionScopeObject] | None:
+    """Get the scope objects at which a user holds a permission that covers the objects of a scope.
+
+    A role assignment counts when it is held at the scope itself or at one of its ancestor scopes, because
+    a role assignment at an ancestor object covers every object beneath it. The user's own active role
+    assignments count, and so do those of the groups the user actively belongs to. They are read in one
+    query. A role assignment whose object id contains a ``/`` names no object, so it is left out.
+
+    Args:
+        user: The user whose role assignments are read.
+        permission: The permission the role assignments must carry.
+        permission_scope: The scope whose objects are listed.
+        session: The database session to read through.
+
+    Returns:
+        ``None`` when a role assignment at an objectless scope covers every object. An empty set when the
+        permission is held nowhere. Otherwise the scope objects the role assignments are held at.
+    """
+    chain = [permission_scope, *permission_scope.get_parents()]
+    role_assignments = _select_user_grants(user.id, {permission.name}, {scope.name for scope in chain})
+    result = await session.exec(select(role_assignments.c.scope, role_assignments.c.scope_object_id))
+    return _reduce_accessible_role_assignments(result.all(), chain)
 
 
 def _check_permission_grant(
