@@ -260,9 +260,10 @@
     },
     "assign": {
       "title": "Assign role",
+      "submit": "Assign role",
       "subtitle": "Choose who gets access, which role they get, and where it applies.",
-      "loading": "Loading the roles and groups…",
-      "loadFailed": "Couldn't load the roles and groups. Try again later.",
+      "loading": "Loading the page…",
+      "loadFailed": "Couldn't load the page. Try again later.",
       "steps": {
         "label": "Steps",
         "who": "Who",
@@ -281,11 +282,66 @@
       "role": {
         "heading": "Role",
         "defaultRolesNote": "{count, plural, one {{roles} isn't listed: everyone gets it automatically.} other {{roles} aren't listed: everyone gets them automatically.}}",
-        "createRole": "Need something else? <button>Create a role</button>."
+        "createRole": "Need something else? <button>Create a role</button>.",
+        "linkedRoleUnavailable": "The role in the link cannot be assigned. Select a role below."
+      },
+      "scope": {
+        "intro": "A role given for a bigger scope also covers everything inside it.",
+        "none": "This role can't be given at any scope offered here.",
+        "plugin": {
+          "description": "Only inside a single plugin."
+        },
+        "group": {
+          "description": "Manage a single group and its members."
+        },
+        "role": {
+          "description": "Manage a single role and who has it."
+        },
+        "user": {
+          "description": "Only what belongs to that user, such as their conversations."
+        },
+        "whitelist": {
+          "description": "Who may sign up to Sparkth."
+        },
+        "global": {
+          "description": "Everywhere, including everything listed here.",
+          "warning": "<strong>This applies everywhere in Sparkth</strong>, including every plugin and every user's records."
+        },
+        "plugins": {
+          "which": "Which plugin",
+          "placeholder": "Search plugins by name",
+          "loadFailed": "Couldn't load the plugins. Try again later."
+        },
+        "groups": {
+          "which": "Which group",
+          "placeholder": "Search groups by name"
+        },
+        "roles": {
+          "which": "Which role",
+          "placeholder": "Search roles by name"
+        },
+        "users": {
+          "which": "Which user",
+          "hint": "Type at least {min, number} letters, then pick one user.",
+          "noMatches": "No user matches “{search}”."
+        }
       },
       "next": "Next",
       "back": "Back",
       "cancel": "Cancel",
+      "errors": {
+        "alreadyAssigned": "A user or group you selected already has this role at this scope, so nothing was assigned. Return to the first step and remove them.",
+        "notAllowedAtScope": "This role can't be given at the scope you chose. Return to the previous step and choose a different scope.",
+        "failed": "Couldn't assign the role. Try again.",
+        "notFound": "The role, or a user or group you selected, no longer exists. Return to the earlier steps and review your selection.",
+        "refused": "You don't have permission to assign this role. Return to the previous step and select a different role."
+      },
+      "done": {
+        "title": "{role} assigned to {assignees} {scope, select, global {across the whole platform} whitelist {for the registration whitelist} plugin {in the {scopeObject} plugin} group {in the {scopeObject} group} role {for the {scopeObject} role} user {in {scopeObject}'s records} other {in {scopeObject}}}.",
+        "note": "It works right away and is recorded in the audit log.",
+        "back": "Back to People & access",
+        "backToRole": "Back to {role}"
+      },
       "users": {
         "label": "Find users",
         "placeholder": "Search by name, email or username",
@@ -297,6 +353,11 @@
         "noMatches": "No user matches “{search}”. Users need a Sparkth account before they can get a role.",
         "limitReached": "You've added {max, number} users, the most one assignment can take.",
         "selectedLabel": "Selected users"
+      },
+      "plugins": {
+        "listLabel": "Matching plugins",
+        "showAll": "Show all plugins",
+        "noMatches": "No plugin matches “{search}”."
       },
       "groups": {
         "label": "Find groups",

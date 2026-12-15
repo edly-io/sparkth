@@ -35,6 +35,9 @@ of any subagent that writes code.
 
 - Prefix a function that retrieves something with `get_`, and a function that creates something with
   `create_`.
+- A function that builds a value and returns it starts with `get_`, never `build_`. This holds for a public
+  function and a private helper alike: `get_foo_filter`, not `build_foo_filter`, and `_get_foo_dependency`,
+  not `_build_foo_dependency`.
 - When one call must do both, write the get function and the create function separately, then a
   `get_or_create_` factory that only combines them, with this structure:
 

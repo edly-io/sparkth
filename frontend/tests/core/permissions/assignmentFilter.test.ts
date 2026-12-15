@@ -44,8 +44,8 @@ describe("getAssignmentFilters", () => {
 
   it("asks for the kinds of place the filter names", () => {
     expect(getAssignmentFilters("where:plugin where:GROUP", ROLES).scopes).toEqual([
-      "plugin",
       "group",
+      "plugin",
     ]);
   });
 
