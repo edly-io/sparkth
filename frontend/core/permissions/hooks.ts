@@ -178,12 +178,12 @@ export function usePagedList<T>(
   return { list, loadMore, remove };
 }
 
-/** Gives the name people read for a scope; one without a name, such as a plugin's own, as it is. */
+/** Gives the name people read for a scope; one without a name, such as a plugin's own, capitalised. */
 export function useScopeLabel(): (scope: string) => string {
   const t = useTranslations("permissions.people");
   return (scope) => {
     const named = PERMISSION_SCOPES.find((known) => known === scope);
-    return named ? t(`scopes.${named}`) : scope;
+    return named ? t(`scopes.${named}`) : scope.charAt(0).toLocaleUpperCase() + scope.slice(1);
   };
 }
 
