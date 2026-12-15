@@ -216,6 +216,26 @@
             "ownAccess": "Este es tu propio acceso. Puede que después no puedas gestionar los roles.",
             "ownRecords": "{name} puede perder el acceso a sus propias conversaciones, claves de IA y archivos."
           }
+        },
+        "history": {
+          "label": "Historial del rol",
+          "loading": "Cargando el historial…",
+          "failed": "No se pudo cargar el historial. Inténtalo de nuevo más tarde.",
+          "empty": "Todavía no hay cambios registrados para este rol.",
+          "events": {
+            "created": "<strong>{actor}</strong> creó el rol",
+            "updated": "<strong>{actor}</strong> actualizó el rol",
+            "renamed": "<strong>{actor}</strong> cambió el nombre del rol de «{from}» a «{to}»",
+            "described": "<strong>{actor}</strong> cambió la descripción del rol",
+            "renamedAndDescribed": "<strong>{actor}</strong> cambió el nombre del rol de «{from}» a «{to}» y su descripción",
+            "permissionGranted": "<strong>{actor}</strong> concedió el permiso «{permission}»",
+            "permissionRevoked": "<strong>{actor}</strong> revocó el permiso «{permission}»",
+            "assigned": "<strong>{actor}</strong> asignó el rol a <strong>{name}</strong>",
+            "revoked": "<strong>{actor}</strong> revocó el rol a <strong>{name}</strong>",
+            "other": "<strong>{actor}</strong> hizo otro cambio"
+          },
+          "unknownPerson": "persona n.º {id}",
+          "deletedGroup": "un grupo eliminado"
         }
       },
       "cancel": "Cancelar"
