@@ -4,6 +4,7 @@ This module was generated with LLM (Claude) assistance.
 """
 
 from functools import partial
+from urllib.parse import quote
 
 from aiohttp import ClientError
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -57,13 +58,56 @@ def _get_blocks_inside(locator: str, created: dict[str, BlockChange]) -> set[str
     return inside
 
 
-async def _delete_block(client: OpenEdxApiClient, course_key: str, locator: str) -> UndoResult:
+async def _get_children(client: OpenEdxApiClient, locator: str) -> list[str]:
+    """Return the usage keys of the blocks a block holds in Studio right now, drafts included.
+
+    Raises:
+        LMSRequestError: Studio refuses the request.
+        ValueError: Studio's answer does not list the children by usage key.
+    """
+    answer = await client.get(client.studio_url, f"api/contentstore/v1/container/{quote(locator, safe='')}/children")
+    children = answer.get("children")
+    if not isinstance(children, list):
+        raise ValueError("Studio's answer lists no children")
+    keys = [child.get("block_id") if isinstance(child, dict) else None for child in children]
+    if not all(isinstance(key, str) for key in keys):
+        raise ValueError("Studio's answer names a child without a usage key")
+    return [key for key in keys if isinstance(key, str)]
+
+
+async def _holds_other_content(client: OpenEdxApiClient, locator: str, created: dict[str, BlockChange]) -> bool:
+    """Say whether a block holds, at any depth, a block the reply did not create.
+
+    Deleting a block deletes all it holds, so a block that holds anything else must stay.
+
+    Raises:
+        LMSRequestError: Studio refuses to list a block's children.
+        ValueError: Studio's answer cannot be read.
+    """
+    for child in await _get_children(client, locator):
+        if child not in created or await _holds_other_content(client, child, created):
+            return True
+    return False
+
+
+async def _delete_block(
+    client: OpenEdxApiClient, course_key: str, locator: str, created: dict[str, BlockChange]
+) -> UndoResult:
     """Remove one block from Studio and say what became of it.
+
+    The block is removed only when everything it holds now is something the reply created.
 
     Raises:
         AuthenticationError: Studio no longer accepts the author's token.
     """
     try:
+        if await _holds_other_content(client, locator, created):
+            logger.info(f"Kept a block of user {client.user_id} that now holds content its reply did not create")
+            detail = _(
+                "This block now holds content that this reply did not create. "
+                "Remove it in Studio if you still want it gone."
+            )
+            return UndoResult(locator=locator, status=UndoStatus.FAILED, detail=str(detail))
         await client.delete(client.studio_url, get_xblock_endpoint(course_key, locator))
     except LMSRequestError as e:
         if e.status_code == 404:
@@ -84,8 +128,9 @@ async def _delete_blocks(
 ) -> dict[str, UndoResult]:
     """Remove the blocks a reply created from Studio, children before their parents.
 
-    A block already marked undone, or inside a block removed here, is not asked for again. Once
-    Studio stops accepting the author's token, every block left fails with that reason.
+    A block already marked undone, or inside a block removed here, is not asked for again. A block
+    that now holds anything the reply did not create is kept. Once Studio stops accepting the
+    author's token, every block left fails with that reason.
 
     Args:
         locators: The usage keys to remove, each one a block the reply created.
@@ -106,7 +151,7 @@ async def _delete_blocks(
             results[locator] = UndoResult(locator=locator, status=UndoStatus.FAILED, detail=expired)
         else:
             try:
-                results[locator] = await _delete_block(client, course_key, locator)
+                results[locator] = await _delete_block(client, course_key, locator, created)
             except AuthenticationError as e:
                 logger.warning(f"Studio stopped accepting the token of user {client.user_id} during an undo")
                 expired = e.message
@@ -122,7 +167,8 @@ async def undo_changes(
     """Remove blocks a reply created from the author's course, and record which changes no longer stand.
 
     Only a block the named reply lists as created, in the course its conversation is about, is ever
-    removed. Any other usage key is answered as not in the change set. Removing a block also
+    removed, and only while everything it holds in Studio is something that reply created. Any
+    other usage key is answered as not in the change set. Removing a block also
     removes what the reply created inside it, so those changes are marked undone with it. What
     could be removed stays removed when another block fails.
 

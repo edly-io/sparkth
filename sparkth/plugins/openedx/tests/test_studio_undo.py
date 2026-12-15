@@ -6,8 +6,8 @@ Compose is driven through its REST routes only, as Studio drives it.
 import json
 from functools import partial
 from typing import Any
-from unittest.mock import MagicMock, patch
-from urllib.parse import quote
+from unittest.mock import AsyncMock, MagicMock, patch
+from urllib.parse import quote, unquote
 
 import pytest
 from httpx import AsyncClient
@@ -72,6 +72,9 @@ def get_change(locator: str, parent: str, block_type: str = "html", action: str 
     )
 
 
+# What Studio holds once the reply has built its section: each block inside the one before it.
+BUILT_TREE = {SECTION: [SUBSECTION], SUBSECTION: [NEW_UNIT], NEW_UNIT: [HTML]}
+
 # A section the reply built from the top down, each block inside the one before it.
 BUILT_SECTION = [
     get_change(SECTION, COURSE_BLOCK, "chapter"),
@@ -117,11 +120,49 @@ def get_delete_url(locator: str) -> str:
     return f"{STUDIO}/api/contentstore/v0/xblock/{COURSE_KEY}/{quote(locator, safe='')}"
 
 
-def get_deleted(http: MagicMock) -> list[str]:
-    """The URL of every block ``http`` was asked to delete, in order; any other request fails the test."""
-    calls = [(str(call.args[0]), str(call.args[1])) for call in http.request.call_args_list]
-    assert all(method == "DELETE" for method, _url in calls), calls
-    return [url for _method, url in calls]
+class FakeStudio:
+    """Studio's side of an undo: what each block holds now, and what Studio answers when asked to delete it.
+
+    Attributes:
+        children: The blocks each block holds, by usage key. A block that is not listed holds none.
+        delete_statuses: The status Studio answers a block's deletion with; 204 when the block is not listed.
+        deleted: The blocks Studio was asked to delete, in order.
+        authorizations: The Authorization header of each request, in order.
+    """
+
+    def __init__(
+        self, children: dict[str, list[str]] | None = None, delete_statuses: dict[str, int] | None = None
+    ) -> None:
+        self.children = {parent: list(inside) for parent, inside in (children or {}).items()}
+        self.delete_statuses = delete_statuses or {}
+        self.deleted: list[str] = []
+        self.authorizations: list[str] = []
+        self.closed = False
+        self.close = AsyncMock()
+
+    def request(self, method: str, url: str, **kwargs: Any) -> AsyncMock:
+        """Answer a listing of a block's children, or the deletion of a block; any other request fails the test."""
+        self.authorizations.append(kwargs["headers"]["Authorization"])
+        if str(method) == "GET" and url.endswith("/children"):
+            locator = unquote(url.removesuffix("/children").rsplit("/", 1)[-1])
+            listed = [{"block_id": child, "name": "Block"} for child in self.children.get(locator, [])]
+            return http_response(200, json.dumps({"children": listed}))
+        assert str(method) == "DELETE", (method, url)
+        locator = unquote(url.rsplit("/", 1)[-1])
+        self.deleted.append(locator)
+        status = self.delete_statuses.get(locator, 204)
+        if status < 300:
+            for inside in self.children.values():
+                if locator in inside:
+                    inside.remove(locator)
+        return http_response(status, "")
+
+
+def get_deleted(http: FakeStudio | MagicMock) -> list[str]:
+    """The URL of every block Studio was asked to delete, in order."""
+    if isinstance(http, FakeStudio):
+        return [get_delete_url(locator) for locator in http.deleted]
+    return [str(call.args[1]) for call in http.request.call_args_list if str(call.args[0]) == "DELETE"]
 
 
 def get_statuses(response: Any) -> dict[str, str]:
@@ -146,7 +187,7 @@ class TestCreatedBlocksAreRemoved:
         conversation_id, message_id = await seed_reply(
             client, headers, key_id, [get_change(HTML, UNIT), get_change(OTHER_HTML, UNIT)]
         )
-        http = get_studio_http(http_response(204, ""))
+        http = FakeStudio()
 
         with patch("sparkth.lib.http.ClientSession", return_value=http):
             response = await client.post(
@@ -157,7 +198,7 @@ class TestCreatedBlocksAreRemoved:
         assert response.json()["results"] == [{"locator": HTML, "status": "undone", "detail": None}]
         assert get_undone(response.json()["change_set"]) == {HTML: True, OTHER_HTML: False}
         assert get_deleted(http) == [get_delete_url(HTML)]
-        assert http.request.call_args.kwargs["headers"]["Authorization"] == f"Jwt {AUTHOR_TOKEN}"
+        assert http.authorizations[-1] == f"Jwt {AUTHOR_TOKEN}"
         reloaded = await client.get(f"{CONVERSATIONS_URL}/{conversation_id}", headers=headers)
         assert get_undone(reloaded.json()["messages"][-1]["change_set"]) == {HTML: True, OTHER_HTML: False}
 
@@ -166,7 +207,7 @@ class TestCreatedBlocksAreRemoved:
     ) -> None:
         headers = await open_session()
         conversation_id, message_id = await seed_reply(client, headers, key_id, BUILT_SECTION)
-        http = get_studio_http(*(http_response(204, "") for _block in BUILT_SECTION))
+        http = FakeStudio(BUILT_TREE)
         body = get_undo_body(conversation_id, message_id, SECTION, HTML, SUBSECTION, NEW_UNIT)
 
         with patch("sparkth.lib.http.ClientSession", return_value=http):
@@ -181,7 +222,7 @@ class TestCreatedBlocksAreRemoved:
     ) -> None:
         headers = await open_session()
         conversation_id, message_id = await seed_reply(client, headers, key_id, BUILT_SECTION)
-        http = get_studio_http(http_response(204, ""))
+        http = FakeStudio(BUILT_TREE)
 
         with patch("sparkth.lib.http.ClientSession", return_value=http):
             first = await client.post(
@@ -199,7 +240,7 @@ class TestCreatedBlocksAreRemoved:
     async def test_a_block_studio_no_longer_has_counts_as_gone(self, client: AsyncClient, key_id: int) -> None:
         headers = await open_session()
         conversation_id, message_id = await seed_reply(client, headers, key_id, [get_change(HTML, UNIT)])
-        http = get_studio_http(http_response(404, "{}"))
+        http = FakeStudio(delete_statuses={HTML: 404})
 
         with patch("sparkth.lib.http.ClientSession", return_value=http):
             response = await client.post(
@@ -216,7 +257,7 @@ class TestCreatedBlocksAreRemoved:
         conversation_id, message_id = await seed_reply(
             client, headers, key_id, [get_change(HTML, UNIT), get_change(OTHER_HTML, UNIT)]
         )
-        http = get_studio_http(http_response(500, "boom"), http_response(204, ""))
+        http = FakeStudio(delete_statuses={HTML: 500})
         body = get_undo_body(conversation_id, message_id, HTML, OTHER_HTML)
 
         with patch("sparkth.lib.http.ClientSession", return_value=http):
@@ -236,7 +277,7 @@ class TestCreatedBlocksAreRemoved:
         conversation_id, message_id = await seed_reply(
             client, headers, key_id, [get_change(HTML, UNIT), get_change(OTHER_HTML, UNIT)]
         )
-        http = get_studio_http(http_response(401, "expired"))
+        http = FakeStudio(delete_statuses={HTML: 401, OTHER_HTML: 401})
         body = get_undo_body(conversation_id, message_id, HTML, OTHER_HTML)
 
         with patch("sparkth.lib.http.ClientSession", return_value=http):
@@ -251,12 +292,82 @@ class TestCreatedBlocksAreRemoved:
 
 
 class TestOnlyWhatTheReplyCreatedIsEverDeleted:
+    HOLDS_OTHER_CONTENT = (
+        "This block now holds content that this reply did not create. Remove it in Studio if you still want it gone."
+    )
+
+    async def test_a_container_that_holds_only_what_the_reply_created_is_deleted(
+        self, client: AsyncClient, key_id: int
+    ) -> None:
+        headers = await open_session()
+        conversation_id, message_id = await seed_reply(client, headers, key_id, BUILT_SECTION)
+        studio = FakeStudio(BUILT_TREE)
+
+        with patch("sparkth.lib.http.ClientSession", return_value=studio):
+            response = await client.post(
+                UNDO_URL, json=get_undo_body(conversation_id, message_id, SECTION), headers=headers
+            )
+
+        assert get_statuses(response) == {SECTION: "undone"}
+        assert studio.deleted == [SECTION]
+
+    @pytest.mark.parametrize("holder", [SECTION, SUBSECTION, NEW_UNIT], ids=["section", "subsection", "unit"])
+    async def test_a_container_the_author_added_a_block_to_is_not_deleted_at_any_depth(
+        self, client: AsyncClient, key_id: int, holder: str
+    ) -> None:
+        headers = await open_session()
+        conversation_id, message_id = await seed_reply(client, headers, key_id, BUILT_SECTION)
+        tree = {**BUILT_TREE, holder: [*BUILT_TREE[holder], NEVER_CREATED]}
+        studio = FakeStudio(tree)
+
+        with patch("sparkth.lib.http.ClientSession", return_value=studio):
+            response = await client.post(
+                UNDO_URL, json=get_undo_body(conversation_id, message_id, SECTION), headers=headers
+            )
+
+        [result] = response.json()["results"]
+        assert (result["status"], result["detail"]) == ("failed", self.HOLDS_OTHER_CONTENT)
+        assert studio.deleted == []
+        assert set(get_undone(response.json()["change_set"]).values()) == {False}
+
+    async def test_a_container_a_later_reply_added_a_block_to_is_not_deleted(
+        self, client: AsyncClient, key_id: int
+    ) -> None:
+        headers = await open_session()
+        conversation_id, message_id = await seed_reply(client, headers, key_id, BUILT_SECTION)
+        await seed_reply(client, headers, key_id, [get_change(OTHER_HTML, NEW_UNIT)], conversation_id)
+        studio = FakeStudio({**BUILT_TREE, NEW_UNIT: [HTML, OTHER_HTML]})
+
+        with patch("sparkth.lib.http.ClientSession", return_value=studio):
+            response = await client.post(
+                UNDO_URL, json=get_undo_body(conversation_id, message_id, NEW_UNIT, HTML), headers=headers
+            )
+
+        assert get_statuses(response) == {NEW_UNIT: "failed", HTML: "undone"}
+        assert studio.deleted == [HTML]
+        assert get_undone(response.json()["change_set"])[NEW_UNIT] is False
+
+    async def test_a_container_whose_content_studio_cannot_list_is_not_deleted(
+        self, client: AsyncClient, key_id: int
+    ) -> None:
+        headers = await open_session()
+        conversation_id, message_id = await seed_reply(client, headers, key_id, [get_change(NEW_UNIT, SUBSECTION)])
+        http = get_studio_http(http_response(500, "boom"))
+
+        with patch("sparkth.lib.http.ClientSession", return_value=http):
+            response = await client.post(
+                UNDO_URL, json=get_undo_body(conversation_id, message_id, NEW_UNIT), headers=headers
+            )
+
+        assert get_statuses(response) == {NEW_UNIT: "failed"}
+        assert get_deleted(http) == []
+
     async def test_a_block_the_reply_does_not_list_is_rejected_and_never_deleted(
         self, client: AsyncClient, key_id: int
     ) -> None:
         headers = await open_session()
         conversation_id, message_id = await seed_reply(client, headers, key_id, [get_change(HTML, UNIT)])
-        http = get_studio_http(http_response(204, ""))
+        http = FakeStudio()
         body = get_undo_body(conversation_id, message_id, NEVER_CREATED, UNIT, HTML)
 
         with patch("sparkth.lib.http.ClientSession", return_value=http):
@@ -273,7 +384,7 @@ class TestOnlyWhatTheReplyCreatedIsEverDeleted:
         headers = await open_session()
         updated = get_change(HTML, UNIT, action="updated")
         conversation_id, message_id = await seed_reply(client, headers, key_id, [updated])
-        http = get_studio_http()
+        http = FakeStudio()
 
         with patch("sparkth.lib.http.ClientSession", return_value=http):
             response = await client.post(
@@ -289,7 +400,7 @@ class TestOnlyWhatTheReplyCreatedIsEverDeleted:
         headers = await open_session()
         conversation_id, first_message = await seed_reply(client, headers, key_id, [get_change(HTML, UNIT)])
         await seed_reply(client, headers, key_id, [get_change(OTHER_HTML, UNIT)], conversation_id)
-        http = get_studio_http()
+        http = FakeStudio()
 
         with patch("sparkth.lib.http.ClientSession", return_value=http):
             response = await client.post(
@@ -305,7 +416,7 @@ class TestOnlyWhatTheReplyCreatedIsEverDeleted:
         headers = await open_session()
         conversation_id, _message_id = await seed_reply(client, headers, key_id, [get_change(HTML, UNIT)])
         _other_conversation, other_message = await seed_reply(client, headers, key_id, [get_change(OTHER_HTML, UNIT)])
-        http = get_studio_http()
+        http = FakeStudio()
 
         with patch("sparkth.lib.http.ClientSession", return_value=http):
             response = await client.post(
@@ -331,7 +442,7 @@ class TestOnlyWhatTheReplyCreatedIsEverDeleted:
         other_headers = {
             "Authorization": f"Bearer {create_access_token({'sub': 'author2', STUDIO_SITE_CLAIM: SITE_ID})}"
         }
-        http = get_studio_http()
+        http = FakeStudio()
 
         with patch("sparkth.lib.http.ClientSession", return_value=http):
             response = await client.post(
@@ -345,7 +456,7 @@ class TestOnlyWhatTheReplyCreatedIsEverDeleted:
 class TestWhoMayUndo:
     async def undo(self, client: AsyncClient, headers: dict[str, str], conversation_id: str, message_id: int) -> Any:
         """Ask to undo the reply's html block, with Studio ready to delete it."""
-        self.http = get_studio_http(http_response(204, ""))
+        self.http = FakeStudio()
         with patch("sparkth.lib.http.ClientSession", return_value=self.http):
             return await client.post(UNDO_URL, json=get_undo_body(conversation_id, message_id, HTML), headers=headers)
 
