@@ -17,24 +17,27 @@ export function GroupList({ groups }: { groups: GroupResponse[] }) {
       {groups.map((group) => (
         <li
           key={group.id}
-          className="relative flex flex-wrap items-center gap-4 px-4 py-3 focus-within:bg-surface-variant hover:bg-surface-variant"
+          className="relative flex items-center gap-4 px-4 py-3 focus-within:bg-surface-variant hover:bg-surface-variant"
         >
           <GroupAvatar />
-          <div className="min-w-0 flex-1 basis-48 break-words">
-            {/* The link covers the whole row, so the row opens the group wherever it is clicked. */}
-            <Link
-              href={getGroupPath(group.id)}
-              className="font-medium text-foreground after:absolute after:inset-0"
-            >
-              {group.name}
-            </Link>
-            {group.description && (
-              <p className="mt-1 text-sm text-muted-foreground">{group.description}</p>
-            )}
+          {/* Wraps apart from the avatar, so on a narrow row the counts drop under the name. */}
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
+            <div className="min-w-0 flex-1 basis-48 break-words">
+              {/* The link covers the whole row, so the row opens the group wherever it is clicked. */}
+              <Link
+                href={getGroupPath(group.id)}
+                className="font-medium text-foreground after:absolute after:inset-0"
+              >
+                {group.name}
+              </Link>
+              {group.description && (
+                <p className="mt-1 text-sm text-muted-foreground">{group.description}</p>
+              )}
+            </div>
+            <p className="whitespace-nowrap text-sm text-muted-foreground">
+              {t("counts", { members: group.member_count, roles: group.role_count })}
+            </p>
           </div>
-          <p className="whitespace-nowrap text-sm text-muted-foreground">
-            {t("counts", { members: group.member_count, roles: group.role_count })}
-          </p>
         </li>
       ))}
     </ul>

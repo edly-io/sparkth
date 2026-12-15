@@ -40,6 +40,16 @@ describe("GroupPage", () => {
       "href",
       GROUPS_PATH,
     );
+    expect(within(breadcrumb).getByText("Reviewers")).toHaveAttribute("aria-current", "page");
+  });
+
+  it("shows no group and no note while the group loads", () => {
+    getGroup.mockReturnValue(new Promise(() => {}));
+    renderWithIntl(<GroupPage />);
+
+    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
   });
 
   it.each([

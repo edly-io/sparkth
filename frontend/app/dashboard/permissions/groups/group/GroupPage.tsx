@@ -7,8 +7,8 @@ import { Spinner } from "@/core/components/ui/Spinner";
 import { getGroup } from "@/core/permissions/client";
 import { PermissionsBreadcrumb } from "@/core/permissions/components/layout/PermissionsBreadcrumb";
 import { GroupHeader } from "@/core/permissions/components/ui/GroupHeader";
+import { useLoadById } from "@/core/permissions/hooks";
 import { GROUPS_PATH } from "@/core/permissions/paths";
-import { useLoadById } from "@/lib/api/hooks";
 import { useIdParam } from "@/lib/navigation/hooks";
 
 /** A group's page: the group named by `id` in the address, under a trail back to the groups. */
