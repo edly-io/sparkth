@@ -15,8 +15,9 @@ import type { GroupCreate } from "@/core/permissions/types";
 import { usePermissionCheck } from "@/lib/permissions/hooks";
 
 /**
- * The Groups tab: the groups the signed-in user may read, with their member and role counts.
- * Those who may create groups get a Create group button; a new group's page opens once created.
+ * The Groups tab: the groups the signed-in user may read, with their member and role counts, under
+ * a line saying what a group is for. Those who may create groups get a Create group button; a new
+ * group's page opens once created.
  */
 export default function GroupsPage() {
   const t = useTranslations("permissions.groups");

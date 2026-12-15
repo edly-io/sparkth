@@ -64,6 +64,17 @@ describe("GroupsPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("takes the dialog away when it is cancelled", async () => {
+    listGroups.mockResolvedValue([]);
+    renderWithIntl(<GroupsPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Create group" }));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(createGroup).not.toHaveBeenCalled();
+  });
+
   it("stays on the tab, with the dialog open, when creating fails", async () => {
     listGroups.mockResolvedValue([]);
     createGroup.mockRejectedValue(new Error("boom"));

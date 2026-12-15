@@ -16,9 +16,10 @@ import { useFormSubmit } from "@/core/permissions/hooks";
 import type { GroupCreate } from "@/core/permissions/types";
 
 /**
- * Asks for a new group's name and description and calls `onCreate` with them, trimmed. Render it
- * only while it should be open. Closes once created; stays open with a message when the name is
- * taken or creating fails, and can't be closed while creating.
+ * Asks for a new group's name and description and calls `onCreate` with them, trimmed, an empty
+ * description as none. Render it only while it should be open. It stays open and busy once the
+ * group is created, for the caller to take away or leave the page; it stays open with a message
+ * when the name is taken or creating fails, and can't be closed while creating.
  */
 export function CreateGroupDialog({
   onCreate,
@@ -40,10 +41,9 @@ export function CreateGroupDialog({
           <DialogDescription>{t("create.intro")}</DialogDescription>
         </DialogHeader>
         <form
-          onSubmit={handleSubmit(async () => {
-            await onCreate({ name: name.trim(), description: description.trim() || null });
-            onClose();
-          })}
+          onSubmit={handleSubmit(() =>
+            onCreate({ name: name.trim(), description: description.trim() || null }),
+          )}
           className="space-y-4"
         >
           <NameAndDescriptionFields

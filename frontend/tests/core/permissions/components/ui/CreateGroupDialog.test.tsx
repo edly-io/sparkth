@@ -26,7 +26,7 @@ describe("CreateGroupDialog", () => {
     expect(create).toBeEnabled();
   });
 
-  it("creates the group with its name and description trimmed, then closes", async () => {
+  it("creates the group with its name and description trimmed, and stays busy for the caller to close", async () => {
     const { onCreate, onClose } = renderDialog();
 
     await userEvent.type(screen.getByLabelText("Name"), "  CS staff ");
@@ -37,7 +37,8 @@ describe("CreateGroupDialog", () => {
       name: "CS staff",
       description: "Computer science instructors.",
     });
-    expect(onClose).toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
   });
 
   it("creates a group with no description when it's left empty", async () => {
@@ -92,7 +93,9 @@ describe("CreateGroupDialog", () => {
     await userEvent.type(screen.getByLabelText("Name"), "CS staff");
     await userEvent.click(screen.getByRole("button", { name: "Create" }));
     await userEvent.keyboard("{Escape}");
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
 
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
