@@ -5,6 +5,7 @@ import type { ScopeName } from "@/lib/permissions/names";
 
 export type RoleResponse = Schema<"RoleResponse">;
 export type GroupResponse = Schema<"GroupResponse">;
+export type GroupCreate = Schema<"GroupCreate">;
 export type RoleCreate = Schema<"RoleCreate">;
 export type RoleUpdate = Schema<"RoleUpdate">;
 export type PermissionResponse = Schema<"PermissionResponse">;

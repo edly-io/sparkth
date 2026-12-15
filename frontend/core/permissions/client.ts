@@ -1,5 +1,6 @@
 import { api, bearer, call, type paths } from "@/lib/api";
 import type {
+  GroupCreate,
   GroupResponse,
   GroupRoleAssignmentResponse,
   PermissionResponse,
@@ -32,6 +33,13 @@ export async function getRole(token: string, roleId: number): Promise<RoleRespon
 export async function listGroups(token: string): Promise<GroupResponse[]> {
   return call<GroupResponse[]>(() =>
     api.GET("/api/v1/permissions/groups", { headers: bearer(token) }),
+  );
+}
+
+/** Creates a group with no members or roles, and returns it. */
+export async function createGroup(token: string, group: GroupCreate): Promise<GroupResponse> {
+  return call<GroupResponse>(() =>
+    api.POST("/api/v1/permissions/groups", { body: group, headers: bearer(token) }),
   );
 }
 

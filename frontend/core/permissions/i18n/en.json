@@ -229,7 +229,19 @@
       "detail": {
         "notFound": "This group doesn't exist.",
         "loadFailed": "Couldn't load the group. Try again later."
-      }
+      },
+      "intro": "Everyone in a group gets the roles the group has. Open a group to manage its members and roles.",
+      "create": {
+        "button": "Create group",
+        "title": "Create group",
+        "intro": "Name it after the people in it.",
+        "submit": "Create",
+        "failed": "Couldn't create the group. Try again."
+      },
+      "form": {
+        "nameTaken": "A group with this name already exists."
+      },
+      "cancel": "Cancel"
     },
     "assign": {
       "title": "Assign role",

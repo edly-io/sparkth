@@ -229,7 +229,19 @@
       "detail": {
         "notFound": "Ce groupe n'existe pas.",
         "loadFailed": "Impossible de charger le groupe. Réessayez plus tard."
-      }
+      },
+      "intro": "Chaque membre d'un groupe reçoit les rôles du groupe. Ouvrez un groupe pour gérer ses membres et ses rôles.",
+      "create": {
+        "button": "Créer un groupe",
+        "title": "Créer un groupe",
+        "intro": "Nommez-le d'après les personnes qui en font partie.",
+        "submit": "Créer",
+        "failed": "Impossible de créer le groupe. Réessayez."
+      },
+      "form": {
+        "nameTaken": "Un groupe porte déjà ce nom."
+      },
+      "cancel": "Annuler"
     },
     "assign": {
       "title": "Attribuer un rôle",
