@@ -23,6 +23,7 @@ from sparkth.api.v1.permissions.schemas import (
     GroupRoleAssignmentResponse,
     GroupUpdate,
 )
+from sparkth.api.v1.permissions.utils import get_scope_object_ids
 from sparkth.core.permissions import groups as group_engine
 from sparkth.core.permissions.models import Group
 from sparkth.core.permissions.roles import list_roles
@@ -36,7 +37,7 @@ from sparkth.lib.permissions import (
     GROUP_UPDATE,
     object_id_str_to_int,
 )
-from sparkth.lib.permissions.scopes import GROUP
+from sparkth.lib.permissions.scopes import GROUP, PermissionScopeObject
 from sparkth.services.users.service import get_user
 
 router = APIRouter()
@@ -69,11 +70,12 @@ def _create_group_response(group: Group, member_counts: dict[int, int], role_cou
 
 @router.get("", response_model=list[GroupResponse])
 async def list_groups(
-    accessible_ids: set[str] | None = Depends(GROUP_READ.require_for_any_object(GROUP)),
+    accessible_scope_objects: set[PermissionScopeObject] | None = Depends(GROUP_READ.require_for_any_object(GROUP)),
     session: AsyncSession = Depends(get_async_session),
 ) -> list[GroupResponse]:
     """List the groups the caller may read. Returns the details of each group."""
-    groups = await group_engine.list_groups(object_id_str_to_int(accessible_ids), session)
+    readable_group_ids = object_id_str_to_int(get_scope_object_ids(accessible_scope_objects))
+    groups = await group_engine.list_groups(readable_group_ids, session)
     group_ids = [group.id for group in groups if group.id is not None]
     member_counts = await group_engine.get_group_member_counts(group_ids, session)
     role_counts = await group_engine.get_group_role_counts(group_ids, session)
