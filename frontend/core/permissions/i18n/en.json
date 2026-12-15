@@ -246,7 +246,7 @@
             "suggestions": "Filter suggestions",
             "from": "On or after a date, as YYYY-MM-DD",
             "to": "On or before a date, as YYYY-MM-DD",
-            "invalid": "Enter valid dates as YYYY-MM-DD. The start date must be before the end date.",
+            "invalid": "Enter valid dates as YYYY-MM-DD. The start date must be on or before the end date.",
             "noMatches": "No changes in this period."
           }
         }

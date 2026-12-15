@@ -350,7 +350,7 @@ describe("RoleHistory", () => {
       await userEvent.type(screen.getByRole("combobox", { name: "Filter history" }), "from:soon");
 
       expect(await screen.findByRole("status")).toHaveTextContent(
-        "Enter valid dates as YYYY-MM-DD. The start date must be before the end date.",
+        "Enter valid dates as YYYY-MM-DD. The start date must be on or before the end date.",
       );
       expect(screen.getByRole("list", { name: "Role history" })).toBeInTheDocument();
       expect(fetchAuditHistory).toHaveBeenCalledTimes(1);

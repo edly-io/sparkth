@@ -17,7 +17,8 @@ import {
 } from "@/core/permissions/historyFilter";
 import { usePagedList, type PageRequest } from "@/core/permissions/hooks";
 import type { PermissionResponse } from "@/core/permissions/types";
-import { SEARCH_DELAY_MS } from "@/core/users/constants";
+import { SEARCH_DELAY_MS } from "@/lib/search/constants";
+import { useDebouncedValue } from "@/lib/search/hooks";
 
 /** How many events a role's history shows before "show more". */
 export const HISTORY_PAGE_SIZE = 50;
@@ -35,21 +36,17 @@ export function RoleHistory({
 }) {
   const t = useTranslations("permissions.roles.detail.history");
   const [query, setQuery] = useState("");
-  // The query the timeline shows: the last typed one whose dates could be read, once the viewer has
-  // stopped typing. A date still being typed leaves the timeline as it is.
-  const [appliedQuery, setAppliedQuery] = useState("");
-  const [isInvalid, setIsInvalid] = useState(false);
+  const { period: typedPeriod, isInvalid } = getHistoryFilters(
+    useDebouncedValue(query, SEARCH_DELAY_MS),
+  );
+  const { from, to } = typedPeriod;
+  // The period the timeline shows: the last one typed whose dates could be read. A date that
+  // cannot be read leaves the timeline as it is.
+  const [period, setPeriod] = useState<AuditHistoryPeriod>({});
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      const typed = getHistoryFilters(query);
-      setIsInvalid(typed.isInvalid);
-      if (!typed.isInvalid) setAppliedQuery(query);
-    }, SEARCH_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [query]);
-
-  const { period } = getHistoryFilters(appliedQuery);
+    if (!isInvalid) setPeriod({ from, to });
+  }, [isInvalid, from, to]);
 
   return (
     <div className="space-y-4">
