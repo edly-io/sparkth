@@ -377,7 +377,11 @@ describe("useFormSubmit", () => {
 
     await act(() => result.current.handleSubmit(save)(submitEvent()));
 
-    expect(result.current).toMatchObject({ nameError: NAME_TAKEN, failed: false });
+    expect(result.current).toMatchObject({
+      submitting: false,
+      nameError: NAME_TAKEN,
+      failed: false,
+    });
   });
 
   it("reports and logs any other failure", async () => {
@@ -388,7 +392,11 @@ describe("useFormSubmit", () => {
       result.current.handleSubmit(() => Promise.reject(new Error("boom")))(submitEvent()),
     );
 
-    expect(result.current).toMatchObject({ nameError: undefined, failed: true });
+    expect(result.current).toMatchObject({
+      submitting: false,
+      nameError: undefined,
+      failed: true,
+    });
     expect(error).toHaveBeenCalled();
   });
 

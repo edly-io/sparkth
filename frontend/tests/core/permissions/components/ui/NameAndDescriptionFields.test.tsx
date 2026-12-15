@@ -42,6 +42,8 @@ describe("NameAndDescriptionFields", () => {
   it("shows the name's error under it", () => {
     renderFields("That name is taken.");
 
-    expect(screen.getByText("That name is taken.")).toBeInTheDocument();
+    const name = screen.getByLabelText("Name");
+    expect(name).toBeInvalid();
+    expect(name).toHaveAccessibleDescription("That name is taken.");
   });
 });
