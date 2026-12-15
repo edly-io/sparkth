@@ -90,6 +90,13 @@ describe("GroupMembers", () => {
     expect(screen.getByText("Showing 2 of 2 members")).toBeInTheDocument();
   });
 
+  it("counts a single member as one member", async () => {
+    listGroupMembers.mockResolvedValue(members(1));
+    renderWithIntl(<GroupMembers groupId={5} memberCount={1} />);
+
+    expect(await screen.findByText("Showing 1 of 1 member")).toBeInTheDocument();
+  });
+
   it("shows a page, says how many of all that is, and shows the next on asking", async () => {
     listGroupMembers
       .mockResolvedValueOnce(members(GROUP_MEMBERS_PAGE_SIZE + 1))

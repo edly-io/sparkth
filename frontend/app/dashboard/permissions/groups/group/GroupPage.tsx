@@ -8,7 +8,7 @@ import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
 import { Button } from "@/core/components/ui/Button";
 import { ConfirmDialog } from "@/core/components/ui/ConfirmDialog";
-import { Spinner } from "@/core/components/ui/Spinner";
+import { PageSpinner } from "@/core/components/ui/Spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/Tabs";
 import { deleteGroup, getGroup, updateGroup } from "@/core/permissions/client";
 import { PermissionsBreadcrumb } from "@/core/permissions/components/layout/PermissionsBreadcrumb";
@@ -21,6 +21,7 @@ import type { GroupUpdate } from "@/core/permissions/types";
 import { useIdParam } from "@/lib/navigation/hooks";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
 
+/** The group page's tabs, in the order shown. */
 const TABS = ["members"] as const;
 
 /**
@@ -33,11 +34,11 @@ export default function GroupPage() {
   const router = useRouter();
   const { token } = useAuth();
   const groupId = useIdParam("id");
-  const { state, update } = useLoadById(token, groupId, getGroup);
+  const { state, update } = useLoadById(token, groupId, getGroup, "group");
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [tab, setTab] = useState<(typeof TABS)[number]>("members");
-  const groupScope = { scope: "group", scopeObjectId: String(groupId) } as const;
+  const groupScope = { scope: "group", scopeObjectId: String(groupId) };
   const [canEdit, canDelete] = usePermissionChecks(groupId === null ? null : token, [
     { permission: "group.update", ...groupScope },
     { permission: "group.delete", ...groupScope },
@@ -49,11 +50,7 @@ export default function GroupPage() {
     case "failed":
       return <Alert severity="error">{t("detail.loadFailed")}</Alert>;
     case "loading":
-      return (
-        <div className="flex justify-center py-24">
-          <Spinner />
-        </div>
-      );
+      return <PageSpinner />;
   }
   if (!token) return null;
   const group = state.value;
@@ -109,9 +106,11 @@ export default function GroupPage() {
       </div>
       <Tabs value={tab} onValueChange={setTab} className="space-y-6">
         <TabsList aria-label={t("detail.tabs.label")}>
-          <TabsTrigger value="members">
-            {t("detail.tabs.members", { count: group.member_count })}
-          </TabsTrigger>
+          {TABS.map((key) => (
+            <TabsTrigger key={key} value={key}>
+              {t(`detail.tabs.${key}`, { count: group.member_count })}
+            </TabsTrigger>
+          ))}
         </TabsList>
         <TabsContent value="members">
           <GroupMembers groupId={group.id} memberCount={group.member_count} />
