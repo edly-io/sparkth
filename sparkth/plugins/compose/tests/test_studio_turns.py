@@ -313,6 +313,30 @@ class TestTheSitesAIKey:
         assert response.status_code == 503
         assert "Ask your site administrator" in response.json()["detail"]
 
+    async def test_an_author_cannot_choose_the_model_the_site_pays_for(
+        self, client: AsyncClient, session: AsyncSession, studio_session: FakeStudioSession
+    ) -> None:
+        studio_session.ai_key = await seed_site_key(session)
+        body = get_turn_body(context=get_context(), model_override="gpt-4o-mini")
+
+        response = await client.post(START_CONVERSATION_URL, json=body)
+
+        assert response.status_code == 403
+        assert response.json() == {"detail": "The model cannot be chosen for a turn that runs on the site's AI key."}
+        assert (await session.exec(select(Conversation))).all() == []
+
+    async def test_an_author_still_chooses_the_model_of_their_own_key(
+        self, client: AsyncClient, llm_config_id: int, studio_session: FakeStudioSession
+    ) -> None:
+        get_provider = get_provider_stub()
+        body = get_turn_body(llm_config_id, context=get_context(), model_override="gpt-4o-mini")
+
+        with patch(GET_PROVIDER, get_provider), patch(COMPLETE_TURN, return_value=get_turn_answer()):
+            response = await client.post(START_CONVERSATION_URL, json=body)
+
+        assert response.status_code == 200, response.text
+        assert response.json()["model"] == "gpt-4o-mini"
+
     async def test_a_turn_outside_studio_still_needs_a_key(self, client: AsyncClient) -> None:
         response = await client.post(START_CONVERSATION_URL, json=get_turn_body())
 
@@ -369,6 +393,27 @@ class TestDocumentsFollowTheCoursesSetting:
         assert response.status_code == 403
         assert response.json() == {
             "detail": "Documents are switched off for this course. Remove the attachments and send your message again."
+        }
+        assert (await session.exec(select(Conversation))).all() == []
+
+    @pytest.mark.parametrize(
+        "attached",
+        [{"document_ids": [10]}, {"files": [{"name": "notes.txt", "text": "Cells", "size": 5}]}],
+        ids=["document-ids", "uploaded-files"],
+    )
+    async def test_a_studio_turn_that_names_no_course_takes_no_attachment(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        llm_config_id: int,
+        studio_session: FakeStudioSession,
+        attached: dict[str, Any],
+    ) -> None:
+        response = await client.post(START_CONVERSATION_URL, json=get_turn_body(llm_config_id, **attached))
+
+        assert response.status_code == 403
+        assert response.json() == {
+            "detail": "Attachments need a course. Send your message from a course page in Studio."
         }
         assert (await session.exec(select(Conversation))).all() == []
 
@@ -563,9 +608,14 @@ class TestTheChangeSet:
 
         events = get_stream_events(response)
         assert events[-2] == {"done": False, "status": "change_set", "changes": [CREATED_HTML_JSON]}
-        assert events[-1] == {"error": "The connection was interrupted. Please try again.", "done": True}
         [conversation] = (await session.exec(select(Conversation))).all()
         error_message = (await stored_messages(session, str(conversation.uuid)))[-1]
+        assert events[-1] == {
+            "error": "The connection was interrupted. Please try again.",
+            "done": True,
+            "conversation_id": str(conversation.uuid),
+            "message_id": error_message.id,
+        }
         assert error_message.is_error is True
         assert error_message.change_set == [CREATED_HTML_JSON]
 
@@ -593,6 +643,21 @@ class TestTheChangeSet:
 
         assert response.json()["change_set"] is None
 
+    async def test_a_turn_that_is_not_streamed_stores_what_it_wrote_whatever_fails_it(
+        self, client: AsyncClient, session: AsyncSession, llm_config_id: int, studio_session: FakeStudioSession
+    ) -> None:
+        body = get_turn_body(llm_config_id, context=get_context())
+        failing = partial(fail_after_writing, UnplannedFailure("boom"))
+
+        with patch(GET_PROVIDER, get_provider_stub()), patch(COMPLETE_TURN, failing):
+            with pytest.raises(UnplannedFailure):
+                await client.post(START_CONVERSATION_URL, json=body)
+
+        [conversation] = (await session.exec(select(Conversation))).all()
+        error_message = (await stored_messages(session, str(conversation.uuid)))[-1]
+        assert (error_message.is_error, error_message.change_set) == (True, [CREATED_HTML_JSON])
+        assert error_message.content == "The reply could not be generated. Please try again."
+
     @pytest.mark.parametrize(
         ("failure", "status"),
         [(httpx.RemoteProtocolError("connection reset by peer"), 502), (RuntimeError("boom"), 500)],
@@ -618,6 +683,10 @@ class TestTheChangeSet:
         assert error_message.is_error is True
         assert error_message.content == response.json()["detail"]
         assert error_message.change_set == [CREATED_HTML_JSON]
+
+
+class UnplannedFailure(Exception):
+    """A failure of a kind the turn route does not expect."""
 
 
 async def fail_after_writing(

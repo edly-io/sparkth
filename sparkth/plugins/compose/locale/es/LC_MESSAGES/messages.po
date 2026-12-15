@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sparkth 0.1.11\n"
 "Report-Msgid-Bugs-To: https://github.com/edly-io/sparkth/issues\n"
-"POT-Creation-Date: 2026-12-15 16:25+0500\n"
+"POT-Creation-Date: 2026-12-16 00:08+0500\n"
 "PO-Revision-Date: 2026-08-14 07:25+0500\n"
 "Last-Translator: Hamza Shafique <hamza.shafique1@arbisoft.com>\n"
 "Language: es\n"
@@ -39,7 +39,7 @@ msgstr ""
 "aquí."
 
 #: sparkth/plugins/compose/permissions.py:11
-#: sparkth/plugins/compose/plugin.py:81 sparkth/plugins/compose/plugin.py:86
+#: sparkth/plugins/compose/plugin.py:83 sparkth/plugins/compose/plugin.py:88
 msgid "Compose"
 msgstr "Componer"
 
@@ -59,7 +59,7 @@ msgstr "Escribir en conversaciones"
 msgid "Send messages and attach files."
 msgstr "Enviar mensajes y adjuntar archivos."
 
-#: sparkth/plugins/compose/plugin.py:82
+#: sparkth/plugins/compose/plugin.py:84
 msgid "Transform your resources into courses with AI"
 msgstr "Transforma tus recursos en cursos con IA"
 
@@ -83,15 +83,21 @@ msgstr "Conversación no encontrada"
 msgid "Document not found or not accessible"
 msgstr "Documento no encontrado o no accesible"
 
-#: sparkth/plugins/compose/studio.py:100
+#: sparkth/plugins/compose/studio.py:101
 msgid "A course context can only be sent from Open edX Studio."
 msgstr "El contexto de un curso solo puede enviarse desde Open edX Studio."
 
-#: sparkth/plugins/compose/studio.py:106
+#: sparkth/plugins/compose/studio.py:107
 msgid "This course context belongs to another Open edX site."
 msgstr "Este contexto de curso pertenece a otro sitio de Open edX."
 
-#: sparkth/plugins/compose/studio.py:111
+#: sparkth/plugins/compose/studio.py:112
+msgid "Attachments need a course. Send your message from a course page in Studio."
+msgstr ""
+"Los archivos adjuntos necesitan un curso. Envía tu mensaje desde una "
+"página de curso en Studio."
+
+#: sparkth/plugins/compose/studio.py:115
 msgid ""
 "Documents are switched off for this course. Remove the attachments and "
 "send your message again."
@@ -266,7 +272,11 @@ msgstr "La conexión se interrumpió. Inténtalo de nuevo."
 msgid "An error occurred while generating a response. Please try again."
 msgstr "Ocurrió un error al generar la respuesta. Inténtalo de nuevo."
 
-#: sparkth/plugins/compose/routes/utils/turn.py:203
+#: sparkth/plugins/compose/routes/utils/turn.py:214
+msgid "The model cannot be chosen for a turn that runs on the site's AI key."
+msgstr "No se puede elegir el modelo en un turno que usa la clave de IA del sitio."
+
+#: sparkth/plugins/compose/routes/utils/turn.py:215
 msgid ""
 "Compose has no AI key set up for this Open edX site. Ask your site "
 "administrator to set one up."
@@ -274,7 +284,7 @@ msgstr ""
 "Compose no tiene una clave de IA configurada para este sitio de Open edX."
 " Pide al administrador del sitio que configure una."
 
-#: sparkth/plugins/compose/routes/utils/turn.py:252
+#: sparkth/plugins/compose/routes/utils/turn.py:265
 msgid ""
 "No AI Key found for the current user. Please configure an AI key in your "
 "chat plugin settings."
@@ -282,7 +292,7 @@ msgstr ""
 "No se encontró una clave de IA para el usuario actual. Configura una "
 "clave de IA en los ajustes del plugin de chat."
 
-#: sparkth/plugins/compose/routes/utils/turn.py:256
+#: sparkth/plugins/compose/routes/utils/turn.py:269
 msgid ""
 "The selected AI key has no model configured. Go to AI Keys to set a model"
 " before chatting."
@@ -290,7 +300,7 @@ msgstr ""
 "La clave de IA seleccionada no tiene un modelo configurado. Ve a AI Keys "
 "para establecer un modelo antes de chatear."
 
-#: sparkth/plugins/compose/routes/utils/turn.py:261
+#: sparkth/plugins/compose/routes/utils/turn.py:274
 msgid ""
 "The selected AI key is deactivated. Go to AI Keys to reactivate it, or "
 "choose a different one in chat settings."
@@ -298,22 +308,23 @@ msgstr ""
 "La clave de IA seleccionada está desactivada. Ve a AI Keys para "
 "reactivarla o elige otra en los ajustes del chat."
 
-#: sparkth/plugins/compose/routes/utils/turn.py:804
+#: sparkth/plugins/compose/routes/utils/turn.py:781
 msgid "This plan is no longer waiting to be run. Ask for a new plan."
 msgstr "Este plan ya no está a la espera de ejecutarse. Pide un plan nuevo."
 
-#: sparkth/plugins/compose/routes/utils/turn.py:880
+# Machine-generated translation (LLM), not yet reviewed by a native speaker.
+#: sparkth/plugins/compose/routes/utils/turn.py:839
+#: sparkth/plugins/compose/routes/utils/turn.py:943
+msgid "The reply could not be generated. Please try again."
+msgstr "No se pudo generar la respuesta. Inténtalo de nuevo."
+
+#: sparkth/plugins/compose/routes/utils/turn.py:905
 msgid ""
 "A reply is still being generated in this conversation. Wait for it to "
 "finish."
 msgstr ""
 "Todavía se está generando una respuesta en esta conversación. Espera a "
 "que termine."
-
-# Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/compose/routes/utils/turn.py:917
-msgid "The reply could not be generated. Please try again."
-msgstr "No se pudo generar la respuesta. Inténtalo de nuevo."
 
 #~ msgid "Chat completion failed"
 #~ msgstr "Error al generar la respuesta del chat"

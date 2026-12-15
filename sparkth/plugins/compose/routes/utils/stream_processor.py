@@ -443,9 +443,11 @@ class ComposeStreamProcessor:
 
         A turn sent from a Studio page stores what it changed before it failed with the error
         message, and sends it before the error, unless a message of the turn already carries it.
+        The error event names the conversation and the stored error message, so a client can act
+        on what the failed turn changed.
         """
         change_set = None if self.is_change_set_stored else get_change_set_or_none(self.studio_turn)
-        await self.service.add_message(
+        error_message = await self.service.add_message(
             session=bg_session,
             conversation_id=self.conversation_id,
             role="assistant",
@@ -456,7 +458,14 @@ class ComposeStreamProcessor:
         if change_set is not None:
             self.is_change_set_stored = True
             await self._emit_change_set()
-        await self._emit({"error": error_text, "done": True})
+        await self._emit(
+            {
+                "error": error_text,
+                "done": True,
+                "conversation_id": self.conversation_uuid,
+                "message_id": error_message.id,
+            }
+        )
         if self.analytics is not None:
             record_turn_failed(
                 conversation_id=self.conversation_uuid,

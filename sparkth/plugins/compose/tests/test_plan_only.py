@@ -23,6 +23,7 @@ from sparkth.plugins.compose.llm import build_turn_agent
 from sparkth.plugins.compose.planner import AgentGraph, ExistingPlan, PlannedStep, build_planner
 from sparkth.plugins.compose.planner.turn_activity import TurnActivity
 from sparkth.plugins.compose.planner.types import PlanSnapshot
+from sparkth.plugins.compose.routes.utils.live_turns import claim_conversation, release_conversation
 from sparkth.plugins.compose.schemas import ConversationTurnRequest
 from sparkth.plugins.compose.tests.conftest import OTHER_AGENT, STUB_AGENT
 from sparkth.plugins.compose.tests.helpers import (
@@ -428,6 +429,23 @@ class TestThePlanOnlyRoute:
         assert response.json() == {"detail": PLAN_GONE}
         assert provider.create_llm.return_value.seen == []
         assert len(await stored_messages(session, shown["conversation_id"])) == 2
+
+    async def test_a_plan_is_checked_only_once_the_conversation_is_free(
+        self, client: AsyncClient, session: AsyncSession
+    ) -> None:
+        """A reply still being written could change which plan waits, so the check comes after the claim."""
+        config_id = await seed_llm_config(session, 1)
+        shown = get_stream_events(await self.show_plan(client, config_id))[-1]
+        assert claim_conversation(shown["conversation_id"])
+
+        try:
+            response = await self.approve(
+                client, config_id, shown["conversation_id"], str(uuid4()), get_provider_stub(AIMessage("never"))
+            )
+        finally:
+            release_conversation(shown["conversation_id"])
+
+        assert response.status_code == 409
 
     async def test_a_first_message_cannot_approve_a_plan(self, client: AsyncClient, session: AsyncSession) -> None:
         body = {

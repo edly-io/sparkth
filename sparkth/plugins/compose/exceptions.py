@@ -44,6 +44,13 @@ class SiteAIKeyUnavailable(UnusableAIKey):
     """Raised when a turn sent from Open edX Studio names no AI key and its site has none that works."""
 
 
+class SiteModelOverrideRefused(Exception):
+    """Raised when a turn that runs on its site's AI key names the model to run on.
+
+    The site pays for the key, so its operator chooses the model.
+    """
+
+
 class StudioContextRefused(Exception):
     """Raised when a turn's Studio context may not be used on the request that carries it.
 
@@ -53,7 +60,10 @@ class StudioContextRefused(Exception):
 
 
 class StudioDocumentsNotAllowed(Exception):
-    """Raised when a turn attaches documents or files in a course that does not let Compose read them."""
+    """Raised when a turn sent from Studio attaches documents or files it may not attach.
+
+    Its course does not let Compose read them, or the turn names no course whose setting could allow them.
+    """
 
 
 class ApprovedPlanGone(Exception):
