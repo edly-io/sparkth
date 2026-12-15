@@ -74,4 +74,13 @@ describe("GroupList", () => {
     );
     expect(screen.queryByText("Computer science instructors.")).not.toBeInTheDocument();
   });
+
+  it("puts each group's counts under its name when a group is selected", () => {
+    renderWithIntl(<GroupList groups={[staff, reviewers]} selectedGroupId={1} />);
+
+    expect(screen.getByText("CS staff").parentElement).toHaveTextContent("12 members · 1 role");
+    expect(screen.getByText("Course reviewers").parentElement).toHaveTextContent(
+      "1 member · 2 roles",
+    );
+  });
 });
