@@ -1,3 +1,5 @@
+import html
+import re
 import urllib
 from dataclasses import asdict
 from typing import Any
@@ -47,6 +49,12 @@ from sparkth.plugins.openedx.studio.session import get_studio_site_id_or_none
 from sparkth.plugins.openedx.studio.tool_calls import ANOTHER_COURSE, NO_COURSE_IN_SCOPE, open_studio_client
 
 logger = get_logger(__name__)
+
+# A real tag anywhere in a component's html, such as "<p>" or "</div>".
+HTML_TAG = re.compile(r"<\s*/?\s*[a-zA-Z!][^<>]*>")
+
+# Html that is entity-escaped markup from its first tag to its last, such as "&lt;p&gt;Hi&lt;/p&gt;".
+ESCAPED_HTML_DOCUMENT = re.compile(r"\s*&lt;\s*[a-zA-Z!].*&gt;\s*", re.DOTALL)
 
 # What an agent reads when it is asked to publish in a Studio session.
 STUDIO_NEVER_PUBLISHES = (
@@ -208,6 +216,26 @@ async def create_basic_component(
         raise LMSRequestError(Method.POST, create_url, 500, "Invalid response format: missing locator")
     _record_created_block(course_id, locator, kind, display_name, unit_locator)
     return locator
+
+
+def _get_html_markup(content: str) -> str:
+    """Return an html component's content, with its markup restored when all of it arrived entity-escaped.
+
+    A model sometimes sends a whole document escaped, and Studio would store it as written, so the
+    author would read the tags as text. Such content is unescaped once. Content that holds a real
+    tag, or that is not escaped markup from its first tag to its last, is returned as it is: an
+    escaped tag inside real html or plain text is meant to be read as text.
+
+    Args:
+        content: The html the component is about to be written with.
+
+    Returns:
+        The content to write.
+    """
+    if HTML_TAG.search(content) or not ESCAPED_HTML_DOCUMENT.fullmatch(content):
+        return content
+    logger.info("Restored the markup of html content that arrived entity-escaped")
+    return html.unescape(content)
 
 
 def _xblock_endpoint(course_id: str, locator: str) -> str:
@@ -634,6 +662,8 @@ async def openedx_create_problem_or_html(payload: ProblemOrHtmlArgs) -> dict[str
                 </problem>"""
         else:
             final_data = None
+        if component == Component.HTML and final_data is not None:
+            final_data = _get_html_markup(final_data)
 
         if final_data is not None or payload.metadata is not None:
             try:
@@ -689,6 +719,9 @@ async def openedx_update_xblock(payload: UpdateXBlockPayload) -> dict[str, Any]:
 
     """
     call = CourseCall(payload.course_id, CourseAction.UPDATE, payload.locator)
+    data = payload.data
+    if data is not None and get_block_type(payload.locator) == Component.HTML:
+        data = _get_html_markup(data)
 
     async with await _open_client(call) as client:
         try:
@@ -696,7 +729,7 @@ async def openedx_update_xblock(payload: UpdateXBlockPayload) -> dict[str, Any]:
                 client,
                 payload.course_id,
                 payload.locator,
-                payload.data,
+                data,
                 payload.metadata,
             )
             return {"response": response}
