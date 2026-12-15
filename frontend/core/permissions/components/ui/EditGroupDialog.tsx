@@ -33,14 +33,16 @@ export function EditGroupDialog({
   const { submitting, nameError, failed, handleSubmit } = useFormSubmit(t("form.nameTaken"));
 
   const changes: GroupUpdate = {
-    ...(name.trim() !== group.name && { name: name.trim() }),
-    ...(description.trim() !== (group.description ?? "") && { description: description.trim() }),
+    ...(name.trim() !== group.name.trim() && { name: name.trim() }),
+    ...(description.trim() !== (group.description ?? "").trim() && {
+      description: description.trim(),
+    }),
   };
   const changed = Object.keys(changes).length > 0;
 
   return (
     <Dialog open onOpenChange={(isOpen) => !isOpen && !submitting && onClose()}>
-      <DialogContent className="sm:max-w-md md:max-w-md lg:max-w-md">
+      <DialogContent aria-describedby={undefined} className="sm:max-w-md md:max-w-md lg:max-w-md">
         <DialogHeader>
           <DialogTitle>{t("edit.title")}</DialogTitle>
         </DialogHeader>

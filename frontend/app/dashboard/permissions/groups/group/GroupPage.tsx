@@ -8,7 +8,7 @@ import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
 import { Button } from "@/core/components/ui/Button";
 import { ConfirmDialog } from "@/core/components/ui/ConfirmDialog";
-import { Spinner } from "@/core/components/ui/Spinner";
+import { PageSpinner } from "@/core/components/ui/Spinner";
 import { deleteGroup, getGroup, updateGroup } from "@/core/permissions/client";
 import { PermissionsBreadcrumb } from "@/core/permissions/components/layout/PermissionsBreadcrumb";
 import { EditGroupDialog } from "@/core/permissions/components/ui/EditGroupDialog";
@@ -29,10 +29,10 @@ export default function GroupPage() {
   const router = useRouter();
   const { token } = useAuth();
   const groupId = useIdParam("id");
-  const { state, update } = useLoadById(token, groupId, getGroup);
+  const { state, update } = useLoadById(token, groupId, getGroup, "group");
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const groupScope = { scope: "group", scopeObjectId: String(groupId) } as const;
+  const groupScope = { scope: "group", scopeObjectId: String(groupId) };
   const [canEdit, canDelete] = usePermissionChecks(groupId === null ? null : token, [
     { permission: "group.update", ...groupScope },
     { permission: "group.delete", ...groupScope },
@@ -44,11 +44,7 @@ export default function GroupPage() {
     case "failed":
       return <Alert severity="error">{t("detail.loadFailed")}</Alert>;
     case "loading":
-      return (
-        <div className="flex justify-center py-24">
-          <Spinner />
-        </div>
-      );
+      return <PageSpinner />;
   }
   if (!token) return null;
   const group = state.value;

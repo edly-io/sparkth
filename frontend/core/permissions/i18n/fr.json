@@ -250,7 +250,7 @@
         "holders": "Ce groupe compte {members, plural, one {# membre} other {# membres}} et {roles, plural, one {# rôle} other {# rôles}}. Ses membres perdront les rôles qu'il leur donne. Cette action est irréversible.",
         "nobody": "Ce groupe compte {members, plural, one {# membre} other {# membres}} et {roles, plural, one {# rôle} other {# rôles}}. Cette action est irréversible.",
         "confirm": "Supprimer",
-        "pending": "Suppression…",
+        "pending": "Suppression",
         "failed": "Impossible de supprimer le groupe. Réessayez."
       },
       "form": {

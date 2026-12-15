@@ -250,7 +250,7 @@
         "holders": "This group has {members, plural, one {# member} other {# members}} and {roles, plural, one {# role} other {# roles}}. Its members will lose the roles it gives them. This can't be undone.",
         "nobody": "This group has {members, plural, one {# member} other {# members}} and {roles, plural, one {# role} other {# roles}}. This can't be undone.",
         "confirm": "Delete",
-        "pending": "Deleting…",
+        "pending": "Deleting",
         "failed": "Couldn't delete the group. Try again."
       },
       "form": {

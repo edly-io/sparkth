@@ -7,8 +7,12 @@ import { EditGroupDialog } from "@/core/permissions/components/ui/EditGroupDialo
 
 const GROUP = { name: "CS staff", description: "Computer science instructors." };
 
-function renderDialog(onSave = vi.fn().mockResolvedValue(undefined), onClose = vi.fn()) {
-  renderWithIntl(<EditGroupDialog group={GROUP} onSave={onSave} onClose={onClose} />);
+function renderDialog(
+  onSave = vi.fn().mockResolvedValue(undefined),
+  onClose = vi.fn(),
+  group = GROUP,
+) {
+  renderWithIntl(<EditGroupDialog group={group} onSave={onSave} onClose={onClose} />);
   return { onSave, onClose };
 }
 
@@ -33,6 +37,18 @@ describe("EditGroupDialog", () => {
     expect(save).toBeDisabled();
     await userEvent.type(screen.getByLabelText("Name"), "Maths staff");
     expect(save).toBeEnabled();
+  });
+
+  it("counts a name stored with spaces around it as unchanged", () => {
+    renderDialog(undefined, undefined, { name: " CS staff ", description: " Instructors. " });
+
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  it("names no description for the dialog, having none", () => {
+    renderDialog();
+
+    expect(screen.getByRole("dialog")).not.toHaveAttribute("aria-describedby");
   });
 
   it("saves only what changed, trimmed, and stays busy for the caller to close", async () => {
