@@ -30,6 +30,7 @@ const TABS = ["permissions", "assignees", "history"] as const;
 
 /**
  * One role's page, for the role named by `?id=`, with three tabs: permissions, assignees and history.
+ * The history tab shows only on a custom role, to someone who can read the audit log.
  */
 export default function RolePage() {
   const t = useTranslations("permissions.roles.detail");
@@ -51,8 +52,6 @@ export default function RolePage() {
   const canReadHistory =
     usePermissionCheck(roleId === null ? null : token, "audit.read", { scope: "global" }) ===
     "allowed";
-  const tabs = canReadHistory ? TABS : TABS.filter((key) => key !== "history");
-  const openTab = tab === "history" && !canReadHistory ? "permissions" : tab;
 
   // Another role opens on its permissions, whichever tab the last one was left on.
   useEffect(() => setTab("permissions"), [roleId]);
@@ -75,6 +74,9 @@ export default function RolePage() {
   const { role, checked, saveStatus } = state;
   const name = formatRoleName(role.name);
   const canEdit = canChange && !role.is_builtin;
+  const showHistory = canReadHistory && !role.is_builtin;
+  const tabs = showHistory ? TABS : TABS.filter((key) => key !== "history");
+  const openTab = tab === "history" && !showHistory ? "permissions" : tab;
 
   const createDuplicate = async (duplicate: RoleCreate) => {
     if (!token) throw new Error("not signed in");
@@ -217,7 +219,7 @@ export default function RolePage() {
             />
           )}
         </TabsContent>
-        {canReadHistory && <TabsContent value="history" />}
+        {showHistory && <TabsContent value="history" />}
       </Tabs>
     </div>
   );
