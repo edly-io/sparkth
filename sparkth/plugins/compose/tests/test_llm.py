@@ -28,6 +28,7 @@ from sparkth.plugins.compose.constants import (
     MAX_STEPS_PER_TURN,
     REFUSAL_MESSAGE,
     SECTIONS_ADDED_HEADING,
+    STEP_NOT_FINISHED_NOTICE,
     STEP_RESULT_HEADING,
 )
 from sparkth.plugins.compose.lib.constants import DROP_PLAN_TOOL_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
@@ -573,16 +574,25 @@ async def test_a_turn_returns_the_document_sections_its_steps_selected(monkeypat
     assert response["section_selections"] == [section_selection]
 
 
-async def test_a_structured_agent_that_answers_in_text_returns_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
+async def test_a_structured_agent_that_answers_in_text_ends_the_turn_with_a_notice(
+    stream: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The author is shown none of the agent's text, only that the step could not be finished."""
     provider = _provider(ScriptedChatModel(messages=iter([AIMessage("I found nothing.")])), monkeypatch)
     planner_model = RecordingChatModel(
         messages=iter([_calling(PICKING_AGENT.name, {"request": "Find it"}), AIMessage("")]), disable_streaming=True
     )
+    planner = PlannerSetup([PICKING_AGENT], planner_model, None)
 
-    response = await complete_turn(TURN, provider, 50, planner_setup=PlannerSetup([PICKING_AGENT], planner_model, None))
+    if stream:
+        turn = stream_turn(TURN, provider, 50, planner_setup=planner)
+        shown = "".join([event["content"] async for event in turn if event["type"] == "token"])
+    else:
+        shown = (await complete_turn(TURN, provider, 50, planner_setup=planner))["content"]
 
-    assert response["content"] == ""
-    assert planner_model.seen[1][-1].text == ""
+    assert shown == STEP_NOT_FINISHED_NOTICE
+    assert len(planner_model.seen) == 1
 
 
 async def test_an_agents_own_tool_runs(monkeypatch: pytest.MonkeyPatch) -> None:

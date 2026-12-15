@@ -50,7 +50,8 @@ ATTACHED_DOCUMENTS_HEADING = (
 # Where a tool call's result keeps how the call failed, in its response metadata, for the step that made the call.
 TOOL_FAILURE_METADATA_KEY = "tool_failure"
 
-# Starts what a step returns when the last tool call of its agent failed: the step is not done.
+# Starts what a step returns when the last tool call of its agent failed, or its agent gave no structured reply.
+# The step is not done.
 STEP_FAILED_NOTE = "This step could not be done: the last thing its agent tried failed."
 
 # Heads the context the planner and its agents read with each model call, such as the uploaded files' text. It is the
@@ -127,6 +128,9 @@ REFUSAL_MESSAGE: str = gettext_noop(
 STOPPED_EARLY_NOTICE: str = gettext_noop(
     "I've done as much as I can in one go. Send another message and I'll carry on from here."
 )
+
+# The reply shown when a step failed and its agent wrote nothing to the author.
+STEP_NOT_FINISHED_NOTICE: str = gettext_noop("I couldn't finish that. Please try again.")
 
 LLM_PROVIDER_API_ERRORS = (
     anthropic.AuthenticationError,

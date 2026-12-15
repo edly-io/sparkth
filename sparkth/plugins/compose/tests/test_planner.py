@@ -315,6 +315,58 @@ class TestHandOff:
         result = next(m for m in messages if isinstance(m, ToolMessage))
         assert result.artifact == StepResult("", StepOutcome.FINISHED)
 
+    async def test_an_agent_with_a_structured_reply_cannot_end_its_step_with_a_callback(self) -> None:
+        """A report of the step's outcome does not end the run, so the agent still gives its structured reply."""
+
+        class Picked(BaseModel):
+            sections: list[str]
+
+        picking_agent = replace(STUB_AGENT, structured_reply=AgentStructuredReply(Picked))
+        picked = AIMessage("", tool_calls=[{"name": "Picked", "args": {"sections": ["1.2"]}, "id": "picked"}])
+        graph = build_turn_agent(
+            ScriptedChatModel(messages=iter([finished_step(""), picked])),
+            [],
+            "Agent prompt.",
+            50,
+            name=STUB_AGENT.name,
+            structured_reply_schema=Picked,
+            context=Context(),
+        )
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
+        reported: list[dict[str, Any]] = []
+
+        messages = await _run(planner_model, AgentGraph(picking_agent, graph), reported=reported)
+
+        result = next(m for m in messages if isinstance(m, ToolMessage))
+        assert result.artifact == StepResult("", StepOutcome.FINISHED)
+        assert [e["reply"] for e in reported if e["type"] == TurnEventType.STRUCTURED_REPLY] == [
+            Picked(sections=["1.2"])
+        ]
+
+    async def test_a_step_that_ends_without_its_structured_reply_has_failed(self) -> None:
+        """The planner is told the step could not be done, so no later step runs on a reply that never came."""
+
+        class Picked(BaseModel):
+            sections: list[str]
+
+        picking_agent = replace(STUB_AGENT, structured_reply=AgentStructuredReply(Picked))
+        graph = build_turn_agent(
+            ScriptedChatModel(messages=iter([AIMessage("I found nothing.")])),
+            [],
+            "Agent prompt.",
+            50,
+            name=STUB_AGENT.name,
+            structured_reply_schema=Picked,
+            context=Context(),
+        )
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
+
+        messages = await _run(planner_model, AgentGraph(picking_agent, graph))
+
+        result = next(m for m in messages if isinstance(m, ToolMessage))
+        assert result.artifact == StepResult("", StepOutcome.FAILED)
+        assert result.text == f"{STEP_FAILED_NOTE}\n"
+
     async def test_the_planner_reads_only_the_end_of_a_long_reply(self) -> None:
         lesson = "".join(str(n % 10) for n in range(STEP_RESULT_TAIL_CHARS * 3))
         planner_model = _planner_model(*_planned_step())

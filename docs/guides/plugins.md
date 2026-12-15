@@ -803,7 +803,8 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
 - **Tools.** The agent runs with its own `tools` and no others. A tool call is recorded in
   analytics under the tool's category, or under the agent's name when the tool has none.
 - **Callbacks.** A callback is how an agent tells the planner what happened to the work it was given.
-  Compose adds two callbacks to every agent, so a plugin doesn't register them or mention them in its prompt:
+  Compose adds two callbacks to every agent without a structured reply, so a plugin doesn't register them or
+  mention them in its prompt:
   - `report_step_outcome` is for an agent performing a step of a plan. The agent calls
     `report_step_outcome` with `finished` when the step's work is delivered, or with `failed` when
     the step can't be performed. The call goes in the agent's closing reply to the author. An agent
@@ -814,6 +815,10 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
     which can't be that agent again in the same message.
 
   The author never sees these calls among an agent's tool calls, and they are not audited.
+
+  An agent with a structured reply gets neither callback. Its step finishes when it gives that reply, and has
+  failed when it ends without it. A failed step whose agent wrote nothing to the author ends the message with a
+  short notice asking the author to try again.
 - **Steps.** A step is one piece of work the planner gives to one agent. A step can span across
   multiple messages (also referred to as turns) in the conversation, before it is completed. The
   agent can call however many tools required to complete a step. If the agent requires the author's
