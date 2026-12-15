@@ -372,10 +372,10 @@ class TestAStreamedTurnWritesToTheOpenUnit:
     """The whole path: a real planner and agent, the Open edX tool, Studio, and the stream the author reads."""
 
     async def run_turn(
-        self, client: AsyncClient, session: AsyncSession, tool_call: dict[str, Any], http: MagicMock
+        self, client: AsyncClient, session: AsyncSession, tool_call: dict[str, Any], http: MagicMock, **context: Any
     ) -> Any:
         headers = await open_session()
-        body = get_turn_body(await seed_key(session, AUTHOR_ID), context=get_context(), stream=True)
+        body = get_turn_body(await seed_key(session, AUTHOR_ID), context=get_context(**context), stream=True)
         hand_off = {"name": OPENEDX_AGENT.name, "args": {"request": "Add a summary."}, "id": "hand_off"}
         planner_replies = [AIMessage("", tool_calls=[hand_off]), AIMessage("")]
         agent_replies = [AIMessage("", tool_calls=[tool_call]), AIMessage("Done.")]
@@ -417,6 +417,26 @@ class TestAStreamedTurnWritesToTheOpenUnit:
             f"{CONVERSATIONS_URL}/{events[-1]['conversation_id']}", headers=get_headers(SITE_ID)
         )
         assert reloaded.json()["messages"][-1]["change_set"] == [created]
+
+    async def test_a_section_created_from_the_outline_page_is_sent_as_the_turns_change_set(
+        self, client: AsyncClient, session: AsyncSession
+    ) -> None:
+        course_block = "block-v1:Acme+BIO101+2027+type@course+block@course"
+        section = "block-v1:Acme+BIO101+2027+type@chapter+block@s1"
+        arguments = {
+            "course_id": COURSE_KEY,
+            "parent_locator": course_block,
+            "category": "chapter",
+            "display_name": "Week 3",
+        }
+        tool_call = {"name": "openedx_create_xblock", "args": arguments, "id": "create"}
+        http = get_studio_http(http_response(200, json.dumps({"locator": section})))
+
+        response = await self.run_turn(client, session, tool_call, http, surface="outline", block_key=None)
+
+        [change] = get_stream_events(response)[-2]["changes"]
+        assert (change["action"], change["block_type"], change["locator"]) == ("created", "chapter", section)
+        assert (change["display_name"], change["parent_locator"]) == ("Week 3", course_block)
 
     async def test_a_write_outside_the_open_unit_fails_and_changes_nothing(
         self, client: AsyncClient, session: AsyncSession

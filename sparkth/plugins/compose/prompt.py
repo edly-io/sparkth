@@ -3,18 +3,43 @@ from datetime import datetime
 from sparkth.plugins.compose.constants import (
     REFUSAL_MESSAGE,
     STUDIO_COURSE_SECTION,
+    STUDIO_OUTLINE_WRITING_RULE,
+    STUDIO_POINTED_BLOCK_RULE,
+    STUDIO_SETTINGS_WRITING_RULE,
+    STUDIO_UNIT_WRITING_RULE,
     SYSTEM_PROMPT_SKELETON,
 )
-from sparkth.plugins.compose.lib.enums import OptionsFence
+from sparkth.plugins.compose.lib.enums import OptionsFence, StudioSurface
 from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.lib.studio import StudioTurnContext
+
+
+def _get_studio_writing_rule(context: StudioTurnContext) -> str:
+    """Return what a model is told it may write from the Studio page a turn was sent from.
+
+    Args:
+        context: Where in the course the author is.
+
+    Returns:
+        The rule of the page. On the outline page it also says to work at the block the author
+        pointed at, when they pointed at one.
+    """
+    match context.surface:
+        case StudioSurface.UNIT:
+            return STUDIO_UNIT_WRITING_RULE
+        case StudioSurface.OUTLINE if context.block_key is not None:
+            return f"{STUDIO_OUTLINE_WRITING_RULE}\n{STUDIO_POINTED_BLOCK_RULE}"
+        case StudioSurface.OUTLINE:
+            return STUDIO_OUTLINE_WRITING_RULE
+        case StudioSurface.SETTINGS:
+            return STUDIO_SETTINGS_WRITING_RULE
 
 
 def render_studio_course_section(context: StudioTurnContext) -> str:
     """Render what a model is told about the Open edX course a turn was sent from.
 
     The section names the course, the Studio page, the block that page shows and the blocks the
-    author selected, then gives the rules of writing from Studio.
+    author selected, then gives the rules of writing from Studio and what that page may write.
 
     Args:
         context: Where in the course the author is.
@@ -27,6 +52,7 @@ def render_studio_course_section(context: StudioTurnContext) -> str:
         surface=context.surface.value,
         block_key=context.block_key or "none",
         selected_block_keys=", ".join(context.selected_block_keys) or "none",
+        writing_rule=_get_studio_writing_rule(context),
     ).rstrip()
 
 

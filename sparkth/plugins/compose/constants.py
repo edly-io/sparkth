@@ -32,6 +32,28 @@ PLANNER_STEP_REQUEST = read_asset(__file__, "planner/plan_step_request.txt")
 # What the planner and its agents are told about the course a turn was sent from, for a turn sent from Open edX Studio.
 STUDIO_COURSE_SECTION = read_asset(__file__, "studio_course.txt")
 
+# What a turn sent from a unit page of Studio may write.
+STUDIO_UNIT_WRITING_RULE = (
+    "Only create components inside the open unit. Nothing else in the course can be created or changed yet, "
+    "so when the author asks for it, say that it is not available from this page."
+)
+
+# What a turn sent from the outline page of Studio may write.
+STUDIO_OUTLINE_WRITING_RULE = (
+    "You can create sections, subsections, units and components anywhere in this course, and change the blocks "
+    "you created in this reply. Blocks that already existed cannot be changed or deleted yet, so when the author "
+    "asks for it, say that it is not available yet."
+)
+
+# Added on the outline page when the author pointed at a block, such as with "Compose here" on a subsection.
+STUDIO_POINTED_BLOCK_RULE = "The author pointed at the open block: work there unless the message asks otherwise."
+
+# What a turn sent from the settings page of Studio may write.
+STUDIO_SETTINGS_WRITING_RULE = (
+    "Nothing in the course can be created or changed from this page, so when the author asks for it, say that "
+    "it is done from the course outline or a unit."
+)
+
 # The callback the agent of a plan's step reports the step finished or failed with.
 REPORT_STEP_OUTCOME_CALLBACK_NAME = "report_step_outcome"
 

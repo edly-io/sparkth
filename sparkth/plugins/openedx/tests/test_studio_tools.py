@@ -308,17 +308,24 @@ class TestWritesAreLimitedToTheOpenUnit:
         ):
             await openedx_create_xblock(payload)
 
-    @pytest.mark.parametrize(
-        ("surface", "block_key"),
-        [("outline", None), ("settings", None), ("unit", None), ("unit", SUBSECTION), ("outline", UNIT)],
-        ids=["outline", "settings", "unit-page-without-a-block", "open-block-is-not-a-unit", "outline-with-a-unit"],
-    )
-    async def test_nothing_is_created_unless_a_unit_is_open(self, surface: str, block_key: str | None) -> None:
-        await open_studio_session(get_context(surface, block_key))
+    @pytest.mark.parametrize("block_key", [None, SUBSECTION], ids=["no-block", "open-block-is-not-a-unit"])
+    async def test_nothing_is_created_from_a_unit_page_unless_a_unit_is_open(self, block_key: str | None) -> None:
+        await open_studio_session(get_context("unit", block_key))
         payload = ProblemOrHtmlArgs(course_id=COURSE_KEY, unit_locator=block_key or UNIT, kind=Component.HTML)
 
         with pytest.raises(StudioToolRefused, match="Open a unit in Studio"):
             await openedx_create_problem_or_html(payload)
+
+    @pytest.mark.parametrize("block_key", [None, UNIT], ids=["no-block", "with-a-unit"])
+    async def test_nothing_is_created_or_changed_from_the_settings_page(self, block_key: str | None) -> None:
+        await open_studio_session(get_context("settings", block_key))
+        create = ProblemOrHtmlArgs(course_id=COURSE_KEY, unit_locator=UNIT, kind=Component.HTML)
+        update = UpdateXBlockPayload(course_id=COURSE_KEY, locator=EXISTING_HTML, data="<p>Changed</p>")
+
+        with pytest.raises(StudioToolRefused, match="From this page Compose cannot create or change"):
+            await openedx_create_problem_or_html(create)
+        with pytest.raises(StudioToolRefused, match="From this page Compose cannot create or change"):
+            await openedx_update_xblock(update)
 
     async def test_a_component_is_created_in_the_open_unit_and_listed_as_a_change(self) -> None:
         turn = await open_studio_session(get_context())
@@ -404,6 +411,104 @@ class TestWritesAreLimitedToTheOpenUnit:
             result = await openedx_get_block_contentstore(BlockContentArgs(course_id=COURSE_KEY, locator=EXISTING_HTML))
 
         assert result == {"response": {"id": "x"}}
+
+
+COURSE_BLOCK = "block-v1:Acme+BIO101+2027+type@course+block@course"
+NEW_SECTION = "block-v1:Acme+BIO101+2027+type@chapter+block@s1"
+NEW_SUBSECTION = "block-v1:Acme+BIO101+2027+type@sequential+block@q1"
+NEW_UNIT = "block-v1:Acme+BIO101+2027+type@vertical+block@v1"
+
+
+class TestTheOutlinePageWritesAnywhereInTheCourse:
+    async def create_block(self, parent: str, category: str, name: str, created: str) -> dict[str, Any]:
+        """Create one block through the tool, with Studio answering that ``created`` now exists."""
+        http = get_studio_http(http_response(200, json.dumps({"locator": created})))
+        payload = XBlockPayload(course_id=COURSE_KEY, parent_locator=parent, category=category, display_name=name)
+        with patch("sparkth.lib.http.ClientSession", return_value=http):
+            return await openedx_create_xblock(payload)
+
+    @pytest.mark.parametrize("block_key", [None, SUBSECTION], ids=["no-block", "author-pointed-at-a-subsection"])
+    async def test_sections_subsections_units_and_components_are_created_and_listed_in_order(
+        self, block_key: str | None
+    ) -> None:
+        turn = await open_studio_session(get_context("outline", block_key))
+
+        await self.create_block(COURSE_BLOCK, "chapter", "Week 3", NEW_SECTION)
+        await self.create_block(NEW_SECTION, "sequential", "Respiration", NEW_SUBSECTION)
+        await self.create_block(NEW_SUBSECTION, "vertical", "Glycolysis", NEW_UNIT)
+        await self.create_block(NEW_UNIT, "html", "Net ATP yield", NEW_HTML)
+
+        assert turn is not None
+        assert [
+            (change.action, change.block_type, change.locator, change.parent_locator) for change in turn.changes
+        ] == [
+            ("created", "chapter", NEW_SECTION, COURSE_BLOCK),
+            ("created", "sequential", NEW_SUBSECTION, NEW_SECTION),
+            ("created", "vertical", NEW_UNIT, NEW_SUBSECTION),
+            ("created", "html", NEW_HTML, NEW_UNIT),
+        ]
+        assert [change.display_name for change in turn.changes] == [
+            "Week 3",
+            "Respiration",
+            "Glycolysis",
+            "Net ATP yield",
+        ]
+
+    async def test_a_component_is_created_in_a_unit_that_already_existed(self) -> None:
+        turn = await open_studio_session(get_context("outline", None))
+        http = get_studio_http(http_response(200, json.dumps({"locator": NEW_HTML})), http_response(200, "{}"))
+        payload = ProblemOrHtmlArgs(
+            course_id=COURSE_KEY, unit_locator=OTHER_UNIT, kind=Component.HTML, display_name="Summary", data="<p>Hi</p>"
+        )
+
+        with patch("sparkth.lib.http.ClientSession", return_value=http):
+            result = await openedx_create_problem_or_html(payload)
+
+        assert result["response"]["locator"] == NEW_HTML
+        assert turn is not None
+        assert [(change.locator, change.parent_locator) for change in turn.changes] == [(NEW_HTML, OTHER_UNIT)]
+
+    async def test_a_second_course_block_is_never_created(self) -> None:
+        await open_studio_session(get_context("outline", None))
+        payload = XBlockPayload(course_id=COURSE_KEY, parent_locator=COURSE_BLOCK, category="course", display_name="X")
+
+        with pytest.raises(StudioToolRefused, match="A course cannot be created inside a course"):
+            await openedx_create_xblock(payload)
+
+    async def test_a_block_outside_the_course_is_still_refused(self) -> None:
+        await open_studio_session(get_context("outline", None))
+        payload = XBlockPayload(
+            course_id=COURSE_KEY, parent_locator=OTHER_COURSE_UNIT, category="html", display_name="X"
+        )
+
+        with pytest.raises(StudioToolRefused, match="does not belong to the course that is open"):
+            await openedx_create_xblock(payload)
+
+    async def test_a_block_that_existed_before_the_turn_is_still_not_updated(self) -> None:
+        await open_studio_session(get_context("outline", None))
+        payload = UpdateXBlockPayload(course_id=COURSE_KEY, locator=EXISTING_HTML, data="<p>Changed</p>")
+
+        with pytest.raises(StudioToolRefused, match="can only change blocks it created in this reply"):
+            await openedx_update_xblock(payload)
+
+    async def test_a_block_the_turn_created_can_be_renamed(self) -> None:
+        turn = await open_studio_session(get_context("outline", None))
+        await self.create_block(COURSE_BLOCK, "chapter", "Week 3", NEW_SECTION)
+        http = get_studio_http(http_response(200, "{}"))
+        payload = UpdateXBlockPayload(course_id=COURSE_KEY, locator=NEW_SECTION, metadata={"display_name": "Week 4"})
+
+        with patch("sparkth.lib.http.ClientSession", return_value=http):
+            result = await openedx_update_xblock(payload)
+
+        assert result == {"response": {}}
+        assert turn is not None
+        assert [(change.action, change.display_name) for change in turn.changes] == [("created", "Week 4")]
+
+    async def test_publishing_is_still_refused(self) -> None:
+        await open_studio_session(get_context("outline", None))
+
+        with pytest.raises(StudioToolRefused, match="Compose never publishes"):
+            await openedx_publish_content(PublishContentArgs(course_id=COURSE_KEY, locator=COURSE_BLOCK))
 
 
 async def build_activity(course_id: str, option_id: str | None) -> ContentBlock:

@@ -69,6 +69,12 @@ STUDIO_CONTEXT = StudioTurnContext.model_validate(
 )
 
 
+def get_studio_context(surface: str, block_key: str | None = None) -> StudioTurnContext:
+    """A context of the course for a turn sent from the ``surface`` page showing ``block_key``."""
+    body = {"site_id": "edly-acme", "course_key": "course-v1:Acme+BIO101+2027", "surface": surface}
+    return StudioTurnContext.model_validate({**body, "block_key": block_key})
+
+
 class TestTheCurrentOpenEdxCourse:
     """A turn sent from Open edX Studio tells the planner and its agents where the author is."""
 
@@ -91,6 +97,27 @@ class TestTheCurrentOpenEdxCourse:
         assert "draft" in section
         assert "Never publish" in section
         assert "Only create components inside the open unit" in section
+
+    def test_the_outline_page_may_write_anywhere_in_the_course(self) -> None:
+        section = render_studio_course_section(get_studio_context("outline"))
+
+        assert "sections, subsections, units and components anywhere in this course" in section
+        assert "Only create components inside the open unit" not in section
+        assert "The author pointed at" not in section
+
+    def test_the_outline_page_names_the_block_the_author_pointed_at_as_the_place_to_work(self) -> None:
+        subsection = "block-v1:Acme+BIO101+2027+type@sequential+block@sub1"
+
+        section = render_studio_course_section(get_studio_context("outline", subsection))
+
+        assert f"- Open block: {subsection}" in section
+        assert "The author pointed at the open block: work there unless the message asks otherwise." in section
+
+    def test_the_settings_page_may_write_nothing(self) -> None:
+        section = render_studio_course_section(get_studio_context("settings"))
+
+        assert "Nothing in the course can be created or changed from this page" in section
+        assert "anywhere in this course" not in section
 
     def test_the_section_asks_for_a_display_name_on_every_block_created(self) -> None:
         section = render_studio_course_section(STUDIO_CONTEXT)
