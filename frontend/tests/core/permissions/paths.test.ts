@@ -23,7 +23,7 @@ describe("getAssignRolePath", () => {
 });
 
 describe("getGroupPath", () => {
-  it("is the Groups tab, naming the open group by id", () => {
-    expect(getGroupPath(4)).toBe(`${GROUPS_PATH}?group=4`);
+  it("is the group page under Groups, naming the group by id", () => {
+    expect(getGroupPath(4)).toBe(`${GROUPS_PATH}/group?id=4`);
   });
 });
