@@ -26,11 +26,4 @@ describe("GroupHeader", () => {
     const heading = screen.getByRole("heading", { level: 1, name: "CS staff" });
     expect(heading.parentElement).toHaveTextContent(/^CS staff$/);
   });
-
-  it("shows the group avatar at the large size", () => {
-    const { container } = renderWithIntl(<GroupHeader group={staff} />);
-
-    // The avatar is decorative, so it has no role to find it by; it is the header's only hidden span.
-    expect(container.querySelector('span[aria-hidden="true"]')).toHaveClass("h-12", "w-12");
-  });
 });

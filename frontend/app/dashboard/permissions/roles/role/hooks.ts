@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect } from "react";
-import { useLoadById } from "@/lib/api/hooks";
 import { useAuth } from "@/core/auth/hooks";
 import { getRole, setRolePermissions, updateRoleDetails } from "@/core/permissions/client";
+import { useLoadById } from "@/core/permissions/hooks";
 import type { RoleResponse, RoleUpdate } from "@/core/permissions/types";
 
 type SaveStatus = "idle" | "saving" | "saved" | "failed";
@@ -24,7 +24,10 @@ type RoleState = { status: "loading" | "missing" | "failed" } | LoadedRole;
 
 /** A role's page: the role, the permissions checked on it, and saving them or its details. */
 export interface RoleEditor {
-  /** The role once loaded; "missing" when there is no such role, "failed" when loading fails. */
+  /**
+   * The role once loaded; "missing" when there is no such role or the signed-in user may not read
+   * it, "failed" when loading fails.
+   */
   state: RoleState;
   /** Whether the permissions checked differ from the ones the role holds. */
   changed: boolean;
