@@ -217,6 +217,21 @@ describe("RolePage", () => {
     expect(screen.queryByRole("tab", { name: "History" })).not.toBeInTheDocument();
   });
 
+  it("offers no History tab on a built-in role", async () => {
+    getRole.mockResolvedValue({ ...ROLE, is_builtin: true });
+    renderWithIntl(<RolePage />);
+
+    await screen.findByRole("tab", { name: "Assignees" });
+    await waitFor(() =>
+      expect(checkPermissions).toHaveBeenCalledWith("test-token", [
+        { permission: "audit.read", scope: "global" },
+      ]),
+    );
+    await act(async () => {});
+
+    expect(screen.queryByRole("tab", { name: "History" })).not.toBeInTheDocument();
+  });
+
   it("opens the permissions when the History tab it was on is taken away", async () => {
     const { rerender } = renderWithIntl(<RolePage />);
     await userEvent.click(await screen.findByRole("tab", { name: "History" }));
