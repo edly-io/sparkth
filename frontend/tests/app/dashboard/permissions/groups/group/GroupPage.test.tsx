@@ -42,13 +42,17 @@ describe("GroupPage", () => {
     );
   });
 
-  it("says so when there is no such group", async () => {
+  it.each([
+    ["there is no such group", 404],
+    ["the caller may not read the group", 403],
+  ])("says the group doesn't exist when %s", async (_, status) => {
     getGroup.mockRejectedValue(
-      new ApiRequestError({ message: "Group not found: 5", fieldErrors: {} }, 404),
+      new ApiRequestError({ message: "refused", fieldErrors: {} }, status),
     );
     renderWithIntl(<GroupPage />);
 
     expect(await screen.findByText("This group doesn't exist.")).toBeInTheDocument();
+    expect(console.error).not.toHaveBeenCalled();
   });
 
   it("says so, without asking for a group, when the address names none", async () => {
@@ -66,5 +70,6 @@ describe("GroupPage", () => {
     expect(
       await screen.findByText("Couldn't load the group. Try again later."),
     ).toBeInTheDocument();
+    expect(console.error).toHaveBeenCalled();
   });
 });

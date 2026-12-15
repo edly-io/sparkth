@@ -50,8 +50,8 @@ describe("GroupList", () => {
   it("links each group to its own page", () => {
     renderWithIntl(<GroupList groups={[staff, reviewers]} />);
 
-    expect(screen.getByRole("link", { name: /CS staff/ })).toHaveAttribute("href", getGroupPath(1));
-    expect(screen.getByRole("link", { name: /Course reviewers/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "CS staff" })).toHaveAttribute("href", getGroupPath(1));
+    expect(screen.getByRole("link", { name: "Course reviewers" })).toHaveAttribute(
       "href",
       getGroupPath(2),
     );

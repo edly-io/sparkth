@@ -10,7 +10,10 @@ type GroupState =
   | { status: "loading" | "missing" | "failed" }
   | { status: "loaded"; group: GroupResponse };
 
-/** Loads the group `groupId`. There is no such group when `groupId` is null. */
+/**
+ * Loads the group `groupId`. The group is missing when `groupId` is null, when there is no such
+ * group, and when the signed-in user may not read it.
+ */
 export function useGroup(groupId: number | null): GroupState {
   const { token } = useAuth();
   const [state, setState] = useState<GroupState>({ status: "loading" });
@@ -29,7 +32,8 @@ export function useGroup(groupId: number | null): GroupState {
       })
       .catch((error: unknown) => {
         if (!active) return;
-        if (error instanceof ApiRequestError && error.status === 404) {
+        // A group the signed-in user may not read is refused, and is shown as missing too.
+        if (error instanceof ApiRequestError && (error.status === 403 || error.status === 404)) {
           setState({ status: "missing" });
           return;
         }
