@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ApiRequestError } from "@/lib/api";
+import { useEffect } from "react";
+import { useLoadById } from "@/lib/api/hooks";
 import { useAuth } from "@/core/auth/hooks";
 import { getRole, setRolePermissions, updateRoleDetails } from "@/core/permissions/client";
 import type { RoleResponse, RoleUpdate } from "@/core/permissions/types";
@@ -12,15 +12,13 @@ type SaveStatus = "idle" | "saving" | "saved" | "failed";
 const SAVED_MESSAGE_MS = 3000;
 
 /**
- * A loaded role. `checked` starts as every permission the role holds, including any that is no
- * longer declared, so saving keeps those. `saveStatus` says where saving the checked ones stands.
+ * A loaded role being edited. `checked` starts as every permission the role holds, including any
+ * that is no longer declared, so saving keeps those. `saveStatus` says where saving the checked
+ * ones stands.
  */
-type LoadedRole = {
-  status: "loaded";
-  role: RoleResponse;
-  checked: ReadonlySet<string>;
-  saveStatus: SaveStatus;
-};
+type RoleEdits = { role: RoleResponse; checked: ReadonlySet<string>; saveStatus: SaveStatus };
+
+type LoadedRole = { status: "loaded" } & RoleEdits;
 
 type RoleState = { status: "loading" | "missing" | "failed" } | LoadedRole;
 
@@ -48,69 +46,41 @@ export interface RoleEditor {
  */
 export function useRoleEditor(roleId: number | null): RoleEditor {
   const { token } = useAuth();
-  const [state, setState] = useState<RoleState>({ status: "loading" });
-
-  useEffect(() => {
-    if (roleId === null) {
-      setState({ status: "missing" });
-      return;
-    }
-    setState({ status: "loading" });
-    if (!token) return;
-    let active = true;
-    getRole(token, roleId)
-      .then((role) => {
-        if (active) setState(getLoadedState(role, "idle"));
-      })
-      .catch((error: unknown) => {
-        if (!active) return;
-        if (error instanceof ApiRequestError && error.status === 404) {
-          setState({ status: "missing" });
-          return;
-        }
-        console.error("Loading the role failed:", error);
-        setState({ status: "failed" });
-      });
-    return () => {
-      active = false;
-    };
-  }, [token, roleId]);
+  const { state: loaded, update } = useLoadById(token, roleId, loadRoleEdits);
+  const state: RoleState =
+    loaded.status === "loaded" ? { status: "loaded", ...loaded.value } : loaded;
 
   const saveStatus = state.status === "loaded" ? state.saveStatus : "idle";
   useEffect(() => {
     if (saveStatus !== "saved") return;
     const timer = setTimeout(
       () =>
-        setState((current) =>
-          current.status === "loaded" && current.saveStatus === "saved"
-            ? { ...current, saveStatus: "idle" }
-            : current,
+        update((current) =>
+          current.saveStatus === "saved" ? { ...current, saveStatus: "idle" } : current,
         ),
       SAVED_MESSAGE_MS,
     );
     return () => clearTimeout(timer);
-  }, [saveStatus]);
+  }, [saveStatus, update]);
 
   // Applies `next` only while the role `shownRoleId` is still on show, so a save finishing after
   // another role was opened changes nothing.
-  const updateRole = (shownRoleId: number, next: (current: LoadedRole) => LoadedRole) =>
-    setState((current) =>
-      current.status === "loaded" && current.role.id === shownRoleId ? next(current) : current,
-    );
+  const updateRole = (shownRoleId: number, next: (current: RoleEdits) => RoleEdits) =>
+    update((current) => (current.role.id === shownRoleId ? next(current) : current));
 
   const setChecked = (checked: ReadonlySet<string>) => {
     if (state.status !== "loaded") throw new Error("The role is not loaded");
-    setState({ ...state, checked, saveStatus: "idle" });
+    update((current) => ({ ...current, checked, saveStatus: "idle" }));
   };
 
   const saveChecked = async () => {
     if (state.status !== "loaded") throw new Error("The role is not loaded");
     const { role, checked } = state;
-    setState({ ...state, saveStatus: "saving" });
+    update((current) => ({ ...current, saveStatus: "saving" }));
     try {
       if (!token) throw new Error("not signed in");
       const savedRole = await setRolePermissions(token, role.id, [...checked]);
-      updateRole(role.id, () => getLoadedState(savedRole, "saved"));
+      updateRole(role.id, () => getRoleEdits(savedRole, "saved"));
     } catch (error) {
       console.error("Saving the role's permissions failed:", error);
       updateRole(role.id, (current) => ({ ...current, saveStatus: "failed" }));
@@ -134,13 +104,18 @@ export function useRoleEditor(roleId: number | null): RoleEditor {
   };
 }
 
+/** Loads the role `roleId`, ready to edit with nothing changed yet. */
+async function loadRoleEdits(token: string, roleId: number): Promise<RoleEdits> {
+  return getRoleEdits(await getRole(token, roleId), "idle");
+}
+
 /** A role just loaded or saved: every permission it holds checked, and `saveStatus` as given. */
-function getLoadedState(role: RoleResponse, saveStatus: SaveStatus): LoadedRole {
-  return { status: "loaded", role, checked: new Set(role.permissions), saveStatus };
+function getRoleEdits(role: RoleResponse, saveStatus: SaveStatus): RoleEdits {
+  return { role, checked: new Set(role.permissions), saveStatus };
 }
 
 /** Whether the permissions checked differ from the ones the role holds. */
-function hasChanges({ role, checked }: LoadedRole): boolean {
+function hasChanges({ role, checked }: RoleEdits): boolean {
   const held = new Set(role.permissions);
   return checked.size !== held.size || [...checked].some((permission) => !held.has(permission));
 }
