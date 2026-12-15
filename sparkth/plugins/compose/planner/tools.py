@@ -113,8 +113,9 @@ def _graph_runner(
     structured response is reported as a ``structured_reply`` event. One that selects sections of the
     attached documents adds them to ``context`` and replies with their summary, and any other replies
     nothing, as does a graph that gives none. How the step stands once the graph has run is reported as
-    a ``step_status_updated`` event. A step whose agent's last tool call failed, or whose agent reported it
-    failed, has failed and returns ``STEP_FAILED_NOTE`` before its reply.
+    a ``step_status_updated`` event. A step has failed and returns ``STEP_FAILED_NOTE`` before its reply
+    when its agent's last tool call failed, when its agent reported it failed, or when its agent was to
+    give a structured response and gave none.
 
     Args:
         agent: The agent that performs the step.
@@ -148,7 +149,10 @@ def _graph_runner(
         tool_results = _get_tool_results(messages)
         # A step whose agent's last tool call failed could not be done, whatever its agent reported.
         tool_failed = bool(tool_results) and TOOL_FAILURE_METADATA_KEY in tool_results[-1].response_metadata
-        if tool_failed and outcome is not StepOutcome.RETURNED_TO_PLANNER:
+        structured = result.get("structured_response")
+        # A step that ends without the structured reply it was to give has nothing for the next step to read.
+        reply_is_missing = agent.spec.structured_reply is not None and structured is None
+        if (tool_failed or reply_is_missing) and outcome is not StepOutcome.RETURNED_TO_PLANNER:
             outcome = StepOutcome.FAILED
         runtime.stream_writer({"type": TurnEventType.STEP_STATUS_UPDATED, "agent": agent.spec.name, "outcome": outcome})
         if outcome is StepOutcome.RETURNED_TO_PLANNER:
@@ -159,7 +163,6 @@ def _graph_runner(
         reply: str = next(message for message in reversed(messages) if isinstance(message, AIMessage)).text
         if agent.spec.structured_reply is not None:
             reply = ""
-            structured = result.get("structured_response")
             if structured is not None:
                 runtime.stream_writer(
                     {"type": TurnEventType.STRUCTURED_REPLY, "agent": agent.spec.name, "reply": structured}

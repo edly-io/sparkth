@@ -345,8 +345,8 @@ def build_turn_agent(
     that ends the turn with a notice instead of an answer (see :func:`_end_after_a_block`). The
     run's context is the :class:`AuditModelInfo` of the model the turn runs on. With
     ``structured_reply_schema``, the agent ends with a structured reply of that shape. Each of its
-    model calls reads ``context`` on its last user message. Next to ``tools``, the agent can report
-    its step's outcome and return the author's message to the planner.
+    model calls reads ``context`` on its last user message. Next to ``tools``, an agent without a
+    structured reply can report its step's outcome and return the author's message to the planner.
     """
     limiter = ToolCallLimitMiddleware(run_limit=max_tool_executions, exit_behavior="continue")
     # The hook is listed after the limiter so that it runs first for each reply.
@@ -357,7 +357,8 @@ def build_turn_agent(
     middleware: list[AgentMiddleware[Any, Any, Any]] = [_chat_tool_call, limiter, ender, append_context(context)]
     return create_agent(
         llm,
-        [*tools, *STEP_CALLBACKS],
+        # An agent with a structured reply ends its step by giving that reply, so it gets no other way to end.
+        [*tools] if structured_reply_schema is not None else [*tools, *STEP_CALLBACKS],
         system_prompt=system_prompt,
         middleware=middleware,
         response_format=structured_reply_schema,
