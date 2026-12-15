@@ -15,7 +15,7 @@ export function GroupList({ groups }: { groups: GroupResponse[] }) {
       {groups.map((group) => (
         <li key={group.id} className="flex flex-wrap items-center gap-4 px-4 py-3">
           <GroupAvatar />
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 basis-48 break-words">
             <p className="font-medium text-foreground">{group.name}</p>
             {group.description && (
               <p className="mt-1 text-sm text-muted-foreground">{group.description}</p>
