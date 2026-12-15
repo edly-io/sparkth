@@ -71,6 +71,20 @@ class ComposeTurnServed(AnalyticsEventSchema):
     agents: list[str]
 
 
+class ComposeTurnServedV2(ComposeTurnServed):
+    """``compose.turn_served`` with how the author's message reached the turn's agents.
+
+    Attributes:
+        routed_to_agent_in_progress: Whether the message went straight to the agent working on a step in progress.
+        returned_to_planner: Whether an agent returned the message to the planner.
+    """
+
+    version = 2
+
+    routed_to_agent_in_progress: bool = False
+    returned_to_planner: bool = False
+
+
 class ToolOutcome(StrEnum):
     """Whether a tool call did what it was asked."""
 

@@ -36,7 +36,7 @@ from sparkth.lib.hooks import PluginHook
 from sparkth.lib.log import get_logger
 from sparkth.lib.models import User
 from sparkth.lib.permissions import PLUGIN_USE, get_accessible_scope_object_ids
-from sparkth.lib.permissions.scopes import PLUGIN, build_scope_path
+from sparkth.lib.permissions.scopes import PLUGIN, PermissionScopeObject
 from sparkth.lib.plugins import SparkthPlugin, disabled_plugin_names
 
 logger = get_logger(__name__)
@@ -212,5 +212,5 @@ async def enabled_content_contributor(name: str) -> ContentContributor:
     # allowed_plugins is None if the grant is global
     if allowed_plugins is None or owner.name in allowed_plugins:
         return contributor
-    await PLUGIN_USE.record_denial(PLUGIN, build_scope_path(PLUGIN, owner.name))
+    await PLUGIN_USE.record_denial(PLUGIN, PermissionScopeObject(PLUGIN, owner.name).path)
     raise ContentContributorNotPermittedError(name)

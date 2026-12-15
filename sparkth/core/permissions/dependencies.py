@@ -1,6 +1,6 @@
 """Helpers for the scope objects a permission check or a grant names.
 
-``build_scope_path_dependency`` returns the FastAPI dependency that yields the checked object's
+``get_scope_path_dependency`` returns the FastAPI dependency that yields the checked object's
 scope path for a route: built from a path parameter, a fixed id, an async dependency returning
 an id or a scope object record, or ``None`` for an objectless scope. ``object_id_str_to_int`` converts
 the string object ids of grants to the integer ids of the objects they name. One dependency
@@ -13,8 +13,9 @@ from typing import cast
 from fastapi import Depends, Query, Request
 
 from sparkth.core.models.user import User
-from sparkth.core.permissions.scopes import PermissionScope, build_scope_path
+from sparkth.core.permissions.scopes import PermissionScope
 from sparkth.core.permissions.scopes.mixins import ScopeObjectMixin
+from sparkth.core.permissions.scopes.objects import PermissionScopeObject
 from sparkth.lib.auth import get_current_user
 from sparkth.lib.log import get_logger
 
@@ -29,7 +30,7 @@ async def _resolve_objectless_scope_path() -> None:
     return None
 
 
-def _build_path_param_dependency(permission_scope: PermissionScope, scope_param: str) -> _ScopePathDependency:
+def _get_scope_param_dependency(permission_scope: PermissionScope, scope_param: str) -> _ScopePathDependency:
     """A dependency building the scope path from the route's ``scope_param`` path parameter."""
 
     async def resolve_scope_path(request: Request) -> str:
@@ -40,21 +41,21 @@ def _build_path_param_dependency(permission_scope: PermissionScope, scope_param:
                 list(request.path_params),
             )
             raise RuntimeError("Permission scope is misconfigured")
-        return build_scope_path(permission_scope, request.path_params[scope_param])
+        return PermissionScopeObject(permission_scope, request.path_params[scope_param]).path
 
     return resolve_scope_path
 
 
-def _build_fixed_id_dependency(permission_scope: PermissionScope, object_id: str) -> _ScopePathDependency:
+def _get_fixed_id_dependency(permission_scope: PermissionScope, object_id: str) -> _ScopePathDependency:
     """A dependency building the scope path of the fixed ``object_id``."""
 
     async def resolve_scope_path() -> str:
-        return build_scope_path(permission_scope, object_id)
+        return PermissionScopeObject(permission_scope, object_id).path
 
     return resolve_scope_path
 
 
-def _build_object_dependency(
+def _get_object_dependency(
     permission_scope: PermissionScope, object_id: Callable[..., Awaitable[str | int | ScopeObjectMixin | None]]
 ) -> _ScopePathDependency:
     """A dependency building the scope path from what the ``object_id`` dependency returns: an id, a record,
@@ -64,13 +65,13 @@ def _build_object_dependency(
         if resolved is None:
             return None
         if isinstance(resolved, (str, int)):
-            return build_scope_path(permission_scope, str(resolved))
-        return resolved.scope_path
+            return PermissionScopeObject(permission_scope, str(resolved)).path
+        return resolved.path
 
     return resolve_scope_path
 
 
-def build_scope_path_dependency(
+def get_scope_path_dependency(
     permission_scope: PermissionScope,
     scope_param: str | None,
     scope_object_id: str | Callable[..., Awaitable[str | int | ScopeObjectMixin | None]] | None,
@@ -78,11 +79,11 @@ def build_scope_path_dependency(
     """Return the dependency that yields a route's scope path, built from the path parameter, the fixed id,
     or the ``object_id`` dependency; an objectless scope has no object and so yields ``None``."""
     if scope_param is not None:
-        return _build_path_param_dependency(permission_scope, scope_param)
+        return _get_scope_param_dependency(permission_scope, scope_param)
     if isinstance(scope_object_id, str):
-        return _build_fixed_id_dependency(permission_scope, scope_object_id)
+        return _get_fixed_id_dependency(permission_scope, scope_object_id)
     if scope_object_id is not None:
-        return _build_object_dependency(permission_scope, scope_object_id)
+        return _get_object_dependency(permission_scope, scope_object_id)
     return _resolve_objectless_scope_path
 
 

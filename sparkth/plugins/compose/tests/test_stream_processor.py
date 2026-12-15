@@ -100,6 +100,7 @@ def _make_processor(
     agent_tools: tuple[Tool, ...] = (),
     existing_plan: ExistingPlan | None = None,
     context: Context | None = None,
+    agent_in_progress: str | None = None,
 ) -> ComposeStreamProcessor:
     conversation = MagicMock()
     conversation.id = 1
@@ -117,6 +118,7 @@ def _make_processor(
             handing_off_to(replace(STUB_AGENT, tools=agent_tools)),
             existing_plan=existing_plan,
             context=context if context is not None else Context(),
+            agent_in_progress=agent_in_progress,
         ),
     )
 
@@ -494,6 +496,48 @@ class TestAPlannedTurn:
         assert _stored_replies(processor)[-1]["metadata"]["plan"] == asdict(FIRST_IN_PROGRESS)
 
     @pytest.mark.asyncio
+    async def test_the_reply_keeps_the_agent_of_a_step_in_progress(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        events: list[dict[str, Any]] = [
+            routed(STUB_AGENT.name),
+            {"type": "token", "content": "Who are your learners?"},
+            {"type": "step_status_updated", "agent": STUB_AGENT.name, "outcome": "in_progress"},
+        ]
+        monkeypatch.setattr(STREAM_TURN, partial(replay_turn, events))
+        processor = _make_processor()
+
+        async for _ in processor.stream():
+            pass
+
+        assert _stored_replies(processor)[-1]["metadata"]["agent_in_progress"] == STUB_AGENT.name
+
+    @pytest.mark.asyncio
+    async def test_the_reply_keeps_no_agent_once_its_step_finished(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        events: list[dict[str, Any]] = [
+            routed(STUB_AGENT.name),
+            {"type": "token", "content": "Done."},
+            {"type": "step_status_updated", "agent": STUB_AGENT.name, "outcome": "finished"},
+        ]
+        monkeypatch.setattr(STREAM_TURN, partial(replay_turn, events))
+        processor = _make_processor()
+
+        async for _ in processor.stream():
+            pass
+
+        assert "agent_in_progress" not in _stored_replies(processor)[-1]["metadata"]
+
+    @pytest.mark.asyncio
+    async def test_a_stopped_turn_keeps_the_agent_in_progress_it_was_given(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(STREAM_TURN, _stopping_mid_answer)
+        processor = _make_processor(turn_id="turn-2", user_id=1, agent_in_progress=STUB_AGENT.name)
+
+        async for _ in processor.stream():
+            pass
+
+        assert _stored_replies(processor)[-1]["metadata"]["agent_in_progress"] == STUB_AGENT.name
+
+    @pytest.mark.asyncio
     async def test_the_reply_keeps_no_plan_once_its_last_step_ran(self, monkeypatch: pytest.MonkeyPatch) -> None:
         events: list[dict[str, Any]] = [
             plan_step(2, ran=False),
@@ -565,6 +609,16 @@ class TestAPlannedTurn:
         await processor._run(MagicMock())
 
         assert _stored_replies(processor)[-1]["metadata"]["plan"] == asdict(FIRST_IN_PROGRESS)
+
+    @pytest.mark.asyncio
+    async def test_a_turn_stopped_before_the_model_keeps_the_agent_in_progress_it_was_given(self) -> None:
+        processor = _make_processor(agent_in_progress=STUB_AGENT.name)
+        processor.stop_requested = asyncio.Event()
+        processor.stop_requested.set()
+
+        await processor._run(MagicMock())
+
+        assert _stored_replies(processor)[-1]["metadata"]["agent_in_progress"] == STUB_AGENT.name
 
 
 class TestASteppedTurn:

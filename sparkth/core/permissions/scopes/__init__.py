@@ -157,16 +157,18 @@ class ObjectlessPermissionScope(PermissionScope):
         return [(self.name, None)]
 
 
-def build_scope_path(scope: PermissionScope, scope_id: str, parent_path: str | None = None) -> str:
-    """Return the materialized path of an object: its parent's path, then ``<scope name>:<scope_id>``.
+def get_scope_path(scope_name: str, scope_id: str, parent_path: str | None = None) -> str:
+    """Get the scope path of an object: its parent's path, then ``<scope name>:<scope id>``.
 
-    Segments are joined by ``/``, root first (``org:5/course:123``); a root-level object has no
-    ``parent_path``. A ``scope_id`` containing ``/`` raises ``InvalidScopeObjectId``, since it would add
-    ancestor segments to the path. ``PermissionScope.scope_chain`` reads the same format back.
+    Segments are joined by ``/``, root first (``org:5/course:123``). An object with no parent has no
+    ``parent_path``.
+
+    Raises:
+        InvalidScopeObjectId: ``scope_id`` contains a ``/``, which would add ancestor segments to the path.
     """
     if SCOPE_PATH_SEPARATOR in scope_id:
-        raise InvalidScopeObjectId(scope.name, scope_id)
-    segment = f"{scope.name}{SCOPE_SEGMENT_SEPARATOR}{scope_id}"
+        raise InvalidScopeObjectId(scope_name, scope_id)
+    segment = f"{scope_name}{SCOPE_SEGMENT_SEPARATOR}{scope_id}"
     return segment if parent_path is None else f"{parent_path}{SCOPE_PATH_SEPARATOR}{segment}"
 
 

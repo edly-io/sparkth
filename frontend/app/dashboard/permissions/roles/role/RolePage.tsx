@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Copy, Pencil, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Copy, Pencil, Trash2, UserPlus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRoleEditor } from "@/app/dashboard/permissions/roles/role/hooks";
 import { useAuth } from "@/core/auth/hooks";
@@ -20,9 +21,10 @@ import { RoleAssignees } from "@/core/permissions/components/ui/RoleAssignees";
 import { AutomaticRoleBadge, RoleTypeBadge } from "@/core/permissions/components/ui/RoleBadges";
 import { RolePermissionList } from "@/core/permissions/components/ui/RolePermissionList";
 import { usePermissionList, useRoleAccess } from "@/core/permissions/hooks";
-import { ROLES_PATH, getRolePath } from "@/core/permissions/paths";
+import { ROLES_PATH, getAssignRolePath, getRolePath } from "@/core/permissions/paths";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type { RoleCreate } from "@/core/permissions/types";
+import { useIdParam } from "@/lib/navigation/hooks";
 
 /** The role page's tabs, in the order shown. */
 const TABS = ["permissions", "assignees"] as const;
@@ -36,14 +38,13 @@ export default function RolePage() {
   const tPermissions = useTranslations("permissions");
   const { token } = useAuth();
   const router = useRouter();
-  const idParam = Number(useSearchParams()?.get("id"));
-  const roleId = Number.isInteger(idParam) && idParam > 0 ? idParam : null;
+  const roleId = useIdParam("id");
   const { state, changed, setChecked, saveChecked, saveDetails } = useRoleEditor(roleId);
   const [editing, setEditing] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [tab, setTab] = useState<(typeof TABS)[number]>("permissions");
-  const { canCreate, canChange, canDelete, canRevoke } = useRoleAccess(
+  const { canCreate, canChange, canDelete, canRevoke, canAssign } = useRoleAccess(
     roleId === null ? null : token,
     roleId ?? undefined,
   );
@@ -98,6 +99,14 @@ export default function RolePage() {
             {role.is_default && <AutomaticRoleBadge />}
           </div>
           <div className="ml-auto flex flex-wrap gap-2">
+            {canAssign && !role.is_default && (
+              <Button asChild variant="outline" size="sm" className="px-2.5 py-1 text-xs">
+                <Link href={getAssignRolePath(role.id)}>
+                  <UserPlus className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                  {tPermissions("assign.title")}
+                </Link>
+              </Button>
+            )}
             {canEdit && (
               <Button
                 variant="outline"

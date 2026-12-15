@@ -13,6 +13,7 @@ import { checkPermissions } from "@/lib/permissions/client";
 
 vi.mock("@/core/permissions/client", () => ({ listPermissions: vi.fn() }));
 vi.mock("@/lib/permissions/client", () => ({ checkPermissions: vi.fn() }));
+vi.mock("@/core/users/client", () => ({ listUsers: vi.fn() }));
 
 const mockChecks = vi.mocked(checkPermissions);
 const mockListPermissions = vi.mocked(listPermissions);
@@ -104,8 +105,8 @@ describe("usePermissionList", () => {
 });
 
 describe("useRoleAccess", () => {
-  it("asks once about creating roles and changing, deleting or taking away the role named", async () => {
-    mockChecks.mockResolvedValue([true, true, true, true, true]);
+  it("asks once about creating roles and changing, deleting, taking away or assigning the role named", async () => {
+    mockChecks.mockResolvedValue([true, true, true, true, true, true, true, true]);
 
     const { result } = renderHook(() => useRoleAccess("tok", 7));
 
@@ -115,6 +116,7 @@ describe("useRoleAccess", () => {
         canChange: true,
         canDelete: true,
         canRevoke: true,
+        canAssign: true,
       }),
     );
     expect(mockChecks).toHaveBeenCalledTimes(1);
@@ -124,6 +126,9 @@ describe("useRoleAccess", () => {
       { permission: "role.delete", scope: "role", scopeObjectId: "7" },
       { permission: "role.update", scope: "role", scopeObjectId: "7" },
       { permission: "role.revoke", scope: "role", scopeObjectId: "7" },
+      { permission: "role.assign", scope: "role", scopeObjectId: "7" },
+      { permission: "user.read", scope: "global" },
+      { permission: "group.read", scope: "group" },
     ]);
   });
 
@@ -138,6 +143,7 @@ describe("useRoleAccess", () => {
         canChange: false,
         canDelete: true,
         canRevoke: false,
+        canAssign: false,
       }),
     );
     expect(mockChecks).toHaveBeenCalledWith("tok", [
@@ -159,6 +165,15 @@ describe("useRoleAccess", () => {
     expect(result.current.canCreate).toBe(false);
   });
 
+  it("can't assign the role named without reading users, as the Assign role page needs", async () => {
+    mockChecks.mockResolvedValue([true, true, true, true, true, true, false, true]);
+
+    const { result } = renderHook(() => useRoleAccess("tok", 7));
+
+    await waitFor(() => expect(result.current.canRevoke).toBe(true));
+    expect(result.current.canAssign).toBe(false);
+  });
+
   it("allows nothing until the answer arrives", () => {
     mockChecks.mockReturnValue(new Promise(() => {}));
 
@@ -169,6 +184,7 @@ describe("useRoleAccess", () => {
       canChange: false,
       canDelete: false,
       canRevoke: false,
+      canAssign: false,
     });
   });
 });

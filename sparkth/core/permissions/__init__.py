@@ -18,7 +18,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.i18n import gettext_noop
 from sparkth.core.models.user import User
-from sparkth.core.permissions.dependencies import build_scope_path_dependency
+from sparkth.core.permissions.dependencies import get_scope_path_dependency
 from sparkth.core.permissions.engine import can, get_accessible_scope_object_ids
 from sparkth.core.permissions.enums import PermissionRisk
 from sparkth.core.permissions.exceptions import PermissionNotFound
@@ -183,9 +183,7 @@ class Permission:
         async def dependency(
             current_user: User = Depends(get_current_user),
             session: AsyncSession = Depends(get_async_session),
-            scope_path: str | None = Depends(
-                build_scope_path_dependency(permission_scope, scope_param, scope_object_id)
-            ),
+            scope_path: str | None = Depends(get_scope_path_dependency(permission_scope, scope_param, scope_object_id)),
         ) -> User:
             if not await can(current_user, self, permission_scope, scope_path, session):
                 await self._deny(permission_scope, scope_path)
@@ -234,7 +232,7 @@ class Permission:
                 ``ValueError`` at definition time.
             scope_object_id: A fixed id string, or an async FastAPI dependency returning the id as a
                 ``str`` or ``int``, a ``ScopeObjectMixin`` record, or ``None`` when the object does not exist.
-                For a record, its ``scope_path`` is passed to the check, so a role granted at an
+                For a record, its ``path`` is passed to the check, so a role assigned at an
                 ancestor object authorizes it too. ``None`` is checked at the scope itself, so a
                 caller holding the permission only at objects is refused with 403 and cannot tell a
                 missing object from one they may not access; the route then raises its own
