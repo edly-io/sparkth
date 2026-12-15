@@ -469,12 +469,61 @@ class TestTheOutlinePageWritesAnywhereInTheCourse:
         assert turn is not None
         assert [(change.locator, change.parent_locator) for change in turn.changes] == [(NEW_HTML, OTHER_UNIT)]
 
-    async def test_a_second_course_block_is_never_created(self) -> None:
-        await open_studio_session(get_context("outline", None))
-        payload = XBlockPayload(course_id=COURSE_KEY, parent_locator=COURSE_BLOCK, category="course", display_name="X")
+    @pytest.mark.parametrize("category", ["course", "about", "static_tab", "course_info"])
+    @pytest.mark.parametrize(
+        ("surface", "block_key", "parent"),
+        [("unit", UNIT, UNIT), ("outline", None, COURSE_BLOCK), ("outline", None, OTHER_UNIT)],
+        ids=["unit-page", "outline-under-the-course", "outline-under-a-unit"],
+    )
+    async def test_a_block_open_edx_publishes_at_once_and_is_no_part_of_the_outline_is_never_created(
+        self, surface: str, block_key: str | None, parent: str, category: str
+    ) -> None:
+        await open_studio_session(get_context(surface, block_key))
+        http = get_studio_http()
+        payload = XBlockPayload(course_id=COURSE_KEY, parent_locator=parent, category=category, display_name="Live")
 
-        with pytest.raises(StudioToolRefused, match="A course cannot be created inside a course"):
-            await openedx_create_xblock(payload)
+        with patch("sparkth.lib.http.ClientSession", return_value=http):
+            with pytest.raises(StudioToolRefused):
+                await openedx_create_xblock(payload)
+
+        assert get_requests(http) == []
+
+    @pytest.mark.parametrize(
+        ("category", "parent", "message"),
+        [
+            ("sequential", OTHER_UNIT, "A subsection can only be created inside a section"),
+            ("chapter", OTHER_UNIT, "A section can only be created inside the course"),
+            ("chapter", SUBSECTION, "A section can only be created inside the course"),
+            ("sequential", COURSE_BLOCK, "A subsection can only be created inside a section"),
+            ("vertical", COURSE_BLOCK, "A unit can only be created inside a subsection"),
+            ("vertical", OTHER_UNIT, "A unit can only be created inside a subsection"),
+            ("html", SUBSECTION, "A component can only be created inside a unit"),
+            ("html", COURSE_BLOCK, "A component can only be created inside a unit"),
+            ("html", EXISTING_HTML, "A component can only be created inside a unit"),
+        ],
+    )
+    async def test_a_block_is_only_created_under_the_kind_of_parent_the_outline_gives_it(
+        self, category: str, parent: str, message: str
+    ) -> None:
+        await open_studio_session(get_context("outline", None))
+        http = get_studio_http()
+        payload = XBlockPayload(course_id=COURSE_KEY, parent_locator=parent, category=category, display_name="X")
+
+        with patch("sparkth.lib.http.ClientSession", return_value=http):
+            with pytest.raises(StudioToolRefused, match=message):
+                await openedx_create_xblock(payload)
+
+        assert get_requests(http) == []
+
+    async def test_a_component_or_an_activity_is_not_created_outside_a_unit(self) -> None:
+        await open_studio_session(get_context("outline", None))
+        component = ProblemOrHtmlArgs(course_id=COURSE_KEY, unit_locator=SUBSECTION, kind=Component.HTML)
+        activity = AddPluginContentArgs(course_id=COURSE_KEY, unit_locator=COURSE_BLOCK, contributor="activities")
+
+        with pytest.raises(StudioToolRefused, match="A component can only be created inside a unit"):
+            await openedx_create_problem_or_html(component)
+        with pytest.raises(StudioToolRefused, match="A component can only be created inside a unit"):
+            await openedx_add_plugin_content(activity)
 
     async def test_a_block_outside_the_course_is_still_refused(self) -> None:
         await open_studio_session(get_context("outline", None))
