@@ -15,8 +15,8 @@ import type { GroupCreate } from "@/core/permissions/types";
 import { usePermissionCheck } from "@/lib/permissions/hooks";
 
 /**
- * The Groups tab: the groups the signed-in user may read, with their member and role counts, under
- * a line saying what a group is for. Those who may create groups get a Create group button; a new
+ * The Groups tab: a line saying what a group is for, above the groups the signed-in user may read
+ * with their member and role counts. Those who may create groups get a Create group button; a new
  * group's page opens once created.
  */
 export default function GroupsPage() {
@@ -34,22 +34,18 @@ export default function GroupsPage() {
 
   return (
     <>
-      {canCreate && (
-        <div className="mb-4 flex justify-end">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
+        <p className="text-sm text-muted-foreground">{t("intro")}</p>
+        {canCreate && (
           <Button variant="outline" size="sm" className="py-2" onClick={() => setCreating(true)}>
             <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />
             {t("create.button")}
           </Button>
-        </div>
-      )}
+        )}
+      </div>
       {creating && <CreateGroupDialog onCreate={create} onClose={() => setCreating(false)} />}
       <ListLoader load={listGroups} empty={t("empty")} loadFailed={t("loadFailed")}>
-        {(groups) => (
-          <>
-            <p className="mb-4 text-sm text-muted-foreground">{t("intro")}</p>
-            <GroupList groups={groups} />
-          </>
-        )}
+        {(groups) => <GroupList groups={groups} />}
       </ListLoader>
     </>
   );
