@@ -64,3 +64,7 @@ guide](../guides/plugins.md) for the how-to; this page is the generated referenc
 ## Compose in Open edX Studio
 
 ::: sparkth.plugins.compose.lib.studio
+
+## Compose change sets
+
+::: sparkth.plugins.compose.lib.change_sets

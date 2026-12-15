@@ -5,7 +5,8 @@ short-lived JWT for the signed-in author, and Sparkth trades that JWT for a Spar
 Open edX password is stored, and nothing is published by Compose.
 
 This guide covers the Sparkth side: registering a site, switching sessions on, what the
-session route checks, and what a Compose turn sent in a session may do. The Studio side lives in
+session route checks, what a Compose turn sent in a session may do, and how its changes are
+undone. The Studio side lives in
 two other repositories: the `sparkth-studio` CMS plugin, which mints the JWT and answers the
 access check, and the `frontend-plugin-sparkth-compose` Studio frontend plugin.
 
@@ -107,6 +108,7 @@ Outside a Studio session `llm_config_id` is still required.
 | Compose is switched off for the course | 409 |
 | Studio cannot be reached, or its answer cannot be used | 502 |
 | No `llm_config_id`, and the site has no AI key that works | 503 |
+| `approved_plan_id` names a plan that is not waiting in the conversation | 410 |
 
 On a 401, open a session again and resend the turn.
 
@@ -116,13 +118,19 @@ In a Studio session the Open edX tools act as the author: they call the site's L
 with the cached author JWT. They never read stored Open edX settings and never fall back to
 them. When Open edX rejects the JWT, the session is over and the tool reports it.
 
-A turn writes drafts only, and for now only inside an open unit:
+A turn writes drafts only, and what it may write depends on the page it was sent from:
 
 - With `surface` `unit` and a `block_key` that is a unit, the turn can create components in
-  that unit, and update the components it created in the same reply.
-- It cannot create sections, subsections or units, add anything under another parent, or
-  change a block that existed before the turn. On the `outline` and `settings` pages it can
-  write nothing.
+  that unit, and nothing anywhere else.
+- With `surface` `outline`, the turn can create sections, subsections, units and components
+  anywhere in the course. A `block_key` on this page is the block the author pointed at, such as
+  with "Compose here" on a subsection: the model is told to work there, and the hard limit stays
+  the course.
+  Open edX publishes a section or a subsection the moment it is created, as it does when an
+  author adds one in Studio. The units and components inside it stay drafts.
+- With `surface` `settings`, the turn can write nothing.
+- On every page a turn can update only the blocks it created in the same reply. It cannot change
+  or delete a block that existed before the turn.
 - It can read any block of the course.
 - It never publishes, never creates a course, and never lists other courses.
 - The settings check returns the author's own Open edX account, since a session has no stored settings.
@@ -134,8 +142,10 @@ Each refusal reaches the model as a tool error that says why, so the reply can t
 
 A turn sent with a `context` reports every block it changed in the course's draft. Each entry
 has `action` (`created`, `updated` or `deleted`), `locator`, `block_type`, `display_name`,
-`parent_locator` and `course_key`. A component and the content written into it are one
-`created` entry.
+`parent_locator`, `course_key` and `undone`. A component and the content written into it are one
+`created` entry. Blocks are listed in the order they were created, so a section comes before the
+subsections created inside it. `undone` is `false` until the change is undone (see
+[Undo what a reply created](#undo-what-a-reply-created)).
 
 - A streamed turn sends `{"status": "change_set", "changes": [...], "done": false}` as its last
   status event, just before the final event. The list is empty when the turn changed nothing.
@@ -146,6 +156,113 @@ has `action` (`created`, `updated` or `deleted`), `locator`, `block_type`, `disp
   list, with the error message when it failed, and still sends it while the stream is open.
 
 A turn sent without a `context` sends no `change_set` event and stores none.
+
+### Undo what a reply created
+
+`POST /api/v1/openedx/studio/changes/undo` removes blocks a reply created, as the author:
+
+```json
+{
+  "conversation_id": "01a27930-6428-7b63-8c73-5391737e3352",
+  "message_id": 123,
+  "locators": ["block-v1:Acme+BIO101+2027+type@html+block@abc"]
+}
+```
+
+`locators` takes 1 to 200 usage keys. The reply says what became of each one, in the order they
+were sent, and returns the reply's whole change set as it is now stored:
+
+```json
+{
+  "results": [
+    { "locator": "block-v1:Acme+BIO101+2027+type@html+block@abc", "status": "undone", "detail": null }
+  ],
+  "change_set": [
+    {
+      "action": "created",
+      "locator": "block-v1:Acme+BIO101+2027+type@html+block@abc",
+      "block_type": "html",
+      "display_name": "Summary",
+      "parent_locator": "block-v1:Acme+BIO101+2027+type@vertical+block@unit1",
+      "course_key": "course-v1:Acme+BIO101+2027",
+      "undone": true
+    }
+  ]
+}
+```
+
+| `status` | Meaning |
+| --- | --- |
+| `undone` | Studio deleted the block. |
+| `already_gone` | The block was undone before, went with a block it was inside, or Studio answers that it does not exist. |
+| `not_in_change_set` | The reply does not list the block as created. Nothing is deleted. |
+| `failed` | Studio could not delete the block. `detail` is a sentence for the author. |
+
+- Only a block the named reply lists as `created`, in the course its conversation is about, is
+  ever deleted. A block from another reply, another conversation or another author never is.
+- Blocks are deleted children first, whatever order they are sent in.
+- Deleting a block deletes everything inside it in Studio. What the reply created inside it is
+  marked `undone` with it. Anything the author added inside it afterwards is deleted too, as it
+  would be in Studio.
+- One block failing does not stop the others. The request still answers 200.
+
+The route needs a Studio session, and is refused like a turn is:
+
+| Situation | Status |
+| --- | --- |
+| The request does not come from a Studio session | 403 |
+| The caller may not use the Open edX plugin | 403 |
+| The author may no longer edit the course | 403 |
+| The cached author JWT is gone, so the session has expired | 401 |
+| No such reply with a change set, someone else's, or held at another site | 404 |
+| The site is no longer enabled, or Studio sessions are switched off | 404 |
+| Compose is switched off for the course | 409 |
+| Studio cannot confirm the author's access | 502 |
+
+### Ask for the plan first
+
+A turn can stop at its plan, so the author approves it before anything is written. This works
+for any Compose turn, in Studio or not.
+
+1. Send the turn with `"mode": "plan_only"`. The planner shows its plan and the turn ends. No
+   agent runs and no tool is called. The plan has 1 to 10 steps.
+2. Read the plan. A streamed turn sends `{"status": "plan", "plan": {...}, "plan_id": "<uuid>"}`
+   and its final event carries `message.plan` and `message.plan_id`. A turn that is not streamed
+   returns `plan` and `plan_id`. `plan.tasks` lists the steps, and the reply's text is the same
+   steps as a numbered list.
+3. Send the approval as the next turn of the same conversation, with `"mode": "run"` and
+   `"approved_plan_id": "<uuid>"`. The first step runs at once, and the planner can only carry on
+   with the following steps of that plan, in order.
+
+A turn that needs no plan, such as a greeting or a question, answers as usual and carries no
+`plan_id`. A plan can be approved once, and only while it is the conversation's latest reply.
+Otherwise the approval answers 410, and the author asks for a new plan. To change a plan, send
+another `plan_only` turn.
+
+### Attach a file
+
+Studio authors attach a file the way the Sparkth app does, with their session's token:
+
+1. `POST /api/v1/parser/upload` as `multipart/form-data` with one field, `file`. It takes
+   `text/plain` and `application/pdf` up to 100 KB, and answers
+   `{"filename": "notes.txt", "length": 15, "text": "..."}`. Nothing is stored.
+2. Send the text with the turn, as `"files": [{"name": "notes.txt", "text": "...", "size": 15}]`.
+   `size` is the file's size in bytes. Compose keeps a conversation's files for 24 hours after
+   its last turn, up to 100 KB in all.
+3. `GET /api/v1/compose/conversations/{id}/uploaded-files` lists them, and
+   `DELETE /api/v1/compose/conversations/{id}/uploaded-files/{file_name}` removes one.
+
+| Upload refused | Status |
+| --- | --- |
+| Another content type than `text/plain` or `application/pdf` | 400 |
+| No text could be read from the file | 400 |
+| The file is larger than 100 KB | 413 |
+
+A turn whose files take the conversation over 100 KB answers 413, and a course that switched
+documents off refuses any turn with `files` or `document_ids` (403).
+
+`document_ids` name documents already in the author's Sparkth library. Sparkth has no route that
+uploads a document into that library: documents arrive there through the Google Drive plugin.
 
 ### List a course's conversations
 
