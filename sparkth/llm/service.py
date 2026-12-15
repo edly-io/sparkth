@@ -27,6 +27,7 @@ from sparkth.llm.exceptions import (
     LLMConfigModelNotSetError,
     LLMConfigNotFoundError,
     LLMConfigValidationError,
+    LLMServiceConfigUnavailableError,
 )
 from sparkth.llm.protocols import SupportsCache, SupportsEncryption
 from sparkth.llm.providers import get_models_for_provider
@@ -308,3 +309,36 @@ class LLMConfigService:
         await record_event(session, LLMConfigKeyReadAuditEvent(outcome=AuditOutcome.SUCCESS, target=_target(config)))
         await session.flush()
         return config, decrypted
+
+    async def resolve_service_config(
+        self, session: AsyncSession, service_user_id: int, config_id: int
+    ) -> tuple[LLMConfig, str]:
+        """Return a key a service account holds for other users to run on, and its decrypted API key.
+
+        For a caller who does not own the key, such as an author of a site whose operator pays for
+        the site's use. The owner is checked exactly as for a user's own key, so the pair must come
+        from a record an operator wrote, never from a request. The read is recorded and cached
+        like any other.
+
+        Args:
+            session: The database session the key is read through.
+            service_user_id: The account that owns the key.
+            config_id: The id of the key.
+
+        Returns:
+            The config and the decrypted API key.
+
+        Raises:
+            LLMServiceConfigUnavailableError: The account holds no such key, or the key is
+                deactivated or has no model. The cause is logged.
+        """
+        try:
+            return await self.resolve(session, service_user_id, config_id)
+        except (LLMConfigNotFoundError, LLMConfigModelNotSetError, LLMConfigInactiveError) as exc:
+            logger.error(
+                "Service LLMConfig id=%s of user_id=%s cannot be used: %s",
+                config_id,
+                service_user_id,
+                type(exc).__name__,
+            )
+            raise LLMServiceConfigUnavailableError() from exc

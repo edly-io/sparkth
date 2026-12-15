@@ -14,6 +14,7 @@ from sparkth.llm.exceptions import (
     LLMConfigModelNotSetError,
     LLMConfigNotFoundError,
     LLMConfigValidationError,
+    LLMServiceConfigUnavailableError,
 )
 from sparkth.llm.providers import (
     DEFAULT_MODEL,
@@ -54,6 +55,7 @@ __all__ = [
     "LLMConfigSetActive",
     "LLMConfigUpdate",
     "LLMConfigValidationError",
+    "LLMServiceConfigUnavailableError",
     "ProviderCatalogResponse",
     "ProviderInfo",
     "count_tokens",

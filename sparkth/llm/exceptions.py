@@ -35,3 +35,14 @@ class LLMConfigDuplicateNameError(ValueError):
 
     def __init__(self, name: str) -> None:
         super().__init__(_("An LLM config with name '{name}' already exists for this user.").format(name=name))
+
+
+class LLMServiceConfigUnavailableError(ValueError):
+    """Raised when a key a service account holds for other users cannot be used.
+
+    One error for a key that is missing, deleted, deactivated or without a model: the person
+    using it owns none of those and can fix none of them. The message names no account.
+    """
+
+    def __init__(self) -> None:
+        super().__init__("The shared AI key is not available.")
