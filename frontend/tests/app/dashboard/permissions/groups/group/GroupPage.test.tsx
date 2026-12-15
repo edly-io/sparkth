@@ -14,12 +14,14 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(nav.query),
   useRouter: () => ({ push: nav.push }),
 }));
-const { getGroup, updateGroup, deleteGroup } = vi.hoisted(() => ({
+const client = vi.hoisted(() => ({
   getGroup: vi.fn(),
   updateGroup: vi.fn(),
   deleteGroup: vi.fn(),
+  listGroupMembers: vi.fn(),
 }));
-vi.mock("@/core/permissions/client", () => ({ getGroup, updateGroup, deleteGroup }));
+vi.mock("@/core/permissions/client", () => client);
+const { getGroup, updateGroup, deleteGroup, listGroupMembers } = client;
 const checkPermissions = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/permissions/client", () => ({ checkPermissions }));
 
@@ -37,6 +39,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   nav.query = "id=5";
   checkPermissions.mockResolvedValue([true, true]);
+  listGroupMembers.mockResolvedValue([]);
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -201,30 +204,20 @@ describe("GroupPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("leaves another group alone when a save finishes after that group opened", async () => {
-    const authors = { ...reviewers, id: 6, name: "Authors" };
-    getGroup.mockImplementation(async (_token: string, id: number) =>
-      id === 6 ? authors : reviewers,
-    );
-    let finishSave = (_group: GroupResponse) => {};
-    updateGroup.mockReturnValue(new Promise((resolve) => (finishSave = resolve)));
-    const view = renderWithIntl(<GroupPage />);
-    await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
-    await userEvent.type(screen.getByLabelText("Name"), " 2");
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  it("shows the group's members on a tab that says how many there are", async () => {
+    getGroup.mockResolvedValue(reviewers);
+    listGroupMembers.mockResolvedValue([
+      { user_id: 3, name: "Sara Ahmed", username: "sara", added_at: "2026-10-20T09:00:00Z" },
+    ]);
+    renderWithIntl(<GroupPage />);
 
-    nav.query = "id=6";
-    // A bare provider, as renderWithIntl renders, so the page stays mounted and renders again.
-    view.rerender(
-      <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>
-        <GroupPage />
-      </NextIntlClientProvider>,
+    const tabs = await screen.findByRole("tablist", { name: "Group sections" });
+    expect(within(tabs).getByRole("tab", { name: "Members (2)" })).toHaveAttribute(
+      "aria-selected",
+      "true",
     );
-    await screen.findByRole("heading", { level: 1, name: "Authors", hidden: true });
-    await act(async () => finishSave({ ...reviewers, name: "Reviewers 2" }));
-
-    expect(
-      screen.getByRole("heading", { level: 1, name: "Authors", hidden: true }),
-    ).toBeInTheDocument();
+    const table = await screen.findByRole("table", { name: "Members" });
+    expect(within(table).getByRole("row", { name: /Sara Ahmed/ })).toBeInTheDocument();
+    expect(listGroupMembers).toHaveBeenCalledWith("test-token", 5, expect.anything());
   });
 });

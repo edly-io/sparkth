@@ -9,6 +9,7 @@ import {
   deleteRole,
   getGroup,
   getRole,
+  listGroupMembers,
   listGroups,
   listPermissions,
   listRoleAssignments,
@@ -226,6 +227,24 @@ describe("deleteRole", () => {
     expect(request.method).toBe("DELETE");
     expect(new URL(request.url).pathname).toBe("/api/v1/permissions/roles/5");
     expect(request.headers.get("authorization")).toBe("Bearer test-token");
+  });
+});
+
+describe("listGroupMembers", () => {
+  it("GETs the asked page of the group's members and returns them", async () => {
+    const members = [{ user_id: 3, name: "Sara Ahmed", username: "sara", added_at: "2026-10-20" }];
+    const spy = mockFetch(members);
+
+    const result = await listGroupMembers("test-token", 7, { limit: 20, offset: 40 });
+
+    const request = sentRequest(spy);
+    const url = new URL(request.url);
+    expect(request.method).toBe("GET");
+    expect(url.pathname).toBe("/api/v1/permissions/groups/7/members");
+    expect(url.searchParams.get("limit")).toBe("20");
+    expect(url.searchParams.get("offset")).toBe("40");
+    expect(request.headers.get("authorization")).toBe("Bearer test-token");
+    expect(result).toEqual(members);
   });
 });
 

@@ -228,7 +228,25 @@
       "counts": "{members, plural, one {# membre} other {# membres}} · {roles, plural, one {# rôle} other {# rôles}}",
       "detail": {
         "notFound": "Ce groupe n'existe pas.",
-        "loadFailed": "Impossible de charger le groupe. Réessayez plus tard."
+        "loadFailed": "Impossible de charger le groupe. Réessayez plus tard.",
+        "tabs": {
+          "label": "Sections du groupe",
+          "members": "Membres ({count, number})"
+        }
+      },
+      "members": {
+        "label": "Membres",
+        "intro": "Les membres reçoivent tous les rôles de ce groupe.",
+        "empty": "Ce groupe n'a pas encore de membres.",
+        "loading": "Chargement des membres…",
+        "loadFailed": "Impossible de charger les membres. Réessayez plus tard.",
+        "showing": "Affichage de {shown, number} sur {total, plural, one {# membre} other {# membres}}",
+        "more": "Afficher plus",
+        "moreFailed": "Impossible d'en charger plus. Réessayez.",
+        "columns": {
+          "member": "Membre",
+          "since": "Depuis"
+        }
       },
       "intro": "Chaque membre d'un groupe reçoit les rôles du groupe. Ouvrez un groupe pour gérer ses membres et ses rôles.",
       "create": {
