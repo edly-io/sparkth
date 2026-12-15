@@ -24,6 +24,7 @@ from sparkth.lib.permissions.scopes import (
     PermissionScope,
 )
 from sparkth.lib.testing import add_role_assignment, assign_through_group, make_role, make_user
+from tests.permissions.nested_scopes import ORG, QUIZ
 
 SCOPE_CHECKS: list[tuple[PermissionScope, str | None]] = [
     (GROUP, "group:7"),
@@ -190,3 +191,52 @@ async def test_soft_deleted_group_role_assignment_answers_nothing(session: Async
     )
 
     assert answers == [False, False]
+
+
+async def test_any_object_check_is_true_for_a_role_assignment_at_an_ancestor_object(session: AsyncSession) -> None:
+    user = await make_user(session, "alice")
+    await _grant_group_read(session, user, ORG.name, "5", False)
+
+    assert await batched_can(user, [PermissionCheckQuery(GROUP_READ, QUIZ, None)], session) == [True]
+
+
+async def test_a_role_assignment_at_an_object_does_not_answer_an_any_object_check_above_it(
+    session: AsyncSession,
+) -> None:
+    user = await make_user(session, "alice")
+    await _grant_group_read(session, user, QUIZ.name, "1", False)
+    queries = [PermissionCheckQuery(GROUP_READ, QUIZ, None), PermissionCheckQuery(GROUP_READ, ORG, None)]
+
+    assert await batched_can(user, queries, session) == [True, False]
+
+
+async def test_an_ancestor_role_assignment_answers_only_the_checks_under_it(session: AsyncSession) -> None:
+    user = await make_user(session, "alice")
+    await _grant_group_read(session, user, ORG.name, "5", False)
+    queries = [
+        PermissionCheckQuery(GROUP_READ, QUIZ, None),
+        PermissionCheckQuery(GROUP_READ, QUIZ, "nested_org:5/nested_course:1/nested_quiz:1"),
+        PermissionCheckQuery(GROUP_READ, QUIZ, "nested_org:6/nested_course:1/nested_quiz:2"),
+    ]
+
+    assert await batched_can(user, queries, session) == [True, True, False]
+
+
+async def test_a_role_assignment_at_an_unrelated_objectless_scope_does_not_answer_an_any_object_check(
+    session: AsyncSession,
+) -> None:
+    user = await make_user(session, "alice")
+    await _grant_group_read(session, user, WHITELIST.name, None, False)
+    queries = [PermissionCheckQuery(GROUP_READ, WHITELIST, None), PermissionCheckQuery(GROUP_READ, QUIZ, None)]
+
+    assert await batched_can(user, queries, session) == [True, False]
+
+
+async def test_an_ancestor_role_assignment_of_another_permission_does_not_answer_an_any_object_check(
+    session: AsyncSession,
+) -> None:
+    user = await make_user(session, "alice")
+    await _grant_group_read(session, user, ORG.name, "5", False)
+    queries = [PermissionCheckQuery(GROUP_READ, QUIZ, None), PermissionCheckQuery(GROUP_UPDATE, QUIZ, None)]
+
+    assert await batched_can(user, queries, session) == [True, False]
