@@ -247,9 +247,10 @@
     },
     "assign": {
       "title": "Attribuer un rôle",
+      "submit": "Attribuer le rôle",
       "subtitle": "Choisissez qui reçoit l'accès, quel rôle, et où il s'applique.",
-      "loading": "Chargement des rôles et des groupes…",
-      "loadFailed": "Impossible de charger les rôles et les groupes. Réessayez plus tard.",
+      "loading": "Chargement de la page…",
+      "loadFailed": "Impossible de charger la page. Réessayez plus tard.",
       "steps": {
         "label": "Étapes",
         "who": "Qui",
@@ -268,11 +269,66 @@
       "role": {
         "heading": "Rôle",
         "defaultRolesNote": "{count, plural, one {{roles} n'est pas proposé : tout le monde le reçoit automatiquement.} other {{roles} ne sont pas proposés : tout le monde les reçoit automatiquement.}}",
-        "createRole": "Besoin d'autre chose ? <button>Créez un rôle</button>."
+        "createRole": "Besoin d'autre chose ? <button>Créez un rôle</button>.",
+        "linkedRoleUnavailable": "Le rôle du lien ne peut pas être attribué. Sélectionnez un rôle ci-dessous."
+      },
+      "scope": {
+        "intro": "Un rôle donné pour une portée plus large couvre aussi tout ce qu'elle contient.",
+        "none": "Ce rôle ne peut être donné à aucune des portées proposées ici.",
+        "plugin": {
+          "description": "Seulement dans un seul plugin."
+        },
+        "group": {
+          "description": "Gérer un seul groupe et ses membres."
+        },
+        "role": {
+          "description": "Gérer un seul rôle et qui le détient."
+        },
+        "user": {
+          "description": "Seulement ce qui appartient à cet utilisateur, comme ses conversations."
+        },
+        "whitelist": {
+          "description": "Qui peut s'inscrire à Sparkth."
+        },
+        "global": {
+          "description": "Partout, y compris tout ce qui est listé ici.",
+          "warning": "<strong>Ceci s'applique partout dans Sparkth</strong>, y compris chaque plugin et les données de chaque utilisateur."
+        },
+        "plugins": {
+          "which": "Quel plugin",
+          "placeholder": "Rechercher un plugin par nom",
+          "loadFailed": "Impossible de charger les plugins. Réessayez plus tard."
+        },
+        "groups": {
+          "which": "Quel groupe",
+          "placeholder": "Rechercher un groupe par nom"
+        },
+        "roles": {
+          "which": "Quel rôle",
+          "placeholder": "Rechercher un rôle par nom"
+        },
+        "users": {
+          "which": "Quel utilisateur",
+          "hint": "Tapez au moins {min, number} lettres, puis choisissez un utilisateur.",
+          "noMatches": "Aucun utilisateur ne correspond à « {search} »."
+        }
       },
       "next": "Suivant",
       "back": "Retour",
       "cancel": "Annuler",
+      "errors": {
+        "alreadyAssigned": "Un utilisateur ou un groupe sélectionné a déjà ce rôle dans cette portée, donc rien n'a été attribué. Revenez à la première étape et retirez-le.",
+        "notAllowedAtScope": "Ce rôle ne peut pas être donné dans la portée choisie. Revenez à l'étape précédente et choisissez une autre portée.",
+        "failed": "Impossible d'attribuer le rôle. Réessayez.",
+        "notFound": "Le rôle, ou un utilisateur ou un groupe sélectionné, n'existe plus. Revenez aux étapes précédentes et vérifiez votre sélection.",
+        "refused": "Vous n'avez pas l'autorisation d'attribuer ce rôle. Revenez à l'étape précédente et sélectionnez un autre rôle."
+      },
+      "done": {
+        "title": "{role} attribué à {assignees} {scope, select, global {sur toute la plateforme} whitelist {pour la liste blanche d'inscription} plugin {dans le plugin {scopeObject}} group {dans le groupe {scopeObject}} role {pour le rôle {scopeObject}} user {dans les données de {scopeObject}} other {dans {scopeObject}}}.",
+        "note": "Cela prend effet immédiatement et est enregistré dans le journal d'audit.",
+        "back": "Retour à Personnes et accès",
+        "backToRole": "Retour à {role}"
+      },
       "users": {
         "label": "Trouver des utilisateurs",
         "placeholder": "Rechercher par nom, e-mail ou nom d'utilisateur",
@@ -284,6 +340,11 @@
         "noMatches": "Aucun utilisateur ne correspond à « {search} ». Un utilisateur a besoin d'un compte Sparkth pour recevoir un rôle.",
         "limitReached": "Vous avez ajouté {max, number} utilisateurs, le maximum pour une attribution.",
         "selectedLabel": "Utilisateurs choisis"
+      },
+      "plugins": {
+        "listLabel": "Plugins correspondants",
+        "showAll": "Afficher tous les plugins",
+        "noMatches": "Aucun plugin ne correspond à « {search} »."
       },
       "groups": {
         "label": "Trouver des groupes",

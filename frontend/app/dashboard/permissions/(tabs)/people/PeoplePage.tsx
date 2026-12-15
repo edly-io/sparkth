@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { UserPlus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
@@ -18,14 +20,17 @@ import {
   type AssignmentFilters,
 } from "@/core/permissions/assignmentFilter";
 import { listRoleAssignments, revokeUserRoleAssignment } from "@/core/permissions/client";
-import { ASSIGNMENTS_PAGE_SIZE, SCOPES } from "@/core/permissions/constants";
+import { ASSIGNMENTS_PAGE_SIZE } from "@/core/permissions/constants";
+import { PERMISSION_SCOPES } from "@/core/permissions/permissions";
 import { SEARCH_DELAY_MS } from "@/core/users/constants";
 import { AssigneeRolesTable } from "@/core/permissions/components/ui/AssigneeRolesTable";
 import { usePagedList, useScopeLabel, type PageRequest } from "@/core/permissions/hooks";
+import { ASSIGN_ROLE_PATH } from "@/core/permissions/paths";
+import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type { RoleAssignmentResponse } from "@/core/permissions/types";
 import { ApiRequestError } from "@/lib/api";
-import { usePermissionCheck } from "@/lib/permissions/hooks";
+import { usePermissionChecks } from "@/lib/permissions/hooks";
 import { useRoleOptions } from "./hooks";
 
 /**
@@ -35,7 +40,13 @@ import { useRoleOptions } from "./hooks";
 export default function PeoplePage() {
   const t = useTranslations("permissions.people");
   const { token } = useAuth();
-  const canRevoke = usePermissionCheck(token, "role.revoke", { scope: "role" }) === "allowed";
+  const tPermissions = useTranslations("permissions");
+  const [canRevoke, ...assignAllowed] = usePermissionChecks(token, [
+    { permission: "role.revoke", scope: "role" },
+    ...ASSIGN_ROLE_CHECKS,
+  ]).map((access) => access === "allowed");
+  // The Assign role page turns away anyone who fails one of these, so the link is not offered to them.
+  const canAssign = assignAllowed.every(Boolean);
   const [query, setQuery] = useState("");
   // The query the list shows: the typed one, once the viewer has stopped typing.
   const [appliedQuery, setAppliedQuery] = useState("");
@@ -66,23 +77,38 @@ export default function PeoplePage() {
     {
       key: SCOPE_FILTER_KEY,
       description: t("filter.where"),
-      values: SCOPES.map((scope) => ({ value: scope, description: t(`scopes.${scope}`) })),
+      values: PERMISSION_SCOPES.map((scope) => ({
+        value: scope,
+        description: t(`scopes.${scope}`),
+      })),
     },
   ];
 
   return (
     <div className="space-y-4">
-      <QueryFilterBar
-        value={query}
-        onChange={setQuery}
-        qualifiers={qualifiers}
-        label={t("filter.label")}
-        placeholder={t("filter.placeholder")}
-        clearLabel={t("filter.clear")}
-        suggestionsLabel={t("filter.suggestions")}
-        // The count is for the applied query, so it waits while the typed one is ahead of it.
-        resultCount={query === appliedQuery ? matchCount : undefined}
-      />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+        <div className="min-w-0 flex-1">
+          <QueryFilterBar
+            value={query}
+            onChange={setQuery}
+            qualifiers={qualifiers}
+            label={t("filter.label")}
+            placeholder={t("filter.placeholder")}
+            clearLabel={t("filter.clear")}
+            suggestionsLabel={t("filter.suggestions")}
+            // The count is for the applied query, so it waits while the typed one is ahead of it.
+            resultCount={query === appliedQuery ? matchCount : undefined}
+          />
+        </div>
+        {canAssign && (
+          <Button asChild variant="outline" size="sm" className="py-2">
+            <Link href={ASSIGN_ROLE_PATH}>
+              <UserPlus className="mr-1.5 h-4 w-4" aria-hidden="true" />
+              {tPermissions("assign.title")}
+            </Link>
+          </Button>
+        )}
+      </div>
       <p role="status" className="sr-only">
         {appliedQuery.trim() && matchCount !== undefined
           ? t("filter.matches", { count: matchCount })
