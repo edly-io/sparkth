@@ -1,17 +1,18 @@
 "use client";
 
+import { useId } from "react";
 import { useTranslations } from "next-intl";
 import { Input } from "@/core/components/ui/Input";
 import { Textarea } from "@/core/components/ui/Textarea";
 
-const ROLE_NAME_MAX_LENGTH = 50;
-const ROLE_DESCRIPTION_MAX_LENGTH = 255;
+const NAME_MAX_LENGTH = 50;
+const DESCRIPTION_MAX_LENGTH = 255;
 
 /**
- * The name and description inputs of a role's form, each as long as a role allows. `nameError`
- * shows under the name, and the description is `descriptionRows` lines tall.
+ * The name and description inputs of a role's or group's form, each as long as both allow.
+ * `nameError` shows under the name, and the description is `descriptionRows` lines tall.
  */
-export function RoleDetailsFields({
+export function NameAndDescriptionFields({
   name,
   description,
   nameError,
@@ -26,23 +27,24 @@ export function RoleDetailsFields({
   onNameChange: (name: string) => void;
   onDescriptionChange: (description: string) => void;
 }) {
-  const t = useTranslations("permissions.roles.form");
+  const t = useTranslations("permissions.form");
+  const id = useId();
   return (
     <>
       <Input
-        id="role-name"
+        id={`${id}-name`}
         label={t("name")}
         value={name}
-        maxLength={ROLE_NAME_MAX_LENGTH}
+        maxLength={NAME_MAX_LENGTH}
         error={nameError}
         onChange={(event) => onNameChange(event.target.value)}
         autoFocus
       />
       <Textarea
-        id="role-description"
+        id={`${id}-description`}
         label={t("description")}
         value={description}
-        maxLength={ROLE_DESCRIPTION_MAX_LENGTH}
+        maxLength={DESCRIPTION_MAX_LENGTH}
         rows={descriptionRows}
         onChange={(event) => onDescriptionChange(event.target.value)}
       />

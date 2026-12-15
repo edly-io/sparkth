@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { ApiRequestError } from "@/lib/api";
 import { Button } from "@/core/components/ui/Button";
 import {
   Dialog,
@@ -11,7 +10,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/core/components/ui/Dialog";
-import { RoleDetailsFields } from "@/core/permissions/components/ui/RoleDetailsFields";
+import { NameAndDescriptionFields } from "@/core/permissions/components/ui/NameAndDescriptionFields";
+import { useFormSubmit } from "@/core/permissions/hooks";
 import type { RoleResponse, RoleUpdate } from "@/core/permissions/types";
 
 type RoleDetails = Pick<RoleResponse, "name" | "description">;
@@ -58,37 +58,22 @@ function DetailsForm({
   const t = useTranslations("permissions.roles");
   const [name, setName] = useState(role.name);
   const [description, setDescription] = useState(role.description ?? "");
-  const [nameError, setNameError] = useState<string>();
-  const [saveFailed, setSaveFailed] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const { submitting, nameError, failed, handleSubmit } = useFormSubmit(t("form.nameTaken"));
   const changes: RoleUpdate = {
     ...(name.trim() !== role.name && { name: name.trim() }),
     ...(description.trim() !== (role.description ?? "") && { description: description.trim() }),
   };
   const changed = Object.keys(changes).length > 0;
 
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setSaving(true);
-    setNameError(undefined);
-    setSaveFailed(false);
-    try {
-      await onSave(changes);
-      onClose();
-    } catch (error) {
-      if (error instanceof ApiRequestError && error.status === 409) {
-        setNameError(t("form.nameTaken"));
-      } else {
-        console.error("Saving the role's details failed:", error);
-        setSaveFailed(true);
-      }
-      setSaving(false);
-    }
-  };
-
   return (
-    <form onSubmit={submit} className="space-y-4">
-      <RoleDetailsFields
+    <form
+      onSubmit={handleSubmit(async () => {
+        await onSave(changes);
+        onClose();
+      })}
+      className="space-y-4"
+    >
+      <NameAndDescriptionFields
         name={name}
         description={description}
         nameError={nameError}
@@ -96,16 +81,16 @@ function DetailsForm({
         onNameChange={setName}
         onDescriptionChange={setDescription}
       />
-      {saveFailed && (
+      {failed && (
         <p role="alert" className="text-sm text-error-600">
           {t("edit.failed")}
         </p>
       )}
       <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onClose} disabled={saving}>
+        <Button type="button" variant="ghost" onClick={onClose} disabled={submitting}>
           {t("cancel")}
         </Button>
-        <Button type="submit" loading={saving} disabled={!name.trim() || !changed}>
+        <Button type="submit" loading={submitting} disabled={!name.trim() || !changed}>
           {t("edit.save")}
         </Button>
       </DialogFooter>

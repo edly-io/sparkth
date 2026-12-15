@@ -98,8 +98,6 @@
         "compare": "Comparer les autorisations"
       },
       "form": {
-        "name": "Nom",
-        "description": "Description",
         "nameTaken": "Un rôle porte déjà ce nom."
       },
       "compare": {
@@ -218,6 +216,10 @@
         }
       },
       "cancel": "Annuler"
+    },
+    "form": {
+      "name": "Nom",
+      "description": "Description"
     },
     "groups": {
       "label": "Groupes",

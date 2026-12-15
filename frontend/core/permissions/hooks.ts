@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import { listPermissions } from "@/core/permissions/client";
 import { PERMISSION_SCOPES } from "@/core/permissions/permissions";
@@ -6,7 +6,7 @@ import { ASSIGNEE_READ_CHECKS } from "@/core/permissions/section";
 import type { PermissionResponse } from "@/core/permissions/types";
 import type { PermissionCheckQuery } from "@/lib/permissions/client";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
-import { isForbiddenError, isNotFoundError } from "@/lib/api/errors";
+import { ApiRequestError } from "@/lib/api";
 
 /**
  * What the signed-in user may do with roles, and with the role `roleId` when one is named.
@@ -204,60 +204,38 @@ export function useOptionFilter<T>(
   return { search, setSearch, matching };
 }
 
-/** Where loading one item stands: "missing" when there is no such item to show. */
-export type LoadByIdState<T> =
-  | { status: "loading" | "missing" | "failed" }
-  | { status: "loaded"; value: T };
-
 /**
- * Loads the item `id` with `load` and the signed-in user's `token`, again whenever any of them
- * changes. The item is missing when `id` is null, when it does not exist and when the user may not
- * read it; any other failure is logged under `label`, the item's name in the log, and reported as
- * failed. `update` changes whichever item is loaded when it runs, so after a save check it is still
- * the one saved.
- * Pass a `load` that stays the same between renders, such as a client function.
+ * Submits a form that names a role or a group. `handleSubmit(save)` runs `save` instead of submitting
+ * the page; a taken name shows `nameTaken` as `nameError`, and any other failure sets `failed`.
  */
-export function useLoadById<T>(
-  token: string | null,
-  id: number | null,
-  load: (token: string, id: number) => Promise<T>,
-  label: string,
-): { state: LoadByIdState<T>; update: (next: (value: T) => T) => void } {
-  const [state, setState] = useState<LoadByIdState<T>>({ status: "loading" });
+export function useFormSubmit(nameTaken: string): {
+  submitting: boolean;
+  nameError: string | undefined;
+  failed: boolean;
+  handleSubmit: (save: () => Promise<void>) => (event: FormEvent) => Promise<void>;
+} {
+  const [submitting, setSubmitting] = useState(false);
+  const [nameError, setNameError] = useState<string>();
+  const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
-    if (id === null) {
-      setState({ status: "missing" });
-      return;
+  const handleSubmit = (save: () => Promise<void>) => async (event: FormEvent) => {
+    event.preventDefault();
+    setSubmitting(true);
+    setNameError(undefined);
+    setFailed(false);
+    try {
+      await save();
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.status === 409) {
+        setNameError(nameTaken);
+      } else {
+        console.error("Could not save the form, please try again:", error);
+        setFailed(true);
+      }
+    } finally {
+      setSubmitting(false);
     }
-    setState({ status: "loading" });
-    if (!token) return;
-    let active = true;
-    load(token, id)
-      .then((value) => {
-        if (active) setState({ status: "loaded", value });
-      })
-      .catch((error: unknown) => {
-        if (!active) return;
-        if (isNotFoundError(error) || isForbiddenError(error)) {
-          setState({ status: "missing" });
-          return;
-        }
-        console.error(`Loading ${label} ${id} failed:`, error);
-        setState({ status: "failed" });
-      });
-    return () => {
-      active = false;
-    };
-  }, [token, id, load, label]);
+  };
 
-  const update = useCallback(
-    (next: (value: T) => T) =>
-      setState((current) =>
-        current.status === "loaded" ? { status: "loaded", value: next(current.value) } : current,
-      ),
-    [],
-  );
-
-  return { state, update };
+  return { submitting, nameError, failed, handleSubmit };
 }
