@@ -371,8 +371,17 @@ def _planner_for_turn(
     provider: BaseChatProvider,
     max_tool_executions: int,
 ) -> CompiledStateGraph[Any, AuditModelInfo, Any, Any]:
-    """The turn's planner on ``planner_setup``'s model, handing off to its agents, which each run on the
-    provider's model with their own prompt and their own tools, and carrying on its existing plan.
+    """Build the planner for one turn.
+
+    Each agent runs on the provider's model, with the agent's own prompt and tools.
+
+    Args:
+        planner_setup: The planner's model and agents, the existing plan and the agent in progress.
+        provider: The provider of the agents' model.
+        max_tool_executions: The most tool calls an agent may make in one step.
+
+    Returns:
+        The planner.
     """
     # Made to stream, so a reply reaches the author as it is written: a model made with streaming off
     # writes the whole reply first.
@@ -396,6 +405,7 @@ def _planner_for_turn(
         ],
         existing_plan=planner_setup.existing_plan,
         context=planner_setup.context,
+        agent_in_progress=planner_setup.agent_in_progress,
     )
 
 
@@ -440,7 +450,7 @@ async def _turn_events(
     ``tool_start`` and ``tool_end`` for each tool call, ``limit_reached`` when an agent's calls were
     blocked, ``usage`` with the tokens of each model reply, the planner's and the agents',
     ``final`` with each closing model reply, ``structured_reply`` with the reply of an
-    agent with a ``structured_reply``, and ``step_ended`` with how each step stands once its agent has
+    agent with a ``structured_reply``, and ``step_status_updated`` with how each step stands once its agent has
     replied. A step or a call reported as
     started runs only once this generator is asked for its next event. A refusal arrives as the
     refusal sentence. Yields ``plan`` with the steps of a plan the turn makes, and ``plan_step``
@@ -513,18 +523,36 @@ async def complete_turn(
 ) -> dict[str, Any]:
     """Run one non-streamed turn on the planner and return its answer.
 
-    The answer is the text a streamed turn would have shown, ``routing`` says who answered it last,
-    ``section_selections`` holds the document sections its steps selected, and ``metadata`` lists the
-    agents the turn's steps went to, every tool call it made and the tokens of all its model replies, the
-    planner's and the agents', and holds the plan still in progress, if any, for the next message to carry
-    on.
+    Args:
+        messages: The conversation so far, ending with the author's message.
+        provider: The chat provider the agents use.
+        max_tool_executions: The most tool calls the turn may make.
+        planner_setup: The planner's agents, its model and the plan to carry on.
+
+    Returns:
+        The reply, with these keys:
+
+        - ``content``: the reply's text.
+        - ``routing``: which agent gave the final answer, if any, and whether the message was refused.
+        - ``was_returned_to_planner``: whether an agent returned the author's message to the planner.
+        - ``section_selections``: the document sections the agents picked.
+        - ``metadata``: a dict with these keys:
+
+          - ``plan``: the plan in progress, if any.
+          - ``agent_in_progress``: the agent working on a step in progress, if any.
+          - ``agents``: the agents that worked on this turn, in order.
+          - ``tool_executions``: the tool calls made in this turn.
+          - ``num_executions``: how many tool calls were made.
+          - ``limit_reached``: whether the turn hit its tool call limit.
+          - ``response_metadata``: the provider's details about the final answer.
+          - ``usage_metadata``: the tokens used by the planner and the agents.
     """
     tokens: list[str] = []
     tool_executions: list[dict[str, Any]] = []
     limit_reached = False
     usage: UsageMetadata | None = None
     final: AIMessage | None = None
-    turn_activity = TurnActivity(planner_setup.existing_plan)
+    turn_activity = TurnActivity(planner_setup.existing_plan, planner_setup.agent_in_progress)
     events = _turn_events(messages, provider, max_tool_executions, planner_setup)
     async with aclosing(events):
         async for event in events:
@@ -555,9 +583,11 @@ async def complete_turn(
         "model": provider.model,
         "tool_calls": None,
         "routing": turn_activity.routing,
+        "was_returned_to_planner": turn_activity.was_returned_to_planner,
         "section_selections": turn_activity.section_selections,
         "metadata": {
             **({"plan": asdict(plan_in_progress)} if plan_in_progress is not None else {}),
+            **({"agent_in_progress": turn_activity.agent_in_progress} if turn_activity.agent_in_progress else {}),
             "agents": turn_activity.agents,
             "tool_executions": tool_executions,
             "num_executions": len(tool_executions),
@@ -588,6 +618,8 @@ async def stream_turn(
                                                — a step of that plan, or of ``planner_setup``'s
                                                  existing plan, starting, or having run
       {"type": "plan_dropped"}                 — the planner dropped ``planner_setup``'s existing plan
+      {"type": "step_status_updated", "agent": str, "outcome": StepOutcome}
+                                               — how a step stands once its agent has replied
       {"type": "token",     "content": str}   — text to display
       {"type": "tool_start","name": str}       — tool execution beginning
       {"type": "tool_end",  "name": str, "failure": ToolFailureKind | None}
@@ -611,6 +643,7 @@ async def stream_turn(
                     | TurnEventType.TOKEN
                     | TurnEventType.TOOL_START
                     | TurnEventType.STRUCTURED_REPLY
+                    | TurnEventType.STEP_STATUS_UPDATED
                 ):
                     yield event
                 case TurnEventType.TOOL_END:

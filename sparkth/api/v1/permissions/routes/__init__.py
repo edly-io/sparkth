@@ -19,19 +19,20 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.api.v1.permissions.constants import MAX_PERMISSION_CHECKS
 from sparkth.api.v1.permissions.routes import assignments, groups, role_assignments, roles
 from sparkth.api.v1.permissions.schemas import PermissionCheck, PermissionCheckResult, PermissionResponse
-from sparkth.core.models.user import User
-from sparkth.core.permissions import PERMISSIONS, Permission
 from sparkth.lib.auth import get_current_user
 from sparkth.lib.db import get_async_session
 from sparkth.lib.i18n import gettext
+from sparkth.lib.models import User
 from sparkth.lib.permissions import (
     PERMISSION_READ,
+    Permission,
     PermissionCheckQuery,
     batched_can,
     get_permission,
     get_permission_scope,
 )
-from sparkth.lib.permissions.scopes import build_scope_path
+from sparkth.lib.permissions.hooks import PERMISSIONS
+from sparkth.lib.permissions.scopes import PermissionScopeObject
 
 router = APIRouter()
 
@@ -64,7 +65,9 @@ def _get_permission_check_query(check: PermissionCheck) -> PermissionCheckQuery:
     """Resolve a check's permission, then its scope, and build the checked object's scope path when it names one."""
     permission = get_permission(check.permission)
     permission_scope = get_permission_scope(check.scope)
-    scope_path = None if check.scope_object_id is None else build_scope_path(permission_scope, check.scope_object_id)
+    scope_path = (
+        None if check.scope_object_id is None else PermissionScopeObject(permission_scope, check.scope_object_id).path
+    )
     return PermissionCheckQuery(permission, permission_scope, scope_path)
 
 

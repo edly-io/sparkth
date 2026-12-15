@@ -250,9 +250,10 @@
     },
     "assign": {
       "title": "Asignar rol",
+      "submit": "Asignar rol",
       "subtitle": "Elige quién recibe acceso, qué rol recibe y dónde se aplica.",
-      "loading": "Cargando los roles y los grupos…",
-      "loadFailed": "No se pudieron cargar los roles y los grupos. Inténtalo más tarde.",
+      "loading": "Cargando la página…",
+      "loadFailed": "No se pudo cargar la página. Inténtalo más tarde.",
       "steps": {
         "label": "Pasos",
         "who": "Quién",
@@ -271,11 +272,66 @@
       "role": {
         "heading": "Rol",
         "defaultRolesNote": "{count, plural, one {{roles} no aparece: todos lo reciben automáticamente.} other {{roles} no aparecen: todos los reciben automáticamente.}}",
-        "createRole": "¿Necesitas otra cosa? <button>Crea un rol</button>."
+        "createRole": "¿Necesitas otra cosa? <button>Crea un rol</button>.",
+        "linkedRoleUnavailable": "El rol del enlace no se puede asignar. Selecciona un rol abajo."
+      },
+      "scope": {
+        "intro": "Un rol dado para un ámbito más amplio también cubre todo lo que contiene.",
+        "none": "Este rol no se puede dar en ninguno de los ámbitos que se ofrecen aquí.",
+        "plugin": {
+          "description": "Solo dentro de un único plugin."
+        },
+        "group": {
+          "description": "Gestionar un solo grupo y sus miembros."
+        },
+        "role": {
+          "description": "Gestionar un solo rol y quién lo tiene."
+        },
+        "user": {
+          "description": "Solo lo que pertenece a ese usuario, como sus conversaciones."
+        },
+        "whitelist": {
+          "description": "Quién puede registrarse en Sparkth."
+        },
+        "global": {
+          "description": "En todas partes, incluido todo lo que aparece aquí.",
+          "warning": "<strong>Esto se aplica en todo Sparkth</strong>, incluidos todos los plugins y los registros de cada usuario."
+        },
+        "plugins": {
+          "which": "Qué plugin",
+          "placeholder": "Busca plugins por nombre",
+          "loadFailed": "No se pudieron cargar los plugins. Inténtalo más tarde."
+        },
+        "groups": {
+          "which": "Qué grupo",
+          "placeholder": "Busca grupos por nombre"
+        },
+        "roles": {
+          "which": "Qué rol",
+          "placeholder": "Busca roles por nombre"
+        },
+        "users": {
+          "which": "Qué usuario",
+          "hint": "Escribe al menos {min, number} letras y elige un usuario.",
+          "noMatches": "Ningún usuario coincide con «{search}»."
+        }
       },
       "next": "Siguiente",
       "back": "Atrás",
       "cancel": "Cancelar",
+      "errors": {
+        "alreadyAssigned": "Un usuario o grupo seleccionado ya tiene este rol en este ámbito, así que no se asignó nada. Vuelve al primer paso y quítalo.",
+        "notAllowedAtScope": "Este rol no se puede dar en el ámbito que elegiste. Vuelve al paso anterior y elige otro ámbito.",
+        "failed": "No se pudo asignar el rol. Inténtalo de nuevo.",
+        "notFound": "El rol, o un usuario o grupo seleccionado, ya no existe. Vuelve a los pasos anteriores y revisa tu selección.",
+        "refused": "No tienes permiso para asignar este rol. Vuelve al paso anterior y selecciona otro rol."
+      },
+      "done": {
+        "title": "{role} asignado a {assignees} {scope, select, global {en toda la plataforma} whitelist {para la lista blanca de registro} plugin {en el plugin {scopeObject}} group {en el grupo {scopeObject}} role {para el rol {scopeObject}} user {en los registros de {scopeObject}} other {en {scopeObject}}}.",
+        "note": "Funciona de inmediato y queda registrado en el registro de auditoría.",
+        "back": "Volver a Personas y acceso",
+        "backToRole": "Volver a {role}"
+      },
       "users": {
         "label": "Buscar usuarios",
         "placeholder": "Busca por nombre, correo o nombre de usuario",
@@ -287,6 +343,11 @@
         "noMatches": "Ningún usuario coincide con «{search}». Un usuario necesita una cuenta de Sparkth para recibir un rol.",
         "limitReached": "Has añadido {max, number} usuarios, el máximo para una asignación.",
         "selectedLabel": "Usuarios elegidos"
+      },
+      "plugins": {
+        "listLabel": "Plugins que coinciden",
+        "showAll": "Mostrar todos los plugins",
+        "noMatches": "Ningún plugin coincide con «{search}»."
       },
       "groups": {
         "label": "Buscar grupos",

@@ -1,10 +1,11 @@
 """Middleware that trims a planner reply or ends the turn early: one call per reply, a limit on steps,
-a limit on rejected calls, and no step while one is in progress or after one that failed."""
+a limit on rejected calls, and no step while one is in progress or after one that failed. Also the
+middleware that sends the author's message straight to the agent working on a step in progress."""
 
 from collections.abc import Sequence
 from typing import Any
 
-from langchain.agents.middleware import AgentMiddleware, AgentState, after_model, before_model
+from langchain.agents.middleware import AgentMiddleware, AgentState, after_model, before_agent, before_model
 from langchain_core.messages import AIMessage, AnyMessage, ToolMessage
 from langgraph.runtime import Runtime
 
@@ -157,6 +158,38 @@ def wait_for_author_while_step_in_progress(
         logger.info("The step of '%s' is in progress; its agent waits for the author", just_ran[0].name)
         return {"jump_to": "end"}
     return None
+
+
+def route_to_agent_in_progress(agent: str, existing_plan: ExistingPlan | None) -> AgentMiddleware[Any, Any, Any]:
+    """Build middleware that routes the author's message to ``agent`` before the planner is asked.
+
+    The routing goes through the same checks as one the planner makes. The planner is asked only after
+    the step ends.
+
+    Args:
+        agent: The agent working on a step in progress.
+        existing_plan: The existing plan, or None.
+
+    Returns:
+        The middleware.
+    """
+    # The request is empty because the conversation already ends with the author's message.
+    args: dict[str, Any] = {"request": ""}
+    # An agent in progress outside the plan carries on without a step number, and the plan waits.
+    if (
+        existing_plan is not None
+        and not existing_plan.has_current_step_run
+        and existing_plan.steps[existing_plan.current_step - 1].agent == agent
+    ):
+        args["step"] = existing_plan.current_step
+
+    @before_agent(can_jump_to=["tools"], name="route_to_agent_in_progress")
+    def route_to_agent_in_progress(state: AgentState[Any], runtime: Runtime[AuditModelInfo]) -> dict[str, Any]:
+        logger.info("The step of '%s' is in progress; the author's message goes straight to it", agent)
+        hand_off = {"name": agent, "args": args, "id": "step_in_progress"}
+        return {"messages": [AIMessage("", tool_calls=[hand_off])], "jump_to": "tools"}
+
+    return route_to_agent_in_progress
 
 
 @before_model(can_jump_to=["end"], name="end_turn_after_failed_step")
