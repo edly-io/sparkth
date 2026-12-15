@@ -9,7 +9,7 @@ import type { AuditHistoryEvent, AuditHistoryPage } from "@/core/audit/types";
 vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token", user: null }) }));
 const fetchAuditHistory = vi.hoisted(() => vi.fn());
 vi.mock("@/core/audit/client", () => ({ fetchAuditHistory }));
-import { RoleHistory } from "@/core/permissions/components/ui/RoleHistory";
+import { HISTORY_PAGE_SIZE, RoleHistory } from "@/core/permissions/components/ui/RoleHistory";
 
 function event(id: number, category: string, action: string): AuditHistoryEvent {
   return {
@@ -29,6 +29,16 @@ function event(id: number, category: string, action: string): AuditHistoryEvent 
     new_values: null,
   };
 }
+
+// One event more than a page shows, so there is a next page. The last one shown is event 151.
+const MORE_THAN_A_PAGE: AuditHistoryPage = {
+  items: Array.from({ length: HISTORY_PAGE_SIZE + 1 }, (_, index) =>
+    event(200 - index, "role", "updated"),
+  ),
+  next_before_id: null,
+};
+const LAST_SHOWN_ID = 151;
+const PAGE_LIMIT = HISTORY_PAGE_SIZE + 1;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -54,7 +64,14 @@ describe("RoleHistory", () => {
     expect(rows[0]).toHaveTextContent("Alice updated the role");
     expect(rows[1]).toHaveTextContent("Alice made another change");
     expect(rows[2]).toHaveTextContent("Alice created the role");
-    expect(fetchAuditHistory).toHaveBeenCalledWith("test-token", "role", "7", {});
+    expect(fetchAuditHistory).toHaveBeenCalledWith(
+      "test-token",
+      "role",
+      "7",
+      {},
+      PAGE_LIMIT,
+      undefined,
+    );
   });
 
   it("says so when nothing has been recorded", async () => {
@@ -102,7 +119,7 @@ describe("RoleHistory", () => {
 
   it("adds the next page after the events shown, and moves focus to the first", async () => {
     fetchAuditHistory
-      .mockResolvedValueOnce({ items: [event(3, "role", "updated")], next_before_id: 3 })
+      .mockResolvedValueOnce(MORE_THAN_A_PAGE)
       .mockResolvedValueOnce({ items: [event(1, "role", "created")], next_before_id: null });
     renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
 
@@ -111,17 +128,24 @@ describe("RoleHistory", () => {
     const rows = within(screen.getByRole("list", { name: "Role history" })).getAllByRole(
       "listitem",
     );
-    expect(rows).toHaveLength(2);
-    expect(rows[1]).toHaveTextContent("Alice created the role");
-    expect(rows[1]).toHaveFocus();
-    expect(fetchAuditHistory).toHaveBeenLastCalledWith("test-token", "role", "7", {}, 3);
+    expect(rows).toHaveLength(HISTORY_PAGE_SIZE + 1);
+    expect(rows[HISTORY_PAGE_SIZE]).toHaveTextContent("Alice created the role");
+    expect(rows[HISTORY_PAGE_SIZE]).toHaveFocus();
+    expect(fetchAuditHistory).toHaveBeenLastCalledWith(
+      "test-token",
+      "role",
+      "7",
+      {},
+      PAGE_LIMIT,
+      LAST_SHOWN_ID,
+    );
     expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
   });
 
   it("ignores a page of a role it no longer shows", async () => {
     let answerMore: (page: AuditHistoryPage) => void = () => {};
     fetchAuditHistory
-      .mockResolvedValueOnce({ items: [event(3, "role", "updated")], next_before_id: 3 })
+      .mockResolvedValueOnce(MORE_THAN_A_PAGE)
       .mockReturnValueOnce(new Promise((resolve) => (answerMore = resolve)))
       .mockResolvedValueOnce({ items: [event(9, "role", "created")], next_before_id: null });
     const { rerender } = renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
@@ -146,7 +170,7 @@ describe("RoleHistory", () => {
 
   it("asks for the next page once while it loads", async () => {
     fetchAuditHistory
-      .mockResolvedValueOnce({ items: [event(3, "role", "updated")], next_before_id: 3 })
+      .mockResolvedValueOnce(MORE_THAN_A_PAGE)
       .mockReturnValueOnce(new Promise(() => {}));
     renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
     const more = await screen.findByRole("button", { name: "Show more" });
@@ -159,7 +183,7 @@ describe("RoleHistory", () => {
   });
 
   it("moves focus to the first event added again after another role was shown", async () => {
-    const firstPage = { items: [event(3, "role", "updated")], next_before_id: 3 };
+    const firstPage = MORE_THAN_A_PAGE;
     const nextPage = { items: [event(1, "role", "created")], next_before_id: null };
     fetchAuditHistory
       .mockResolvedValueOnce(firstPage)
@@ -175,14 +199,14 @@ describe("RoleHistory", () => {
           <RoleHistory roleId={roleId} permissions={[]} />
         </NextIntlClientProvider>,
       );
-      await screen.findByText(
+      await screen.findAllByText(
         roleId === 8 ? "No changes recorded for this role yet." : /updated the role/,
       );
     }
 
     await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
 
-    expect(screen.getAllByRole("listitem")[1]).toHaveFocus();
+    expect(screen.getAllByRole("listitem")[HISTORY_PAGE_SIZE]).toHaveFocus();
   });
 
   it("offers no more on the last page", async () => {
@@ -198,20 +222,20 @@ describe("RoleHistory", () => {
 
   it("keeps the events shown and says so when more can't be loaded", async () => {
     fetchAuditHistory
-      .mockResolvedValueOnce({ items: [event(3, "role", "updated")], next_before_id: 3 })
+      .mockResolvedValueOnce(MORE_THAN_A_PAGE)
       .mockRejectedValueOnce(new Error("network down"));
     renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
 
     await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load more. Try again.");
-    expect(screen.getByRole("listitem")).toHaveTextContent("Alice updated the role");
+    expect(screen.getAllByRole("listitem")).toHaveLength(HISTORY_PAGE_SIZE);
     expect(screen.getByRole("button", { name: "Show more" })).toBeInTheDocument();
   });
 
   it("adds the next page when asked again after a failure", async () => {
     fetchAuditHistory
-      .mockResolvedValueOnce({ items: [event(3, "role", "updated")], next_before_id: 3 })
+      .mockResolvedValueOnce(MORE_THAN_A_PAGE)
       .mockRejectedValueOnce(new Error("network down"))
       .mockResolvedValueOnce({ items: [event(1, "role", "created")], next_before_id: null });
     renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
@@ -220,10 +244,20 @@ describe("RoleHistory", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Show more" }));
 
-    expect(await screen.findAllByRole("listitem")).toHaveLength(2);
+    await waitFor(() =>
+      expect(screen.getAllByRole("listitem")).toHaveLength(HISTORY_PAGE_SIZE + 1),
+    );
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(fetchAuditHistory).toHaveBeenLastCalledWith("test-token", "role", "7", {}, 3);
+    expect(fetchAuditHistory).toHaveBeenLastCalledWith(
+      "test-token",
+      "role",
+      "7",
+      {},
+      PAGE_LIMIT,
+      LAST_SHOWN_ID,
+    );
   });
+
   describe("filtering by date", () => {
     const period = { from: "2026-12-01T05:00:00.000Z", to: "2026-12-16T04:59:59.999Z" };
 
@@ -250,27 +284,45 @@ describe("RoleHistory", () => {
       );
 
       await waitFor(() =>
-        expect(fetchAuditHistory).toHaveBeenLastCalledWith("test-token", "role", "7", period),
+        expect(fetchAuditHistory).toHaveBeenLastCalledWith(
+          "test-token",
+          "role",
+          "7",
+          period,
+          PAGE_LIMIT,
+          undefined,
+        ),
       );
     });
 
     it("keeps the period when showing more", async () => {
-      fetchAuditHistory.mockResolvedValue({
-        items: [event(3, "role", "updated")],
-        next_before_id: 3,
-      });
+      fetchAuditHistory.mockResolvedValue(MORE_THAN_A_PAGE);
       renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
       await userEvent.type(
         await screen.findByRole("combobox", { name: "Filter history" }),
         "from:2026-12-01 to:2026-12-15",
       );
       await waitFor(() =>
-        expect(fetchAuditHistory).toHaveBeenLastCalledWith("test-token", "role", "7", period),
+        expect(fetchAuditHistory).toHaveBeenLastCalledWith(
+          "test-token",
+          "role",
+          "7",
+          period,
+          PAGE_LIMIT,
+          undefined,
+        ),
       );
 
       await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
 
-      expect(fetchAuditHistory).toHaveBeenLastCalledWith("test-token", "role", "7", period, 3);
+      expect(fetchAuditHistory).toHaveBeenLastCalledWith(
+        "test-token",
+        "role",
+        "7",
+        period,
+        PAGE_LIMIT,
+        LAST_SHOWN_ID,
+      );
     });
 
     it("announces that the period holds no changes", async () => {
