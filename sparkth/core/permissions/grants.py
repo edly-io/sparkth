@@ -81,13 +81,27 @@ def validate_plugin_scope_object(permission_scope: PermissionScope, scope_object
         raise PluginNotLoaded(scope_object_id)
 
 
-def create_grant_audit_snapshot(role_name: str, scope_name: str, scope_object_id: str | None) -> dict[str, str | None]:
-    """Audit snapshot of a role grant at a scope, shared by user and group assignments.
+def create_grant_audit_snapshot(
+    assignment: RoleAssignment | GroupRoleAssignment, role_name: str
+) -> dict[str, int | str | None]:
+    """Build the audit snapshot of a grant: a role given at a scope, to a user or to a group.
 
-    Takes the scope's stored name, so a grant whose scope kind is no longer registered can
-    still be snapshotted from its own row.
+    Reads the scope's name from the grant, so a grant whose scope is no longer registered can still
+    be snapshotted.
+
+    Args:
+        assignment: The grant that changed.
+        role_name: The name of the granted role when the grant changed.
+
+    Returns:
+        The snapshot to record as the grant's value before or after the change.
     """
-    return {"role": role_name, "scope": scope_name, "scope_object_id": scope_object_id}
+    return {
+        "role_id": assignment.role_id,
+        "role": role_name,
+        "scope": assignment.scope,
+        "scope_object_id": assignment.scope_object_id,
+    }
 
 
 async def assign_role_to_users(
@@ -207,7 +221,7 @@ async def _create_bulk_role_assignments(
             RoleAssignedAuditEvent(
                 outcome=AuditOutcome.SUCCESS,
                 target=AuditTarget(type="user", id=str(assignment.user_id)),
-                change=AuditChange(new=create_grant_audit_snapshot(role.name, permission_scope.name, scope_object_id)),
+                change=AuditChange(new=create_grant_audit_snapshot(assignment, role.name)),
             ),
         )
     return assignments
@@ -262,7 +276,7 @@ async def revoke_role(
             RoleUnassignedAuditEvent(
                 outcome=AuditOutcome.SUCCESS,
                 target=AuditTarget(type="user", id=str(user_id)),
-                change=AuditChange(old=create_grant_audit_snapshot(role_name, permission_scope.name, scope_object_id)),
+                change=AuditChange(old=create_grant_audit_snapshot(assignments[0], role_name)),
             ),
         )
     return len(assignments)
@@ -329,18 +343,18 @@ async def get_role_assignment(assignment_id: int, role_id: int, session: AsyncSe
 async def record_active_user_grants_removed(match: ColumnElement[bool], session: AsyncSession) -> None:
     """Record ``role.unassigned`` for each active user assignment satisfying ``match``."""
     user_rows = await session.exec(
-        select(RoleAssignment.user_id, Role.name, RoleAssignment.scope, RoleAssignment.scope_object_id)
+        select(RoleAssignment, Role.name)
         .join(Role, col(Role.id) == col(RoleAssignment.role_id))
         .where(match, RoleAssignment.is_deleted == False)
         .order_by(col(RoleAssignment.id))
     )
-    for user_id, role_name, scope_name, object_id in user_rows.all():
+    for assignment, role_name in user_rows.all():
         await record_event(
             session,
             RoleUnassignedAuditEvent(
                 outcome=AuditOutcome.SUCCESS,
-                target=AuditTarget(type="user", id=str(user_id)),
-                change=AuditChange(old=create_grant_audit_snapshot(role_name, scope_name, object_id)),
+                target=AuditTarget(type="user", id=str(assignment.user_id)),
+                change=AuditChange(old=create_grant_audit_snapshot(assignment, role_name)),
             ),
         )
 
@@ -348,18 +362,18 @@ async def record_active_user_grants_removed(match: ColumnElement[bool], session:
 async def record_active_group_grants_removed(match: ColumnElement[bool], session: AsyncSession) -> None:
     """Record ``group.role_revoked`` for each active group assignment satisfying ``match``."""
     group_rows = await session.exec(
-        select(GroupRoleAssignment.group_id, Role.name, GroupRoleAssignment.scope, GroupRoleAssignment.scope_object_id)
+        select(GroupRoleAssignment, Role.name)
         .join(Role, col(Role.id) == col(GroupRoleAssignment.role_id))
         .where(match, GroupRoleAssignment.is_deleted == False)
         .order_by(col(GroupRoleAssignment.id))
     )
-    for group_id, role_name, scope_name, object_id in group_rows.all():
+    for assignment, role_name in group_rows.all():
         await record_event(
             session,
             GroupRoleRevokedAuditEvent(
                 outcome=AuditOutcome.SUCCESS,
-                target=AuditTarget(type="group", id=str(group_id)),
-                change=AuditChange(old=create_grant_audit_snapshot(role_name, scope_name, object_id)),
+                target=AuditTarget(type="group", id=str(assignment.group_id)),
+                change=AuditChange(old=create_grant_audit_snapshot(assignment, role_name)),
             ),
         )
 

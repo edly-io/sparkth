@@ -54,4 +54,4 @@ class TurnEventType(StrEnum):
     USAGE = "usage"
     FINAL = "final"
     STRUCTURED_REPLY = "structured_reply"
-    STEP_ENDED = "step_ended"
+    STEP_STATUS_UPDATED = "step_status_updated"

@@ -1,6 +1,7 @@
 import type { ASSIGNMENT_STEPS, ASSIGNEE_TYPES } from "@/core/permissions/constants";
 import type { UserSummary } from "@/core/users/client";
 import type { Schema } from "@/lib/api";
+import type { ScopeName } from "@/lib/permissions/names";
 
 export type RoleResponse = Schema<"RoleResponse">;
 export type GroupResponse = Schema<"GroupResponse">;
@@ -13,6 +14,23 @@ export type GroupRoleAssignmentResponse = Schema<"GroupRoleAssignmentResponse">;
 export type RoleAssignmentListResponse = Schema<"RoleAssignmentListResponse">;
 /** One role a user holds, given to them or held through a group; `source` tells which. */
 export type RoleAssignmentResponse = RoleAssignmentListResponse["assignments"][number];
+
+/** One object a scope can name, such as a group or a role. */
+export interface ScopeObject {
+  id: string;
+  /** The name people read, such as "CS staff". */
+  name: string;
+}
+
+/** The objects each scope can name, for the scopes that have a list to choose from. */
+export type ObjectsByScope = Partial<Record<ScopeName, ScopeObject[]>>;
+
+/** The scope a role is assigned at, with its object if it names one. */
+export interface Scope {
+  /** Which scope, such as `global` or `group`. */
+  name: ScopeName;
+  object: ScopeObject | null;
+}
 
 /** A user selected in a picker, by the id and name it needs. */
 export type SelectedUser = Pick<UserSummary, "id" | "name">;

@@ -5,26 +5,56 @@ from typing import Any
 from pydantic import TypeAdapter, ValidationError
 
 from sparkth.lib.log import get_logger
+from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.models import Message
 from sparkth.plugins.compose.planner import ExistingPlan
 
 logger = get_logger(__name__)
 
 
-def get_existing_plan_or_none(conversation_messages: Sequence[Message]) -> ExistingPlan | None:
-    """The existing plan saved with the latest reply in ``conversation_messages``, or None when that reply
-    saved none or its plan can't be read.
+def _get_latest_reply_or_none(conversation_messages: Sequence[Message]) -> Message | None:
+    """Get the conversation's latest reply, skipping error messages.
 
-    Error messages are skipped: a failed turn saves its partial reply, plan included, before the
-    error message."""
-    latest_reply = next(
-        (
-            message
-            for message in reversed(conversation_messages)
-            if message.role == "assistant" and not message.is_error
-        ),
-        None,
-    )
+    When a turn fails, its partial reply is saved before the error message, and that reply holds the plan
+    and the agent in progress.
+
+    Args:
+        conversation_messages: The conversation's saved messages.
+
+    Returns:
+        The reply, or None when the conversation has no reply yet.
+    """
+    replies = (m for m in reversed(conversation_messages) if m.role == "assistant" and not m.is_error)
+    return next(replies, None)
+
+
+def get_agent_in_progress_or_none(conversation_messages: Sequence[Message], agents: Sequence[Agent]) -> str | None:
+    """Get the agent working on a step in progress, from the conversation's latest reply.
+
+    Args:
+        conversation_messages: The conversation's saved messages.
+        agents: The agents the next message may be handed to.
+
+    Returns:
+        The agent's name, or None when either a step isn't in progress or the agent isn't one of ``agents``.
+    """
+    latest_reply = _get_latest_reply_or_none(conversation_messages)
+    if latest_reply is None:
+        return None
+    name = parse_metadata_value(latest_reply.model_metadata, "agent_in_progress")
+    return name if any(agent.name == name for agent in agents) else None
+
+
+def get_existing_plan_or_none(conversation_messages: Sequence[Message]) -> ExistingPlan | None:
+    """Get the existing plan from the conversation's latest reply.
+
+    Args:
+        conversation_messages: The conversation's saved messages.
+
+    Returns:
+        The plan, or None when the reply has no plan or its plan can't be read.
+    """
+    latest_reply = _get_latest_reply_or_none(conversation_messages)
     if latest_reply is None:
         return None
     stored = parse_metadata_value(latest_reply.model_metadata, "plan")

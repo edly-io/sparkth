@@ -21,7 +21,7 @@ from sparkth.lib.llm import (
 from sparkth.lib.log import get_logger
 from sparkth.lib.models import LLMConfig, User
 from sparkth.lib.permissions import PLUGIN_USE, can, get_accessible_scope_object_ids
-from sparkth.lib.permissions.scopes import PLUGIN, USER, build_scope_path
+from sparkth.lib.permissions.scopes import PLUGIN, USER, PermissionScopeObject
 from sparkth.lib.rag import bind_readable_document_ids
 from sparkth.plugins.compose.analytics import (
     ComposeAttachmentAnalytics,
@@ -50,7 +50,7 @@ from sparkth.plugins.compose.models import Conversation, Message
 from sparkth.plugins.compose.permissions import CONVERSATION_WRITE
 from sparkth.plugins.compose.planner import PlannerSetup
 from sparkth.plugins.compose.routes.dependencies import TurnDependencies
-from sparkth.plugins.compose.routes.utils import get_existing_plan_or_none
+from sparkth.plugins.compose.routes.utils import get_agent_in_progress_or_none, get_existing_plan_or_none
 from sparkth.plugins.compose.routes.utils.live_turns import (
     claim_conversation,
     release_conversation,
@@ -154,7 +154,7 @@ async def _get_attachable_document_ids(
     """
     if not document_ids:
         return []
-    owner_scope_path = build_scope_path(USER, str(owner_id))
+    owner_scope_path = PermissionScopeObject(USER, str(owner_id)).path
     if await can(current_user, CONVERSATION_WRITE, USER, owner_scope_path, session):
         return document_ids
     logger.warning(
@@ -411,7 +411,8 @@ def _build_planner_setup(
         file_context: The conversation's uploaded files, cut to their token cap.
 
     Returns:
-        The agents, the model the planner runs on, the plan to carry on, if any, and the turn's context.
+        The agents, the model the planner runs on, the plan to carry on, if any, the turn's context, and the
+        agent working on a step in progress, if any.
     """
     # The planner picks who answers. The small model is quicker and cheaper; the reply's model follows the
     # planner's rules more closely.
@@ -426,6 +427,7 @@ def _build_planner_setup(
         planner_llm,
         get_existing_plan_or_none(conversation_messages),
         Context(files=file_context),
+        get_agent_in_progress_or_none(conversation_messages, agents),
     )
 
 
@@ -501,7 +503,10 @@ async def _complete_reply(
         tokens_used=tokens_used,
         metadata=response.get("metadata"),
     )
-    _schedule_turn_served_analytics(turn.turn_analytics, response, assistant_message.created_at)
+    routed_to_agent_in_progress = planner_setup.agent_in_progress is not None
+    _schedule_turn_served_analytics(
+        turn.turn_analytics, response, routed_to_agent_in_progress, assistant_message.created_at
+    )
 
     return ConversationTurnResponse(
         message=ChatMessage(
@@ -518,13 +523,17 @@ async def _complete_reply(
 
 
 def _schedule_turn_served_analytics(
-    turn_analytics: ComposeTurnAnalytics, response: dict[str, Any], occurred_at: datetime
+    turn_analytics: ComposeTurnAnalytics,
+    response: dict[str, Any],
+    routed_to_agent_in_progress: bool,
+    occurred_at: datetime,
 ) -> None:
     """Queue the analytics of a reply that was not streamed.
 
     Args:
         turn_analytics: Queues the turn's analytics events.
         response: What the turn returned.
+        routed_to_agent_in_progress: Whether the message went straight to the agent working on a step in progress.
         occurred_at: When the reply was stored.
     """
     # Executions live under metadata: response["tool_calls"] is always None, so reading
@@ -538,6 +547,8 @@ def _schedule_turn_served_analytics(
         occurred_at=occurred_at,
         routing=response["routing"],
         agents=response_metadata.get("agents") or [],
+        routed_to_agent_in_progress=routed_to_agent_in_progress,
+        returned_to_planner=response.get("was_returned_to_planner", False),
     )
     # Nothing records when a step's search returned; the reply's is the nearest moment.
     for section_selection in response.get("section_selections") or []:

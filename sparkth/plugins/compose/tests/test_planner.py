@@ -140,10 +140,11 @@ async def _run(
     *agents: AgentGraph,
     existing_plan: ExistingPlan | None = None,
     reported: list[dict[str, Any]] | None = None,
+    agent_in_progress: str | None = None,
 ) -> list[AnyMessage]:
     """Stream the planner the way a turn does, starting each step and tool call it reports, and return its
     messages. What it reports on the way is added to ``reported``."""
-    planner = build_planner(planner_model, list(agents), existing_plan, Context())
+    planner = build_planner(planner_model, list(agents), existing_plan, Context(), agent_in_progress)
     messages: list[AnyMessage] = []
     stream = planner.astream(
         {"messages": [HumanMessage("Design a course on photosynthesis.")]},
@@ -181,6 +182,15 @@ def _step_results(messages: list[AnyMessage]) -> list[str]:
 
 
 class TestAgentInput:
+    def test_an_empty_request_adds_no_message(self) -> None:
+        history: list[AnyMessage] = [
+            HumanMessage("Design a course"),
+            AIMessage("Who is it for?"),
+            HumanMessage("Nurses"),
+        ]
+
+        assert agent_input(history, "") == history
+
     def test_it_drops_the_planners_hand_offs_and_ends_with_the_request(self) -> None:
         history: list[AnyMessage] = [
             HumanMessage("Earlier question"),
@@ -460,7 +470,7 @@ class TestStepCallbacks:
         messages = await _run(_planner_model(*_planned_step()), *_both_agents(stub_model), reported=reported)
 
         assert self._step_result(messages).artifact == StepResult("Done.", StepOutcome.FINISHED)
-        assert {"type": "step_ended", "agent": STUB_AGENT.name, "outcome": "finished"} in reported
+        assert {"type": "step_status_updated", "agent": STUB_AGENT.name, "outcome": "finished"} in reported
 
     async def test_a_step_that_reports_failed_is_failed_and_the_planner_is_told(self) -> None:
         failed = self._callback(REPORT_STEP_OUTCOME_CALLBACK_NAME, outcome="failed")
@@ -1174,6 +1184,89 @@ class TestAPlanFromAnEarlierMessage:
         assert "EXISTING PLAN" not in render_planner_prompt([STUB_AGENT], existing_plan=None)
 
 
+class TestAStepInProgress:
+    """The author's next message goes straight to the agent working on a step in progress."""
+
+    async def test_the_message_goes_to_its_agent_and_the_planner_is_not_asked(self) -> None:
+        planner_model = _planner_model()
+        stub_model = RecordingChatModel(messages=iter([AIMessage("Thanks, here is the lesson.")]))
+
+        messages = await _run(planner_model, *_both_agents(stub_model), agent_in_progress=STUB_AGENT.name)
+
+        assert planner_model.seen == []
+        assert [m.text for m in stub_model.seen[0] if isinstance(m, HumanMessage)] == [
+            "Design a course on photosynthesis."
+        ]
+        assert _step_results(messages) == [_step("Thanks, here is the lesson.")]
+
+    async def test_a_plans_step_in_progress_carries_on_under_its_number(self) -> None:
+        stub_model = RecordingChatModel(messages=iter([AIMessage("One more question.")]))
+        reported: list[dict[str, Any]] = []
+
+        await _run(
+            _planner_model(),
+            *_both_agents(stub_model),
+            existing_plan=WRITE_THEN_BUILD,
+            reported=reported,
+            agent_in_progress=STUB_AGENT.name,
+        )
+
+        framed = PLANNER_STEP_REQUEST.format(number=1, total=2, task="Write the lesson", request="")
+        assert stub_model.seen[0][-1].text == framed
+        assert _plan_steps(reported) == [(1, False)]
+
+    async def test_a_step_in_progress_outside_the_plan_carries_on_without_a_number(self) -> None:
+        planner_model = _planner_model()
+        other_model = RecordingChatModel(messages=iter([AIMessage("One more question.")]))
+        reported: list[dict[str, Any]] = []
+
+        await _run(
+            planner_model,
+            *_both_agents(other_model=other_model),
+            existing_plan=WRITE_THEN_BUILD,
+            reported=reported,
+            agent_in_progress=OTHER_AGENT.name,
+        )
+
+        assert planner_model.seen == []
+        assert other_model.seen[0][-1].text == "Design a course on photosynthesis."
+        assert _plan_steps(reported) == []
+
+    async def test_the_planner_is_asked_once_a_plans_step_in_progress_finishes(self) -> None:
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "Build the activity", "call_2", step=2)]),
+        )
+        stub_model = ScriptedChatModel(messages=iter([finished_step("Here is the lesson.")]))
+        other_model = ScriptedChatModel(messages=iter([finished_step("Here is the activity.")]))
+
+        messages = await _run(
+            planner_model,
+            *_both_agents(stub_model, other_model),
+            existing_plan=WRITE_THEN_BUILD,
+            agent_in_progress=STUB_AGENT.name,
+        )
+
+        assert _step_results(messages) == [_step("Here is the lesson."), _step("Here is the activity.")]
+
+    async def test_the_planner_routes_a_message_the_agent_returns_to_it(self) -> None:
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "Build it", "call_2")]))
+        stub_model = ScriptedChatModel(messages=iter([returned_to_planner_step()]))
+        other_model = ScriptedChatModel(messages=iter([AIMessage("Here is the activity.")]))
+
+        messages = await _run(planner_model, *_both_agents(stub_model, other_model), agent_in_progress=STUB_AGENT.name)
+
+        assert len(planner_model.seen) == 1
+        assert _step_results(messages)[-1] == _step("Here is the activity.")
+
+    async def test_an_agent_in_progress_the_turn_does_not_have_is_ignored(self) -> None:
+        planner_model = _planner_model(AIMessage("Hello!"))
+
+        messages = await _run(planner_model, *_both_agents(), agent_in_progress="gone")
+
+        assert len(planner_model.seen) == 1
+        assert messages[-1].text == "Hello!"
+
+
 class TestTurnActivity:
     STEPS = WRITE_THEN_BUILD.steps
     TASKS = tuple(step.task for step in STEPS)
@@ -1183,6 +1276,36 @@ class TestTurnActivity:
         for event in events:
             turn_activity.record(event)
         return turn_activity
+
+    @staticmethod
+    def _step_status_updated(outcome: StepOutcome) -> dict[str, Any]:
+        return {"type": TurnEventType.STEP_STATUS_UPDATED, "agent": STUB_AGENT.name, "outcome": outcome}
+
+    def test_the_agent_of_a_step_in_progress_is_kept(self) -> None:
+        turn_activity = self._recorded(None, self._step_status_updated(StepOutcome.IN_PROGRESS))
+
+        assert turn_activity.agent_in_progress == STUB_AGENT.name
+
+    @pytest.mark.parametrize("outcome", [StepOutcome.FINISHED, StepOutcome.FAILED, StepOutcome.RETURNED_TO_PLANNER])
+    def test_a_step_that_ended_any_other_way_leaves_no_agent_in_progress(self, outcome: StepOutcome) -> None:
+        turn_activity = self._recorded(
+            None, self._step_status_updated(StepOutcome.IN_PROGRESS), self._step_status_updated(outcome)
+        )
+
+        assert turn_activity.agent_in_progress is None
+
+    def test_the_agent_in_progress_a_turn_was_given_is_kept_until_the_next_step_status_update(self) -> None:
+        assert TurnActivity(None, STUB_AGENT.name).agent_in_progress == STUB_AGENT.name
+
+    def test_a_message_returned_to_the_planner_is_remembered(self) -> None:
+        turn_activity = self._recorded(
+            None,
+            self._step_status_updated(StepOutcome.RETURNED_TO_PLANNER),
+            self._step_status_updated(StepOutcome.FINISHED),
+        )
+
+        assert turn_activity.was_returned_to_planner
+        assert not self._recorded(None, self._step_status_updated(StepOutcome.FINISHED)).was_returned_to_planner
 
     def test_each_agent_a_step_went_to_is_kept_in_order(self) -> None:
         turn_activity = self._recorded(None, routed(STUB_AGENT.name), routed(OTHER_AGENT.name))

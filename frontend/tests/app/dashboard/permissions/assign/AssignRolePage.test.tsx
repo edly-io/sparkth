@@ -2,16 +2,43 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithIntl } from "@/tests/intl";
-import type { GroupResponse, RoleResponse } from "@/core/permissions/types";
+import { ApiRequestError } from "@/lib/api";
+import type { GroupResponse, PermissionResponse, RoleResponse } from "@/core/permissions/types";
 
 vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token" }) }));
-const client = vi.hoisted(() => ({ listRoles: vi.fn(), listGroups: vi.fn(), createRole: vi.fn() }));
+const nav = vi.hoisted(() => ({ query: "" }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(nav.query) }));
+const client = vi.hoisted(() => ({
+  listRoles: vi.fn(),
+  listGroups: vi.fn(),
+  listPermissions: vi.fn(),
+  createRole: vi.fn(),
+  assignRoleToUsers: vi.fn(),
+  assignRoleToGroups: vi.fn(),
+}));
 vi.mock("@/core/permissions/client", () => client);
 const checkPermissions = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/permissions/client", () => ({ checkPermissions }));
 const listUsers = vi.hoisted(() => vi.fn());
 vi.mock("@/core/users/client", () => ({ listUsers }));
-const { listRoles, listGroups, createRole } = client;
+const OPENEDX = {
+  plugin_name: "openedx",
+  display: { display_name: "Open edX", description: "", icon: null },
+};
+const pluginContext = vi.hoisted(() => ({
+  plugins: [] as { plugin_name: string; display: { display_name: string } }[],
+  loading: false,
+  error: null as string | null,
+}));
+vi.mock("@/core/plugins/context", () => ({ usePluginContext: () => pluginContext }));
+const {
+  listRoles,
+  listGroups,
+  listPermissions,
+  createRole,
+  assignRoleToUsers,
+  assignRoleToGroups,
+} = client;
 
 /** Answers every permission check, refusing the `refused` permissions. */
 function answerChecks(refused: string[] = []) {
@@ -32,6 +59,15 @@ const COURSE_AUTHOR: RoleResponse = {
   user_count: 0,
   group_count: 0,
   risks: [],
+};
+const USE_PLUGINS: PermissionResponse = {
+  name: "plugin.use",
+  label: "Use plugins",
+  description: "",
+  category: "Plugins",
+  risks: [],
+  requires: [],
+  scopes: ["global", "group", "plugin"],
 };
 const SPARKTH_USER: RoleResponse = {
   ...COURSE_AUTHOR,
@@ -74,7 +110,7 @@ async function pickRole(name: RegExp) {
   await userEvent.click(screen.getByRole("option", { name }));
 }
 
-/** Shows the page once its roles and groups have loaded. */
+/** Shows the page once it has loaded. */
 async function renderLoaded() {
   renderWithIntl(<AssignRolePage />);
   await screen.findByRole("combobox", { name: "Find users" });
@@ -87,11 +123,28 @@ async function renderRoleStep() {
   await userEvent.click(screen.getByRole("button", { name: "Next" }));
 }
 
+/** Shows the page on its Where step, with a group and a role picked. */
+async function renderWhereStep() {
+  await renderLoaded();
+  await userEvent.click(screen.getByRole("button", { name: "Groups" }));
+  await pickGroup(/CS staff/);
+  await userEvent.click(screen.getByRole("button", { name: "Next" }));
+  await pickRole(/Course author/);
+  await userEvent.click(screen.getByRole("button", { name: "Next" }));
+}
+
 describe("AssignRolePage", () => {
   beforeEach(() => {
     listRoles.mockReset().mockResolvedValue([COURSE_AUTHOR, SPARKTH_USER]);
     listGroups.mockReset().mockResolvedValue([CS_STAFF, MATH]);
+    listPermissions.mockReset().mockResolvedValue([USE_PLUGINS]);
     createRole.mockReset();
+    nav.query = "";
+    assignRoleToUsers.mockReset().mockResolvedValue(undefined);
+    assignRoleToGroups.mockReset().mockResolvedValue(undefined);
+    pluginContext.plugins = [OPENEDX];
+    pluginContext.loading = false;
+    pluginContext.error = null;
     checkPermissions.mockReset();
     answerChecks();
     listUsers
@@ -136,7 +189,7 @@ describe("AssignRolePage", () => {
     expect(next).toBeEnabled();
   });
 
-  it("gives the role to several groups instead of users when asked", async () => {
+  it("assigns the role to several groups instead of users when asked", async () => {
     await renderLoaded();
 
     await userEvent.click(screen.getByRole("button", { name: "Groups" }));
@@ -216,6 +269,16 @@ describe("AssignRolePage", () => {
     );
   });
 
+  it("loads the permissions once, also for a role created with permissions chosen", async () => {
+    await renderRoleStep();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Create a role" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Choose permissions" }));
+
+    expect(screen.getByRole("checkbox", { name: "Use plugins" })).toBeInTheDocument();
+    expect(listPermissions).toHaveBeenCalledTimes(1);
+  });
+
   it("offers to create a role only to someone who may", async () => {
     answerChecks(["role.create"]);
     await renderRoleStep();
@@ -260,6 +323,265 @@ describe("AssignRolePage", () => {
     expect(screen.getByRole("list", { name: "Selected groups" })).toHaveTextContent("CS staff");
   });
 
+  it("moves one step for a double-click on Next, even when the next step is already filled", async () => {
+    await renderRoleStep();
+    await pickRole(/Course author/);
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+
+    await userEvent.dblClick(screen.getByRole("button", { name: "Next" }));
+
+    expect(screen.getByRole("heading", { level: 2, name: "Role" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: "Where" })).not.toBeInTheDocument();
+  });
+
+  it("asks where the role applies on the third step, and keeps the scope across Back", async () => {
+    await renderWhereStep();
+
+    expect(screen.getByRole("heading", { level: 2, name: "Where" })).toBeInTheDocument();
+    expect(
+      screen.getByText("A role given for a bigger scope also covers everything inside it."),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: /^Group/ }));
+    await userEvent.click(screen.getByRole("combobox", { name: "Which group" }));
+    await userEvent.click(screen.getByRole("option", { name: "Math instructors" }));
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    expect(screen.getByRole("radio", { name: /^Group/ })).toBeChecked();
+    expect(screen.getByRole("combobox", { name: "Which group" })).toHaveValue("Math instructors");
+  });
+
+  it("offers only the scopes the role's permissions can be granted at", async () => {
+    await renderWhereStep();
+
+    expect(
+      screen.getAllByRole("radio").map((scope) => scope.closest("label")?.textContent),
+    ).toEqual([
+      "Whole platformEverywhere, including everything listed here.",
+      "GroupManage a single group and its members.",
+      "PluginOnly inside a single plugin.",
+    ]);
+  });
+
+  it("forgets the scope when another role is picked", async () => {
+    listRoles.mockResolvedValue([COURSE_AUTHOR, { ...COURSE_AUTHOR, id: 6, name: "grader" }]);
+    await renderWhereStep();
+    await userEvent.click(screen.getByRole("radio", { name: /Whole platform/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+
+    await pickRole(/Grader/);
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    expect(screen.getByRole("radio", { name: /Whole platform/ })).not.toBeChecked();
+  });
+
+  it("offers the plugins the dashboard loaded as a scope", async () => {
+    await renderWhereStep();
+
+    await userEvent.click(screen.getByRole("radio", { name: /^Plugin/ }));
+    await userEvent.click(screen.getByRole("combobox", { name: "Which plugin" }));
+
+    expect(screen.getByRole("option", { name: "Open edX" })).toBeInTheDocument();
+  });
+
+  it("assigns the role to the users picked, in the scope chosen, and says what was assigned", async () => {
+    await renderRoleStep();
+    await pickRole(/Course author/);
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await userEvent.click(screen.getByRole("radio", { name: /Whole platform/ }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Assign role" }));
+
+    expect(assignRoleToUsers).toHaveBeenCalledWith("test-token", 5, [17], {
+      name: "global",
+      object: null,
+    });
+    expect(
+      await screen.findByRole("heading", {
+        name: "Course author assigned to Sara Ahmed across the whole platform.",
+      }),
+    ).toHaveFocus();
+    // The focused heading announces it, so the banner is not an alert as well.
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("It works right away and is recorded in the audit log."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to People & access" })).toHaveAttribute(
+      "href",
+      "/dashboard/permissions/people",
+    );
+    const [who, role, where, finished] = within(
+      screen.getByRole("list", { name: "Steps" }),
+    ).getAllByRole("listitem");
+    expect(who).toHaveTextContent("Who (finished)");
+    expect(role).toHaveTextContent("Role (finished)");
+    expect(where).toHaveTextContent("Where (finished)");
+    expect(finished).toHaveAttribute("aria-current", "step");
+    expect(screen.queryByRole("button", { name: "Back" })).not.toBeInTheDocument();
+  });
+
+  it("assigns the role to the groups picked, naming the scope's object", async () => {
+    await renderLoaded();
+    await userEvent.click(screen.getByRole("button", { name: "Groups" }));
+    await pickGroup(/CS staff/);
+    await pickGroup(/Math instructors/);
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await pickRole(/Course author/);
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await userEvent.click(screen.getByRole("radio", { name: /^Group/ }));
+    await userEvent.click(screen.getByRole("combobox", { name: "Which group" }));
+    await userEvent.click(screen.getByRole("option", { name: "CS staff" }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Assign role" }));
+
+    expect(assignRoleToGroups).toHaveBeenCalledWith("test-token", 5, [3, 4], {
+      name: "group",
+      object: { id: "3", name: "CS staff" },
+    });
+    expect(
+      await screen.findByRole("heading", {
+        name: "Course author assigned to CS staff and Math instructors in the CS staff group.",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("assigns only once the scope is complete", async () => {
+    await renderWhereStep();
+    const assign = screen.getByRole("button", { name: "Assign role" });
+    expect(assign).toBeDisabled();
+
+    await userEvent.click(screen.getByRole("radio", { name: /^Group/ }));
+    expect(assign).toBeDisabled();
+    await userEvent.click(screen.getByRole("combobox", { name: "Which group" }));
+    await userEvent.click(screen.getByRole("option", { name: "Math instructors" }));
+
+    expect(assign).toBeEnabled();
+  });
+
+  it("says so when assigning fails, and stays on the scope step", async () => {
+    assignRoleToGroups.mockRejectedValue(new Error("boom"));
+    await renderWhereStep();
+    await userEvent.click(screen.getByRole("radio", { name: /Whole platform/ }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Assign role" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn't assign the role. Try again.",
+    );
+    expect(screen.getByRole("button", { name: "Assign role" })).toBeEnabled();
+    expect(screen.getByRole("radio", { name: /Whole platform/ })).toBeChecked();
+  });
+
+  it("says to pick again when something picked no longer exists, and clears it on a new scope", async () => {
+    assignRoleToGroups.mockRejectedValue(
+      new ApiRequestError({ message: "Group not found", fieldErrors: {} }, 404),
+    );
+    await renderWhereStep();
+    await userEvent.click(screen.getByRole("radio", { name: /Whole platform/ }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Assign role" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The role, or a user or group you selected, no longer exists. Return to the earlier steps and review your selection.",
+    );
+    await userEvent.click(screen.getByRole("radio", { name: /^Group/ }));
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("says the role can't be given at the scope chosen, not the API's own words", async () => {
+    assignRoleToGroups.mockRejectedValue(
+      new ApiRequestError(
+        { message: "[{'type': 'missing', 'loc': ('body', 'scope')}]", fieldErrors: {} },
+        422,
+      ),
+    );
+    await renderWhereStep();
+    await userEvent.click(screen.getByRole("radio", { name: /Whole platform/ }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Assign role" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /^This role can't be given at the scope you chose\. Return to the previous step and choose a different scope\.$/,
+    );
+  });
+
+  it("says nothing was assigned when someone selected already has the role at the scope", async () => {
+    assignRoleToGroups.mockRejectedValue(
+      new ApiRequestError({ message: "Role already assigned", fieldErrors: {} }, 409),
+    );
+    await renderWhereStep();
+    await userEvent.click(screen.getByRole("radio", { name: /Whole platform/ }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Assign role" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "A user or group you selected already has this role at this scope, so nothing was assigned. Return to the first step and remove them.",
+    );
+  });
+
+  it("says when the role cannot be assigned by this user, and stays on the scope step", async () => {
+    assignRoleToGroups.mockRejectedValue(
+      new ApiRequestError({ message: "Permission denied", fieldErrors: {} }, 403),
+    );
+    await renderWhereStep();
+    await userEvent.click(screen.getByRole("radio", { name: /Whole platform/ }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Assign role" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "You don't have permission to assign this role. Return to the previous step and select a different role.",
+    );
+  });
+
+  it("sends the role once, however often Assign role is pressed while it saves", async () => {
+    assignRoleToGroups.mockReturnValue(new Promise(() => {}));
+    await renderWhereStep();
+    await userEvent.click(screen.getByRole("radio", { name: /Whole platform/ }));
+
+    const assign = screen.getByRole("button", { name: "Assign role" });
+    await userEvent.click(assign);
+    await userEvent.click(assign);
+
+    expect(assign).toBeDisabled();
+    expect(assignRoleToGroups).toHaveBeenCalledOnce();
+  });
+
+  it("opens the Role step with the role the link names already chosen", async () => {
+    nav.query = "role=5";
+    await renderRoleStep();
+
+    expect(screen.getByRole("region", { name: "Selected role" })).toHaveTextContent(
+      "Course author",
+    );
+  });
+
+  it("chooses no role when the link names one everyone already gets, and says so", async () => {
+    nav.query = "role=2";
+    await renderRoleStep();
+
+    expect(screen.queryByRole("region", { name: "Selected role" })).not.toBeInTheDocument();
+    expect(
+      screen.getByText("The role in the link cannot be assigned. Select a role below."),
+    ).toBeInTheDocument();
+  });
+
+  it("ignores a link that names no role by its id", async () => {
+    nav.query = "role=abc";
+    await renderRoleStep();
+
+    expect(screen.queryByText(/The role in the link/)).not.toBeInTheDocument();
+  });
+
+  it("goes back to the role's page when it came from there", async () => {
+    nav.query = "role=5";
+    await renderLoaded();
+
+    expect(screen.getByRole("link", { name: "Cancel" })).toHaveAttribute(
+      "href",
+      "/dashboard/permissions/roles/role?id=5",
+    );
+  });
+
   it("links back to People & access to cancel", async () => {
     await renderLoaded();
 
@@ -269,7 +591,7 @@ describe("AssignRolePage", () => {
     );
   });
 
-  it.each(["role.assign", "role.read", "user.read", "group.read"])(
+  it.each(["role.assign", "role.read", "user.read", "group.read", "permission.read"])(
     "shows the no-access page to someone without %s",
     async (permission) => {
       answerChecks([permission]);
@@ -282,13 +604,51 @@ describe("AssignRolePage", () => {
     },
   );
 
-  it("shows a spinner while the roles and groups load", () => {
+  it("waits for the plugins to load too", () => {
+    pluginContext.loading = true;
+    renderWithIntl(<AssignRolePage />);
+
+    expect(screen.getByRole("status", { name: "Loading the page…" })).toBeInTheDocument();
+  });
+
+  it("still offers the plugins loaded before when loading them again fails", async () => {
+    pluginContext.error = "Failed to fetch plugins";
+    await renderWhereStep();
+
+    await userEvent.click(screen.getByRole("radio", { name: /^Plugin/ }));
+    await userEvent.click(screen.getByRole("combobox", { name: "Which plugin" }));
+
+    expect(screen.getByRole("option", { name: "Open edX" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("still opens when the plugins cannot be loaded, and says so under the plugin scope", async () => {
+    pluginContext.plugins = [];
+    pluginContext.error = "Failed to fetch plugins";
+    await renderWhereStep();
+
+    await userEvent.click(screen.getByRole("radio", { name: /^Plugin/ }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Couldn't load the plugins. Try again later.",
+    );
+    expect(screen.queryByRole("combobox", { name: "Which plugin" })).not.toBeInTheDocument();
+  });
+
+  it("shows a spinner while the page loads", () => {
     listRoles.mockReturnValue(new Promise(() => {}));
     renderWithIntl(<AssignRolePage />);
 
-    expect(
-      screen.getByRole("status", { name: "Loading the roles and groups…" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Loading the page…" })).toBeInTheDocument();
+  });
+
+  it("says so when the permissions cannot be loaded", async () => {
+    listPermissions.mockRejectedValue(new Error("boom"));
+    renderWithIntl(<AssignRolePage />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn't load the page. Try again later.",
+    );
   });
 
   it("says so when the roles or groups cannot be loaded", async () => {
@@ -296,7 +656,7 @@ describe("AssignRolePage", () => {
     renderWithIntl(<AssignRolePage />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Couldn't load the roles and groups. Try again later.",
+      "Couldn't load the page. Try again later.",
     );
   });
 });
