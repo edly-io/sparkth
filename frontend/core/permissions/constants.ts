@@ -19,9 +19,10 @@ export const ASSIGNMENT_STEPS = ["who", "role", "where", "done"] as const;
 /** The catalog key of each message a role's history can show. */
 export const ROLE_HISTORY_MESSAGES = [
   "created",
+  "updated",
   "renamed",
   "described",
-  "deleted",
+  "renamedAndDescribed",
   "permissionGranted",
   "permissionRevoked",
   "assigned",
@@ -32,9 +33,7 @@ export const ROLE_HISTORY_MESSAGES = [
 /** The message a role's history shows for each event, by the event's category and action. */
 export const ROLE_HISTORY_EVENTS = {
   "role.created": "created",
-  // Reads as "described" when the update did not change the name.
-  "role.updated": "renamed",
-  "role.deleted": "deleted",
+  "role.updated": "updated",
   "role.permission_granted": "permissionGranted",
   "role.permission_revoked": "permissionRevoked",
   "role.assigned": "assigned",

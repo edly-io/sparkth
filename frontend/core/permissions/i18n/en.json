@@ -227,9 +227,10 @@
           "moreFailed": "Couldn't load more. Try again.",
           "events": {
             "created": "<strong>{actor}</strong> created the role",
+            "updated": "<strong>{actor}</strong> updated the role",
             "renamed": "<strong>{actor}</strong> renamed the role from “{from}” to “{to}”",
             "described": "<strong>{actor}</strong> changed the role's description",
-            "deleted": "<strong>{actor}</strong> deleted the role",
+            "renamedAndDescribed": "<strong>{actor}</strong> renamed the role from “{from}” to “{to}” and changed its description",
             "permissionGranted": "<strong>{actor}</strong> granted “{permission}” permission",
             "permissionRevoked": "<strong>{actor}</strong> revoked “{permission}” permission",
             "assigned": "<strong>{actor}</strong> assigned the role to <strong>{name}</strong>",

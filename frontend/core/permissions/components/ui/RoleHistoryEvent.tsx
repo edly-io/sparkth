@@ -10,20 +10,22 @@ import type { PermissionResponse, RoleHistoryMessage } from "@/core/permissions/
 function getEventMessage(
   event: AuditHistoryEvent,
   permissions: PermissionResponse[],
-  t: ReturnType<typeof useTranslations<"permissions.roles.detail.history">>,
 ): { key: RoleHistoryMessage; values?: Record<string, string> } {
   const eventName = `${event.category}.${event.action}`;
   const message: RoleHistoryMessage = Object.hasOwn(ROLE_HISTORY_EVENTS, eventName)
     ? ROLE_HISTORY_EVENTS[eventName as keyof typeof ROLE_HISTORY_EVENTS]
     : "other";
   switch (message) {
-    case "renamed": {
-      const from = event.old_values?.name;
-      const to = event.new_values?.name;
-      // An update that keeps the name changed the description.
-      return typeof from === "string" && typeof to === "string" && from !== to
-        ? { key: message, values: { from, to } }
-        : { key: "described" };
+    case "updated": {
+      const { old_values: before, new_values: after } = event;
+      if (!before || !after) return { key: message };
+      const from = before.name;
+      const to = after.name;
+      const names =
+        typeof from === "string" && typeof to === "string" && from !== to ? { from, to } : null;
+      const described = before.description !== after.description;
+      if (names) return { key: described ? "renamedAndDescribed" : "renamed", values: names };
+      return { key: described ? "described" : message };
     }
     case "permissionGranted":
     case "permissionRevoked": {
@@ -31,14 +33,6 @@ function getEventMessage(
       if (typeof permission !== "string") return { key: "other" };
       const label = permissions.find(({ name }) => name === permission)?.label ?? permission;
       return { key: message, values: { permission: label } };
-    }
-    case "assigned":
-    case "revoked": {
-      const isPerson = event.target_type === "user";
-      const assignee =
-        event.target_label ??
-        (isPerson ? t("unknownPerson", { id: event.target_id ?? "" }) : t("deletedGroup"));
-      return { key: message, values: { name: assignee } };
     }
     default:
       return { key: message };
@@ -66,7 +60,14 @@ export function RoleHistoryEvent({
       ? t("unknownPerson", { id: event.actor_id })
       : (event.actor_id ?? event.actor_type));
 
-  const message = getEventMessage(event, permissions, t);
+  // Who the role was assigned to or revoked from, for the two messages that name them.
+  const assignee =
+    event.target_label ??
+    (event.target_type === "user"
+      ? t("unknownPerson", { id: event.target_id ?? "" })
+      : t("deletedGroup"));
+
+  const message = getEventMessage(event, permissions);
 
   return (
     <li ref={ref} tabIndex={-1} className="group/event relative pb-5 pl-6 last:pb-0">
@@ -82,6 +83,7 @@ export function RoleHistoryEvent({
         {t.rich(`events.${message.key}`, {
           ...message.values,
           actor,
+          name: assignee,
           strong: (chunks) => <strong className="font-semibold">{chunks}</strong>,
         })}
       </p>
