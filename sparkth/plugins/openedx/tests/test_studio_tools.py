@@ -350,6 +350,19 @@ class TestWritesAreLimitedToTheOpenUnit:
             }
         ]
 
+    async def test_a_create_answer_that_names_no_block_fails_the_call(self) -> None:
+        """Studio may have created a block Sparkth cannot list, so the agent must not report success."""
+        turn = await open_studio_session(get_context())
+        http = get_studio_http(http_response(200, json.dumps({"courseKey": COURSE_KEY})))
+        payload = XBlockPayload(course_id=COURSE_KEY, parent_locator=UNIT, category="html", display_name="Intro")
+
+        with patch("sparkth.lib.http.ClientSession", return_value=http):
+            result = await openedx_create_xblock(payload)
+
+        assert result["error"]["status_code"] == 500
+        assert "Studio did not say which block it created" in get_error(result)
+        assert turn is not None and turn.changes == []
+
     async def test_a_component_and_its_content_are_one_created_change(self) -> None:
         turn = await open_studio_session(get_context())
         http = get_studio_http(http_response(200, json.dumps({"locator": NEW_HTML})), http_response(200, "{}"))

@@ -54,6 +54,12 @@ HTML_TAG = re.compile(r"<\s*/?\s*[a-zA-Z!][^<>]*>")
 # Html that is entity-escaped markup from its first tag to its last, such as "&lt;p&gt;Hi&lt;/p&gt;".
 ESCAPED_HTML_DOCUMENT = re.compile(r"\s*&lt;\s*[a-zA-Z!].*&gt;\s*", re.DOTALL)
 
+# What an agent reads when Studio's answer to a creation names no block, in a turn sent from Studio.
+UNLISTED_BLOCK = (
+    "Studio did not say which block it created, so it could not be listed among this reply's changes. "
+    "Tell the author to check the course in Studio for a block they did not expect."
+)
+
 # What an agent reads when it is asked to publish in a Studio session.
 STUDIO_NEVER_PUBLISHES = (
     "Compose never publishes. Everything it writes stays a draft, and the author publishes it with "
@@ -558,6 +564,10 @@ async def openedx_create_xblock(payload: XBlockPayload) -> dict[str, Any]:
                 _record_created_block(
                     payload.course_id, locator, payload.category, payload.display_name, payload.parent_locator
                 )
+            elif get_studio_turn_or_none() is not None:
+                # A block may exist that the turn cannot list, so the call must not pass for a success.
+                logger.error("Studio's answer to a block creation in course %s names no block", payload.course_id)
+                raise LMSRequestError(Method.POST, endpoint, 500, UNLISTED_BLOCK)
 
             return {"response": res}
 

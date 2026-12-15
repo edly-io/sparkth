@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sparkth 0.1.11\n"
 "Report-Msgid-Bugs-To: https://github.com/edly-io/sparkth/issues\n"
-"POT-Creation-Date: 2026-12-15 16:12+0500\n"
+"POT-Creation-Date: 2026-12-16 00:08+0500\n"
 "PO-Revision-Date: 2026-08-14 07:25+0500\n"
 "Last-Translator: Hamza Shafique <hamza.shafique1@arbisoft.com>\n"
 "Language: fr\n"
@@ -92,17 +92,25 @@ msgstr "Vérifiez votre e-mail sur votre site Open edX avant d'utiliser Compose"
 msgid "The Studio token is not valid for this site"
 msgstr "Le jeton Studio n'est pas valide pour ce site"
 
-#: sparkth/plugins/openedx/studio/undo.py:78
+#: sparkth/plugins/openedx/studio/undo.py:107
+msgid ""
+"This block now holds content that this reply did not create. Remove it in"
+" Studio if you still want it gone."
+msgstr ""
+"Ce bloc contient désormais du contenu que cette réponse n'a pas créé. "
+"Supprimez-le dans Studio si vous voulez toujours le retirer."
+
+#: sparkth/plugins/openedx/studio/undo.py:122
 msgid "Studio could not remove this block. Try again, or delete it in Studio."
 msgstr ""
 "Studio n'a pas pu supprimer ce bloc. Réessayez ou supprimez-le dans "
 "Studio."
 
-#: sparkth/plugins/openedx/studio/undo.py:151
+#: sparkth/plugins/openedx/studio/undo.py:197
 msgid "No changes were found for this reply."
 msgstr "Aucune modification n'a été trouvée pour cette réponse."
 
-#: sparkth/plugins/openedx/studio/undo.py:165
+#: sparkth/plugins/openedx/studio/undo.py:211
 msgid "Compose did not create this block in this reply."
 msgstr "Compose n'a pas créé ce bloc dans cette réponse."
 
