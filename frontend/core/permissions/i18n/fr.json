@@ -246,7 +246,7 @@
             "suggestions": "Suggestions de filtre",
             "from": "À partir d'une date, au format AAAA-MM-JJ",
             "to": "Jusqu'à une date, au format AAAA-MM-JJ",
-            "invalid": "Écrivez chaque date au format AAAA-MM-JJ, avec « from » antérieur ou égal à « to ».",
+            "invalid": "Saisissez des dates valides au format AAAA-MM-JJ. La date de début doit être antérieure à la date de fin.",
             "noMatches": "Aucune modification sur cette période."
           }
         }

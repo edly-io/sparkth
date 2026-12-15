@@ -238,7 +238,7 @@ describe("RoleHistory", () => {
 
     it("asks for the period the filter names", async () => {
       fetchAuditHistory.mockResolvedValue({
-        items: [event(3, "role", "deleted")],
+        items: [event(3, "role", "updated")],
         next_before_id: null,
       });
       renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
@@ -256,7 +256,7 @@ describe("RoleHistory", () => {
 
     it("keeps the period when showing more", async () => {
       fetchAuditHistory.mockResolvedValue({
-        items: [event(3, "role", "deleted")],
+        items: [event(3, "role", "updated")],
         next_before_id: 3,
       });
       renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
@@ -289,7 +289,7 @@ describe("RoleHistory", () => {
 
     it("keeps the list and asks for nothing when a date cannot be read, and says why", async () => {
       fetchAuditHistory.mockResolvedValue({
-        items: [event(3, "role", "deleted")],
+        items: [event(3, "role", "updated")],
         next_before_id: null,
       });
       renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
@@ -298,7 +298,7 @@ describe("RoleHistory", () => {
       await userEvent.type(screen.getByRole("combobox", { name: "Filter history" }), "from:soon");
 
       expect(await screen.findByRole("status")).toHaveTextContent(
-        "Write each date as YYYY-MM-DD, with “from” no later than “to”.",
+        "Enter valid dates as YYYY-MM-DD. The start date must be before the end date.",
       );
       expect(screen.getByRole("list", { name: "Role history" })).toBeInTheDocument();
       expect(fetchAuditHistory).toHaveBeenCalledTimes(1);
@@ -321,10 +321,10 @@ describe("RoleHistory", () => {
       await userEvent.type(bar, "from:2026-11-01");
       await screen.findByText(/created the role/);
       await act(async () =>
-        resolveDecember({ items: [event(3, "role", "deleted")], next_before_id: null }),
+        resolveDecember({ items: [event(3, "role", "updated")], next_before_id: null }),
       );
 
-      expect(screen.queryByText(/deleted the role/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/updated the role/)).not.toBeInTheDocument();
       expect(screen.getByText(/created the role/)).toBeInTheDocument();
     });
   });
