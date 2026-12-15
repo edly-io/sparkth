@@ -92,6 +92,11 @@ class TestTheCurrentOpenEdxCourse:
         assert "Never publish" in section
         assert "Only create components inside the open unit" in section
 
+    def test_the_section_asks_for_a_display_name_on_every_block_created(self) -> None:
+        section = render_studio_course_section(STUDIO_CONTEXT)
+
+        assert "Give every block you create a short display name" in section
+
     def test_a_page_without_a_block_or_a_selection_says_so(self) -> None:
         context = StudioTurnContext.model_validate(
             {"site_id": "edly-acme", "course_key": "course-v1:Acme+BIO101+2027", "surface": "outline"}
