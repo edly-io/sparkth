@@ -227,9 +227,10 @@
           "moreFailed": "Impossible d'en charger plus. Réessayez.",
           "events": {
             "created": "<strong>{actor}</strong> a créé le rôle",
+            "updated": "<strong>{actor}</strong> a mis à jour le rôle",
             "renamed": "<strong>{actor}</strong> a renommé le rôle de « {from} » en « {to} »",
             "described": "<strong>{actor}</strong> a modifié la description du rôle",
-            "deleted": "<strong>{actor}</strong> a supprimé le rôle",
+            "renamedAndDescribed": "<strong>{actor}</strong> a renommé le rôle de « {from} » en « {to} » et modifié sa description",
             "permissionGranted": "<strong>{actor}</strong> a accordé la permission « {permission} »",
             "permissionRevoked": "<strong>{actor}</strong> a révoqué la permission « {permission} »",
             "assigned": "<strong>{actor}</strong> a attribué le rôle à <strong>{name}</strong>",
