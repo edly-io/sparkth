@@ -178,3 +178,87 @@ class TestCurrentUserId:
         await app.dependency_overrides[lib_auth.get_current_user]()
 
         assert lib_auth.current_user_id() == current_user.id
+
+
+def _read_claims_that_are_not_text() -> str | None:
+    lib_auth.bind_token_claims({"site": 7, "empty": ""})
+    return lib_auth.get_token_claim_or_none("site") or lib_auth.get_token_claim_or_none("empty")
+
+
+async def _read_site_claim() -> str:
+    return lib_auth.get_token_claim_or_none("site") or "none"
+
+
+async def _claim_stream() -> AsyncIterator[str]:
+    yield await asyncio.create_task(_read_site_claim())
+
+
+@_probe_app.get("/claim", dependencies=[Depends(lib_auth.get_current_user)])
+async def _claim() -> StreamingResponse:
+    return StreamingResponse(_claim_stream())
+
+
+class TestTokenClaims:
+    """A plugin that issues tokens with a claim of its own reads that claim back on later requests."""
+
+    def test_nothing_bound_has_no_claim(self) -> None:
+        assert Context().run(lib_auth.get_token_claim_or_none, "site") is None
+
+    async def test_full_lookup_binds_the_tokens_claims(self, session: AsyncSession) -> None:
+        from fastapi import Request
+        from fastapi.security import HTTPAuthorizationCredentials
+
+        user = await _seed_user(session, "claimuser")
+        request = Request({"type": "http", "headers": [], "state": {}})
+        token = create_access_token({"sub": user.username, "site": "edly-acme"})
+
+        await lib_auth.get_current_user(
+            request, HTTPAuthorizationCredentials(scheme="Bearer", credentials=token), session
+        )
+
+        assert lib_auth.get_token_claim_or_none("site") == "edly-acme"
+        assert lib_auth.get_token_claim_or_none("absent") is None
+
+    async def test_cached_gate_user_binds_the_tokens_claims(self, session: AsyncSession) -> None:
+        from fastapi import Request
+        from fastapi.security import HTTPAuthorizationCredentials
+
+        user = await _seed_user(session, "cachedclaim")
+        request = Request({"type": "http", "headers": [], "state": {}})
+        request.state.user = user
+        token = create_access_token({"sub": user.username, "site": "edly-acme"})
+
+        await lib_auth.get_current_user(
+            request, HTTPAuthorizationCredentials(scheme="Bearer", credentials=token), session
+        )
+
+        assert lib_auth.get_token_claim_or_none("site") == "edly-acme"
+
+    async def test_a_token_without_the_claim_replaces_an_earlier_tokens_claims(self, session: AsyncSession) -> None:
+        from fastapi import Request
+        from fastapi.security import HTTPAuthorizationCredentials
+
+        user = await _seed_user(session, "plainclaim")
+        lib_auth.bind_token_claims({"site": "edly-acme"})
+        request = Request({"type": "http", "headers": [], "state": {}})
+        token = create_access_token({"sub": user.username})
+
+        await lib_auth.get_current_user(
+            request, HTTPAuthorizationCredentials(scheme="Bearer", credentials=token), session
+        )
+
+        assert lib_auth.get_token_claim_or_none("site") is None
+
+    def test_a_claim_that_is_not_text_is_not_returned(self) -> None:
+        assert Context().run(_read_claims_that_are_not_text) is None
+
+    async def test_a_claim_reaches_a_task_spawned_by_a_streamed_response(self, session: AsyncSession) -> None:
+        """Chat runs tools on a task detached from its streamed response; the token's claims must follow."""
+        user = await _seed_user(session, "streamclaim")
+        token = create_access_token({"sub": user.username, "site": "edly-acme"})
+
+        async with AsyncClient(transport=ASGITransport(app=_probe_app), base_url="http://test") as client:
+            response = await client.get("/claim", headers={"Authorization": f"Bearer {token}"})
+
+        assert response.status_code == 200
+        assert response.text == "edly-acme"
