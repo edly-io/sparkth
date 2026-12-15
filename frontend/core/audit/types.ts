@@ -6,6 +6,12 @@ export type AuditEventRecord = Schema<"AuditEventRecord">;
 export type AuditEventPage = Schema<"AuditEventPage">;
 export type AuditHistoryEvent = Schema<"AuditHistoryEvent">;
 export type AuditHistoryPage = Schema<"AuditHistoryPage">;
+
+/** The time a history is read between, as ISO date-times; an end left out is open. */
+export interface AuditHistoryPeriod {
+  from?: string;
+  to?: string;
+}
 export type AuditOutcome = Schema<"AuditOutcome">;
 export type AuditSource = Schema<"AuditSource">;
 export type AuditExportFormat = Schema<"ExportFormat">;

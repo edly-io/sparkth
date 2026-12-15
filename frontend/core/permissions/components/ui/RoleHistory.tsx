@@ -4,12 +4,19 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
 import { fetchAuditHistory } from "@/core/audit/client";
-import type { AuditHistoryEvent } from "@/core/audit/types";
+import type { AuditHistoryEvent, AuditHistoryPeriod } from "@/core/audit/types";
 import { Alert } from "@/core/components/ui/Alert";
 import { Button } from "@/core/components/ui/Button";
+import { QueryFilterBar } from "@/core/components/ui/QueryFilterBar/QueryFilterBar";
 import { Spinner } from "@/core/components/ui/Spinner";
 import { RoleHistoryEvent } from "@/core/permissions/components/ui/RoleHistoryEvent";
+import {
+  FROM_FILTER_KEY,
+  getHistoryFilters,
+  TO_FILTER_KEY,
+} from "@/core/permissions/historyFilter";
 import type { PermissionResponse } from "@/core/permissions/types";
+import { SEARCH_DELAY_MS } from "@/core/users/constants";
 
 type HistoryState =
   | { status: "loading" }
@@ -22,14 +29,75 @@ type HistoryState =
     };
 
 /**
- * A timeline of the changes to the role `roleId`, most recently recorded first, a page at a time.
- * Each permission in it is named by its label in `permissions`.
+ * The changes to the role `roleId`, with a filter bar above that narrows them to a period with
+ * `from:` and `to:` dates. Each permission is named by its label in `permissions`.
  */
 export function RoleHistory({
   roleId,
   permissions,
 }: {
   roleId: number;
+  permissions: PermissionResponse[];
+}) {
+  const t = useTranslations("permissions.roles.detail.history");
+  const [query, setQuery] = useState("");
+  // The query the timeline shows: the last typed one whose dates could be read, once the viewer has
+  // stopped typing. A date still being typed leaves the timeline as it is.
+  const [appliedQuery, setAppliedQuery] = useState("");
+  const [isInvalid, setIsInvalid] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const typed = getHistoryFilters(query);
+      setIsInvalid(typed.isInvalid);
+      if (!typed.isInvalid) setAppliedQuery(query);
+    }, SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  const { period } = getHistoryFilters(appliedQuery);
+
+  return (
+    <div className="space-y-4">
+      <QueryFilterBar
+        value={query}
+        onChange={setQuery}
+        qualifiers={[
+          { key: FROM_FILTER_KEY, description: t("filter.from"), values: [] },
+          { key: TO_FILTER_KEY, description: t("filter.to"), values: [] },
+        ]}
+        label={t("filter.label")}
+        placeholder={t("filter.placeholder")}
+        clearLabel={t("filter.clear")}
+        suggestionsLabel={t("filter.suggestions")}
+      />
+      {isInvalid && (
+        <Alert role="status" severity="warning">
+          {t("filter.invalid")}
+        </Alert>
+      )}
+      {/* Keyed by the period, so another period starts from a loading timeline. */}
+      <RoleHistoryTimeline
+        key={`${period.from}:${period.to}`}
+        roleId={roleId}
+        period={period}
+        permissions={permissions}
+      />
+    </div>
+  );
+}
+
+/**
+ * A timeline of the changes to the role `roleId` within `period`, most recently recorded first, a
+ * page at a time.
+ */
+function RoleHistoryTimeline({
+  roleId,
+  period: { from, to },
+  permissions,
+}: {
+  roleId: number;
+  period: AuditHistoryPeriod;
   permissions: PermissionResponse[];
 }) {
   const t = useTranslations("permissions.roles.detail.history");
@@ -49,7 +117,7 @@ export function RoleHistory({
     setHistory({ status: "loading" });
     if (!token) return;
     let active = true;
-    fetchAuditHistory(token, "role", String(roleId))
+    fetchAuditHistory(token, "role", String(roleId), { from, to })
       .then((page) => {
         if (!active) return;
         setHistory({
@@ -66,7 +134,7 @@ export function RoleHistory({
     return () => {
       active = false;
     };
-  }, [token, roleId]);
+  }, [token, roleId, from, to]);
 
   const showMore = async () => {
     if (history.status !== "loaded" || history.nextBeforeId === null || !token) return;
@@ -77,7 +145,13 @@ export function RoleHistory({
     const finish = (next: HistoryState) =>
       setHistory((current) => (current === loading ? next : current));
     try {
-      const page = await fetchAuditHistory(token, "role", String(roleId), history.nextBeforeId);
+      const page = await fetchAuditHistory(
+        token,
+        "role",
+        String(roleId),
+        { from, to },
+        history.nextBeforeId,
+      );
       finish({
         status: "loaded",
         events: [...history.events, ...page.items],
@@ -101,8 +175,11 @@ export function RoleHistory({
   if (history.status === "failed") return <Alert severity="error">{t("failed")}</Alert>;
   if (history.events.length === 0) {
     return (
-      <p className="rounded-lg border border-border bg-card p-12 text-center text-muted-foreground">
-        {t("empty")}
+      <p
+        role="status"
+        className="rounded-lg border border-border bg-card p-12 text-center text-muted-foreground"
+      >
+        {t(from || to ? "filter.noMatches" : "empty")}
       </p>
     );
   }

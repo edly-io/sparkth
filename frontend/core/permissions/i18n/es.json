@@ -237,7 +237,17 @@
             "other": "<strong>{actor}</strong> hizo otro cambio"
           },
           "unknownPerson": "persona n.º {id}",
-          "deletedGroup": "un grupo eliminado"
+          "deletedGroup": "un grupo eliminado",
+          "filter": {
+            "label": "Filtrar el historial",
+            "placeholder": "Filtrar por fecha, p. ej. from:2026-12-01 to:2026-12-15",
+            "clear": "Borrar filtro",
+            "suggestions": "Sugerencias de filtro",
+            "from": "Desde una fecha, como AAAA-MM-DD",
+            "to": "Hasta una fecha, como AAAA-MM-DD",
+            "invalid": "Escribe cada fecha como AAAA-MM-DD, con «from» no posterior a «to».",
+            "noMatches": "No hay cambios en este periodo."
+          }
         }
       },
       "cancel": "Cancelar"
