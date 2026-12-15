@@ -91,6 +91,8 @@ at the start of the turn and before any tool call.
 **The turn can run on the site's AI key.** `llm_config_id` may be left out. The turn then runs
 on the AI key registered for the site (see [Give the site an AI key](#give-the-site-an-ai-key)).
 A turn that names an `llm_config_id` runs on that key of the author's own, as anywhere else.
+The site's operator chooses the model of the site's key, so a turn that runs on it may not send
+`model_override`.
 Outside a Studio session `llm_config_id` is still required.
 
 ### What a turn is refused for
@@ -103,6 +105,8 @@ Outside a Studio session `llm_config_id` is still required.
 | The conversation belongs to another site, or is about another course | 403 |
 | The author may no longer edit the course, or Studio does not know the course | 403 |
 | The turn attaches documents or files in a course that switched documents off | 403 |
+| The turn attaches documents or files and carries no `context` | 403 |
+| No `llm_config_id`, and the turn names a `model_override` | 403 |
 | The cached author JWT is gone, so the session has expired | 401 |
 | The site is no longer registered or enabled, or Studio sessions were switched off | 404 |
 | Compose is switched off for the course | 409 |
@@ -123,7 +127,9 @@ A turn writes drafts only, and what it may write depends on the page it was sent
 - With `surface` `unit` and a `block_key` that is a unit, the turn can create components in
   that unit, and nothing anywhere else.
 - With `surface` `outline`, the turn can create sections, subsections, units and components
-  anywhere in the course. A `block_key` on this page is the block the author pointed at, such as
+  anywhere in the course, each under the kind of parent the outline gives it: a section in the
+  course, a subsection in a section, a unit in a subsection, a component in a unit.
+  A `block_key` on this page is the block the author pointed at, such as
   with "Compose here" on a subsection: the model is told to work there, and the hard limit stays
   the course.
   Open edX publishes a section or a subsection the moment it is created, as it does when an
@@ -131,6 +137,8 @@ A turn writes drafts only, and what it may write depends on the page it was sent
 - With `surface` `settings`, the turn can write nothing.
 - On every page a turn can update only the blocks it created in the same reply. It cannot change
   or delete a block that existed before the turn.
+- On no page can it create a course page or a second course block (`about`, `static_tab`,
+  `course_info`, `course`): Open edX would publish those at once.
 - It can read any block of the course.
 - It never publishes, never creates a course, and never lists other courses.
 - The settings check returns the author's own Open edX account, since a session has no stored settings.
@@ -154,6 +162,9 @@ subsections created inside it. `undone` is `false` until the change is undone (s
   `GET /api/v1/compose/conversations/{id}`, so a reloaded conversation still shows it.
 - A turn that was stopped, or that failed after it had written something, still stores the
   list, with the error message when it failed, and still sends it while the stream is open.
+- The stream's error event names what to undo from:
+  `{"error": "...", "done": true, "conversation_id": "<uuid>", "message_id": 123}`. `message_id` is
+  the stored error message, which carries the change set of a turn sent with a `context`.
 
 A turn sent without a `context` sends no `change_set` event and stores none.
 
@@ -196,14 +207,16 @@ were sent, and returns the reply's whole change set as it is now stored:
 | `undone` | Studio deleted the block. |
 | `already_gone` | The block was undone before, went with a block it was inside, or Studio answers that it does not exist. |
 | `not_in_change_set` | The reply does not list the block as created. Nothing is deleted. |
-| `failed` | Studio could not delete the block. `detail` is a sentence for the author. |
+| `failed` | The block now holds content the reply did not create, or Studio could not delete it. `detail` is a sentence for the author. |
 
 - Only a block the named reply lists as `created`, in the course its conversation is about, is
   ever deleted. A block from another reply, another conversation or another author never is.
 - Blocks are deleted children first, whatever order they are sent in.
-- Deleting a block deletes everything inside it in Studio. What the reply created inside it is
-  marked `undone` with it. Anything the author added inside it afterwards is deleted too, as it
-  would be in Studio.
+- Deleting a block deletes everything inside it in Studio, so Sparkth first reads what the block
+  holds now, at every depth. A block that holds only what the reply created is deleted, and what
+  the reply created inside it is marked `undone` with it. A block that holds anything else, such
+  as a component the author or a later reply added, is kept and answered as `failed`. What the
+  reply created inside it can still be undone one by one.
 - One block failing does not stop the others. The request still answers 200.
 
 The route needs a Studio session, and is refused like a turn is:
