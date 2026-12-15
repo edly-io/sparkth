@@ -29,8 +29,10 @@ PLANNER_PROMPT = read_asset(__file__, "planner/prompt.txt")
 PLANNER_EXISTING_PLAN = read_asset(__file__, "planner/load_existing_plan.txt")
 # What an agent is asked when it carries out a step of a plan: which step it is, and its request.
 PLANNER_STEP_REQUEST = read_asset(__file__, "planner/plan_step_request.txt")
+# What an agent without a structured reply is asked outside a plan: how to end the request, and the request.
+PLANNER_DIRECT_REQUEST = read_asset(__file__, "planner/direct_request.md")
 
-# The callback the agent of a plan's step reports the step finished or failed with.
+# The callback an agent reports the work it was given finished or failed with.
 REPORT_STEP_OUTCOME_CALLBACK_NAME = "report_step_outcome"
 
 # The callback an agent returns the author's message to the planner with, when the message is not its work.

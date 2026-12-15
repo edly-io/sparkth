@@ -18,6 +18,7 @@ from sparkth.plugins.compose.constants import (
     MAX_PLAN_STEPS,
     MAX_STEPS_PER_TURN,
     PLAN_TASK_MAX_CHARS,
+    PLANNER_DIRECT_REQUEST,
     PLANNER_STEP_REQUEST,
     REFUSAL_MESSAGE,
     REJECT_AGENT_RETURNED_MESSAGE,
@@ -385,7 +386,7 @@ class TestHandOff:
         assert [(type(m), m.text) for m in agent_model.seen[0]] == [
             (SystemMessage, "Stub agent prompt."),
             (HumanMessage, "Design a course on photosynthesis."),
-            (HumanMessage, "An outline"),
+            (HumanMessage, PLANNER_DIRECT_REQUEST.format(request="An outline")),
         ]
 
     async def test_only_the_first_hand_off_of_a_reply_runs(self) -> None:
@@ -490,6 +491,15 @@ class TestSeveralSteps:
 
         assert _step_results(messages) == [_step("Here is the lesson."), _step("Here is the activity.")]
 
+    async def test_the_planner_is_asked_again_after_a_finished_request_outside_a_plan(self) -> None:
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "An outline")]))
+
+        await _run(
+            planner_model, _agent_graph(STUB_AGENT, ScriptedChatModel(messages=iter([finished_step("The outline.")])))
+        )
+
+        assert len(planner_model.seen) == 2
+
     async def test_the_planner_is_asked_again_after_a_message_is_returned_to_it(self) -> None:
         planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "An outline")]))
 
@@ -539,14 +549,14 @@ class TestStepCallbacks:
 
         assert self._step_result(messages).artifact == StepResult("Done.", StepOutcome.IN_PROGRESS)
 
-    async def test_a_report_outside_a_plan_is_ignored(self) -> None:
+    async def test_a_request_outside_a_plan_that_reports_finished_is_finished(self) -> None:
         finished = self._callback(REPORT_STEP_OUTCOME_CALLBACK_NAME, outcome="finished")
         stub_model = ScriptedChatModel(messages=iter([AIMessage("Done.", tool_calls=[finished])]))
         planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "A lesson")]))
 
         messages = await _run(planner_model, _agent_graph(STUB_AGENT, stub_model))
 
-        assert self._step_result(messages).artifact == StepResult("Done.", StepOutcome.IN_PROGRESS)
+        assert self._step_result(messages).artifact == StepResult("Done.", StepOutcome.FINISHED)
 
     async def test_an_agent_that_returns_the_message_to_the_planner_replies_nothing_to_later_steps(self) -> None:
         stub_model = ScriptedChatModel(messages=iter([returned_to_planner_step()]))
@@ -638,13 +648,37 @@ class TestThePlan:
         )
         assert stub_model.seen[0][-1].text == expected
 
-    async def test_a_hand_off_without_a_plan_is_asked_as_the_planner_wrote_it(self) -> None:
+    async def test_an_agent_given_a_request_outside_a_plan_is_told_how_to_end_it(self) -> None:
         planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write a lesson")]))
         stub_model = RecordingChatModel(messages=iter([AIMessage("Here is the lesson.")]))
 
         await _run(planner_model, _agent_graph(STUB_AGENT, stub_model))
 
-        assert stub_model.seen[0][-1].text == "Write a lesson"
+        assert stub_model.seen[0][-1].text == PLANNER_DIRECT_REQUEST.format(request="Write a lesson")
+
+    async def test_an_agent_with_a_structured_reply_is_asked_as_the_planner_wrote_it(self) -> None:
+        """It has no callback to end the request with, so it is not told to call one."""
+
+        class Picked(BaseModel):
+            sections: list[str]
+
+        picking_agent = replace(STUB_AGENT, structured_reply=AgentStructuredReply(Picked))
+        picked = AIMessage("", tool_calls=[{"name": "Picked", "args": {"sections": ["1.2"]}, "id": "picked"}])
+        picking_model = RecordingChatModel(messages=iter([picked]))
+        graph = build_turn_agent(
+            picking_model,
+            [],
+            "Agent prompt.",
+            50,
+            name=STUB_AGENT.name,
+            structured_reply_schema=Picked,
+            context=Context(),
+        )
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
+
+        await _run(planner_model, AgentGraph(picking_agent, graph))
+
+        assert picking_model.seen[0][-1].text == "Find it"
 
     async def test_a_plan_of_one_step_is_rejected(self) -> None:
         planner_model = _planner_model(AIMessage("", tool_calls=[_plan((STUB_AGENT.name, "Write the lesson"))]))
@@ -1244,7 +1278,8 @@ class TestAStepInProgress:
 
         assert planner_model.seen == []
         assert [m.text for m in stub_model.seen[0] if isinstance(m, HumanMessage)] == [
-            "Design a course on photosynthesis."
+            "Design a course on photosynthesis.",
+            PLANNER_DIRECT_REQUEST.format(request=""),
         ]
         assert _step_results(messages) == [_step("Thanks, here is the lesson.")]
 
@@ -1278,7 +1313,7 @@ class TestAStepInProgress:
         )
 
         assert planner_model.seen == []
-        assert other_model.seen[0][-1].text == "Design a course on photosynthesis."
+        assert other_model.seen[0][-1].text == PLANNER_DIRECT_REQUEST.format(request="")
         assert _plan_steps(reported) == []
 
     async def test_the_planner_is_asked_once_a_plans_step_in_progress_finishes(self) -> None:
