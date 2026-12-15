@@ -1,5 +1,3 @@
-"use client";
-
 import { GroupAvatar } from "@/core/permissions/components/ui/GroupAvatar";
 import type { GroupResponse } from "@/core/permissions/types";
 

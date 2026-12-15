@@ -25,5 +25,6 @@ describe("getAssignRolePath", () => {
 describe("getGroupPath", () => {
   it("is the group page under Groups, naming the group by id", () => {
     expect(getGroupPath(4)).toBe(`${GROUPS_PATH}/group?id=4`);
+    expect(GROUPS_PATH).toBe("/dashboard/permissions/groups");
   });
 });
