@@ -1,20 +1,23 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
 import { Spinner } from "@/core/components/ui/Spinner";
+import { getGroup } from "@/core/permissions/client";
 import { PermissionsBreadcrumb } from "@/core/permissions/components/layout/PermissionsBreadcrumb";
 import { GroupHeader } from "@/core/permissions/components/ui/GroupHeader";
 import { GROUPS_PATH } from "@/core/permissions/paths";
+import { useLoadById } from "@/lib/api/hooks";
 import { useIdParam } from "@/lib/navigation/hooks";
-import { useGroup } from "@/app/dashboard/permissions/groups/group/hooks";
 
 /** A group's page: the group named by `id` in the address, under a trail back to the groups. */
 export default function GroupPage() {
   const t = useTranslations("permissions.groups.detail");
   const tPermissions = useTranslations("permissions");
+  const { token } = useAuth();
   const groupId = useIdParam("id");
-  const state = useGroup(groupId);
+  const { state } = useLoadById(token, groupId, getGroup);
 
   switch (state.status) {
     case "missing":
@@ -33,9 +36,9 @@ export default function GroupPage() {
     <div className="space-y-6">
       <PermissionsBreadcrumb
         parent={{ href: GROUPS_PATH, label: tPermissions("nav.groups") }}
-        current={state.group.name}
+        current={state.value.name}
       />
-      <GroupHeader group={state.group} />
+      <GroupHeader group={state.value} />
     </div>
   );
 }
