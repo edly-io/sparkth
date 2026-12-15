@@ -9,10 +9,7 @@ import { ListLoader } from "@/core/permissions/components/ui/ListLoader";
 import type { GroupResponse } from "@/core/permissions/types";
 import { useIdParam } from "@/lib/navigation/hooks";
 
-/**
- * The Groups tab: every group the signed-in user may read, or, with `?group=` in the address,
- * that group beside the list.
- */
+/** The Groups tab: the groups, with the one selected in the address shown beside them. */
 export default function GroupsPage() {
   const t = useTranslations("permissions.groups");
   const selectedGroupId = useIdParam("group");
