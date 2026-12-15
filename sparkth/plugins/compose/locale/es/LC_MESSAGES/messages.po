@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sparkth 0.1.11\n"
 "Report-Msgid-Bugs-To: https://github.com/edly-io/sparkth/issues\n"
-"POT-Creation-Date: 2026-12-15 15:23+0500\n"
+"POT-Creation-Date: 2026-12-15 16:12+0500\n"
 "PO-Revision-Date: 2026-08-14 07:25+0500\n"
 "Last-Translator: Hamza Shafique <hamza.shafique1@arbisoft.com>\n"
 "Language: es\n"
@@ -19,7 +19,7 @@ msgstr ""
 "Generated-By: Babel 2.18.0\n"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/compose/constants.py:118
+#: sparkth/plugins/compose/constants.py:140
 msgid ""
 "I'm a course creation assistant and can only help with designing and "
 "building courses. Tell me about the course you're working on and I can "
@@ -30,7 +30,7 @@ msgstr ""
 "ayudarte a planificarlo, redactarlo o mejorarlo."
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/compose/constants.py:124
+#: sparkth/plugins/compose/constants.py:146
 msgid ""
 "I've done as much as I can in one go. Send another message and I'll carry"
 " on from here."
@@ -39,7 +39,7 @@ msgstr ""
 "aquí."
 
 #: sparkth/plugins/compose/permissions.py:11
-#: sparkth/plugins/compose/plugin.py:77 sparkth/plugins/compose/plugin.py:82
+#: sparkth/plugins/compose/plugin.py:79 sparkth/plugins/compose/plugin.py:84
 msgid "Compose"
 msgstr "Componer"
 
@@ -59,7 +59,7 @@ msgstr "Escribir en conversaciones"
 msgid "Send messages and attach files."
 msgstr "Enviar mensajes y adjuntar archivos."
 
-#: sparkth/plugins/compose/plugin.py:78
+#: sparkth/plugins/compose/plugin.py:80
 msgid "Transform your resources into courses with AI"
 msgstr "Transforma tus recursos en cursos con IA"
 
@@ -124,6 +124,10 @@ msgstr "Llamadas a herramientas"
 #: sparkth/plugins/compose/analytics/reads.py:111
 msgid "Messages failed"
 msgstr "Mensajes fallidos"
+
+#: sparkth/plugins/compose/lib/change_sets.py:53
+msgid "No changes were found for this reply."
+msgstr "No se encontraron cambios para esta respuesta."
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
 #: sparkth/plugins/compose/planner/middleware/turn_limits.py:43

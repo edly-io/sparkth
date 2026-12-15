@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import json
 from typing import Any
+from urllib.parse import quote
 
 from pydantic import ValidationError
 
@@ -19,6 +20,11 @@ from sparkth.plugins.openedx.constants import (
 from sparkth.plugins.openedx.schemas import TokenResponse
 
 logger = get_logger(__name__)
+
+
+def get_xblock_endpoint(course_id: str, locator: str) -> str:
+    """Return the Studio content-store path that reads, writes and deletes one XBlock."""
+    return f"api/contentstore/v0/xblock/{course_id}/{quote(locator, safe='')}"
 
 
 def access_token_cache(user_id: int, config: OpenEdxConfig) -> tuple[CacheService, str]:

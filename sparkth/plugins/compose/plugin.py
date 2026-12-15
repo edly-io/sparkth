@@ -36,6 +36,7 @@ from sparkth.plugins.compose.exceptions import (
     TurnNotRunning,
     UploadedFilesTooLarge,
 )
+from sparkth.plugins.compose.lib.exceptions import ChangeSetNotFound
 from sparkth.plugins.compose.models import (  # noqa: F401 — registers tables in SQLModel metadata for Alembic
     Conversation,
     Message,
@@ -60,6 +61,7 @@ register_exception_handler(StudioDocumentsNotAllowed, status.HTTP_403_FORBIDDEN)
 register_exception_handler(ProviderFailedTurn, status.HTTP_502_BAD_GATEWAY)
 register_exception_handler(TurnFailedUnexpectedly, status.HTTP_500_INTERNAL_SERVER_ERROR)
 register_exception_handler(TurnNotRunning, status.HTTP_404_NOT_FOUND)
+register_exception_handler(ChangeSetNotFound, status.HTTP_404_NOT_FOUND)
 
 
 class ComposePlugin(SparkthPlugin):

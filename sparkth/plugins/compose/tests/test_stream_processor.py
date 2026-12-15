@@ -1183,6 +1183,7 @@ CREATED_BLOCK = {
     "display_name": "Net ATP yield",
     "parent_locator": STUDIO_UNIT,
     "course_key": STUDIO_COURSE,
+    "undone": False,
 }
 
 

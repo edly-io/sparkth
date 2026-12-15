@@ -9,13 +9,24 @@ from fastapi import APIRouter, BackgroundTasks, Depends
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.analytics import LoginMethod, emit_event
+from sparkth.lib.auth import get_current_user_id
 from sparkth.lib.db import get_async_session
 from sparkth.lib.i18n import _
 from sparkth.lib.models import utc_now
+from sparkth.lib.permissions import PLUGIN_USE
+from sparkth.lib.permissions.scopes import PLUGIN
 from sparkth.plugins.openedx.config import get_openedx_settings
-from sparkth.plugins.openedx.exceptions import StudioSessionsDisabled
-from sparkth.plugins.openedx.studio.schemas import StudioSessionRequest, StudioSessionResponse, StudioSessionUser
-from sparkth.plugins.openedx.studio.session import create_studio_session
+from sparkth.plugins.openedx.constants import OPENEDX_PLUGIN_NAME
+from sparkth.plugins.openedx.exceptions import StudioSessionRequired, StudioSessionsDisabled
+from sparkth.plugins.openedx.studio.schemas import (
+    StudioSessionRequest,
+    StudioSessionResponse,
+    StudioSessionUser,
+    UndoChangesRequest,
+    UndoChangesResponse,
+)
+from sparkth.plugins.openedx.studio.session import create_studio_session, get_studio_site_id_or_none
+from sparkth.plugins.openedx.studio.undo import undo_changes
 
 router = APIRouter()
 
@@ -87,3 +98,38 @@ async def create_session(
         user=StudioSessionUser(id=cast(int, user.id), username=user.username, name=user.name),
         site_id=studio_session.site_id,
     )
+
+
+@router.post(
+    "/studio/changes/undo",
+    response_model=UndoChangesResponse,
+    dependencies=[
+        # The caller is a signed-in Sparkth user, so the route is gated like every other plugin route.
+        Depends(PLUGIN_USE.require_for_object(PLUGIN, OPENEDX_PLUGIN_NAME)),
+        Depends(require_studio_sessions_enabled),
+    ],
+)
+async def undo_studio_changes(
+    body: UndoChangesRequest,
+    user_id: int = Depends(get_current_user_id),
+    session: AsyncSession = Depends(get_async_session),
+) -> UndoChangesResponse:
+    """Remove blocks a Compose reply created from the author's course, from a Studio session.
+
+    Only blocks the reply lists as created are removed, children before their parents. Each block
+    asked for gets its own result, so some may be removed while others are not, and the reply's
+    stored change set records which changes are undone.
+
+    - Raises StudioSessionsDisabled while Studio sessions are switched off.
+    - Raises StudioSessionRequired when the request does not come from a Studio session.
+    - Raises ChangeSetNotFound when the caller has no such reply, or its conversation is held at another site.
+    - Raises OpenEdxSiteNotFound for a site that is no longer registered or enabled.
+    - Raises StudioSessionExpired when the session no longer holds the author's token.
+    - Raises CourseAccessDenied when the author may no longer edit the course.
+    - Raises ComposeDisabledForCourse when Compose is switched off for the course.
+    - Raises CourseAccessCheckFailed when Studio cannot confirm the author's access.
+    """
+    site_id = get_studio_site_id_or_none()
+    if site_id is None:
+        raise StudioSessionRequired(_("Changes can only be undone from Open edX Studio."))
+    return await undo_changes(body, site_id, user_id, session)

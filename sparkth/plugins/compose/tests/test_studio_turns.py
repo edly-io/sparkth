@@ -65,6 +65,7 @@ CREATED_HTML_JSON = {
     "display_name": "Net ATP yield",
     "parent_locator": UNIT,
     "course_key": COURSE_KEY,
+    "undone": False,
 }
 
 pytestmark = pytest.mark.usefixtures("current_user", "fake_redis")

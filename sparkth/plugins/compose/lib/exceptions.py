@@ -1,7 +1,15 @@
-"""Domain exceptions raised when plugins contribute Compose agents.
+"""Domain exceptions of what Compose offers other plugins.
 
-Each is a programming error raised from a plugin's ``__init__``.
+Those about agents are programming errors raised from a plugin's ``__init__``.
 """
+
+
+class ChangeSetNotFound(Exception):
+    """Raised when a user has no reply with a stored change set under the given conversation and message.
+
+    One exception for an unknown conversation, someone else's, a message of another conversation
+    and a reply that stored no change set: telling them apart would confirm what the caller may not see.
+    """
 
 
 class InvalidAgentName(Exception):

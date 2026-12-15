@@ -346,6 +346,7 @@ class TestWritesAreLimitedToTheOpenUnit:
                 "display_name": "Intro",
                 "parent_locator": UNIT,
                 "course_key": COURSE_KEY,
+                "undone": False,
             }
         ]
 

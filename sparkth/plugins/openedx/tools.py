@@ -1,9 +1,7 @@
 import html
 import re
-import urllib
 from dataclasses import asdict
 from typing import Any
-from urllib.parse import quote
 
 import aiohttp
 
@@ -28,7 +26,7 @@ from sparkth.lib.mcp.hooks import Tool
 from sparkth.lib.plugins import load_plugin_config
 from sparkth.plugins.compose.lib.enums import ChangeAction
 from sparkth.plugins.compose.lib.studio import BlockChange, get_block_type, get_studio_turn_or_none
-from sparkth.plugins.openedx.client import OpenEdxApiClient, OpenEdxClient
+from sparkth.plugins.openedx.client import OpenEdxApiClient, OpenEdxClient, get_xblock_endpoint
 from sparkth.plugins.openedx.config import OpenEdxConfig
 from sparkth.plugins.openedx.constants import OPENEDX_PLUGIN_NAME
 from sparkth.plugins.openedx.enums import Component
@@ -238,11 +236,6 @@ def _get_html_markup(content: str) -> str:
     return html.unescape(content)
 
 
-def _xblock_endpoint(course_id: str, locator: str) -> str:
-    """Return the content-store path that reads and writes one XBlock."""
-    return f"api/contentstore/v0/xblock/{course_id}/{urllib.parse.quote(locator, safe='')}"
-
-
 async def update_xblock_content(
     client: OpenEdxApiClient,
     course_id: str,
@@ -259,7 +252,7 @@ async def update_xblock_content(
 
     In a turn sent from Studio, a content change is listed among the turn's changes.
     """
-    endpoint = _xblock_endpoint(course_id, locator)
+    endpoint = get_xblock_endpoint(course_id, locator)
 
     if data is None and metadata is None and publish is None:
         raise LMSRequestError(Method.PATCH, endpoint, 400, "Nothing to update: provide `data` and/or `metadata`")
@@ -396,7 +389,7 @@ async def _hide_course_from_learners(created: dict[str, Any], client: OpenEdxApi
     if not course_id:
         logger.error("Cannot hide course from learners: created course has no id in %r", created)
         return False
-    endpoint = _xblock_endpoint(str(course_id), _course_block_locator(str(course_id)))
+    endpoint = get_xblock_endpoint(str(course_id), _course_block_locator(str(course_id)))
     try:
         await client.patch(client.studio_url, endpoint, {"metadata": {"visible_to_staff_only": True}})
     except (LMSRequestError, AuthenticationError, ValueError, aiohttp.ClientError, TimeoutError) as err:
@@ -894,9 +887,7 @@ async def openedx_get_block_contentstore(payload: BlockContentArgs) -> dict[str,
         OR
             {"error": "<details>"} when an LMS error occurs.
     """
-    encoded_locator = quote(payload.locator, safe="")
-
-    endpoint = f"api/contentstore/v0/xblock/{payload.course_id}/{encoded_locator}"
+    endpoint = get_xblock_endpoint(payload.course_id, payload.locator)
     call = CourseCall(payload.course_id, CourseAction.READ, payload.locator)
 
     async with await _open_client(call) as client:
