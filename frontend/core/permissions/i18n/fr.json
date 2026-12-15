@@ -174,7 +174,8 @@
         "tabs": {
           "label": "Sections du rôle",
           "permissions": "Permissions",
-          "assignees": "Attributions"
+          "assignees": "Attributions",
+          "history": "Historique"
         },
         "assignees": {
           "label": "Groupes et personnes ayant ce rôle",
