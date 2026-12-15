@@ -45,6 +45,7 @@ from sparkth.plugins.compose.enums import (
     ToolExecutionStatus,
     TurnEventType,
 )
+from sparkth.plugins.compose.lib.studio import StudioTurn, bind_studio_turn
 from sparkth.plugins.compose.llm import stream_turn
 from sparkth.plugins.compose.models import Conversation
 from sparkth.plugins.compose.planner import ExistingPlan, PlannerSetup, TurnRouting
@@ -52,6 +53,7 @@ from sparkth.plugins.compose.planner.turn_activity import TurnActivity
 from sparkth.plugins.compose.planner.types import PlanSnapshot
 from sparkth.plugins.compose.routes.utils.live_turns import register_turn, release_conversation, release_turn
 from sparkth.plugins.compose.schemas import (
+    ChangeSetEvent,
     DocumentSectionProcessingEvent,
     PlanEvent,
     RagSection,
@@ -61,6 +63,7 @@ from sparkth.plugins.compose.schemas import (
     ToolExecutionEvent,
 )
 from sparkth.plugins.compose.service import ComposeService
+from sparkth.plugins.compose.studio import get_change_set_or_none
 
 logger = get_logger(__name__)
 
@@ -288,6 +291,11 @@ class ComposeStreamProcessor:
     the running tool finishes while a tool runs, so a tool call is never cut off.
     A turn stopped this way still persists what it produced, with a ``stopped`` marker.
 
+    ``studio_turn`` is set for a turn sent from an Open edX Studio page. The background task binds
+    it for the tools the turn runs, which list every course block they change on it. The list is
+    sent as the last status event before the stream's final event, and stored with the last
+    message the turn writes, whether the turn finished, was stopped or failed.
+
     The background task also frees the conversation for its next turn when it ends.
     """
 
@@ -303,6 +311,7 @@ class ComposeStreamProcessor:
         max_tool_executions: int | None = None,
         *,
         planner_setup: PlannerSetup,
+        studio_turn: StudioTurn | None = None,
     ) -> None:
         self.provider = provider
         self.planner_setup = planner_setup
@@ -327,6 +336,9 @@ class ComposeStreamProcessor:
         self.heartbeat_seconds: float = get_compose_settings().stream_heartbeat_seconds
         self.queue: asyncio.Queue[str | None] = asyncio.Queue()
         self.disconnected: asyncio.Event = asyncio.Event()
+        self.studio_turn = studio_turn
+        # True once a message of the turn carries the change set, so a failure after that stores it no second time.
+        self.is_change_set_stored = False
 
     async def _get_selected_rag_sections(
         self, section_selection: SectionSelection, bg_session: AsyncSession
@@ -370,6 +382,11 @@ class ComposeStreamProcessor:
         """Emit a status ``event``."""
         await self._emit(event.model_dump(mode="json"))
 
+    async def _emit_change_set(self) -> None:
+        """Send every block the turn changed. Sends nothing for a turn that was not sent from a Studio page."""
+        if self.studio_turn is not None:
+            await self._emit_status(ChangeSetEvent(changes=self.studio_turn.changes))
+
     def _stop_is_requested(self) -> bool:
         """Whether the author has asked for this turn to stop."""
         return self.stop_requested is not None and self.stop_requested.is_set()
@@ -412,14 +429,22 @@ class ComposeStreamProcessor:
         Records through the detached task, never awaited: most callers sit inside
         ``_process_and_stream``'s ``except BaseException``, which would catch a failed
         analytics write and persist it as a second, fake error message.
+
+        A turn sent from a Studio page stores what it changed before it failed with the error
+        message, and sends it before the error, unless a message of the turn already carries it.
         """
+        change_set = None if self.is_change_set_stored else get_change_set_or_none(self.studio_turn)
         await self.service.add_message(
             session=bg_session,
             conversation_id=self.conversation_id,
             role="assistant",
             content=error_text,
             is_error=True,
+            change_set=change_set,
         )
+        if change_set is not None:
+            self.is_change_set_stored = True
+            await self._emit_change_set()
         await self._emit({"error": error_text, "done": True})
         if self.analytics is not None:
             record_turn_failed(
@@ -644,7 +669,8 @@ class ComposeStreamProcessor:
         """Persist the assistant message, emit the done SSE, and return what it completed.
 
         The done payload includes the full message object so the client can update its
-        state without a separate fetch after the stream closes.
+        state without a separate fetch after the stream closes. A turn sent from a Studio page
+        stores every block it changed with the message, and sends them just before the done payload.
 
         Args:
             full_response: The reply's text.
@@ -678,13 +704,17 @@ class ComposeStreamProcessor:
             stopped=stopped,
             interrupted=False,
         )
+        change_set = get_change_set_or_none(self.studio_turn)
         assistant_message = await self.service.add_message(
             session=bg_session,
             conversation_id=self.conversation_id,
             role="assistant",
             content=full_response,
             metadata=metadata if metadata else None,
+            change_set=change_set,
         )
+        self.is_change_set_stored = change_set is not None
+        await self._emit_change_set()
         await self._emit(
             {
                 "token": "",
@@ -703,6 +733,7 @@ class ComposeStreamProcessor:
                     "plan": asdict(plan_snapshot) if plan_snapshot is not None else None,
                     "pruned_file_usages": metadata.get("pruned_file_usages"),
                     "stopped": stopped,
+                    "change_set": change_set,
                 },
             }
         )
@@ -787,6 +818,9 @@ class ComposeStreamProcessor:
         """
         if self.stoppable_turn:
             self.stop_requested = register_turn(*self.stoppable_turn)
+        if self.studio_turn is not None:
+            # Bound on this task, which every tool call of the turn runs under.
+            bind_studio_turn(self.studio_turn)
         completion: StreamedCompletion | None = None
         try:
             async with session_scope() as bg_session:

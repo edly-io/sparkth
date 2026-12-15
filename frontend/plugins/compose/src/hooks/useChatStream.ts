@@ -89,6 +89,9 @@ function applyStatusEvent(
       });
       break;
     }
+    case "change_set":
+      // Sent only for a turn from Open edX Studio, which shows the list itself. This app sends no such turn.
+      break;
     default:
       // A status the API does not declare is ignored; one it declares must be handled above.
       event satisfies never;

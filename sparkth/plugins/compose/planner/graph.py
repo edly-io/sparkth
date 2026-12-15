@@ -20,6 +20,7 @@ from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.lib.constants import PLANNER_AGENT_NAME
 from sparkth.plugins.compose.lib.enums import OptionsFence
 from sparkth.plugins.compose.lib.hooks import Agent
+from sparkth.plugins.compose.lib.studio import StudioTurnContext
 from sparkth.plugins.compose.planner.middleware import (
     append_context,
     end_turn_after_failed_step,
@@ -38,6 +39,7 @@ from sparkth.plugins.compose.planner.tools import (
     show_plan_tool,
 )
 from sparkth.plugins.compose.planner.types import AgentGraph, ExistingPlan
+from sparkth.plugins.compose.prompt import render_studio_course_section
 
 logger = get_logger(__name__)
 
@@ -63,9 +65,12 @@ def _get_step_state(step_number: int, plan: ExistingPlan) -> str:
     return "next" if step_number == last_finished_step + 1 else "not started"
 
 
-def render_planner_prompt(agents: Sequence[Agent], existing_plan: ExistingPlan | None) -> str:
+def render_planner_prompt(
+    agents: Sequence[Agent], existing_plan: ExistingPlan | None, studio_context: StudioTurnContext | None = None
+) -> str:
     """The planner's system prompt. It lists each of ``agents`` by title and description, gives the step
-    limits for a plan and for a message, and ends with ``existing_plan`` when there is one."""
+    limits for a plan and for a message, then ``existing_plan`` when there is one, and ends with the Open edX
+    course the turn was sent from when ``studio_context`` names one."""
     listed = "\n\n".join(f"## {agent.title}\n{agent.description}" for agent in agents)
     prompt = PLANNER_PROMPT.format(
         agents=listed,
@@ -80,6 +85,8 @@ def render_planner_prompt(agents: Sequence[Agent], existing_plan: ExistingPlan |
             for number, step in enumerate(existing_plan.steps, start=1)
         )
         prompt = f"{prompt}\n\n{PLANNER_EXISTING_PLAN.format(steps=steps)}"
+    if studio_context is not None:
+        prompt = f"{prompt.rstrip()}\n\n{render_studio_course_section(studio_context)}"
     return prompt
 
 
@@ -89,6 +96,7 @@ def build_planner(
     existing_plan: ExistingPlan | None,
     context: Context,
     agent_in_progress: str | None = None,
+    studio_context: StudioTurnContext | None = None,
 ) -> CompiledStateGraph[Any, AuditModelInfo, Any, Any]:
     """Build the planner on ``llm``.
 
@@ -102,6 +110,8 @@ def build_planner(
         context: The turn's context, read by each of the planner's model calls on its last user message.
         agent_in_progress: The agent working on a step in progress, or None. The author's message goes
             straight to it, and it is ignored when it isn't one of ``agents``.
+        studio_context: Where in an Open edX course the author is, for a turn sent from a Studio page, or
+            None. The planner's prompt then names the course.
 
     Returns:
         The planner's graph.
@@ -131,7 +141,7 @@ def build_planner(
     return create_agent(
         llm,
         tools,
-        system_prompt=render_planner_prompt([agent.spec for agent in agents], existing_plan),
+        system_prompt=render_planner_prompt([agent.spec for agent in agents], existing_plan, studio_context),
         middleware=middleware,
         context_schema=AuditModelInfo,
         name=PLANNER_AGENT_NAME,

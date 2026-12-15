@@ -29,6 +29,8 @@ PLANNER_PROMPT = read_asset(__file__, "planner/prompt.txt")
 PLANNER_EXISTING_PLAN = read_asset(__file__, "planner/load_existing_plan.txt")
 # What an agent is asked when it carries out a step of a plan: which step it is, and its request.
 PLANNER_STEP_REQUEST = read_asset(__file__, "planner/plan_step_request.txt")
+# What the planner and its agents are told about the course a turn was sent from, for a turn sent from Open edX Studio.
+STUDIO_COURSE_SECTION = read_asset(__file__, "studio_course.txt")
 
 # The callback the agent of a plan's step reports the step finished or failed with.
 REPORT_STEP_OUTCOME_CALLBACK_NAME = "report_step_outcome"

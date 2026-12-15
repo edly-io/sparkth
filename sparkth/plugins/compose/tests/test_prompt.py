@@ -2,7 +2,9 @@ from datetime import datetime
 
 from sparkth.plugins.compose.constants import REFUSAL_MESSAGE
 from sparkth.plugins.compose.lib.hooks import Agent
-from sparkth.plugins.compose.prompt import render_system_prompt
+from sparkth.plugins.compose.lib.studio import StudioTurnContext
+from sparkth.plugins.compose.planner import render_planner_prompt
+from sparkth.plugins.compose.prompt import render_studio_course_section, render_system_prompt
 from sparkth.plugins.compose.tests.conftest import STUB_AGENT
 
 
@@ -51,3 +53,66 @@ class TestWhatTheAuthorIsNeverShown:
 
     def test_every_agent_is_told_how_to_speak_of_a_failure(self) -> None:
         assert "Never show or quote an error message" in render_system_prompt(STUB_AGENT)
+
+
+STUDIO_CONTEXT = StudioTurnContext.model_validate(
+    {
+        "site_id": "edly-acme",
+        "course_key": "course-v1:Acme+BIO101+2027",
+        "surface": "unit",
+        "block_key": "block-v1:Acme+BIO101+2027+type@vertical+block@unit1",
+        "selected_block_keys": [
+            "block-v1:Acme+BIO101+2027+type@html+block@a",
+            "block-v1:Acme+BIO101+2027+type@problem+block@b",
+        ],
+    }
+)
+
+
+class TestTheCurrentOpenEdxCourse:
+    """A turn sent from Open edX Studio tells the planner and its agents where the author is."""
+
+    def test_the_section_names_the_course_the_page_the_block_and_the_selection(self) -> None:
+        section = render_studio_course_section(STUDIO_CONTEXT)
+
+        assert section.startswith("CURRENT OPEN EDX COURSE")
+        assert "- Course: course-v1:Acme+BIO101+2027" in section
+        assert "- Page: unit" in section
+        assert "- Open block: block-v1:Acme+BIO101+2027+type@vertical+block@unit1" in section
+        assert (
+            "- Selected blocks: block-v1:Acme+BIO101+2027+type@html+block@a, "
+            "block-v1:Acme+BIO101+2027+type@problem+block@b"
+        ) in section
+
+    def test_the_section_gives_the_rules_of_writing_from_studio(self) -> None:
+        section = render_studio_course_section(STUDIO_CONTEXT)
+
+        assert "Write only inside this course" in section
+        assert "draft" in section
+        assert "Never publish" in section
+        assert "Only create components inside the open unit" in section
+
+    def test_a_page_without_a_block_or_a_selection_says_so(self) -> None:
+        context = StudioTurnContext.model_validate(
+            {"site_id": "edly-acme", "course_key": "course-v1:Acme+BIO101+2027", "surface": "outline"}
+        )
+
+        section = render_studio_course_section(context)
+
+        assert "- Page: outline" in section
+        assert "- Open block: none" in section
+        assert "- Selected blocks: none" in section
+
+    def test_an_agent_reads_the_section_after_its_own_work(self) -> None:
+        prompt = render_system_prompt(STUB_AGENT, STUDIO_CONTEXT)
+
+        assert prompt.index("STUB SECTION") < prompt.index("CURRENT OPEN EDX COURSE")
+
+    def test_the_planner_reads_the_section(self) -> None:
+        prompt = render_planner_prompt([STUB_AGENT], None, STUDIO_CONTEXT)
+
+        assert render_studio_course_section(STUDIO_CONTEXT) in prompt
+
+    def test_a_turn_sent_from_anywhere_else_names_no_course(self) -> None:
+        assert "CURRENT OPEN EDX COURSE" not in render_system_prompt(STUB_AGENT)
+        assert "CURRENT OPEN EDX COURSE" not in render_planner_prompt([STUB_AGENT], None)

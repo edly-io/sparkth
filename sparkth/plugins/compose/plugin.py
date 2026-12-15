@@ -29,6 +29,9 @@ from sparkth.plugins.compose.exceptions import (
     ConversationNotFound,
     DocumentNotFound,
     ProviderFailedTurn,
+    SiteAIKeyUnavailable,
+    StudioContextRefused,
+    StudioDocumentsNotAllowed,
     TurnFailedUnexpectedly,
     TurnNotRunning,
     UploadedFilesTooLarge,
@@ -51,6 +54,9 @@ register_exception_handler(UploadedFilesTooLarge, status.HTTP_413_CONTENT_TOO_LA
 register_exception_handler(AIKeyNotFound, status.HTTP_404_NOT_FOUND)
 register_exception_handler(AIKeyHasNoModel, status.HTTP_422_UNPROCESSABLE_CONTENT)
 register_exception_handler(AIKeyDeactivated, status.HTTP_409_CONFLICT)
+register_exception_handler(SiteAIKeyUnavailable, status.HTTP_503_SERVICE_UNAVAILABLE)
+register_exception_handler(StudioContextRefused, status.HTTP_403_FORBIDDEN)
+register_exception_handler(StudioDocumentsNotAllowed, status.HTTP_403_FORBIDDEN)
 register_exception_handler(ProviderFailedTurn, status.HTTP_502_BAD_GATEWAY)
 register_exception_handler(TurnFailedUnexpectedly, status.HTTP_500_INTERNAL_SERVER_ERROR)
 register_exception_handler(TurnNotRunning, status.HTTP_404_NOT_FOUND)

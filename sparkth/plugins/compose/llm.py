@@ -373,7 +373,8 @@ def _planner_for_turn(
 ) -> CompiledStateGraph[Any, AuditModelInfo, Any, Any]:
     """Build the planner for one turn.
 
-    Each agent runs on the provider's model, with the agent's own prompt and tools.
+    Each agent runs on the provider's model, with the agent's own prompt and tools. For a turn sent from
+    Open edX Studio, the planner and every agent are also told which course and page it was sent from.
 
     Args:
         planner_setup: The planner's model and agents, the existing plan and the agent in progress.
@@ -394,7 +395,7 @@ def _planner_for_turn(
                 build_turn_agent(
                     agent_llm,
                     [convert_mcp_to_langchain_tool(tool) for tool in agent.tools],
-                    render_system_prompt(agent),
+                    render_system_prompt(agent, planner_setup.studio_context),
                     max_tool_executions,
                     name=agent.name,
                     context=planner_setup.context,
@@ -406,6 +407,7 @@ def _planner_for_turn(
         existing_plan=planner_setup.existing_plan,
         context=planner_setup.context,
         agent_in_progress=planner_setup.agent_in_progress,
+        studio_context=planner_setup.studio_context,
     )
 
 

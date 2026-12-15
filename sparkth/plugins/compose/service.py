@@ -11,13 +11,40 @@ from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.lib.i18n import _
 from sparkth.lib.log import get_logger
 from sparkth.plugins.compose.analytics import as_utc, emit_documents_detached
-from sparkth.plugins.compose.exceptions import ConversationNotFound, DocumentNotFound
+from sparkth.plugins.compose.exceptions import ConversationNotFound, DocumentNotFound, StudioContextRefused
 from sparkth.plugins.compose.messages import text_of
 from sparkth.plugins.compose.models import Conversation, ConversationAttachment, Message
 from sparkth.plugins.compose.schemas import ChatMessage
-from sparkth.plugins.compose.types import AttachOutcome, ConversationDocuments
+from sparkth.plugins.compose.types import AttachOutcome, ConversationDocuments, StudioPlacement
 
 logger = get_logger(__name__)
+
+
+def _place_in_studio(conversation: Conversation, placement: StudioPlacement) -> None:
+    """Record on ``conversation`` where in Studio its latest turn was sent from.
+
+    A conversation stays with the site and the course it was first held at. The page, the open
+    block and the selection follow each turn that names a course.
+
+    Args:
+        conversation: The conversation the turn goes into.
+        placement: The site of the turn's Studio session, and the course and page the turn names.
+
+    Raises:
+        StudioContextRefused: The conversation is held at another site, or is about another course.
+    """
+    if conversation.studio_site_id not in (None, placement.site_id):
+        raise StudioContextRefused(_("This conversation belongs to another Open edX site."))
+    conversation.studio_site_id = placement.site_id
+    context = placement.context
+    if context is None:
+        return
+    if conversation.studio_course_key not in (None, context.course_key):
+        raise StudioContextRefused(
+            _("This conversation is about another course. Start a new conversation for this course.")
+        )
+    conversation.studio_course_key = context.course_key
+    conversation.studio_context = context.model_dump(mode="json", exclude={"site_id", "course_key"})
 
 
 class ComposeService:
@@ -30,7 +57,22 @@ class ComposeService:
         provider: str,
         model: str,
         title: str | None = None,
+        studio: StudioPlacement | None = None,
     ) -> Conversation:
+        """Create a conversation owned by ``user_id`` and commit it.
+
+        Args:
+            session: The database session to write through.
+            user_id: The id of the user who owns the conversation.
+            llm_config_id: The id of the AI key the conversation runs on, if any.
+            provider: The AI provider that answers.
+            model: The model that answers.
+            title: The conversation's first title, if any.
+            studio: Where in Open edX Studio the conversation is held, or ``None`` when it is not held there.
+
+        Returns:
+            The stored conversation.
+        """
         conversation = Conversation(
             user_id=user_id,
             llm_config_id=llm_config_id,
@@ -38,6 +80,8 @@ class ComposeService:
             model=model,
             title=title,
         )
+        if studio is not None:
+            _place_in_studio(conversation, studio)
 
         session.add(conversation)
         await session.commit()
@@ -56,11 +100,13 @@ class ComposeService:
         provider: str,
         model: str,
         title: str | None = None,
+        studio: StudioPlacement | None = None,
     ) -> tuple[Conversation, bool]:
         """Resolve the conversation a request names, or start one owned by ``user_id`` when it names none.
 
         ``user_id`` and ``title`` are used only when starting one. A named conversation is resolved
         whoever owns it: whether the caller may write to it is decided before this is called.
+        With ``studio``, the conversation records where in Open edX Studio the turn was sent from.
 
         Returns:
             The conversation, and whether this call started it. Callers that do first-turn work —
@@ -70,6 +116,8 @@ class ComposeService:
         Raises:
             ConversationNotFound: no conversation has the uuid. Never resolved by starting a fresh
                 one, which would strand the conversation the client meant to continue.
+            StudioContextRefused: the named conversation is held at another site, or is about
+                another course, than ``studio`` names.
         """
         if conversation_uuid is None:
             conversation = await self.create_conversation(
@@ -79,10 +127,15 @@ class ComposeService:
                 provider=provider,
                 model=model,
                 title=title,
+                studio=studio,
             )
             return conversation, True
 
         existing = await self.get_conversation(session, conversation_uuid)
+        if studio is not None:
+            _place_in_studio(existing, studio)
+            session.add(existing)
+            await session.commit()
         return existing, False
 
     async def get_conversation_by_uuid(self, session: AsyncSession, uuid: UUID) -> Conversation | None:
@@ -103,18 +156,39 @@ class ComposeService:
         return conversation
 
     async def list_conversations(
-        self, session: AsyncSession, user_id: int, limit: int = 50, offset: int = 0
+        self,
+        session: AsyncSession,
+        user_id: int,
+        limit: int = 50,
+        offset: int = 0,
+        course_key: str | None = None,
+        site_id: str | None = None,
     ) -> tuple[list[Conversation], int]:
-        count_statement = select(func.count(col(Conversation.id))).where(
-            Conversation.user_id == user_id,
-        )
+        """List a user's conversations, newest first.
+
+        Args:
+            session: The database session to read through.
+            user_id: The id of the user who owns the conversations.
+            limit: The most conversations to return.
+            offset: How many conversations to skip.
+            course_key: Keep only the conversations about this Open edX course.
+            site_id: With ``course_key``, keep only the conversations held at this Open edX site.
+                A course key is unique only within its site.
+
+        Returns:
+            The page of conversations, and how many conversations match in all.
+        """
+        filters = [col(Conversation.user_id) == user_id]
+        if course_key is not None:
+            filters.append(col(Conversation.studio_course_key) == course_key)
+            if site_id is not None:
+                filters.append(col(Conversation.studio_site_id) == site_id)
+        count_statement = select(func.count(col(Conversation.id))).where(*filters)
         total = (await session.exec(count_statement)).one()
 
         statement = (
             select(Conversation)
-            .where(
-                Conversation.user_id == user_id,
-            )
+            .where(*filters)
             .order_by(col(Conversation.created_at).desc())
             .offset(offset)
             .limit(limit)
@@ -134,7 +208,25 @@ class ComposeService:
         cost: float | None = None,
         metadata: dict[str, Any] | None = None,
         is_error: bool = False,
+        change_set: list[dict[str, Any]] | None = None,
     ) -> Message:
+        """Store a message in a conversation and commit it.
+
+        Args:
+            session: The database session to write through.
+            conversation_id: The row id of the conversation.
+            role: Who wrote the message.
+            content: The message's text.
+            tokens_used: The tokens the message cost, added to the conversation's total.
+            cost: What the message cost, added to the conversation's total.
+            metadata: What the reply keeps besides its text, such as its tool calls and its plan.
+            is_error: Whether the message is an error shown to the author.
+            change_set: Every course block the turn changed, for a turn sent from an Open edX
+                Studio page; ``None`` for any other turn.
+
+        Returns:
+            The stored message.
+        """
         metadata_json = json.dumps(metadata) if metadata else None
 
         message = Message(
@@ -145,6 +237,7 @@ class ComposeService:
             cost=cost,
             model_metadata=metadata_json,
             is_error=is_error,
+            change_set=change_set,
         )
 
         session.add(message)

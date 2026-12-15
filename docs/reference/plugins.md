@@ -60,3 +60,7 @@ guide](../guides/plugins.md) for the how-to; this page is the generated referenc
 ## Compose agent exceptions
 
 ::: sparkth.plugins.compose.lib.exceptions
+
+## Compose in Open edX Studio
+
+::: sparkth.plugins.compose.lib.studio

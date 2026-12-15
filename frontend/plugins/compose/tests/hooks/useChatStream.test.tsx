@@ -174,6 +174,26 @@ describe("useChatStream — the plan and the running step", () => {
     expect(stream.assistant()?.stepLabel).toBeUndefined();
   });
 
+  it("finishes a reply whose stream lists the course blocks it changed", async () => {
+    const change = {
+      action: "created",
+      locator: "block-v1:Acme+BIO101+2027+type@html+block@new",
+      block_type: "html",
+      display_name: "Summary",
+      parent_locator: "block-v1:Acme+BIO101+2027+type@vertical+block@unit1",
+      course_key: "course-v1:Acme+BIO101+2027",
+    };
+    const stream = runStream([
+      { token: "Here is the lesson.", done: false },
+      { status: "change_set", changes: [change], done: false },
+      DONE,
+    ]);
+    await act(async () => {
+      await stream.send();
+    });
+    expect(stream.assistant()).toMatchObject({ content: "Here is the lesson.", isTyping: false });
+  });
+
   it("shows a section while it is scanned", async () => {
     const stream = runStream([
       { status: "scanning_section", section: { type: "chapter", name: "Light" }, done: false },
