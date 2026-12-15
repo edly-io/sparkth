@@ -363,6 +363,19 @@ describe("AssignRolePage", () => {
     ]);
   });
 
+  it("offers no scope for a role that has no permissions, and says so", async () => {
+    listRoles.mockResolvedValue([{ ...COURSE_AUTHOR, permissions: [] }]);
+    await renderWhereStep();
+
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "This role has no permissions, or its permissions can't be given at any scope.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Assign role" })).toBeDisabled();
+  });
+
   it("forgets the scope when another role is picked", async () => {
     listRoles.mockResolvedValue([COURSE_AUTHOR, { ...COURSE_AUTHOR, id: 6, name: "grader" }]);
     await renderWhereStep();
@@ -488,7 +501,7 @@ describe("AssignRolePage", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("says the role can't be given at the scope chosen, not the API's own words", async () => {
+  it("says a permission in the role can't be given at the scope chosen, not the API's own words", async () => {
     assignRoleToGroups.mockRejectedValue(
       new ApiRequestError(
         { message: "[{'type': 'missing', 'loc': ('body', 'scope')}]", fieldErrors: {} },
@@ -501,7 +514,7 @@ describe("AssignRolePage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Assign role" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      /^This role can't be given at the scope you chose\. Return to the previous step and choose a different scope\.$/,
+      /^A permission in this role can't be given at the scope you chose\. Choose a different scope\.$/,
     );
   });
 

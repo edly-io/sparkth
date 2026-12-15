@@ -274,7 +274,7 @@
       },
       "scope": {
         "intro": "Un rol dado para un ámbito más amplio también cubre todo lo que contiene.",
-        "none": "Este rol no se puede dar en ninguno de los ámbitos que se ofrecen aquí.",
+        "none": "Este rol no tiene permisos, o sus permisos no se pueden dar en ningún ámbito.",
         "plugin": {
           "description": "Solo dentro de un único plugin."
         },
@@ -318,7 +318,7 @@
       "cancel": "Cancelar",
       "errors": {
         "alreadyAssigned": "Un usuario o grupo seleccionado ya tiene este rol en este ámbito, así que no se asignó nada. Vuelve al primer paso y quítalo.",
-        "notAllowedAtScope": "Este rol no se puede dar en el ámbito que elegiste. Vuelve al paso anterior y elige otro ámbito.",
+        "notAllowedAtScope": "Un permiso de este rol no se puede dar en el ámbito que elegiste. Elige otro ámbito.",
         "failed": "No se pudo asignar el rol. Inténtalo de nuevo.",
         "notFound": "El rol, o un usuario o grupo seleccionado, ya no existe. Vuelve a los pasos anteriores y revisa tu selección.",
         "refused": "No tienes permiso para asignar este rol. Vuelve al paso anterior y selecciona otro rol."

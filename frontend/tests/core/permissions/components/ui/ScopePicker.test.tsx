@@ -101,7 +101,9 @@ describe("ScopePicker", () => {
 
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
     expect(
-      screen.getByText("This role can't be given at any scope offered here."),
+      screen.getByText(
+        "This role has no permissions, or its permissions can't be given at any scope.",
+      ),
     ).toBeInTheDocument();
   });
 
