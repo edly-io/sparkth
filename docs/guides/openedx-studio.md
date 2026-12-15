@@ -4,10 +4,10 @@ Sparkth can run Compose inside Open edX Studio. Studio signs in the author for S
 short-lived JWT for the signed-in author, and Sparkth trades that JWT for a Sparkth token. No
 Open edX password is stored, and nothing is published by Compose.
 
-This guide covers the Sparkth side: registering a site, switching sessions on, and what the
-session route checks. The Studio side lives in two other repositories: the `sparkth-studio` CMS
-plugin, which mints the JWT and answers the access check, and the
-`frontend-plugin-sparkth-compose` Studio frontend plugin.
+This guide covers the Sparkth side: registering a site, switching sessions on, what the
+session route checks, and what a Compose turn sent in a session may do. The Studio side lives in
+two other repositories: the `sparkth-studio` CMS plugin, which mints the JWT and answers the
+access check, and the `frontend-plugin-sparkth-compose` Studio frontend plugin.
 
 ## How a session opens
 
@@ -48,6 +48,136 @@ trust. An author with an unverified email is refused, and a new author whose ema
 belongs to a Sparkth account is refused instead of being attached to it, so a site can never
 take over an existing account.
 
+## Send a turn from Studio
+
+A session's Sparkth token carries the claim `oe_site`, the id of its site. Every request made
+with that token is a Studio session. Compose turns are sent to the usual routes,
+`POST /api/v1/compose/conversations` and `POST /api/v1/compose/conversations/{id}/turns`, with
+two differences.
+
+**The turn says where the author is.** Add a `context` to the request body:
+
+```json
+{
+  "messages": [{ "role": "user", "content": "Add a short summary" }],
+  "stream": true,
+  "context": {
+    "site_id": "edly-acme",
+    "course_key": "course-v1:Acme+BIO101+2027",
+    "surface": "unit",
+    "block_key": "block-v1:Acme+BIO101+2027+type@vertical+block@abc",
+    "selected_block_keys": []
+  }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `site_id` | The session's own site. |
+| `course_key` | The course the author is working in, as `course-v1:Org+Num+Run`. |
+| `surface` | The Studio page the turn is sent from: `outline`, `unit` or `settings`. |
+| `block_key` | Optional. The block that page shows, such as the open unit. It must be a block of the course. |
+| `selected_block_keys` | Optional, at most 100. The blocks the author selected, each a block of the course. |
+
+The course named by the context is the only course the turn can read or write. A turn sent
+without a context has no course, so every tool that works in a course refuses.
+
+Before the turn runs, Sparkth checks the session again: the cached author JWT must still be
+there, and the author must still be allowed to use Compose in the course. The access answer is
+cached for five minutes. When it has expired, Sparkth asks Studio again with the author's JWT,
+at the start of the turn and before any tool call.
+
+**The turn can run on the site's AI key.** `llm_config_id` may be left out. The turn then runs
+on the AI key registered for the site (see [Give the site an AI key](#give-the-site-an-ai-key)).
+A turn that names an `llm_config_id` runs on that key of the author's own, as anywhere else.
+Outside a Studio session `llm_config_id` is still required.
+
+### What a turn is refused for
+
+| Situation | Status |
+| --- | --- |
+| A `context` that does not fit the shapes above | 422 |
+| A `context` sent outside a Studio session | 403 |
+| A `context` for another site than the session's | 403 |
+| The conversation belongs to another site, or is about another course | 403 |
+| The author may no longer edit the course, or Studio does not know the course | 403 |
+| The turn attaches documents or files in a course that switched documents off | 403 |
+| The cached author JWT is gone, so the session has expired | 401 |
+| The site is no longer registered or enabled, or Studio sessions were switched off | 404 |
+| Compose is switched off for the course | 409 |
+| Studio cannot be reached, or its answer cannot be used | 502 |
+| No `llm_config_id`, and the site has no AI key that works | 503 |
+
+On a 401, open a session again and resend the turn.
+
+### What the tools do in a session
+
+In a Studio session the Open edX tools act as the author: they call the site's LMS and Studio
+with the cached author JWT. They never read stored Open edX settings and never fall back to
+them. When Open edX rejects the JWT, the session is over and the tool reports it.
+
+A turn writes drafts only, and for now only inside an open unit:
+
+- With `surface` `unit` and a `block_key` that is a unit, the turn can create components in
+  that unit, and update the components it created in the same reply.
+- It cannot create sections, subsections or units, add anything under another parent, or
+  change a block that existed before the turn. On the `outline` and `settings` pages it can
+  write nothing.
+- It can read any block of the course.
+- It never publishes, never creates a course, and never lists other courses.
+- The settings check returns the author's own Open edX account, since a session has no stored settings.
+- A course whose Compose settings switch activities off gets no activity blocks.
+
+Each refusal reaches the model as a tool error that says why, so the reply can tell the author.
+
+### The change set
+
+A turn sent with a `context` reports every block it changed in the course's draft. Each entry
+has `action` (`created`, `updated` or `deleted`), `locator`, `block_type`, `display_name`,
+`parent_locator` and `course_key`. A component and the content written into it are one
+`created` entry.
+
+- A streamed turn sends `{"status": "change_set", "changes": [...], "done": false}` as its last
+  status event, just before the final event. The list is empty when the turn changed nothing.
+- A turn that is not streamed returns the same list as `change_set` in its response.
+- The list is stored with the reply and returned as `change_set` on each message of
+  `GET /api/v1/compose/conversations/{id}`, so a reloaded conversation still shows it.
+- A turn that was stopped, or that failed after it had written something, still stores the
+  list, with the error message when it failed, and still sends it while the stream is open.
+
+A turn sent without a `context` sends no `change_set` event and stores none.
+
+### List a course's conversations
+
+A conversation remembers the site and the course its turns were sent from.
+`GET /api/v1/compose/conversations?course_key=course-v1:Acme+BIO101+2027` returns only the
+conversations about that course. In a Studio session the filter also keeps to the session's own
+site, because a course key is unique only within its site.
+
+The stored site also tells you who a conversation's AI use is billed to: every conversation of
+a Studio session carries `studio_site_id`, with or without a course.
+
+## Give the site an AI key
+
+Authors never add an AI key for Studio use: the site pays. The key is an ordinary AI key that
+belongs to a service account.
+
+1. Create a Sparkth account for the site (see the [user management guide](user-management.md)):
+
+    ```bash
+    make create-user -- --username acme-service --email acme-service@example.com --name "Acme service"
+    ```
+
+2. Sign in as that account, add the AI key under **AI Keys** and pick its model.
+3. Still signed in as that account, read the two ids: `GET /api/v1/user/me` returns the account's
+   `id`, and `GET /api/v1/llm/configs` lists the key with its `id`.
+4. Add both ids to the site's JSON file as `service_user_id` and `llm_config_id`, and register
+   the site again (see [Register a site](#register-a-site)).
+
+The key must belong to the service account, be active and have a model. Otherwise a turn that
+names no `llm_config_id` is refused, with a message that tells the author to ask the site's
+administrator.
+
 ## Register a site
 
 Describe the site in a JSON file:
@@ -72,7 +202,7 @@ Describe the site in a JSON file:
 | `jwt_issuer`, `jwt_audience` | The site's `JWT_AUTH["JWT_ISSUER"]` and `JWT_AUTH["JWT_AUDIENCE"]`. |
 | `jwks` | The site's `JWT_AUTH["JWT_PUBLIC_SIGNING_JWK_SET"]`, as JSON. RSA public keys only: a private key is refused. |
 | `allowed_origins` | The origins Studio's frontend is served from: scheme and host, no path. |
-| `llm_config_id`, `service_user_id` | Optional. The AI key that pays for the site's Studio use, and the account that owns it. |
+| `llm_config_id`, `service_user_id` | Optional. The AI key that pays for the site's Studio use, and the account that owns it. Without them, every turn must name a key of the author's own. |
 
 Then register it:
 
@@ -107,3 +237,11 @@ changing a site, allow up to a minute for every worker to pick the change up.
 Streamed replies carry `X-Accel-Buffering: no`, so an nginx ingress passes each event on as it
 is written. Any other reverse proxy in front of Sparkth must be set not to buffer
 `text/event-stream` responses.
+
+## How another plugin takes part
+
+Compose itself knows nothing about Open edX. The Open edX plugin tells Compose about the request
+in progress through `STUDIO_SESSION_PROVIDERS` in `sparkth.plugins.compose.lib.studio`: whether
+the request is a Studio session, and what that session lets a turn do. The same module holds the
+turn context, the Studio turn in progress that tools append their changes to, and the shapes of
+a change. See the [plugin reference](../reference/plugins.md#compose-in-open-edx-studio).
