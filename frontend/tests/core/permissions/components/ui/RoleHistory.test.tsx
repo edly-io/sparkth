@@ -38,8 +38,8 @@ describe("RoleHistory", () => {
   it("lists the role's history in the order the server sends it, most recent first", async () => {
     fetchAuditHistory.mockResolvedValue({
       items: [
-        event(3, "role", "deleted"),
-        event(2, "role", "updated"),
+        event(3, "role", "updated"),
+        event(2, "role", "archived"),
         event(1, "role", "created"),
       ],
       next_before_id: null,
@@ -50,8 +50,8 @@ describe("RoleHistory", () => {
       "listitem",
     );
     expect(rows).toHaveLength(3);
-    expect(rows[0]).toHaveTextContent("Alice deleted the role");
-    expect(rows[1]).toHaveTextContent("Alice changed the role's description");
+    expect(rows[0]).toHaveTextContent("Alice updated the role");
+    expect(rows[1]).toHaveTextContent("Alice made another change");
     expect(rows[2]).toHaveTextContent("Alice created the role");
     expect(fetchAuditHistory).toHaveBeenCalledWith("test-token", "role", "7");
   });

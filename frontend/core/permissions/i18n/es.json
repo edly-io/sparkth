@@ -224,9 +224,10 @@
           "empty": "Todavía no hay cambios registrados para este rol.",
           "events": {
             "created": "<strong>{actor}</strong> creó el rol",
+            "updated": "<strong>{actor}</strong> actualizó el rol",
             "renamed": "<strong>{actor}</strong> cambió el nombre del rol de «{from}» a «{to}»",
             "described": "<strong>{actor}</strong> cambió la descripción del rol",
-            "deleted": "<strong>{actor}</strong> eliminó el rol",
+            "renamedAndDescribed": "<strong>{actor}</strong> cambió el nombre del rol de «{from}» a «{to}» y su descripción",
             "permissionGranted": "<strong>{actor}</strong> concedió el permiso «{permission}»",
             "permissionRevoked": "<strong>{actor}</strong> revocó el permiso «{permission}»",
             "assigned": "<strong>{actor}</strong> asignó el rol a <strong>{name}</strong>",

@@ -79,7 +79,15 @@ describe("RoleHistoryEvent", () => {
       },
       "Alice changed the role's description",
     ],
-    ["a deletion", { action: "deleted" }, "Alice deleted the role"],
+    [
+      "a rename with a new description",
+      {
+        action: "updated",
+        old_values: { name: "grader", description: "a" },
+        new_values: { name: "marker", description: "b" },
+      },
+      "Alice renamed the role from “grader” to “marker” and changed its description",
+    ],
     [
       "a permission granted, by its label",
       { action: "permission_granted", new_values: { permission: "googledrive.sync" } },
@@ -136,9 +144,9 @@ describe("RoleHistoryEvent", () => {
       "Alice made another change",
     ],
     [
-      "an update whose snapshot has no earlier name",
+      "an update with no earlier snapshot",
       { action: "updated", old_values: null, new_values: { name: "marker" } },
-      "Alice changed the role's description",
+      "Alice updated the role",
     ],
     [
       "an event it has no sentence for",
