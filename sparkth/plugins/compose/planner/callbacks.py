@@ -20,8 +20,8 @@ STEP_CALLBACKS: Final[tuple[BaseTool, ...]] = (
         func=lambda outcome: outcome,
         name=REPORT_STEP_OUTCOME_CALLBACK_NAME,
         description=(
-            "Report how the step of the plan you were given ended: finished once its task is delivered, "
-            "failed when it can't be performed. Call it in the same reply as your closing message to the author."
+            "Report how the work you were given ended: finished once it is delivered, "
+            "failed when it can't be done. Call it in the same reply as your closing message to the author."
         ),
         # A lambda carries no type hints, so the outcomes an agent may report are given here.
         args_schema=create_model("StepOutcomeReport", outcome=(Literal[StepOutcome.FINISHED, StepOutcome.FAILED], ...)),
@@ -40,22 +40,20 @@ STEP_CALLBACKS: Final[tuple[BaseTool, ...]] = (
 )
 
 
-def get_step_outcome(messages: list[AnyMessage], step: int | None, has_structured_reply: bool) -> StepOutcome:
+def get_step_outcome(messages: list[AnyMessage], has_structured_reply: bool) -> StepOutcome:
     """Read how a step stands off its agent's run.
 
     Args:
         messages: the messages of the agent's run
-        step: the number of the plan's step the run carried out, or None outside a plan
         has_structured_reply: whether the agent replies with data the author never reads
 
     Returns:
         Returned to the planner when the agent returned the message to it. Otherwise what the agent last
-        reported, which counts only for a plan's step. Otherwise finished for a structured reply, and in
-        progress for any other
+        reported. Otherwise finished for a structured reply, and in progress for any other
     """
     called = {m.name: m.text for m in messages if isinstance(m, ToolMessage) and m.status != "error"}
     if RETURN_MESSAGE_TO_PLANNER_CALLBACK_NAME in called:
         return StepOutcome.RETURNED_TO_PLANNER
-    if step is not None and REPORT_STEP_OUTCOME_CALLBACK_NAME in called:
+    if REPORT_STEP_OUTCOME_CALLBACK_NAME in called:
         return StepOutcome(called[REPORT_STEP_OUTCOME_CALLBACK_NAME])
     return StepOutcome.FINISHED if has_structured_reply else StepOutcome.IN_PROGRESS

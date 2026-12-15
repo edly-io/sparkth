@@ -805,11 +805,11 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
 - **Callbacks.** A callback is how an agent tells the planner what happened to the work it was given.
   Compose adds two callbacks to every agent without a structured reply, so a plugin doesn't register them or
   mention them in its prompt:
-  - `report_step_outcome` is for an agent performing a step of a plan. The agent calls
-    `report_step_outcome` with `finished` when the step's work is delivered, or with `failed` when
-    the step can't be performed. The call goes in the agent's closing reply to the author. An agent
-    that is still waiting for the author's answer doesn't call `report_step_outcome`, and the step
-    stays in progress. Outside a plan the call does nothing.
+  - `report_step_outcome` is how an agent ends the work it was given, a step of a plan or a request
+    outside one. The agent calls `report_step_outcome` with `finished` when the work is delivered, or
+    with `failed` when it can't be done. The call goes in the agent's closing reply to the author. An
+    agent that is still waiting for the author's answer doesn't call `report_step_outcome`, and the
+    work stays in progress, so the author's next message goes straight to the agent.
   - `return_message_to_planner` is for a message that has nothing to do with the agent's work. The
     agent writes nothing to the author, and the planner decides who answers the message instead,
     which can't be that agent again in the same message.

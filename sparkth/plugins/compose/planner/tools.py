@@ -18,6 +18,7 @@ from sparkth.plugins.compose.constants import (
     MAX_PLAN_STEPS,
     PLAN_TASK_MAX_CHARS,
     PLAN_TASK_PATTERN,
+    PLANNER_DIRECT_REQUEST,
     REFUSAL_MESSAGE,
     REPORT_STEP_OUTCOME_CALLBACK_NAME,
     RETURN_MESSAGE_TO_PLANNER_CALLBACK_NAME,
@@ -109,7 +110,8 @@ def _graph_runner(
 
     The coroutine reports the agent as answering the turn before the graph runs, so a turn stopped
     mid-reply still records who was answering it. The graph runs only once the reader of the stream
-    asks for the next event, so a reader that stops there keeps the step from ever starting. A
+    asks for the next event, so a reader that stops there keeps the step from ever starting. Outside a
+    plan, an agent without a structured reply is told how to end the request along with it. A
     structured response is reported as a ``structured_reply`` event. One that selects sections of the
     attached documents adds them to ``context`` and replies with their summary, and any other replies
     nothing, as does a graph that gives none. How the step stands once the graph has run is reported as
@@ -140,12 +142,16 @@ def _graph_runner(
             }
         )
         await go.wait()
+        # Outside a plan, an agent with callbacks is told how to end the request, so a finished one doesn't stay
+        # in progress.
+        if step is None and agent.spec.structured_reply is None:
+            request = PLANNER_DIRECT_REQUEST.format(request=request)
         result = await agent.graph.ainvoke(
             {"messages": agent_input(runtime.state["messages"], request)}, context=runtime.context
         )
 
         messages: list[AnyMessage] = result["messages"]
-        outcome = get_step_outcome(messages, step, agent.spec.structured_reply is not None)
+        outcome = get_step_outcome(messages, agent.spec.structured_reply is not None)
         tool_results = _get_tool_results(messages)
         # A step whose agent's last tool call failed could not be done, whatever its agent reported.
         tool_failed = bool(tool_results) and TOOL_FAILURE_METADATA_KEY in tool_results[-1].response_metadata
