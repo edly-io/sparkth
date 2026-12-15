@@ -5,6 +5,7 @@ import {
   assignRoleToUsers,
   createGroup,
   createRole,
+  deleteGroup,
   deleteRole,
   getGroup,
   getRole,
@@ -17,6 +18,7 @@ import {
   revokeGroupRoleAssignment,
   revokeUserRoleAssignment,
   setRolePermissions,
+  updateGroup,
   updateRoleDetails,
 } from "@/core/permissions/client";
 
@@ -223,6 +225,35 @@ describe("deleteRole", () => {
     const request = sentRequest(spy);
     expect(request.method).toBe("DELETE");
     expect(new URL(request.url).pathname).toBe("/api/v1/permissions/roles/5");
+    expect(request.headers.get("authorization")).toBe("Bearer test-token");
+  });
+});
+
+describe("updateGroup", () => {
+  it("PATCHes the changed details to /api/v1/permissions/groups/{id} and returns the group", async () => {
+    const updated = { id: 7, name: "Reviewers", description: null, member_count: 2, role_count: 1 };
+    const spy = mockFetch(updated);
+
+    const result = await updateGroup("test-token", 7, { name: "Reviewers" });
+
+    const request = sentRequest(spy);
+    expect(request.method).toBe("PATCH");
+    expect(new URL(request.url).pathname).toBe("/api/v1/permissions/groups/7");
+    expect(await request.json()).toEqual({ name: "Reviewers" });
+    expect(request.headers.get("authorization")).toBe("Bearer test-token");
+    expect(result).toEqual(updated);
+  });
+});
+
+describe("deleteGroup", () => {
+  it("DELETEs /api/v1/permissions/groups/{id}", async () => {
+    const spy = mockFetch(null, 204);
+
+    await deleteGroup("test-token", 7);
+
+    const request = sentRequest(spy);
+    expect(request.method).toBe("DELETE");
+    expect(new URL(request.url).pathname).toBe("/api/v1/permissions/groups/7");
     expect(request.headers.get("authorization")).toBe("Bearer test-token");
   });
 });

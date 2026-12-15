@@ -238,6 +238,21 @@
         "submit": "Create",
         "failed": "Couldn't create the group. Try again."
       },
+      "edit": {
+        "button": "Edit",
+        "title": "Edit group",
+        "save": "Save",
+        "failed": "Couldn't save the group. Try again."
+      },
+      "delete": {
+        "button": "Delete",
+        "title": "Delete {name}?",
+        "holders": "This group has {members, plural, one {# member} other {# members}} and {roles, plural, one {# role} other {# roles}}. Its members will lose the roles it gives them. This can't be undone.",
+        "nobody": "This group has {members, plural, one {# member} other {# members}} and {roles, plural, one {# role} other {# roles}}. This can't be undone.",
+        "confirm": "Delete",
+        "pending": "Deleting…",
+        "failed": "Couldn't delete the group. Try again."
+      },
       "form": {
         "nameTaken": "A group with this name already exists."
       },
