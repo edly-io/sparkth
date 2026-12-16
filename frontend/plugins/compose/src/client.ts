@@ -1,4 +1,5 @@
 import { api, ApiRequestError } from "@/lib/api";
+import { MAX_CONVERSATIONS_PER_REQUEST } from "@/plugins/compose/src/constants";
 import type {
   ApiConversation,
   ApiMessage,
@@ -157,6 +158,22 @@ export async function listConversations(
     if (error instanceof ApiRequestError) {
       throw new Error(`Failed to load conversations: HTTP ${error.status}`);
     }
+    passOrWrapNetworkError(error);
+  }
+}
+
+/** Lists the conversations of one owner, the newest first. An API error passes through with its status. */
+export async function listConversationsOfOwner(
+  token: string,
+  ownerId: number,
+): Promise<ConversationSummary[]> {
+  try {
+    const { data } = await api.GET("/api/v1/compose/conversations", {
+      headers: authHeader(token),
+      params: { query: { owner_id: ownerId, limit: MAX_CONVERSATIONS_PER_REQUEST } },
+    });
+    return data?.conversations ?? [];
+  } catch (error) {
     passOrWrapNetworkError(error);
   }
 }

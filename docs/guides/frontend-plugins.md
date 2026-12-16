@@ -555,6 +555,8 @@ SCOPE_OBJECT_SOURCES.set(EXAMPLEPLUGIN_PLUGIN_NAME, [
 ]);
 ```
 
+The frontend tests fail while a scope in a plugin's `PERMISSION_SCOPES` has no source.
+
 A plugin gates a control on what the signed-in user may do with the hooks from `@/lib/permissions/hooks`.
 `usePermissionCheck` asks about one permission and returns one of `"checking"`, `"allowed"` or
 `"denied"`. `usePermissionChecks` asks about several permissions in one request and returns an array of those values,
