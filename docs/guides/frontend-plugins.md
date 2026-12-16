@@ -534,6 +534,27 @@ declare module "@/lib/permissions/names" {
 Removing the plugin's directory removes its names with it. `make test.frontend.api` fails while the file is out of
 date.
 
+A plugin that declares a scope also says how an object of that scope is picked, so the permissions pages can
+offer it. It sets one source for each of its scopes in the `SCOPE_OBJECT_SOURCES` slot, from its
+`src/slots/scopes.ts`, which its `src/index.ts` imports. A source names the scope, the core scope whose object is
+picked first (`parent`), and a function that lists the objects of the picked parent as `{ id, name }`:
+
+```ts
+// plugins/exampleplugin/src/slots/scopes.ts
+import { SCOPE_OBJECT_SOURCES, type ScopeObjectSource } from "@/lib/permissions/slots";
+import { listCoursesOfOwner } from "@/plugins/exampleplugin/src/client";
+import { EXAMPLEPLUGIN_PLUGIN_NAME } from "@/plugins/exampleplugin/src/constants";
+
+const listCourseObjects: ScopeObjectSource["listObjects"] = async (token, ownerId) => {
+  const courses = await listCoursesOfOwner(token, Number(ownerId));
+  return courses.map(({ id, title }) => ({ id, name: title }));
+};
+
+SCOPE_OBJECT_SOURCES.set(EXAMPLEPLUGIN_PLUGIN_NAME, [
+  { scope: "example_course", parent: "user", listObjects: listCourseObjects },
+]);
+```
+
 A plugin gates a control on what the signed-in user may do with the hooks from `@/lib/permissions/hooks`.
 `usePermissionCheck` asks about one permission and returns one of `"checking"`, `"allowed"` or
 `"denied"`. `usePermissionChecks` asks about several permissions in one request and returns an array of those values,
