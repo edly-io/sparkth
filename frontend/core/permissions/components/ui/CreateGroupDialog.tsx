@@ -17,9 +17,9 @@ import type { GroupCreate } from "@/core/permissions/types";
 
 /**
  * Asks for a new group's name and description and calls `onCreate` with them, trimmed, an empty
- * description as none. Render it only while it should be open. It stays open and busy once the
- * group is created, for the caller to take away or leave the page; it stays open with a message
- * when the name is taken or creating fails, and can't be closed while creating.
+ * description as none. Render it only while it should be open. It stays busy once the group is
+ * created, for the caller to take away; it stays open with a message when the name is taken or
+ * creating fails, and can't be closed while creating.
  */
 export function CreateGroupDialog({
   onCreate,
@@ -29,6 +29,7 @@ export function CreateGroupDialog({
   onClose: () => void;
 }) {
   const t = useTranslations("permissions.groups");
+  const tForm = useTranslations("permissions.form");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const { submitting, nameError, failed, handleSubmit } = useFormSubmit(t("form.nameTaken"));
@@ -61,7 +62,7 @@ export function CreateGroupDialog({
           )}
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose} disabled={submitting}>
-              {t("cancel")}
+              {tForm("cancel")}
             </Button>
             <Button type="submit" loading={submitting} disabled={!name.trim()}>
               {t("create.submit")}
