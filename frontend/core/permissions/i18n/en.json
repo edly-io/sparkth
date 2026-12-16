@@ -222,6 +222,11 @@
       "description": "Description",
       "cancel": "Cancel"
     },
+    "list": {
+      "more": "Show more",
+      "moreFailed": "Couldn't load more. Try again.",
+      "since": "Since"
+    },
     "groups": {
       "label": "Groups",
       "empty": "No groups yet.",
@@ -242,11 +247,8 @@
         "loading": "Loading the members…",
         "loadFailed": "Couldn't load the members. Try again later.",
         "showing": "Showing {shown, number} of {total, plural, one {# member} other {# members}}",
-        "more": "Show more",
-        "moreFailed": "Couldn't load more. Try again.",
         "columns": {
-          "member": "Member",
-          "since": "Since"
+          "member": "Member"
         }
       },
       "intro": "Everyone in a group gets the roles the group has. Open a group to manage its members and roles.",

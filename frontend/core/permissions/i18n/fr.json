@@ -222,6 +222,11 @@
       "description": "Description",
       "cancel": "Annuler"
     },
+    "list": {
+      "more": "Afficher plus",
+      "moreFailed": "Impossible d'en charger plus. Réessayez.",
+      "since": "Depuis"
+    },
     "groups": {
       "label": "Groupes",
       "empty": "Aucun groupe pour l'instant.",
@@ -242,11 +247,8 @@
         "loading": "Chargement des membres…",
         "loadFailed": "Impossible de charger les membres. Réessayez plus tard.",
         "showing": "Affichage de {shown, number} sur {total, plural, one {# membre} other {# membres}}",
-        "more": "Afficher plus",
-        "moreFailed": "Impossible d'en charger plus. Réessayez.",
         "columns": {
-          "member": "Membre",
-          "since": "Depuis"
+          "member": "Membre"
         }
       },
       "intro": "Chaque membre d'un groupe reçoit les rôles du groupe. Ouvrez un groupe pour gérer ses membres et ses rôles.",

@@ -6,7 +6,7 @@ import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
 import { Avatar } from "@/core/components/ui/Avatar";
 import { Button } from "@/core/components/ui/Button";
-import { Spinner } from "@/core/components/ui/Spinner";
+import { SectionSpinner } from "@/core/components/ui/Spinner";
 import { listGroupMembers, type GroupMemberPageQuery } from "@/core/permissions/client";
 import { usePagedList } from "@/core/permissions/hooks";
 
@@ -24,6 +24,7 @@ function focusRow(row: HTMLTableRowElement | null) {
  */
 export function GroupMembers({ groupId, memberCount }: { groupId: number; memberCount: number }) {
   const t = useTranslations("permissions.groups.members");
+  const tList = useTranslations("permissions.list");
   const format = useFormatter();
   const { token } = useAuth();
   const loadMembers = useCallback(
@@ -37,11 +38,7 @@ export function GroupMembers({ groupId, memberCount }: { groupId: number; member
 
   if (list.status === "failed") return <Alert severity="error">{t("loadFailed")}</Alert>;
   if (list.status !== "loaded") {
-    return (
-      <div role="status" aria-label={t("loading")} className="flex justify-center py-8">
-        <Spinner size="md" />
-      </div>
-    );
+    return <SectionSpinner label={t("loading")} />;
   }
   return (
     <div className="space-y-4">
@@ -60,7 +57,7 @@ export function GroupMembers({ groupId, memberCount }: { groupId: number; member
                     {t("columns.member")}
                   </th>
                   <th scope="col" className="w-48 px-4 py-3 font-medium">
-                    {t("columns.since")}
+                    {tList("since")}
                   </th>
                 </tr>
               </thead>
@@ -89,7 +86,7 @@ export function GroupMembers({ groupId, memberCount }: { groupId: number; member
               </tbody>
             </table>
           </div>
-          {list.more === "failed" && <Alert severity="error">{t("moreFailed")}</Alert>}
+          {list.more === "failed" && <Alert severity="error">{tList("moreFailed")}</Alert>}
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm text-muted-foreground">
               {t("showing", { shown: list.entries.length, total: memberCount })}
@@ -101,7 +98,7 @@ export function GroupMembers({ groupId, memberCount }: { groupId: number; member
                 loading={list.more === "loading"}
                 onClick={async () => setFocusedMemberId((await loadMore())?.user_id)}
               >
-                {t("more")}
+                {tList("more")}
               </Button>
             )}
           </div>
