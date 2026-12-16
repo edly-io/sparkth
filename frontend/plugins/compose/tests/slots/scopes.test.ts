@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import { PLUGIN_PERMISSION_SCOPES, type ChildPluginPermissionScope } from "@/lib/permissions/slots";
+import { PLUGIN_PERMISSION_SCOPES } from "@/lib/permissions/slots";
 import { mockFetch, sentRequest } from "@/lib/testing/fetch";
 import "@/plugins/compose/src/slots/scopes";
 
@@ -12,7 +12,7 @@ describe("Compose's permission scopes", () => {
         { id: "def", title: null },
       ],
     });
-    const [scope] = PLUGIN_PERMISSION_SCOPES.get("compose") as ChildPluginPermissionScope[];
+    const [scope] = PLUGIN_PERMISSION_SCOPES.get("compose") ?? [];
 
     const objects = await scope.listObjects("test-token", "7");
 

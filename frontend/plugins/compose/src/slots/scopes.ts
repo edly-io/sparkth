@@ -1,11 +1,8 @@
-import { PLUGIN_PERMISSION_SCOPES, type ChildPluginPermissionScope } from "@/lib/permissions/slots";
+import { PLUGIN_PERMISSION_SCOPES, type PluginPermissionScope } from "@/lib/permissions/slots";
 import { listConversationsOfOwner } from "@/plugins/compose/src/client";
 import { COMPOSE_PLUGIN_NAME } from "@/plugins/compose/src/constants";
 
-const listConversationObjects: ChildPluginPermissionScope["listObjects"] = async (
-  token,
-  ownerId,
-) => {
+const listConversationObjects: PluginPermissionScope["listObjects"] = async (token, ownerId) => {
   const conversations = await listConversationsOfOwner(token, Number(ownerId));
   return conversations.map(({ id, title }) => ({ id, name: title ?? "" }));
 };
