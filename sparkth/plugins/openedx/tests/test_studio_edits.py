@@ -212,8 +212,10 @@ class TestEditingFromAUnitPage:
             "https://studio.acme.example/assets/courseware/v1/0123456789abcdef0123456789abcdef"
             "/asset-v1:Acme+BIO101+2027+type@asset+block@cell.png",
             "/assets/courseware/0123456789abcdef0123456789abcdef/asset-v1:Acme+BIO101+2027+type@asset+block@cell.png",
+            # The form a live Studio returns: the versioned path ends the key with "block/" rather than "block@".
+            "/assets/courseware/v1/0123456789abcdef0123456789abcdef/asset-v1:Acme+BIO101+2027+type@asset+block/cell.png",
         ],
-        ids=["plain", "plain-with-host", "versioned", "versioned-with-host", "versioned-without-v"],
+        ids=["plain", "plain-with-host", "versioned", "versioned-with-host", "versioned-without-v", "versioned-path"],
     )
     async def test_asset_links_read_from_studio_are_written_back_as_static_links(self, asset: str) -> None:
         await open_studio_session(get_context())

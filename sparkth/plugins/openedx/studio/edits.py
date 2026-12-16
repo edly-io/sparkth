@@ -110,7 +110,8 @@ def get_portable_data(data: str, course_id: str) -> str:
     course = re.escape(course_id.removeprefix("course-v1:"))
     # An asset with a digest is served under a versioned prefix, as Studio's contentstore builds it.
     versioned = r"(?:/assets/courseware/(?:v\d+/)?[a-f0-9]{32})?"
-    return re.sub(rf"(?:https?://[^\"'\s/]+)?{versioned}/asset-v1:{course}\+type@asset\+block@", "/static/", data)
+    # A live Studio ends the key with "block/" in the versioned form and "block@" otherwise.
+    return re.sub(rf"(?:https?://[^\"'\s/]+)?{versioned}/asset-v1:{course}\+type@asset\+block[@/]", "/static/", data)
 
 
 async def get_block_state(client: OpenEdxApiClient, course_id: str, locator: str) -> BlockState:
