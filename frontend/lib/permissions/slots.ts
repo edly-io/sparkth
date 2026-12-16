@@ -5,7 +5,10 @@
  * slot to offer those scopes and their objects, so they know nothing about any plugin.
  */
 
-import type { PermissionScopeName } from "@/core/permissions/permissions";
+import type {
+  ObjectlessPermissionScopeName,
+  PermissionScopeName,
+} from "@/core/permissions/permissions";
 import type { ScopeObject } from "@/core/permissions/types";
 import type { PluginScopes } from "@/lib/permissions/names";
 import type { Slot } from "@/lib/slots";
@@ -14,8 +17,11 @@ import type { Slot } from "@/lib/slots";
 export interface PluginPermissionScope {
   name: PluginScopes[keyof PluginScopes];
   /** The scope whose object is picked first, such as the user who owns a conversation. None under global. */
-  parent?: PermissionScopeName;
-  /** Lists the objects to pick from: the picked parent's, or every object when the scope has no parent. */
+  parent?: Exclude<PermissionScopeName, ObjectlessPermissionScopeName>;
+  /**
+   * Lists the objects to pick from: the picked parent's, or every object when the scope has no parent.
+   * An object with no name of its own has an empty one.
+   */
   listObjects: (token: string, parentId?: string) => Promise<ScopeObject[]>;
 }
 
