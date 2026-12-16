@@ -1,5 +1,6 @@
 """How Compose's planner hands a message to its agents, one step after another, answers it itself, or refuses it."""
 
+from collections.abc import Iterator
 from dataclasses import replace
 from itertools import count, repeat
 from typing import Any, cast
@@ -945,10 +946,12 @@ def _publishing_agent(*outcomes: ToolFailure | None) -> AgentGraph:
     )
 
 
-async def test_a_step_stops_at_the_call_its_agent_proposed_and_stays_in_progress() -> None:
-    """A call to a tool that requires approval is not run and ends the agent's run. A call before it in the same
-    reply runs, and a call after it does not."""
-    ran: list[str] = []
+DELETION = {"course_id": 1, "page_url": "intro"}
+
+
+def _proposing_agent(ran: list[str], replies: Iterator[AIMessage]) -> AgentGraph:
+    """The stub agent on ``replies``, with a ``get_page`` tool and a ``delete_page`` tool that requires approval.
+    A tool that runs adds its name and page to ``ran``."""
 
     def get_page(page_url: str) -> str:
         """Read a page."""
@@ -957,34 +960,44 @@ async def test_a_step_stops_at_the_call_its_agent_proposed_and_stays_in_progress
 
     def delete_page(course_id: int, page_url: str) -> str:
         """Delete a page."""
-        ran.append("delete_page")
+        ran.append(f"delete_page {page_url}")
         return "Deleted."
 
-    deletion = {"course_id": 1, "page_url": "intro"}
-    calls = [
-        {"name": "get_page", "args": {"page_url": "intro"}, "id": "read"},
-        {"name": "delete_page", "args": deletion, "id": "delete"},
-        {"name": "get_page", "args": {"page_url": "outro"}, "id": "read_again"},
-    ]
-    replies = iter([AIMessage("I'll delete the intro page.", tool_calls=calls), finished_step("It is deleted.")])
-    model = ScriptedChatModel(messages=replies, disable_streaming=True)
     tools = [
         StructuredTool.from_function(func=get_page, tags=[AUDIT_AT_HANDLER_TAG]),
         StructuredTool.from_function(
             func=delete_page, tags=[AUDIT_AT_HANDLER_TAG], metadata={APPROVAL_REQUIRED_METADATA_KEY: True}
         ),
     ]
-    proposing = AgentGraph(
+    model = ScriptedChatModel(messages=replies, disable_streaming=True)
+    return AgentGraph(
         STUB_AGENT, build_turn_agent(model, tools, "Agent prompt.", 50, name=STUB_AGENT.name, context=Context())
     )
+
+
+def _deleting_a_page() -> AIMessage:
+    """An agent's reply that reads a page, deletes it, then reads another."""
+    calls = [
+        {"name": "get_page", "args": {"page_url": "intro"}, "id": "read"},
+        {"name": "delete_page", "args": DELETION, "id": "delete"},
+        {"name": "get_page", "args": {"page_url": "outro"}, "id": "read_again"},
+    ]
+    return AIMessage("I'll delete the intro page.", tool_calls=calls)
+
+
+async def test_a_step_stops_at_the_call_its_agent_proposed_and_stays_in_progress() -> None:
+    """A call to a tool that requires approval is not run and ends the agent's run. A call before it in the same
+    reply runs, and a call after it does not."""
+    ran: list[str] = []
+    replies = iter([_deleting_a_page(), finished_step("It is deleted.")])
     other = _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([])))
     reported: list[dict[str, Any]] = []
 
-    messages = await _run(_planner_model(*_planned_step()), proposing, other, reported=reported)
+    messages = await _run(_planner_model(*_planned_step()), _proposing_agent(ran, replies), other, reported=reported)
 
     result = next(m for m in messages if isinstance(m, ToolMessage) and m.name == STUB_AGENT.name)
     assert result.artifact == StepResult(
-        "I'll delete the intro page.", StepOutcome.IN_PROGRESS, AgentProposedCall("delete_page", deletion)
+        "I'll delete the intro page.", StepOutcome.IN_PROGRESS, AgentProposedCall("delete_page", DELETION)
     )
     assert ran == ["get_page intro"]
     tool_events = (TurnEventType.TOOL_START, TurnEventType.TOOL_END)
@@ -1039,6 +1052,34 @@ async def test_a_step_stays_in_progress_when_its_agent_reported_it_finished_besi
     assert await _run_replacing_agent(report) == StepResult(
         "I'll replace the page.", StepOutcome.IN_PROGRESS, AgentProposedCall("delete_page", {})
     )
+
+
+async def test_the_author_is_asked_to_approve_the_call_a_step_proposed() -> None:
+    planner_model = _planner_model(*_planned_step())
+    other = _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([])))
+
+    messages = await _run(planner_model, _proposing_agent([], iter([_deleting_a_page()])), other)
+
+    assert messages[-1].text == (
+        "Shall I make this change?\n\n"
+        "`delete_page` (course_id: 1, page_url: intro)\n\n"
+        f"```{OptionsFence.SINGLE}\nConfirm\nCancel\n```"
+    )
+    # The plan and the step. The planner is not asked after the step.
+    assert len(planner_model.seen) == 2
+
+
+async def test_a_long_argument_of_a_proposed_call_is_shortened_for_the_author() -> None:
+    deletion = {"name": "delete_page", "args": {"course_id": 1, "page_url": "word " * 100}, "id": "delete"}
+    proposing = _proposing_agent([], iter([AIMessage("", tool_calls=[deletion])]))
+    other = _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([])))
+
+    messages = await _run(_planner_model(*_planned_step()), proposing, other)
+
+    line = messages[-1].text.splitlines()[2]
+    assert line.startswith("`delete_page` (course_id: 1, page_url: word word")
+    assert line.endswith("…)")
+    assert len(line) < 200
 
 
 class TestAPlanFromAnEarlierMessage:
