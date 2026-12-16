@@ -23,3 +23,12 @@ export function PageSpinner() {
     </div>
   );
 }
+
+/** The spinner a part of a page shows while it loads, announced as `label`. */
+export function SectionSpinner({ label }: { label: string }) {
+  return (
+    <div role="status" aria-label={label} className="flex justify-center py-8">
+      <Spinner size="md" />
+    </div>
+  );
+}
