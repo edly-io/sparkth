@@ -33,7 +33,7 @@ async def list_user_summaries(
 
 @router.get("/{user_id}", response_model=UserSummary, dependencies=[Depends(USER_READ.require(USER, "user_id"))])
 async def get_user_summary(user_id: int, session: AsyncSession = Depends(get_async_session)) -> UserSummary:
-    """Return one active user.
+    """Return one active user the caller may read.
 
     - Raises UserNotFound when there is no active user with that id.
     """

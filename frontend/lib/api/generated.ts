@@ -1990,7 +1990,7 @@ export interface paths {
         };
         /**
          * Get User Summary
-         * @description Return one active user.
+         * @description Return one active user the caller may read.
          *
          *     - Raises UserNotFound when there is no active user with that id.
          */
