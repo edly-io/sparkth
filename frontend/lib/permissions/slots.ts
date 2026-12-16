@@ -16,7 +16,10 @@ import type { Slot } from "@/lib/slots";
 /** A scope a plugin declares, and how to pick one of its objects. */
 export interface PluginPermissionScope {
   name: PluginScopes[keyof PluginScopes];
-  /** The scope whose object is picked first, such as the user who owns a conversation. None under global. */
+  /**
+   * The scope whose object is picked first, such as the user who owns a conversation. A scope
+   * under global has none.
+   */
   parent?: Exclude<PermissionScopeName, ObjectlessPermissionScopeName>;
   /**
    * Lists the objects to pick from: the picked parent's, or every object when the scope has no parent.
