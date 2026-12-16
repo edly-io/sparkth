@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
+from itertools import takewhile
 from typing import Any, Literal, Protocol, cast
 
 from langchain.agents.middleware import AgentState
@@ -15,6 +16,7 @@ from sparkth.lib.audit.events import AuditModelInfo
 from sparkth.lib.i18n import gettext
 from sparkth.lib.rag import SectionSelection
 from sparkth.plugins.compose.constants import (
+    AGENT_PROPOSED_CALL_METADATA_KEY,
     MAX_PLAN_STEPS,
     PLAN_TASK_MAX_CHARS,
     PLAN_TASK_PATTERN,
@@ -31,7 +33,13 @@ from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.enums import StepOutcome, TurnEventType
 from sparkth.plugins.compose.lib.constants import DROP_PLAN_TOOL_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.plugins.compose.planner.callbacks import get_step_outcome
-from sparkth.plugins.compose.planner.types import AgentGraph, PlannedStep, StepResult, TurnRouting
+from sparkth.plugins.compose.planner.types import (
+    AgentGraph,
+    AgentProposedCall,
+    PlannedStep,
+    StepResult,
+    TurnRouting,
+)
 
 
 class HandOff(BaseModel):
@@ -103,6 +111,30 @@ def _get_tool_results(messages: Sequence[AnyMessage]) -> list[ToolMessage]:
     ]
 
 
+def _get_agent_proposed_call_or_none(messages: Sequence[AnyMessage]) -> AgentProposedCall | None:
+    """Get the call an agent made in its run that waits for the author's approval.
+
+    Args:
+        messages: the messages of the agent's run
+
+    Returns:
+        The call, or None when the agent proposed none
+    """
+    proposed_call_ids = {
+        message.tool_call_id
+        for message in messages
+        if isinstance(message, ToolMessage) and AGENT_PROPOSED_CALL_METADATA_KEY in message.response_metadata
+    }
+    proposed_call = (
+        AgentProposedCall(call["name"], call["args"])
+        for message in messages
+        if isinstance(message, AIMessage)
+        for call in message.tool_calls
+        if call["id"] in proposed_call_ids
+    )
+    return next(proposed_call, None)
+
+
 def _graph_runner(
     agent: AgentGraph, context: Context
 ) -> Callable[[str, ToolRuntime[AuditModelInfo, AgentState[Any]], int | None], Awaitable[tuple[str, StepResult]]]:
@@ -117,7 +149,10 @@ def _graph_runner(
     nothing, as does a graph that gives none. How the step stands once the graph has run is reported as
     a ``step_status_updated`` event. A step has failed and returns ``STEP_FAILED_NOTE`` before its reply
     when its agent's last tool call failed, when its agent reported it failed, or when its agent was to
-    give a structured response and gave none.
+    give a structured response and gave none. A step whose agent proposed a call is in progress. A
+    report of finished or failed made in the same reply does not count, because the change has not been
+    made yet. A step whose agent proposed a call has failed, and nothing is proposed, when another call
+    of the same reply failed.
 
     Args:
         agent: The agent that performs the step.
@@ -125,7 +160,8 @@ def _graph_runner(
 
     Returns:
         A coroutine returning the end of the reply marked as data, which the planner reads, and the step's
-        result: the whole reply, which later steps read, and how the step stands. A step whose agent returned
+        result: the whole reply, which later steps read, how the step stands and the call that waits for the
+        author's approval, if any. A step whose agent returned
         the message to the planner returns no reply, and the planner reads that the message was returned to it
     """
 
@@ -153,13 +189,26 @@ def _graph_runner(
         messages: list[AnyMessage] = result["messages"]
         outcome = get_step_outcome(messages, agent.spec.structured_reply is not None)
         tool_results = _get_tool_results(messages)
-        # A step whose agent's last tool call failed could not be done, whatever its agent reported.
+        # When the agent's last tool call failed, the step has failed. This holds even if the agent reported
+        # the step finished, because the work could not be done.
         tool_failed = bool(tool_results) and TOOL_FAILURE_METADATA_KEY in tool_results[-1].response_metadata
+        agent_proposed_call = _get_agent_proposed_call_or_none(messages)
+        # A run that ends on a proposed call ends on the results of the calls of that reply.
+        last_results = takewhile(lambda message: isinstance(message, ToolMessage), reversed(messages))
+        # When a call failed beside a proposed call, the step has failed and nothing is proposed. The agent is
+        # not asked again after it proposes a call, so it could not tell the author of the failure.
+        if agent_proposed_call and any(TOOL_FAILURE_METADATA_KEY in last.response_metadata for last in last_results):
+            agent_proposed_call = None
+            tool_failed = True
         structured = result.get("structured_response")
         # A step that ends without the structured reply it was to give has nothing for the next step to read.
         reply_is_missing = agent.spec.structured_reply is not None and structured is None
         if (tool_failed or reply_is_missing) and outcome is not StepOutcome.RETURNED_TO_PLANNER:
             outcome = StepOutcome.FAILED
+        # A step whose agent proposed a call is in progress. A report of finished or failed made in the same
+        # reply does not count, because the change has not been made yet.
+        if agent_proposed_call is not None and outcome is not StepOutcome.RETURNED_TO_PLANNER:
+            outcome = StepOutcome.IN_PROGRESS
         runtime.stream_writer({"type": TurnEventType.STEP_STATUS_UPDATED, "agent": agent.spec.name, "outcome": outcome})
         if outcome is StepOutcome.RETURNED_TO_PLANNER:
             returned = "This agent returned the author's message to you: it is not its work. Decide who answers it."
@@ -180,7 +229,7 @@ def _graph_runner(
 
         note = f"{STEP_FAILED_NOTE}\n" if outcome is StepOutcome.FAILED else ""
 
-        step_result = StepResult(reply, outcome)
+        step_result = StepResult(reply, outcome, agent_proposed_call)
         if not reply:
             return note, step_result
         if len(reply) > STEP_RESULT_TAIL_CHARS:

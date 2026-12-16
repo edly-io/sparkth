@@ -845,6 +845,11 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   no longer one of the author's agents, the planner is asked first, as usual. Outside a plan a step
   never reports an outcome, so a message runs one step unless its agent returns the message to the
   planner.
+  A call an agent makes to a tool that requires approval is not run. The agent's run ends at that call,
+  so an agent proposes one change at a time. A step whose agent proposed a call is in progress. A report
+  of finished or failed made in the same reply does not count, because the change has not been made yet.
+  When another call of the same reply failed, the step has failed and nothing is proposed, because the
+  agent's run has ended and it could not tell the author of the failure.
   The plan isn't part of the reply's text: the author's browser gets it as data, its tasks and the
   step it is at, when the plan is made and as each step starts and runs, and shows it above the
   reply. Each reply that showed the plan keeps it as it stood when the reply ended.

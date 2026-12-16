@@ -52,6 +52,15 @@ ATTACHED_DOCUMENTS_HEADING = (
 # Where a tool call's result keeps how the call failed, in its response metadata, for the step that made the call.
 TOOL_FAILURE_METADATA_KEY = "tool_failure"
 
+# Where a tool keeps whether its calls require the author's approval, in its metadata.
+APPROVAL_REQUIRED_METADATA_KEY = "approval_required"
+
+# Marks the result of a call that was proposed and not run, in its response metadata, for the step that made the call.
+AGENT_PROPOSED_CALL_METADATA_KEY = "agent_proposed_call"
+
+# What an agent reads as the result of a call that requires the author's approval.
+CALL_APPROVAL_REQUIRED_NOTE = "The call to '{name}' was not run. It requires the author's approval."
+
 # Starts what a step returns when the last tool call of its agent failed, or its agent gave no structured reply.
 # The step is not done.
 STEP_FAILED_NOTE = "This step could not be done: the last thing its agent tried failed."

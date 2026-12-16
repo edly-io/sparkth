@@ -32,16 +32,31 @@ class TurnRouting:
 
 
 @dataclass(frozen=True)
+class AgentProposedCall:
+    """A tool call an agent made that waits for the author's approval.
+
+    Attributes:
+        name: The tool's name.
+        args: The call's arguments.
+    """
+
+    name: str
+    args: dict[str, Any]
+
+
+@dataclass(frozen=True)
 class StepResult:
     """What a step returned.
 
     Attributes:
         reply: The agent's whole reply, which later steps read.
         outcome: How the step stands.
+        agent_proposed_call: The call that waits for the author's approval, or None.
     """
 
     reply: str
     outcome: StepOutcome
+    agent_proposed_call: AgentProposedCall | None = None
 
 
 @dataclass(frozen=True)
