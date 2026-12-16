@@ -18,12 +18,12 @@ import type { Slot } from "@/lib/slots";
 /** A scope a plugin declares, and how to pick one of its objects. */
 export interface PluginPermissionScope {
   name: PluginScopes[keyof PluginScopes];
+  /** Lists the picked parent's objects, or every object with no parent. A nameless object has an empty name. */
+  listObjects: (token: string, parentId?: string) => Promise<ScopeObject[]>;
   /** The scope whose object is picked first. Left out for a scope under global. */
   parent?: Exclude<PermissionScopeName, ObjectlessPermissionScopeName>;
   /** Says what the scope covers, shown under its name. */
   description?: ComponentType;
-  /** Lists the picked parent's objects, or every object with no parent. A nameless object has an empty name. */
-  listObjects: (token: string, parentId?: string) => Promise<ScopeObject[]>;
 }
 
 /** Each plugin's scopes, set by the plugin under its name. */
