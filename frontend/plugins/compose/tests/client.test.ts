@@ -9,7 +9,6 @@ import {
   getConversationUploadedFiles,
   getLastMessage,
   listConversations,
-  listConversationsOfOwner,
   removeConversationUploadedFile,
   requestConversationTurnStream,
 } from "@/plugins/compose/src/client";
@@ -209,7 +208,7 @@ describe("listConversations", () => {
     const spy = mockFetch({ conversations });
     const controller = new AbortController();
 
-    const result = await listConversations(TOKEN, controller.signal);
+    const result = await listConversations(TOKEN, { signal: controller.signal });
 
     const request = sentRequest(spy);
     expect(new URL(request.url).pathname).toBe("/api/v1/compose/conversations");
@@ -223,33 +222,18 @@ describe("listConversations", () => {
     await expect(listConversations(TOKEN)).resolves.toEqual([]);
   });
 
-  it("throws with the status code on non-ok response", async () => {
-    mockFetch({ detail: "boom" }, 500);
+  it("asks for one owner's conversations when given an owner", async () => {
+    const spy = mockFetch({ conversations: [] });
 
-    await expect(listConversations(TOKEN)).rejects.toThrow(
-      "Failed to load conversations: HTTP 500",
-    );
-  });
-});
+    await listConversations(TOKEN, { ownerId: 7 });
 
-describe("listConversationsOfOwner", () => {
-  it("GETs up to 200 of the owner's conversations", async () => {
-    const conversations = [{ id: "abc", title: "T", message_count: 1 }];
-    const spy = mockFetch({ conversations });
-
-    const result = await listConversationsOfOwner(TOKEN, 7);
-
-    const url = new URL(sentRequest(spy).url);
-    expect(url.pathname).toBe("/api/v1/compose/conversations");
-    expect(url.searchParams.get("owner_id")).toBe("7");
-    expect(url.searchParams.get("limit")).toBe("200");
-    expect(result).toEqual(conversations);
+    expect(new URL(sentRequest(spy).url).searchParams.get("owner_id")).toBe("7");
   });
 
   it("lets the API's error through, so the caller can read its status", async () => {
     mockFetch({ detail: "Forbidden" }, 403);
 
-    await expect(listConversationsOfOwner(TOKEN, 7)).rejects.toMatchObject({ status: 403 });
+    await expect(listConversations(TOKEN)).rejects.toMatchObject({ status: 403 });
   });
 });
 
