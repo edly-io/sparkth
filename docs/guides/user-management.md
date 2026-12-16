@@ -81,9 +81,9 @@ The same can be done through the API. `GET /api/v1/users` lists users and `GET /
 one; both need `user.read`, checked at each user, so a caller who holds it for some users lists and reads
 only those. Under `/api/v1/permissions/roles/{role_id}/assignments/users`, `GET` lists the users
 holding a role (`role.read`), `POST` with `{"user_ids": [7, 9], "scope": "global"}` gives it to up to 100 users
-(`role.assign`) and `DELETE` with `{"assignment_ids": [3, 4]}` takes it away by up to 100 assignments
-(`role.revoke`), each request all or nothing. The role permissions are checked at that role, so a grant can be
-delegated for a single role.
+(`role.assign` and `user.read` at each of them) and `DELETE` with `{"assignment_ids": [3, 4]}` takes it away
+by up to 100 assignments (`role.revoke`), each request all or nothing. The role permissions are checked at that
+role, so a grant can be delegated for a single role.
 
 See the [permissions guide](permissions.md) for scopes, for the group routes and for limiting a user to some
 plugins.

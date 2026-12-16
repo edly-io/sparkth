@@ -254,7 +254,7 @@ def _build_members_url(group_id: int) -> str:
 async def test_added_member_gains_and_removed_member_loses_the_group_role(
     client: AsyncClient, session: AsyncSession
 ) -> None:
-    caller = await make_user_with_permissions(session, ["group.member.add", "group.member.remove"])
+    caller = await make_user_with_permissions(session, ["group.member.add", "group.member.remove", "user.read"])
     group = await _create_target_group(session)
     assert group.id is not None
     member = await make_user(session, _uniq("member"))
@@ -461,7 +461,7 @@ async def test_list_roles_of_unknown_group_returns_404(client: AsyncClient, sess
 async def test_add_member_records_the_audit_event_for_the_caller(
     client: AsyncClient, session: AsyncSession, audit_events: AuditEventsFetcher
 ) -> None:
-    caller = await make_user_with_permissions(session, ["group.member.add"])
+    caller = await make_user_with_permissions(session, ["group.member.add", "user.read"])
     group = await _create_target_group(session)
     assert group.id is not None
     member = await make_user(session, _uniq("member"))
@@ -483,7 +483,7 @@ async def test_add_existing_member_returns_201_and_records_nothing_new(
     assert group.id is not None
     member = await make_user(session, _uniq("member"))
     assert member.id is not None
-    login_as(client, await make_user_with_permissions(session, ["group.member.add"]))
+    login_as(client, await make_user_with_permissions(session, ["group.member.add", "user.read"]))
     await session.commit()
 
     first = await client.post(_build_members_url(group.id), json={"user_ids": [member.id]})
@@ -498,7 +498,7 @@ async def test_add_existing_member_returns_201_and_records_nothing_new(
 async def test_add_unknown_user_returns_404(client: AsyncClient, session: AsyncSession) -> None:
     group = await _create_target_group(session)
     assert group.id is not None
-    login_as(client, await make_user_with_permissions(session, ["group.member.add"]))
+    login_as(client, await make_user_with_permissions(session, ["group.member.add", "user.read"]))
     await session.commit()
 
     response = await client.post(_build_members_url(group.id), json={"user_ids": [999999]})
@@ -515,7 +515,7 @@ async def test_add_soft_deleted_user_returns_404(client: AsyncClient, session: A
     gone = await make_user(session, _uniq("gone"))
     assert gone.id is not None
     gone.soft_delete()
-    login_as(client, await make_user_with_permissions(session, ["group.member.add"]))
+    login_as(client, await make_user_with_permissions(session, ["group.member.add", "user.read"]))
     await session.commit()
 
     assert (await client.post(_build_members_url(group.id), json={"user_ids": [gone.id]})).status_code == 404
@@ -526,7 +526,7 @@ async def test_add_soft_deleted_user_returns_404(client: AsyncClient, session: A
 async def test_add_member_to_unknown_group_returns_404(client: AsyncClient, session: AsyncSession) -> None:
     member = await make_user(session, _uniq("member"))
     assert member.id is not None
-    login_as(client, await make_user_with_permissions(session, ["group.member.add"]))
+    login_as(client, await make_user_with_permissions(session, ["group.member.add", "user.read"]))
     await session.commit()
 
     assert (await client.post(_build_members_url(99999), json={"user_ids": [member.id]})).status_code == 404
@@ -583,7 +583,7 @@ async def test_member_add_does_not_allow_remove(client: AsyncClient, session: As
     assert group.id is not None
     member = await make_user(session, _uniq("member"))
     assert member.id is not None
-    login_as(client, await make_user_with_permissions(session, ["group.member.add"]))
+    login_as(client, await make_user_with_permissions(session, ["group.member.add", "user.read"]))
     await session.commit()
 
     assert (
@@ -609,8 +609,9 @@ async def test_group_scoped_member_manager_reaches_only_that_group(client: Async
     assert other.id is not None
     member = await make_user(session, _uniq("member"))
     assert member.id is not None
-    login_as(client, await make_user_with_permissions(session, ["group.member.add"], "group", str(target.id)))
-    await session.commit()
+    caller = await make_user_with_permissions(session, ["group.member.add"], "group", str(target.id))
+    await grant_permissions(session, caller, ["user.read"], "global", None)
+    login_as(client, caller)
 
     assert (await client.post(_build_members_url(target.id), json={"user_ids": [member.id]})).status_code == 201
     assert (await client.post(_build_members_url(other.id), json={"user_ids": [member.id]})).status_code == 403
@@ -621,7 +622,7 @@ async def test_add_several_members_in_one_request(client: AsyncClient, session: 
     assert group.id is not None
     users = [await make_user(session, _uniq("member")) for _ in range(3)]
     ids = [user.id for user in users]
-    login_as(client, await make_user_with_permissions(session, ["group.member.add"]))
+    login_as(client, await make_user_with_permissions(session, ["group.member.add", "user.read"]))
     await session.commit()
 
     response = await client.post(_build_members_url(group.id), json={"user_ids": ids})
@@ -639,7 +640,7 @@ async def test_add_members_is_all_or_nothing(
     assert group.id is not None
     first = await make_user(session, _uniq("first"))
     second = await make_user(session, _uniq("second"))
-    login_as(client, await make_user_with_permissions(session, ["group.member.add"]))
+    login_as(client, await make_user_with_permissions(session, ["group.member.add", "user.read"]))
     await session.commit()
 
     response = await client.post(_build_members_url(group.id), json={"user_ids": [first.id, second.id, 999999]})
@@ -654,7 +655,7 @@ async def test_add_members_counts_a_repeated_user_once(client: AsyncClient, sess
     assert group.id is not None
     first = await make_user(session, _uniq("first"))
     second = await make_user(session, _uniq("second"))
-    login_as(client, await make_user_with_permissions(session, ["group.member.add"]))
+    login_as(client, await make_user_with_permissions(session, ["group.member.add", "user.read"]))
     await session.commit()
 
     response = await client.post(_build_members_url(group.id), json={"user_ids": [first.id, first.id, second.id]})
@@ -667,7 +668,7 @@ async def test_add_members_counts_a_repeated_user_once(client: AsyncClient, sess
 async def test_add_members_rejects_an_empty_list(client: AsyncClient, session: AsyncSession) -> None:
     group = await _create_target_group(session)
     assert group.id is not None
-    login_as(client, await make_user_with_permissions(session, ["group.member.add"]))
+    login_as(client, await make_user_with_permissions(session, ["group.member.add", "user.read"]))
     await session.commit()
 
     assert (await client.post(_build_members_url(group.id), json={"user_ids": []})).status_code == 422
@@ -680,7 +681,7 @@ async def test_add_members_rejects_more_than_the_limit(
     assert group.id is not None
     member = await make_user(session, _uniq("member"))
     assert member.id is not None
-    login_as(client, await make_user_with_permissions(session, ["group.member.add"]))
+    login_as(client, await make_user_with_permissions(session, ["group.member.add", "user.read"]))
     await session.commit()
 
     response = await client.post(_build_members_url(group.id), json={"user_ids": [member.id, *range(1, 101)]})
@@ -747,3 +748,41 @@ async def test_remove_members_rejects_more_than_the_limit(client: AsyncClient, s
     response = await client.request("DELETE", _build_members_url(group.id), json={"user_ids": list(range(1, 102))})
 
     assert response.status_code == 422
+
+
+async def test_add_a_member_the_caller_may_not_read_is_refused(client: AsyncClient, session: AsyncSession) -> None:
+    group = await _create_target_group(session)
+    assert group.id is not None
+    readable = await make_user(session, _uniq("readable"))
+    hidden = await make_user(session, _uniq("hidden"))
+    caller = await make_user_with_permissions(session, ["group.member.add"])
+    await grant_permissions(session, caller, ["user.read"], "user", str(readable.id))
+    login_as(client, caller)
+
+    response = await client.post(_build_members_url(group.id), json={"user_ids": [hidden.id, readable.id]})
+
+    assert response.status_code == 403
+    assert await group_engine.get_group_members(group.id, session, limit=50, offset=0) == []
+
+
+async def test_add_an_unknown_user_without_user_read_is_refused(client: AsyncClient, session: AsyncSession) -> None:
+    group = await _create_target_group(session)
+    assert group.id is not None
+    login_as(client, await make_user_with_permissions(session, ["group.member.add"]))
+
+    response = await client.post(_build_members_url(group.id), json={"user_ids": [999999]})
+
+    assert response.status_code == 403
+
+
+async def test_add_a_member_the_caller_may_read(client: AsyncClient, session: AsyncSession) -> None:
+    group = await _create_target_group(session)
+    assert group.id is not None
+    readable = await make_user(session, _uniq("readable"))
+    caller = await make_user_with_permissions(session, ["group.member.add"])
+    await grant_permissions(session, caller, ["user.read"], "user", str(readable.id))
+    login_as(client, caller)
+
+    response = await client.post(_build_members_url(group.id), json={"user_ids": [readable.id]})
+
+    assert response.status_code == 201

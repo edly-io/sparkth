@@ -17,6 +17,7 @@ from sparkth.lib.plugins import get_plugin_loader
 from sparkth.lib.testing import (
     AuditEventsFetcher,
     add_role_assignment,
+    grant_permissions,
     login_as,
     make_role,
     make_user,
@@ -47,6 +48,11 @@ GROUP_RESPONSE_FIELDS = {
     "assigned_at",
 }
 
+ASSIGN_TO_USERS_PERMISSIONS = ["role.assign", "user.read"]
+"""What giving a role to users takes."""
+ASSIGN_TO_GROUPS_PERMISSIONS = ["role.assign", "group.read"]
+"""What giving a role to groups takes."""
+
 
 def _uniq(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:8]}"
@@ -75,7 +81,7 @@ async def _count_assignments(user: User | int, role: Role, session: AsyncSession
 
 
 async def test_assigned_user_gains_and_revoked_user_loses_the_role(client: AsyncClient, session: AsyncSession) -> None:
-    caller = await make_user_with_permissions(session, ["role.assign", "role.revoke"])
+    caller = await make_user_with_permissions(session, [*ASSIGN_TO_USERS_PERMISSIONS, "role.revoke"])
     role = await make_role(session, _uniq("role"), ["audit.read"])
     target = await make_user(session, _uniq("target"))
     await session.commit()
@@ -164,7 +170,7 @@ async def test_list_user_assignments_requires_role_read_at_that_role(
 async def test_assign_records_the_audit_event_for_the_caller(
     client: AsyncClient, session: AsyncSession, audit_events: AuditEventsFetcher
 ) -> None:
-    caller = await make_user_with_permissions(session, ["role.assign"])
+    caller = await make_user_with_permissions(session, ASSIGN_TO_USERS_PERMISSIONS)
     role = await make_role(session, _uniq("role"), [])
     target = await make_user(session, _uniq("target"))
     await session.commit()
@@ -182,7 +188,7 @@ async def test_assign_twice_answers_409_the_second_time_and_records_once(
 ) -> None:
     role = await make_role(session, _uniq("role"), [])
     target = await make_user(session, _uniq("target"))
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_USERS_PERMISSIONS))
     await session.commit()
     payload = {"user_ids": [target.id], "scope": "global"}
 
@@ -201,7 +207,7 @@ async def test_assign_at_an_object_scope(client: AsyncClient, session: AsyncSess
     group = Group(name=_uniq("group"))
     session.add(group)
     await session.flush()
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_USERS_PERMISSIONS))
     await session.commit()
 
     response = await client.post(
@@ -216,7 +222,7 @@ async def test_assign_at_an_object_scope(client: AsyncClient, session: AsyncSess
 
 async def test_assign_unknown_user_returns_404(client: AsyncClient, session: AsyncSession) -> None:
     role = await make_role(session, _uniq("role"), [])
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_USERS_PERMISSIONS))
     await session.commit()
 
     response = await client.post(_build_assignments_url(role), json={"user_ids": [999999], "scope": "global"})
@@ -230,7 +236,7 @@ async def test_assign_soft_deleted_user_returns_404(client: AsyncClient, session
     role = await make_role(session, _uniq("role"), [])
     gone = await make_user(session, _uniq("target"))
     gone.soft_delete()
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_USERS_PERMISSIONS))
     await session.commit()
 
     response = await client.post(_build_assignments_url(role), json={"user_ids": [gone.id], "scope": "global"})
@@ -241,7 +247,7 @@ async def test_assign_soft_deleted_user_returns_404(client: AsyncClient, session
 
 async def test_assign_unknown_role_returns_404(client: AsyncClient, session: AsyncSession) -> None:
     target = await make_user(session, _uniq("target"))
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_USERS_PERMISSIONS))
     await session.commit()
 
     response = await client.post(_build_assignments_url(999999), json={"user_ids": [target.id], "scope": "global"})
@@ -268,7 +274,7 @@ async def test_revoke_under_unknown_role_returns_404(client: AsyncClient, sessio
 async def test_assign_unknown_scope_kind_returns_422(client: AsyncClient, session: AsyncSession) -> None:
     role = await make_role(session, _uniq("role"), [])
     target = await make_user(session, _uniq("target"))
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_USERS_PERMISSIONS))
     await session.commit()
 
     response = await client.post(_build_assignments_url(role), json={"user_ids": [target.id], "scope": "galaxy"})
@@ -282,7 +288,7 @@ async def test_assign_at_a_scope_a_permission_of_the_role_cannot_be_granted_at_r
 ) -> None:
     role = await make_role(session, _uniq("role"), ["group.read", "user.read"])
     target = await make_user(session, _uniq("target"))
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_USERS_PERMISSIONS))
     await session.commit()
 
     response = await client.post(
@@ -299,7 +305,7 @@ async def test_assign_objectless_scope_with_an_object_id_returns_422(
 ) -> None:
     role = await make_role(session, _uniq("role"), [])
     target = await make_user(session, _uniq("target"))
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_USERS_PERMISSIONS))
     await session.commit()
 
     response = await client.post(
@@ -313,7 +319,7 @@ async def test_assign_objectless_scope_with_an_object_id_returns_422(
 async def test_assign_object_scope_without_an_object_id_returns_422(client: AsyncClient, session: AsyncSession) -> None:
     role = await make_role(session, _uniq("role"), [])
     target = await make_user(session, _uniq("target"))
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_USERS_PERMISSIONS))
     await session.commit()
 
     response = await client.post(_build_assignments_url(role), json={"user_ids": [target.id], "scope": "group"})
@@ -325,7 +331,7 @@ async def test_assign_object_scope_without_an_object_id_returns_422(client: Asyn
 async def test_assign_at_an_unloaded_plugin_returns_422(client: AsyncClient, session: AsyncSession) -> None:
     role = await make_role(session, _uniq("role"), [])
     target = await make_user(session, _uniq("target"))
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_USERS_PERMISSIONS))
     await session.commit()
 
     response = await client.post(
@@ -344,7 +350,7 @@ async def test_assign_at_a_loaded_plugin_returns_201(client: AsyncClient, sessio
     plugin_name = loaded[0][0]
     role = await make_role(session, _uniq("role"), [])
     target = await make_user(session, _uniq("target"))
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_USERS_PERMISSIONS))
     await session.commit()
 
     response = await client.post(
@@ -360,7 +366,7 @@ async def test_assign_at_a_loaded_plugin_returns_201(client: AsyncClient, sessio
 async def test_assign_without_a_scope_returns_422(client: AsyncClient, session: AsyncSession) -> None:
     role = await make_role(session, _uniq("role"), [])
     target = await make_user(session, _uniq("target"))
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_USERS_PERMISSIONS))
     await session.commit()
 
     assert (await client.post(_build_assignments_url(role), json={"user_ids": [target.id]})).status_code == 422
@@ -369,7 +375,7 @@ async def test_assign_without_a_scope_returns_422(client: AsyncClient, session: 
 async def test_assign_with_an_overlong_object_id_returns_422(client: AsyncClient, session: AsyncSession) -> None:
     role = await make_role(session, _uniq("role"), [])
     target = await make_user(session, _uniq("target"))
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_USERS_PERMISSIONS))
     await session.commit()
 
     response = await client.post(
@@ -461,7 +467,7 @@ async def test_role_assign_does_not_allow_revoke(client: AsyncClient, session: A
     role = await make_role(session, _uniq("role"), [])
     target = await make_user(session, _uniq("target"))
     assignment = await add_role_assignment(session, target, role, "global", None)
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_USERS_PERMISSIONS))
     await session.commit()
 
     assert (
@@ -513,7 +519,7 @@ async def _count_group_assignments(group: Group | int, role: Role, session: Asyn
 async def test_group_assignment_gives_and_takes_the_role_for_members(
     client: AsyncClient, session: AsyncSession
 ) -> None:
-    caller = await make_user_with_permissions(session, ["role.assign", "role.revoke"])
+    caller = await make_user_with_permissions(session, [*ASSIGN_TO_GROUPS_PERMISSIONS, "role.revoke"])
     role = await make_role(session, _uniq("role"), ["audit.read"])
     group = await _make_group(session)
     member = await make_user(session, _uniq("member"))
@@ -582,7 +588,7 @@ async def test_list_group_assignments_rejects_a_limit_above_200(client: AsyncCli
 async def test_assign_to_group_records_the_audit_event_for_the_caller(
     client: AsyncClient, session: AsyncSession, audit_events: AuditEventsFetcher
 ) -> None:
-    caller = await make_user_with_permissions(session, ["role.assign"])
+    caller = await make_user_with_permissions(session, ASSIGN_TO_GROUPS_PERMISSIONS)
     role = await make_role(session, _uniq("role"), [])
     group = await _make_group(session)
     await session.commit()
@@ -600,7 +606,7 @@ async def test_assign_to_group_twice_answers_409_the_second_time_and_records_onc
 ) -> None:
     role = await make_role(session, _uniq("role"), [])
     group = await _make_group(session)
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_GROUPS_PERMISSIONS))
     await session.commit()
     payload = {"group_ids": [group.id], "scope": "global"}
 
@@ -615,7 +621,7 @@ async def test_assign_to_group_twice_answers_409_the_second_time_and_records_onc
 
 async def test_assign_to_unknown_group_returns_404(client: AsyncClient, session: AsyncSession) -> None:
     role = await make_role(session, _uniq("role"), [])
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_GROUPS_PERMISSIONS))
     await session.commit()
 
     response = await client.post(_build_group_assignments_url(role), json={"group_ids": [999999], "scope": "global"})
@@ -627,7 +633,7 @@ async def test_assign_to_unknown_group_returns_404(client: AsyncClient, session:
 async def test_assign_to_group_at_an_unknown_scope_kind_returns_422(client: AsyncClient, session: AsyncSession) -> None:
     role = await make_role(session, _uniq("role"), [])
     group = await _make_group(session)
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_GROUPS_PERMISSIONS))
     await session.commit()
 
     response = await client.post(_build_group_assignments_url(role), json={"group_ids": [group.id], "scope": "galaxy"})
@@ -641,7 +647,7 @@ async def test_assign_to_group_at_a_scope_a_permission_of_the_role_cannot_be_gra
 ) -> None:
     role = await make_role(session, _uniq("role"), ["group.read", "user.read"])
     group = await _make_group(session)
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_GROUPS_PERMISSIONS))
     await session.commit()
 
     response = await client.post(
@@ -656,7 +662,7 @@ async def test_assign_to_group_at_a_scope_a_permission_of_the_role_cannot_be_gra
 async def test_assign_to_group_at_an_unloaded_plugin_returns_422(client: AsyncClient, session: AsyncSession) -> None:
     role = await make_role(session, _uniq("role"), [])
     group = await _make_group(session)
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_GROUPS_PERMISSIONS))
     await session.commit()
 
     response = await client.post(
@@ -719,7 +725,7 @@ async def test_assign_to_group_with_an_overlong_object_id_returns_422(
 ) -> None:
     role = await make_role(session, _uniq("role"), [])
     group = await _make_group(session)
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_GROUPS_PERMISSIONS))
     await session.commit()
 
     response = await client.post(
@@ -736,7 +742,7 @@ async def test_assign_to_group_objectless_scope_with_an_object_id_returns_422(
 ) -> None:
     role = await make_role(session, _uniq("role"), [])
     group = await _make_group(session)
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_GROUPS_PERMISSIONS))
     await session.commit()
 
     response = await client.post(
@@ -752,7 +758,7 @@ async def test_assign_to_group_object_scope_without_an_object_id_returns_422(
 ) -> None:
     role = await make_role(session, _uniq("role"), [])
     group = await _make_group(session)
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_GROUPS_PERMISSIONS))
     await session.commit()
 
     response = await client.post(_build_group_assignments_url(role), json={"group_ids": [group.id], "scope": "group"})
@@ -787,7 +793,7 @@ async def test_list_group_assignments_of_unknown_role_returns_404(client: AsyncC
 
 async def test_assign_to_group_under_unknown_role_returns_404(client: AsyncClient, session: AsyncSession) -> None:
     group = await _make_group(session)
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_GROUPS_PERMISSIONS))
     await session.commit()
 
     response = await client.post(
@@ -862,7 +868,7 @@ async def test_group_assignment_id_on_the_users_path_returns_404(client: AsyncCl
 async def test_role_assign_does_not_allow_group_revoke(client: AsyncClient, session: AsyncSession) -> None:
     role = await make_role(session, _uniq("role"), [])
     assignment = await _add_group_assignment(await _make_group(session), role, session)
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_GROUPS_PERMISSIONS))
     await session.commit()
 
     assert (
@@ -920,8 +926,9 @@ async def test_role_scoped_assigner_reaches_only_that_role(client: AsyncClient, 
     role_a = await make_role(session, _uniq("role"), [])
     role_b = await make_role(session, _uniq("role"), [])
     target = await make_user(session, _uniq("target"))
-    login_as(client, await make_user_with_permissions(session, ["role.assign"], "role", str(role_a.id)))
-    await session.commit()
+    caller = await make_user_with_permissions(session, ["role.assign"], "role", str(role_a.id))
+    await grant_permissions(session, caller, ["user.read"], "global", None)
+    login_as(client, caller)
     payload = {"user_ids": [target.id], "scope": "global"}
 
     assert (await client.post(_build_assignments_url(role_a), json=payload)).status_code == 201
@@ -932,7 +939,7 @@ async def test_assign_role_to_several_users_in_one_request(client: AsyncClient, 
     role = await make_role(session, _uniq("role"), ["audit.read"])
     targets = [await make_user(session, _uniq("target")) for _ in range(3)]
     ids = [_get_id(target) for target in targets]
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_USERS_PERMISSIONS))
     await session.commit()
 
     response = await client.post(_build_assignments_url(role), json={"user_ids": ids, "scope": "global"})
@@ -949,7 +956,7 @@ async def test_assign_to_users_is_all_or_nothing(
     role = await make_role(session, _uniq("role"), [])
     first = await make_user(session, _uniq("first"))
     second = await make_user(session, _uniq("second"))
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_USERS_PERMISSIONS))
     await session.commit()
 
     response = await client.post(
@@ -965,7 +972,7 @@ async def test_assign_to_users_counts_a_repeated_user_once(client: AsyncClient, 
     role = await make_role(session, _uniq("role"), [])
     first = await make_user(session, _uniq("first"))
     second = await make_user(session, _uniq("second"))
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_USERS_PERMISSIONS))
     await session.commit()
 
     response = await client.post(
@@ -979,7 +986,7 @@ async def test_assign_to_users_counts_a_repeated_user_once(client: AsyncClient, 
 
 async def test_assign_to_users_rejects_an_empty_list(client: AsyncClient, session: AsyncSession) -> None:
     role = await make_role(session, _uniq("role"), [])
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_USERS_PERMISSIONS))
     await session.commit()
 
     response = await client.post(_build_assignments_url(role), json={"user_ids": [], "scope": "global"})
@@ -992,7 +999,7 @@ async def test_assign_to_users_rejects_more_than_the_limit(
 ) -> None:
     role = await make_role(session, _uniq("role"), [])
     target = await make_user(session, _uniq("target"))
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_USERS_PERMISSIONS))
     await session.commit()
 
     response = await client.post(
@@ -1089,7 +1096,7 @@ async def test_assign_role_to_several_groups_in_one_request(client: AsyncClient,
     for group, member in zip(groups, members):
         await group_engine.add_group_member(_get_id(member), _get_id(group), session)
     ids = [_get_id(group) for group in groups]
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_GROUPS_PERMISSIONS))
     await session.commit()
 
     response = await client.post(_build_group_assignments_url(role), json={"group_ids": ids, "scope": "global"})
@@ -1106,7 +1113,7 @@ async def test_assign_to_groups_is_all_or_nothing(
     role = await make_role(session, _uniq("role"), [])
     first = await _make_group(session)
     second = await _make_group(session)
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_GROUPS_PERMISSIONS))
     await session.commit()
 
     response = await client.post(
@@ -1123,7 +1130,7 @@ async def test_assign_to_groups_counts_a_repeated_group_once(client: AsyncClient
     role = await make_role(session, _uniq("role"), [])
     first = await _make_group(session)
     second = await _make_group(session)
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_GROUPS_PERMISSIONS))
     await session.commit()
 
     response = await client.post(
@@ -1138,7 +1145,7 @@ async def test_assign_to_groups_counts_a_repeated_group_once(client: AsyncClient
 
 async def test_assign_to_groups_rejects_an_empty_list(client: AsyncClient, session: AsyncSession) -> None:
     role = await make_role(session, _uniq("role"), [])
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_GROUPS_PERMISSIONS))
     await session.commit()
 
     response = await client.post(_build_group_assignments_url(role), json={"group_ids": [], "scope": "global"})
@@ -1151,7 +1158,7 @@ async def test_assign_to_groups_rejects_more_than_the_limit(
 ) -> None:
     role = await make_role(session, _uniq("role"), [])
     group = await _make_group(session)
-    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+    login_as(client, await make_user_with_permissions(session, ASSIGN_TO_GROUPS_PERMISSIONS))
     await session.commit()
 
     response = await client.post(
@@ -1240,3 +1247,88 @@ async def test_revoke_group_assignments_rejects_more_than_the_limit(client: Asyn
     )
 
     assert response.status_code == 422
+
+
+async def test_assign_to_a_user_the_caller_may_not_read_is_refused(
+    client: AsyncClient, session: AsyncSession, audit_events: AuditEventsFetcher
+) -> None:
+    role = await make_role(session, _uniq("role"), [])
+    readable = await make_user(session, _uniq("readable"))
+    hidden = await make_user(session, _uniq("hidden"))
+    caller = await make_user_with_permissions(session, ["role.assign"])
+    await grant_permissions(session, caller, ["user.read"], "user", str(readable.id))
+    login_as(client, caller)
+
+    response = await client.post(
+        _build_assignments_url(role), json={"user_ids": [hidden.id, readable.id], "scope": "global"}
+    )
+
+    assert response.status_code == 403
+    assert await _count_assignments(readable, role, session) == 0
+    (event,) = await audit_events()
+    assert (event.action, event.actor_id, event.target_id) == ("denied", str(caller.id), "user.read")
+    assert event.error_detail == f"scope=user:{hidden.id}"
+
+
+async def test_assign_to_an_unknown_user_without_user_read_is_refused(
+    client: AsyncClient, session: AsyncSession
+) -> None:
+    role = await make_role(session, _uniq("role"), [])
+    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+
+    response = await client.post(_build_assignments_url(role), json={"user_ids": [999999], "scope": "global"})
+
+    assert response.status_code == 403
+
+
+async def test_assign_to_a_user_the_caller_may_read(client: AsyncClient, session: AsyncSession) -> None:
+    role = await make_role(session, _uniq("role"), [])
+    readable = await make_user(session, _uniq("readable"))
+    caller = await make_user_with_permissions(session, ["role.assign"])
+    await grant_permissions(session, caller, ["user.read"], "user", str(readable.id))
+    login_as(client, caller)
+
+    response = await client.post(_build_assignments_url(role), json={"user_ids": [readable.id], "scope": "global"})
+
+    assert response.status_code == 201
+
+
+async def test_assign_to_a_group_the_caller_may_not_read_is_refused(client: AsyncClient, session: AsyncSession) -> None:
+    role = await make_role(session, _uniq("role"), [])
+    readable = await _make_group(session)
+    hidden = await _make_group(session)
+    caller = await make_user_with_permissions(session, ["role.assign"])
+    await grant_permissions(session, caller, ["group.read"], "group", str(readable.id))
+    login_as(client, caller)
+
+    response = await client.post(
+        _build_group_assignments_url(role), json={"group_ids": [hidden.id, readable.id], "scope": "global"}
+    )
+
+    assert response.status_code == 403
+    assert await _count_group_assignments(readable, role, session) == 0
+
+
+async def test_assign_to_an_unknown_group_without_group_read_is_refused(
+    client: AsyncClient, session: AsyncSession
+) -> None:
+    role = await make_role(session, _uniq("role"), [])
+    login_as(client, await make_user_with_permissions(session, ["role.assign"]))
+
+    response = await client.post(_build_group_assignments_url(role), json={"group_ids": [999999], "scope": "global"})
+
+    assert response.status_code == 403
+
+
+async def test_assign_to_a_group_the_caller_may_read(client: AsyncClient, session: AsyncSession) -> None:
+    role = await make_role(session, _uniq("role"), [])
+    readable = await _make_group(session)
+    caller = await make_user_with_permissions(session, ["role.assign"])
+    await grant_permissions(session, caller, ["group.read"], "group", str(readable.id))
+    login_as(client, caller)
+
+    response = await client.post(
+        _build_group_assignments_url(role), json={"group_ids": [readable.id], "scope": "global"}
+    )
+
+    assert response.status_code == 201

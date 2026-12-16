@@ -34,13 +34,19 @@ from sparkth.lib.permissions import (
     GROUP_MEMBER_REMOVE,
     GROUP_READ,
     GROUP_UPDATE,
+    USER_READ,
     get_scope_object_ids,
     object_id_str_to_int,
 )
-from sparkth.lib.permissions.scopes import GROUP, PermissionScopeObject
+from sparkth.lib.permissions.scopes import GROUP, USER, PermissionScopeObject
 from sparkth.services.users.service import get_user
 
 router = APIRouter()
+
+
+async def get_added_user_ids(payload: GroupMembersChange) -> list[str]:
+    """Get the ids of the users a request adds to a group, as they are written in a scope path."""
+    return [str(user_id) for user_id in payload.user_ids]
 
 
 def _create_group_response(group: Group, member_counts: dict[int, int], role_counts: dict[int, int]) -> GroupResponse:
@@ -155,16 +161,22 @@ async def list_group_members(
     "/{group_id}/members",
     response_model=list[GroupMemberResponse],
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(GROUP_MEMBER_ADD.require(GROUP, "group_id"))],
+    dependencies=[
+        Depends(GROUP_MEMBER_ADD.require(GROUP, "group_id")),
+        Depends(USER_READ.require_for_objects(USER, get_added_user_ids)),
+    ],
 )
 async def add_group_members(
     group_id: int, payload: GroupMembersChange, session: AsyncSession = Depends(get_async_session)
 ) -> list[GroupMemberResponse]:
     """Add users to a group in one request, up to the request limit, all or nothing.
 
-    Every user must exist and not be deleted, else the request answers 404 and changes nothing. A user who is
-    already a member is returned unchanged, and an id repeated in the request counts once. Returns one
-    GroupMemberResponse per distinct user, in request order.
+    A user who is already a member is returned unchanged, and an id repeated in the request counts once.
+    Returns one member per distinct user, in request order.
+
+    - Refuses, changing nothing, when the caller lacks ``user.read`` at one of the users.
+    - Raises UserNotFound, changing nothing, when a user does not exist or is deleted.
+    - Raises GroupNotFound when the group does not exist.
     """
     user_ids = list(dict.fromkeys(payload.user_ids))
     # ponytail: one lookup per user, capped by the request limit; one batched query if that ceiling rises.

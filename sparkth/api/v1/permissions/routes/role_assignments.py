@@ -32,13 +32,15 @@ from sparkth.core.permissions.grants import (
 from sparkth.core.permissions.roles import get_role_or_raise
 from sparkth.lib.db import get_async_session
 from sparkth.lib.permissions import (
+    GROUP_READ,
     ROLE_ASSIGN,
     ROLE_READ,
     ROLE_REVOKE,
+    USER_READ,
     get_permission_scope,
     revoke_role,
 )
-from sparkth.lib.permissions.scopes import ROLE, PermissionScope
+from sparkth.lib.permissions.scopes import GROUP, ROLE, USER, PermissionScope
 from sparkth.services.users.service import get_user
 
 router = APIRouter()
@@ -53,6 +55,16 @@ def _resolve_grant_scope(scope: str, scope_object_id: str | None) -> PermissionS
     permission_scope = get_permission_scope(scope)
     validate_plugin_scope_object(permission_scope, scope_object_id)
     return permission_scope
+
+
+async def get_assignee_user_ids(payload: UserRoleAssignmentsCreate) -> list[str]:
+    """Get the ids of the users a request gives a role to, as they are written in a scope path."""
+    return [str(user_id) for user_id in payload.user_ids]
+
+
+async def get_assignee_group_ids(payload: GroupRoleAssignmentsCreate) -> list[str]:
+    """Get the ids of the groups a request gives a role to, as they are written in a scope path."""
+    return [str(group_id) for group_id in payload.group_ids]
 
 
 @router.get(
@@ -76,17 +88,25 @@ async def list_user_role_assignments(
     "/{role_id}/assignments/users",
     response_model=list[UserRoleAssignmentResponse],
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(ROLE_ASSIGN.require(ROLE, "role_id"))],
+    dependencies=[
+        Depends(ROLE_ASSIGN.require(ROLE, "role_id")),
+        Depends(USER_READ.require_for_objects(USER, get_assignee_user_ids)),
+    ],
 )
 async def assign_role_to_users(
     role_id: int, payload: UserRoleAssignmentsCreate, session: AsyncSession = Depends(get_async_session)
 ) -> list[UserRoleAssignmentResponse]:
     """Give a role to users at one scope, up to the request limit, all or nothing.
 
-    Every user must exist and not be deleted, else the request answers 404 and changes nothing; an unknown
-    or invalid scope answers 422 likewise. A user who already holds the role at that scope answers 409 and
-    changes nothing. An id repeated in the request counts once. Returns one assignment per distinct
-    user, in request order.
+    An id repeated in the request counts once. Returns one assignment per distinct user, in request order.
+
+    - Refuses, changing nothing, when the caller lacks ``user.read`` at one of the users.
+    - Raises RoleNotFound when the role does not exist.
+    - Raises UserNotFound, changing nothing, when a user does not exist or is deleted.
+    - Raises PermissionScopeNotFound, InvalidScopeObjectId or PluginNotLoaded for a scope that cannot be given.
+    - Raises PermissionNotFound when a permission of the role is no longer registered.
+    - Raises PermissionNotGrantableAtScope when a permission of the role cannot be granted at the scope.
+    - Raises RoleAlreadyAssigned, changing nothing, when a user already holds the role at the scope.
     """
     role = await get_role_or_raise(role_id, session=session)
     user_ids = list(dict.fromkeys(payload.user_ids))
@@ -150,17 +170,25 @@ async def list_group_role_assignments(
     "/{role_id}/assignments/groups",
     response_model=list[GroupRoleAssignmentResponse],
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(ROLE_ASSIGN.require(ROLE, "role_id"))],
+    dependencies=[
+        Depends(ROLE_ASSIGN.require(ROLE, "role_id")),
+        Depends(GROUP_READ.require_for_objects(GROUP, get_assignee_group_ids)),
+    ],
 )
 async def assign_role_to_groups(
     role_id: int, payload: GroupRoleAssignmentsCreate, session: AsyncSession = Depends(get_async_session)
 ) -> list[GroupRoleAssignmentResponse]:
     """Give a role to groups at one scope, up to the request limit, all or nothing.
 
-    Every group must exist, else the request answers 404 and changes nothing; an unknown or invalid scope
-    answers 422 likewise. A group that already holds the role at that scope answers 409 and changes nothing.
-    An id repeated in the request counts once. Returns one assignment per distinct group, in request
-    order.
+    An id repeated in the request counts once. Returns one assignment per distinct group, in request order.
+
+    - Refuses, changing nothing, when the caller lacks ``group.read`` at one of the groups.
+    - Raises RoleNotFound when the role does not exist.
+    - Raises GroupNotFound, changing nothing, when a group does not exist.
+    - Raises PermissionScopeNotFound, InvalidScopeObjectId or PluginNotLoaded for a scope that cannot be given.
+    - Raises PermissionNotFound when a permission of the role is no longer registered.
+    - Raises PermissionNotGrantableAtScope when a permission of the role cannot be granted at the scope.
+    - Raises RoleAlreadyAssigned, changing nothing, when a group already holds the role at the scope.
     """
     role = await get_role_or_raise(role_id, session=session)
     group_ids = list(dict.fromkeys(payload.group_ids))

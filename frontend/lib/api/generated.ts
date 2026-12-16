@@ -1183,9 +1183,12 @@ export interface paths {
          * Add Group Members
          * @description Add users to a group in one request, up to the request limit, all or nothing.
          *
-         *     Every user must exist and not be deleted, else the request answers 404 and changes nothing. A user who is
-         *     already a member is returned unchanged, and an id repeated in the request counts once. Returns one
-         *     GroupMemberResponse per distinct user, in request order.
+         *     A user who is already a member is returned unchanged, and an id repeated in the request counts once.
+         *     Returns one member per distinct user, in request order.
+         *
+         *     - Refuses, changing nothing, when the caller lacks ``user.read`` at one of the users.
+         *     - Raises UserNotFound, changing nothing, when a user does not exist or is deleted.
+         *     - Raises GroupNotFound when the group does not exist.
          */
         post: operations["add_group_members_api_v1_permissions_groups__group_id__members_post"];
         /**
@@ -1304,10 +1307,15 @@ export interface paths {
          * Assign Role To Groups
          * @description Give a role to groups at one scope, up to the request limit, all or nothing.
          *
-         *     Every group must exist, else the request answers 404 and changes nothing; an unknown or invalid scope
-         *     answers 422 likewise. A group that already holds the role at that scope answers 409 and changes nothing.
-         *     An id repeated in the request counts once. Returns one assignment per distinct group, in request
-         *     order.
+         *     An id repeated in the request counts once. Returns one assignment per distinct group, in request order.
+         *
+         *     - Refuses, changing nothing, when the caller lacks ``group.read`` at one of the groups.
+         *     - Raises RoleNotFound when the role does not exist.
+         *     - Raises GroupNotFound, changing nothing, when a group does not exist.
+         *     - Raises PermissionScopeNotFound, InvalidScopeObjectId or PluginNotLoaded for a scope that cannot be given.
+         *     - Raises PermissionNotFound when a permission of the role is no longer registered.
+         *     - Raises PermissionNotGrantableAtScope when a permission of the role cannot be granted at the scope.
+         *     - Raises RoleAlreadyAssigned, changing nothing, when a group already holds the role at the scope.
          */
         post: operations["assign_role_to_groups_api_v1_permissions_roles__role_id__assignments_groups_post"];
         /**
@@ -1341,10 +1349,15 @@ export interface paths {
          * Assign Role To Users
          * @description Give a role to users at one scope, up to the request limit, all or nothing.
          *
-         *     Every user must exist and not be deleted, else the request answers 404 and changes nothing; an unknown
-         *     or invalid scope answers 422 likewise. A user who already holds the role at that scope answers 409 and
-         *     changes nothing. An id repeated in the request counts once. Returns one assignment per distinct
-         *     user, in request order.
+         *     An id repeated in the request counts once. Returns one assignment per distinct user, in request order.
+         *
+         *     - Refuses, changing nothing, when the caller lacks ``user.read`` at one of the users.
+         *     - Raises RoleNotFound when the role does not exist.
+         *     - Raises UserNotFound, changing nothing, when a user does not exist or is deleted.
+         *     - Raises PermissionScopeNotFound, InvalidScopeObjectId or PluginNotLoaded for a scope that cannot be given.
+         *     - Raises PermissionNotFound when a permission of the role is no longer registered.
+         *     - Raises PermissionNotGrantableAtScope when a permission of the role cannot be granted at the scope.
+         *     - Raises RoleAlreadyAssigned, changing nothing, when a user already holds the role at the scope.
          */
         post: operations["assign_role_to_users_api_v1_permissions_roles__role_id__assignments_users_post"];
         /**

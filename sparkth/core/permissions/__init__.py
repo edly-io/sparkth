@@ -10,7 +10,7 @@ The public surface is re-exported from ``sparkth.lib.permissions`` — applicati
 and plugins import from there, never from this module directly.
 """
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from typing import NoReturn
 
 from fastapi import Depends, HTTPException, status
@@ -19,7 +19,12 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.core.i18n import gettext_noop
 from sparkth.core.models.user import User
 from sparkth.core.permissions.dependencies import get_scope_path_dependency
-from sparkth.core.permissions.engine import can, get_accessible_scope_role_assignments
+from sparkth.core.permissions.engine import (
+    PermissionCheckQuery,
+    batched_can,
+    can,
+    get_accessible_scope_role_assignments,
+)
 from sparkth.core.permissions.enums import PermissionRisk
 from sparkth.core.permissions.exceptions import PermissionNotFound
 from sparkth.core.permissions.scopes import (
@@ -32,7 +37,7 @@ from sparkth.core.permissions.scopes import (
     PermissionScope,
 )
 from sparkth.core.permissions.scopes.mixins import ScopeObjectMixin
-from sparkth.core.permissions.scopes.objects import PermissionScopeObject
+from sparkth.core.permissions.scopes.objects import PermissionScopeObject, get_permission_scope_objects
 from sparkth.lib.audit import record_event_now
 from sparkth.lib.audit.events import AuditOutcome, AuditTarget, PermissionDeniedAuditEvent
 from sparkth.lib.auth import get_current_user
@@ -309,6 +314,51 @@ class Permission:
             if role_assignments is not None and not role_assignments:
                 await self._deny(permission_scope, None)
             return role_assignments
+
+        return dependency
+
+    def require_for_objects(
+        self,
+        permission_scope: PermissionScope,
+        get_object_ids: Callable[..., Awaitable[Iterable[str]]],
+    ) -> Callable[..., Awaitable[User]]:
+        """Return a FastAPI dependency enforcing this permission at every one of several objects of a scope.
+
+        For a route whose objects are named in the request, such as a list of ids in its body. Each object
+        is checked as one object is: at the path stored for it, so a role assigned at an ancestor object
+        authorizes it too, and at a path of one segment when no object is stored. The caller is refused
+        with 403 when one object is not covered, and a ``permission.denied`` audit event is recorded for
+        the first such object.
+
+        Args:
+            permission_scope: The object-bearing scope the objects belong to. An objectless scope raises
+                ``ValueError`` at definition time.
+            get_object_ids: An async FastAPI dependency returning the ids of the objects, as they
+                are written in a scope path.
+
+        Returns:
+            A FastAPI dependency that gives the authenticated user when every check passes.
+
+        Raises:
+            ValueError: The scope is objectless. Raised when the route is defined.
+            InvalidScopeObjectId: An id contains a ``/``. Raised when a request is checked.
+        """
+        permission_scope.validate_names_object(True)
+
+        async def dependency(
+            current_user: User = Depends(get_current_user),
+            scope_object_ids: Iterable[str] = Depends(get_object_ids),
+            session: AsyncSession = Depends(get_async_session),
+        ) -> User:
+            scope_objects = await get_permission_scope_objects(permission_scope, scope_object_ids, session)
+            check_queries = [
+                PermissionCheckQuery(self, permission_scope, scope_object.path) for scope_object in scope_objects
+            ]
+            answers = await batched_can(current_user, check_queries, session)
+            for scope_object, allowed in zip(scope_objects, answers, strict=True):
+                if not allowed:
+                    await self._deny(permission_scope, scope_object.path)
+            return current_user
 
         return dependency
 
