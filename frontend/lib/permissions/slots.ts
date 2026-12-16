@@ -5,6 +5,8 @@
  * slot to offer those scopes and their objects, so they know nothing about any plugin.
  */
 
+import type { ComponentType } from "react";
+
 import type {
   ObjectlessPermissionScopeName,
   PermissionScopeName,
@@ -21,6 +23,8 @@ export interface PluginPermissionScope {
    * under global has none.
    */
   parent?: Exclude<PermissionScopeName, ObjectlessPermissionScopeName>;
+  /** Says what the scope covers, in the reader's language. Shown under the scope's name. */
+  description?: ComponentType;
   /**
    * Lists the objects to pick from: the picked parent's, or every object when the scope has no parent.
    * An object with no name of its own has an empty one.
