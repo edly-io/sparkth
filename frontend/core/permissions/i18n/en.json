@@ -238,7 +238,17 @@
             "other": "<strong>{actor}</strong> made another change"
           },
           "unknownPerson": "person #{id}",
-          "deletedGroup": "a deleted group"
+          "deletedGroup": "a deleted group",
+          "filter": {
+            "label": "Filter history",
+            "placeholder": "Filter by date, e.g. from:2026-12-01 to:2026-12-15",
+            "clear": "Clear filter",
+            "suggestions": "Filter suggestions",
+            "from": "On or after a date, as YYYY-MM-DD",
+            "to": "On or before a date, as YYYY-MM-DD",
+            "invalid": "Enter valid dates as YYYY-MM-DD. The start date must be on or before the end date.",
+            "noMatches": "No changes in this period."
+          }
         }
       },
       "cancel": "Cancel"

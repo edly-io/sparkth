@@ -56,7 +56,7 @@ describe("fetchAuditHistory", () => {
     const page = { items: [], next_before_id: null };
     const spy = mockFetch(page);
 
-    const result = await fetchAuditHistory("test-token", "role", "7", 51, 42);
+    const result = await fetchAuditHistory("test-token", "role", "7", {}, 51, 42);
 
     const url = new URL(sentRequest(spy).url);
     expect(url.pathname).toBe("/api/v1/audit/history");
@@ -71,9 +71,23 @@ describe("fetchAuditHistory", () => {
   it("asks for the first page when no `beforeId` is given", async () => {
     const spy = mockFetch({ items: [], next_before_id: null });
 
-    await fetchAuditHistory("test-token", "role", "7", 51);
+    await fetchAuditHistory("test-token", "role", "7", {}, 51);
 
-    expect(new URL(sentRequest(spy).url).searchParams.has("before_id")).toBe(false);
+    const { searchParams } = new URL(sentRequest(spy).url);
+    expect(searchParams.has("before_id")).toBe(false);
+    expect(searchParams.has("from")).toBe(false);
+    expect(searchParams.has("to")).toBe(false);
+  });
+
+  it("asks for the events of a period", async () => {
+    const spy = mockFetch({ items: [], next_before_id: null });
+    const period = { from: "2026-12-01T00:00:00.000Z", to: "2026-12-15T23:59:59.999Z" };
+
+    await fetchAuditHistory("test-token", "role", "7", period, 51);
+
+    const { searchParams } = new URL(sentRequest(spy).url);
+    expect(searchParams.get("from")).toBe(period.from);
+    expect(searchParams.get("to")).toBe(period.to);
   });
 });
 

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
@@ -68,6 +68,7 @@ describe("RoleHistory", () => {
       "test-token",
       "role",
       "7",
+      {},
       PAGE_LIMIT,
       undefined,
     );
@@ -134,6 +135,7 @@ describe("RoleHistory", () => {
       "test-token",
       "role",
       "7",
+      {},
       PAGE_LIMIT,
       LAST_SHOWN_ID,
     );
@@ -250,8 +252,132 @@ describe("RoleHistory", () => {
       "test-token",
       "role",
       "7",
+      {},
       PAGE_LIMIT,
       LAST_SHOWN_ID,
     );
+  });
+
+  describe("filtering by date", () => {
+    const period = { from: "2026-12-01T05:00:00.000Z", to: "2026-12-16T04:59:59.999Z" };
+
+    // A zone that is not UTC, so reading a date as UTC would give other times.
+    beforeEach(() => {
+      vi.stubEnv("TZ", "America/New_York");
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("asks for the period the filter names", async () => {
+      fetchAuditHistory.mockResolvedValue({
+        items: [event(3, "role", "updated")],
+        next_before_id: null,
+      });
+      renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+      await screen.findByRole("list", { name: "Role history" });
+
+      await userEvent.type(
+        screen.getByRole("combobox", { name: "Filter history" }),
+        "from:2026-12-01 to:2026-12-15",
+      );
+
+      await waitFor(() =>
+        expect(fetchAuditHistory).toHaveBeenLastCalledWith(
+          "test-token",
+          "role",
+          "7",
+          period,
+          PAGE_LIMIT,
+          undefined,
+        ),
+      );
+    });
+
+    it("keeps the period when showing more", async () => {
+      fetchAuditHistory.mockResolvedValue(MORE_THAN_A_PAGE);
+      renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+      await userEvent.type(
+        await screen.findByRole("combobox", { name: "Filter history" }),
+        "from:2026-12-01 to:2026-12-15",
+      );
+      await waitFor(() =>
+        expect(fetchAuditHistory).toHaveBeenLastCalledWith(
+          "test-token",
+          "role",
+          "7",
+          period,
+          PAGE_LIMIT,
+          undefined,
+        ),
+      );
+
+      await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
+
+      expect(fetchAuditHistory).toHaveBeenLastCalledWith(
+        "test-token",
+        "role",
+        "7",
+        period,
+        PAGE_LIMIT,
+        LAST_SHOWN_ID,
+      );
+    });
+
+    it("announces that the period holds no changes", async () => {
+      fetchAuditHistory.mockResolvedValue({ items: [], next_before_id: null });
+      renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+
+      await userEvent.type(
+        await screen.findByRole("combobox", { name: "Filter history" }),
+        "from:2026-12-01",
+      );
+
+      await waitFor(() =>
+        expect(screen.getByRole("status")).toHaveTextContent("No changes in this period."),
+      );
+    });
+
+    it("keeps the list and asks for nothing when a date cannot be read, and says why", async () => {
+      fetchAuditHistory.mockResolvedValue({
+        items: [event(3, "role", "updated")],
+        next_before_id: null,
+      });
+      renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+      await screen.findByRole("list", { name: "Role history" });
+
+      await userEvent.type(screen.getByRole("combobox", { name: "Filter history" }), "from:soon");
+
+      expect(await screen.findByRole("status")).toHaveTextContent(
+        "Enter valid dates as YYYY-MM-DD. The start date must be on or before the end date.",
+      );
+      expect(screen.getByRole("list", { name: "Role history" })).toBeInTheDocument();
+      expect(fetchAuditHistory).toHaveBeenCalledTimes(1);
+    });
+
+    it("ignores the history of a period it no longer shows", async () => {
+      let resolveDecember = (_page: AuditHistoryPage) => {};
+      fetchAuditHistory
+        .mockResolvedValueOnce({ items: [], next_before_id: null })
+        .mockReturnValueOnce(
+          new Promise<AuditHistoryPage>((resolve) => (resolveDecember = resolve)),
+        )
+        .mockResolvedValueOnce({ items: [event(1, "role", "created")], next_before_id: null });
+      renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+      const bar = await screen.findByRole("combobox", { name: "Filter history" });
+      await userEvent.type(bar, "from:2026-12-01");
+      await waitFor(() => expect(fetchAuditHistory).toHaveBeenCalledTimes(2));
+
+      await userEvent.clear(bar);
+      await userEvent.type(bar, "from:2026-11-01");
+      await screen.findByText(/created the role/);
+      await act(async () =>
+        resolveDecember({ items: [event(3, "role", "updated")], next_before_id: null }),
+      );
+
+      expect(screen.queryByText(/updated the role/)).not.toBeInTheDocument();
+      expect(screen.getByText(/created the role/)).toBeInTheDocument();
+    });
   });
 });
