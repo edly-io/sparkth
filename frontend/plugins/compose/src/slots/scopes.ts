@@ -1,3 +1,5 @@
+import { useTranslations } from "next-intl";
+
 import { PLUGIN_PERMISSION_SCOPES } from "@/lib/permissions/slots";
 import type { ScopeObject } from "@/lib/permissions/types";
 import { listConversations } from "@/plugins/compose/src/client";
@@ -8,6 +10,16 @@ async function listConversationObjects(token: string, ownerId?: string): Promise
   return conversations.map(({ id, title }) => ({ id, name: title ?? "" }));
 }
 
+function ConversationDescription(): string {
+  const t = useTranslations("compose");
+  return t("scopes.conversation.description");
+}
+
 PLUGIN_PERMISSION_SCOPES.set(COMPOSE_PLUGIN_NAME, [
-  { name: "conversation", parent: "user", listObjects: listConversationObjects },
+  {
+    name: "conversation",
+    parent: "user",
+    description: ConversationDescription,
+    listObjects: listConversationObjects,
+  },
 ]);

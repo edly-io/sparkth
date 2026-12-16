@@ -48,6 +48,11 @@
     "uploadSkippedDuplicates": "{count, plural, one {File already attached.} other {Files already attached.}}",
     "uploadFailed": "Failed to upload \"{name}\": {reason}",
     "attachFailed": "Failed to attach \"{name}\". Please try again.",
-    "detachFailed": "Failed to detach \"{name}\". Please try again."
+    "detachFailed": "Failed to detach \"{name}\". Please try again.",
+    "scopes": {
+      "conversation": {
+        "description": "Only a single conversation."
+      }
+    }
   }
 }

@@ -1,7 +1,11 @@
+import { screen } from "@testing-library/react";
+import { createElement } from "react";
 import { describe, it, expect } from "vitest";
 
 import { PLUGIN_PERMISSION_SCOPES } from "@/lib/permissions/slots";
 import { mockFetch, sentRequest } from "@/lib/testing/fetch";
+import { renderWithIntl } from "@/lib/testing/intl";
+import en from "@/plugins/compose/src/i18n/en.json";
 import "@/plugins/compose/src/slots/scopes";
 
 describe("Compose's permission scopes", () => {
@@ -9,6 +13,14 @@ describe("Compose's permission scopes", () => {
     expect(PLUGIN_PERMISSION_SCOPES.get("compose")).toMatchObject([
       { name: "conversation", parent: "user" },
     ]);
+  });
+
+  it("describes conversation in the reader's language", () => {
+    const [scope] = PLUGIN_PERMISSION_SCOPES.get("compose") ?? [];
+
+    renderWithIntl(createElement(scope.description!), en);
+
+    expect(screen.getByText("Only a single conversation.")).toBeInTheDocument();
   });
 
   it("lists an owner's conversations by title, with an empty name for an untitled one", async () => {
