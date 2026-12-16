@@ -10,7 +10,13 @@ from sparkth.lib.testing import mock_http_session, seed_plugin_settings, tool_in
 from sparkth.plugins.canvas.constants import CANVAS_PLUGIN_NAME
 from sparkth.plugins.canvas.plugin import CanvasPlugin
 from sparkth.plugins.canvas.schemas import CourseParams, Module, ModulePayload
-from sparkth.plugins.canvas.tools import canvas_create_module, canvas_get_course, canvas_get_courses, canvas_list_pages
+from sparkth.plugins.canvas.tools import (
+    CANVAS_TOOLS,
+    canvas_create_module,
+    canvas_get_course,
+    canvas_get_courses,
+    canvas_list_pages,
+)
 
 _STORED = {"api_url": "https://canvas.example.com/api/v1/", "api_key": "stored-key"}
 
@@ -79,3 +85,10 @@ def test_no_canvas_tool_takes_a_credential() -> None:
 
     assert "course_id" in names
     assert not names & {"auth", "api_url", "api_token", "api_key"}
+
+
+def test_only_the_tools_that_delete_from_canvas_require_approval() -> None:
+    approval_required = {tool.name for tool in CANVAS_TOOLS if tool.approval_required}
+
+    assert approval_required == {tool.name for tool in CANVAS_TOOLS if tool.name.startswith("canvas_delete_")}
+    assert len(approval_required) == 5
