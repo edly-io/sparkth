@@ -1004,6 +1004,8 @@ async def test_a_step_stops_at_the_call_its_agent_proposed_and_stays_in_progress
     assert [event["name"] for event in reported if event["type"] in tool_events] == ["get_page", "get_page"]
     # The agent's model is not asked again after the call it proposed.
     assert next(replies).text == "It is deleted."
+    status = next(event for event in reported if event["type"] == TurnEventType.STEP_STATUS_UPDATED)
+    assert status["agent_proposed_call"] == AgentProposedCall("delete_page", DELETION)
 
 
 def _replacing_agent(*calls_before_deletion: dict[str, Any]) -> AgentGraph:
@@ -1515,6 +1517,14 @@ class TestTurnActivity:
         )
 
         assert turn_activity.agent_in_progress is None
+
+    def test_the_call_a_step_proposed_is_kept_until_the_next_step_status_update(self) -> None:
+        proposed = AgentProposedCall("delete_page", DELETION)
+        proposing = {**self._step_status_updated(StepOutcome.IN_PROGRESS), "agent_proposed_call": proposed}
+
+        assert self._recorded(None, proposing).agent_proposed_call == proposed
+        later = self._recorded(None, proposing, self._step_status_updated(StepOutcome.IN_PROGRESS))
+        assert later.agent_proposed_call is None
 
     def test_the_agent_in_progress_a_turn_was_given_is_kept_until_the_next_step_status_update(self) -> None:
         assert TurnActivity(None, STUB_AGENT.name).agent_in_progress == STUB_AGENT.name

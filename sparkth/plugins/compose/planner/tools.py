@@ -147,12 +147,12 @@ def _graph_runner(
     structured response is reported as a ``structured_reply`` event. One that selects sections of the
     attached documents adds them to ``context`` and replies with their summary, and any other replies
     nothing, as does a graph that gives none. How the step stands once the graph has run is reported as
-    a ``step_status_updated`` event. A step has failed and returns ``STEP_FAILED_NOTE`` before its reply
-    when its agent's last tool call failed, when its agent reported it failed, or when its agent was to
-    give a structured response and gave none. A step whose agent proposed a call is in progress. A
-    report of finished or failed made in the same reply does not count, because the change has not been
-    made yet. A step whose agent proposed a call has failed, and nothing is proposed, when another call
-    of the same reply failed.
+    a ``step_status_updated`` event, with the call that waits for the author's approval when there is
+    one. A step has failed and returns ``STEP_FAILED_NOTE`` before its reply when its agent's last tool
+    call failed, when its agent reported it failed, or when its agent was to give a structured response
+    and gave none. A step whose agent proposed a call is in progress. A report of finished or failed
+    made in the same reply does not count, because the change has not been made yet. A step whose agent
+    proposed a call has failed, and nothing is proposed, when another call of the same reply failed.
 
     Args:
         agent: The agent that performs the step.
@@ -209,7 +209,14 @@ def _graph_runner(
         # reply does not count, because the change has not been made yet.
         if agent_proposed_call is not None and outcome is not StepOutcome.RETURNED_TO_PLANNER:
             outcome = StepOutcome.IN_PROGRESS
-        runtime.stream_writer({"type": TurnEventType.STEP_STATUS_UPDATED, "agent": agent.spec.name, "outcome": outcome})
+        update: dict[str, Any] = {
+            "type": TurnEventType.STEP_STATUS_UPDATED,
+            "agent": agent.spec.name,
+            "outcome": outcome,
+        }
+        if agent_proposed_call is not None and outcome is StepOutcome.IN_PROGRESS:
+            update["agent_proposed_call"] = agent_proposed_call
+        runtime.stream_writer(update)
         if outcome is StepOutcome.RETURNED_TO_PLANNER:
             returned = "This agent returned the author's message to you: it is not its work. Decide who answers it."
             return returned, StepResult("", outcome)

@@ -617,6 +617,7 @@ async def complete_turn(
 
         - ``plan``: the plan in progress, if any.
         - ``agent_in_progress``: the agent working on a step in progress, if any.
+        - ``agent_proposed_call``: the call that waits for the author's approval, if any.
         - ``agents``: the agents that worked on this turn, in order.
         - ``tool_executions``: the tool calls made in this turn.
         - ``num_executions``: how many tool calls were made.
@@ -657,6 +658,11 @@ async def complete_turn(
     metadata = {
         **({"plan": asdict(plan_in_progress)} if plan_in_progress is not None else {}),
         **({"agent_in_progress": turn_activity.agent_in_progress} if turn_activity.agent_in_progress else {}),
+        **(
+            {"agent_proposed_call": asdict(turn_activity.agent_proposed_call)}
+            if turn_activity.agent_proposed_call is not None
+            else {}
+        ),
         "agents": turn_activity.agents,
         "tool_executions": tool_executions,
         "num_executions": len(tool_executions),
@@ -696,7 +702,8 @@ async def stream_turn(
                                                  existing plan, starting, or having run
       {"type": "plan_dropped"}                 — the planner dropped ``planner_setup``'s existing plan
       {"type": "step_status_updated", "agent": str, "outcome": StepOutcome}
-                                               — how a step stands once its agent has replied
+                                               — how a step stands once its agent has replied, with
+                                                 ``agent_proposed_call`` when a call waits for approval
       {"type": "token",     "content": str}   — text to display
       {"type": "tool_start","name": str}       — tool execution beginning
       {"type": "tool_end",  "name": str, "failure": ToolFailureKind | None}
