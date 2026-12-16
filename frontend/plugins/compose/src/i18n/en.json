@@ -51,7 +51,7 @@
     "detachFailed": "Failed to detach \"{name}\". Please try again.",
     "scopes": {
       "conversation": {
-        "description": "Only a single conversation."
+        "description": "A chat conversation in Compose."
       }
     }
   }
