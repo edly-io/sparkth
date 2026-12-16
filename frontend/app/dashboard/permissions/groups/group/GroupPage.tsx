@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
-import { Spinner } from "@/core/components/ui/Spinner";
+import { PageSpinner } from "@/core/components/ui/Spinner";
 import { getGroup } from "@/core/permissions/client";
 import { PermissionsBreadcrumb } from "@/core/permissions/components/layout/PermissionsBreadcrumb";
 import { GroupHeader } from "@/core/permissions/components/ui/GroupHeader";
@@ -17,7 +17,7 @@ export default function GroupPage() {
   const tPermissions = useTranslations("permissions");
   const { token } = useAuth();
   const groupId = useIdParam("id");
-  const { state } = useLoadById(token, groupId, getGroup);
+  const { state } = useLoadById(token, groupId, getGroup, "group");
 
   switch (state.status) {
     case "missing":
@@ -25,11 +25,7 @@ export default function GroupPage() {
     case "failed":
       return <Alert severity="error">{t("loadFailed")}</Alert>;
     case "loading":
-      return (
-        <div className="flex justify-center py-24">
-          <Spinner />
-        </div>
-      );
+      return <PageSpinner />;
   }
 
   return (

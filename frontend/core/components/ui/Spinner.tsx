@@ -14,3 +14,12 @@ interface SpinnerProps {
 export function Spinner({ size = "lg", className = "" }: SpinnerProps) {
   return <Loader2 className={`${sizeClasses[size]} animate-spin text-primary-500 ${className}`} />;
 }
+
+/** The spinner a page shows while it loads, centred with room above and below. */
+export function PageSpinner() {
+  return (
+    <div className="flex justify-center py-24">
+      <Spinner />
+    </div>
+  );
+}
