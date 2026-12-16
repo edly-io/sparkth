@@ -1,9 +1,9 @@
-"""Tests for the helpers the permission routes share.
+"""Tests for reading the object ids that a set of scope objects names.
 
 Authored with LLM (Claude) assistance.
 """
 
-from sparkth.api.v1.permissions.utils import get_scope_object_ids
+from sparkth.lib.permissions import get_scope_object_ids
 from sparkth.lib.permissions.scopes import GROUP, PermissionScopeObject
 
 

@@ -629,7 +629,8 @@ async def edit_course(course_id: int): ...
   scope names no objects to list, so `require_for_any_object` raises `ValueError` for one. The route narrows
   its own query with the result:
   - For a scope with no ancestor object, such as `group`, the `scope_object_id` of each one is the id of an
-    object the caller may list, as a string. A scope whose objects have integer keys passes the ids through
+    object the caller may list, as a string. `get_scope_object_ids` reads those ids from the result and
+    keeps `None` as `None`. A scope whose objects have integer keys passes the ids through
     `object_id_str_to_int`, which skips any id that is not a plain integer and keeps `None` as `None`.
   - For a scope under an ancestor object, the ids are not enough, because a role assignment at an ancestor
     object covers records whose ids it does not name. The route uses `get_accessible_scope_object_filter`
@@ -645,7 +646,7 @@ async def edit_course(course_id: int): ...
     An `owner_id` that names no user is not looked up: a holder gets an empty list, a non-holder 403.
 
 ```python
-from sparkth.lib.permissions import GROUP_READ, object_id_str_to_int
+from sparkth.lib.permissions import GROUP_READ, get_scope_object_ids, object_id_str_to_int
 from sparkth.lib.permissions.scopes import GROUP, PermissionScopeObject
 
 
@@ -655,10 +656,8 @@ async def list_groups(
     session: AsyncSession = Depends(get_async_session),
 ) -> list[GroupResponse]:
     # None: every group. Otherwise only the groups whose id is in the set.
-    group_ids = None
-    if accessible_scope_objects is not None:
-        group_ids = {scope_object.scope_object_id for scope_object in accessible_scope_objects}
-    return await load_groups(object_id_str_to_int(group_ids), session)  # your own query
+    group_ids = object_id_str_to_int(get_scope_object_ids(accessible_scope_objects))
+    return await load_groups(group_ids, session)  # your own query
 ```
 
 **List the records under an ancestor object** — a role assignment at an ancestor object covers the records
