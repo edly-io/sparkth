@@ -20,7 +20,7 @@ from sparkth.lib.log import get_logger
 from sparkth.plugins.compose.lib.enums import ChangeAction
 from sparkth.plugins.compose.lib.studio import BlockChange, StudioTurn, get_block_type
 from sparkth.plugins.openedx.client import OpenEdxApiClient, get_xblock_endpoint
-from sparkth.plugins.openedx.studio.policy import PROBLEM_SETTINGS, UNIT_CATEGORY
+from sparkth.plugins.openedx.studio.policy import PROBLEM_SETTINGS, REORDERED_CATEGORIES
 from sparkth.plugins.openedx.studio.reading import ChildBlock, get_children
 
 logger = get_logger(__name__)
@@ -123,7 +123,8 @@ async def get_block_state(client: OpenEdxApiClient, course_id: str, locator: str
         locator: The block's usage key.
 
     Returns:
-        The block's state. A unit's children are listed too.
+        The block's state. The children of the course, a section, a subsection or a unit are
+        listed too.
 
     Raises:
         LMSRequestError: Studio refuses the request, or does not hold the block.
@@ -134,7 +135,7 @@ async def get_block_state(client: OpenEdxApiClient, course_id: str, locator: str
     if not isinstance(metadata, dict):
         raise ValueError("Studio's answer for the block holds no settings")
     data = answer.get("data")
-    children = await get_children(client, locator) if get_block_type(locator) == UNIT_CATEGORY else None
+    children = await get_children(client, locator) if get_block_type(locator) in REORDERED_CATEGORIES else None
     display_name = metadata.get("display_name")
     return BlockState(
         str(answer.get("display_name") or ""),
@@ -191,7 +192,7 @@ async def remember_change(
     """List a change to a block that existed before the turn, and keep what the block holds after it.
 
     The change is listed first, so it is never left out. The block is then read again, so the
-    fingerprints match what Studio stores. A unit's children are kept as their usage keys, so an
+    fingerprints match what Studio stores. A block's children are kept as their usage keys, so an
     undo can leave out those the turn created and undid since. When the block cannot be read
     again, no fingerprint is kept, and an undo treats the block as changed since: it is never put
     back blindly. Does nothing for a block that was not kept before the change.

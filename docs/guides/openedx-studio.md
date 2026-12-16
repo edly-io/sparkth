@@ -137,7 +137,11 @@ A turn writes drafts only, and what it may write depends on the page it was sent
   author adds one in Studio. The units and components inside it stay drafts.
   The turn can also change any unit or component of the course. It changes only the sections and
   subsections it created in the same reply: Open edX would publish a change to one that already
-  existed at once.
+  existed at once. The one exception is order: `openedx_reorder_outline_children` puts the
+  sections of the course, the subsections of a section or the units of a subsection in a new
+  order, and Open edX makes that order live for learners at once, as when the author drags a block
+  in Studio's outline. The model is told to do it only when the author asks for a new order or a
+  place, such as "at the start".
 - With `surface` `settings`, the turn can write nothing.
 - On every page a turn sets only these fields on a block that existed before it:
 
@@ -146,7 +150,8 @@ A turn writes drafts only, and what it may write depends on the page it was sent
     | `html` | `data`, `display_name` |
     | `problem` | `data`, `display_name`, `max_attempts`, `showanswer`, `rerandomize`, `show_reset_button` |
     | `vertical` (a unit) | `display_name`, and its order with `openedx_reorder_unit_components` |
-    | `chapter`, `sequential` | `display_name` |
+    | `chapter`, `sequential` | their order only, with `openedx_reorder_outline_children` on the outline page; one the reply created also takes `display_name` |
+    | `course` | its order only, with `openedx_reorder_outline_children` on the outline page |
     | any other component | `display_name` |
 
   A problem's `weight` is left out: Studio answers a weight that was never set with a score it
@@ -168,8 +173,12 @@ A turn writes drafts only, and what it may write depends on the page it was sent
   advanced editor, so Studio's editor shows the new OLX. Asset links of the course, versioned
   (`/assets/courseware/v1/<digest>/asset-v1:...`) or not, with or without a host, are written back
   as `/static/` links, as Studio's editors write them.
-- `openedx_reorder_unit_components` puts a unit's components in a new order. The order must name
-  each component the unit holds, once, and nothing else.
+- `openedx_reorder_unit_components` (`course_id`, `unit_locator`, `children`) puts a unit's
+  components in a new order. `openedx_reorder_outline_children` (`course_id`, `parent_locator`,
+  `children`) does the same for the course block, a section or a subsection. The order must name
+  each block the parent holds, once, and nothing else, so no block is added, dropped or moved to
+  another parent. Each tool refuses the other's kind of parent and names the right one. A unit
+  page reorders only the open unit; the outline order is changed from the outline page.
 - On no page can it create a course page or a second course block (`about`, `static_tab`,
   `course_info`, `course`): Open edX would publish those at once.
 - It can read any block of the course, drafts included. The course tree comes from Studio's own
@@ -194,7 +203,8 @@ comes before the subsections created inside it. `undone` is `false` until the ch
 
 A block that existed before the turn and that the turn changed is one `updated` entry, however
 often it changed. `changed_fields` lists the fields that changed, such as `["data", "display_name"]`,
-or `["children"]` for a reordered unit, and is `null` on a `created` entry. A block the turn
+or `["children"]` for a reordered course, section, subsection or unit, and is `null` on a `created`
+entry. A block the turn
 created and then changed stays one `created` entry. Before the first change, the block is read from
 Studio and kept with the reply, never sent: an undo puts it back from there.
 
@@ -264,12 +274,14 @@ were sent, and returns the reply's whole change set as it is now stored:
   as a component the author or a later reply added, is kept and answered as `failed`. What the
   reply created inside it can still be undone one by one.
 - A block the reply changed gets back each field the reply changed: content, title, settings,
-  or a unit's order. Sparkth first reads the block and compares it with what the reply left. A block
+  or an order. Sparkth first reads the block and compares it with what the reply left. A block
   changed since, by the author or a later reply, is left as it is and answered as `failed`.
-- A unit's order goes back for the components it still holds. A component the reply added and
-  undid first does not stop it. One it added before reordering goes back to its place in the
-  earlier order, and one it added after reordering stays, at the end. A component the author moved
-  since counts as a change after the reply. Created blocks are undone before changed ones in the
+- An order goes back for the blocks the parent still holds, for a unit and for the course, a
+  section or a subsection alike. A block the reply added and undid first does not stop it. One it
+  added before reordering goes back to its place in the earlier order, and one it added after
+  reordering stays, at the end. A block the author moved since counts as a change after the reply.
+  Putting back the order of the course, a section or a subsection is live for learners at once,
+  like the reorder was. Created blocks are undone before changed ones in the
   same request.
 - One block failing does not stop the others. The request still answers 200.
 
@@ -290,7 +302,7 @@ returns a block the reply changed as it was before the reply and as Studio holds
 
 - `display_name` is always there. `data` is there only when the reply changed it, `settings` holds
   only the settings it changed, and `children` (`[{locator, type, display_name}]`) only when it
-  reordered a unit.
+  reordered the block's children.
 - `after` is `null` when the block is gone.
 - A block the reply created, or did not touch, answers 404. So does someone else's reply or a reply
   held at another site. The route is gated like the undo route, and a request that is not a Studio

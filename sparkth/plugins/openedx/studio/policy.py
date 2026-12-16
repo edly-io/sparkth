@@ -23,6 +23,9 @@ OUTLINE_PARENT_CATEGORIES = {
     UNIT_CATEGORY: SUBSECTION_CATEGORY,
 }
 
+# Types whose children a Studio turn may put in a new order, on the outline page.
+REORDERED_CATEGORIES = frozenset({COURSE_CATEGORY, SECTION_CATEGORY, SUBSECTION_CATEGORY, UNIT_CATEGORY})
+
 # Types Compose never creates. A course has one course block, and Open edX publishes the others the
 # moment they exist, as course pages outside the outline.
 NEVER_CREATED_CATEGORIES = frozenset({COURSE_CATEGORY, "about", "static_tab", "course_info"})
@@ -127,8 +130,9 @@ RELEASE_SETTINGS_REFUSED = (
     "Studio. Nothing was created or changed."
 )
 CONTENT_AS_SETTING = (
-    "{fields} cannot be sent as a setting. Send content as data, and put a unit's components in a new order "
-    "with openedx_reorder_unit_components. Nothing was created or changed."
+    "{fields} cannot be sent as a setting. Send content as data, put a unit's components in a new order with "
+    "openedx_reorder_unit_components, and the sections, subsections or units of the outline with "
+    "openedx_reorder_outline_children. Nothing was created or changed."
 )
 PROBLEM_ROOT_REFUSED = (
     "A problem's OLX cannot set {attributes} on its <problem> element. Keep the question in the OLX, and send "
@@ -138,6 +142,10 @@ PROBLEM_ROOT_REFUSED = (
 PROBLEM_ROOT_UNREADABLE = (
     "The <problem> element of this OLX could not be read. Start the OLX with a plain <problem> element whose "
     "attributes are quoted. Nothing was created or changed."
+)
+OUTLINE_ORDER_FROM_UNIT_PAGE = (
+    "From a unit page Compose can put only the open unit's components in a new order. The order of sections, "
+    "subsections and units is changed from the course outline. Nothing was changed."
 )
 TYPE_NOT_CHANGEABLE = "Compose cannot change a block of type '{category}'. Nothing was changed."
 
@@ -265,6 +273,9 @@ def _get_unit_write_refusal_or_none(call: CourseCall, turn: StudioTurn, parent: 
         return NO_UNIT_OPEN
     if call.action is CourseAction.UPDATE:
         locator = call.locator or ""
+        is_reorder = call.fields == {"children"} and not call.setting_keys
+        if is_reorder and get_block_type(locator) in REORDERED_CATEGORIES - {UNIT_CATEGORY}:
+            return OUTLINE_ORDER_FROM_UNIT_PAGE
         refusal = _get_field_refusal_or_none(call, get_block_type(locator), locator in turn.get_created_locators())
         if refusal is not None:
             return refusal
@@ -283,11 +294,16 @@ def _get_outline_write_refusal_or_none(call: CourseCall, turn: StudioTurn) -> st
     subsection in a section, a unit in a subsection and a component in a unit. Any other pairing
     is refused, because Open edX would accept it and publish what it should not. A turn changes
     any unit or component of the course, and only the sections and subsections it created, since
-    Open edX publishes a change to those at once.
+    Open edX publishes a change to those at once. It also puts the children of the course, a
+    section, a subsection or a unit in a new order, which Open edX publishes at once too, as it does
+    when the author drags a block in Studio.
     """
     if call.action is CourseAction.UPDATE:
         locator = call.locator or ""
         category = get_block_type(locator)
+        # Only the reorder tools send children, and they send no settings.
+        if call.fields == {"children"} and not call.setting_keys and category in REORDERED_CATEGORIES:
+            return None
         refusal = _get_field_refusal_or_none(call, category, locator in turn.get_created_locators())
         if refusal is not None:
             return refusal

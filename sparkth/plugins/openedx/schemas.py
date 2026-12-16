@@ -81,6 +81,14 @@ class ReorderUnitArgs(BaseModel):
     )
 
 
+class ReorderOutlineArgs(BaseModel):
+    course_id: str
+    parent_locator: str = Field(description="The usage key of the course block, a section or a subsection.")
+    children: list[str] = Field(
+        description="The usage keys of every block the parent holds now, each once, in the new order."
+    )
+
+
 class PublishContentArgs(BaseModel):
     course_id: str
     locator: str

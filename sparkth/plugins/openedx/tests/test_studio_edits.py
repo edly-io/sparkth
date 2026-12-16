@@ -9,6 +9,7 @@ from sparkth.plugins.compose.lib.studio import StudioTurn
 from sparkth.plugins.openedx.exceptions import StudioToolRefused
 from sparkth.plugins.openedx.schemas import (
     ProblemOrHtmlArgs,
+    ReorderOutlineArgs,
     ReorderUnitArgs,
     UpdateXBlockPayload,
     XBlockPayload,
@@ -23,6 +24,7 @@ from sparkth.plugins.openedx.tests.test_studio_tools import (  # noqa: F401
 from sparkth.plugins.openedx.tools import (
     openedx_create_problem_or_html,
     openedx_create_xblock,
+    openedx_reorder_outline_children,
     openedx_reorder_unit_components,
     openedx_update_xblock,
 )
@@ -77,6 +79,19 @@ async def reorder(studio: FakeStudio, unit: str, children: list[str]) -> dict[st
     payload = ReorderUnitArgs(course_id=COURSE_KEY, unit_locator=unit, children=children)
     with patch("sparkth.lib.http.ClientSession", return_value=studio):
         return await openedx_reorder_unit_components(payload)
+
+
+async def reorder_outline(studio: FakeStudio, parent: str, children: list[str]) -> dict[str, Any]:
+    payload = ReorderOutlineArgs(course_id=COURSE_KEY, parent_locator=parent, children=children)
+    with patch("sparkth.lib.http.ClientSession", return_value=studio):
+        return await openedx_reorder_outline_children(payload)
+
+
+async def create(studio: FakeStudio, parent: str, category: str, display_name: str) -> str:
+    payload = XBlockPayload(course_id=COURSE_KEY, parent_locator=parent, category=category, display_name=display_name)
+    with patch("sparkth.lib.http.ClientSession", return_value=studio):
+        locator: str = (await openedx_create_xblock(payload))["response"]["locator"]
+    return locator
 
 
 def get_entries(turn: StudioTurn | None) -> list[tuple[str, str, list[str] | None]]:
@@ -405,6 +420,109 @@ class TestReorderingAUnit:
 
     async def test_only_a_unit_is_reordered(self) -> None:
         await open_studio_session(get_context("outline", None))
+        studio = get_course()
 
-        with pytest.raises(StudioToolRefused, match="cannot change children on a block of type 'sequential'"):
-            await reorder(get_course(), SUBSECTION, [OTHER_UNIT, UNIT])
+        result = await reorder(studio, SUBSECTION, [OTHER_UNIT, UNIT])
+
+        assert result["error"]["message"] == (
+            "openedx_reorder_unit_components puts the components of a unit in a new order. Use "
+            "openedx_reorder_outline_children for the sections of the course, the subsections of a section or "
+            "the units of a subsection. Nothing was changed."
+        )
+        assert studio.requests == []
+
+
+class TestReorderingTheOutline:
+    async def test_a_new_section_is_put_at_the_start_of_the_course(self) -> None:
+        turn = await open_studio_session(get_context("outline", None))
+        studio = get_course()
+        created = await create(studio, COURSE_BLOCK, "chapter", "Course Learning Objectives")
+
+        result = await reorder_outline(studio, COURSE_BLOCK, [created, SECTION])
+
+        assert result == {"response": {"locator": COURSE_BLOCK, "children": [created, SECTION]}}
+        assert studio.blocks[COURSE_BLOCK].children == [created, SECTION]
+        assert get_entries(turn) == [("created", created, None), ("updated", COURSE_BLOCK, ["children"])]
+        assert turn is not None
+        before = turn.snapshots[COURSE_BLOCK]["before"]["children"]
+        assert [child["locator"] for child in before] == [SECTION, created]
+
+    async def test_a_new_subsection_is_put_first_in_its_section(self) -> None:
+        turn = await open_studio_session(get_context("outline", None))
+        studio = get_course()
+        created = await create(studio, SECTION, "sequential", "Course Learning Objectives")
+
+        await reorder_outline(studio, SECTION, [created, SUBSECTION])
+
+        assert studio.blocks[SECTION].children == [created, SUBSECTION]
+        assert get_entries(turn) == [("created", created, None), ("updated", SECTION, ["children"])]
+
+    async def test_the_units_of_a_subsection_that_existed_are_put_in_a_new_order(self) -> None:
+        turn = await open_studio_session(get_context("outline", None))
+        studio = get_course()
+
+        await reorder_outline(studio, SUBSECTION, [OTHER_UNIT, UNIT])
+
+        assert studio.blocks[SUBSECTION].children == [OTHER_UNIT, UNIT]
+        assert get_entries(turn) == [("updated", SUBSECTION, ["children"])]
+        assert studio.get_changes(SUBSECTION) == [{"children": [OTHER_UNIT, UNIT]}]
+
+    @pytest.mark.parametrize(
+        "children",
+        [[UNIT], [OTHER_UNIT, UNIT, INTRO], [UNIT, UNIT], [OTHER_UNIT, UNIT, UNIT]],
+        ids=["one-left-out", "one-moved-in", "one-twice", "one-twice-with-all"],
+    )
+    async def test_an_order_that_adds_drops_or_repeats_a_block_is_refused(self, children: list[str]) -> None:
+        await open_studio_session(get_context("outline", None))
+        studio = get_course()
+
+        result = await reorder_outline(studio, SUBSECTION, children)
+
+        assert result["error"]["message"] == (
+            "The new order must list each unit the subsection holds now exactly once, and nothing else. "
+            "Nothing was changed."
+        )
+        assert studio.get_changes(SUBSECTION) == []
+
+    @pytest.mark.parametrize("parent", [UNIT, INTRO], ids=["unit", "component"])
+    async def test_only_the_course_a_section_or_a_subsection_is_reordered(self, parent: str) -> None:
+        await open_studio_session(get_context("outline", None))
+        studio = get_course()
+
+        result = await reorder_outline(studio, parent, [INTRO])
+
+        assert result["error"]["message"] == (
+            "openedx_reorder_outline_children puts the sections of the course, the subsections of a section or "
+            "the units of a subsection in a new order. Use openedx_reorder_unit_components for the components "
+            "of a unit. Nothing was changed."
+        )
+        assert studio.requests == []
+
+    async def test_the_outline_is_not_reordered_from_a_unit_page(self) -> None:
+        await open_studio_session(get_context())
+        studio = get_course()
+
+        with pytest.raises(StudioToolRefused, match="only the open unit's components"):
+            await reorder_outline(studio, SUBSECTION, [OTHER_UNIT, UNIT])
+
+        assert studio.get_changes(SUBSECTION) == []
+
+    @pytest.mark.parametrize("parent", [COURSE_BLOCK, SECTION, SUBSECTION], ids=["course", "section", "subsection"])
+    async def test_an_order_sent_as_a_setting_is_refused_on_the_outline(self, parent: str) -> None:
+        await open_studio_session(get_context("outline", None))
+        studio = get_course()
+        payload = UpdateXBlockPayload(course_id=COURSE_KEY, locator=parent, metadata={"children": []})
+
+        with patch("sparkth.lib.http.ClientSession", return_value=studio):
+            with pytest.raises(StudioToolRefused, match="children cannot be sent as a setting"):
+                await openedx_update_xblock(payload)
+
+        assert studio.get_changes(parent) == []
+
+    async def test_an_existing_section_still_keeps_its_title(self) -> None:
+        await open_studio_session(get_context("outline", None))
+        studio = get_course()
+        await reorder_outline(studio, SECTION, [SUBSECTION])
+
+        with pytest.raises(StudioToolRefused):
+            await update(studio, SECTION, display_name="Renamed")

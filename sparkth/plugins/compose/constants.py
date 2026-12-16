@@ -57,9 +57,13 @@ STUDIO_OUTLINE_WRITING_RULE = (
     "component of this course: titles, content, the order of a unit's components with "
     "openedx_reorder_unit_components, and these problem settings: max_attempts, showanswer, rerandomize and "
     "show_reset_button. A block you created in this reply also takes its other settings, such as a problem's "
-    "weight or a video's settings. Sections and subsections that already existed cannot be changed, because "
-    "Open edX would publish the change at once: say so when the author asks, and change the ones you created in "
-    "this reply only."
+    "weight or a video's settings. You can put the sections of the course, the subsections of a section or the "
+    "units of a subsection in a new order with openedx_reorder_outline_children. That order takes effect for "
+    "learners at once, as when the author drags a block in Studio, so change it only when the author asks for a "
+    'new order or a place, such as "at the start" or "after Week 1". To place a new block, create it, then put '
+    "it in place: never create it twice. Sections and subsections that already existed cannot be changed in any "
+    "other way, because Open edX would publish the change at once: say so when the author asks, and change the "
+    "ones you created in this reply only."
 )
 
 # Added on the outline page when the author pointed at a block, such as with "Compose here" on a subsection.

@@ -66,7 +66,7 @@ async def _is_gone(client: OpenEdxApiClient, locator: str, parent: str | None) -
 def _has_changed_since(current: BlockState, change: BlockChange, after: dict[str, Any], created: set[str]) -> bool:
     """Say whether any field the reply changed holds something else now than when the reply ended.
 
-    A unit's order leaves out a block the reply created that is gone now, and expects one it added
+    An order leaves out a block the reply created that is gone now, and expects one it added
     after the reorder at the end, where Studio puts a new block. So undoing one first, or adding one
     later, never stops the order from being put back, and moving one since does.
     """
@@ -86,8 +86,8 @@ def _has_changed_since(current: BlockState, change: BlockChange, after: dict[str
 def _get_restore_body(change: BlockChange, before: BlockState, current: BlockState, course_key: str) -> dict[str, Any]:
     """Return the change that puts back each field the reply changed, as Studio takes it.
 
-    A unit's components go back to their order, and any component the reply added and kept stays,
-    at the end, since Studio refuses an order that leaves a component out.
+    A block's children go back to their order, and any child the reply added and kept stays, at
+    the end, since Studio refuses an order that leaves a child out.
 
     Raises:
         ValueError: The block had no content before, which Studio cannot set back.

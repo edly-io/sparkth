@@ -128,6 +128,19 @@ class TestTheCurrentOpenEdxCourse:
         assert "Only create components inside the open unit" not in section
         assert "The author pointed at" not in section
 
+    def test_the_outline_page_may_put_the_outline_in_a_new_order_only_when_asked(self) -> None:
+        section = render_studio_course_section(get_studio_context("outline"))
+
+        assert "in a new order with openedx_reorder_outline_children" in section
+        assert "takes effect for learners at once" in section
+        assert "only when the author asks for a new order or a place" in section
+        assert "create it, then put it in place: never create it twice" in section
+
+    def test_a_unit_page_never_offers_the_outline_order(self) -> None:
+        section = render_studio_course_section(STUDIO_CONTEXT)
+
+        assert "openedx_reorder_outline_children" not in section
+
     def test_the_outline_page_names_the_block_the_author_pointed_at_as_the_place_to_work(self) -> None:
         subsection = "block-v1:Acme+BIO101+2027+type@sequential+block@sub1"
 

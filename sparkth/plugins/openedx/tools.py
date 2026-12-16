@@ -39,12 +39,22 @@ from sparkth.plugins.openedx.schemas import (
     ListCourseRunsArgs,
     ProblemOrHtmlArgs,
     PublishContentArgs,
+    ReorderOutlineArgs,
     ReorderUnitArgs,
     UpdateXBlockPayload,
     XBlockPayload,
 )
 from sparkth.plugins.openedx.studio.edits import get_portable_data, remember_before_change, remember_change
-from sparkth.plugins.openedx.studio.policy import CourseAction, CourseCall, get_problem_root_attributes
+from sparkth.plugins.openedx.studio.policy import (
+    COURSE_CATEGORY,
+    REORDERED_CATEGORIES,
+    SECTION_CATEGORY,
+    SUBSECTION_CATEGORY,
+    UNIT_CATEGORY,
+    CourseAction,
+    CourseCall,
+    get_problem_root_attributes,
+)
 from sparkth.plugins.openedx.studio.reading import get_children, get_draft_outline, get_unit_components
 from sparkth.plugins.openedx.studio.session import get_studio_site_id_or_none
 from sparkth.plugins.openedx.studio.tool_calls import ANOTHER_COURSE, NO_COURSE_IN_SCOPE, open_studio_client
@@ -65,7 +75,25 @@ UNLISTED_BLOCK = (
 
 # What an agent reads when a new order of a unit's components is not the unit's components.
 REORDER_MISMATCH = (
-    "The new order must list each component the unit holds now exactly once, and nothing else. Nothing was changed."
+    "The new order must list each {child} the {parent} holds now exactly once, and nothing else. Nothing was changed."
+)
+
+# What each block whose children Compose reorders is called, and what its children are called.
+REORDERED_BLOCKS = {
+    COURSE_CATEGORY: ("course", "section"),
+    SECTION_CATEGORY: ("section", "subsection"),
+    SUBSECTION_CATEGORY: ("subsection", "unit"),
+    UNIT_CATEGORY: ("unit", "component"),
+}
+NOT_A_UNIT = (
+    "openedx_reorder_unit_components puts the components of a unit in a new order. Use "
+    "openedx_reorder_outline_children for the sections of the course, the subsections of a section or the units "
+    "of a subsection. Nothing was changed."
+)
+NOT_AN_OUTLINE_PARENT = (
+    "openedx_reorder_outline_children puts the sections of the course, the subsections of a section or the units "
+    "of a subsection in a new order. Use openedx_reorder_unit_components for the components of a unit. Nothing "
+    "was changed."
 )
 
 # What an agent reads with the draft outline of a Studio session, which stops at units.
@@ -732,8 +760,9 @@ async def openedx_update_xblock(payload: UpdateXBlockPayload) -> dict[str, Any]:
                 Metadata fields to update (e.g., display_name, weight, max_attempts).
                 Content is never sent here. In Open edX Studio, release dates, visibility, access and
                 grading settings are refused on every block. A block created in this reply takes any
-                other setting. A block that existed before takes its title, its content, a unit's
-                order, and a problem's max_attempts, showanswer, rerandomize and show_reset_button.
+                other setting. A block that existed before takes its title, its content, and a
+                problem's max_attempts, showanswer, rerandomize and show_reset_button. Children are
+                never sent here: an order is changed with the reorder tools.
 
     Returns
     -------
@@ -807,23 +836,56 @@ async def openedx_reorder_unit_components(payload: ReorderUnitArgs) -> dict[str,
     Returns:
         dict[str, Any]: `{"response": {"locator": <str>, "children": [<str>, ...]}}`, or `{"error": {...}}`.
     """
-    call = CourseCall(payload.course_id, CourseAction.UPDATE, payload.unit_locator, fields=frozenset({"children"}))
+    if get_block_type(payload.unit_locator) != UNIT_CATEGORY:
+        return {"error": {"message": NOT_A_UNIT}}
+    return await _reorder_children(payload.course_id, payload.unit_locator, payload.children)
+
+
+async def openedx_reorder_outline_children(payload: ReorderOutlineArgs) -> dict[str, Any]:
+    """
+    Put the sections of an Open edX course, the subsections of a section or the units of a subsection in a new order.
+
+    `parent_locator` is the course block, a section or a subsection. `children` lists the usage key of
+    every block it holds now, each once, in the order they should appear. Nothing is added, removed
+    or moved to another parent: an order that leaves out a block, adds one or lists one twice is
+    refused. Read the course outline first to get the blocks.
+
+    Open edX makes the order of sections, subsections and units live for learners at once, as when
+    the author drags a block in Studio's outline. Change it only when the author asks for a new
+    order or a place, such as "at the start" or "after Week 1". To place a new block, create it,
+    then put it in place with this tool. A unit's components are put in order with the unit tool.
+
+    Returns:
+        dict[str, Any]: `{"response": {"locator": <str>, "children": [<str>, ...]}}`, or `{"error": {...}}`.
+    """
+    if get_block_type(payload.parent_locator) not in REORDERED_CATEGORIES - {UNIT_CATEGORY}:
+        return {"error": {"message": NOT_AN_OUTLINE_PARENT}}
+    return await _reorder_children(payload.course_id, payload.parent_locator, payload.children)
+
+
+async def _reorder_children(course_id: str, parent: str, children: list[str]) -> dict[str, Any]:
+    """Put the blocks a block holds in a new order, keeping the block as it was in a Studio turn.
+
+    The order must hold the same blocks the parent holds now, each once, so no block is added,
+    dropped or moved from another parent.
+    """
+    call = CourseCall(course_id, CourseAction.UPDATE, parent, fields=frozenset({"children"}))
+    parent_name, child_name = REORDERED_BLOCKS[get_block_type(parent)]
     async with await _open_client(call) as client:
         try:
-            current = [child.locator for child in await get_children(client, payload.unit_locator)]
-            if len(payload.children) != len(current) or set(payload.children) != set(current):
-                return {"error": {"message": REORDER_MISMATCH}}
+            current = [child.locator for child in await get_children(client, parent)]
+            if len(children) != len(current) or set(children) != set(current):
+                return {"error": {"message": REORDER_MISMATCH.format(child=child_name, parent=parent_name)}}
             turn = get_studio_turn_or_none()
             if turn is not None:
-                await remember_before_change(client, payload.course_id, payload.unit_locator, turn, None)
-            endpoint = get_xblock_endpoint(payload.course_id, payload.unit_locator)
-            await client.patch(client.studio_url, endpoint, {"children": payload.children})
+                await remember_before_change(client, course_id, parent, turn, None)
+            await client.patch(client.studio_url, get_xblock_endpoint(course_id, parent), {"children": children})
             if turn is not None:
-                await remember_change(client, payload.course_id, payload.unit_locator, {"children"}, turn)
-            return {"response": {"locator": payload.unit_locator, "children": payload.children}}
+                await remember_change(client, course_id, parent, {"children"}, turn)
+            return {"response": {"locator": parent, "children": children}}
 
         except (LMSRequestError, AuthenticationError) as err:
-            return _lms_error(err, prefix="Reordering the unit failed")
+            return _lms_error(err, prefix=f"Reordering the {parent_name} failed")
         except ValueError as err:
             return {"error": {"message": str(err)}}
 
@@ -1166,6 +1228,7 @@ OPENEDX_TOOLS = [
     Tool(openedx_create_problem_or_html, category="openedx-course"),
     Tool(openedx_update_xblock, category="openedx-course"),
     Tool(openedx_reorder_unit_components, category="openedx-course"),
+    Tool(openedx_reorder_outline_children, category="openedx-course"),
     Tool(openedx_publish_content, category="openedx-course"),
     Tool(openedx_get_course_tree_raw, category="openedx-course-tree"),
     Tool(openedx_get_block_contentstore, category="openedx-content-store"),

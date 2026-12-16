@@ -13,8 +13,8 @@ import pytest
 from httpx import AsyncClient
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.plugins.openedx.schemas import ReorderUnitArgs, UpdateXBlockPayload, XBlockPayload
-from sparkth.plugins.openedx.tests.fake_studio import FakeStudio
+from sparkth.plugins.openedx.schemas import ReorderOutlineArgs, ReorderUnitArgs, UpdateXBlockPayload, XBlockPayload
+from sparkth.plugins.openedx.tests.fake_studio import FakeBlock, FakeStudio
 from sparkth.plugins.openedx.tests.studio_helpers import (
     AUTHOR_ID,
     COMPLETE_TURN,
@@ -28,9 +28,20 @@ from sparkth.plugins.openedx.tests.studio_helpers import (
     open_session,
     seed_key,
 )
-from sparkth.plugins.openedx.tests.test_studio_edits import INTRO, OTHER_UNIT, QUIZ, UNIT, VIDEO, get_course
+from sparkth.plugins.openedx.tests.test_studio_edits import (
+    COURSE_BLOCK,
+    INTRO,
+    OTHER_UNIT,
+    QUIZ,
+    SECTION,
+    SUBSECTION,
+    UNIT,
+    VIDEO,
+    get_course,
+)
 from sparkth.plugins.openedx.tools import (
     openedx_create_xblock,
+    openedx_reorder_outline_children,
     openedx_reorder_unit_components,
     openedx_update_xblock,
 )
@@ -65,6 +76,11 @@ def get_reorder(unit: str, children: list[str]) -> Edit:
     return partial(
         openedx_reorder_unit_components, ReorderUnitArgs(course_id=COURSE_KEY, unit_locator=unit, children=children)
     )
+
+
+def get_outline_reorder(parent: str, children: list[str]) -> Edit:
+    payload = ReorderOutlineArgs(course_id=COURSE_KEY, parent_locator=parent, children=children)
+    return partial(openedx_reorder_outline_children, payload)
 
 
 async def answer_after_editing(edits: list[Edit], *args: Any, **kwargs: Any) -> dict[str, Any]:
@@ -262,6 +278,80 @@ class TestRestoringAnOrder:
 
         assert get_results(response) == {UNIT: ("undone", None), added: ("undone", None)}
         assert studio.blocks[UNIT].children == [INTRO, QUIZ, VIDEO]
+
+
+class TestRestoringAnOutlineOrder:
+    async def test_a_subsection_gets_its_units_back_in_their_order(self, client: AsyncClient, key_id: int) -> None:
+        studio = get_course()
+        edits = [get_outline_reorder(SUBSECTION, [OTHER_UNIT, UNIT])]
+        headers, conversation, message = await run_reply(client, studio, key_id, edits, surface="outline")
+
+        response = await undo(client, studio, headers, conversation, message, SUBSECTION)
+
+        assert get_results(response) == {SUBSECTION: ("undone", None)}
+        assert studio.blocks[SUBSECTION].children == [UNIT, OTHER_UNIT]
+        [change] = response.json()["change_set"]
+        assert (change["action"], change["changed_fields"], change["undone"]) == ("updated", ["children"], True)
+
+    async def test_a_section_the_reply_put_first_and_kept_goes_back_to_where_it_was(
+        self, client: AsyncClient, key_id: int
+    ) -> None:
+        studio = get_course()
+        added = "block-v1:Acme+BIO101+2027+type@chapter+block@new1"
+        edits = [get_create(COURSE_BLOCK, "chapter", "Objectives"), get_outline_reorder(COURSE_BLOCK, [added, SECTION])]
+        headers, conversation, message = await run_reply(client, studio, key_id, edits, surface="outline")
+
+        response = await undo(client, studio, headers, conversation, message, COURSE_BLOCK)
+
+        assert get_results(response) == {COURSE_BLOCK: ("undone", None)}
+        assert studio.blocks[COURSE_BLOCK].children == [SECTION, added]
+
+    async def test_a_section_the_reply_added_after_reordering_stays_at_the_end(
+        self, client: AsyncClient, key_id: int
+    ) -> None:
+        studio = get_course()
+        studio.blocks[SECTION].children = [SUBSECTION, "block-v1:Acme+BIO101+2027+type@sequential+block@sub2"]
+        second = studio.blocks[SECTION].children[1]
+        studio.blocks[second] = FakeBlock("sequential", "Photosynthesis")
+        added = "block-v1:Acme+BIO101+2027+type@sequential+block@new1"
+        edits = [get_outline_reorder(SECTION, [second, SUBSECTION]), get_create(SECTION, "sequential", "Objectives")]
+        headers, conversation, message = await run_reply(client, studio, key_id, edits, surface="outline")
+
+        response = await undo(client, studio, headers, conversation, message, SECTION)
+
+        assert get_results(response) == {SECTION: ("undone", None)}
+        assert studio.blocks[SECTION].children == [SUBSECTION, second, added]
+
+    async def test_an_order_the_author_changed_since_is_left_as_it_is(self, client: AsyncClient, key_id: int) -> None:
+        studio = get_course()
+        edits = [get_outline_reorder(SUBSECTION, [OTHER_UNIT, UNIT])]
+        headers, conversation, message = await run_reply(client, studio, key_id, edits, surface="outline")
+        studio.blocks[SUBSECTION].children = [UNIT, OTHER_UNIT]
+        changes_before_undo = len(studio.get_changes(SUBSECTION))
+
+        response = await undo(client, studio, headers, conversation, message, SUBSECTION)
+
+        assert get_results(response) == {SUBSECTION: ("failed", CHANGED_SINCE)}
+        assert len(studio.get_changes(SUBSECTION)) == changes_before_undo
+
+    async def test_a_reordered_subsection_shows_its_units_before_and_now(
+        self, client: AsyncClient, key_id: int
+    ) -> None:
+        studio = get_course()
+        edits = [get_outline_reorder(SUBSECTION, [OTHER_UNIT, UNIT])]
+        headers, conversation, message = await run_reply(client, studio, key_id, edits, surface="outline")
+
+        with patch("sparkth.lib.http.ClientSession", return_value=studio):
+            response = await client.get(
+                DIFF_URL,
+                params={"conversation_id": conversation, "message_id": message, "locator": SUBSECTION},
+                headers=headers,
+            )
+
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert [child["locator"] for child in body["before"]["children"]] == [UNIT, OTHER_UNIT]
+        assert [child["locator"] for child in body["after"]["children"]] == [OTHER_UNIT, UNIT]
 
 
 class TestReviewingAChange:
