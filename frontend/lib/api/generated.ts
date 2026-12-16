@@ -3934,7 +3934,7 @@ export interface components {
          * @description What became of one block an author asked to undo.
          * @enum {string}
          */
-        UndoStatus: "undone" | "already_gone" | "not_in_change_set" | "failed";
+        UndoStatus: "undone" | "already_undone" | "already_gone" | "not_in_change_set" | "failed";
         /**
          * UpdatePluginRequest
          * @description Request model for turning a plugin on or off, for the calling user or for everyone.

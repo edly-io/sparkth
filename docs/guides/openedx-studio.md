@@ -139,21 +139,35 @@ A turn writes drafts only, and what it may write depends on the page it was sent
   subsections it created in the same reply: Open edX would publish a change to one that already
   existed at once.
 - With `surface` `settings`, the turn can write nothing.
-- On every page a turn sets only these fields:
+- On every page a turn sets only these fields on a block that existed before it:
 
     | Block type | Fields |
     | --- | --- |
     | `html` | `data`, `display_name` |
-    | `problem` | `data`, `display_name`, `max_attempts`, `showanswer`, `weight`, `rerandomize`, `show_reset_button` |
+    | `problem` | `data`, `display_name`, `max_attempts`, `showanswer`, `rerandomize`, `show_reset_button` |
     | `vertical` (a unit) | `display_name`, and its order with `openedx_reorder_unit_components` |
     | `chapter`, `sequential` | `display_name` |
     | any other component | `display_name` |
 
-  Release, visibility, access and grading settings, such as `start`, `due`, `visible_to_staff_only`,
-  `group_access`, `graded` and `format`, are refused, on new blocks too. A turn never deletes a block.
+  A problem's `weight` is left out: Studio answers a weight that was never set with a score it
+  computes, so the weight it had could not be put back by an undo.
+  A block the turn created takes any other setting, such as a problem's `weight` or a video's
+  settings, until the reply ends.
+  Release, visibility, access and grading settings are refused on every block, new ones too:
+  `start`, `due`, `graded`, `format`, `graceperiod`, `visible_to_staff_only`, `group_access`,
+  `days_early_for_beta`, `hide_after_due`, `show_correctness`, `hide_from_toc`, `self_paced`,
+  `relative_weeks_due`, `in_entrance_exam`, `is_entrance_exam`, `is_time_limited`,
+  `default_time_limit_minutes`, `is_proctored_enabled`, `is_practice_exam`, `is_onboarding_exam`,
+  `exam_review_rules`, `course_staff_only` and `xml_attributes`. So are `data` and `children` sent
+  as settings. A turn never deletes a block.
+- A problem's OLX may set only `display_name`, `max_attempts`, `showanswer`, `rerandomize` and
+  `show_reset_button` on its root `<problem>` element, since Open edX turns each root attribute
+  into a setting on export and import. Any other attribute is refused, when the problem is created
+  or changed, and so is OLX whose `<problem>` element cannot be read.
 - A problem whose OLX changes loses its markdown, as when the author saves it from Studio's
-  advanced editor, so Studio's editor shows the new OLX. Asset links are written back as
-  `/static/` links, as Studio's editors write them.
+  advanced editor, so Studio's editor shows the new OLX. Asset links of the course, versioned
+  (`/assets/courseware/v1/<digest>/asset-v1:...`) or not, with or without a host, are written back
+  as `/static/` links, as Studio's editors write them.
 - `openedx_reorder_unit_components` puts a unit's components in a new order. The order must name
   each component the unit holds, once, and nothing else.
 - On no page can it create a course page or a second course block (`about`, `static_tab`,
@@ -236,7 +250,8 @@ were sent, and returns the reply's whole change set as it is now stored:
 | `status` | Meaning |
 | --- | --- |
 | `undone` | Studio deleted the block, or put back what the reply changed in it. |
-| `already_gone` | The block was undone before, went with a block it was inside, or is gone from Studio. |
+| `already_undone` | The reply changed the block and it was put back before. Nothing is touched. |
+| `already_gone` | A block the reply created was undone before, went with a block it was inside, or is gone from Studio. A block the reply changed is gone from Studio, so nothing was put back and its entry stays `undone: false`. |
 | `not_in_change_set` | The reply does not list the block as created or changed. Nothing is touched. |
 | `failed` | The block now holds content the reply did not create, it changed after the reply, or Studio could not delete or restore it. `detail` is a sentence for the author. |
 
@@ -252,8 +267,10 @@ were sent, and returns the reply's whole change set as it is now stored:
   or a unit's order. Sparkth first reads the block and compares it with what the reply left. A block
   changed since, by the author or a later reply, is left as it is and answered as `failed`.
 - A unit's order goes back for the components it still holds. A component the reply added and
-  undid first does not stop it, and one the reply added and kept stays, at the end. Created blocks
-  are undone before changed ones in the same request.
+  undid first does not stop it. One it added before reordering goes back to its place in the
+  earlier order, and one it added after reordering stays, at the end. A component the author moved
+  since counts as a change after the reply. Created blocks are undone before changed ones in the
+  same request.
 - One block failing does not stop the others. The request still answers 200.
 
 ### Review what a reply changed

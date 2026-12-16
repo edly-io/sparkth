@@ -66,15 +66,17 @@ async def _is_gone(client: OpenEdxApiClient, locator: str, parent: str | None) -
 def _has_changed_since(current: BlockState, change: BlockChange, after: dict[str, Any], created: set[str]) -> bool:
     """Say whether any field the reply changed holds something else now than when the reply ended.
 
-    A unit's order leaves out the blocks the reply created that are gone now, so undoing those
-    first never stops the order from being put back.
+    A unit's order leaves out a block the reply created that is gone now, and expects one it added
+    after the reorder at the end, where Studio puts a new block. So undoing one first, or adding one
+    later, never stops the order from being put back, and moving one since does.
     """
     for name in change.changed_fields or []:
         if name == "children":
             now = current.get_field("children")
-            gone = created - set(now)
-            expected = [locator for locator in after.get("children") or [] if locator not in gone]
-            if now != expected:
+            reordered = after.get("children") or []
+            kept = [locator for locator in reordered if locator in now or locator not in created]
+            added = [locator for locator in now if locator in created and locator not in reordered]
+            if now != kept + added:
                 return True
         elif get_fingerprint(current.get_field(name)) != after.get(name):
             return True

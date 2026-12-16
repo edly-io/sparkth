@@ -68,6 +68,9 @@ class FakeStudio:
             "has_children": block.category in ("course", "chapter", "sequential", "vertical"),
             "metadata": {**block.metadata, **({"display_name": block.display_name} if block.display_name else {})},
         }
+        if block.category == "problem":
+            # Studio answers a problem's weight with its score when it was never set.
+            info["metadata"].setdefault("weight", 1)
         if block.data is not None:
             info["data"] = block.data
         return info

@@ -82,7 +82,7 @@ async def _restore_blocks(
     for locator in locators:
         change = updated[locator]
         if change.undone:
-            results[locator] = UndoResult(locator=locator, status=UndoStatus.ALREADY_GONE)
+            results[locator] = UndoResult(locator=locator, status=UndoStatus.ALREADY_UNDONE)
         elif expired is not None:
             results[locator] = UndoResult(locator=locator, status=UndoStatus.FAILED, detail=expired)
         else:
@@ -248,7 +248,8 @@ async def undo_changes(
 
     removed = {locator for locator, result in deleted.items() if result.status is not UndoStatus.FAILED}
     undone = removed.union(*(_get_blocks_inside(locator, created) for locator in removed))
-    undone |= {locator for locator, result in restored.items() if result.status is not UndoStatus.FAILED}
+    # A changed block that is gone was never put back, so its change is not marked undone.
+    undone |= {locator for locator, result in restored.items() if result.status is UndoStatus.UNDONE}
     not_listed = str(_("Compose did not create or change this block in this reply."))
     rejected = UndoStatus.NOT_IN_CHANGE_SET
     found = {**deleted, **restored}

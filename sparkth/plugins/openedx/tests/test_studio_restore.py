@@ -136,7 +136,7 @@ class TestRestoringAChangedBlock:
         self, client: AsyncClient, key_id: int
     ) -> None:
         studio = get_course()
-        edits = [get_update(QUIZ, "<problem><p>New?</p></problem>", max_attempts=5, weight=2)]
+        edits = [get_update(QUIZ, "<problem><p>New?</p></problem>", max_attempts=5, showanswer="never")]
         headers, conversation, message = await run_reply(client, studio, key_id, edits)
 
         response = await undo(client, studio, headers, conversation, message, QUIZ)
@@ -145,6 +145,8 @@ class TestRestoringAChangedBlock:
         quiz = studio.blocks[QUIZ]
         assert quiz.data == "<problem><p>Q?</p></problem>"
         assert quiz.metadata == {"max_attempts": 2, "markdown": "Q?", "markdown_edited": True}
+        # Studio answered a weight that was never set, and it is not written back.
+        assert all("weight" not in (body.get("metadata") or {}) for body in studio.get_changes(QUIZ))
 
     async def test_a_block_changed_after_the_reply_is_left_as_it_is(self, client: AsyncClient, key_id: int) -> None:
         studio = get_course()
@@ -167,10 +169,49 @@ class TestRestoringAChangedBlock:
         response = await undo(client, studio, headers, conversation, message, INTRO)
 
         assert get_results(response) == {INTRO: ("already_gone", None)}
+        assert response.json()["change_set"][0]["undone"] is False
+
+    async def test_a_block_put_back_already_says_so(self, client: AsyncClient, key_id: int) -> None:
+        studio = get_course()
+        headers, conversation, message = await run_reply(client, studio, key_id, [get_update(INTRO, "<p>Mine.</p>")])
+        await undo(client, studio, headers, conversation, message, INTRO)
+        writes = len(studio.get_changes(INTRO))
+
+        response = await undo(client, studio, headers, conversation, message, INTRO)
+
+        assert get_results(response) == {INTRO: ("already_undone", None)}
         assert response.json()["change_set"][0]["undone"] is True
+        assert len(studio.get_changes(INTRO)) == writes
 
 
 class TestRestoringAnOrder:
+    async def test_a_component_the_reply_added_after_reordering_does_not_block_the_order(
+        self, client: AsyncClient, key_id: int
+    ) -> None:
+        studio = get_course()
+        added = "block-v1:Acme+BIO101+2027+type@html+block@new1"
+        edits = [get_reorder(UNIT, [VIDEO, QUIZ, INTRO]), get_create(UNIT, "html", "Summary")]
+        headers, conversation, message = await run_reply(client, studio, key_id, edits)
+
+        response = await undo(client, studio, headers, conversation, message, UNIT)
+
+        assert get_results(response) == {UNIT: ("undone", None)}
+        assert studio.blocks[UNIT].children == [INTRO, QUIZ, VIDEO, added]
+
+    async def test_a_component_the_reply_added_and_the_author_moved_since_is_a_change(
+        self, client: AsyncClient, key_id: int
+    ) -> None:
+        studio = get_course()
+        added = "block-v1:Acme+BIO101+2027+type@html+block@new1"
+        edits = [get_reorder(UNIT, [VIDEO, QUIZ, INTRO]), get_create(UNIT, "html", "Summary")]
+        headers, conversation, message = await run_reply(client, studio, key_id, edits)
+        studio.blocks[UNIT].children = [added, VIDEO, QUIZ, INTRO]
+
+        response = await undo(client, studio, headers, conversation, message, UNIT)
+
+        assert get_results(response) == {UNIT: ("failed", CHANGED_SINCE)}
+        assert studio.blocks[UNIT].children == [added, VIDEO, QUIZ, INTRO]
+
     async def test_a_unit_gets_its_components_back_in_their_order(self, client: AsyncClient, key_id: int) -> None:
         studio = get_course()
         edits = [get_reorder(UNIT, [VIDEO, QUIZ, INTRO])]
