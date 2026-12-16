@@ -541,14 +541,15 @@ names it as `parent`, and its function lists the picked parent's objects:
 
 ```ts
 // plugins/exampleplugin/src/slots/scopes.ts
-import { PLUGIN_PERMISSION_SCOPES, type PluginPermissionScope } from "@/lib/permissions/slots";
+import { PLUGIN_PERMISSION_SCOPES } from "@/lib/permissions/slots";
+import type { ScopeObject } from "@/lib/permissions/types";
 import { listCoursesOfOwner } from "@/plugins/exampleplugin/src/client";
 import { EXAMPLEPLUGIN_PLUGIN_NAME } from "@/plugins/exampleplugin/src/constants";
 
-const listCourseObjects: PluginPermissionScope["listObjects"] = async (token, ownerId) => {
+async function listCourseObjects(token: string, ownerId?: string): Promise<ScopeObject[]> {
   const courses = await listCoursesOfOwner(token, Number(ownerId));
   return courses.map(({ id, title }) => ({ id, name: title }));
-};
+}
 
 PLUGIN_PERMISSION_SCOPES.set(EXAMPLEPLUGIN_PLUGIN_NAME, [
   { name: "example_course", parent: "user", listObjects: listCourseObjects },
