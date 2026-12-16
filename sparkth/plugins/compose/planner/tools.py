@@ -17,6 +17,7 @@ from sparkth.lib.i18n import gettext
 from sparkth.lib.rag import SectionSelection
 from sparkth.plugins.compose.constants import (
     AGENT_PROPOSED_CALL_METADATA_KEY,
+    APPROVED_CALL_METADATA_KEY,
     MAX_PLAN_STEPS,
     PLAN_TASK_MAX_CHARS,
     PLAN_TASK_PATTERN,
@@ -152,7 +153,8 @@ def _graph_runner(
     call failed, when its agent reported it failed, or when its agent was to give a structured response
     and gave none. A step whose agent proposed a call is in progress. A report of finished or failed
     made in the same reply does not count, because the change has not been made yet. A step whose agent
-    proposed a call has failed, and nothing is proposed, when another call of the same reply failed.
+    proposed a call has failed, and nothing is proposed, when another call of the same reply failed. A
+    step whose approved call failed is in progress too.
 
     Args:
         agent: The agent that performs the step.
@@ -208,6 +210,13 @@ def _graph_runner(
         # A step whose agent proposed a call is in progress. A report of finished or failed made in the same
         # reply does not count, because the change has not been made yet.
         if agent_proposed_call is not None and outcome is not StepOutcome.RETURNED_TO_PLANNER:
+            outcome = StepOutcome.IN_PROGRESS
+        # A step whose approved call failed is in progress too, so the author's next message goes back to its agent.
+        approved_call_failed = any(
+            {TOOL_FAILURE_METADATA_KEY, APPROVED_CALL_METADATA_KEY} <= set(result.response_metadata)
+            for result in tool_results
+        )
+        if approved_call_failed and outcome is not StepOutcome.RETURNED_TO_PLANNER:
             outcome = StepOutcome.IN_PROGRESS
         update: dict[str, Any] = {
             "type": TurnEventType.STEP_STATUS_UPDATED,

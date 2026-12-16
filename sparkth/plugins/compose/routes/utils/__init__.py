@@ -4,9 +4,11 @@ from typing import Any
 
 from pydantic import TypeAdapter, ValidationError
 
+from sparkth.lib.i18n import gettext
 from sparkth.lib.log import get_logger
 from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.models import Message
+from sparkth.plugins.compose.planner.types import AgentProposedCall
 
 logger = get_logger(__name__)
 
@@ -42,6 +44,24 @@ def get_agent_in_progress_or_none(conversation_messages: Sequence[Message], agen
         return None
     name = parse_metadata_value(latest_reply.model_metadata, "agent_in_progress")
     return name if any(agent.name == name for agent in agents) else None
+
+
+def get_approved_call_or_none(
+    conversation_messages: Sequence[Message], author_message: str
+) -> AgentProposedCall | None:
+    """Get the call the author approved with ``author_message``, from the conversation's latest reply.
+
+    Args:
+        conversation_messages: The conversation's saved messages.
+        author_message: The author's message.
+
+    Returns:
+        The call saved with the latest reply when ``author_message`` is the Confirm choice, with or without spaces
+        around it. Otherwise None, also when the reply has no call or its call can't be read.
+    """
+    if author_message.strip() != gettext("Confirm"):
+        return None
+    return get_saved_value_or_none(conversation_messages, "agent_proposed_call", TypeAdapter(AgentProposedCall))
 
 
 def get_saved_value_or_none[T](conversation_messages: Sequence[Message], key: str, adapter: TypeAdapter[T]) -> T | None:
