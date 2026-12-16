@@ -4,7 +4,6 @@ This module was generated with LLM (Claude) assistance.
 """
 
 from functools import partial
-from urllib.parse import quote
 
 from aiohttp import ClientError
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -22,6 +21,7 @@ from sparkth.plugins.openedx.sites import get_enabled_site
 from sparkth.plugins.openedx.studio.cache import get_author_token_or_none
 from sparkth.plugins.openedx.studio.client import StudioAuthorClient, get_session_expired_error
 from sparkth.plugins.openedx.studio.course_access import get_verified_course_access
+from sparkth.plugins.openedx.studio.reading import get_children
 from sparkth.plugins.openedx.studio.schemas import UndoChangesRequest, UndoChangesResponse, UndoResult
 
 logger = get_logger(__name__)
@@ -58,23 +58,6 @@ def _get_blocks_inside(locator: str, created: dict[str, BlockChange]) -> set[str
     return inside
 
 
-async def _get_children(client: OpenEdxApiClient, locator: str) -> list[str]:
-    """Return the usage keys of the blocks a block holds in Studio right now, drafts included.
-
-    Raises:
-        LMSRequestError: Studio refuses the request.
-        ValueError: Studio's answer does not list the children by usage key.
-    """
-    answer = await client.get(client.studio_url, f"api/contentstore/v1/container/{quote(locator, safe='')}/children")
-    children = answer.get("children")
-    if not isinstance(children, list):
-        raise ValueError("Studio's answer lists no children")
-    keys = [child.get("block_id") if isinstance(child, dict) else None for child in children]
-    if not all(isinstance(key, str) for key in keys):
-        raise ValueError("Studio's answer names a child without a usage key")
-    return [key for key in keys if isinstance(key, str)]
-
-
 async def _holds_other_content(client: OpenEdxApiClient, locator: str, created: dict[str, BlockChange]) -> bool:
     """Say whether a block holds, at any depth, a block the reply did not create.
 
@@ -84,8 +67,8 @@ async def _holds_other_content(client: OpenEdxApiClient, locator: str, created: 
         LMSRequestError: Studio refuses to list a block's children.
         ValueError: Studio's answer cannot be read.
     """
-    for child in await _get_children(client, locator):
-        if child not in created or await _holds_other_content(client, child, created):
+    for child in await get_children(client, locator):
+        if child.locator not in created or await _holds_other_content(client, child.locator, created):
             return True
     return False
 

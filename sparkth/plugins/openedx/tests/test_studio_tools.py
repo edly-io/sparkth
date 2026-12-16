@@ -71,6 +71,10 @@ NEW_HTML = "block-v1:Acme+BIO101+2027+type@html+block@new"
 OTHER_COURSE = "course-v1:Acme+CHEM200+2027"
 OTHER_COURSE_UNIT = "block-v1:Acme+CHEM200+2027+type@vertical+block@unit9"
 
+COURSE_ROOT = "block-v1:Acme+BIO101+2027+type@course+block@course"
+# Studio's draft outline of a course that holds nothing yet.
+EMPTY_OUTLINE = json.dumps({"course_structure": {"id": COURSE_ROOT, "category": "course", "display_name": "Biology"}})
+
 pytestmark = pytest.mark.usefixtures("fake_redis")
 
 
@@ -136,7 +140,7 @@ def get_error(result: dict[str, Any]) -> str:
 class TestTheForwardedAuthorToken:
     async def test_a_tool_calls_the_sites_urls_with_the_authors_cached_token(self) -> None:
         await open_studio_session(get_context())
-        http = get_studio_http(http_response(200, '{"blocks": {}}'))
+        http = get_studio_http(http_response(200, EMPTY_OUTLINE))
 
         with (
             patch("sparkth.lib.http.ClientSession", return_value=http),
@@ -144,8 +148,8 @@ class TestTheForwardedAuthorToken:
         ):
             result = await openedx_get_course_tree_raw(CourseTreeRequest(course_id=COURSE_KEY))
 
-        assert result == {"response": {"blocks": {}}}
-        assert get_requests(http) == [("GET", f"{LMS}/api/courses/v1/blocks/")]
+        assert result["response"]["outline"]["locator"] == COURSE_ROOT
+        assert get_requests(http) == [("GET", f"{STUDIO}/api/contentstore/v1/course_index/{COURSE_KEY}")]
         assert http.request.call_args.kwargs["headers"]["Authorization"] == f"Jwt {AUTHOR_TOKEN}"
         load_config.assert_not_awaited()
 
@@ -225,12 +229,12 @@ class TestTheCourseInScope:
 
     async def test_an_expired_access_answer_is_asked_for_again_with_the_authors_token_and_cached(self) -> None:
         await open_studio_session(get_context(), with_access=False)
-        http = get_studio_http(http_response(200, json.dumps(get_access_body())), http_response(200, '{"blocks": {}}'))
+        http = get_studio_http(http_response(200, json.dumps(get_access_body())), http_response(200, EMPTY_OUTLINE))
 
         with patch("sparkth.lib.http.ClientSession", return_value=http):
             result = await openedx_get_course_tree_raw(CourseTreeRequest(course_id=COURSE_KEY))
 
-        assert result == {"response": {"blocks": {}}}
+        assert result["response"]["outline"]["locator"] == COURSE_ROOT
         assert get_requests(http)[0] == ("GET", f"{STUDIO}/api/sparkth/v1/courses/{COURSE_KEY}/access")
         assert http.request.call_args_list[0].kwargs["headers"]["Authorization"] == f"Jwt {AUTHOR_TOKEN}"
         cached = await get_cached_course_access_or_none(USER_ID, SITE_ID, COURSE_KEY)
@@ -260,6 +264,103 @@ class TestTheCourseInScope:
 
         assert len(get_requests(http)) == 1
         assert await get_cached_course_access_or_none(USER_ID, SITE_ID, COURSE_KEY) is None
+
+
+def get_outline_node(locator: str, category: str, name: str, *children: dict[str, Any], **extra: Any) -> dict[str, Any]:
+    """A block as Studio's outline lists it, with the many fields the tools leave out."""
+    node: dict[str, Any] = {
+        "id": locator,
+        "display_name": name,
+        "category": category,
+        "has_children": True,
+        "has_changes": False,
+        "published": True,
+        "studio_url": "/course/x",
+        "user_partitions": [{"id": 50}],
+        **extra,
+    }
+    if children:
+        node["child_info"] = {"category": children[0]["category"], "children": list(children)}
+    return node
+
+
+class TestReadingTheDraftCourse:
+    async def test_the_course_tree_is_studios_draft_outline_down_to_units(self) -> None:
+        await open_studio_session(get_context())
+        unit = get_outline_node(UNIT, "vertical", "Glycolysis", has_changes=True, published=False)
+        subsection = get_outline_node(SUBSECTION, "sequential", "Respiration", unit)
+        section = get_outline_node("block-v1:Acme+BIO101+2027+type@chapter+block@s0", "chapter", "Week 1", subsection)
+        course = get_outline_node("block-v1:Acme+BIO101+2027+type@course+block@course", "course", "Biology", section)
+        http = get_studio_http(http_response(200, json.dumps({"course_structure": course, "language_code": "en"})))
+
+        with patch("sparkth.lib.http.ClientSession", return_value=http):
+            result = await openedx_get_course_tree_raw(CourseTreeRequest(course_id=COURSE_KEY))
+
+        assert get_requests(http) == [("GET", f"{STUDIO}/api/contentstore/v1/course_index/{COURSE_KEY}")]
+        outline = result["response"]["outline"]
+        assert (outline["locator"], outline["type"], outline["display_name"]) == (course["id"], "course", "Biology")
+        found_unit = outline["children"][0]["children"][0]["children"][0]
+        assert found_unit == {
+            "locator": UNIT,
+            "type": "vertical",
+            "display_name": "Glycolysis",
+            "has_unpublished_changes": True,
+            "children": [],
+        }
+        assert "openedx_get_block_contentstore" in result["response"]["note"]
+
+    async def test_an_outline_studio_answers_in_another_shape_is_an_error(self) -> None:
+        await open_studio_session(get_context())
+        http = get_studio_http(http_response(200, json.dumps({"language_code": "en"})))
+
+        with patch("sparkth.lib.http.ClientSession", return_value=http):
+            result = await openedx_get_course_tree_raw(CourseTreeRequest(course_id=COURSE_KEY))
+
+        assert "error" in result
+
+    async def test_reading_a_unit_lists_its_draft_components_without_their_content(self) -> None:
+        await open_studio_session(get_context())
+        listed = {
+            "children": [
+                {"block_id": EXISTING_HTML, "block_type": "html", "name": "Intro", "user_partitions": [{"id": 50}]},
+                {"block_id": NEW_HTML, "block_type": "html", "name": "Summary", "render_error": ""},
+            ],
+            "is_published": False,
+        }
+        unit = {"id": UNIT, "display_name": "Glycolysis", "category": "vertical", "has_children": True, "data": ""}
+        http = get_studio_http(http_response(200, json.dumps(unit)), http_response(200, json.dumps(listed)))
+
+        with patch("sparkth.lib.http.ClientSession", return_value=http):
+            result = await openedx_get_block_contentstore(BlockContentArgs(course_id=COURSE_KEY, locator=UNIT))
+
+        assert [url for _method, url in get_requests(http)][1].endswith("/children")
+        assert f"{STUDIO}/api/contentstore/v1/container/" in get_requests(http)[1][1]
+        assert result["response"]["children"] == [
+            {"locator": EXISTING_HTML, "type": "html", "display_name": "Intro"},
+            {"locator": NEW_HTML, "type": "html", "display_name": "Summary"},
+        ]
+        assert result["response"]["display_name"] == "Glycolysis"
+
+    async def test_reading_a_component_asks_for_no_children(self) -> None:
+        await open_studio_session(get_context())
+        block = {"id": EXISTING_HTML, "category": "html", "has_children": False, "data": "<p>Hi</p>"}
+        http = get_studio_http(http_response(200, json.dumps(block)))
+
+        with patch("sparkth.lib.http.ClientSession", return_value=http):
+            result = await openedx_get_block_contentstore(BlockContentArgs(course_id=COURSE_KEY, locator=EXISTING_HTML))
+
+        assert result == {"response": block}
+        assert len(get_requests(http)) == 1
+
+    async def test_a_unit_whose_components_studio_cannot_list_is_an_error(self) -> None:
+        await open_studio_session(get_context())
+        unit = {"id": UNIT, "category": "vertical", "has_children": True}
+        http = get_studio_http(http_response(200, json.dumps(unit)), http_response(500, "boom"))
+
+        with patch("sparkth.lib.http.ClientSession", return_value=http):
+            result = await openedx_get_block_contentstore(BlockContentArgs(course_id=COURSE_KEY, locator=UNIT))
+
+        assert result["error"]["status_code"] == 500
 
 
 class TestWhatAStudioSessionNeverDoes:

@@ -43,6 +43,7 @@ from sparkth.plugins.openedx.schemas import (
     XBlockPayload,
 )
 from sparkth.plugins.openedx.studio.policy import CourseAction, CourseCall
+from sparkth.plugins.openedx.studio.reading import get_children, get_draft_outline
 from sparkth.plugins.openedx.studio.session import get_studio_site_id_or_none
 from sparkth.plugins.openedx.studio.tool_calls import ANOTHER_COURSE, NO_COURSE_IN_SCOPE, open_studio_client
 
@@ -58,6 +59,12 @@ ESCAPED_HTML_DOCUMENT = re.compile(r"\s*&lt;\s*[a-zA-Z!].*&gt;\s*", re.DOTALL)
 UNLISTED_BLOCK = (
     "Studio did not say which block it created, so it could not be listed among this reply's changes. "
     "Tell the author to check the course in Studio for a block they did not expect."
+)
+
+# What an agent reads with the draft outline of a Studio session, which stops at units.
+DRAFT_OUTLINE_NOTE = (
+    "This is the course as the author sees it in Studio, drafts included, down to its units. A unit lists no "
+    "components here: read the unit with openedx_get_block_contentstore to see them."
 )
 
 # What an agent reads when it is asked to publish in a Studio session.
@@ -855,6 +862,10 @@ async def openedx_get_course_tree_raw(payload: CourseTreeRequest) -> dict[str, A
 
     async with await _open_client(CourseCall(payload.course_id, CourseAction.READ)) as client:
         try:
+            if get_studio_site_id_or_none() is not None:
+                # The LMS serves the published course only, and a Studio author works on drafts.
+                outline = await get_draft_outline(client, payload.course_id)
+                return {"response": {"outline": outline, "note": DRAFT_OUTLINE_NOTE}}
             response = await client.get(client.base_url, "api/courses/v1/blocks/", params)
 
             return {"response": response}
@@ -903,6 +914,10 @@ async def openedx_get_block_contentstore(payload: BlockContentArgs) -> dict[str,
     async with await _open_client(call) as client:
         try:
             response = await client.get(client.studio_url, endpoint)
+            if get_studio_site_id_or_none() is not None and response.get("has_children"):
+                # Studio's answer for a block leaves its children out, so a unit would read as empty.
+                children = await get_children(client, payload.locator)
+                response["children"] = [asdict(child) for child in children]
 
             return {"response": response}
 
