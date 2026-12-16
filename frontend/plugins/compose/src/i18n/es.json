@@ -51,7 +51,7 @@
     "detachFailed": "No se pudo quitar \"{name}\". Inténtalo de nuevo.",
     "scopes": {
       "conversation": {
-        "description": "Solo una conversación."
+        "description": "Una conversación de chat en Compose."
       }
     }
   }
