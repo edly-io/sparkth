@@ -124,6 +124,13 @@ class TestTheCurrentOpenEdxCourse:
 
         assert "Give every block you create a short display name" in section
 
+    def test_the_section_says_the_course_can_be_read_and_how(self) -> None:
+        section = render_studio_course_section(STUDIO_CONTEXT)
+
+        assert "What is already in this course can be read" in section
+        assert "Never tell the author the course cannot be read" in section
+        assert "read the block itself, which lists the blocks inside it, then read each of those" in section
+
     def test_a_page_without_a_block_or_a_selection_says_so(self) -> None:
         context = StudioTurnContext.model_validate(
             {"site_id": "edly-acme", "course_key": "course-v1:Acme+BIO101+2027", "surface": "outline"}
