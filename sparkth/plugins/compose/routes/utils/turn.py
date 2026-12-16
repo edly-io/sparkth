@@ -78,7 +78,11 @@ from sparkth.plugins.compose.schemas import (
     ConversationTurnRequest,
     ConversationTurnResponse,
 )
-from sparkth.plugins.compose.studio import authorize_studio_turn, get_change_set_or_none
+from sparkth.plugins.compose.studio import (
+    authorize_studio_turn,
+    get_change_set_or_none,
+    get_change_snapshots_or_none,
+)
 from sparkth.plugins.compose.types import StudioPlacement
 from sparkth.plugins.compose.uploaded_files import update_file_context
 
@@ -624,6 +628,7 @@ async def _complete_reply(
         tokens_used=tokens_used,
         metadata=response.get("metadata"),
         change_set=change_set,
+        change_snapshots=get_change_snapshots_or_none(turn.studio_turn),
     )
     if change_set is not None:
         turn.change_set_message_ids.append(cast(int, assistant_message.id))
@@ -744,6 +749,7 @@ async def _record_provider_failure(turn: _Turn, exc: Exception) -> str:
         content=detail,
         is_error=True,
         change_set=change_set,
+        change_snapshots=get_change_snapshots_or_none(turn.studio_turn) if change_set is not None else None,
     )
     if change_set is not None:
         turn.change_set_message_ids.append(cast(int, error_message.id))
@@ -839,6 +845,7 @@ async def _keep_unlisted_changes(turn: _Turn) -> None:
             content=str(_("The reply could not be generated. Please try again.")),
             is_error=True,
             change_set=get_change_set_or_none(turn.studio_turn),
+            change_snapshots=get_change_snapshots_or_none(turn.studio_turn),
         )
     except SQLAlchemyError:
         logger.exception("Failed to store the change set of the failed turn in conversation %s", turn.conversation_id)

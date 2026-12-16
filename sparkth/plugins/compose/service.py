@@ -209,6 +209,7 @@ class ComposeService:
         metadata: dict[str, Any] | None = None,
         is_error: bool = False,
         change_set: list[dict[str, Any]] | None = None,
+        change_snapshots: dict[str, Any] | None = None,
     ) -> Message:
         """Store a message in a conversation and commit it.
 
@@ -223,6 +224,8 @@ class ComposeService:
             is_error: Whether the message is an error shown to the author.
             change_set: Every course block the turn changed, for a turn sent from an Open edX
                 Studio page; ``None`` for any other turn.
+            change_snapshots: What the plugin that made those changes keeps about them, never sent to a
+                client; ``None`` when it keeps nothing.
 
         Returns:
             The stored message.
@@ -238,6 +241,7 @@ class ComposeService:
             model_metadata=metadata_json,
             is_error=is_error,
             change_set=change_set,
+            change_snapshots=change_snapshots,
         )
 
         session.add(message)

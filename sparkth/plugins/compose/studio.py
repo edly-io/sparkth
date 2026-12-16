@@ -58,6 +58,20 @@ def get_change_set_or_none(studio_turn: StudioTurn | None) -> list[dict[str, Any
     return [change.model_dump(mode="json") for change in studio_turn.changes]
 
 
+def get_change_snapshots_or_none(studio_turn: StudioTurn | None) -> dict[str, Any] | None:
+    """Return what the tools kept about a turn's changes for themselves, in the form it is stored in.
+
+    Args:
+        studio_turn: The Studio turn in progress, or ``None`` for a turn not sent from a Studio page.
+
+    Returns:
+        The records by usage key, or ``None`` when the tools kept none.
+    """
+    if studio_turn is None or not studio_turn.snapshots:
+        return None
+    return dict(studio_turn.snapshots)
+
+
 def _has_attachment(message: ChatMessage) -> bool:
     """Say whether a message carries anything besides text, such as a document or an image."""
     if isinstance(message.content, str):

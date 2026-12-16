@@ -2312,12 +2312,16 @@ export interface components {
          *         display_name: The block's title as the author sees it.
          *         parent_locator: The usage key of the block's parent; absent when it is not known.
          *         course_key: The course the block belongs to.
-         *         undone: Whether the change was undone after the turn, so the block is gone again.
+         *         undone: Whether the change was undone after the turn, so the block is as it was before.
+         *         changed_fields: The fields an update changed, such as ``data`` or ``display_name``; absent
+         *             for a block the turn created.
          */
         BlockChange: {
             action: components["schemas"]["ChangeAction"];
             /** Block Type */
             block_type: string;
+            /** Changed Fields */
+            changed_fields?: string[] | null;
             /** Course Key */
             course_key: string;
             /** Display Name */
@@ -4971,6 +4975,8 @@ export interface operations {
                             action: "created" | "updated" | "deleted";
                             /** Block Type */
                             block_type: string;
+                            /** Changed Fields */
+                            changed_fields?: string[] | null;
                             /** Course Key */
                             course_key: string;
                             /** Display Name */
@@ -5304,6 +5310,8 @@ export interface operations {
                             action: "created" | "updated" | "deleted";
                             /** Block Type */
                             block_type: string;
+                            /** Changed Fields */
+                            changed_fields?: string[] | null;
                             /** Course Key */
                             course_key: string;
                             /** Display Name */

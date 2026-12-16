@@ -65,7 +65,7 @@ from sparkth.plugins.compose.schemas import (
     ToolExecutionEvent,
 )
 from sparkth.plugins.compose.service import ComposeService
-from sparkth.plugins.compose.studio import get_change_set_or_none
+from sparkth.plugins.compose.studio import get_change_set_or_none, get_change_snapshots_or_none
 
 logger = get_logger(__name__)
 
@@ -454,6 +454,7 @@ class ComposeStreamProcessor:
             content=error_text,
             is_error=True,
             change_set=change_set,
+            change_snapshots=get_change_snapshots_or_none(self.studio_turn) if change_set is not None else None,
         )
         if change_set is not None:
             self.is_change_set_stored = True
@@ -738,6 +739,7 @@ class ComposeStreamProcessor:
             content=full_response,
             metadata=metadata if metadata else None,
             change_set=change_set,
+            change_snapshots=get_change_snapshots_or_none(self.studio_turn),
         )
         self.is_change_set_stored = change_set is not None
         await self._emit_change_set()

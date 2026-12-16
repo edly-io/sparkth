@@ -448,6 +448,7 @@ class TestWritesAreLimitedToTheOpenUnit:
                 "parent_locator": UNIT,
                 "course_key": COURSE_KEY,
                 "undone": False,
+                "changed_fields": None,
             }
         ]
 

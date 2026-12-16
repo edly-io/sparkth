@@ -8,6 +8,7 @@ which changes no longer stand, so a reloaded conversation shows them as undone.
 
 from collections.abc import Collection
 from dataclasses import dataclass
+from typing import Any
 from uuid import UUID
 
 from sqlmodel import select
@@ -27,11 +28,13 @@ class StoredChangeSet:
         site_id: The id of the Open edX site the conversation is held at, or ``None`` when it is held at none.
         course_key: The course the conversation is about, or ``None`` when it names none.
         changes: Every block the reply's turn changed, in order.
+        snapshots: What the plugin that made the changes kept about them, by usage key; empty when it kept nothing.
     """
 
     site_id: str | None
     course_key: str | None
     changes: list[BlockChange]
+    snapshots: dict[str, Any]
 
 
 async def _get_reply_with_change_set(
@@ -66,7 +69,7 @@ async def get_stored_change_set(
         session: The database session to read through.
 
     Returns:
-        The reply's changes, and the site and course its conversation is held at.
+        The reply's changes, what was kept about them, and the site and course its conversation is held at.
 
     Raises:
         ChangeSetNotFound: The owner has no such conversation, it has no such message, or the
@@ -74,7 +77,8 @@ async def get_stored_change_set(
     """
     conversation, message = await _get_reply_with_change_set(conversation_uuid, message_id, owner_id, session)
     changes = [BlockChange.model_validate(change) for change in message.change_set or []]
-    return StoredChangeSet(conversation.studio_site_id, conversation.studio_course_key, changes)
+    snapshots = dict(message.change_snapshots or {})
+    return StoredChangeSet(conversation.studio_site_id, conversation.studio_course_key, changes, snapshots)
 
 
 async def mark_changes_undone(
