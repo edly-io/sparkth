@@ -1,9 +1,11 @@
 "use client";
 
-import type { useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { Combobox } from "@/core/components/ui/Combobox";
+import { UserPicker } from "@/core/permissions/components/ui/UserPicker";
 import { useOptionFilter } from "@/core/permissions/hooks";
 import type { ScopeObject } from "@/core/permissions/types";
+import { MIN_SEARCH_QUERY_LENGTH } from "@/core/users/constants";
 import type { ScopeName } from "@/lib/permissions/names";
 
 /** The text a scope's object search shows. */
@@ -90,5 +92,25 @@ export function ScopeObjectSearch({
         emptyMessage={labels.getEmptyMessage(search.trim())}
       />
     </div>
+  );
+}
+
+/** Selects one user as a scope's object. Users are searched for on the server, so they have no list. */
+export function UserScopeObjectSearch({
+  value,
+  onChange,
+}: {
+  value: ScopeObject | null;
+  onChange: (user: ScopeObject | null) => void;
+}) {
+  const t = useTranslations("permissions.assign.scope.users");
+  return (
+    <UserPicker
+      label={t("which")}
+      hint={t("hint", { min: MIN_SEARCH_QUERY_LENGTH })}
+      getNoMatches={(search) => t("noMatches", { search })}
+      selected={value ? [{ id: Number(value.id), name: value.name }] : []}
+      onChange={([user]) => onChange(user ? { id: String(user.id), name: user.name } : null)}
+    />
   );
 }
