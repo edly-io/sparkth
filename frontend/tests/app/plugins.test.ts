@@ -33,17 +33,17 @@ describe("plugin registration", () => {
     expect(named).toEqual([]);
   });
 
-  it("has a source of objects for every scope a plugin registers", async () => {
+  it("has every scope a plugin declares registered in the plugin scopes slot", async () => {
     await import("@/app/plugins");
-    const { SCOPE_OBJECT_SOURCES } = await import("@/lib/permissions/slots");
+    const { PLUGIN_PERMISSION_SCOPES } = await import("@/lib/permissions/slots");
     const { slotItems } = await import("@/lib/slots");
     const generated = import.meta.glob<{ PERMISSION_SCOPES?: readonly string[] }>(
       "@/plugins/*/src/permissions.ts",
       { eager: true },
     );
 
-    const registered = Object.values(generated).flatMap((file) => file.PERMISSION_SCOPES ?? []);
-    const sourced: string[] = slotItems(SCOPE_OBJECT_SOURCES).map(([, source]) => source.scope);
-    expect(registered.filter((scope) => !sourced.includes(scope))).toEqual([]);
+    const declared = Object.values(generated).flatMap((file) => file.PERMISSION_SCOPES ?? []);
+    const registered: string[] = slotItems(PLUGIN_PERMISSION_SCOPES).map(([, scope]) => scope.name);
+    expect(declared.filter((name) => !registered.includes(name))).toEqual([]);
   });
 });
