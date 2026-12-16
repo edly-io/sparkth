@@ -534,11 +534,15 @@ declare module "@/lib/permissions/names" {
 Removing the plugin's directory removes its names with it. `make test.frontend.api` fails while the file is out of
 date.
 
-A plugin that declares a scope also registers it in the `PLUGIN_PERMISSION_SCOPES` slot, from its
-`src/slots/scopes.ts`, which its `src/index.ts` imports. An entry gives the scope's `name` and a function that
-lists its objects as `{ id, name }`. It can also give a `description`, a component that says what the scope
-covers, in text from the plugin's own catalog. A scope under `global` names no parent. A scope under another
-scope also names it as `parent`, and its function lists the picked parent's objects:
+A plugin that declares a scope must also register it in the `PLUGIN_PERMISSION_SCOPES` slot. Do this in
+`src/slots/scopes.ts`, and import that file from `src/index.ts`. Each entry has:
+
+- `name`: the scope's name.
+- `listObjects`: a function that returns the objects to pick from, as `{ id, name }`.
+- `parent` (optional): the scope whose object is picked first. With a parent, `listObjects` returns only
+  the picked parent's objects. Leave it out for a scope under `global`.
+- `description` (optional): a component that says what the scope covers, using text from the plugin's
+  own catalog.
 
 ```ts
 // plugins/exampleplugin/src/slots/scopes.ts
