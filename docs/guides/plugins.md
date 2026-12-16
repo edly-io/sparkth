@@ -851,8 +851,9 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   When another call of the same reply failed, the step has failed and nothing is proposed, because the
   agent's run has ended and it could not tell the author of the failure.
   The turn then ends on a question the code writes after the agent's reply. The question shows the
-  proposed call with its tool and arguments, shortening a long argument, and offers the choices Confirm
-  and Cancel. The proposed call is saved with the reply as `agent_proposed_call`.
+  proposed call in a fenced block tagged `proposed-call` and the tool's name, with the arguments in full
+  as JSON, and offers the choices Confirm and Cancel. The chat shows the block collapsed under the tool's
+  name. The proposed call is saved with the reply as `agent_proposed_call`.
   When the author's next message is the Confirm choice, the saved call is approved. It runs with the
   saved arguments, as an ordinary tool call of the agent in progress, before its model is asked. The
   agent then sees the call's result and can propose its next change. Any other message approves
