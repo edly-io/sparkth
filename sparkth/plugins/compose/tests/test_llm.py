@@ -918,7 +918,9 @@ async def test_a_turn_saves_the_call_its_agent_proposed_and_asks_the_author(monk
     assert deleted == []
     assert response.metadata["agent_proposed_call"] == {"name": "delete_page", "args": {"page_url": "intro"}}
     assert response.metadata["agent_in_progress"] == STUB_AGENT.name
-    assert response.content.startswith("I'll delete the page.\n\nShall I make this change?\n\n`delete_page`")
+    assert response.content.startswith(
+        "I'll delete the page.\n\nShall I make this change?\n\n```proposed-call delete_page\n"
+    )
 
 
 def _changing_pages(ran: list[str], failing: str | None = None) -> PlannerSetup:

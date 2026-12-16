@@ -3,7 +3,7 @@ a limit on rejected calls, and no step while one is in progress or after one tha
 proposed a call ends the turn on a question to the author. Also the
 middleware that sends the author's message straight to the agent working on a step in progress."""
 
-import textwrap
+import json
 from collections.abc import Sequence
 from typing import Any
 
@@ -17,7 +17,7 @@ from sparkth.lib.log import get_logger
 from sparkth.plugins.compose.constants import (
     MAX_REJECTED_PLANNER_CALLS,
     MAX_STEPS_PER_TURN,
-    PROPOSED_CALL_ARGUMENT_MAX_CHARS,
+    PROPOSED_CALL_FENCE,
     STEP_NOT_FINISHED_NOTICE,
     STOPPED_EARLY_NOTICE,
 )
@@ -144,16 +144,15 @@ def _create_question_for_approval(call: AgentProposedCall) -> str:
         call: the proposed call
 
     Returns:
-        The question, a line with the call's tool and arguments, and the choices to confirm or cancel. A long
-        argument is shortened
+        The question, a fenced block tagged as a proposed call, and the choices to confirm or cancel. The
+        block is tagged with the call's tool and holds the call's arguments in full, as JSON
     """
-    arguments = ", ".join(
-        f"{key}: {textwrap.shorten(str(value), PROPOSED_CALL_ARGUMENT_MAX_CHARS, placeholder='…')}"
-        for key, value in call.args.items()
-    )
-    line = f"`{call.name}` ({arguments})" if arguments else f"`{call.name}`"
+    # JSON keeps an argument from closing the block. It writes a line break inside a value as an escape, so
+    # no line of the block can start with a fence. The indent only makes the block easier to read.
+    arguments = json.dumps(call.args, indent=2, ensure_ascii=False)
+    proposed_call = f"```{PROPOSED_CALL_FENCE} {call.name}\n{arguments}\n```"
     choices = [f"```{OptionsFence.SINGLE}", gettext("Confirm"), gettext("Cancel"), "```"]
-    return "\n\n".join([gettext("Shall I make this change?"), line, "\n".join(choices)])
+    return "\n\n".join([gettext("Shall I make this change?"), proposed_call, "\n".join(choices)])
 
 
 @before_model(can_jump_to=["end"], name="ask_for_approval")

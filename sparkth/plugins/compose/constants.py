@@ -61,8 +61,8 @@ AGENT_PROPOSED_CALL_METADATA_KEY = "agent_proposed_call"
 # Marks the message that asks for a call the author approved, and that call's result, in their response metadata.
 APPROVED_CALL_METADATA_KEY = "approved_call"
 
-# The most characters of one argument of a proposed call the author is shown.
-PROPOSED_CALL_ARGUMENT_MAX_CHARS = 100
+# The tag of the fenced block that shows the author a proposed call. The tool's name follows the tag.
+PROPOSED_CALL_FENCE = "proposed-call"
 
 # What an agent reads as the result of a call that requires the author's approval.
 CALL_APPROVAL_REQUIRED_NOTE = "The call to '{name}' was not run. It requires the author's approval."

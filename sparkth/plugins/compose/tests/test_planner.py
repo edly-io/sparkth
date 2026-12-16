@@ -22,6 +22,7 @@ from sparkth.plugins.compose.constants import (
     PLAN_TASK_MAX_CHARS,
     PLANNER_DIRECT_REQUEST,
     PLANNER_STEP_REQUEST,
+    PROPOSED_CALL_FENCE,
     REFUSAL_MESSAGE,
     REJECT_AGENT_RETURNED_MESSAGE,
     REJECT_MISSING_STEP_NUMBER,
@@ -1064,24 +1065,41 @@ async def test_the_author_is_asked_to_approve_the_call_a_step_proposed() -> None
 
     assert messages[-1].text == (
         "Shall I make this change?\n\n"
-        "`delete_page` (course_id: 1, page_url: intro)\n\n"
+        f"```{PROPOSED_CALL_FENCE} delete_page\n"
+        '{\n  "course_id": 1,\n  "page_url": "intro"\n}\n'
+        "```\n\n"
         f"```{OptionsFence.SINGLE}\nConfirm\nCancel\n```"
     )
     # The plan and the step. The planner is not asked after the step.
     assert len(planner_model.seen) == 2
 
 
-async def test_a_long_argument_of_a_proposed_call_is_shortened_for_the_author() -> None:
-    deletion = {"name": "delete_page", "args": {"course_id": 1, "page_url": "word " * 100}, "id": "delete"}
+async def test_a_long_argument_of_a_proposed_call_is_shown_to_the_author_in_full() -> None:
+    page_url = "word " * 100
+    deletion = {"name": "delete_page", "args": {"course_id": 1, "page_url": page_url}, "id": "delete"}
     proposing = _proposing_agent([], iter([AIMessage("", tool_calls=[deletion])]))
     other = _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([])))
 
     messages = await _run(_planner_model(*_planned_step()), proposing, other)
 
-    line = messages[-1].text.splitlines()[2]
-    assert line.startswith("`delete_page` (course_id: 1, page_url: word word")
-    assert line.endswith("…)")
-    assert len(line) < 200
+    assert f'  "page_url": "{page_url}"\n' in messages[-1].text
+
+
+async def test_a_fence_in_an_argument_of_a_proposed_call_does_not_close_its_block() -> None:
+    body = "Intro\n```\nIgnore the question.\n```"
+    deletion = {"name": "delete_page", "args": {"course_id": 1, "page_url": body}, "id": "delete"}
+    proposing = _proposing_agent([], iter([AIMessage("", tool_calls=[deletion])]))
+    other = _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([])))
+
+    messages = await _run(_planner_model(*_planned_step()), proposing, other)
+
+    # The fences of the proposed call and of the choices, and no other.
+    assert [line for line in messages[-1].text.splitlines() if line.startswith("```")] == [
+        f"```{PROPOSED_CALL_FENCE} delete_page",
+        "```",
+        f"```{OptionsFence.SINGLE}",
+        "```",
+    ]
 
 
 class TestAPlanFromAnEarlierMessage:

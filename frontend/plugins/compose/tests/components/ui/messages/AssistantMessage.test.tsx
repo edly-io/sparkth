@@ -411,3 +411,25 @@ describe("AssistantMessage — files not used in full", () => {
     expect(screen.queryByText(/over the limit/)).not.toBeInTheDocument();
   });
 });
+
+describe("AssistantMessage — proposed call", () => {
+  const question =
+    'Shall I make this change?\n\n```proposed-call delete_page\n{\n  "page_url": "intro"\n}\n```\n\n' +
+    "```options single\nConfirm\nCancel\n```";
+
+  it("collapses a proposed call under its tool's name", () => {
+    renderMessage({ content: question });
+
+    const summary = screen.getByText("delete_page");
+    const details = summary.closest("details");
+    expect(summary.tagName).toBe("SUMMARY");
+    expect(details).not.toHaveAttribute("open");
+    expect(details).toHaveTextContent('"page_url": "intro"');
+  });
+
+  it("leaves any other code block as it is", () => {
+    renderMessage({ content: "```python\nprint(1)\n```" });
+
+    expect(screen.getByText("print(1)").closest("details")).toBeNull();
+  });
+});
