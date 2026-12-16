@@ -46,7 +46,7 @@ from sparkth.plugins.compose.llm import stream_turn
 from sparkth.plugins.compose.models import Conversation
 from sparkth.plugins.compose.planner import ExistingPlan, PlannerSetup, TurnRouting
 from sparkth.plugins.compose.planner.turn_activity import TurnActivity
-from sparkth.plugins.compose.planner.types import PlanSnapshot
+from sparkth.plugins.compose.planner.types import AgentProposedCall, PlanSnapshot
 from sparkth.plugins.compose.routes.utils.live_turns import register_turn, release_conversation, release_turn
 from sparkth.plugins.compose.schemas import (
     ContextUpdatedEvent,
@@ -69,6 +69,7 @@ def _agent_reply_metadata(
     plan_snapshot: PlanSnapshot | None,
     context: Context,
     agent_in_progress: str | None,
+    agent_proposed_call: AgentProposedCall | None,
     stopped: bool,
     interrupted: bool,
 ) -> dict[str, Any]:
@@ -81,6 +82,7 @@ def _agent_reply_metadata(
         plan_snapshot: The plan shown to the author, or None.
         context: The turn's context, whose pruned files and documents are saved.
         agent_in_progress: The agent working on a step in progress, or None.
+        agent_proposed_call: The call that waits for the author's approval, or None.
         stopped: Whether the author stopped the turn.
         interrupted: Whether a failure cut the turn short.
 
@@ -102,6 +104,8 @@ def _agent_reply_metadata(
         metadata["context_documents"] = [document.model_dump() for document in context_documents]
     if agent_in_progress is not None:
         metadata["agent_in_progress"] = agent_in_progress
+    if agent_proposed_call is not None:
+        metadata["agent_proposed_call"] = asdict(agent_proposed_call)
     if stopped:
         metadata["stopped"] = True
     if interrupted:
@@ -133,6 +137,7 @@ class CollectedReply:
         plan: The plan in progress, or None.
         plan_snapshot: The plan shown to the author, or None.
         agent_in_progress: The agent working on a step in progress, or None.
+        agent_proposed_call: The call that waits for the author's approval, or None.
         returned_to_planner: Whether an agent returned the author's message to the planner.
     """
 
@@ -144,6 +149,7 @@ class CollectedReply:
     plan: ExistingPlan | None
     plan_snapshot: PlanSnapshot | None
     agent_in_progress: str | None
+    agent_proposed_call: AgentProposedCall | None
     returned_to_planner: bool
 
 
@@ -481,6 +487,7 @@ class ComposeStreamProcessor:
                 ),
                 plan_snapshot=turn_activity.get_plan_snapshot(),
                 agent_in_progress=turn_activity.agent_in_progress,
+                agent_proposed_call=turn_activity.agent_proposed_call,
                 returned_to_planner=turn_activity.returned_to_planner,
             )
         except LLM_PROVIDER_API_ERRORS as e:
@@ -492,6 +499,7 @@ class ComposeStreamProcessor:
                 turn_activity.get_plan_left_when_cut_short(),
                 turn_activity.get_plan_snapshot(),
                 turn_activity.agent_in_progress,
+                turn_activity.agent_proposed_call,
                 bg_session,
             )
             await self._persist_and_emit_error(
@@ -507,6 +515,7 @@ class ComposeStreamProcessor:
                 turn_activity.get_plan_left_when_cut_short(),
                 turn_activity.get_plan_snapshot(),
                 turn_activity.agent_in_progress,
+                turn_activity.agent_proposed_call,
                 bg_session,
             )
             await self._persist_and_emit_error(
@@ -522,6 +531,7 @@ class ComposeStreamProcessor:
         plan: ExistingPlan | None,
         plan_snapshot: PlanSnapshot | None,
         agent_in_progress: str | None,
+        agent_proposed_call: AgentProposedCall | None,
         bg_session: AsyncSession,
     ) -> None:
         """Save the text a turn wrote before it failed, as a separate reply.
@@ -535,6 +545,7 @@ class ComposeStreamProcessor:
             plan: The plan in progress, or None.
             plan_snapshot: The plan shown to the author, or None.
             agent_in_progress: The agent working on a step in progress, or None.
+            agent_proposed_call: The call that waits for the author's approval, or None.
             bg_session: The database session to save the reply with.
         """
         if not text:
@@ -551,6 +562,7 @@ class ComposeStreamProcessor:
                 plan_snapshot=plan_snapshot,
                 context=self.planner_setup.context,
                 agent_in_progress=agent_in_progress,
+                agent_proposed_call=agent_proposed_call,
                 stopped=False,
                 interrupted=True,
             ),
@@ -568,6 +580,7 @@ class ComposeStreamProcessor:
         plan_snapshot: PlanSnapshot | None = None,
         agent_in_progress: str | None = None,
         returned_to_planner: bool = False,
+        agent_proposed_call: AgentProposedCall | None = None,
     ) -> StreamedTurn:
         """Persist the assistant message, emit the done SSE, and return what it completed.
 
@@ -586,6 +599,7 @@ class ComposeStreamProcessor:
             plan_snapshot: The plan shown to the author, or None.
             agent_in_progress: The agent working on a step in progress, or None.
             returned_to_planner: Whether an agent returned the author's message to the planner.
+            agent_proposed_call: The call that waits for the author's approval, or None.
 
         Returns:
             The tools this streamed turn executed and when the reply was stored, for the
@@ -601,6 +615,7 @@ class ComposeStreamProcessor:
             plan_snapshot=plan_snapshot,
             context=self.planner_setup.context,
             agent_in_progress=agent_in_progress,
+            agent_proposed_call=agent_proposed_call,
             stopped=stopped,
             interrupted=False,
         )
@@ -669,6 +684,7 @@ class ComposeStreamProcessor:
             reply.plan_snapshot,
             reply.agent_in_progress,
             reply.returned_to_planner,
+            reply.agent_proposed_call,
         )
 
     async def _run(self, bg_session: AsyncSession) -> StreamedTurn | None:

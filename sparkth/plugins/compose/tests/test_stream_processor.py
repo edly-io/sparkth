@@ -31,7 +31,7 @@ from sparkth.plugins.compose.context.documents import ContextSection, DocumentCo
 from sparkth.plugins.compose.context.files import FileContext, FileUsage
 from sparkth.plugins.compose.detached import join_live_tasks
 from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep
-from sparkth.plugins.compose.planner.types import PlanSnapshot
+from sparkth.plugins.compose.planner.types import AgentProposedCall, PlanSnapshot
 from sparkth.plugins.compose.routes.utils.live_turns import claim_conversation, release_conversation, request_stop
 from sparkth.plugins.compose.routes.utils.stream_processor import ComposeStreamProcessor
 from sparkth.plugins.compose.tests.conftest import OTHER_AGENT, STUB_AGENT
@@ -89,6 +89,13 @@ def _no_argument_tool(name: str, handler: partial[Any]) -> Tool:
     run.__name__ = name
     run.__doc__ = f"The {name} tool."
     return Tool(run)
+
+
+PROPOSING = {
+    "type": "step_status_updated",
+    "outcome": "in_progress",
+    "agent_proposed_call": AgentProposedCall("delete_page", {"page_url": "intro"}),
+}
 
 
 def _make_processor(
@@ -485,6 +492,28 @@ class TestAPlannedTurn:
             pass
 
         assert _stored_replies(processor)[-1]["metadata"]["agent_in_progress"] == STUB_AGENT.name
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("stopped", [False, True], ids=["ended", "stopped"])
+    async def test_the_reply_keeps_the_call_its_agent_proposed(
+        self, stopped: bool, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        async def proposing(*args: Any, **planner: Any) -> AsyncGenerator[dict[str, Any], None]:
+            yield routed(STUB_AGENT.name)
+            yield {"type": "token", "content": "I would delete it."}
+            yield {**PROPOSING, "agent": STUB_AGENT.name}
+            if stopped:
+                request_stop("turn-2", 1)
+            yield {"type": "token", "content": "Shall I make this change?"}
+
+        monkeypatch.setattr(STREAM_TURN, proposing)
+        processor = _make_processor(turn_id="turn-2", user_id=1)
+
+        async for _ in processor.stream():
+            pass
+
+        metadata = _stored_replies(processor)[-1]["metadata"]
+        assert metadata["agent_proposed_call"] == {"name": "delete_page", "args": {"page_url": "intro"}}
 
     @pytest.mark.asyncio
     async def test_the_reply_keeps_no_agent_once_its_step_finished(self, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -852,7 +852,7 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   agent's run has ended and it could not tell the author of the failure.
   The turn then ends on a question the code writes after the agent's reply. The question shows the
   proposed call with its tool and arguments, shortening a long argument, and offers the choices Confirm
-  and Cancel.
+  and Cancel. The proposed call is saved with the reply as `agent_proposed_call`.
   The plan isn't part of the reply's text: the author's browser gets it as data, its tasks and the
   step it is at, when the plan is made and as each step starts and runs, and shows it above the
   reply. Each reply that showed the plan keeps it as it stood when the reply ended.

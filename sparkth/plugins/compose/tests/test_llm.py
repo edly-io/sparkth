@@ -899,6 +899,26 @@ async def test_a_turn_saves_the_agent_of_a_step_in_progress_and_none_once_it_fin
     assert "agent_in_progress" not in finished.metadata
 
 
+async def test_a_turn_saves_the_call_its_agent_proposed_and_asks_the_author(monkeypatch: pytest.MonkeyPatch) -> None:
+    deleted: list[str] = []
+
+    async def delete_page(page_url: str) -> str:
+        """Delete a page."""
+        deleted.append(page_url)
+        return "Deleted."
+
+    call = {"name": "delete_page", "args": {"page_url": "intro"}, "id": "delete"}
+    model = ScriptedChatModel(messages=iter([AIMessage("I'll delete the page.", tool_calls=[call])]))
+    turn = handing_off_to(replace(STUB_AGENT, tools=(Tool(delete_page, approval_required=True),)))
+
+    response = await complete_turn(TURN, _provider(model, monkeypatch), 50, planner_setup=turn)
+
+    assert deleted == []
+    assert response.metadata["agent_proposed_call"] == {"name": "delete_page", "args": {"page_url": "intro"}}
+    assert response.metadata["agent_in_progress"] == STUB_AGENT.name
+    assert response.content.startswith("I'll delete the page.\n\nShall I make this change?\n\n`delete_page`")
+
+
 async def test_a_turn_about_something_else_leaves_the_existing_plan_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
     provider = _provider(ScriptedChatModel(messages=iter([])), monkeypatch)
     existing_plan = ExistingPlan(WRITE_THEN_BUILD, current_step=1)
