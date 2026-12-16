@@ -116,6 +116,21 @@ class TestEditingFromAUnitPage:
         assert turn.snapshots[INTRO]["parent"] == UNIT
         assert set(turn.snapshots[INTRO]["after"]) == {"data", "display_name"}
 
+    async def test_a_change_studio_cannot_be_read_back_after_is_still_listed_and_never_undone_blindly(
+        self,
+    ) -> None:
+        turn = await open_studio_session(get_context())
+        studio = get_course()
+        studio.fails_reads_after_a_change = True
+
+        result = await update(studio, INTRO, "<p>Rewritten.</p>")
+
+        assert "response" in result
+        assert get_entries(turn) == [("updated", INTRO, ["data"])]
+        assert turn is not None
+        assert turn.changes[0].display_name == "Intro"
+        assert turn.snapshots[INTRO]["after"] == {}
+
     async def test_a_component_of_another_unit_is_not_changed(self) -> None:
         await open_studio_session(get_context())
         studio = get_course()

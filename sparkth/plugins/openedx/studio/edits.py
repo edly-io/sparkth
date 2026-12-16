@@ -13,11 +13,17 @@ import re
 from dataclasses import asdict, dataclass
 from typing import Any
 
+from aiohttp import ClientError
+
+from sparkth.lib.exceptions import AuthenticationError, LMSRequestError
+from sparkth.lib.log import get_logger
 from sparkth.plugins.compose.lib.enums import ChangeAction
 from sparkth.plugins.compose.lib.studio import BlockChange, StudioTurn, get_block_type
 from sparkth.plugins.openedx.client import OpenEdxApiClient, get_xblock_endpoint
 from sparkth.plugins.openedx.studio.policy import PROBLEM_SETTINGS, UNIT_CATEGORY
 from sparkth.plugins.openedx.studio.reading import ChildBlock, get_children
+
+logger = get_logger(__name__)
 
 # The settings kept as they were before a change. Studio's problem editor keeps a problem's markdown
 # beside its OLX, and Compose drops it when it writes OLX, so the markdown is kept to be restored too.
@@ -180,9 +186,11 @@ async def remember_change(
 ) -> None:
     """List a change to a block that existed before the turn, and keep what the block holds after it.
 
-    The block is read again, so the fingerprints match what Studio stores. A unit's children are
-    kept as their usage keys, so an undo can leave out those the turn created and undid since.
-    Does nothing for a block that was not kept before the change.
+    The change is listed first, so it is never left out. The block is then read again, so the
+    fingerprints match what Studio stores. A unit's children are kept as their usage keys, so an
+    undo can leave out those the turn created and undid since. When the block cannot be read
+    again, no fingerprint is kept, and an undo treats the block as changed since: it is never put
+    back blindly. Does nothing for a block that was not kept before the change.
 
     Args:
         client: The client that acts as the author.
@@ -190,22 +198,17 @@ async def remember_change(
         locator: The block's usage key.
         fields: The fields the change set.
         turn: The Studio turn in progress.
-
-    Raises:
-        LMSRequestError: Studio refuses to answer for the block.
-        ValueError: Studio's answer cannot be read.
     """
     record = turn.snapshots.get(locator)
     if record is None:
         return
-    state = await get_block_state(client, course_id, locator)
     listed = next((change for change in turn.changes if change.locator == locator), None)
     if listed is None:
         listed = BlockChange(
             action=ChangeAction.UPDATED,
             locator=locator,
             block_type=get_block_type(locator),
-            display_name=state.title,
+            display_name=str(record["before"].get("title") or ""),
             parent_locator=record.get("parent"),
             course_key=course_id,
             changed_fields=[],
@@ -213,6 +216,12 @@ async def remember_change(
         turn.changes.append(listed)
     changed = set(listed.changed_fields or []) | fields
     listed.changed_fields = sorted(changed)
+    try:
+        state = await get_block_state(client, course_id, locator)
+    except (LMSRequestError, AuthenticationError, ClientError, TimeoutError, ValueError) as e:
+        logger.warning(f"Could not read back a block Compose changed (user {client.user_id}): {type(e).__name__}")
+        record["after"] = {}
+        return
     listed.display_name = state.title
     after: dict[str, Any] = {}
     for name in changed:

@@ -757,6 +757,15 @@ def _get_studio_update(
 
     Asset links are written as ``/static/`` links. A problem whose OLX changes loses its markdown,
     as when the author saves it from Studio's advanced editor, so the editor shows the new OLX.
+
+    Args:
+        course_id: The course key.
+        locator: The usage key of the block to update.
+        data: The content to write, or ``None`` when the update sets none.
+        metadata: The settings to write, or ``None``.
+
+    Returns:
+        The content and the settings to send to Studio.
     """
     if data is None:
         return None, metadata

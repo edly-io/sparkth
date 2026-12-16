@@ -46,6 +46,8 @@ class FakeStudio:
     requests: list[tuple[str, str, Any]] = field(default_factory=list)
     closed: bool = False
     created: int = 0
+    # Once set, Studio answers 500 to every read made after a change, as when it fails mid-turn.
+    fails_reads_after_a_change: bool = False
 
     def __post_init__(self) -> None:
         self.close = AsyncMock()
@@ -91,6 +93,8 @@ class FakeStudio:
         if locator not in self.blocks:
             return http_response(500, "")
         if method == "GET":
+            if self.fails_reads_after_a_change and any(request[0] == "PATCH" for request in self.requests):
+                return http_response(500, "")
             if (kwargs.get("params") or {}).get("fields") == "ancestorInfo":
                 parent = self.get_parent_or_none(locator)
                 return http_response(200, json.dumps({"ancestors": [{"id": parent}] if parent else []}))

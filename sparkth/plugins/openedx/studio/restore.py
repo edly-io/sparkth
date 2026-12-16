@@ -28,12 +28,32 @@ logger = get_logger(__name__)
 
 
 def _get_restore_failed_result(locator: str) -> UndoResult:
+    """Return the result of a block Studio could not put back, with the sentence the author reads.
+
+    Args:
+        locator: The block's usage key.
+
+    Returns:
+        The failed result.
+    """
     detail = str(_("Studio could not restore this block. Try again, or change it back in Studio."))
     return UndoResult(locator=locator, status=UndoStatus.FAILED, detail=detail)
 
 
 async def _is_gone(client: OpenEdxApiClient, locator: str, parent: str | None) -> bool:
-    """Say whether a block Studio would not answer for is gone: its parent no longer holds it."""
+    """Say whether a block Studio would not answer for is gone: its parent no longer holds it.
+
+    Studio answers 500, not 404, for a block it does not hold, so the parent is asked instead.
+
+    Args:
+        client: The client that acts as the author.
+        locator: The block's usage key.
+        parent: The block's parent when the change was made, or ``None`` when it is not known.
+
+    Returns:
+        Whether the parent was listed and no longer holds the block. A parent that cannot be
+        listed, or none known, answers no.
+    """
     if parent is None:
         return False
     try:
