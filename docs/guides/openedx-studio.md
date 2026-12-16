@@ -125,7 +125,8 @@ them. When Open edX rejects the JWT, the session is over and the tool reports it
 A turn writes drafts only, and what it may write depends on the page it was sent from:
 
 - With `surface` `unit` and a `block_key` that is a unit, the turn can create components in
-  that unit, and nothing anywhere else.
+  that unit, change the unit's title and the order of its components, and change the components
+  inside it. Nothing anywhere else.
 - With `surface` `outline`, the turn can create sections, subsections, units and components
   anywhere in the course, each under the kind of parent the outline gives it: a section in the
   course, a subsection in a section, a unit in a subsection, a component in a unit.
@@ -134,9 +135,27 @@ A turn writes drafts only, and what it may write depends on the page it was sent
   the course.
   Open edX publishes a section or a subsection the moment it is created, as it does when an
   author adds one in Studio. The units and components inside it stay drafts.
+  The turn can also change any unit or component of the course. It changes only the sections and
+  subsections it created in the same reply: Open edX would publish a change to one that already
+  existed at once.
 - With `surface` `settings`, the turn can write nothing.
-- On every page a turn can update only the blocks it created in the same reply. It cannot change
-  or delete a block that existed before the turn.
+- On every page a turn sets only these fields:
+
+    | Block type | Fields |
+    | --- | --- |
+    | `html` | `data`, `display_name` |
+    | `problem` | `data`, `display_name`, `max_attempts`, `showanswer`, `weight`, `rerandomize`, `show_reset_button` |
+    | `vertical` (a unit) | `display_name`, and its order with `openedx_reorder_unit_components` |
+    | `chapter`, `sequential` | `display_name` |
+    | any other component | `display_name` |
+
+  Release, visibility, access and grading settings, such as `start`, `due`, `visible_to_staff_only`,
+  `group_access`, `graded` and `format`, are refused, on new blocks too. A turn never deletes a block.
+- A problem whose OLX changes loses its markdown, as when the author saves it from Studio's
+  advanced editor, so Studio's editor shows the new OLX. Asset links are written back as
+  `/static/` links, as Studio's editors write them.
+- `openedx_reorder_unit_components` puts a unit's components in a new order. The order must name
+  each component the unit holds, once, and nothing else.
 - On no page can it create a course page or a second course block (`about`, `static_tab`,
   `course_info`, `course`): Open edX would publish those at once.
 - It can read any block of the course, drafts included. The course tree comes from Studio's own
@@ -154,10 +173,16 @@ Each refusal reaches the model as a tool error that says why, so the reply can t
 
 A turn sent with a `context` reports every block it changed in the course's draft. Each entry
 has `action` (`created`, `updated` or `deleted`), `locator`, `block_type`, `display_name`,
-`parent_locator`, `course_key` and `undone`. A component and the content written into it are one
-`created` entry. Blocks are listed in the order they were created, so a section comes before the
-subsections created inside it. `undone` is `false` until the change is undone (see
-[Undo what a reply created](#undo-what-a-reply-created)).
+`parent_locator`, `course_key`, `undone` and `changed_fields`. A component and the content written
+into it are one `created` entry. Blocks are listed in the order they were created, so a section
+comes before the subsections created inside it. `undone` is `false` until the change is undone (see
+[Undo what a reply did](#undo-what-a-reply-did)).
+
+A block that existed before the turn and that the turn changed is one `updated` entry, however
+often it changed. `changed_fields` lists the fields that changed, such as `["data", "display_name"]`,
+or `["children"]` for a reordered unit, and is `null` on a `created` entry. A block the turn
+created and then changed stays one `created` entry. Before the first change, the block is read from
+Studio and kept with the reply, never sent: an undo puts it back from there.
 
 - A streamed turn sends `{"status": "change_set", "changes": [...], "done": false}` as its last
   status event, just before the final event. The list is empty when the turn changed nothing.
@@ -172,9 +197,10 @@ subsections created inside it. `undone` is `false` until the change is undone (s
 
 A turn sent without a `context` sends no `change_set` event and stores none.
 
-### Undo what a reply created
+### Undo what a reply did
 
-`POST /api/v1/openedx/studio/changes/undo` removes blocks a reply created, as the author:
+`POST /api/v1/openedx/studio/changes/undo` removes blocks a reply created, and puts back blocks it
+changed, as the author:
 
 ```json
 {
@@ -200,7 +226,8 @@ were sent, and returns the reply's whole change set as it is now stored:
       "display_name": "Summary",
       "parent_locator": "block-v1:Acme+BIO101+2027+type@vertical+block@unit1",
       "course_key": "course-v1:Acme+BIO101+2027",
-      "undone": true
+      "undone": true,
+      "changed_fields": null
     }
   ]
 }
@@ -208,10 +235,10 @@ were sent, and returns the reply's whole change set as it is now stored:
 
 | `status` | Meaning |
 | --- | --- |
-| `undone` | Studio deleted the block. |
-| `already_gone` | The block was undone before, went with a block it was inside, or Studio answers that it does not exist. |
-| `not_in_change_set` | The reply does not list the block as created. Nothing is deleted. |
-| `failed` | The block now holds content the reply did not create, or Studio could not delete it. `detail` is a sentence for the author. |
+| `undone` | Studio deleted the block, or put back what the reply changed in it. |
+| `already_gone` | The block was undone before, went with a block it was inside, or is gone from Studio. |
+| `not_in_change_set` | The reply does not list the block as created or changed. Nothing is touched. |
+| `failed` | The block now holds content the reply did not create, it changed after the reply, or Studio could not delete or restore it. `detail` is a sentence for the author. |
 
 - Only a block the named reply lists as `created`, in the course its conversation is about, is
   ever deleted. A block from another reply, another conversation or another author never is.
@@ -221,7 +248,36 @@ were sent, and returns the reply's whole change set as it is now stored:
   the reply created inside it is marked `undone` with it. A block that holds anything else, such
   as a component the author or a later reply added, is kept and answered as `failed`. What the
   reply created inside it can still be undone one by one.
+- A block the reply changed gets back each field the reply changed: content, title, settings,
+  or a unit's order. Sparkth first reads the block and compares it with what the reply left. A block
+  changed since, by the author or a later reply, is left as it is and answered as `failed`.
+- A unit's order goes back for the components it still holds. A component the reply added and
+  undid first does not stop it, and one the reply added and kept stays, at the end. Created blocks
+  are undone before changed ones in the same request.
 - One block failing does not stop the others. The request still answers 200.
+
+### Review what a reply changed
+
+`GET /api/v1/openedx/studio/changes/diff?conversation_id=<uuid>&message_id=123&locator=<usage key>`
+returns a block the reply changed as it was before the reply and as Studio holds it now:
+
+```json
+{
+  "locator": "block-v1:Acme+BIO101+2027+type@problem+block@quiz",
+  "block_type": "problem",
+  "changed_fields": ["data", "max_attempts"],
+  "before": { "display_name": "Quiz", "data": "<problem>…</problem>", "settings": { "max_attempts": 2 }, "children": null },
+  "after": { "display_name": "Quiz", "data": "<problem>…</problem>", "settings": { "max_attempts": 5 }, "children": null }
+}
+```
+
+- `display_name` is always there. `data` is there only when the reply changed it, `settings` holds
+  only the settings it changed, and `children` (`[{locator, type, display_name}]`) only when it
+  reordered a unit.
+- `after` is `null` when the block is gone.
+- A block the reply created, or did not touch, answers 404. So does someone else's reply or a reply
+  held at another site. The route is gated like the undo route, and a request that is not a Studio
+  session answers 403.
 
 The route needs a Studio session, and is refused like a turn is:
 
