@@ -8,7 +8,6 @@ async function listConversationObjects(token: string, ownerId?: string): Promise
   return conversations.map(({ id, title }) => ({ id, name: title ?? "" }));
 }
 
-// A conversation is picked by its owner first, then from that owner's conversations.
 PLUGIN_PERMISSION_SCOPES.set(COMPOSE_PLUGIN_NAME, [
   { name: "conversation", parent: "user", listObjects: listConversationObjects },
 ]);
