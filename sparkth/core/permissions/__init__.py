@@ -508,7 +508,7 @@ USER_READ = Permission.create(
     gettext_noop("See information about users"),
     gettext_noop("List the users in Sparkth with their information."),
     _USERS_AND_ACCESS,
-    (GLOBAL,),
+    (USER,),
     risks=(PermissionRisk.PRIVATE_DATA,),
 )
 

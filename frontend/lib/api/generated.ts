@@ -1967,9 +1967,10 @@ export interface paths {
         };
         /**
          * List User Summaries
-         * @description List active users by username, keeping those whose name, username or email contains ``identifier``.
+         * @description List the active users the caller may read, ordered by username.
          *
-         *     An empty ``identifier`` keeps everyone.
+         *     Keeps those whose name, username or email contains ``identifier``. An empty ``identifier`` keeps
+         *     everyone the caller may read.
          */
         get: operations["list_user_summaries_api_v1_users_get"];
         put?: never;
@@ -1989,7 +1990,9 @@ export interface paths {
         };
         /**
          * Get User Summary
-         * @description Return one active user, or 404 when there is none.
+         * @description Return one active user.
+         *
+         *     - Raises UserNotFound when there is no active user with that id.
          */
         get: operations["get_user_summary_api_v1_users__user_id__get"];
         put?: never;
