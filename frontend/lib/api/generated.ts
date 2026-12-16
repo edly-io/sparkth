@@ -1090,17 +1090,20 @@ export interface paths {
          * Answer Permission Checks
          * @description Return, in request order, each check with whether the current user holds its permission at its scope.
          *
-         *     A self-check any authenticated user may call about their own grants, for a capped number of
-         *     checks per request. It is not a security boundary (endpoints enforce their own permissions and
-         *     return 403); it lets a client gate UI precisely. Every permission and scope name is resolved against the
-         *     registered vocabulary first: an unknown name rejects the whole request (422) and no check is
+         *     A self-check any authenticated user may call about their own role assignments, for a capped number of
+         *     checks per request. It is not a security boundary, because endpoints enforce their own permissions. It
+         *     lets a client gate UI precisely. Every permission and scope name is looked up before any check is
          *     answered.
          *
          *     - With ``scope_object_id``, an object-bearing scope answers whether the user holds the
          *       permission at that one object.
          *     - Without ``scope_object_id`` an object-bearing scope answers whether the user holds the
-         *       permission at any of its objects.
+         *       permission at any of its objects, at any object of an ancestor scope, or at an objectless
+         *       ancestor scope.
          *     - An objectless scope answers for the scope itself.
+         *     - Raises PermissionNotFound, answering no check, when a check names a permission that is not registered.
+         *     - Raises PermissionScopeNotFound, answering no check, when a check names a scope that is not registered.
+         *     - Raises InvalidScopeObjectId, answering no check, when a scope object id contains a ``/``.
          */
         post: operations["answer_permission_checks_api_v1_permissions_can_batch_post"];
         delete?: never;
@@ -2399,6 +2402,29 @@ export interface components {
             type: "connection";
         };
         /**
+         * ContextDocument
+         * @description An attached document in the context, as saved with a reply.
+         *
+         *     Attributes:
+         *         document_id: The document the sections belong to.
+         *         name: What the document was called when the reply was saved.
+         *         sections: The headings of each of its sections in the context.
+         */
+        ContextDocument: {
+            /**
+             * Document Id
+             * @description The document's id.
+             */
+            document_id: number;
+            /** Name */
+            name: string;
+            /**
+             * Sections
+             * @description The sections the request needs.
+             */
+            sections: components["schemas"]["SectionRef"][];
+        };
+        /**
          * ConversationAttachmentCreate
          * @description Request body for attaching a document to a conversation.
          */
@@ -3064,6 +3090,8 @@ export interface components {
             attachment_size: number | null;
             /** Content */
             content: string;
+            /** Context Documents */
+            context_documents?: components["schemas"]["ContextDocument"][] | null;
             /** Cost */
             cost: number | null;
             /**
@@ -3507,6 +3535,24 @@ export interface components {
             description?: string | null;
             /** Name */
             name?: string | null;
+        };
+        /** SectionRef */
+        SectionRef: {
+            /**
+             * Chapter
+             * @description The chapter title
+             */
+            chapter?: string | null;
+            /**
+             * Section
+             * @description The section title
+             */
+            section?: string | null;
+            /**
+             * Subsection
+             * @description The subsection title
+             */
+            subsection?: string | null;
         };
         /**
          * SidebarEntry

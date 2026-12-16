@@ -21,6 +21,7 @@ from sparkth.lib.llm import get_provider
 from sparkth.lib.mcp.hooks import Tool
 from sparkth.lib.rag import (
     DocumentSections,
+    RetrievedChunk,
     SectionRef,
     SectionSelection,
     bind_readable_document_ids,
@@ -29,6 +30,7 @@ from sparkth.lib.testing import AddTranslation, ScriptedChatModel
 from sparkth.plugins.compose.analytics import AnalyticsAttribution, StopPoint
 from sparkth.plugins.compose.constants import SSE_HEARTBEAT
 from sparkth.plugins.compose.context import Context
+from sparkth.plugins.compose.context.documents import ContextSection, DocumentContext
 from sparkth.plugins.compose.context.files import FileContext, FileUsage
 from sparkth.plugins.compose.detached import join_live_tasks
 from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep
@@ -1168,3 +1170,55 @@ class TestStreamHeartbeat:
         chunks = [chunk async for chunk in processor.stream()]
 
         assert all(chunk.startswith("data: ") for chunk in chunks)
+
+
+def _context_with_the_nucleus() -> Context:
+    """Build a context holding the Nucleus section of Biology.pdf."""
+    chunk = RetrievedChunk("Biology.pdf", "Cells", "Nucleus", None, "The nucleus holds the DNA.")
+    return Context(documents=DocumentContext([ContextSection(10, (chunk,))]))
+
+
+class TestTheContextsDocumentSections:
+    """The documents in the context reach the stored reply and the reply the author is sent."""
+
+    SAVED_CONTEXT_DOCUMENTS = [
+        {
+            "document_id": 10,
+            "name": "Biology.pdf",
+            "sections": [{"chapter": "Cells", "section": "Nucleus", "subsection": None}],
+        }
+    ]
+
+    @pytest.mark.asyncio
+    async def test_a_reply_is_stored_and_sent_with_them(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A reply is stored and sent with the documents in the context and the headings of their sections."""
+        monkeypatch.setattr(STREAM_TURN, HELLO_WORLD_TURN)
+        processor = _make_processor(context=_context_with_the_nucleus())
+
+        payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
+
+        assert _stored_replies(processor)[-1]["metadata"]["context_documents"] == self.SAVED_CONTEXT_DOCUMENTS
+        assert payloads[-1]["message"]["context_documents"] == self.SAVED_CONTEXT_DOCUMENTS
+
+    @pytest.mark.asyncio
+    async def test_a_reply_with_no_sections_in_its_context_is_sent_with_none(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A reply whose context has no document sections is sent with no documents."""
+        monkeypatch.setattr(STREAM_TURN, HELLO_WORLD_TURN)
+        processor = _make_processor()
+
+        payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
+
+        assert payloads[-1]["message"]["context_documents"] is None
+
+    @pytest.mark.asyncio
+    async def test_a_reply_cut_off_by_a_failure_is_stored_with_them(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A reply that a failure cut off is still stored with them."""
+        monkeypatch.setattr(STREAM_TURN, _failing_mid_reply)
+        processor = _make_processor(context=_context_with_the_nucleus())
+
+        async for _ in processor.stream():
+            pass
+
+        assert _stored_replies(processor)[0]["metadata"]["context_documents"] == self.SAVED_CONTEXT_DOCUMENTS

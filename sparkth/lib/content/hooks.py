@@ -35,9 +35,9 @@ from sparkth.lib.exceptions.auth import NoAuthenticatedUser
 from sparkth.lib.hooks import PluginHook
 from sparkth.lib.log import get_logger
 from sparkth.lib.models import User
-from sparkth.lib.permissions import PLUGIN_USE, get_accessible_scope_object_ids
+from sparkth.lib.permissions import PLUGIN_USE
 from sparkth.lib.permissions.scopes import PLUGIN, PermissionScopeObject
-from sparkth.lib.plugins import SparkthPlugin, disabled_plugin_names
+from sparkth.lib.plugins import SparkthPlugin, disabled_plugin_names, get_allowed_plugin_names
 
 logger = get_logger(__name__)
 
@@ -166,7 +166,7 @@ async def _get_caller_allowed_plugins(session: AsyncSession) -> set[str] | None:
     if user is None:
         logger.warning("User %s no longer exists; allowing no plugin's content", user_id)
         return set()
-    return await get_accessible_scope_object_ids(user, PLUGIN_USE, PLUGIN, session)
+    return await get_allowed_plugin_names(user, session)
 
 
 async def enabled_content_contributors() -> dict[str, ContentContributor]:

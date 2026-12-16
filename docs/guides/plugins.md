@@ -713,11 +713,11 @@ An `Agent` has seven fields:
   add the same `Tool` to `MCP_TOOLS`. Agents compare without their tools, so a plugin may build
   them in its `__init__`.
 - `structured_reply`, optional, makes the agent reply with data for later steps instead of text
-  for the author. It's an `AgentStructuredReply(schema, build_context)`: `schema` is the pydantic
-  model the agent's reply must fit, and `build_context` is an async function that builds, from a
-  reply of that shape, the text the planner and later steps read. The author never sees the agent's
-  own text, only its tool calls. When the agent ends without a reply of that shape, the step returns
-  nothing.
+  for the author. It's an `AgentStructuredReply(schema)`: `schema` is the pydantic model the agent's
+  reply must fit. Compose decides what a reply of each shape becomes. A selection of document sections
+  joins the conversation's context, and the planner reads a summary of it. The author never sees the
+  agent's own text, only its tool calls. When the agent ends without a reply of that shape, the step
+  returns nothing.
 
 Keep the plugin's tools in a list in `tools.py`, define the agent in `agent.py`, and register both from
 `plugin.py`. For example:

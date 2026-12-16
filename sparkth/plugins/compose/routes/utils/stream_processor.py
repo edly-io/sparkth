@@ -37,7 +37,7 @@ from sparkth.plugins.compose.analytics import (
 )
 from sparkth.plugins.compose.config import get_compose_settings
 from sparkth.plugins.compose.constants import LLM_PROVIDER_API_ERRORS, SSE_HEARTBEAT
-from sparkth.plugins.compose.context.files import FileUsage
+from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.detached import detach
 from sparkth.plugins.compose.enums import (
     DocumentSectionProcessingStatus,
@@ -92,7 +92,7 @@ def _agent_reply_metadata(
     plan: ExistingPlan | None,
     *,
     plan_snapshot: PlanSnapshot | None,
-    pruned_file_usages: Sequence[FileUsage],
+    context: Context,
     agent_in_progress: str | None,
     stopped: bool,
     interrupted: bool,
@@ -105,7 +105,7 @@ def _agent_reply_metadata(
         agents: The agents that worked on the turn.
         plan: The plan in progress, or None.
         plan_snapshot: The plan shown to the author, or None.
-        pruned_file_usages: The uploaded files not used in full.
+        context: The turn's context, whose pruned files and documents are saved.
         agent_in_progress: The agent working on a step in progress, or None.
         stopped: Whether the author stopped the turn.
         interrupted: Whether a failure cut the turn short.
@@ -124,8 +124,10 @@ def _agent_reply_metadata(
         metadata["plan"] = asdict(plan)
     if plan_snapshot is not None:
         metadata["plan_snapshot"] = asdict(plan_snapshot)
-    if pruned_file_usages:
-        metadata["pruned_file_usages"] = [asdict(usage) for usage in pruned_file_usages]
+    if context.files.pruned_file_usages:
+        metadata["pruned_file_usages"] = [asdict(usage) for usage in context.files.pruned_file_usages]
+    if context_documents := context.documents.get_context_documents():
+        metadata["context_documents"] = [document.model_dump() for document in context_documents]
     if agent_in_progress is not None:
         metadata["agent_in_progress"] = agent_in_progress
     if stopped:
@@ -620,7 +622,7 @@ class ComposeStreamProcessor:
                 agents,
                 plan,
                 plan_snapshot=plan_snapshot,
-                pruned_file_usages=self.planner_setup.context.files.pruned_file_usages,
+                context=self.planner_setup.context,
                 agent_in_progress=agent_in_progress,
                 stopped=False,
                 interrupted=True,
@@ -673,7 +675,7 @@ class ComposeStreamProcessor:
             agents,
             plan,
             plan_snapshot=plan_snapshot,
-            pruned_file_usages=self.planner_setup.context.files.pruned_file_usages,
+            context=self.planner_setup.context,
             agent_in_progress=agent_in_progress,
             stopped=stopped,
             interrupted=False,
@@ -702,6 +704,7 @@ class ComposeStreamProcessor:
                     "tool_calls": tool_calls or None,
                     "plan": asdict(plan_snapshot) if plan_snapshot is not None else None,
                     "pruned_file_usages": metadata.get("pruned_file_usages"),
+                    "context_documents": metadata.get("context_documents"),
                     "stopped": stopped,
                 },
             }

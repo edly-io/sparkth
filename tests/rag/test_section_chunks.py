@@ -1,5 +1,7 @@
 """Tests for get_section_chunks: the chunks of requested sections, minus the sections the caller already holds."""
 
+from typing import Any
+
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -9,6 +11,7 @@ from sparkth.lib.rag import SectionRef, get_section_chunks
 from sparkth.rag.models import DocumentChunk, DocumentChunkLink
 
 OWNER_ID = 1
+OTHER_USER_ID = 2
 MEMBRANES: dict[str, str | None] = {"chapter": "Cells", "section": "Membranes", "subsection": None}
 NUCLEUS: dict[str, str | None] = {"chapter": "Cells", "section": "Nucleus", "subsection": None}
 
@@ -54,3 +57,37 @@ async def test_excluding_every_section_returns_nothing() -> None:
 
 async def test_no_exclusions_returns_every_requested_section() -> None:
     assert await _get_contents() == ["About Membranes.", "About Nucleus."]
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{"user_id": OTHER_USER_ID}, {"status": DocumentStatus.PROCESSING}],
+    ids=["another_users_document", "a_document_still_processing"],
+)
+async def test_a_document_that_cant_be_read_has_no_chunks(changes: dict[str, Any], session: AsyncSession) -> None:
+    """Another user's document, or one not ready, gives no chunks."""
+    document = await session.get(Document, 10)
+    assert document is not None
+    for name, value in changes.items():
+        setattr(document, name, value)
+    await session.commit()
+
+    assert await _get_contents() == []
+
+
+async def test_every_chunk_of_the_requested_sections_is_returned(session: AsyncSession) -> None:
+    """Two sections of 8 chunks each come back whole, not cut at a chunk limit."""
+    for chunk_id, section in enumerate([MEMBRANES] * 7 + [NUCLEUS] * 7, start=3):
+        session.add(
+            DocumentChunk(
+                id=chunk_id,
+                source_name="Biology.pdf",
+                content=f"Chunk {chunk_id}.",
+                chapter=section["chapter"],
+                section=section["section"],
+            )
+        )
+        session.add(DocumentChunkLink(document_id=10, chunk_id=chunk_id))
+    await session.commit()
+
+    assert len(await _get_contents()) == 16
