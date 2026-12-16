@@ -534,21 +534,18 @@ declare module "@/lib/permissions/names" {
 Removing the plugin's directory removes its names with it. `make test.frontend.api` fails while the file is out of
 date.
 
-A plugin that declares a scope also registers it in the `PLUGIN_PERMISSION_SCOPES` slot, so the permissions pages
-can offer it. It sets one entry for each of its scopes, from its `src/slots/scopes.ts`, which its `src/index.ts`
-imports. An entry gives the scope's `name` and a function that lists its objects as `{ id, name }`.
-
-A scope whose parent is `global` has no object to pick first, so its function takes only the token and lists every
-object. A scope under another scope, such as a course that belongs to a user, also names that scope as `parent`.
-Its function then lists the objects of the picked parent:
+A plugin that declares a scope also registers it in the `PLUGIN_PERMISSION_SCOPES` slot, from its
+`src/slots/scopes.ts`, which its `src/index.ts` imports. An entry gives the scope's `name` and a function that
+lists its objects as `{ id, name }`. A scope under another scope also names it as `parent`, and its function
+lists the picked parent's objects. A scope under `global` names no parent:
 
 ```ts
 // plugins/exampleplugin/src/slots/scopes.ts
-import { PLUGIN_PERMISSION_SCOPES, type ChildPluginPermissionScope } from "@/lib/permissions/slots";
+import { PLUGIN_PERMISSION_SCOPES, type PluginPermissionScope } from "@/lib/permissions/slots";
 import { listCoursesOfOwner } from "@/plugins/exampleplugin/src/client";
 import { EXAMPLEPLUGIN_PLUGIN_NAME } from "@/plugins/exampleplugin/src/constants";
 
-const listCourseObjects: ChildPluginPermissionScope["listObjects"] = async (token, ownerId) => {
+const listCourseObjects: PluginPermissionScope["listObjects"] = async (token, ownerId) => {
   const courses = await listCoursesOfOwner(token, Number(ownerId));
   return courses.map(({ id, title }) => ({ id, name: title }));
 };

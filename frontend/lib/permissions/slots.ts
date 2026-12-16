@@ -10,22 +10,14 @@ import type { ScopeObject } from "@/core/permissions/types";
 import type { PluginScopes } from "@/lib/permissions/names";
 import type { Slot } from "@/lib/slots";
 
-/** A plugin scope whose objects are listed on their own, such as every course. */
+/** A scope a plugin declares, and how to pick one of its objects. */
 export interface PluginPermissionScope {
   name: PluginScopes[keyof PluginScopes];
-  /** Lists the objects to pick from. An object with no name of its own has an empty one. */
-  listObjects: (token: string) => Promise<ScopeObject[]>;
-}
-
-/** A plugin scope whose objects belong to an object of another scope. */
-export interface ChildPluginPermissionScope {
-  name: PluginScopes[keyof PluginScopes];
-  /** The scope whose object is picked first, such as the user who owns a conversation. */
-  parent: PermissionScopeName;
-  /** Lists the objects of the picked parent. An object with no name of its own has an empty one. */
-  listObjects: (token: string, parentId: string) => Promise<ScopeObject[]>;
+  /** The scope whose object is picked first, such as the user who owns a conversation. None under global. */
+  parent?: PermissionScopeName;
+  /** Lists the objects to pick from: the picked parent's, or every object when the scope has no parent. */
+  listObjects: (token: string, parentId?: string) => Promise<ScopeObject[]>;
 }
 
 /** Each plugin's scopes, set by the plugin under its name. */
-export const PLUGIN_PERMISSION_SCOPES: Slot<PluginPermissionScope | ChildPluginPermissionScope> =
-  new Map();
+export const PLUGIN_PERMISSION_SCOPES: Slot<PluginPermissionScope> = new Map();
