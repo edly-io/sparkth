@@ -230,7 +230,7 @@ export function useFormSubmit(nameTaken: string): {
       if (error instanceof ApiRequestError && error.status === 409) {
         setNameError(nameTaken);
       } else {
-        console.error("Could not save the form, please try again:", error);
+        console.error("Saving the form failed:", error);
         setFailed(true);
       }
       // Only a failure ends the submit: after a save the form closes, and must not be sent twice.

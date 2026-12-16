@@ -382,19 +382,18 @@ describe("useFormSubmit", () => {
   });
 
   it("reports and logs any other failure", async () => {
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const logError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const failure = new Error("boom");
     const { result } = renderHook(() => useFormSubmit(NAME_TAKEN));
 
-    await act(() =>
-      result.current.handleSubmit(() => Promise.reject(new Error("boom")))(submitEvent()),
-    );
+    await act(() => result.current.handleSubmit(() => Promise.reject(failure))(submitEvent()));
 
     expect(result.current).toMatchObject({
       submitting: false,
       nameError: undefined,
       failed: true,
     });
-    expect(error).toHaveBeenCalled();
+    expect(logError).toHaveBeenCalledWith("Saving the form failed:", failure);
   });
 
   it.each([
