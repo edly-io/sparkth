@@ -7,11 +7,10 @@ import { Alert } from "@/core/components/ui/Alert";
 import {
   getScopeSearchLabels,
   ScopeObjectSearch,
+  UserScopeObjectSearch,
 } from "@/core/permissions/components/ui/ScopeObjectSearch";
-import { UserPicker } from "@/core/permissions/components/ui/UserPicker";
 import { useScopeLabel } from "@/core/permissions/hooks";
 import type { ObjectsByScope, Scope } from "@/core/permissions/types";
-import { MIN_SEARCH_QUERY_LENGTH } from "@/core/users/constants";
 import type { ScopeName } from "@/lib/permissions/names";
 
 /** Selects the scope a role is assigned at. */
@@ -85,19 +84,10 @@ export function ScopePicker({
           onChange={(object) => onChange({ name: value.name, object })}
         />
       )}
-      {/* Users are searched for on the server, so they have no list in the objects. */}
       {value?.name === "user" && (
-        <UserPicker
-          label={t("scope.users.which")}
-          hint={t("scope.users.hint", { min: MIN_SEARCH_QUERY_LENGTH })}
-          getNoMatches={(search) => t("scope.users.noMatches", { search })}
-          selected={value.object ? [{ id: Number(value.object.id), name: value.object.name }] : []}
-          onChange={([user]) =>
-            onChange({
-              name: "user",
-              object: user ? { id: String(user.id), name: user.name } : null,
-            })
-          }
+        <UserScopeObjectSearch
+          value={value.object}
+          onChange={(object) => onChange({ name: "user", object })}
         />
       )}
       {value?.name === "global" && (
