@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithIntl } from "@/tests/intl";
@@ -54,6 +54,10 @@ async function enterFilter(text: string) {
 }
 
 describe("PeoplePage", () => {
+  afterEach(() => {
+    PLUGIN_PERMISSION_SCOPES.clear();
+  });
+
   beforeEach(() => {
     listRoleAssignments.mockReset();
     listRoles.mockReset().mockResolvedValue([]);
@@ -325,7 +329,6 @@ describe("PeoplePage", () => {
     expect(
       screen.getByRole("option", { name: "where:conversationConversation" }),
     ).toBeInTheDocument();
-    PLUGIN_PERMISSION_SCOPES.clear();
   });
 
   it("still lists when the roles cannot be loaded, and says it cannot filter by role", async () => {

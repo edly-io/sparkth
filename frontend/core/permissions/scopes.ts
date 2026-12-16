@@ -43,11 +43,12 @@ export function getOfferedScopes(): ScopeName[] {
  * can be granted at. A plugin's scope is offered only once the plugin registered it.
  */
 export function getRoleScopes(role: RoleResponse, permissions: PermissionResponse[]): ScopeName[] {
+  const offered = getOfferedScopes();
   // The API names only registered scopes; `make test.frontend.api` keeps the generated names current.
   const scopes = permissions
     .filter((permission) => role.permissions.includes(permission.name))
     .flatMap((permission) => permission.scopes as ScopeName[])
-    .filter((scope) => getOfferedScopes().includes(scope));
+    .filter((scope) => offered.includes(scope));
   return [...new Set(scopes)].sort();
 }
 
