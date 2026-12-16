@@ -90,7 +90,7 @@ describe("GroupsPage", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
-  it("creates a group and opens its page", async () => {
+  it("creates a group, opens its page and takes the dialog away", async () => {
     listGroups.mockResolvedValue([]);
     createGroup.mockResolvedValue({
       id: 8,
@@ -110,6 +110,7 @@ describe("GroupsPage", () => {
       description: null,
     });
     expect(push).toHaveBeenCalledWith("/dashboard/permissions/groups/group?id=8");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("offers Create group to someone who may create groups, even with no groups yet", async () => {

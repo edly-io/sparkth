@@ -219,7 +219,8 @@
     },
     "form": {
       "name": "Nom",
-      "description": "Description"
+      "description": "Description",
+      "cancel": "Annuler"
     },
     "groups": {
       "label": "Groupes",
@@ -255,8 +256,7 @@
       },
       "form": {
         "nameTaken": "Un groupe porte déjà ce nom."
-      },
-      "cancel": "Annuler"
+      }
     },
     "assign": {
       "title": "Attribuer un rôle",
