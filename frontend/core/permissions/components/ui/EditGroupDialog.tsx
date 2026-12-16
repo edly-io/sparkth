@@ -28,6 +28,7 @@ export function EditGroupDialog({
   onClose: () => void;
 }) {
   const t = useTranslations("permissions.groups");
+  const tForm = useTranslations("permissions.form");
   const [name, setName] = useState(group.name);
   const [description, setDescription] = useState(group.description ?? "");
   const { submitting, nameError, failed, handleSubmit } = useFormSubmit(t("form.nameTaken"));
@@ -62,7 +63,7 @@ export function EditGroupDialog({
           )}
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose} disabled={submitting}>
-              {t("cancel")}
+              {tForm("cancel")}
             </Button>
             <Button type="submit" loading={submitting} disabled={!changed || !name.trim()}>
               {t("edit.save")}
