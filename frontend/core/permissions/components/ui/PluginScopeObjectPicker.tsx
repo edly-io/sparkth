@@ -8,15 +8,14 @@ import { Spinner } from "@/core/components/ui/Spinner";
 import {
   getScopeSearchLabels,
   ScopeObjectSearch,
+  UserScopeObjectSearch,
 } from "@/core/permissions/components/ui/ScopeObjectSearch";
-import { UserPicker } from "@/core/permissions/components/ui/UserPicker";
 import {
   useScopeLabel,
   useScopeObjects,
   type ScopeObjectListState,
 } from "@/core/permissions/hooks";
 import type { ObjectsByScope, ScopeObject } from "@/core/permissions/types";
-import { MIN_SEARCH_QUERY_LENGTH } from "@/core/users/constants";
 import type { PluginPermissionScope } from "@/lib/permissions/slots";
 
 /** Selects one object of a plugin's scope: its parent's object first when it has a parent. */
@@ -54,17 +53,7 @@ export function PluginScopeObjectPicker({
 
   return (
     <div className="space-y-4">
-      {parentScope === "user" && (
-        <UserPicker
-          label={t("scope.users.which")}
-          hint={t("scope.users.hint", { min: MIN_SEARCH_QUERY_LENGTH })}
-          getNoMatches={(search) => t("scope.users.noMatches", { search })}
-          selected={parent ? [{ id: Number(parent.id), name: parent.name }] : []}
-          onChange={([user]) =>
-            changeParent(user ? { id: String(user.id), name: user.name } : null)
-          }
-        />
-      )}
+      {parentScope === "user" && <UserScopeObjectSearch value={parent} onChange={changeParent} />}
       {parentLabels && parentOptions && (
         <ScopeObjectSearch
           labels={parentLabels}
@@ -74,7 +63,6 @@ export function PluginScopeObjectPicker({
         />
       )}
       <ScopeObjectList
-        key={parentId}
         list={list}
         label={getScopeLabel(pluginScope.name)}
         value={value}
@@ -122,7 +110,11 @@ function ScopeObjectList({
     );
   }
   if (named.length === 0) {
-    return <p className="max-w-xl text-sm text-muted-foreground">{t("none")}</p>;
+    return (
+      <p role="status" className="max-w-xl text-sm text-muted-foreground">
+        {t("none")}
+      </p>
+    );
   }
   return (
     <ScopeObjectSearch
