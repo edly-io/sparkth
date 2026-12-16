@@ -8,8 +8,8 @@ from sparkth.lib.permissions.scopes import GROUP, PermissionScopeObject
 
 
 def test_the_object_ids_of_scope_objects_are_their_ids() -> None:
-    scopes = {PermissionScopeObject(GROUP, "7"), PermissionScopeObject(GROUP, "13")}
-    assert get_scope_object_ids(scopes) == {"7", "13"}
+    scope_objects = {PermissionScopeObject(GROUP, "7"), PermissionScopeObject(GROUP, "13")}
+    assert get_scope_object_ids(scope_objects) == {"7", "13"}
 
 
 def test_no_scope_objects_give_no_ids() -> None:

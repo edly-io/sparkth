@@ -629,8 +629,9 @@ async def edit_course(course_id: int): ...
   scope names no objects to list, so `require_for_any_object` raises `ValueError` for one. The route narrows
   its own query with the result:
   - For a scope with no ancestor object, such as `group`, the `scope_object_id` of each one is the id of an
-    object the caller may list, as a string. A scope whose objects have integer keys passes the ids through
-    `object_id_str_to_int`, which skips any id that is not a plain integer and keeps `None` as `None`.
+    object the caller may list, as a string, and `get_scope_object_ids` collects them. A scope whose objects
+    have integer keys passes the ids through `object_id_str_to_int`, which skips any id that is not a plain
+    integer and keeps `None` as `None`.
   - For a scope under an ancestor object, the ids are not enough, because a role assignment at an ancestor
     object covers records whose ids it does not name. The route uses `get_accessible_scope_object_filter`
     (see "List the records under an ancestor object" below).
