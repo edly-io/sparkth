@@ -140,8 +140,10 @@ A turn writes drafts only, and what it may write depends on the page it was sent
 - On no page can it create a course page or a second course block (`about`, `static_tab`,
   `course_info`, `course`): Open edX would publish those at once.
 - It can read any block of the course, drafts included. The course tree comes from Studio's own
-  outline, down to units, and reading a unit, a subsection or a section lists the blocks inside
-  it. The LMS is not asked, since it serves only what is published.
+  outline, down to units. Reading a section or a subsection lists the blocks inside it. Reading a
+  unit also returns each component's content, up to 2,000 characters each and 12,000 for the
+  unit, so one read is enough to work from it. The LMS is not asked, since it serves only what is
+  published.
 - It never publishes, never creates a course, and never lists other courses.
 - The settings check returns the author's own Open edX account, since a session has no stored settings.
 - A course whose Compose settings switch activities off gets no activity blocks.

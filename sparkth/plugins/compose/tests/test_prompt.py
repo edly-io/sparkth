@@ -129,7 +129,9 @@ class TestTheCurrentOpenEdxCourse:
 
         assert "What is already in this course can be read" in section
         assert "Never tell the author the course cannot be read" in section
-        assert "read the block itself, which lists the blocks inside it, then read each of those" in section
+        assert "Reading a unit returns each of its components with its content" in section
+        assert "Read a component on its own only when the unit read left its content out" in section
+        assert "To read a section or a subsection, read the block, which lists the blocks inside it" in section
 
     def test_a_page_without_a_block_or_a_selection_says_so(self) -> None:
         context = StudioTurnContext.model_validate(

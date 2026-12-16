@@ -318,28 +318,28 @@ class TestReadingTheDraftCourse:
 
         assert "error" in result
 
-    async def test_reading_a_unit_lists_its_draft_components_without_their_content(self) -> None:
+    async def test_reading_a_subsection_lists_its_draft_units_without_their_content(self) -> None:
         await open_studio_session(get_context())
         listed = {
             "children": [
-                {"block_id": EXISTING_HTML, "block_type": "html", "name": "Intro", "user_partitions": [{"id": 50}]},
-                {"block_id": NEW_HTML, "block_type": "html", "name": "Summary", "render_error": ""},
+                {"block_id": UNIT, "block_type": "vertical", "name": "Intro", "user_partitions": [{"id": 50}]},
+                {"block_id": OTHER_UNIT, "block_type": "vertical", "name": "Summary", "render_error": ""},
             ],
             "is_published": False,
         }
-        unit = {"id": UNIT, "display_name": "Glycolysis", "category": "vertical", "has_children": True, "data": ""}
-        http = get_studio_http(http_response(200, json.dumps(unit)), http_response(200, json.dumps(listed)))
+        block = {"id": SUBSECTION, "display_name": "Glycolysis", "category": "sequential", "has_children": True}
+        http = get_studio_http(http_response(200, json.dumps(block)), http_response(200, json.dumps(listed)))
 
         with patch("sparkth.lib.http.ClientSession", return_value=http):
-            result = await openedx_get_block_contentstore(BlockContentArgs(course_id=COURSE_KEY, locator=UNIT))
+            result = await openedx_get_block_contentstore(BlockContentArgs(course_id=COURSE_KEY, locator=SUBSECTION))
 
         assert [url for _method, url in get_requests(http)][1].endswith("/children")
         assert f"{STUDIO}/api/contentstore/v1/container/" in get_requests(http)[1][1]
         assert result["response"]["children"] == [
-            {"locator": EXISTING_HTML, "type": "html", "display_name": "Intro"},
-            {"locator": NEW_HTML, "type": "html", "display_name": "Summary"},
+            {"locator": UNIT, "type": "vertical", "display_name": "Intro"},
+            {"locator": OTHER_UNIT, "type": "vertical", "display_name": "Summary"},
         ]
-        assert result["response"]["display_name"] == "Glycolysis"
+        assert len(get_requests(http)) == 2
 
     async def test_reading_a_component_asks_for_no_children(self) -> None:
         await open_studio_session(get_context())

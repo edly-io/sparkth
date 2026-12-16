@@ -43,7 +43,7 @@ from sparkth.plugins.openedx.schemas import (
     XBlockPayload,
 )
 from sparkth.plugins.openedx.studio.policy import CourseAction, CourseCall
-from sparkth.plugins.openedx.studio.reading import get_children, get_draft_outline
+from sparkth.plugins.openedx.studio.reading import get_children, get_draft_outline, get_unit_components
 from sparkth.plugins.openedx.studio.session import get_studio_site_id_or_none
 from sparkth.plugins.openedx.studio.tool_calls import ANOTHER_COURSE, NO_COURSE_IN_SCOPE, open_studio_client
 
@@ -915,9 +915,12 @@ async def openedx_get_block_contentstore(payload: BlockContentArgs) -> dict[str,
         try:
             response = await client.get(client.studio_url, endpoint)
             if get_studio_site_id_or_none() is not None and response.get("has_children"):
-                # Studio's answer for a block leaves its children out, so a unit would read as empty.
-                children = await get_children(client, payload.locator)
-                response["children"] = [asdict(child) for child in children]
+                # Studio's answer for a block leaves its children out, so a unit would read as empty. A
+                # unit's components come with their content, so one read is enough to work from it.
+                if get_block_type(payload.locator) == "vertical":
+                    response["children"] = await get_unit_components(client, payload.course_id, payload.locator)
+                else:
+                    response["children"] = [asdict(child) for child in await get_children(client, payload.locator)]
 
             return {"response": response}
 
