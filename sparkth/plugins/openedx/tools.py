@@ -39,9 +39,11 @@ from sparkth.plugins.openedx.schemas import (
     ListCourseRunsArgs,
     ProblemOrHtmlArgs,
     PublishContentArgs,
+    ReorderUnitArgs,
     UpdateXBlockPayload,
     XBlockPayload,
 )
+from sparkth.plugins.openedx.studio.edits import get_portable_data, remember_before_change, remember_change
 from sparkth.plugins.openedx.studio.policy import CourseAction, CourseCall
 from sparkth.plugins.openedx.studio.reading import get_children, get_draft_outline, get_unit_components
 from sparkth.plugins.openedx.studio.session import get_studio_site_id_or_none
@@ -59,6 +61,11 @@ ESCAPED_HTML_DOCUMENT = re.compile(r"\s*&lt;\s*[a-zA-Z!].*&gt;\s*", re.DOTALL)
 UNLISTED_BLOCK = (
     "Studio did not say which block it created, so it could not be listed among this reply's changes. "
     "Tell the author to check the course in Studio for a block they did not expect."
+)
+
+# What an agent reads when a new order of a unit's components is not the unit's components.
+REORDER_MISMATCH = (
+    "The new order must list each component the unit holds now exactly once, and nothing else. Nothing was changed."
 )
 
 # What an agent reads with the draft outline of a Studio session, which stops at units.
@@ -168,31 +175,20 @@ def _record_created_block(course_id: str, locator: str, category: str, display_n
     )
 
 
-def _record_updated_block(course_id: str, locator: str, metadata: dict[str, Any] | None) -> None:
-    """List a block the running Studio turn updated among the turn's changes.
+def _record_updated_block(locator: str, metadata: dict[str, Any] | None) -> None:
+    """Give a block the running Studio turn created the new title an update set on it.
 
-    An update to a block the same turn created is part of creating it: no second change is
-    listed, and the created one takes the new title when the update sets one. Does nothing
-    outside a turn sent from Studio.
+    An update to a block the same turn created is part of creating it, so no second change is
+    listed. A change to a block that existed before the turn is listed where it is kept. Does
+    nothing outside a turn sent from Studio.
     """
     turn = get_studio_turn_or_none()
-    if turn is None:
-        return
     display_name = (metadata or {}).get("display_name")
-    listed = next((change for change in turn.changes if change.locator == locator), None)
-    if listed is not None:
-        if isinstance(display_name, str):
-            listed.display_name = display_name
+    if turn is None or not isinstance(display_name, str):
         return
-    turn.changes.append(
-        BlockChange(
-            action=ChangeAction.UPDATED,
-            locator=locator,
-            block_type=get_block_type(locator),
-            display_name=display_name if isinstance(display_name, str) else "",
-            course_key=course_id,
-        )
-    )
+    listed = next((change for change in turn.changes if change.locator == locator), None)
+    if listed is not None and listed.action == ChangeAction.CREATED:
+        listed.display_name = display_name
 
 
 async def create_basic_component(
@@ -289,7 +285,7 @@ async def update_xblock_content(
         ) from err
 
     if data is not None or metadata is not None:
-        _record_updated_block(course_id, locator, metadata)
+        _record_updated_block(locator, metadata)
     return response
 
 
@@ -643,7 +639,8 @@ async def openedx_create_problem_or_html(payload: ProblemOrHtmlArgs) -> dict[str
 
     """
     component = payload.kind or Component.PROBLEM
-    call = CourseCall(payload.course_id, CourseAction.CREATE, payload.unit_locator, component)
+    fields = frozenset({"display_name", "data", *(payload.metadata or {})})
+    call = CourseCall(payload.course_id, CourseAction.CREATE, payload.unit_locator, component.value, fields=fields)
 
     async with await _open_client(call) as client:
         if payload.display_name:
@@ -728,24 +725,74 @@ async def openedx_update_xblock(payload: UpdateXBlockPayload) -> dict[str, Any]:
     dict[str, Any]: A dictionary containing the XBlock update result
 
     """
-    call = CourseCall(payload.course_id, CourseAction.UPDATE, payload.locator)
+    fields = {"data"} if payload.data is not None else set()
+    fields |= set(payload.metadata or {})
+    call = CourseCall(payload.course_id, CourseAction.UPDATE, payload.locator, fields=frozenset(fields))
     data = payload.data
     if data is not None and get_block_type(payload.locator) == Component.HTML:
         data = _get_html_markup(data)
 
     async with await _open_client(call) as client:
         try:
-            response = await update_xblock_content(
-                client,
-                payload.course_id,
-                payload.locator,
-                data,
-                payload.metadata,
-            )
+            turn = get_studio_turn_or_none()
+            metadata = payload.metadata
+            if turn is not None:
+                data, metadata = _get_studio_update(payload.course_id, payload.locator, data, metadata)
+                await remember_before_change(client, payload.course_id, payload.locator, turn, None)
+            response = await update_xblock_content(client, payload.course_id, payload.locator, data, metadata)
+            if turn is not None:
+                await remember_change(client, payload.course_id, payload.locator, fields, turn)
             return {"response": response}
 
         except (LMSRequestError, AuthenticationError) as err:
             return _lms_error(err)
+        except ValueError as err:
+            return {"error": {"message": str(err)}}
+
+
+def _get_studio_update(
+    course_id: str, locator: str, data: str | None, metadata: dict[str, Any] | None
+) -> tuple[str | None, dict[str, Any] | None]:
+    """Return the content and settings of an update in a Studio turn, as Studio's own editors write them.
+
+    Asset links are written as ``/static/`` links. A problem whose OLX changes loses its markdown,
+    as when the author saves it from Studio's advanced editor, so the editor shows the new OLX.
+    """
+    if data is None:
+        return None, metadata
+    if get_block_type(locator) == Component.PROBLEM:
+        metadata = {**(metadata or {}), "markdown": None, "markdown_edited": False}
+    return get_portable_data(data, course_id), metadata
+
+
+async def openedx_reorder_unit_components(payload: ReorderUnitArgs) -> dict[str, Any]:
+    """
+    Put the components of an Open edX unit in a new order.
+
+    `children` lists the usage key of every component the unit holds now, each once, in the order
+    they should appear. Nothing is added or removed: an order that leaves out a component, adds one
+    or lists one twice is refused. Read the unit first to get its components.
+
+    Returns:
+        dict[str, Any]: `{"response": {"locator": <str>, "children": [<str>, ...]}}`, or `{"error": {...}}`.
+    """
+    call = CourseCall(payload.course_id, CourseAction.UPDATE, payload.unit_locator, fields=frozenset({"children"}))
+    async with await _open_client(call) as client:
+        try:
+            current = [child.locator for child in await get_children(client, payload.unit_locator)]
+            if len(payload.children) != len(current) or set(payload.children) != set(current):
+                return {"error": {"message": REORDER_MISMATCH}}
+            turn = get_studio_turn_or_none()
+            if turn is not None:
+                await remember_before_change(client, payload.course_id, payload.unit_locator, turn, None)
+            endpoint = get_xblock_endpoint(payload.course_id, payload.unit_locator)
+            await client.patch(client.studio_url, endpoint, {"children": payload.children})
+            if turn is not None:
+                await remember_change(client, payload.course_id, payload.unit_locator, {"children"}, turn)
+            return {"response": {"locator": payload.unit_locator, "children": payload.children}}
+
+        except (LMSRequestError, AuthenticationError) as err:
+            return _lms_error(err, prefix="Reordering the unit failed")
         except ValueError as err:
             return {"error": {"message": str(err)}}
 
@@ -1087,6 +1134,7 @@ OPENEDX_TOOLS = [
     Tool(openedx_create_xblock, category="openedx-course"),
     Tool(openedx_create_problem_or_html, category="openedx-course"),
     Tool(openedx_update_xblock, category="openedx-course"),
+    Tool(openedx_reorder_unit_components, category="openedx-course"),
     Tool(openedx_publish_content, category="openedx-course"),
     Tool(openedx_get_course_tree_raw, category="openedx-course-tree"),
     Tool(openedx_get_block_contentstore, category="openedx-content-store"),

@@ -73,6 +73,14 @@ class UpdateXBlockPayload(BaseModel):
     metadata: dict[str, Any] | None = None
 
 
+class ReorderUnitArgs(BaseModel):
+    course_id: str
+    unit_locator: str
+    children: list[str] = Field(
+        description="The usage keys of every component the unit holds now, each once, in the new order."
+    )
+
+
 class PublishContentArgs(BaseModel):
     course_id: str
     locator: str
