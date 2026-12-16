@@ -16,8 +16,8 @@ import { usePermissionCheck } from "@/lib/permissions/hooks";
 
 /**
  * The Groups tab: a line saying what a group is for, above the groups the signed-in user may read
- * with their member and role counts. Those who may create groups get a Create group button; a new
- * group's page opens once created.
+ * with their member and role counts. Those who may create groups get a Create group button; once a
+ * group is created its dialog goes away and the group's page opens.
  */
 export default function GroupsPage() {
   const t = useTranslations("permissions.groups");
@@ -30,6 +30,7 @@ export default function GroupsPage() {
     if (!token) throw new Error("not signed in");
     const created = await createGroup(token, group);
     router.push(getGroupPath(created.id));
+    setCreating(false);
   };
 
   return (

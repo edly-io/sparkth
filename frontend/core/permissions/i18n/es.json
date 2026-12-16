@@ -219,7 +219,8 @@
     },
     "form": {
       "name": "Nombre",
-      "description": "Descripción"
+      "description": "Descripción",
+      "cancel": "Cancelar"
     },
     "groups": {
       "label": "Grupos",
@@ -273,8 +274,7 @@
       },
       "form": {
         "nameTaken": "Ya existe un grupo con este nombre."
-      },
-      "cancel": "Cancelar"
+      }
     },
     "assign": {
       "title": "Asignar rol",

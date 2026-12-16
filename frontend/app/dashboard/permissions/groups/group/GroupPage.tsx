@@ -125,7 +125,7 @@ export default function GroupPage() {
           description={hasRoleAssignees ? t("delete.holders", counts) : t("delete.nobody", counts)}
           confirmLabel={t("delete.confirm")}
           pendingLabel={t("delete.pending")}
-          cancelLabel={t("cancel")}
+          cancelLabel={tPermissions("form.cancel")}
           errorMessage={t("delete.failed")}
           onConfirm={confirmDelete}
           onClose={() => setDeleting(false)}
