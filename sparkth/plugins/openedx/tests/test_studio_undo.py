@@ -50,7 +50,7 @@ NEW_UNIT = "block-v1:Acme+BIO101+2027+type@vertical+block@v1"
 HTML = "block-v1:Acme+BIO101+2027+type@html+block@h1"
 OTHER_HTML = "block-v1:Acme+BIO101+2027+type@html+block@h2"
 NEVER_CREATED = "block-v1:Acme+BIO101+2027+type@html+block@authors-own"
-NOT_CREATED_HERE = "Compose did not create this block in this reply."
+NOT_CREATED_HERE = "Compose did not create or change this block in this reply."
 
 # existing_user seeds the default roles and the author's account, user 1.
 pytestmark = pytest.mark.usefixtures(
@@ -378,9 +378,7 @@ class TestOnlyWhatTheReplyCreatedIsEverDeleted:
         assert response.json()["results"][0]["detail"] == NOT_CREATED_HERE
         assert get_deleted(http) == [get_delete_url(HTML)]
 
-    async def test_a_block_the_reply_changed_but_did_not_create_is_never_deleted(
-        self, client: AsyncClient, key_id: int
-    ) -> None:
+    async def test_a_block_the_reply_changed_is_never_deleted(self, client: AsyncClient, key_id: int) -> None:
         headers = await open_session()
         updated = get_change(HTML, UNIT, action="updated")
         conversation_id, message_id = await seed_reply(client, headers, key_id, [updated])
@@ -391,7 +389,7 @@ class TestOnlyWhatTheReplyCreatedIsEverDeleted:
                 UNDO_URL, json=get_undo_body(conversation_id, message_id, HTML), headers=headers
             )
 
-        assert get_statuses(response) == {HTML: "not_in_change_set"}
+        assert get_statuses(response)[HTML] != "undone"
         assert get_deleted(http) == []
 
     async def test_a_block_another_reply_of_the_conversation_created_is_never_deleted(

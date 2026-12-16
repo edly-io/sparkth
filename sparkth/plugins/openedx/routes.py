@@ -3,9 +3,10 @@
 This module was generated with LLM (Claude) assistance.
 """
 
-from typing import cast
+from typing import Annotated, cast
+from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.analytics import LoginMethod, emit_event
@@ -15,10 +16,12 @@ from sparkth.lib.i18n import _
 from sparkth.lib.models import utc_now
 from sparkth.lib.permissions import PLUGIN_USE
 from sparkth.lib.permissions.scopes import PLUGIN
+from sparkth.plugins.compose.lib.studio import BLOCK_KEY_PATTERN
 from sparkth.plugins.openedx.config import get_openedx_settings
 from sparkth.plugins.openedx.constants import OPENEDX_PLUGIN_NAME
 from sparkth.plugins.openedx.exceptions import StudioSessionRequired, StudioSessionsDisabled
 from sparkth.plugins.openedx.studio.schemas import (
+    ChangeDiffResponse,
     StudioSessionRequest,
     StudioSessionResponse,
     StudioSessionUser,
@@ -26,7 +29,7 @@ from sparkth.plugins.openedx.studio.schemas import (
     UndoChangesResponse,
 )
 from sparkth.plugins.openedx.studio.session import create_studio_session, get_studio_site_id_or_none
-from sparkth.plugins.openedx.studio.undo import undo_changes
+from sparkth.plugins.openedx.studio.undo import get_studio_change_diff, undo_changes
 
 router = APIRouter()
 
@@ -133,3 +136,37 @@ async def undo_studio_changes(
     if site_id is None:
         raise StudioSessionRequired(_("Changes can only be undone from Open edX Studio."))
     return await undo_changes(body, site_id, user_id, session)
+
+
+@router.get(
+    "/studio/changes/diff",
+    response_model=ChangeDiffResponse,
+    dependencies=[
+        Depends(PLUGIN_USE.require_for_object(PLUGIN, OPENEDX_PLUGIN_NAME)),
+        Depends(require_studio_sessions_enabled),
+    ],
+)
+async def get_studio_change_review(
+    conversation_id: UUID,
+    message_id: Annotated[int, Query(gt=0)],
+    locator: Annotated[str, Query(pattern=BLOCK_KEY_PATTERN, max_length=255)],
+    user_id: int = Depends(get_current_user_id),
+    session: AsyncSession = Depends(get_async_session),
+) -> ChangeDiffResponse:
+    """Show a block a Compose reply changed as it was before the reply and as it is now, from a Studio session.
+
+    Only the fields the reply changed are shown, besides the block's title.
+
+    - Raises StudioSessionsDisabled while Studio sessions are switched off.
+    - Raises StudioSessionRequired when the request does not come from a Studio session.
+    - Raises ChangeSetNotFound when the reply did not change that block, or is not the caller's reply at this site.
+    - Raises OpenEdxSiteNotFound for a site that is no longer registered or enabled.
+    - Raises StudioSessionExpired when the session no longer holds the author's token.
+    - Raises CourseAccessDenied when the author may no longer edit the course.
+    - Raises ComposeDisabledForCourse when Compose is switched off for the course.
+    - Raises CourseAccessCheckFailed when Studio cannot confirm the author's access or answer for the block.
+    """
+    site_id = get_studio_site_id_or_none()
+    if site_id is None:
+        raise StudioSessionRequired(_("Changes can only be reviewed from Open edX Studio."))
+    return await get_studio_change_diff(conversation_id, message_id, locator, site_id, user_id, session)

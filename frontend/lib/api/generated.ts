@@ -996,6 +996,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/openedx/studio/changes/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Studio Change Review
+         * @description Show a block a Compose reply changed as it was before the reply and as it is now, from a Studio session.
+         *
+         *     Only the fields the reply changed are shown, besides the block's title.
+         *
+         *     - Raises StudioSessionsDisabled while Studio sessions are switched off.
+         *     - Raises StudioSessionRequired when the request does not come from a Studio session.
+         *     - Raises ChangeSetNotFound when the reply did not change that block, or is not the caller's reply at this site.
+         *     - Raises OpenEdxSiteNotFound for a site that is no longer registered or enabled.
+         *     - Raises StudioSessionExpired when the session no longer holds the author's token.
+         *     - Raises CourseAccessDenied when the author may no longer edit the course.
+         *     - Raises ComposeDisabledForCourse when Compose is switched off for the course.
+         *     - Raises CourseAccessCheckFailed when Studio cannot confirm the author's access or answer for the block.
+         */
+        get: operations["get_studio_change_review_api_v1_openedx_studio_changes_diff_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/openedx/studio/changes/undo": {
         parameters: {
             query?: never;
@@ -2336,6 +2367,28 @@ export interface components {
              */
             undone: boolean;
         };
+        /**
+         * BlockView
+         * @description A block as a review of a change shows it.
+         *
+         *     Attributes:
+         *         display_name: The block's title as the author sees it.
+         *         data: The block's content, when the change changed it; absent otherwise.
+         *         settings: The settings the change changed, by name, each ``null`` when it is not set.
+         *         children: The blocks a unit holds, in order, when the change reordered them; absent otherwise.
+         */
+        BlockView: {
+            /** Children */
+            children?: components["schemas"]["ChildView"][] | null;
+            /** Data */
+            data?: string | null;
+            /** Display Name */
+            display_name: string;
+            /** Settings */
+            settings?: {
+                [key: string]: unknown;
+            };
+        };
         /** Body_upload_text_api_v1_parser_upload_post */
         Body_upload_text_api_v1_parser_upload_post: {
             /** File */
@@ -2385,6 +2438,27 @@ export interface components {
          */
         ChangeAction: "created" | "updated" | "deleted";
         /**
+         * ChangeDiffResponse
+         * @description What a reply changed in a block that existed before it: the block before the reply, and now.
+         *
+         *     Attributes:
+         *         locator: The block's usage key.
+         *         block_type: The block's type.
+         *         changed_fields: The fields the reply changed.
+         *         before: The block before the reply changed it.
+         *         after: The block as Studio holds it now; absent when the block is gone.
+         */
+        ChangeDiffResponse: {
+            after: components["schemas"]["BlockView"] | null;
+            before: components["schemas"]["BlockView"];
+            /** Block Type */
+            block_type: string;
+            /** Changed Fields */
+            changed_fields: string[];
+            /** Locator */
+            locator: string;
+        };
+        /**
          * ChartKind
          * @description How an Explore result is drawn.
          * @enum {string}
@@ -2401,6 +2475,23 @@ export interface components {
              * @example user
              */
             role: string;
+        };
+        /**
+         * ChildView
+         * @description A block another block holds, as a review shows it.
+         *
+         *     Attributes:
+         *         locator: The block's usage key.
+         *         type: The block's type, such as ``html``.
+         *         display_name: The block's title.
+         */
+        ChildView: {
+            /** Display Name */
+            display_name: string;
+            /** Locator */
+            locator: string;
+            /** Type */
+            type: string;
         };
         /**
          * ComposeActivityPoint
@@ -6130,6 +6221,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProviderCatalogResponse"];
+                };
+            };
+        };
+    };
+    get_studio_change_review_api_v1_openedx_studio_changes_diff_get: {
+        parameters: {
+            query: {
+                conversation_id: string;
+                message_id: number;
+                locator: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeDiffResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
