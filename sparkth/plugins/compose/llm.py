@@ -11,9 +11,11 @@ from typing import Any, cast
 from langchain.agents import create_agent
 from langchain.agents.middleware import (
     AgentMiddleware,
+    AgentState,
     ToolCallLimitMiddleware,
     ToolCallRequest,
     after_model,
+    before_model,
     wrap_tool_call,
 )
 from langchain.agents.middleware.tool_call_limit import ToolCallLimitState
@@ -36,6 +38,9 @@ from sparkth.lib.log import get_logger
 from sparkth.lib.mcp.exceptions import ToolFailure
 from sparkth.lib.plugins import PluginConfigInvalidError, PluginNotConfiguredError
 from sparkth.plugins.compose.constants import (
+    AGENT_PROPOSED_CALL_METADATA_KEY,
+    APPROVAL_REQUIRED_METADATA_KEY,
+    CALL_APPROVAL_REQUIRED_NOTE,
     REPORT_STEP_OUTCOME_CALLBACK_NAME,
     RETURN_MESSAGE_TO_PLANNER_CALLBACK_NAME,
     STOPPED_EARLY_NOTICE,
@@ -53,6 +58,7 @@ from sparkth.plugins.compose.planner import (
 )
 from sparkth.plugins.compose.planner.callbacks import STEP_CALLBACKS
 from sparkth.plugins.compose.planner.middleware import append_context
+from sparkth.plugins.compose.planner.middleware.messages import with_calls
 from sparkth.plugins.compose.planner.turn_activity import TurnActivity
 from sparkth.plugins.compose.planner.types import NonStreamedReply
 from sparkth.plugins.compose.prompt import render_system_prompt
@@ -184,18 +190,37 @@ def _rejected_call(request: ToolCallRequest, rejection: ToolMessage) -> tuple[To
 
 @wrap_tool_call
 async def _chat_tool_call(request: ToolCallRequest, handler: _ToolCallHandler) -> ToolMessage | Command[Any]:
-    """Run one of a chat turn's tool calls, reporting its start and end on the agent's stream.
+    """Run one tool call of a chat turn, reporting its start and end on the agent's stream.
 
-    The call waits after reporting its start until the reader of the stream asks for the next
-    event, so a reader that stops there keeps the tool from ever running. It runs inside an
-    ``ai_audit_context`` so the audited tool wrapper attributes it to the chat surface and to
-    the model reply that requested it. The result of a call that failed keeps how it failed. A call
-    by which the agent says how its step stands runs unreported: it is no tool call the author sees.
+    The call is audited as made from the chat, by the model reply that asked for it.
+
+    - A call by which the agent says how its step stands runs unreported, because the author does not see
+      it as a tool call.
+    - A call to a tool that requires approval is not run and not reported.
+
+    Args:
+        request: The tool call to run.
+        handler: Runs the tool.
+
+    Returns:
+        The call's result. A failed call's result keeps how it failed. The result of a call that requires
+        approval says so and is marked as a proposed call.
     """
     name = request.tool_call["name"]
     # A callback is not a tool the author sees working, so it runs without a start or an end on the stream.
     if name in (REPORT_STEP_OUTCOME_CALLBACK_NAME, RETURN_MESSAGE_TO_PLANNER_CALLBACK_NAME):
         return await handler(request)
+    # An unknown tool name has no tool, and a tool may have no metadata.
+    approval_required = request.tool is not None and bool(
+        (request.tool.metadata or {}).get(APPROVAL_REQUIRED_METADATA_KEY)
+    )
+    if approval_required:
+        return ToolMessage(
+            CALL_APPROVAL_REQUIRED_NOTE.format(name=name),
+            tool_call_id=request.tool_call["id"],
+            name=name,
+            response_metadata={AGENT_PROPOSED_CALL_METADATA_KEY: True},
+        )
     go = asyncio.Event()
     request.runtime.stream_writer({"type": TurnEventType.TOOL_START, "name": name, "go": go})
     await go.wait()
@@ -210,6 +235,46 @@ async def _chat_tool_call(request: ToolCallRequest, handler: _ToolCallHandler) -
         {"type": TurnEventType.TOOL_END, "name": name, "failure": failure, "tool_input": arguments, "output": output}
     )
     return result
+
+
+def truncate_calls_at_first_approval_required(
+    tools_requiring_approval: frozenset[str], state: AgentState[Any], runtime: Runtime[Any]
+) -> dict[str, Any] | None:
+    """Truncate the tool calls of an agent's reply at its first call to a tool that requires approval.
+
+    Args:
+        tools_requiring_approval: The names of the agent's tools that require approval.
+        state: The agent's conversation so far.
+        runtime: The agent's run.
+
+    Returns:
+        The reply with the calls after that one left out, or None when it has none to leave out.
+    """
+    reply = state["messages"][-1]
+    if not isinstance(reply, AIMessage):
+        return None
+    for position, call in enumerate(reply.tool_calls, start=1):
+        if call["name"] in tools_requiring_approval and position < len(reply.tool_calls):
+            logger.info("The agent called '%s', which requires approval; its later calls are left out", call["name"])
+            return {"messages": [with_calls(reply, reply.tool_calls[:position])]}
+    return None
+
+
+@before_model(can_jump_to=["end"], name="end_agent_run_after_proposed_call")
+def end_agent_run_after_proposed_call(state: AgentState[Any], runtime: Runtime[Any]) -> dict[str, Any] | None:
+    """End an agent's run once it has proposed a call, so the author is asked before anything else happens.
+
+    Args:
+        state: The agent's conversation so far.
+        runtime: The agent's run.
+
+    Returns:
+        A jump to the end of the run when the last message is the result of a proposed call, or None.
+    """
+    last = state["messages"][-1]
+    if isinstance(last, ToolMessage) and AGENT_PROPOSED_CALL_METADATA_KEY in last.response_metadata:
+        return {"jump_to": "end"}
+    return None
 
 
 _END_HOOK = "end_after_a_block"
@@ -348,6 +413,8 @@ def build_turn_agent(
     ``structured_reply_schema``, the agent ends with a structured reply of that shape. Each of its
     model calls reads ``context`` on its last user message. Next to ``tools``, an agent without a
     structured reply can report its step's outcome and return the author's message to the planner.
+    The run ends at the agent's first call to a tool that requires approval, and the calls after it in
+    the same reply are left out.
     """
     limiter = ToolCallLimitMiddleware(run_limit=max_tool_executions, exit_behavior="continue")
     # The hook is listed after the limiter so that it runs first for each reply.
@@ -355,7 +422,21 @@ def build_turn_agent(
         partial(_end_after_a_block, max_tool_executions)
     )
     # The run context carries the audit identity; the library middlewares never read it.
-    middleware: list[AgentMiddleware[Any, Any, Any]] = [_chat_tool_call, limiter, ender, append_context(context)]
+    tools_requiring_approval = frozenset(
+        tool.name for tool in tools if (tool.metadata or {}).get(APPROVAL_REQUIRED_METADATA_KEY)
+    )
+    # Listed last of the after-model hooks so that it runs first, and the limiter counts only the calls kept.
+    trimmer = after_model(name="truncate_calls_at_first_approval_required")(
+        partial(truncate_calls_at_first_approval_required, tools_requiring_approval)
+    )
+    middleware: list[AgentMiddleware[Any, Any, Any]] = [
+        _chat_tool_call,
+        end_agent_run_after_proposed_call,
+        limiter,
+        ender,
+        trimmer,
+        append_context(context),
+    ]
     return create_agent(
         llm,
         # An agent with a structured reply ends its step by giving that reply, so it gets no other way to end.

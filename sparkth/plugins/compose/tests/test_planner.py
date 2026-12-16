@@ -15,6 +15,7 @@ from sparkth.lib.audit.events import AuditModelInfo
 from sparkth.lib.mcp.exceptions import ToolFailure
 from sparkth.lib.testing import AddTranslation, AuditEventsFetcher, ScriptedChatModel
 from sparkth.plugins.compose.constants import (
+    APPROVAL_REQUIRED_METADATA_KEY,
     MAX_PLAN_STEPS,
     MAX_STEPS_PER_TURN,
     PLAN_TASK_MAX_CHARS,
@@ -50,7 +51,7 @@ from sparkth.plugins.compose.planner import (
     render_planner_prompt,
 )
 from sparkth.plugins.compose.planner.turn_activity import TurnActivity
-from sparkth.plugins.compose.planner.types import PlanSnapshot, StepResult
+from sparkth.plugins.compose.planner.types import AgentProposedCall, PlanSnapshot, StepResult
 from sparkth.plugins.compose.prompt import render_system_prompt
 from sparkth.plugins.compose.tests.conftest import OTHER_AGENT, STUB_AGENT
 from sparkth.plugins.compose.tests.helpers import (
@@ -941,6 +942,102 @@ def _publishing_agent(*outcomes: ToolFailure | None) -> AgentGraph:
     tool = StructuredTool.from_function(func=publish, name="publish", tags=[AUDIT_AT_HANDLER_TAG])
     return AgentGraph(
         STUB_AGENT, build_turn_agent(model, [tool], "Agent prompt.", 50, name=STUB_AGENT.name, context=Context())
+    )
+
+
+async def test_a_step_stops_at_the_call_its_agent_proposed_and_stays_in_progress() -> None:
+    """A call to a tool that requires approval is not run and ends the agent's run. A call before it in the same
+    reply runs, and a call after it does not."""
+    ran: list[str] = []
+
+    def get_page(page_url: str) -> str:
+        """Read a page."""
+        ran.append(f"get_page {page_url}")
+        return "The page."
+
+    def delete_page(course_id: int, page_url: str) -> str:
+        """Delete a page."""
+        ran.append("delete_page")
+        return "Deleted."
+
+    deletion = {"course_id": 1, "page_url": "intro"}
+    calls = [
+        {"name": "get_page", "args": {"page_url": "intro"}, "id": "read"},
+        {"name": "delete_page", "args": deletion, "id": "delete"},
+        {"name": "get_page", "args": {"page_url": "outro"}, "id": "read_again"},
+    ]
+    replies = iter([AIMessage("I'll delete the intro page.", tool_calls=calls), finished_step("It is deleted.")])
+    model = ScriptedChatModel(messages=replies, disable_streaming=True)
+    tools = [
+        StructuredTool.from_function(func=get_page, tags=[AUDIT_AT_HANDLER_TAG]),
+        StructuredTool.from_function(
+            func=delete_page, tags=[AUDIT_AT_HANDLER_TAG], metadata={APPROVAL_REQUIRED_METADATA_KEY: True}
+        ),
+    ]
+    proposing = AgentGraph(
+        STUB_AGENT, build_turn_agent(model, tools, "Agent prompt.", 50, name=STUB_AGENT.name, context=Context())
+    )
+    other = _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([])))
+    reported: list[dict[str, Any]] = []
+
+    messages = await _run(_planner_model(*_planned_step()), proposing, other, reported=reported)
+
+    result = next(m for m in messages if isinstance(m, ToolMessage) and m.name == STUB_AGENT.name)
+    assert result.artifact == StepResult(
+        "I'll delete the intro page.", StepOutcome.IN_PROGRESS, AgentProposedCall("delete_page", deletion)
+    )
+    assert ran == ["get_page intro"]
+    tool_events = (TurnEventType.TOOL_START, TurnEventType.TOOL_END)
+    assert [event["name"] for event in reported if event["type"] in tool_events] == ["get_page", "get_page"]
+    # The agent's model is not asked again after the call it proposed.
+    assert next(replies).text == "It is deleted."
+
+
+def _replacing_agent(*calls_before_deletion: dict[str, Any]) -> AgentGraph:
+    """The stub agent with a ``create_page`` tool that fails and a ``delete_page`` tool that requires approval.
+    Its one reply makes the given calls, then calls ``delete_page``."""
+
+    def create_page() -> str:
+        """Create a page."""
+        raise ToolFailure("The course is locked.")
+
+    def delete_page() -> str:
+        """Delete a page."""
+        return "Deleted."
+
+    calls = [*calls_before_deletion, {"name": "delete_page", "args": {}, "id": "delete"}]
+    model = ScriptedChatModel(messages=iter([AIMessage("I'll replace the page.", tool_calls=calls)]))
+    tools = [
+        StructuredTool.from_function(func=create_page, tags=[AUDIT_AT_HANDLER_TAG]),
+        StructuredTool.from_function(
+            func=delete_page, tags=[AUDIT_AT_HANDLER_TAG], metadata={APPROVAL_REQUIRED_METADATA_KEY: True}
+        ),
+    ]
+    return AgentGraph(
+        STUB_AGENT, build_turn_agent(model, tools, "Agent prompt.", 50, name=STUB_AGENT.name, context=Context())
+    )
+
+
+async def _run_replacing_agent(*calls_before_deletion: dict[str, Any]) -> StepResult:
+    """Run a planned step of the replacing agent and get the step's result."""
+    other = _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([])))
+    messages = await _run(_planner_model(*_planned_step()), _replacing_agent(*calls_before_deletion), other)
+    result = next(m for m in messages if isinstance(m, ToolMessage) and m.name == STUB_AGENT.name)
+    return cast(StepResult, result.artifact)
+
+
+async def test_a_step_fails_and_proposes_nothing_when_a_call_beside_the_proposed_call_failed() -> None:
+    """The agent is not asked again after it proposes a call, so it could not tell the author of the failure."""
+    creation = {"name": "create_page", "args": {}, "id": "create"}
+
+    assert await _run_replacing_agent(creation) == StepResult("I'll replace the page.", StepOutcome.FAILED)
+
+
+async def test_a_step_stays_in_progress_when_its_agent_reported_it_finished_beside_the_proposed_call() -> None:
+    report = {"name": REPORT_STEP_OUTCOME_CALLBACK_NAME, "args": {"outcome": "finished"}, "id": "callback"}
+
+    assert await _run_replacing_agent(report) == StepResult(
+        "I'll replace the page.", StepOutcome.IN_PROGRESS, AgentProposedCall("delete_page", {})
     )
 
 

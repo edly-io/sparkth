@@ -15,7 +15,11 @@ from pydantic import BaseModel, Field, ValidationError, create_model
 from sparkth.lib.audit.callbacks import AUDIT_AT_HANDLER_TAG
 from sparkth.lib.log import get_logger
 from sparkth.lib.mcp.hooks import Tool
-from sparkth.plugins.compose.constants import TOOL_FAILED_UNEXPECTEDLY, UNKNOWN_TOOL_CATEGORY
+from sparkth.plugins.compose.constants import (
+    APPROVAL_REQUIRED_METADATA_KEY,
+    TOOL_FAILED_UNEXPECTEDLY,
+    UNKNOWN_TOOL_CATEGORY,
+)
 from sparkth.plugins.compose.lib.hooks import COMPOSE_AGENTS
 
 logger = get_logger(__name__)
@@ -98,7 +102,7 @@ def build_args_schema_from_handler(name: str, handler: Any, handler_hints: dict[
 
 
 def convert_mcp_to_langchain_tool(mcp_tool: Tool) -> BaseTool:
-    """Convert an MCP tool definition to a LangChain tool."""
+    """Convert an MCP tool definition to a LangChain tool, whose metadata keeps whether its calls require approval."""
     name = mcp_tool.name
     description = mcp_tool.description
     handler = mcp_tool.handler
@@ -162,6 +166,7 @@ def convert_mcp_to_langchain_tool(mcp_tool: Tool) -> BaseTool:
         coroutine=tool_func,
         args_schema=args_schema,
         tags=[AUDIT_AT_HANDLER_TAG],
+        metadata={APPROVAL_REQUIRED_METADATA_KEY: mcp_tool.approval_required},
     )
 
 
