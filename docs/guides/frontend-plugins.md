@@ -537,8 +537,8 @@ date.
 A plugin that declares a scope also registers it in the `PLUGIN_PERMISSION_SCOPES` slot, from its
 `src/slots/scopes.ts`, which its `src/index.ts` imports. An entry gives the scope's `name` and a function that
 lists its objects as `{ id, name }`. It can also give a `description`, a component that says what the scope
-covers, in text from the plugin's own catalog. A scope under `global` names no parent. A scope under another scope also
-names it as `parent`, and its function lists the picked parent's objects:
+covers, in text from the plugin's own catalog. A scope under `global` names no parent. A scope under another
+scope also names it as `parent`, and its function lists the picked parent's objects:
 
 ```ts
 // plugins/exampleplugin/src/slots/scopes.ts
