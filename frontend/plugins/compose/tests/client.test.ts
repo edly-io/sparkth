@@ -230,10 +230,12 @@ describe("listConversations", () => {
     expect(new URL(sentRequest(spy).url).searchParams.get("owner_id")).toBe("7");
   });
 
-  it("lets the API's error through, so the caller can read its status", async () => {
-    mockFetch({ detail: "Forbidden" }, 403);
+  it("throws with the status code on non-ok response", async () => {
+    mockFetch({ detail: "boom" }, 500);
 
-    await expect(listConversations(TOKEN)).rejects.toMatchObject({ status: 403 });
+    await expect(listConversations(TOKEN)).rejects.toThrow(
+      "Failed to load conversations: HTTP 500",
+    );
   });
 });
 

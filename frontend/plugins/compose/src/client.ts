@@ -143,10 +143,7 @@ export async function getLastMessage(
   }
 }
 
-/**
- * Lists conversations, the newest first: the signed-in user's own, or those of `ownerId` when given.
- * An API error passes through with its status.
- */
+/** Lists conversations, the newest first: the signed-in user's own, or those of `ownerId` when given. */
 export async function listConversations(
   token: string | null,
   { ownerId, signal }: { ownerId?: number; signal?: AbortSignal } = {},
@@ -159,6 +156,9 @@ export async function listConversations(
     });
     return data?.conversations ?? [];
   } catch (error) {
+    if (error instanceof ApiRequestError) {
+      throw new Error(`Failed to load conversations: HTTP ${error.status}`);
+    }
     passOrWrapNetworkError(error);
   }
 }
