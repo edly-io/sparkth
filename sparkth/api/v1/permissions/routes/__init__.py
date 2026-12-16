@@ -11,6 +11,7 @@ role-assignment router, and the role assignments across roles under ``/permissio
 the assignment sub-router.
 """
 
+from collections import defaultdict
 from typing import Annotated
 
 from fastapi import APIRouter, Body, Depends
@@ -30,9 +31,10 @@ from sparkth.lib.permissions import (
     batched_can,
     get_permission,
     get_permission_scope,
+    get_permission_scope_objects,
 )
 from sparkth.lib.permissions.hooks import PERMISSIONS
-from sparkth.lib.permissions.scopes import PermissionScopeObject
+from sparkth.lib.permissions.scopes import PermissionScope
 
 router = APIRouter()
 
@@ -61,14 +63,49 @@ async def list_permissions() -> list[PermissionResponse]:
     return [_build_permission_response(permission) for permission in PERMISSIONS.iter_values()]
 
 
-def _get_permission_check_query(check: PermissionCheck) -> PermissionCheckQuery:
-    """Resolve a check's permission, then its scope, and build the checked object's scope path when it names one."""
-    permission = get_permission(check.permission)
-    permission_scope = get_permission_scope(check.scope)
-    scope_path = (
-        None if check.scope_object_id is None else PermissionScopeObject(permission_scope, check.scope_object_id).path
-    )
-    return PermissionCheckQuery(permission, permission_scope, scope_path)
+async def _get_permission_check_queries(
+    checks: list[PermissionCheck], session: AsyncSession
+) -> list[PermissionCheckQuery]:
+    """Build the permission check query for each check, with the scope path of the object it names.
+
+    Every permission and scope name is looked up before anything is read from the database, so one unknown
+    name rejects the whole list. The scope path of a query depends on what its check names:
+
+    - A check that names no object gets no path.
+    - A check whose object is stored, in a scope that has a table model, gets the path stored for the object.
+    - A check whose object is not stored gets a path of one segment, made of the scope and the id.
+    - A check that names an object of a scope with no table model, or with no ancestor object, also gets a
+      path of one segment.
+
+    Args:
+        checks: The checks to answer, in request order.
+        session: The database session to read through.
+
+    Returns:
+        One query for each check, in the same order.
+
+    Raises:
+        PermissionNotFound: A check names a permission that is not registered.
+        PermissionScopeNotFound: A check names a scope that is not registered.
+        InvalidScopeObjectId: A scope object id contains a ``/``.
+    """
+    resolved = [(get_permission(check.permission), get_permission_scope(check.scope)) for check in checks]
+    object_ids_by_scope: dict[PermissionScope, list[str]] = defaultdict(list)
+    for check, (_, permission_scope) in zip(checks, resolved, strict=True):
+        if check.scope_object_id is not None:
+            object_ids_by_scope[permission_scope].append(check.scope_object_id)
+    scope_paths: dict[tuple[PermissionScope, str], str] = {}
+    for permission_scope, object_ids in object_ids_by_scope.items():
+        for found in await get_permission_scope_objects(permission_scope, object_ids, session):
+            scope_paths[permission_scope, found.scope_object_id] = found.path
+    return [
+        PermissionCheckQuery(
+            permission,
+            permission_scope,
+            None if check.scope_object_id is None else scope_paths[permission_scope, check.scope_object_id],
+        )
+        for check, (permission, permission_scope) in zip(checks, resolved, strict=True)
+    ]
 
 
 @router.post("/can/batch", response_model=list[PermissionCheckResult])
@@ -79,19 +116,22 @@ async def answer_permission_checks(
 ) -> list[PermissionCheckResult]:
     """Return, in request order, each check with whether the current user holds its permission at its scope.
 
-    A self-check any authenticated user may call about their own grants, for a capped number of
-    checks per request. It is not a security boundary (endpoints enforce their own permissions and
-    return 403); it lets a client gate UI precisely. Every permission and scope name is resolved against the
-    registered vocabulary first: an unknown name rejects the whole request (422) and no check is
+    A self-check any authenticated user may call about their own role assignments, for a capped number of
+    checks per request. It is not a security boundary, because endpoints enforce their own permissions. It
+    lets a client gate UI precisely. Every permission and scope name is looked up before any check is
     answered.
 
     - With ``scope_object_id``, an object-bearing scope answers whether the user holds the
       permission at that one object.
     - Without ``scope_object_id`` an object-bearing scope answers whether the user holds the
-      permission at any of its objects.
+      permission at any of its objects, at any object of an ancestor scope, or at an objectless
+      ancestor scope.
     - An objectless scope answers for the scope itself.
+    - Raises PermissionNotFound, answering no check, when a check names a permission that is not registered.
+    - Raises PermissionScopeNotFound, answering no check, when a check names a scope that is not registered.
+    - Raises InvalidScopeObjectId, answering no check, when a scope object id contains a ``/``.
     """
-    answers = await batched_can(current_user, [_get_permission_check_query(check) for check in checks], session)
+    answers = await batched_can(current_user, await _get_permission_check_queries(checks, session), session)
     return [
         PermissionCheckResult(**check.model_dump(), allowed=allowed)
         for check, allowed in zip(checks, answers, strict=True)
