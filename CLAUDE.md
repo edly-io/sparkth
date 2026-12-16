@@ -287,6 +287,8 @@ Test Coverage section (see the [test coverage guide](docs/guides/test-coverage.m
 | Development guidelines (functions, naming, classes, imports, DB access, routes) | [.claude/docs/development-guidelines.md](.claude/docs/development-guidelines.md) |
 | Architectural patterns & design decisions | [.claude/docs/architectural_patterns.md](.claude/docs/architectural_patterns.md) |
 | Backend plugin development guide | [docs/guides/plugins.md](docs/guides/plugins.md) |
+| Writing prompts (format, section order, limits) | [docs/guides/prompts.md](docs/guides/prompts.md) |
+| Writing prompts (agent workflow) | [.claude/skills/prompt-files/SKILL.md](.claude/skills/prompt-files/SKILL.md) |
 | Frontend plugin development guide | [docs/guides/frontend-plugins.md](docs/guides/frontend-plugins.md) |
 | Permissions guide | [docs/guides/permissions.md](docs/guides/permissions.md) |
 | Permissions: proposing them (agent workflow) | [.claude/skills/permissions/SKILL.md](.claude/skills/permissions/SKILL.md) |
