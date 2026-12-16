@@ -247,4 +247,24 @@ describe("GroupPage", () => {
     expect(within(table).getByRole("row", { name: /Sara Ahmed/ })).toBeInTheDocument();
     expect(listGroupMembers).toHaveBeenCalledWith("test-token", 5, expect.anything());
   });
+
+  it("takes an open dialog away when the address changes to another group", async () => {
+    const authors = { ...reviewers, id: 6, name: "Authors" };
+    getGroup.mockImplementation(async (_token: string, id: number) =>
+      id === 6 ? authors : reviewers,
+    );
+    const view = renderWithIntl(<GroupPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    nav.query = "id=6";
+    view.rerender(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>
+        <GroupPage />
+      </NextIntlClientProvider>,
+    );
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Authors" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
 });
