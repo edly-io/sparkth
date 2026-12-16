@@ -370,7 +370,7 @@ describe("AssignRolePage", () => {
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
     expect(
       screen.getByText(
-        "This role has no permissions, or its permissions can't be given at any scope.",
+        "This role has no permissions yet, so it can't be given anywhere. Add permissions to it first.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Assign role" })).toBeDisabled();

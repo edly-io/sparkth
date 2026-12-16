@@ -274,7 +274,7 @@
       },
       "scope": {
         "intro": "Un rol dado para un ámbito más amplio también cubre todo lo que contiene.",
-        "none": "Este rol no tiene permisos, o sus permisos no se pueden dar en ningún ámbito.",
+        "none": "Este rol aún no tiene permisos, así que no se puede dar en ningún lugar. Añádele permisos primero.",
         "plugin": {
           "description": "Solo dentro de un único plugin."
         },

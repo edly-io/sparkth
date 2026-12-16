@@ -274,7 +274,7 @@
       },
       "scope": {
         "intro": "A role given for a bigger scope also covers everything inside it.",
-        "none": "This role has no permissions, or its permissions can't be given at any scope.",
+        "none": "This role has no permissions yet, so it can't be given anywhere. Add permissions to it first.",
         "plugin": {
           "description": "Only inside a single plugin."
         },
