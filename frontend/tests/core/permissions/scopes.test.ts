@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import {
   getObjectsByScope,
   getRoleScopes,
@@ -8,6 +8,17 @@ import {
 } from "@/core/permissions/scopes";
 import type { GroupResponse, PermissionResponse, RoleResponse } from "@/core/permissions/types";
 import type { PluginState } from "@/core/plugins/types";
+import { PLUGIN_PERMISSION_SCOPES, type PluginPermissionScope } from "@/lib/permissions/slots";
+
+const CONVERSATION: PluginPermissionScope = {
+  name: "conversation",
+  parent: "user",
+  listObjects: vi.fn(),
+};
+
+afterEach(() => {
+  PLUGIN_PERMISSION_SCOPES.clear();
+});
 
 describe("getStoredScope", () => {
   it("is the scope kind alone when the scope names no object", () => {
@@ -85,6 +96,19 @@ describe("getRoleScopes", () => {
 
   it("gives no scope for a role that holds no permissions", () => {
     expect(getRoleScopes(role([]), [SEE_ROLE, SEE_GROUPS])).toEqual([]);
+  });
+
+  it("gives a plugin's scope only once the plugin registered it", () => {
+    const readChats = permission("compose.conversation.read", ["global", "user", "conversation"]);
+
+    expect(getRoleScopes(role([readChats.name]), [readChats])).toEqual(["global", "user"]);
+
+    PLUGIN_PERMISSION_SCOPES.set("compose", [CONVERSATION]);
+    expect(getRoleScopes(role([readChats.name]), [readChats])).toEqual([
+      "conversation",
+      "global",
+      "user",
+    ]);
   });
 });
 
