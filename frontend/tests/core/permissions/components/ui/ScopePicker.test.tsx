@@ -7,6 +7,7 @@ import { ScopePicker } from "@/core/permissions/components/ui/ScopePicker";
 import { getObjectsByScope } from "@/core/permissions/scopes";
 import type { GroupResponse, RoleResponse, Scope, ScopeObject } from "@/core/permissions/types";
 import type { ScopeName } from "@/lib/permissions/names";
+import { PLUGIN_PERMISSION_SCOPES } from "@/lib/permissions/slots";
 
 vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token" }) }));
 const listUsers = vi.hoisted(() => vi.fn());
@@ -141,6 +142,35 @@ describe("ScopePicker", () => {
 
     expect(onChange).toHaveBeenLastCalledWith({ name: "conversation", object: null });
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+  });
+
+  it("asks for the owner of a scope a plugin registered under user", async () => {
+    PLUGIN_PERMISSION_SCOPES.set("compose", [
+      { name: "conversation", parent: "user", listObjects: vi.fn() },
+    ]);
+    renderWithIntl(<Picker scopes={["global", "conversation"]} />);
+
+    await userEvent.click(screen.getByRole("radio", { name: "Conversation" }));
+
+    expect(screen.getByRole("combobox", { name: "Which user" })).toBeInTheDocument();
+    PLUGIN_PERMISSION_SCOPES.clear();
+  });
+
+  it("describes a plugin's scope with what the plugin registered", () => {
+    PLUGIN_PERMISSION_SCOPES.set("compose", [
+      {
+        name: "conversation",
+        parent: "user",
+        description: () => "Only a single conversation.",
+        listObjects: vi.fn(),
+      },
+    ]);
+    renderWithIntl(<Picker scopes={["conversation"]} />);
+
+    expect(screen.getByRole("radio").closest("label")).toHaveTextContent(
+      "ConversationOnly a single conversation.",
+    );
+    PLUGIN_PERMISSION_SCOPES.clear();
   });
 
   it("asks which group for one group, and chooses the group picked", async () => {

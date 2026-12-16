@@ -324,6 +324,16 @@
           "which": "Qué usuario",
           "hint": "Escribe al menos {min, number} letras y elige un usuario.",
           "noMatches": "Ningún usuario coincide con «{search}»."
+        },
+        "objects": {
+          "placeholder": "Buscar por nombre",
+          "listLabel": "Coincidencias",
+          "showAll": "Mostrar todo",
+          "noMatches": "Nada coincide con «{search}».",
+          "none": "No hay nada que elegir aquí.",
+          "loading": "Cargando la lista",
+          "loadFailed": "No se pudo cargar la lista. Puede que no tengas acceso a ella; inténtalo de nuevo más tarde.",
+          "untitled": "Sin título"
         }
       },
       "next": "Siguiente",

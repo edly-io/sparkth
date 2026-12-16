@@ -324,6 +324,16 @@
           "which": "Which user",
           "hint": "Type at least {min, number} letters, then pick one user.",
           "noMatches": "No user matches “{search}”."
+        },
+        "objects": {
+          "placeholder": "Search by name",
+          "listLabel": "Matches",
+          "showAll": "Show all",
+          "noMatches": "Nothing matches “{search}”.",
+          "none": "There is nothing to pick here.",
+          "loading": "Loading the list",
+          "loadFailed": "Couldn't load the list. You may not have access to it, or try again later.",
+          "untitled": "Untitled"
         }
       },
       "next": "Next",
