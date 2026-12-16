@@ -58,6 +58,9 @@ APPROVAL_REQUIRED_METADATA_KEY = "approval_required"
 # Marks the result of a call that was proposed and not run, in its response metadata, for the step that made the call.
 AGENT_PROPOSED_CALL_METADATA_KEY = "agent_proposed_call"
 
+# Marks the message that asks for a call the author approved, and that call's result, in their response metadata.
+APPROVED_CALL_METADATA_KEY = "approved_call"
+
 # The most characters of one argument of a proposed call the author is shown.
 PROPOSED_CALL_ARGUMENT_MAX_CHARS = 100
 

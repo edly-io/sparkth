@@ -128,6 +128,7 @@ class PlannerSetup:
         existing_plan: The plan saved with the latest reply, for this turn to carry on, or None.
         context: What the turn's model calls read besides the conversation.
         agent_in_progress: The agent working on a step in progress, or None.
+        approved_call: The call of the agent in progress that the author approved, or None.
     """
 
     agents: Sequence[Agent]
@@ -135,3 +136,4 @@ class PlannerSetup:
     existing_plan: ExistingPlan | None
     context: Context = field(default_factory=Context)
     agent_in_progress: str | None = None
+    approved_call: AgentProposedCall | None = None

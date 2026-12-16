@@ -53,7 +53,11 @@ from sparkth.plugins.compose.permissions import CONVERSATION_WRITE
 from sparkth.plugins.compose.planner import ExistingPlan, PlannerSetup
 from sparkth.plugins.compose.planner.types import NonStreamedReply
 from sparkth.plugins.compose.routes.dependencies import TurnDependencies
-from sparkth.plugins.compose.routes.utils import get_agent_in_progress_or_none, get_saved_value_or_none
+from sparkth.plugins.compose.routes.utils import (
+    get_agent_in_progress_or_none,
+    get_approved_call_or_none,
+    get_saved_value_or_none,
+)
 from sparkth.plugins.compose.routes.utils.live_turns import (
     claim_conversation,
     release_conversation,
@@ -402,10 +406,10 @@ async def _list_attached_documents(turn: _Turn) -> list[Document]:
     return attached_documents
 
 
-async def _build_planner_setup(
+async def _create_planner_setup(
     turn: _Turn, agents: list[Agent], conversation_messages: list[Message], file_context: FileContext
 ) -> PlannerSetup:
-    """Build the planner's inputs for the turn.
+    """Create the planner's inputs for the turn.
 
     The document sections saved with the latest reply are fetched again, so only the sections of a document
     the turn may still read are in the context.
@@ -418,8 +422,14 @@ async def _build_planner_setup(
         file_context: The conversation's uploaded files, pruned to their token cap.
 
     Returns:
-        The agents, the model the planner runs on, the plan to carry on, if any, the turn's context, and the
-        agent working on a step in progress, if any.
+        The planner's inputs.
+
+        - ``agents``: The agents.
+        - ``planner_llm``: The model the planner runs on.
+        - ``existing_plan``: The plan to carry on, if any.
+        - ``context``: The turn's context.
+        - ``agent_in_progress``: The agent working on a step in progress, if any.
+        - ``approved_call``: The call of that agent the author approved, if any.
     """
     # The planner picks who answers. The small model is quicker and cheaper; the reply's model follows the
     # planner's rules more closely.
@@ -437,7 +447,17 @@ async def _build_planner_setup(
         await context.documents.add_selected_sections(SectionSelection(documents=saved_documents))
     existing_plan = get_saved_value_or_none(conversation_messages, "plan", TypeAdapter(ExistingPlan))
     agent_in_progress = get_agent_in_progress_or_none(conversation_messages, agents)
-    return PlannerSetup(agents, planner_llm, existing_plan, context, agent_in_progress)
+    author_message = turn.request.messages[-1].content
+    # Only the agent that proposed the call can run it, so the call cannot be approved once that agent is gone.
+    is_approval_possible = agent_in_progress is not None and isinstance(author_message, str)
+    return PlannerSetup(
+        agents,
+        planner_llm,
+        existing_plan,
+        context,
+        agent_in_progress,
+        get_approved_call_or_none(conversation_messages, cast(str, author_message)) if is_approval_possible else None,
+    )
 
 
 def _build_stream_processor(
@@ -712,7 +732,7 @@ async def run_turn(
             temperature=request.temperature,
         )
         messages = assemble_provider_messages(request, conversation_messages, attached_documents)
-        planner_setup = await _build_planner_setup(turn, agents, conversation_messages, file_context)
+        planner_setup = await _create_planner_setup(turn, agents, conversation_messages, file_context)
 
         if request.stream:
             processor = _build_stream_processor(turn, provider, messages, planner_setup)

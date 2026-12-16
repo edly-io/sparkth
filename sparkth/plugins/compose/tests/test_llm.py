@@ -20,6 +20,7 @@ from sparkth.core.i18n import locale_context
 from sparkth.lib.auth import bind_current_user_id
 from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.lib.llm import BaseChatProvider, get_provider
+from sparkth.lib.mcp.exceptions import ToolFailure
 from sparkth.lib.mcp.hooks import Tool
 from sparkth.lib.rag import DocumentChunk, DocumentChunkLink, DocumentSections, SectionRef, SectionSelection
 from sparkth.lib.testing import AddTranslation, ScriptedChatModel
@@ -35,6 +36,7 @@ from sparkth.plugins.compose.lib.constants import DROP_PLAN_TOOL_NAME, REFUSAL_T
 from sparkth.plugins.compose.lib.hooks import AgentStructuredReply
 from sparkth.plugins.compose.llm import complete_turn, stream_turn
 from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep, PlannerSetup, TurnRouting
+from sparkth.plugins.compose.planner.types import AgentProposedCall
 from sparkth.plugins.compose.tests.conftest import OTHER_AGENT, STUB_AGENT
 from sparkth.plugins.compose.tests.helpers import (
     RecordingChatModel,
@@ -917,6 +919,79 @@ async def test_a_turn_saves_the_call_its_agent_proposed_and_asks_the_author(monk
     assert response.metadata["agent_proposed_call"] == {"name": "delete_page", "args": {"page_url": "intro"}}
     assert response.metadata["agent_in_progress"] == STUB_AGENT.name
     assert response.content.startswith("I'll delete the page.\n\nShall I make this change?\n\n`delete_page`")
+
+
+def _changing_pages(ran: list[str], failing: str | None = None) -> PlannerSetup:
+    """A turn whose agent in progress has two tools that require approval, ``delete_page`` and ``publish_page``. A
+    tool that runs adds its name and page to ``ran``, and the one named ``failing`` fails."""
+
+    async def delete_page(page_url: str) -> str:
+        """Delete a page."""
+        ran.append(f"delete_page {page_url}")
+        if failing == "delete_page":
+            raise ToolFailure("The page is locked.")
+        return "Deleted."
+
+    async def publish_page(page_url: str) -> str:
+        """Publish a page."""
+        ran.append(f"publish_page {page_url}")
+        return "Published."
+
+    tools = (Tool(delete_page, approval_required=True), Tool(publish_page, approval_required=True))
+    return replace(handing_off_to(replace(STUB_AGENT, tools=tools)), agent_in_progress=STUB_AGENT.name)
+
+
+APPROVED = AgentProposedCall("delete_page", {"page_url": "intro"})
+
+
+async def test_the_approved_call_runs_before_the_agent_is_asked(monkeypatch: pytest.MonkeyPatch) -> None:
+    ran: list[str] = []
+    model = RecordingChatModel(messages=iter([AIMessage("The page is deleted.")]))
+    turn = replace(_changing_pages(ran), approved_call=APPROVED)
+
+    response = await complete_turn(TURN, _provider(model, monkeypatch), 50, planner_setup=turn)
+
+    assert ran == ["delete_page intro"]
+    assert [message.text for message in model.seen[0] if message.type == "tool"] == ["Deleted."]
+    executions = response.metadata["tool_executions"]
+    assert [(execution["tool"], execution["failure"]) for execution in executions] == [("delete_page", None)]
+    assert response.content == "The page is deleted."
+    assert "agent_proposed_call" not in response.metadata
+
+
+async def test_a_call_the_agent_makes_after_the_approved_one_is_proposed(monkeypatch: pytest.MonkeyPatch) -> None:
+    ran: list[str] = []
+    publishing = {"name": "publish_page", "args": {"page_url": "outro"}, "id": "publish"}
+    model = ScriptedChatModel(messages=iter([AIMessage("Deleted. Next I'll publish.", tool_calls=[publishing])]))
+    turn = replace(_changing_pages(ran), approved_call=APPROVED)
+
+    response = await complete_turn(TURN, _provider(model, monkeypatch), 50, planner_setup=turn)
+
+    assert ran == ["delete_page intro"]
+    assert response.metadata["agent_proposed_call"] == {"name": "publish_page", "args": {"page_url": "outro"}}
+
+
+async def test_a_step_whose_approved_call_failed_stays_in_progress(monkeypatch: pytest.MonkeyPatch) -> None:
+    ran: list[str] = []
+    model = RecordingChatModel(messages=iter([AIMessage("The page is locked, so I could not delete it.")]))
+    turn = replace(_changing_pages(ran, failing="delete_page"), approved_call=APPROVED)
+
+    response = await complete_turn(TURN, _provider(model, monkeypatch), 50, planner_setup=turn)
+
+    results = [message.text for message in model.seen[0] if message.type == "tool"]
+    assert results == ["Error executing tool 'delete_page': The page is locked."]
+    assert response.metadata["agent_in_progress"] == STUB_AGENT.name
+    assert response.content == "The page is locked, so I could not delete it."
+
+
+async def test_the_approved_call_runs_only_for_the_agent_in_progress(monkeypatch: pytest.MonkeyPatch) -> None:
+    ran: list[str] = []
+    model = ScriptedChatModel(messages=iter([AIMessage("Hello.")]))
+    turn = replace(_changing_pages(ran), agent_in_progress=None, approved_call=APPROVED)
+
+    await complete_turn(TURN, _provider(model, monkeypatch), 50, planner_setup=turn)
+
+    assert ran == []
 
 
 async def test_a_turn_about_something_else_leaves_the_existing_plan_waiting(monkeypatch: pytest.MonkeyPatch) -> None:

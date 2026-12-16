@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from contextlib import aclosing
 from dataclasses import asdict, replace
@@ -40,6 +41,7 @@ from sparkth.lib.plugins import PluginConfigInvalidError, PluginNotConfiguredErr
 from sparkth.plugins.compose.constants import (
     AGENT_PROPOSED_CALL_METADATA_KEY,
     APPROVAL_REQUIRED_METADATA_KEY,
+    APPROVED_CALL_METADATA_KEY,
     CALL_APPROVAL_REQUIRED_NOTE,
     REPORT_STEP_OUTCOME_CALLBACK_NAME,
     RETURN_MESSAGE_TO_PLANNER_CALLBACK_NAME,
@@ -60,7 +62,7 @@ from sparkth.plugins.compose.planner.callbacks import STEP_CALLBACKS
 from sparkth.plugins.compose.planner.middleware import append_context
 from sparkth.plugins.compose.planner.middleware.messages import with_calls
 from sparkth.plugins.compose.planner.turn_activity import TurnActivity
-from sparkth.plugins.compose.planner.types import NonStreamedReply
+from sparkth.plugins.compose.planner.types import AgentProposedCall, NonStreamedReply
 from sparkth.plugins.compose.prompt import render_system_prompt
 from sparkth.plugins.compose.tools import convert_mcp_to_langchain_tool
 
@@ -196,7 +198,7 @@ async def _chat_tool_call(request: ToolCallRequest, handler: _ToolCallHandler) -
 
     - A call by which the agent says how its step stands runs unreported, because the author does not see
       it as a tool call.
-    - A call to a tool that requires approval is not run and not reported.
+    - A call to a tool that requires approval is not run and not reported, unless the author approved it.
 
     Args:
         request: The tool call to run.
@@ -204,7 +206,8 @@ async def _chat_tool_call(request: ToolCallRequest, handler: _ToolCallHandler) -
 
     Returns:
         The call's result. A failed call's result keeps how it failed. The result of a call that requires
-        approval says so and is marked as a proposed call.
+        approval says so and is marked as a proposed call. The result of a call the author approved is
+        marked as approved.
     """
     name = request.tool_call["name"]
     # A callback is not a tool the author sees working, so it runs without a start or an end on the stream.
@@ -214,7 +217,9 @@ async def _chat_tool_call(request: ToolCallRequest, handler: _ToolCallHandler) -
     approval_required = request.tool is not None and bool(
         (request.tool.metadata or {}).get(APPROVAL_REQUIRED_METADATA_KEY)
     )
-    if approval_required:
+    # The message that asks for a call the author approved is marked as approved.
+    is_approved = APPROVED_CALL_METADATA_KEY in request.state["messages"][-1].response_metadata
+    if approval_required and not is_approved:
         return ToolMessage(
             CALL_APPROVAL_REQUIRED_NOTE.format(name=name),
             tool_call_id=request.tool_call["id"],
@@ -229,6 +234,8 @@ async def _chat_tool_call(request: ToolCallRequest, handler: _ToolCallHandler) -
         result, failure = await _classified_tool_call(request, handler)
     if failure is not None and isinstance(result, ToolMessage):
         result.response_metadata[TOOL_FAILURE_METADATA_KEY] = failure
+    if is_approved and isinstance(result, ToolMessage):
+        result.response_metadata[APPROVED_CALL_METADATA_KEY] = True
     output = result.text if isinstance(result, ToolMessage) else ""
     arguments = request.tool_call["args"]
     request.runtime.stream_writer(
@@ -275,6 +282,28 @@ def end_agent_run_after_proposed_call(state: AgentState[Any], runtime: Runtime[A
     if isinstance(last, ToolMessage) and AGENT_PROPOSED_CALL_METADATA_KEY in last.response_metadata:
         return {"jump_to": "end"}
     return None
+
+
+def run_approved_call(
+    approved_call_to_run: list[AgentProposedCall], state: AgentState[Any], runtime: Runtime[Any]
+) -> dict[str, Any] | None:
+    """Run the call the author approved, before the agent's model is first asked.
+
+    Args:
+        approved_call_to_run: A list holding the approved call. It is emptied once the call has run.
+        state: The agent's conversation so far.
+        runtime: The agent's run.
+
+    Returns:
+        A message that asks for the approved call, and an instruction to run the tools next. None when no
+        approved call is left to run.
+    """
+    if not approved_call_to_run:
+        return None
+    approved_call = approved_call_to_run.pop()
+    tool_call = {"name": approved_call.name, "args": approved_call.args, "id": str(uuid.uuid4())}
+    approval_message = AIMessage("", tool_calls=[tool_call], response_metadata={APPROVED_CALL_METADATA_KEY: True})
+    return {"messages": [approval_message], "jump_to": "tools"}
 
 
 _END_HOOK = "end_after_a_block"
@@ -402,6 +431,7 @@ def build_turn_agent(
     name: str,
     context: Context,
     structured_reply_schema: type[BaseModel] | None = None,
+    approved_call: AgentProposedCall | None = None,
 ) -> CompiledStateGraph[Any, AuditModelInfo, Any, Any]:
     """Build the agent ``name`` that runs a turn's tool calls, led by ``system_prompt``.
 
@@ -414,7 +444,8 @@ def build_turn_agent(
     model calls reads ``context`` on its last user message. Next to ``tools``, an agent without a
     structured reply can report its step's outcome and return the author's message to the planner.
     The run ends at the agent's first call to a tool that requires approval, and the calls after it in
-    the same reply are left out.
+    the same reply are left out. ``approved_call`` is the call the author approved. It runs once, before
+    the model is first asked.
     """
     limiter = ToolCallLimitMiddleware(run_limit=max_tool_executions, exit_behavior="continue")
     # The hook is listed after the limiter so that it runs first for each reply.
@@ -429,8 +460,13 @@ def build_turn_agent(
     trimmer = after_model(name="truncate_calls_at_first_approval_required")(
         partial(truncate_calls_at_first_approval_required, tools_requiring_approval)
     )
+    # The approved call is shared by every run of this agent, so a second step of the turn does not run it again.
+    approved_call_runner = before_model(can_jump_to=["tools"], name="run_approved_call")(
+        partial(run_approved_call, [approved_call] if approved_call is not None else [])
+    )
     middleware: list[AgentMiddleware[Any, Any, Any]] = [
         _chat_tool_call,
+        approved_call_runner,
         end_agent_run_after_proposed_call,
         limiter,
         ender,
@@ -459,7 +495,13 @@ def _planner_for_turn(
     Each agent runs on the provider's model, with the agent's own prompt and tools.
 
     Args:
-        planner_setup: The planner's model and agents, the existing plan and the agent in progress.
+        planner_setup: What the planner and its agents are built from.
+            - ``planner_llm``: The planner's model.
+            - ``agents``: The agents.
+            - ``existing_plan``: The existing plan, if any.
+            - ``context``: What the model calls read besides the conversation.
+            - ``agent_in_progress``: The agent in progress, if any.
+            - ``approved_call``: The call the author approved, if any. Only the agent in progress runs it.
         provider: The provider of the agents' model.
         max_tool_executions: The most tool calls an agent may make in one step.
 
@@ -482,6 +524,9 @@ def _planner_for_turn(
                     name=agent.name,
                     context=planner_setup.context,
                     structured_reply_schema=agent.structured_reply.schema if agent.structured_reply else None,
+                    approved_call=(
+                        planner_setup.approved_call if agent.name == planner_setup.agent_in_progress else None
+                    ),
                 ),
             )
             for agent in planner_setup.agents

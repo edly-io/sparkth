@@ -853,6 +853,11 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   The turn then ends on a question the code writes after the agent's reply. The question shows the
   proposed call with its tool and arguments, shortening a long argument, and offers the choices Confirm
   and Cancel. The proposed call is saved with the reply as `agent_proposed_call`.
+  When the author's next message is the Confirm choice, the saved call is approved. It runs with the
+  saved arguments, as an ordinary tool call of the agent in progress, before its model is asked. The
+  agent then sees the call's result and can propose its next change. Any other message approves
+  nothing, and so does Confirm once that agent is no longer one of the author's agents. A step whose
+  approved call failed stays in progress.
   The plan isn't part of the reply's text: the author's browser gets it as data, its tasks and the
   step it is at, when the plan is made and as each step starts and runs, and shows it above the
   reply. Each reply that showed the plan keeps it as it stood when the reply ended.
