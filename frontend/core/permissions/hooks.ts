@@ -6,7 +6,7 @@ import { ASSIGNEE_READ_CHECKS } from "@/core/permissions/section";
 import type { PermissionResponse } from "@/core/permissions/types";
 import type { PermissionCheckQuery } from "@/lib/permissions/client";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
-import { ApiRequestError, isNotFoundError } from "@/lib/api/errors";
+import { isForbiddenError, isNotFoundError } from "@/lib/api/errors";
 
 /**
  * What the signed-in user may do with roles, and with the role `roleId` when one is named.
@@ -212,14 +212,16 @@ export type LoadByIdState<T> =
 /**
  * Loads the item `id` with `load` and the signed-in user's `token`, again whenever any of them
  * changes. The item is missing when `id` is null, when it does not exist and when the user may not
- * read it; any other failure is logged and reported as failed. `update` changes whichever item is
- * loaded when it runs, so after a save check it is still the one saved.
+ * read it; any other failure is logged under `label`, the item's name in the log, and reported as
+ * failed. `update` changes whichever item is loaded when it runs, so after a save check it is still
+ * the one saved.
  * Pass a `load` that stays the same between renders, such as a client function.
  */
 export function useLoadById<T>(
   token: string | null,
   id: number | null,
   load: (token: string, id: number) => Promise<T>,
+  label: string,
 ): { state: LoadByIdState<T>; update: (next: (value: T) => T) => void } {
   const [state, setState] = useState<LoadByIdState<T>>({ status: "loading" });
 
@@ -237,18 +239,17 @@ export function useLoadById<T>(
       })
       .catch((error: unknown) => {
         if (!active) return;
-        const refused = error instanceof ApiRequestError && error.status === 403;
-        if (isNotFoundError(error) || refused) {
+        if (isNotFoundError(error) || isForbiddenError(error)) {
           setState({ status: "missing" });
           return;
         }
-        console.error(`Loading item ${id} failed:`, error);
+        console.error(`Loading ${label} ${id} failed:`, error);
         setState({ status: "failed" });
       });
     return () => {
       active = false;
     };
-  }, [token, id, load]);
+  }, [token, id, load, label]);
 
   const update = useCallback(
     (next: (value: T) => T) =>

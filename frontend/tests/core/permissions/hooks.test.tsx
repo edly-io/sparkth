@@ -335,7 +335,7 @@ type Course = { id: number; title: string };
 const load = vi.fn<(token: string, id: number) => Promise<Course>>();
 
 function renderLoader(token: string | null, id: number | null) {
-  return renderHook(({ token, id }) => useLoadById(token, id, load), {
+  return renderHook(({ token, id }) => useLoadById(token, id, load, "course"), {
     initialProps: { token, id },
   });
 }
@@ -385,12 +385,13 @@ describe("useLoadById", () => {
     expect(console.error).not.toHaveBeenCalled();
   });
 
-  it("fails, and logs the error, when loading fails any other way", async () => {
-    load.mockRejectedValue(new Error("boom"));
+  it("fails, and logs the error under the item's name, when loading fails any other way", async () => {
+    const error = new Error("boom");
+    load.mockRejectedValue(error);
     const { result } = renderLoader("test-token", 4);
 
     await waitFor(() => expect(result.current.state).toEqual({ status: "failed" }));
-    expect(console.error).toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalledWith("Loading course 4 failed:", error);
   });
 
   it("loads again when the id changes, ignoring an answer for the last id", async () => {

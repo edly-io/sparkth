@@ -49,7 +49,7 @@ export interface RoleEditor {
  */
 export function useRoleEditor(roleId: number | null): RoleEditor {
   const { token } = useAuth();
-  const { state: loaded, update } = useLoadById(token, roleId, loadRoleEdits);
+  const { state: loaded, update } = useLoadById(token, roleId, loadRoleEdits, "role");
   const state: RoleState =
     loaded.status === "loaded" ? { status: "loaded", ...loaded.value } : loaded;
 
