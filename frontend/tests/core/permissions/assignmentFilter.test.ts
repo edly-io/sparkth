@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { getAssignmentFilters, getRoleFilterValue } from "@/core/permissions/assignmentFilter";
 import { MAX_SEARCH_QUERY_LENGTH } from "@/core/permissions/constants";
 import { PLUGIN_PERMISSION_SCOPES } from "@/lib/permissions/slots";
@@ -20,6 +20,10 @@ describe("getRoleFilterValue", () => {
 });
 
 describe("getAssignmentFilters", () => {
+  afterEach(() => {
+    PLUGIN_PERMISSION_SCOPES.clear();
+  });
+
   it("asks for nothing when the query is empty", () => {
     expect(getAssignmentFilters("", ROLES)).toEqual({
       search: "",
@@ -60,7 +64,6 @@ describe("getAssignmentFilters", () => {
       { name: "conversation", parent: "user", listObjects: vi.fn() },
     ]);
     expect(getAssignmentFilters("where:conversation", ROLES).scopes).toEqual(["conversation"]);
-    PLUGIN_PERMISSION_SCOPES.clear();
   });
 
   it("leaves out a value it does not know while it knows another", () => {
