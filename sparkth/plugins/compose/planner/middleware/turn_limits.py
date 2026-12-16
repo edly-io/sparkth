@@ -1,7 +1,9 @@
 """Middleware that trims a planner reply or ends the turn early: one call per reply, a limit on steps,
-a limit on rejected calls, and no step while one is in progress or after one that failed. Also the
+a limit on rejected calls, and no step while one is in progress or after one that failed. A step that
+proposed a call ends the turn on a question to the author. Also the
 middleware that sends the author's message straight to the agent working on a step in progress."""
 
+import textwrap
 from collections.abc import Sequence
 from typing import Any
 
@@ -15,6 +17,7 @@ from sparkth.lib.log import get_logger
 from sparkth.plugins.compose.constants import (
     MAX_REJECTED_PLANNER_CALLS,
     MAX_STEPS_PER_TURN,
+    PROPOSED_CALL_ARGUMENT_MAX_CHARS,
     STEP_NOT_FINISHED_NOTICE,
     STOPPED_EARLY_NOTICE,
 )
@@ -22,7 +25,7 @@ from sparkth.plugins.compose.enums import StepOutcome, TurnEventType
 from sparkth.plugins.compose.lib.enums import OptionsFence
 from sparkth.plugins.compose.planner.middleware.messages import get_step_number, get_step_results, with_calls
 from sparkth.plugins.compose.planner.middleware.plan import get_outcome_or_none, get_plan, get_rejection_reason
-from sparkth.plugins.compose.planner.types import ExistingPlan, PlannedStep
+from sparkth.plugins.compose.planner.types import AgentProposedCall, ExistingPlan, PlannedStep, StepResult
 
 logger = get_logger(__name__)
 
@@ -132,6 +135,46 @@ def enforce_rejected_call_limit(existing_plan: ExistingPlan | None) -> AgentMidd
         return _get_turn_ending_response(messages, reply, existing_plan, runtime, could_not_finish)
 
     return enforce_rejected_call_limit
+
+
+def _create_question_for_approval(call: AgentProposedCall) -> str:
+    """Create the question that asks for approval of a proposed call.
+
+    Args:
+        call: the proposed call
+
+    Returns:
+        The question, a line with the call's tool and arguments, and the choices to confirm or cancel. A long
+        argument is shortened
+    """
+    arguments = ", ".join(
+        f"{key}: {textwrap.shorten(str(value), PROPOSED_CALL_ARGUMENT_MAX_CHARS, placeholder='…')}"
+        for key, value in call.args.items()
+    )
+    line = f"`{call.name}` ({arguments})" if arguments else f"`{call.name}`"
+    choices = [f"```{OptionsFence.SINGLE}", gettext("Confirm"), gettext("Cancel"), "```"]
+    return "\n\n".join([gettext("Shall I make this change?"), line, "\n".join(choices)])
+
+
+@before_model(can_jump_to=["end"], name="ask_for_approval")
+def ask_for_approval(state: AgentState[Any], runtime: Runtime[AuditModelInfo]) -> dict[str, Any] | None:
+    """End the turn on a question when the latest step proposed a call.
+
+    Args:
+        state: the planner's conversation so far
+        runtime: the planner's run
+
+    Returns:
+        The question and a jump to the end of the turn, or None when the latest step proposed no call
+    """
+    just_ran = get_step_results(state["messages"][-1:])
+    if not just_ran or not isinstance(just_ran[0].artifact, StepResult):
+        return None
+    call = just_ran[0].artifact.agent_proposed_call
+    if call is None:
+        return None
+    logger.info("The step of '%s' proposed a call to '%s'; the author is asked to approve", just_ran[0].name, call.name)
+    return {"jump_to": "end", "messages": [AIMessage(content=_create_question_for_approval(call))]}
 
 
 @before_model(can_jump_to=["end"], name="wait_for_author_while_step_in_progress")
