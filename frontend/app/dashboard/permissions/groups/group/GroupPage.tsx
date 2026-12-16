@@ -20,15 +20,23 @@ import { useIdParam } from "@/lib/navigation/hooks";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
 
 /**
- * A group's page: the group named by `id` in the address, under a trail back to the groups, with
- * Edit and Delete for those who may. Deleting goes back to the groups.
+ * A group's page: the group named by `id` in the address. It starts afresh when the address names
+ * another group, so nothing left open carries over.
  */
 export default function GroupPage() {
+  const groupId = useIdParam("id");
+  return <GroupDetails key={groupId} groupId={groupId} />;
+}
+
+/**
+ * One group under a trail back to the groups, with Edit and Delete for those who may. Deleting
+ * goes back to the groups.
+ */
+function GroupDetails({ groupId }: { groupId: number | null }) {
   const t = useTranslations("permissions.groups");
   const tPermissions = useTranslations("permissions");
   const router = useRouter();
   const { token } = useAuth();
-  const groupId = useIdParam("id");
   const { state, update } = useLoadById(token, groupId, getGroup, "group");
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
