@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
@@ -66,6 +66,10 @@ function Picker({
 }
 
 describe("ScopePicker", () => {
+  afterEach(() => {
+    PLUGIN_PERMISSION_SCOPES.clear();
+  });
+
   beforeEach(() => {
     listUsers.mockReset();
   });
@@ -153,7 +157,6 @@ describe("ScopePicker", () => {
     await userEvent.click(screen.getByRole("radio", { name: "Conversation" }));
 
     expect(screen.getByRole("combobox", { name: "Which user" })).toBeInTheDocument();
-    PLUGIN_PERMISSION_SCOPES.clear();
   });
 
   it("describes a plugin's scope with what the plugin registered", () => {
@@ -170,7 +173,6 @@ describe("ScopePicker", () => {
     expect(screen.getByRole("radio").closest("label")).toHaveTextContent(
       "ConversationOnly a single conversation.",
     );
-    PLUGIN_PERMISSION_SCOPES.clear();
   });
 
   it("asks which group for one group, and chooses the group picked", async () => {

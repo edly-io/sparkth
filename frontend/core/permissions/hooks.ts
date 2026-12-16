@@ -3,9 +3,10 @@ import { useTranslations } from "next-intl";
 import { listPermissions } from "@/core/permissions/client";
 import { PERMISSION_SCOPES } from "@/core/permissions/permissions";
 import { ASSIGNEE_READ_CHECKS } from "@/core/permissions/section";
-import type { PermissionResponse } from "@/core/permissions/types";
+import type { PermissionResponse, ScopeObject } from "@/core/permissions/types";
 import type { PermissionCheckQuery } from "@/lib/permissions/client";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
+import type { PluginPermissionScope } from "@/lib/permissions/slots";
 
 /**
  * What the signed-in user may do with roles, and with the role `roleId` when one is named.
@@ -53,6 +54,47 @@ export function useRoleAccess(
     // The Assign role page also needs to read the users and groups it is given to.
     canAssign: assignAllowed && assigneeReads.every(Boolean),
   };
+}
+
+/** Where the list of a plugin scope's objects stands: not asked for yet, in flight, failed, or loaded. */
+export type ScopeObjectListState =
+  | { status: "idle" | "loading" | "failed" }
+  | { status: "loaded"; objects: ScopeObject[] };
+
+/**
+ * The objects of `pluginScope` to pick from: those of the parent `parentId`, or all of them when the
+ * scope has no parent. Idle until there is a token and, for a scope with a parent, a parent.
+ */
+export function useScopeObjects(
+  pluginScope: PluginPermissionScope,
+  parentId: string | undefined,
+  token: string | null,
+): ScopeObjectListState {
+  const [list, setList] = useState<ScopeObjectListState>({ status: "idle" });
+
+  useEffect(() => {
+    if (!token || (pluginScope.parent && parentId === undefined)) {
+      setList({ status: "idle" });
+      return;
+    }
+    // An answer for an earlier parent is dropped.
+    let active = true;
+    setList({ status: "loading" });
+    pluginScope
+      .listObjects(token, parentId)
+      .then((objects) => {
+        if (active) setList({ status: "loaded", objects });
+      })
+      .catch((error: unknown) => {
+        console.error(`Loading the ${pluginScope.name} objects failed:`, error);
+        if (active) setList({ status: "failed" });
+      });
+    return () => {
+      active = false;
+    };
+  }, [pluginScope, parentId, token]);
+
+  return list;
 }
 
 /** Where the full permission list stands: not asked for yet, in flight, failed, or loaded. */

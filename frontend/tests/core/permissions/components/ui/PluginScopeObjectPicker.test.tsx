@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { renderWithIntl } from "@/tests/intl";
@@ -18,12 +18,14 @@ const SARA = { id: 17, name: "Sara Ahmed", username: "sara", email: "sara@exampl
 /** A picker that keeps its own choice and reports every change to `onChange`. */
 function Picker({
   pluginScope = CONVERSATION,
+  initialChoice = null,
   onChange = () => {},
 }: {
   pluginScope?: PluginPermissionScope;
+  initialChoice?: ScopeObject | null;
   onChange?: (object: ScopeObject | null) => void;
 }) {
-  const [choice, setChoice] = useState<ScopeObject | null>(null);
+  const [choice, setChoice] = useState<ScopeObject | null>(initialChoice);
   return (
     <PluginScopeObjectPicker
       pluginScope={pluginScope}
@@ -116,6 +118,41 @@ describe("PluginScopeObjectPicker", () => {
 
     expect(onChange).toHaveBeenLastCalledWith(null);
     expect(screen.queryByRole("combobox", { name: "Conversation" })).not.toBeInTheDocument();
+  });
+
+  it("forgets an object chosen earlier when it opens with no owner picked", () => {
+    const onChange = vi.fn();
+
+    renderWithIntl(
+      <Picker initialChoice={{ id: "abc", name: "Week 1 quiz" }} onChange={onChange} />,
+    );
+
+    expect(onChange).toHaveBeenCalledWith(null);
+  });
+
+  it("lists the latest owner's objects when an earlier owner's list arrives late", async () => {
+    const OMAR = { id: 18, name: "Omar Khan", username: "omar", email: "omar@example.com" };
+    listUsers.mockResolvedValue([SARA, OMAR]);
+    let answerForSara: (objects: ScopeObject[]) => void = () => {};
+    listObjects.mockImplementation((_token, ownerId) =>
+      ownerId === "17"
+        ? new Promise((resolve) => {
+            answerForSara = resolve;
+          })
+        : Promise.resolve([{ id: "omar-1", name: "Omar's notes" }]),
+    );
+    renderWithIntl(<Picker />);
+    await pickSara();
+
+    await userEvent.clear(screen.getByRole("combobox", { name: "Which user" }));
+    await userEvent.type(screen.getByRole("combobox", { name: "Which user" }), "om");
+    await userEvent.click(await screen.findByRole("option", { name: /Omar Khan/ }));
+    await screen.findByRole("combobox", { name: "Conversation" });
+    await act(async () => answerForSara([{ id: "sara-1", name: "Sara's notes" }]));
+
+    await userEvent.click(screen.getByRole("combobox", { name: "Conversation" }));
+    expect(screen.getByRole("option", { name: "Omar's notes" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Sara's notes" })).not.toBeInTheDocument();
   });
 
   it("picks the parent from a list when the parent is not a user", async () => {

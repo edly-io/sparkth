@@ -10,15 +10,14 @@ import {
   ScopeObjectSearch,
 } from "@/core/permissions/components/ui/ScopeObjectSearch";
 import { UserPicker } from "@/core/permissions/components/ui/UserPicker";
-import { useScopeLabel } from "@/core/permissions/hooks";
+import {
+  useScopeLabel,
+  useScopeObjects,
+  type ScopeObjectListState,
+} from "@/core/permissions/hooks";
 import type { ObjectsByScope, ScopeObject } from "@/core/permissions/types";
 import { MIN_SEARCH_QUERY_LENGTH } from "@/core/users/constants";
 import type { PluginPermissionScope } from "@/lib/permissions/slots";
-
-/** Where loading a plugin scope's objects stands: not asked for yet, in flight, failed, or loaded. */
-type ObjectListState =
-  | { status: "idle" | "loading" | "failed" }
-  | { status: "loaded"; objects: ScopeObject[] };
 
 /** Selects one object of a plugin's scope: its parent's object first when it has a parent. */
 export function PluginScopeObjectPicker({
@@ -37,44 +36,16 @@ export function PluginScopeObjectPicker({
   const { token } = useAuth();
   const getScopeLabel = useScopeLabel();
   const [parent, setParent] = useState<ScopeObject | null>(null);
-  const [list, setList] = useState<ObjectListState>({ status: "idle" });
   const parentScope = pluginScope.parent;
   const parentId = parent?.id;
+  const list = useScopeObjects(pluginScope, parentId, token);
   const parentLabels = parentScope ? getScopeSearchLabels(parentScope, t) : null;
   const parentOptions = parentScope ? objects[parentScope] : undefined;
 
+  // The page keeps the object across its steps but not the parent, so one without the other is dropped.
   useEffect(() => {
-    if (!token || (parentScope && parentId === undefined)) {
-      setList({ status: "idle" });
-      return;
-    }
-    let active = true;
-    setList({ status: "loading" });
-    pluginScope
-      .listObjects(token, parentId)
-      .then((loaded) => {
-        if (active) setList({ status: "loaded", objects: loaded });
-      })
-      .catch((error: unknown) => {
-        console.error(`Loading the ${pluginScope.name} objects failed:`, error);
-        if (active) setList({ status: "failed" });
-      });
-    return () => {
-      active = false;
-    };
-  }, [token, pluginScope, parentScope, parentId]);
-
-  // Memoised so the search keeps its highlight between renders.
-  const named = useMemo(
-    () =>
-      list.status === "loaded"
-        ? list.objects.map((object) => ({
-            ...object,
-            name: object.name || t("scope.objects.untitled"),
-          }))
-        : [],
-    [list, t],
-  );
+    if (parentScope && !parent && value) onChange(null);
+  }, [parentScope, parent, value, onChange]);
 
   const changeParent = (chosen: ScopeObject | null) => {
     setParent(chosen);
@@ -102,34 +73,69 @@ export function PluginScopeObjectPicker({
           onChange={changeParent}
         />
       )}
-      {list.status === "loading" && (
-        <div role="status" aria-label={t("scope.objects.loading")}>
-          <Spinner />
-        </div>
-      )}
-      {list.status === "failed" && (
-        <Alert severity="error" className="max-w-xl">
-          {t("scope.objects.loadFailed")}
-        </Alert>
-      )}
-      {list.status === "loaded" && named.length === 0 && (
-        <p className="max-w-xl text-sm text-muted-foreground">{t("scope.objects.none")}</p>
-      )}
-      {list.status === "loaded" && named.length > 0 && (
-        <ScopeObjectSearch
-          key={parentId}
-          labels={{
-            label: getScopeLabel(pluginScope.name),
-            placeholder: t("scope.objects.placeholder"),
-            listLabel: t("scope.objects.listLabel"),
-            showAllLabel: t("scope.objects.showAll"),
-            getEmptyMessage: (search) => t("scope.objects.noMatches", { search }),
-          }}
-          options={named}
-          value={value}
-          onChange={onChange}
-        />
-      )}
+      <ScopeObjectList
+        key={parentId}
+        list={list}
+        label={getScopeLabel(pluginScope.name)}
+        value={value}
+        onChange={onChange}
+      />
     </div>
+  );
+}
+
+/** The loaded objects as a search, or where loading them stands. */
+function ScopeObjectList({
+  list,
+  label,
+  value,
+  onChange,
+}: {
+  list: ScopeObjectListState;
+  label: string;
+  value: ScopeObject | null;
+  onChange: (object: ScopeObject | null) => void;
+}) {
+  const t = useTranslations("permissions.assign.scope.objects");
+  // Memoised so the search keeps its highlight between renders.
+  const named = useMemo(
+    () =>
+      list.status === "loaded"
+        ? list.objects.map((object) => ({ ...object, name: object.name || t("untitled") }))
+        : [],
+    [list, t],
+  );
+
+  if (list.status === "idle") return null;
+  if (list.status === "loading") {
+    return (
+      <div role="status" aria-label={t("loading")}>
+        <Spinner />
+      </div>
+    );
+  }
+  if (list.status === "failed") {
+    return (
+      <Alert severity="error" className="max-w-xl">
+        {t("loadFailed")}
+      </Alert>
+    );
+  }
+  if (named.length === 0) {
+    return <p className="max-w-xl text-sm text-muted-foreground">{t("none")}</p>;
+  }
+  return (
+    <ScopeObjectSearch
+      labels={{
+        label,
+        placeholder: t("placeholder"),
+        listLabel: t("listLabel"),
+        showAllLabel: t("showAll"),
+        getEmptyMessage: (search) => t("noMatches", { search }),
+      }}
+      options={named}
+      value={value}
+      onChange={onChange}
+    />
   );
 }
