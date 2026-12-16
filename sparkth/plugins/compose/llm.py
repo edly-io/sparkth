@@ -39,12 +39,15 @@ from sparkth.plugins.compose.constants import (
     REPORT_STEP_OUTCOME_CALLBACK_NAME,
     RETURN_MESSAGE_TO_PLANNER_CALLBACK_NAME,
     STOPPED_EARLY_NOTICE,
+    STUDIO_FAILED_CALL_NOTE,
     TOOL_FAILED_UNEXPECTEDLY,
     TOOL_FAILURE_METADATA_KEY,
 )
 from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.enums import TurnEventType, TurnMode
 from sparkth.plugins.compose.lib.constants import REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
+from sparkth.plugins.compose.lib.enums import ChangeAction
+from sparkth.plugins.compose.lib.studio import get_studio_turn_or_none
 from sparkth.plugins.compose.planner import (
     AgentGraph,
     PlannerSetup,
@@ -181,6 +184,24 @@ def _rejected_call(request: ToolCallRequest, rejection: ToolMessage) -> tuple[To
     return rejection, ToolFailureKind.VALIDATION
 
 
+def _add_studio_failure_note(result: ToolMessage) -> None:
+    """Tell the model, in a turn sent from Studio, that a failed call's step is not done.
+
+    The note names the blocks the reply created so far, so the model uses them rather than
+    creating them again. The author's stream keeps the tool's own output.
+    """
+    turn = get_studio_turn_or_none()
+    if turn is None:
+        return
+    created = [
+        f'"{change.display_name}" ({change.locator})'
+        for change in turn.changes
+        if change.action == ChangeAction.CREATED and not change.undone
+    ]
+    note = STUDIO_FAILED_CALL_NOTE.format(blocks=", ".join(created) or "none")
+    result.content = f"{result.text}\n\n{note}"
+
+
 @wrap_tool_call
 async def _chat_tool_call(request: ToolCallRequest, handler: _ToolCallHandler) -> ToolMessage | Command[Any]:
     """Run one of a chat turn's tool calls, reporting its start and end on the agent's stream.
@@ -204,6 +225,8 @@ async def _chat_tool_call(request: ToolCallRequest, handler: _ToolCallHandler) -
     if failure is not None and isinstance(result, ToolMessage):
         result.response_metadata[TOOL_FAILURE_METADATA_KEY] = failure
     output = result.text if isinstance(result, ToolMessage) else ""
+    if failure is not None and isinstance(result, ToolMessage):
+        _add_studio_failure_note(result)
     arguments = request.tool_call["args"]
     request.runtime.stream_writer(
         {"type": TurnEventType.TOOL_END, "name": name, "failure": failure, "tool_input": arguments, "output": output}

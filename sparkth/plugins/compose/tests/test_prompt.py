@@ -141,6 +141,14 @@ class TestTheCurrentOpenEdxCourse:
 
         assert "openedx_reorder_outline_children" not in section
 
+    @pytest.mark.parametrize("surface", ["unit", "outline", "settings"])
+    def test_a_failed_step_is_never_reported_done_or_worked_around_with_copies(self, surface: str) -> None:
+        section = render_studio_course_section(get_studio_context(surface))
+
+        assert "When a tool call fails, the step it was for is not done: never tell the author it is done" in section
+        assert "Say plainly what was not done and what is in place now" in section
+        assert "Never create again a block this reply already created" in section
+
     def test_the_outline_page_names_the_block_the_author_pointed_at_as_the_place_to_work(self) -> None:
         subsection = "block-v1:Acme+BIO101+2027+type@sequential+block@sub1"
 

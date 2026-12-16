@@ -157,6 +157,13 @@ MIN_PLAN_STEPS_FOR_APPROVAL = 1
 # How many of the planner's calls may be rejected in one turn before it is stopped.
 MAX_REJECTED_PLANNER_CALLS = 2
 
+# Added to what the model reads of a tool call that failed in a turn sent from Studio, so its reply
+# never says the step is done and never creates the reply's blocks again.
+STUDIO_FAILED_CALL_NOTE = (
+    "Note from Sparkth: this call failed, so what it was for is not done. Do not tell the author it is done. "
+    "Blocks this reply created so far, to use rather than create again: {blocks}."
+)
+
 # What an agent is told when a tool failed in a way its author never planned for. The cause is logged, never
 # handed over: whatever the agent reads, it may repeat to the author.
 TOOL_FAILED_UNEXPECTEDLY = (

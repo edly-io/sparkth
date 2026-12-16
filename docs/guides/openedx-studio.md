@@ -179,6 +179,10 @@ A turn writes drafts only, and what it may write depends on the page it was sent
   each block the parent holds, once, and nothing else, so no block is added, dropped or moved to
   another parent. Each tool refuses the other's kind of parent and names the right one. A unit
   page reorders only the open unit; the outline order is changed from the outline page.
+- In every Studio turn, a tool call that fails reaches the model with a note: the step is not
+  done, it must not say it is, and here are the blocks the reply created so far, to use rather
+  than create again. The author's stream shows the tool's own output without the note. The
+  prompt says the same: say plainly what was not done and what is in place.
 - On no page can it create a course page or a second course block (`about`, `static_tab`,
   `course_info`, `course`): Open edX would publish those at once.
 - It can read any block of the course, drafts included. The course tree comes from Studio's own
