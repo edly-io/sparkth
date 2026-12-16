@@ -5,7 +5,13 @@ import { mockFetch, sentRequest } from "@/lib/testing/fetch";
 import "@/plugins/compose/src/slots/scopes";
 
 describe("Compose's permission scopes", () => {
-  it("registers conversation under its owner, and lists that owner's conversations by title", async () => {
+  it("registers conversation under user", () => {
+    expect(PLUGIN_PERMISSION_SCOPES.get("compose")).toMatchObject([
+      { name: "conversation", parent: "user" },
+    ]);
+  });
+
+  it("lists an owner's conversations by title, with an empty name for an untitled one", async () => {
     const spy = mockFetch({
       conversations: [
         { id: "abc", title: "Week 1 quiz" },
@@ -16,7 +22,6 @@ describe("Compose's permission scopes", () => {
 
     const objects = await scope.listObjects("test-token", "7");
 
-    expect(scope).toMatchObject({ name: "conversation", parent: "user" });
     expect(new URL(sentRequest(spy).url).searchParams.get("owner_id")).toBe("7");
     expect(objects).toEqual([
       { id: "abc", name: "Week 1 quiz" },

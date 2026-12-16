@@ -4,7 +4,7 @@ import { listConversations } from "@/plugins/compose/src/client";
 import { COMPOSE_PLUGIN_NAME } from "@/plugins/compose/src/constants";
 
 async function listConversationObjects(token: string, ownerId?: string): Promise<ScopeObject[]> {
-  const conversations = await listConversations(token, { ownerId: Number(ownerId) });
+  const conversations = await listConversations(token, Number(ownerId));
   return conversations.map(({ id, title }) => ({ id, name: title ?? "" }));
 }
 

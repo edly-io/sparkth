@@ -208,7 +208,7 @@ describe("listConversations", () => {
     const spy = mockFetch({ conversations });
     const controller = new AbortController();
 
-    const result = await listConversations(TOKEN, { signal: controller.signal });
+    const result = await listConversations(TOKEN, undefined, controller.signal);
 
     const request = sentRequest(spy);
     expect(new URL(request.url).pathname).toBe("/api/v1/compose/conversations");
@@ -225,7 +225,7 @@ describe("listConversations", () => {
   it("asks for one owner's conversations when given an owner", async () => {
     const spy = mockFetch({ conversations: [] });
 
-    await listConversations(TOKEN, { ownerId: 7 });
+    await listConversations(TOKEN, 7);
 
     expect(new URL(sentRequest(spy).url).searchParams.get("owner_id")).toBe("7");
   });
