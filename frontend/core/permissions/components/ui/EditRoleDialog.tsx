@@ -35,7 +35,7 @@ export function EditRoleDialog({
   const t = useTranslations("permissions.roles.edit");
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
-      <DialogContent className="sm:max-w-md md:max-w-md lg:max-w-md">
+      <DialogContent aria-describedby={undefined} className="sm:max-w-md md:max-w-md lg:max-w-md">
         <DialogHeader>
           <DialogTitle>{t("title")}</DialogTitle>
         </DialogHeader>
@@ -60,8 +60,10 @@ function DetailsForm({
   const [description, setDescription] = useState(role.description ?? "");
   const { submitting, nameError, failed, handleSubmit } = useFormSubmit(t("form.nameTaken"));
   const changes: RoleUpdate = {
-    ...(name.trim() !== role.name && { name: name.trim() }),
-    ...(description.trim() !== (role.description ?? "") && { description: description.trim() }),
+    ...(name.trim() !== role.name.trim() && { name: name.trim() }),
+    ...(description.trim() !== (role.description ?? "").trim() && {
+      description: description.trim(),
+    }),
   };
   const changed = Object.keys(changes).length > 0;
 
