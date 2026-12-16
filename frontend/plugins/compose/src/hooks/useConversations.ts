@@ -23,7 +23,7 @@ export function useConversations(
       setLoading(true);
       setError(null);
       try {
-        setConversations(await listConversations(token, undefined, signal));
+        setConversations(await listConversations(token, { signal }));
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
         console.error(err);

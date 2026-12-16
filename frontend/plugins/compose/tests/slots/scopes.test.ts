@@ -20,7 +20,7 @@ describe("Compose's permission scopes", () => {
 
     renderWithIntl(createElement(scope.description!), en);
 
-    expect(screen.getByText("Only a single conversation.")).toBeInTheDocument();
+    expect(screen.getByText("A chat conversation in Compose.")).toBeInTheDocument();
   });
 
   it("lists an owner's conversations by title, with an empty name for an untitled one", async () => {
