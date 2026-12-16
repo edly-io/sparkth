@@ -222,6 +222,9 @@
           "loading": "Loading the history…",
           "failed": "Couldn't load the history. Try again later.",
           "empty": "No changes recorded for this role yet.",
+          "more": "Show more",
+          "loadingMore": "Loading",
+          "moreFailed": "Couldn't load more. Try again.",
           "events": {
             "created": "<strong>{actor}</strong> created the role",
             "updated": "<strong>{actor}</strong> updated the role",

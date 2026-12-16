@@ -36,17 +36,20 @@ export async function fetchAuditEvents(
 
 /**
  * One page of an object's history, most recently recorded first: the events that target it or name it.
- * Pass `next_before_id` back as `beforeId` for the next page.
+ * Gives up to `limit` events recorded before the event `beforeId`, or the newest when it is left out.
  */
 export async function fetchAuditHistory(
   token: string,
   targetType: string,
   targetId: string,
+  limit: number,
   beforeId?: number,
 ): Promise<AuditHistoryPage> {
   return call<AuditHistoryPage>(() =>
     api.GET("/api/v1/audit/history", {
-      params: { query: { target_type: targetType, target_id: targetId, before_id: beforeId } },
+      params: {
+        query: { target_type: targetType, target_id: targetId, limit, before_id: beforeId },
+      },
       headers: bearer(token),
     }),
   );

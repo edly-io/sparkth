@@ -222,6 +222,9 @@
           "loading": "Chargement de l'historique…",
           "failed": "Impossible de charger l'historique. Réessayez plus tard.",
           "empty": "Aucune modification enregistrée pour ce rôle pour le moment.",
+          "more": "Afficher plus",
+          "loadingMore": "Chargement",
+          "moreFailed": "Impossible d'en charger plus. Réessayez.",
           "events": {
             "created": "<strong>{actor}</strong> a créé le rôle",
             "updated": "<strong>{actor}</strong> a mis à jour le rôle",
