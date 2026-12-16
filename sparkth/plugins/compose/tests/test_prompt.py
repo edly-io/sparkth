@@ -1,5 +1,7 @@
 from datetime import datetime
 
+import pytest
+
 from sparkth.plugins.compose.constants import REFUSAL_MESSAGE
 from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.lib.studio import StudioTurnContext
@@ -98,10 +100,29 @@ class TestTheCurrentOpenEdxCourse:
         assert "Never publish" in section
         assert "Only create components inside the open unit" in section
 
+    def test_a_unit_page_says_what_may_change_there(self) -> None:
+        section = render_studio_course_section(STUDIO_CONTEXT)
+
+        assert (
+            "change the open unit's title, the order of its components with openedx_reorder_unit_components" in section
+        )
+        assert "the content, title and these problem settings of the components inside it" in section
+        assert "Nothing else in the course can be created or changed from this page" in section
+
+    @pytest.mark.parametrize("surface", ["unit", "outline"])
+    def test_the_section_says_what_is_never_changed(self, surface: str) -> None:
+        section = render_studio_course_section(get_studio_context(surface))
+
+        assert "Never change release dates, due dates, visibility, access or grading" in section
+        assert "never delete a block" in section
+        assert "Change only what the author asked for" in section
+
     def test_the_outline_page_may_write_anywhere_in_the_course(self) -> None:
         section = render_studio_course_section(get_studio_context("outline"))
 
         assert "sections, subsections, units and components anywhere in this course" in section
+        assert "change any unit or component of this course" in section
+        assert "Sections and subsections that already existed cannot be changed" in section
         assert "Only create components inside the open unit" not in section
         assert "The author pointed at" not in section
 

@@ -36,15 +36,27 @@ STUDIO_COURSE_SECTION = read_asset(__file__, "studio_course.txt")
 
 # What a turn sent from a unit page of Studio may write.
 STUDIO_UNIT_WRITING_RULE = (
-    "Only create components inside the open unit. Nothing else in the course can be created or changed yet, "
-    "so when the author asks for it, say that it is not available from this page."
+    "Only create components inside the open unit. You can also change the open unit's title, the order of its "
+    "components with openedx_reorder_unit_components, and the content, title and these problem settings of the "
+    "components inside it: max_attempts, showanswer, weight, rerandomize and show_reset_button. Nothing else in "
+    "the course can be created or changed from this page, so when the author asks for it, say that it is not "
+    "available from this page."
+)
+
+# What a turn sent from a unit or the outline page of Studio must never change.
+STUDIO_NEVER_CHANGED_RULE = (
+    "Change only what the author asked for. Never change release dates, due dates, visibility, access or grading, "
+    "never delete a block, and never publish: the author does those in Studio."
 )
 
 # What a turn sent from the outline page of Studio may write.
 STUDIO_OUTLINE_WRITING_RULE = (
-    "You can create sections, subsections, units and components anywhere in this course, and change the blocks "
-    "you created in this reply. Blocks that already existed cannot be changed or deleted yet, so when the author "
-    "asks for it, say that it is not available yet."
+    "You can create sections, subsections, units and components anywhere in this course, and change any unit or "
+    "component of this course: titles, content, the order of a unit's components with "
+    "openedx_reorder_unit_components, and these problem settings: max_attempts, showanswer, weight, rerandomize "
+    "and show_reset_button. Sections and subsections that already existed cannot be changed, because Open edX "
+    "would publish the change at once: say so when the author asks, and change the ones you created in this "
+    "reply only."
 )
 
 # Added on the outline page when the author pointed at a block, such as with "Compose here" on a subsection.

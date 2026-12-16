@@ -3,6 +3,7 @@ from datetime import datetime
 from sparkth.plugins.compose.constants import (
     REFUSAL_MESSAGE,
     STUDIO_COURSE_SECTION,
+    STUDIO_NEVER_CHANGED_RULE,
     STUDIO_OUTLINE_WRITING_RULE,
     STUDIO_POINTED_BLOCK_RULE,
     STUDIO_SETTINGS_WRITING_RULE,
@@ -26,11 +27,11 @@ def _get_studio_writing_rule(context: StudioTurnContext) -> str:
     """
     match context.surface:
         case StudioSurface.UNIT:
-            return STUDIO_UNIT_WRITING_RULE
+            return f"{STUDIO_UNIT_WRITING_RULE}\n{STUDIO_NEVER_CHANGED_RULE}"
         case StudioSurface.OUTLINE if context.block_key is not None:
-            return f"{STUDIO_OUTLINE_WRITING_RULE}\n{STUDIO_POINTED_BLOCK_RULE}"
+            return f"{STUDIO_OUTLINE_WRITING_RULE}\n{STUDIO_NEVER_CHANGED_RULE}\n{STUDIO_POINTED_BLOCK_RULE}"
         case StudioSurface.OUTLINE:
-            return STUDIO_OUTLINE_WRITING_RULE
+            return f"{STUDIO_OUTLINE_WRITING_RULE}\n{STUDIO_NEVER_CHANGED_RULE}"
         case StudioSurface.SETTINGS:
             return STUDIO_SETTINGS_WRITING_RULE
 
