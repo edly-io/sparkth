@@ -44,7 +44,7 @@ from sparkth.plugins.openedx.schemas import (
     XBlockPayload,
 )
 from sparkth.plugins.openedx.studio.edits import get_portable_data, remember_before_change, remember_change
-from sparkth.plugins.openedx.studio.policy import CourseAction, CourseCall
+from sparkth.plugins.openedx.studio.policy import CourseAction, CourseCall, get_problem_root_attributes
 from sparkth.plugins.openedx.studio.reading import get_children, get_draft_outline, get_unit_components
 from sparkth.plugins.openedx.studio.session import get_studio_site_id_or_none
 from sparkth.plugins.openedx.studio.tool_calls import ANOTHER_COURSE, NO_COURSE_IN_SCOPE, open_studio_client
@@ -627,6 +627,9 @@ async def openedx_create_problem_or_html(payload: ProblemOrHtmlArgs) -> dict[str
                 - weight
                 - max_attempts
                 - any other supported XBlock fields.
+                Content is never sent here. In Open edX Studio, release dates, visibility, access and
+                grading settings are refused, and so is any setting other than display_name and these
+                on a problem's <problem> element: max_attempts, showanswer, rerandomize, show_reset_button.
 
     Returns:
         dict[str, Any]: A dictionary containing the XBlock creation result:
@@ -639,8 +642,16 @@ async def openedx_create_problem_or_html(payload: ProblemOrHtmlArgs) -> dict[str
 
     """
     component = payload.kind or Component.PROBLEM
-    fields = frozenset({"display_name", "data", *(payload.metadata or {})})
-    call = CourseCall(payload.course_id, CourseAction.CREATE, payload.unit_locator, component.value, fields=fields)
+    settings = frozenset(payload.metadata or {})
+    call = CourseCall(
+        payload.course_id,
+        CourseAction.CREATE,
+        payload.unit_locator,
+        component.value,
+        fields=frozenset({"display_name", "data"}) | settings,
+        setting_keys=settings,
+        root_attributes=get_problem_root_attributes(payload.data) if component == Component.PROBLEM else frozenset(),
+    )
 
     async with await _open_client(call) as client:
         if payload.display_name:
@@ -719,17 +730,28 @@ async def openedx_update_xblock(payload: UpdateXBlockPayload) -> dict[str, Any]:
                 OLX or HTML markup to replace the XBlock body.
             metadata (dict, optional):
                 Metadata fields to update (e.g., display_name, weight, max_attempts).
+                Content is never sent here. In Open edX Studio, release dates, visibility, access and
+                grading settings are refused on every block. A block created in this reply takes any
+                other setting. A block that existed before takes its title, its content, a unit's
+                order, and a problem's max_attempts, showanswer, rerandomize and show_reset_button.
 
     Returns
     -------
     dict[str, Any]: A dictionary containing the XBlock update result
 
     """
-    fields = {"data"} if payload.data is not None else set()
-    fields |= set(payload.metadata or {})
-    call = CourseCall(payload.course_id, CourseAction.UPDATE, payload.locator, fields=frozenset(fields))
+    settings = frozenset(payload.metadata or {})
+    block_type = get_block_type(payload.locator)
+    call = CourseCall(
+        payload.course_id,
+        CourseAction.UPDATE,
+        payload.locator,
+        fields=(frozenset({"data"}) if payload.data is not None else frozenset()) | settings,
+        setting_keys=settings,
+        root_attributes=get_problem_root_attributes(payload.data) if block_type == Component.PROBLEM else frozenset(),
+    )
     data = payload.data
-    if data is not None and get_block_type(payload.locator) == Component.HTML:
+    if data is not None and block_type == Component.HTML:
         data = _get_html_markup(data)
 
     async with await _open_client(call) as client:
@@ -741,7 +763,7 @@ async def openedx_update_xblock(payload: UpdateXBlockPayload) -> dict[str, Any]:
                 await remember_before_change(client, payload.course_id, payload.locator, turn, None)
             response = await update_xblock_content(client, payload.course_id, payload.locator, data, metadata)
             if turn is not None:
-                await remember_change(client, payload.course_id, payload.locator, fields, turn)
+                await remember_change(client, payload.course_id, payload.locator, set(call.fields), turn)
             return {"response": response}
 
         except (LMSRequestError, AuthenticationError) as err:

@@ -176,7 +176,7 @@ class TestEditingFromAUnitPage:
         await open_studio_session(get_context(surface, UNIT if surface == "unit" else None))
         studio = get_course()
 
-        with pytest.raises(StudioToolRefused, match=f"cannot change {setting} on a block of type 'problem'"):
+        with pytest.raises(StudioToolRefused, match=f"Compose never changes {setting}"):
             await update(studio, QUIZ, **{setting: "2030-01-01"})
 
         assert studio.get_changes(QUIZ) == []
@@ -203,10 +203,21 @@ class TestEditingFromAUnitPage:
         assert turn.snapshots == {}
         assert turn.changes[0].display_name == "Summary"
 
-    async def test_asset_links_read_from_studio_are_written_back_as_static_links(self) -> None:
+    @pytest.mark.parametrize(
+        "asset",
+        [
+            "/asset-v1:Acme+BIO101+2027+type@asset+block@cell.png",
+            "https://lms.acme.example/asset-v1:Acme+BIO101+2027+type@asset+block@cell.png",
+            "/assets/courseware/v1/0123456789abcdef0123456789abcdef/asset-v1:Acme+BIO101+2027+type@asset+block@cell.png",
+            "https://studio.acme.example/assets/courseware/v1/0123456789abcdef0123456789abcdef"
+            "/asset-v1:Acme+BIO101+2027+type@asset+block@cell.png",
+            "/assets/courseware/0123456789abcdef0123456789abcdef/asset-v1:Acme+BIO101+2027+type@asset+block@cell.png",
+        ],
+        ids=["plain", "plain-with-host", "versioned", "versioned-with-host", "versioned-without-v"],
+    )
+    async def test_asset_links_read_from_studio_are_written_back_as_static_links(self, asset: str) -> None:
         await open_studio_session(get_context())
         studio = get_course()
-        asset = "/asset-v1:Acme+BIO101+2027+type@asset+block@cell.png"
 
         await update(studio, INTRO, f'<p><img src="{asset}"/><a href="{asset}">cell</a></p>')
 
@@ -216,8 +227,97 @@ class TestEditingFromAUnitPage:
         await open_studio_session(get_context())
         payload = ProblemOrHtmlArgs(course_id=COURSE_KEY, unit_locator=UNIT, metadata={"due": "2030-01-01"})
 
-        with pytest.raises(StudioToolRefused, match="cannot change due on a block of type 'problem'"):
+        with pytest.raises(StudioToolRefused, match="Compose never changes due"):
             await openedx_create_problem_or_html(payload)
+
+    @pytest.mark.parametrize("key", ["children", "data"])
+    async def test_content_sent_as_a_setting_is_refused(self, key: str) -> None:
+        await open_studio_session(get_context())
+        studio = get_course()
+
+        with pytest.raises(StudioToolRefused, match=f"{key} cannot be sent as a setting"):
+            value = [QUIZ, INTRO, VIDEO] if key == "children" else "<p>x</p>"
+            payload = UpdateXBlockPayload(course_id=COURSE_KEY, locator=UNIT, metadata={key: value})
+            with patch("sparkth.lib.http.ClientSession", return_value=studio):
+                await openedx_update_xblock(payload)
+
+        assert studio.get_changes(UNIT) == []
+
+    @pytest.mark.parametrize(
+        "root",
+        [
+            '<problem due="2030-01-01">',
+            '<problem graded="true">',
+            '<problem visible_to_staff_only="true">',
+            "<problem weight='5'>",
+            '<?xml version="1.0"?>\n<problem\n  start="2030-01-01">',
+            '\ufeff<!DOCTYPE problem>\n<!-- a note -->\n<?pi x?><problem due="2030-01-01">',
+        ],
+        ids=["due", "graded", "visible-to-staff-only", "weight", "declaration-and-newlines", "bom-doctype-comment"],
+    )
+    async def test_a_problems_olx_cannot_carry_settings_on_its_root(self, root: str) -> None:
+        await open_studio_session(get_context())
+        studio = get_course()
+        olx = f"{root}<p>Q?</p></problem>"
+        created = ProblemOrHtmlArgs(course_id=COURSE_KEY, unit_locator=UNIT, data=olx)
+
+        with pytest.raises(StudioToolRefused, match="cannot set .* on its <problem> element"):
+            await update(studio, QUIZ, olx)
+        with patch("sparkth.lib.http.ClientSession", return_value=studio):
+            with pytest.raises(StudioToolRefused, match="cannot set .* on its <problem> element"):
+                await openedx_create_problem_or_html(created)
+
+        assert studio.get_changes(QUIZ) == []
+        assert not [request for request in studio.requests if request[0] == "POST"]
+
+    @pytest.mark.parametrize(
+        "olx",
+        [
+            "<problem due=2030>",
+            "<!-- unclosed <problem due='2030'>",
+            "<!DOCTYPE problem [<!ENTITY x 'y'>]><problem due='2030'>",
+            "<!--a-->" * 40 + "<p>x</p><problem>",
+        ],
+        ids=["unquoted", "unclosed-comment", "doctype-subset", "many-comments"],
+    )
+    async def test_a_problem_root_that_cannot_be_read_is_refused(self, olx: str) -> None:
+        await open_studio_session(get_context())
+        studio = get_course()
+
+        with pytest.raises(StudioToolRefused, match="could not be read"):
+            await update(studio, QUIZ, olx)
+
+        assert studio.get_changes(QUIZ) == []
+
+    async def test_a_problems_olx_may_name_itself_and_its_allowed_settings(self) -> None:
+        await open_studio_session(get_context())
+        studio = get_course()
+
+        result = await update(studio, QUIZ, '<problem display_name="Quiz" max_attempts="2"><p>Q?</p></problem>')
+
+        assert "response" in result
+
+    async def test_the_weight_of_a_problem_that_existed_is_not_changed(self) -> None:
+        await open_studio_session(get_context())
+        studio = get_course()
+
+        with pytest.raises(StudioToolRefused, match="cannot change weight on a block of type 'problem' that existed"):
+            await update(studio, QUIZ, weight=3)
+
+    async def test_a_block_the_turn_created_takes_any_setting_but_release_ones(self) -> None:
+        turn = await open_studio_session(get_context())
+        studio = get_course()
+        create = XBlockPayload(course_id=COURSE_KEY, parent_locator=UNIT, category="video", display_name="Clip")
+        with patch("sparkth.lib.http.ClientSession", return_value=studio):
+            created = (await openedx_create_xblock(create))["response"]["locator"]
+
+        result = await update(studio, created, download_video=True, weight=2)
+        with pytest.raises(StudioToolRefused, match="Compose never changes visible_to_staff_only"):
+            await update(studio, created, visible_to_staff_only=True)
+
+        assert "response" in result
+        assert studio.blocks[created].metadata == {"download_video": True, "weight": 2}
+        assert get_entries(turn) == [("created", created, None)]
 
 
 class TestEditingFromTheOutline:

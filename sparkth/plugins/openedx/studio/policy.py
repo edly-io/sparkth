@@ -3,6 +3,7 @@
 This module was generated with LLM (Claude) assistance.
 """
 
+import re
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -26,9 +27,10 @@ OUTLINE_PARENT_CATEGORIES = {
 # moment they exist, as course pages outside the outline.
 NEVER_CREATED_CATEGORIES = frozenset({COURSE_CATEGORY, "about", "static_tab", "course_info"})
 
-# The fields of a block a Studio turn may change, by the block's type. Release, visibility and grading
-# settings are left out on purpose. Each key was checked against edx-platform and its authoring frontend.
-PROBLEM_SETTINGS = frozenset({"max_attempts", "showanswer", "weight", "rerandomize", "show_reset_button"})
+# The fields of a block that existed before a Studio turn the turn may change, by the block's type. Each
+# key was checked against edx-platform and its authoring frontend. A problem's weight is left out: Studio
+# answers a weight that was never set with a default it computes, so it could not be put back as it was.
+PROBLEM_SETTINGS = frozenset({"max_attempts", "showanswer", "rerandomize", "show_reset_button"})
 CHANGEABLE_FIELDS = {
     UNIT_CATEGORY: frozenset({"display_name", "children"}),
     SECTION_CATEGORY: frozenset({"display_name"}),
@@ -39,6 +41,49 @@ CHANGEABLE_FIELDS = {
 
 # The fields of any other component a Studio turn may change.
 OTHER_COMPONENT_FIELDS = frozenset({"display_name"})
+
+# Settings that decide when, to whom and how a block is released or graded. No Studio turn sets them, on
+# any block. Taken from edx-platform's inheritance mixin, the LMS mixin and the sequence block, with
+# ``xml_attributes``, which could carry any of them.
+RELEASE_SETTINGS = frozenset(
+    {
+        "start",
+        "due",
+        "graded",
+        "format",
+        "graceperiod",
+        "visible_to_staff_only",
+        "group_access",
+        "days_early_for_beta",
+        "hide_after_due",
+        "show_correctness",
+        "hide_from_toc",
+        "self_paced",
+        "relative_weeks_due",
+        "in_entrance_exam",
+        "is_entrance_exam",
+        "is_time_limited",
+        "default_time_limit_minutes",
+        "is_proctored_enabled",
+        "is_practice_exam",
+        "is_onboarding_exam",
+        "exam_review_rules",
+        "course_staff_only",
+        "xml_attributes",
+    }
+)
+
+# Fields that are a block's content, never one of its settings.
+CONTENT_SETTING_KEYS = frozenset({"data", "children"})
+
+# What a problem's OLX may set on its root ``<problem>`` element. Open edX turns every root attribute
+# into a setting when the course is exported and imported.
+PROBLEM_ROOT_ATTRIBUTES = PROBLEM_SETTINGS | {"display_name"}
+
+# The ends of what may come before a problem's root element: declarations, comments and a doctype.
+_PROLOG_ENDS = (("<!--", "-->"), ("<?", "?>"), ("<!", ">"))
+_ROOT_ATTRIBUTE = re.compile(r"""\s+([\w:.-]+)\s*=\s*(?:"[^"]*"|'[^']*')""")
+_ROOT_END = re.compile(r"\s*/?>")
 
 # How the author reads each type of block in a refusal.
 BLOCK_NAMES = {
@@ -74,8 +119,25 @@ EXISTING_STRUCTURE = (
     "at once. The author can change it in Studio. Nothing was changed."
 )
 FIELDS_NOT_CHANGEABLE = (
-    "Compose cannot change {fields} on a block of type '{category}'. It can change: {allowed}. Release dates, "
-    "visibility and grading are changed in Studio. Nothing was created or changed."
+    "Compose cannot change {fields} on a block of type '{category}' that existed before this reply. It can "
+    "change: {allowed}. Nothing was changed."
+)
+RELEASE_SETTINGS_REFUSED = (
+    "Compose never changes {fields}: release dates, visibility, access and grading are set by the author in "
+    "Studio. Nothing was created or changed."
+)
+CONTENT_AS_SETTING = (
+    "{fields} cannot be sent as a setting. Send content as data, and put a unit's components in a new order "
+    "with openedx_reorder_unit_components. Nothing was created or changed."
+)
+PROBLEM_ROOT_REFUSED = (
+    "A problem's OLX cannot set {attributes} on its <problem> element. Keep the question in the OLX, and send "
+    "max_attempts, showanswer, rerandomize or show_reset_button as settings, and weight too on a problem created "
+    "in this reply. Nothing was created or changed."
+)
+PROBLEM_ROOT_UNREADABLE = (
+    "The <problem> element of this OLX could not be read. Start the OLX with a plain <problem> element whose "
+    "attributes are quoted. Nothing was created or changed."
 )
 TYPE_NOT_CHANGEABLE = "Compose cannot change a block of type '{category}'. Nothing was changed."
 
@@ -101,6 +163,9 @@ class CourseCall:
         is_activity: Whether the block to create is an activity another plugin builds.
         fields: The fields the tool sets on the block it creates or changes, such as ``data``,
             ``display_name`` or a setting's name.
+        setting_keys: The names of the settings the tool sends.
+        root_attributes: The attributes a problem's OLX sets on its root ``<problem>`` element, or
+            ``None`` when that element could not be read.
     """
 
     course_id: str
@@ -109,6 +174,31 @@ class CourseCall:
     category: str | None = None
     is_activity: bool = False
     fields: frozenset[str] = frozenset()
+    setting_keys: frozenset[str] = frozenset()
+    root_attributes: frozenset[str] | None = frozenset()
+
+
+def get_problem_root_attributes(data: str | None) -> frozenset[str] | None:
+    """Return the names of the attributes on a problem's root ``<problem>`` element.
+
+    Returns ``None`` when OLX that holds a ``<problem>`` element does not start with one that can
+    be read, so a root that cannot be checked is refused rather than let through.
+    """
+    text = (data or "").lstrip("\ufeff \t\r\n")
+    while text.startswith(("<?", "<!")):
+        end = next(end for start, end in _PROLOG_ENDS if text.startswith(start))
+        position = text.find(end)
+        if position < 0:
+            return None
+        text = text[position + len(end) :].lstrip()
+    if not re.match(r"<problem[\s/>]", text):
+        return None if "<problem" in text else frozenset()
+    names = set()
+    position = len("<problem")
+    while attribute := _ROOT_ATTRIBUTE.match(text, position):
+        names.add(attribute.group(1))
+        position = attribute.end()
+    return frozenset(names) if _ROOT_END.match(text, position) else None
 
 
 def _is_component(category: str | None) -> bool:
@@ -133,8 +223,26 @@ def get_changeable_fields(category: str) -> frozenset[str]:
     return CHANGEABLE_FIELDS.get(category, OTHER_COMPONENT_FIELDS)
 
 
-def _get_field_refusal_or_none(call: CourseCall, category: str) -> str | None:
-    """Return why the fields a call sets are refused on a block of a type, or ``None`` when they may be set."""
+def _get_field_refusal_or_none(call: CourseCall, category: str, is_new: bool) -> str | None:
+    """Return why the fields a call sets are refused on a block, or ``None`` when they may be set.
+
+    Content sent as a setting, a release setting and a setting carried on a problem's root element
+    are refused on every block. A block the turn creates takes any other setting. A block that
+    existed before the turn takes only the fields allowed for its type.
+    """
+    content = sorted(call.setting_keys & CONTENT_SETTING_KEYS)
+    if content:
+        return CONTENT_AS_SETTING.format(fields=", ".join(content))
+    release = sorted(call.fields & RELEASE_SETTINGS)
+    if release:
+        return RELEASE_SETTINGS_REFUSED.format(fields=", ".join(release))
+    if call.root_attributes is None:
+        return PROBLEM_ROOT_UNREADABLE
+    on_root = sorted(call.root_attributes - PROBLEM_ROOT_ATTRIBUTES)
+    if on_root:
+        return PROBLEM_ROOT_REFUSED.format(attributes=", ".join(on_root))
+    if is_new:
+        return None
     allowed = get_changeable_fields(category)
     if not allowed:
         return TYPE_NOT_CHANGEABLE.format(category=category)
@@ -157,7 +265,7 @@ def _get_unit_write_refusal_or_none(call: CourseCall, turn: StudioTurn, parent: 
         return NO_UNIT_OPEN
     if call.action is CourseAction.UPDATE:
         locator = call.locator or ""
-        refusal = _get_field_refusal_or_none(call, get_block_type(locator))
+        refusal = _get_field_refusal_or_none(call, get_block_type(locator), locator in turn.get_created_locators())
         if refusal is not None:
             return refusal
         if locator == unit or locator in turn.get_created_locators() or parent == unit:
@@ -165,7 +273,7 @@ def _get_unit_write_refusal_or_none(call: CourseCall, turn: StudioTurn, parent: 
         return OUTSIDE_OPEN_UNIT_EDIT.format(unit=unit)
     if call.locator != unit or not _is_component(call.category):
         return OUTSIDE_OPEN_UNIT.format(unit=unit)
-    return _get_field_refusal_or_none(call, call.category) if call.category is not None else None
+    return _get_field_refusal_or_none(call, call.category or "", True)
 
 
 def _get_outline_write_refusal_or_none(call: CourseCall, turn: StudioTurn) -> str | None:
@@ -180,7 +288,7 @@ def _get_outline_write_refusal_or_none(call: CourseCall, turn: StudioTurn) -> st
     if call.action is CourseAction.UPDATE:
         locator = call.locator or ""
         category = get_block_type(locator)
-        refusal = _get_field_refusal_or_none(call, category)
+        refusal = _get_field_refusal_or_none(call, category, locator in turn.get_created_locators())
         if refusal is not None:
             return refusal
         is_structure = category in (SECTION_CATEGORY, SUBSECTION_CATEGORY)
@@ -191,7 +299,7 @@ def _get_outline_write_refusal_or_none(call: CourseCall, turn: StudioTurn) -> st
     if call.locator is None or get_block_type(call.locator) != parent_category:
         block = BLOCK_NAMES.get(call.category or "", "a component").capitalize()
         return WRONG_PARENT.format(block=block, parent=BLOCK_NAMES[parent_category], locator=call.locator)
-    return _get_field_refusal_or_none(call, call.category) if call.category is not None else None
+    return _get_field_refusal_or_none(call, call.category or "", True)
 
 
 def get_write_refusal_or_none(call: CourseCall, turn: StudioTurn, parent: str | None = None) -> str | None:

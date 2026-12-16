@@ -116,6 +116,8 @@ class TestTheCurrentOpenEdxCourse:
         assert "Never change release dates, due dates, visibility, access or grading" in section
         assert "never delete a block" in section
         assert "Change only what the author asked for" in section
+        assert "not even on a block you created" in section
+        assert "takes its other settings, such as a problem's weight" in section
 
     def test_the_outline_page_may_write_anywhere_in_the_course(self) -> None:
         section = render_studio_course_section(get_studio_context("outline"))

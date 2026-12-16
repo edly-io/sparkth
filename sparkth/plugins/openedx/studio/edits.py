@@ -96,8 +96,9 @@ def get_portable_data(data: str, course_id: str) -> str:
     """Return content with the course's asset links written as ``/static/`` links.
 
     Studio answers a block's content with its ``/static/`` links rewritten to the course's asset
-    URLs, and its own editor writes them back as ``/static/`` links so they survive a course rerun or
-    export. Content Compose writes is turned back the same way.
+    URLs, versioned or not, with or without a host, and its own editor writes them back as
+    ``/static/`` links so they survive a course rerun or export. Content Compose writes is turned
+    back the same way.
 
     Args:
         data: The content to write.
@@ -107,7 +108,9 @@ def get_portable_data(data: str, course_id: str) -> str:
         The content with the course's asset links made portable.
     """
     course = re.escape(course_id.removeprefix("course-v1:"))
-    return re.sub(rf"(?:https?://[^\"'\s/]+)?/asset-v1:{course}\+type@asset\+block@", "/static/", data)
+    # An asset with a digest is served under a versioned prefix, as Studio's contentstore builds it.
+    versioned = r"(?:/assets/courseware/(?:v\d+/)?[a-f0-9]{32})?"
+    return re.sub(rf"(?:https?://[^\"'\s/]+)?{versioned}/asset-v1:{course}\+type@asset\+block@", "/static/", data)
 
 
 async def get_block_state(client: OpenEdxApiClient, course_id: str, locator: str) -> BlockState:

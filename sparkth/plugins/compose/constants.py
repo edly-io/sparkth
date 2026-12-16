@@ -38,25 +38,28 @@ STUDIO_COURSE_SECTION = read_asset(__file__, "studio_course.txt")
 STUDIO_UNIT_WRITING_RULE = (
     "Only create components inside the open unit. You can also change the open unit's title, the order of its "
     "components with openedx_reorder_unit_components, and the content, title and these problem settings of the "
-    "components inside it: max_attempts, showanswer, weight, rerandomize and show_reset_button. Nothing else in "
-    "the course can be created or changed from this page, so when the author asks for it, say that it is not "
+    "components inside it: max_attempts, showanswer, rerandomize and show_reset_button. A component you created "
+    "in this reply also takes its other settings, such as a problem's weight or a video's settings. Nothing else "
+    "in the course can be created or changed from this page, so when the author asks for it, say that it is not "
     "available from this page."
 )
 
 # What a turn sent from a unit or the outline page of Studio must never change.
 STUDIO_NEVER_CHANGED_RULE = (
     "Change only what the author asked for. Never change release dates, due dates, visibility, access or grading, "
-    "never delete a block, and never publish: the author does those in Studio."
+    "not even on a block you created, and never set them on a problem's <problem> element. Change nothing else "
+    "there either, never delete a block, and never publish: the author does those in Studio."
 )
 
 # What a turn sent from the outline page of Studio may write.
 STUDIO_OUTLINE_WRITING_RULE = (
     "You can create sections, subsections, units and components anywhere in this course, and change any unit or "
     "component of this course: titles, content, the order of a unit's components with "
-    "openedx_reorder_unit_components, and these problem settings: max_attempts, showanswer, weight, rerandomize "
-    "and show_reset_button. Sections and subsections that already existed cannot be changed, because Open edX "
-    "would publish the change at once: say so when the author asks, and change the ones you created in this "
-    "reply only."
+    "openedx_reorder_unit_components, and these problem settings: max_attempts, showanswer, rerandomize and "
+    "show_reset_button. A block you created in this reply also takes its other settings, such as a problem's "
+    "weight or a video's settings. Sections and subsections that already existed cannot be changed, because "
+    "Open edX would publish the change at once: say so when the author asks, and change the ones you created in "
+    "this reply only."
 )
 
 # Added on the outline page when the author pointed at a block, such as with "Compose here" on a subsection.
