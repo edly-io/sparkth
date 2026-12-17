@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sparkth 0.1.11\n"
 "Report-Msgid-Bugs-To: https://github.com/edly-io/sparkth/issues\n"
-"POT-Creation-Date: 2026-12-08 15:06+0500\n"
+"POT-Creation-Date: 2026-12-15 11:06+0500\n"
 "PO-Revision-Date: 2026-08-14 07:25+0500\n"
 "Last-Translator: Hamza Shafique <hamza.shafique1@arbisoft.com>\n"
 "Language: fr\n"
@@ -19,7 +19,7 @@ msgstr ""
 "Generated-By: Babel 2.18.0\n"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/compose/constants.py:98
+#: sparkth/plugins/compose/constants.py:117
 msgid ""
 "I'm a course creation assistant and can only help with designing and "
 "building courses. Tell me about the course you're working on and I can "
@@ -31,13 +31,18 @@ msgstr ""
 "à l'améliorer."
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/compose/constants.py:104
+#: sparkth/plugins/compose/constants.py:123
 msgid ""
 "I've done as much as I can in one go. Send another message and I'll carry"
 " on from here."
 msgstr ""
 "J'ai fait tout ce que je pouvais en une seule fois. Envoyez un autre "
 "message et je reprendrai à partir d'ici."
+
+# Machine-generated translation (LLM), not yet reviewed by a native speaker.
+#: sparkth/plugins/compose/constants.py:127
+msgid "I couldn't finish that. Please try again."
+msgstr "Je n'ai pas pu terminer cela. Veuillez réessayer."
 
 #: sparkth/plugins/compose/permissions.py:11
 #: sparkth/plugins/compose/plugin.py:71 sparkth/plugins/compose/plugin.py:76
@@ -52,11 +57,11 @@ msgstr "Lire les conversations"
 msgid "Open Compose conversations and their files."
 msgstr "Ouvrir les conversations Compose et leurs fichiers."
 
-#: sparkth/plugins/compose/permissions.py:22
+#: sparkth/plugins/compose/permissions.py:23
 msgid "Write in conversations"
 msgstr "Écrire dans les conversations"
 
-#: sparkth/plugins/compose/permissions.py:23
+#: sparkth/plugins/compose/permissions.py:24
 msgid "Send messages and attach files."
 msgstr "Envoyer des messages et joindre des fichiers."
 
@@ -73,7 +78,7 @@ msgid "Document not found or not accessible"
 msgstr "Document introuvable ou inaccessible"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/compose/uploaded_files.py:56
+#: sparkth/plugins/compose/uploaded_files.py:65
 #, python-brace-format
 msgid ""
 "These files weren't attached. A conversation can hold up to {limit_kb} KB"
@@ -99,39 +104,39 @@ msgid "Messages failed"
 msgstr "Messages en échec"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/compose/planner/middleware/turn_limits.py:46
+#: sparkth/plugins/compose/planner/middleware/turn_limits.py:44
 msgid "Continue"
 msgstr "Continuer"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/compose/planner/middleware/turn_limits.py:46
+#: sparkth/plugins/compose/planner/middleware/turn_limits.py:44
 msgid "Stop here"
 msgstr "S'arrêter ici"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/compose/planner/middleware/turn_limits.py:49
+#: sparkth/plugins/compose/planner/middleware/turn_limits.py:47
 msgid "I've paused here so you can check the work so far."
 msgstr ""
 "Je me suis arrêté ici pour que vous puissiez vérifier le travail effectué"
 " jusqu'ici."
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/compose/planner/middleware/turn_limits.py:50
+#: sparkth/plugins/compose/planner/middleware/turn_limits.py:48
 msgid "Done:"
 msgstr "Terminé :"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/compose/planner/middleware/turn_limits.py:52
+#: sparkth/plugins/compose/planner/middleware/turn_limits.py:50
 msgid "Still to do:"
 msgstr "Reste à faire :"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/compose/planner/middleware/turn_limits.py:54
+#: sparkth/plugins/compose/planner/middleware/turn_limits.py:52
 msgid "Shall I continue with the rest?"
 msgstr "Dois-je continuer avec le reste ?"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/compose/planner/middleware/turn_limits.py:133
+#: sparkth/plugins/compose/planner/middleware/turn_limits.py:131
 msgid ""
 "Something went wrong and I couldn't finish this. Please send your message"
 " again."
@@ -144,104 +149,104 @@ msgstr ""
 msgid "No generation is running for this turn."
 msgstr "Aucune génération n'est en cours pour ce tour."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:168
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:203
 msgid "Invalid API key. Please check your Anthropic API key in AI Keys."
 msgstr "Clé API non valide. Vérifiez votre clé API Anthropic dans AI Keys."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:170
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:205
 msgid "Your Anthropic API key does not have permission to use this model."
 msgstr "Votre clé API Anthropic n'a pas la permission d'utiliser ce modèle."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:172
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:207
 msgid "Anthropic rate limit reached. Please wait a moment and try again."
 msgstr ""
 "Limite de requêtes Anthropic atteinte. Veuillez patienter un instant puis"
 " réessayer."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:174
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:209
 msgid "The request was rejected by Anthropic. Please try a different message."
 msgstr "La requête a été rejetée par Anthropic. Essayez un autre message."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:176
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:211
 #, python-brace-format
 msgid "Anthropic API error ({status_code}). Please try again."
 msgstr "Erreur de l'API Anthropic ({status_code}). Veuillez réessayer."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:178
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:213
 msgid "Could not reach Anthropic. Please check your network connection."
 msgstr "Impossible de joindre Anthropic. Vérifiez votre connexion réseau."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:182
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:217
 msgid "Invalid API key. Please check your OpenAI API key in AI Keys."
 msgstr "Clé API non valide. Vérifiez votre clé API OpenAI dans AI Keys."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:184
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:219
 msgid "Your OpenAI API key does not have permission to use this model."
 msgstr "Votre clé API OpenAI n'a pas la permission d'utiliser ce modèle."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:186
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:221
 msgid "OpenAI rate limit reached. Please wait a moment and try again."
 msgstr ""
 "Limite de requêtes OpenAI atteinte. Veuillez patienter un instant puis "
 "réessayer."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:188
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:223
 msgid "The request was rejected by OpenAI. Please try a different message."
 msgstr "La requête a été rejetée par OpenAI. Essayez un autre message."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:190
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:225
 #, python-brace-format
 msgid "OpenAI API error ({status_code}). Please try again."
 msgstr "Erreur de l'API OpenAI ({status_code}). Veuillez réessayer."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:192
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:227
 msgid "Could not reach OpenAI. Please check your network connection."
 msgstr "Impossible de joindre OpenAI. Vérifiez votre connexion réseau."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:196
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:234
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:231
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:269
 msgid "Invalid API key. Please check your Google API key in AI Keys."
 msgstr "Clé API non valide. Vérifiez votre clé API Google dans AI Keys."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:198
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:236
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:233
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:271
 msgid "Your Google API key does not have permission to use this model."
 msgstr "Votre clé API Google n'a pas la permission d'utiliser ce modèle."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:200
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:238
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:235
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:273
 msgid "Google API rate limit reached. Please wait a moment and try again."
 msgstr ""
 "Limite de requêtes de l'API Google atteinte. Veuillez patienter un "
 "instant puis réessayer."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:202
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:240
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:237
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:275
 msgid "The request was rejected by Google. Please try a different message."
 msgstr "La requête a été rejetée par Google. Essayez un autre message."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:204
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:216
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:239
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:251
 msgid "Could not reach Google. Please check your network connection."
 msgstr "Impossible de joindre Google. Vérifiez votre connexion réseau."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:209
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:241
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:244
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:276
 #, python-brace-format
 msgid "Google API error ({status_code}). Please try again."
 msgstr "Erreur de l'API Google ({status_code}). Veuillez réessayer."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:220
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:255
 msgid "The connection was interrupted. Please try again."
 msgstr "La connexion a été interrompue. Veuillez réessayer."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:223
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:258
 msgid "An error occurred while generating a response. Please try again."
 msgstr ""
 "Une erreur s'est produite lors de la génération de la réponse. Veuillez "
 "réessayer."
 
-#: sparkth/plugins/compose/routes/utils/turn.py:196
+#: sparkth/plugins/compose/routes/utils/turn.py:197
 msgid ""
 "No AI Key found for the current user. Please configure an AI key in your "
 "chat plugin settings."
@@ -249,7 +254,7 @@ msgstr ""
 "Aucune clé d'IA trouvée pour l'utilisateur actuel. Configurez une clé "
 "d'IA dans les paramètres du plugin de chat."
 
-#: sparkth/plugins/compose/routes/utils/turn.py:200
+#: sparkth/plugins/compose/routes/utils/turn.py:201
 msgid ""
 "The selected AI key has no model configured. Go to AI Keys to set a model"
 " before chatting."
@@ -257,7 +262,7 @@ msgstr ""
 "La clé d'IA sélectionnée n'a pas de modèle configuré. Rendez-vous dans AI"
 " Keys pour définir un modèle avant de discuter."
 
-#: sparkth/plugins/compose/routes/utils/turn.py:205
+#: sparkth/plugins/compose/routes/utils/turn.py:206
 msgid ""
 "The selected AI key is deactivated. Go to AI Keys to reactivate it, or "
 "choose a different one in chat settings."
@@ -265,7 +270,7 @@ msgstr ""
 "La clé d'IA sélectionnée est désactivée. Rendez-vous dans AI Keys pour la"
 " réactiver, ou choisissez-en une autre dans les paramètres du chat."
 
-#: sparkth/plugins/compose/routes/utils/turn.py:666
+#: sparkth/plugins/compose/routes/utils/turn.py:692
 msgid ""
 "A reply is still being generated in this conversation. Wait for it to "
 "finish."
@@ -274,7 +279,7 @@ msgstr ""
 "Veuillez attendre qu'elle soit terminée."
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/compose/routes/utils/turn.py:701
+#: sparkth/plugins/compose/routes/utils/turn.py:727
 msgid "The reply could not be generated. Please try again."
 msgstr "La réponse n'a pas pu être générée. Veuillez réessayer."
 

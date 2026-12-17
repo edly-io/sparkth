@@ -1,4 +1,8 @@
-import type { ASSIGNMENT_STEPS, ASSIGNEE_TYPES } from "@/core/permissions/constants";
+import type {
+  ASSIGNMENT_STEPS,
+  ASSIGNEE_TYPES,
+  ROLE_HISTORY_MESSAGES,
+} from "@/core/permissions/constants";
 import type { UserSummary } from "@/core/users/client";
 import type { Schema } from "@/lib/api";
 import type { ScopeName } from "@/lib/permissions/names";
@@ -43,3 +47,6 @@ export type AssigneeType = (typeof ASSIGNEE_TYPES)[number];
 
 /** One step of giving a role. */
 export type AssignmentStep = (typeof ASSIGNMENT_STEPS)[number];
+
+/** The catalog key of a message in a role's history. */
+export type RoleHistoryMessage = (typeof ROLE_HISTORY_MESSAGES)[number];

@@ -69,18 +69,22 @@ describe("getRoleScopes", () => {
   const SEE_ROLE = permission("role.read", ["global", "role"]);
   const EDIT_GROUPS = permission("group.update", ["global", "group"]);
 
-  it("gives the scopes every permission of the role can be granted at", () => {
+  it("gives every scope one of the role's permissions can be granted at, in alphabetical order", () => {
     const permissions = [SEE_GROUPS, SEE_ROLE, EDIT_GROUPS];
 
     expect(getRoleScopes(role(["group.read", "group.update"]), permissions)).toEqual([
       "global",
       "group",
     ]);
-    expect(getRoleScopes(role(["group.read", "role.read"]), permissions)).toEqual(["global"]);
+    expect(getRoleScopes(role(["role.read", "group.read"]), permissions)).toEqual([
+      "global",
+      "group",
+      "role",
+    ]);
   });
 
-  it("gives every scope the permissions name for a role that holds none", () => {
-    expect(getRoleScopes(role([]), [SEE_ROLE, SEE_GROUPS])).toEqual(["global", "group", "role"]);
+  it("gives no scope for a role that holds no permissions", () => {
+    expect(getRoleScopes(role([]), [SEE_ROLE, SEE_GROUPS])).toEqual([]);
   });
 });
 

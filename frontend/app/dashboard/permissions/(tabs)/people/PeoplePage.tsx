@@ -22,7 +22,6 @@ import {
 import { listRoleAssignments, revokeUserRoleAssignment } from "@/core/permissions/client";
 import { ASSIGNMENTS_PAGE_SIZE } from "@/core/permissions/constants";
 import { PERMISSION_SCOPES } from "@/core/permissions/permissions";
-import { SEARCH_DELAY_MS } from "@/core/users/constants";
 import { AssigneeRolesTable } from "@/core/permissions/components/ui/AssigneeRolesTable";
 import { usePagedList, useScopeLabel, type PageRequest } from "@/core/permissions/hooks";
 import { ASSIGN_ROLE_PATH } from "@/core/permissions/paths";
@@ -31,6 +30,8 @@ import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type { RoleAssignmentResponse } from "@/core/permissions/types";
 import { ApiRequestError } from "@/lib/api";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
+import { SEARCH_DELAY_MS } from "@/lib/search/constants";
+import { useDebouncedValue } from "@/lib/search/hooks";
 import { useRoleOptions } from "./hooks";
 
 /**
@@ -49,18 +50,13 @@ export default function PeoplePage() {
   const canAssign = assignAllowed.every(Boolean);
   const [query, setQuery] = useState("");
   // The query the list shows: the typed one, once the viewer has stopped typing.
-  const [appliedQuery, setAppliedQuery] = useState("");
+  const appliedQuery = useDebouncedValue(query, SEARCH_DELAY_MS);
   const { roles, failed: rolesFailed } = useRoleOptions();
   // How many roles the viewer has revoked here; each one loads the list again.
   const [revokeCount, setRevokeCount] = useState(0);
   // How many people the list on show found, once it has loaded.
   const [total, setTotal] = useState<number>();
   const listRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const timer = setTimeout(() => setAppliedQuery(query), SEARCH_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [query]);
 
   const filters = getAssignmentFilters(appliedQuery, roles);
   const listKey = `${filters.roleIds}:${filters.scopes}:${filters.search}:${revokeCount}`;

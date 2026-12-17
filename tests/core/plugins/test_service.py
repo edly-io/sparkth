@@ -1,4 +1,4 @@
-"""Behavioural tests for the plugin switches the service reads: which plugins are off for a user."""
+"""Behavioural tests for what the service reads about a user: which plugins are off, and which they may use."""
 
 from datetime import datetime, timezone
 from typing import cast
@@ -12,7 +12,15 @@ from sparkth.core.models.plugin import Plugin, UserPluginPreference
 from sparkth.core.models.user import User
 from sparkth.core.plugins.config_base import PluginConfig
 from sparkth.core.plugins.exceptions import ConfigValidationError, PluginConfigUnavailable
-from sparkth.core.plugins.service import PluginService, disabled_plugin_names, get_disabled_plugins
+from sparkth.core.plugins.service import (
+    PluginService,
+    disabled_plugin_names,
+    get_allowed_plugin_names,
+    get_disabled_plugins,
+)
+from sparkth.lib.permissions import PLUGIN_USE
+from sparkth.lib.permissions.scopes import PLUGIN
+from sparkth.lib.testing import add_role_assignment, grant_global_permission, make_role
 
 
 async def _seed_plugin(session: AsyncSession, name: str, enabled: bool, deleted: bool = False) -> Plugin:
@@ -120,6 +128,28 @@ async def test_the_dependency_reads_the_switches_when_the_gate_left_none(
     request = Request({"type": "http"})
 
     assert await get_disabled_plugins(request, current_user, session) == {"stub"}
+
+
+async def test_plugin_use_held_at_global_allows_every_plugin(session: AsyncSession, current_user: User) -> None:
+    """A user who holds the permission to use plugins at the global scope may use every plugin."""
+    await grant_global_permission(session, cast(int, current_user.id), PLUGIN_USE.name)
+
+    assert await get_allowed_plugin_names(current_user, session) is None
+
+
+async def test_plugin_use_held_at_plugins_allows_only_those_plugins(session: AsyncSession, current_user: User) -> None:
+    """A user who holds the permission at two plugins may use those two and no other."""
+    role = await make_role(session, "stub-plugin-user", [PLUGIN_USE.name])
+    await add_role_assignment(session, current_user, role, PLUGIN.name, "stub")
+    await add_role_assignment(session, current_user, role, PLUGIN.name, "other")
+    await session.commit()
+
+    assert await get_allowed_plugin_names(current_user, session) == {"stub", "other"}
+
+
+async def test_plugin_use_held_nowhere_allows_no_plugin(session: AsyncSession, current_user: User) -> None:
+    """A user who holds the permission nowhere may use no plugin."""
+    assert await get_allowed_plugin_names(current_user, session) == set()
 
 
 def test_validation_error_never_echoes_stored_values() -> None:
