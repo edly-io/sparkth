@@ -88,6 +88,7 @@ function RoleForm({
   onClose: () => void;
 }) {
   const t = useTranslations("permissions.roles");
+  const tForm = useTranslations("permissions.form");
   const { token } = useAuth();
   const [name, setName] = useState("");
   const [description, setDescription] = useState(duplicateOf?.description ?? "");
@@ -214,7 +215,7 @@ function RoleForm({
       )}
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={onClose} disabled={submitting}>
-          {t("cancel")}
+          {tForm("cancel")}
         </Button>
         <Button
           type="submit"

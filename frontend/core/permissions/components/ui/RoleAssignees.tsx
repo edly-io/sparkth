@@ -7,7 +7,7 @@ import { Alert } from "@/core/components/ui/Alert";
 import { Avatar } from "@/core/components/ui/Avatar";
 import { Button } from "@/core/components/ui/Button";
 import { ConfirmDialog } from "@/core/components/ui/ConfirmDialog";
-import { Spinner } from "@/core/components/ui/Spinner";
+import { SectionSpinner } from "@/core/components/ui/Spinner";
 import { GroupAvatar } from "@/core/permissions/components/ui/GroupAvatar";
 import {
   listRoleGroupAssignments,
@@ -84,7 +84,7 @@ function getPersonAssignee(assignment: UserRoleAssignmentResponse): Assignee {
  */
 export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove: boolean }) {
   const t = useTranslations("permissions.roles.detail.assignees");
-  const tRoles = useTranslations("permissions.roles");
+  const tForm = useTranslations("permissions.form");
   const format = useFormatter();
   const { token, user } = useAuth();
   const { plugins } = usePluginContext();
@@ -161,11 +161,7 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
   };
 
   if (lists.some(({ status }) => status === "loading")) {
-    return (
-      <div role="status" aria-label={t("loading")} className="flex justify-center py-8">
-        <Spinner size="md" />
-      </div>
-    );
+    return <SectionSpinner label={t("loading")} />;
   }
 
   const failed = lists.some(({ status }) => status === "failed");
@@ -311,7 +307,7 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
           }
           confirmLabel={t("remove.confirm")}
           pendingLabel={t("remove.pending")}
-          cancelLabel={tRoles("cancel")}
+          cancelLabel={tForm("cancel")}
           errorMessage={t("remove.failed")}
           onConfirm={() => confirmRemove(removing)}
           onClose={() => setRemoving(null)}

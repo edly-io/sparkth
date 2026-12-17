@@ -214,8 +214,7 @@
             "ownRecords": "{name} puede perder el acceso a sus propias conversaciones, claves de IA y archivos."
           }
         }
-      },
-      "cancel": "Cancelar"
+      }
     },
     "form": {
       "name": "Nombre",
@@ -348,7 +347,6 @@
       },
       "next": "Siguiente",
       "back": "Atrás",
-      "cancel": "Cancelar",
       "errors": {
         "alreadyAssigned": "Un usuario o grupo seleccionado ya tiene este rol en este ámbito, así que no se asignó nada. Vuelve al primer paso y quítalo.",
         "notAllowedAtScope": "Este rol no se puede dar en el ámbito que elegiste. Vuelve al paso anterior y elige otro ámbito.",
