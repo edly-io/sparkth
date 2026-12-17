@@ -25,7 +25,6 @@ from sparkth.lib.rag import SectionSelection
 from sparkth.plugins.compose.analytics import (
     AnalyticsAttribution,
     ComposeRagSearchCompleted,
-    ExecutedTool,
     StopPoint,
     TurnFailureCause,
     emit_rag_search_completed,
@@ -34,6 +33,7 @@ from sparkth.plugins.compose.analytics import (
     rag_search_event,
     record_turn_failed,
 )
+from sparkth.plugins.compose.analytics.utils import StreamedTurn
 from sparkth.plugins.compose.config import get_compose_settings
 from sparkth.plugins.compose.constants import LLM_PROVIDER_API_ERRORS, SSE_HEARTBEAT
 from sparkth.plugins.compose.context import Context
@@ -60,26 +60,6 @@ from sparkth.plugins.compose.schemas import (
 from sparkth.plugins.compose.service import ComposeService
 
 logger = get_logger(__name__)
-
-
-@dataclass(frozen=True)
-class StreamedCompletion:
-    """What a finished stream leaves for its analytics to be emitted from.
-
-    ``occurred_at`` is the assistant message's own ``created_at`` rather than the time the
-    emit runs: the emits deliberately happen after the stream has closed, so timing them
-    there would place the completion later than it was. ``stopped_at`` is where the author's
-    stop landed, ``None`` for a turn that ran to the end. ``routing`` is who answered it, and
-    ``agents`` the agents that ran, in order. ``was_returned_to_planner`` is whether an agent returned
-    the author's message to the planner.
-    """
-
-    executed_tools: list[ExecutedTool]
-    occurred_at: datetime
-    stopped_at: StopPoint | None
-    routing: TurnRouting
-    agents: Sequence[str]
-    was_returned_to_planner: bool
 
 
 def _agent_reply_metadata(
@@ -589,7 +569,7 @@ class ComposeStreamProcessor:
         plan_snapshot: PlanSnapshot | None = None,
         agent_in_progress: str | None = None,
         was_returned_to_planner: bool = False,
-    ) -> StreamedCompletion:
+    ) -> StreamedTurn:
         """Persist the assistant message, emit the done SSE, and return what it completed.
 
         The done payload includes the full message object so the client can update its
@@ -609,7 +589,7 @@ class ComposeStreamProcessor:
             was_returned_to_planner: Whether an agent returned the author's message to the planner.
 
         Returns:
-            The tools this completion executed and when the reply was stored, for the
+            The tools this streamed turn executed and when the reply was stored, for the
             caller to emit once the stream is closed. See :meth:`_process_and_stream` for
             why they are returned rather than emitted here.
         """
@@ -659,19 +639,22 @@ class ComposeStreamProcessor:
         # successful reply would render as a failure and permanently pollute the
         # transcript. _process_and_stream emits these after that guard, and after the
         # stream has closed.
-        return StreamedCompletion(
+        # The time is the assistant message's own, not the time the emit runs, which is after the stream closed.
+        return StreamedTurn(
             executed_tools=executed_tools_from(completed_tool_calls),
             occurred_at=assistant_message.created_at,
-            stopped_at=stopped_at,
+            rag_used=bool(self.completed_searches),
             routing=routing,
             agents=agents,
+            routed_to_agent_in_progress=self.planner_setup.agent_in_progress is not None,
             was_returned_to_planner=was_returned_to_planner,
+            stopped_at=stopped_at,
         )
 
-    async def _run_llm_phase(self, bg_session: AsyncSession) -> StreamedCompletion | None:
-        """None when the turn produced no completion — a handled streaming error.
+    async def _run_llm_phase(self, bg_session: AsyncSession) -> StreamedTurn | None:
+        """The streamed turn, or None after a handled streaming error.
 
-        A completion with no executed tools is not the same thing, and is not None.
+        A streamed turn with no executed tools is not the same thing, and is not None.
         """
         reply = await self._collect_stream_response(bg_session)
         if reply is None:
@@ -689,12 +672,17 @@ class ComposeStreamProcessor:
             reply.was_returned_to_planner,
         )
 
-    async def _run(self, bg_session: AsyncSession) -> StreamedCompletion | None:
-        """What the turn completed, or None when it failed and produced no completion.
+    async def _run(self, bg_session: AsyncSession) -> StreamedTurn | None:
+        """Run the turn and save its reply.
 
-        A stop that lands before the model is called still persists a turn, just an empty one carrying the
-        ``stopped`` marker, the plan and the agent in progress it was given; once the model runs, the LLM
-        phase watches for one itself.
+        A turn stopped before the model is called saves an empty reply. The reply carries the ``stopped``
+        marker, the plan and the agent in progress the turn was given.
+
+        Args:
+            bg_session: The database session to save the reply with.
+
+        Returns:
+            The streamed turn, or None when the turn failed.
         """
         if self._stop_is_requested():
             return await self._persist_and_emit_done(
@@ -708,35 +696,24 @@ class ComposeStreamProcessor:
         return await self._run_llm_phase(bg_session)
 
     async def _process_and_stream(self) -> None:
-        """BaseException (not Exception) is caught so the None sentinel always reaches
-        the generator even on KeyboardInterrupt or SystemExit, while non-Exception
-        subclasses are still re-raised after cleanup.
+        """Run the turn, close the stream, then emit the turn's analytics.
 
-        The analytics emits run after that guard and after the sentinel, deliberately.
-        Inside the guard a failed analytics write would be caught as an unhandled stream
-        error, writing an is_error assistant row and pushing an error SSE — turning a
-        delivered reply into a visible failure and a permanently corrupted transcript.
-        Out here nothing catches them: a failure surfaces as an unhandled error on this
-        detached task, reaching neither the stream nor the conversation. Emitting after
-        the sentinel also stops a multi-tool turn from holding the SSE connection open
-        for one analytics round-trip per tool.
-
-        A stoppable turn is registered here, so the registry gains an entry only once this
-        task exists. The release sits with the sentinel outside the session, where both run
-        however the task ends — including a failure to open the session — and the release
-        runs first, so a stream that has closed can no longer be stopped.
-
-        The searches the turn ran are emitted here too, after the completion so a failed search write
-        cannot cost the completion's rows, and even when the turn produced no completion (the
-        no-results reply).
+        - Every error is caught, so the stream always closes. If it is not an ``Exception``,
+          it is raised again afterwards.
+        - A turn that can be stopped is registered first and released before the stream
+          closes. A closed stream can not be stopped.
+        - Analytics are emitted after the stream closes, so a failed write cannot turn a delivered reply
+          into an error, and the connection does not wait on the writes.
+        - RAG searches are emitted after the streamed turn, so a failed search write cannot lose its events.
+          They are emitted even when the turn left no streamed turn.
         """
         if self.stoppable_turn:
             self.stop_requested = register_turn(*self.stoppable_turn)
-        completion: StreamedCompletion | None = None
+        streamed_turn: StreamedTurn | None = None
         try:
             async with session_scope() as bg_session:
                 try:
-                    completion = await self._run(bg_session)
+                    streamed_turn = await self._run(bg_session)
                 except BaseException as exc:
                     logger.exception("Unhandled error in stream task for conversation %s", self.conversation_id)
                     await self._persist_and_emit_error("An unexpected error occurred. Please try again.", bg_session)
@@ -750,21 +727,8 @@ class ComposeStreamProcessor:
 
         if self.analytics is None:
             return
-        if completion is not None:
-            await emit_turn_served(
-                conversation_id=self.conversation_uuid,
-                attribution=self.analytics,
-                model=self.provider.model,
-                rag_used=bool(self.completed_searches),
-                streamed=True,
-                executed_tools=completion.executed_tools,
-                occurred_at=completion.occurred_at,
-                routing=completion.routing,
-                agents=completion.agents,
-                routed_to_agent_in_progress=self.planner_setup.agent_in_progress is not None,
-                returned_to_planner=completion.was_returned_to_planner,
-                stopped_at=completion.stopped_at,
-            )
+        if streamed_turn is not None:
+            await emit_turn_served(self.analytics, streamed_turn)
         for search in self.completed_searches:
             await emit_rag_search_completed(search.event, self.analytics.actor_id, search.occurred_at)
 

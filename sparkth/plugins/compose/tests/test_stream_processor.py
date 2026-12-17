@@ -831,7 +831,7 @@ class TestADocumentSelection:
     ) -> None:
         monkeypatch.setattr(STREAM_TURN, SELECTING_TURN)
         processor = _make_processor()
-        processor.analytics = AnalyticsAttribution(provider="openai", actor_id="1")
+        processor.analytics = AnalyticsAttribution("conv-1", "openai", "gpt-4o", "1")
         module = "sparkth.plugins.compose.routes.utils.stream_processor"
 
         with patch(f"{module}.emit_turn_served"), patch(f"{module}.emit_rag_search_completed") as emit_search:
@@ -1069,7 +1069,7 @@ class TestStopHonoured:
 
 
 class TestStopPoint:
-    """``StreamedCompletion.stopped_at`` names the phase a stop landed in."""
+    """The served turn's ``stopped_at`` names the phase a stop landed in."""
 
     @pytest.mark.asyncio
     async def test_a_stop_before_the_turn_runs_is_before_the_model(self) -> None:
