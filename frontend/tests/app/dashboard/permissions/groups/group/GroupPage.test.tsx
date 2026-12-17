@@ -144,7 +144,9 @@ describe("GroupPage", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: "Delete" }));
     const dialog = screen.getByRole("dialog", { name: "Delete Reviewers?" });
-    expect(dialog).toHaveTextContent("This group has 2 members and 0 roles. This can't be undone.");
+    expect(dialog).toHaveTextContent(
+      "This group has 2 members and no roles. This can't be undone.",
+    );
     expect(deleteGroup).not.toHaveBeenCalled();
     await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
 
@@ -163,6 +165,18 @@ describe("GroupPage", () => {
 
     expect(await screen.findByText("Couldn't delete the group. Try again.")).toBeInTheDocument();
     expect(nav.push).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["no members or roles", 0, 0, "This group has no members or roles. This can't be undone."],
+    ["roles but no members", 0, 1, "This group has no members and 1 role. This can't be undone."],
+  ])("says so before deleting a group with %s", async (_case, members, roles, text) => {
+    getGroup.mockResolvedValue({ ...reviewers, member_count: members, role_count: roles });
+    renderWithIntl(<GroupPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Delete" }));
+
+    expect(screen.getByRole("dialog", { name: "Delete Reviewers?" })).toHaveTextContent(text);
   });
 
   it("says the members lose the group's roles when it has both", async () => {

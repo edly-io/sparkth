@@ -263,7 +263,7 @@
         "button": "Eliminar",
         "title": "¿Eliminar {name}?",
         "holders": "Este grupo tiene {members, plural, one {# miembro} other {# miembros}} y {roles, plural, one {# rol} other {# roles}}. Sus miembros perderán los roles que les da. No se puede deshacer.",
-        "nobody": "Este grupo tiene {members, plural, one {# miembro} other {# miembros}} y {roles, plural, one {# rol} other {# roles}}. No se puede deshacer.",
+        "nobody": "{members, plural, =0 {{roles, plural, =0 {Este grupo no tiene miembros ni roles.} one {Este grupo no tiene miembros y tiene # rol.} other {Este grupo no tiene miembros y tiene # roles.}}} one {Este grupo tiene # miembro y ningún rol.} other {Este grupo tiene # miembros y ningún rol.}} No se puede deshacer.",
         "confirm": "Eliminar",
         "pending": "Eliminando",
         "failed": "No se pudo eliminar el grupo. Inténtalo de nuevo."
