@@ -4,10 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
+import { Avatar } from "@/core/components/ui/Avatar";
 import { Button } from "@/core/components/ui/Button";
 import { ConfirmDialog } from "@/core/components/ui/ConfirmDialog";
 import { Spinner } from "@/core/components/ui/Spinner";
-import { AssigneeAvatar } from "@/core/permissions/components/ui/AssigneeAvatar";
+import { GroupAvatar } from "@/core/permissions/components/ui/GroupAvatar";
 import {
   listRoleGroupAssignments,
   listRoleUserAssignments,
@@ -222,7 +223,11 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
                 >
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
-                      <AssigneeAvatar name={assignee.name} isGroup={assignee.username === null} />
+                      {assignee.username === null ? (
+                        <GroupAvatar />
+                      ) : (
+                        <Avatar name={assignee.name} />
+                      )}
                       <div>
                         <p className="text-base font-medium text-foreground">{assignee.name}</p>
                         <p className="text-muted-foreground">
