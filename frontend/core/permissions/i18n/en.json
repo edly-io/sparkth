@@ -248,7 +248,7 @@
         "button": "Delete",
         "title": "Delete {name}?",
         "holders": "This group has {members, plural, one {# member} other {# members}} and {roles, plural, one {# role} other {# roles}}. Its members will lose the roles it gives them. This can't be undone.",
-        "nobody": "This group has {members, plural, one {# member} other {# members}} and {roles, plural, one {# role} other {# roles}}. This can't be undone.",
+        "nobody": "{members, plural, =0 {{roles, plural, =0 {This group has no members or roles.} one {This group has no members and # role.} other {This group has no members and # roles.}}} one {This group has # member and no roles.} other {This group has # members and no roles.}} This can't be undone.",
         "confirm": "Delete",
         "pending": "Deleting",
         "failed": "Couldn't delete the group. Try again."
