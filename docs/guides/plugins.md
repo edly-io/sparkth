@@ -797,6 +797,8 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
 - **Agent.** The agent runs on the user's model, with Compose's skeleton wrapped around its
   `prompt`. The skeleton owns the date, the assistant's identity, the output language, and the
   refusal, injection, returning-to-the-planner and offering-choices rules, so a prompt must not repeat them.
+  The skeleton also tells every agent how a call that requires approval goes, and the description of
+  such a tool says that its calls require approval, so a prompt does not explain approval either.
   A prompt holds
   the agent's workflow, plus any language or guardrail rules specific to it. A prompt that shows a
   block of choices as an example takes the block's tag from `OptionsFence` in
