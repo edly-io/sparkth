@@ -47,10 +47,14 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
   const [deleting, setDeleting] = useState(false);
   const [tab, setTab] = useState<(typeof TABS)[number]>("members");
   const groupScope = { scope: "group", scopeObjectId: String(groupId) };
-  const [canEdit, canDelete] = usePermissionChecks(groupId === null ? null : token, [
-    { permission: "group.update", ...groupScope },
-    { permission: "group.delete", ...groupScope },
-  ]).map((access) => access === "allowed");
+  const [canEdit, canDelete, canRemoveMembers] = usePermissionChecks(
+    groupId === null ? null : token,
+    [
+      { permission: "group.update", ...groupScope },
+      { permission: "group.delete", ...groupScope },
+      { permission: "group.member.remove", ...groupScope },
+    ],
+  ).map((access) => access === "allowed");
 
   switch (state.status) {
     case "missing":
@@ -121,7 +125,15 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
           ))}
         </TabsList>
         <TabsContent value="members">
-          <GroupMembers groupId={group.id} memberCount={group.member_count} />
+          <GroupMembers
+            groupId={group.id}
+            groupName={group.name}
+            memberCount={group.member_count}
+            canRemove={canRemoveMembers}
+            onRemoved={() =>
+              update((current) => ({ ...current, member_count: current.member_count - 1 }))
+            }
+          />
         </TabsContent>
       </Tabs>
       {editing && (

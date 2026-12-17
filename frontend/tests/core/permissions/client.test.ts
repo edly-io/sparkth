@@ -16,6 +16,7 @@ import {
   listRoleGroupAssignments,
   listRoles,
   listRoleUserAssignments,
+  removeGroupMember,
   revokeGroupRoleAssignment,
   revokeUserRoleAssignment,
   setRolePermissions,
@@ -245,6 +246,20 @@ describe("listGroupMembers", () => {
     expect(url.searchParams.get("offset")).toBe("40");
     expect(request.headers.get("authorization")).toBe("Bearer test-token");
     expect(result).toEqual(members);
+  });
+});
+
+describe("removeGroupMember", () => {
+  it("DELETEs the user from /api/v1/permissions/groups/{id}/members", async () => {
+    const spy = mockFetch(null, 204);
+
+    await removeGroupMember("test-token", 7, 3);
+
+    const request = sentRequest(spy);
+    expect(request.method).toBe("DELETE");
+    expect(new URL(request.url).pathname).toBe("/api/v1/permissions/groups/7/members");
+    expect(await request.json()).toEqual({ user_ids: [3] });
+    expect(request.headers.get("authorization")).toBe("Bearer test-token");
   });
 });
 

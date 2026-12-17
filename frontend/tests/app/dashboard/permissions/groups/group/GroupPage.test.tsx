@@ -19,9 +19,10 @@ const client = vi.hoisted(() => ({
   updateGroup: vi.fn(),
   deleteGroup: vi.fn(),
   listGroupMembers: vi.fn(),
+  removeGroupMember: vi.fn(),
 }));
 vi.mock("@/core/permissions/client", () => client);
-const { getGroup, updateGroup, deleteGroup, listGroupMembers } = client;
+const { getGroup, updateGroup, deleteGroup, listGroupMembers, removeGroupMember } = client;
 const checkPermissions = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/permissions/client", () => ({ checkPermissions }));
 
@@ -35,10 +36,17 @@ const reviewers: GroupResponse = {
   role_count: 0,
 };
 
+const SARA = {
+  user_id: 3,
+  name: "Sara Ahmed",
+  username: "sara",
+  added_at: "2026-10-20T09:00:00Z",
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   nav.query = "id=5";
-  checkPermissions.mockResolvedValue([true, true]);
+  checkPermissions.mockResolvedValue([true, true, true]);
   listGroupMembers.mockResolvedValue([]);
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -100,7 +108,7 @@ describe("GroupPage", () => {
     expect(console.error).toHaveBeenCalled();
   });
 
-  it("asks whether the signed-in user may change and delete this group", async () => {
+  it("asks whether the signed-in user may change and delete this group and remove its members", async () => {
     getGroup.mockResolvedValue(reviewers);
     renderWithIntl(<GroupPage />);
 
@@ -108,11 +116,12 @@ describe("GroupPage", () => {
     expect(checkPermissions).toHaveBeenCalledWith("test-token", [
       { permission: "group.update", scope: "group", scopeObjectId: "5" },
       { permission: "group.delete", scope: "group", scopeObjectId: "5" },
+      { permission: "group.member.remove", scope: "group", scopeObjectId: "5" },
     ]);
   });
 
   it("offers Edit and Delete group only to those who may", async () => {
-    checkPermissions.mockResolvedValue([true, false]);
+    checkPermissions.mockResolvedValue([true, false, false]);
     getGroup.mockResolvedValue(reviewers);
     renderWithIntl(<GroupPage />);
 
@@ -247,9 +256,7 @@ describe("GroupPage", () => {
 
   it("shows the group's members on a tab that says how many there are", async () => {
     getGroup.mockResolvedValue(reviewers);
-    listGroupMembers.mockResolvedValue([
-      { user_id: 3, name: "Sara Ahmed", username: "sara", added_at: "2026-10-20T09:00:00Z" },
-    ]);
+    listGroupMembers.mockResolvedValue([SARA]);
     renderWithIntl(<GroupPage />);
 
     const tabs = await screen.findByRole("tablist", { name: "Group sections" });
@@ -280,5 +287,30 @@ describe("GroupPage", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: "Authors" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("offers no Remove to someone who may not remove members", async () => {
+    checkPermissions.mockResolvedValue([true, true, false]);
+    getGroup.mockResolvedValue(reviewers);
+    listGroupMembers.mockResolvedValue([SARA]);
+    renderWithIntl(<GroupPage />);
+
+    await screen.findByRole("row", { name: /Sara Ahmed/ });
+    expect(screen.queryByRole("button", { name: /^Remove/ })).not.toBeInTheDocument();
+  });
+
+  it("counts one member fewer once a member is removed", async () => {
+    getGroup.mockResolvedValue(reviewers);
+    listGroupMembers.mockResolvedValue([SARA]);
+    removeGroupMember.mockResolvedValue(undefined);
+    renderWithIntl(<GroupPage />);
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Remove Sara Ahmed from Reviewers" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+
+    expect(await screen.findByRole("tab", { name: "Members (1)" })).toBeInTheDocument();
+    expect(removeGroupMember).toHaveBeenCalledWith("test-token", 5, 3);
   });
 });

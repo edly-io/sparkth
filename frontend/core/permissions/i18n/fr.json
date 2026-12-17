@@ -270,13 +270,23 @@
       },
       "members": {
         "label": "Membres",
-        "intro": "Les membres reçoivent tous les rôles de ce groupe.",
+        "intro": "Les membres reçoivent tous les rôles attribués à ce groupe. Le retrait d'un membre révoque cet accès immédiatement.",
         "empty": "Ce groupe n'a pas encore de membres.",
         "loading": "Chargement des membres…",
         "loadFailed": "Impossible de charger les membres. Réessayez plus tard.",
         "showing": "Affichage de {shown, number} sur {total, plural, one {# membre} other {# membres}}",
         "columns": {
-          "member": "Membre"
+          "member": "Membre",
+          "actions": "Actions"
+        },
+        "remove": {
+          "button": "Retirer",
+          "label": "Retirer {name} du groupe {group}",
+          "title": "Retirer {name} du groupe {group} ?",
+          "description": "{name} perdra les rôles que ce groupe lui donne. L'effet est immédiat.",
+          "confirm": "Retirer",
+          "pending": "Retrait",
+          "failed": "Impossible de retirer le membre. Réessayez."
         }
       },
       "intro": "Chaque membre d'un groupe reçoit les rôles du groupe. Ouvrez un groupe pour gérer ses membres et ses rôles.",
