@@ -102,13 +102,13 @@ export type PagedListState<T> =
 
 /**
  * A list loaded `pageSize` entries at a time: the first page once there is a token, the next on
- * `loadMore`, which resolves to the first entry it added, or null when it added none. `remove`
- * takes one entry off the list. Loads again from the start when `load` changes, so pass a stable
- * function.
+ * `loadMore`, which resolves to the first entry it added, or null when it added none. `load` gets
+ * the page to ask for and the entries already shown. `remove` takes one entry off the list. Loads
+ * again from the start when `load` changes, so pass a stable function.
  */
 export function usePagedList<T>(
   token: string | null,
-  load: (token: string, page: PageRequest) => Promise<T[]>,
+  load: (token: string, page: PageRequest, shown: T[]) => Promise<T[]>,
   pageSize: number,
 ): {
   list: PagedListState<T>;
@@ -120,7 +120,7 @@ export function usePagedList<T>(
   // Asks for one entry more than a page shows: getting it means there is another page.
   const loadPage = useCallback(
     async (activeToken: string, shown: T[]): Promise<PagedListState<T>> => {
-      const page = await load(activeToken, { limit: pageSize + 1, offset: shown.length });
+      const page = await load(activeToken, { limit: pageSize + 1, offset: shown.length }, shown);
       return {
         status: "loaded",
         entries: [...shown, ...page.slice(0, pageSize)],
@@ -178,12 +178,12 @@ export function usePagedList<T>(
   return { list, loadMore, remove };
 }
 
-/** Gives the name people read for a scope; one without a name, such as a plugin's own, as it is. */
+/** Gives the name people read for a scope; one without a name, such as a plugin's own, capitalised. */
 export function useScopeLabel(): (scope: string) => string {
   const t = useTranslations("permissions.people");
   return (scope) => {
     const named = PERMISSION_SCOPES.find((known) => known === scope);
-    return named ? t(`scopes.${named}`) : scope;
+    return named ? t(`scopes.${named}`) : scope.charAt(0).toLocaleUpperCase() + scope.slice(1);
   };
 }
 

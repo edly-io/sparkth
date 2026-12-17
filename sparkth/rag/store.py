@@ -79,11 +79,11 @@ class ChunkStoreService:
         session: AsyncSession,
         document_id: int,
         section_keys: list[dict[str, str | None]],
-        limit: int = 50,
+        limit: int | None = 50,
     ) -> list[DocumentChunk]:
         """Fetch chunks for specific section keys in document order (by id).
 
-        Matches exact (chapter, section, subsection) tuples — NULL-safe.
+        Matches exact (chapter, section, subsection) tuples — NULL-safe. A limit of None returns every chunk.
         """
         if not section_keys:
             return []
@@ -112,8 +112,9 @@ class ChunkStoreService:
                 or_(*[_key_condition(k) for k in section_keys]),
             )
             .order_by(col(DocumentChunk.id))
-            .limit(limit)
         )
+        if limit is not None:
+            stmt = stmt.limit(limit)
 
         result = await session.exec(stmt)
         return list(result.all())

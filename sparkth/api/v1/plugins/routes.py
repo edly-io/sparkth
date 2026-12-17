@@ -5,12 +5,12 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.api.v1.plugins.dependencies import get_usable_plugin_names, require_plugin_use
+from sparkth.api.v1.plugins.dependencies import require_plugin_use
 from sparkth.api.v1.plugins.schemas import PluginConfigRequest, PluginSystemEnabledResponse, UpdatePluginRequest
 from sparkth.core.models.plugin import Plugin
 from sparkth.core.models.user import User
 from sparkth.core.plugins.schemas import PluginResponse
-from sparkth.core.plugins.service import PluginService, get_plugin_service
+from sparkth.core.plugins.service import PluginService, get_allowed_plugin_names, get_plugin_service
 from sparkth.lib.auth import get_current_user
 from sparkth.lib.db import get_async_session
 from sparkth.lib.i18n import _
@@ -43,7 +43,6 @@ def validate_plugin(plugin: Plugin) -> None:
 
 @router.get("/", response_model=list[PluginResponse])
 async def list_plugins(
-    usable_plugin_names: set[str] | None = Depends(get_usable_plugin_names),
     current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_async_session),
     plugin_service: PluginService = Depends(get_plugin_service),
@@ -60,12 +59,13 @@ async def list_plugins(
             detail="Authenticated user has no ID.",  # i18n-exempt: internal invariant
         )
 
+    allowed_plugin_names = await get_allowed_plugin_names(current_user, session)
     all_plugins = await plugin_service.get_all(session)
     preference_map = await plugin_service.get_preference_map(session, current_user.id)
     result: list[PluginResponse] = []
 
     for plugin in all_plugins:
-        if usable_plugin_names is not None and plugin.name not in usable_plugin_names:
+        if allowed_plugin_names is not None and plugin.name not in allowed_plugin_names:
             continue
         preference = preference_map.get(plugin.name)
         base_config = PluginService.config_with_schema_keys(

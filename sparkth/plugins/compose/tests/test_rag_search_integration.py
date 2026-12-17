@@ -162,8 +162,12 @@ class TestARagStep:
 
         assert response.status_code == 200
         reply = (await stored_messages(session, seeded.conv_uuid))[-1]
-        assert json.loads(reply.model_metadata or "{}")["rag_sections"] == [
-            {"type": "section", "name": "Cells / Nucleus", "source": "Biology.pdf"}
+        assert json.loads(reply.model_metadata or "{}")["context_documents"] == [
+            {
+                "document_id": document_id,
+                "name": "Biology.pdf",
+                "sections": [{"chapter": "Cells", "section": "Nucleus", "subsection": None}],
+            }
         ]
         rows = (await analytics_session.execute(sa_select(raw_events))).mappings().all()
         events = {row["event_type"]: row["payload"] for row in rows}

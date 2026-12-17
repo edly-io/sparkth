@@ -174,7 +174,8 @@
         "tabs": {
           "label": "Role sections",
           "permissions": "Permissions",
-          "assignees": "Assignees"
+          "assignees": "Assignees",
+          "history": "History"
         },
         "assignees": {
           "label": "Groups and people with this role",
@@ -215,6 +216,39 @@
             "ownAccess": "This is your own access. You may not be able to manage roles afterwards.",
             "ownRecords": "{name} may lose access to their own conversations, AI keys and files."
           }
+        },
+        "history": {
+          "label": "Role history",
+          "loading": "Loading the history…",
+          "failed": "Couldn't load the history. Try again later.",
+          "empty": "No changes recorded for this role yet.",
+          "more": "Show more",
+          "loadingMore": "Loading",
+          "moreFailed": "Couldn't load more. Try again.",
+          "events": {
+            "created": "<strong>{actor}</strong> created the role",
+            "updated": "<strong>{actor}</strong> updated the role",
+            "renamed": "<strong>{actor}</strong> renamed the role from “{from}” to “{to}”",
+            "described": "<strong>{actor}</strong> changed the role's description",
+            "renamedAndDescribed": "<strong>{actor}</strong> renamed the role from “{from}” to “{to}” and changed its description",
+            "permissionGranted": "<strong>{actor}</strong> granted “{permission}” permission",
+            "permissionRevoked": "<strong>{actor}</strong> revoked “{permission}” permission",
+            "assigned": "<strong>{actor}</strong> assigned the role to <strong>{name}</strong>",
+            "revoked": "<strong>{actor}</strong> revoked the role from <strong>{name}</strong>",
+            "other": "<strong>{actor}</strong> made another change"
+          },
+          "unknownPerson": "person #{id}",
+          "deletedGroup": "a deleted group",
+          "filter": {
+            "label": "Filter history",
+            "placeholder": "Filter by date, e.g. from:2026-12-01 to:2026-12-15",
+            "clear": "Clear filter",
+            "suggestions": "Filter suggestions",
+            "from": "On or after a date, as YYYY-MM-DD",
+            "to": "On or before a date, as YYYY-MM-DD",
+            "invalid": "Enter valid dates as YYYY-MM-DD. The start date must be on or before the end date.",
+            "noMatches": "No changes in this period."
+          }
         }
       },
       "cancel": "Cancel"
@@ -253,7 +287,7 @@
       },
       "scope": {
         "intro": "A role given for a bigger scope also covers everything inside it.",
-        "none": "This role can't be given at any scope offered here.",
+        "none": "This role has no permissions yet, so it can't be given anywhere. Add permissions to it first.",
         "plugin": {
           "description": "Only inside a single plugin."
         },
@@ -297,7 +331,7 @@
       "cancel": "Cancel",
       "errors": {
         "alreadyAssigned": "A user or group you selected already has this role at this scope, so nothing was assigned. Return to the first step and remove them.",
-        "notAllowedAtScope": "This role can't be given at the scope you chose. Return to the previous step and choose a different scope.",
+        "notAllowedAtScope": "A permission in this role can't be given at the scope you chose. Choose a different scope.",
         "failed": "Couldn't assign the role. Try again.",
         "notFound": "The role, or a user or group you selected, no longer exists. Return to the earlier steps and review your selection.",
         "refused": "You don't have permission to assign this role. Return to the previous step and select a different role."

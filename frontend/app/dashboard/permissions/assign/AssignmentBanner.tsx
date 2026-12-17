@@ -30,7 +30,7 @@ export function AssignmentBanner({
     // A status, not an alert: the page moves focus to the heading, which announces it.
     <Alert severity="success" role="status" className="mt-7">
       <div className="space-y-1">
-        <h2 ref={headingRef} tabIndex={-1} className="font-semibold text-foreground outline-none">
+        <h2 ref={headingRef} tabIndex={-1} className="font-semibold outline-none">
           {t("title", {
             role: formatRoleName(role.name),
             assignees: format.list(assigneeNames),
@@ -38,7 +38,7 @@ export function AssignmentBanner({
             scopeObject: scope.object?.name ?? "",
           })}
         </h2>
-        <p className="text-sm text-muted-foreground">{t("note")}</p>
+        <p className="text-sm">{t("note")}</p>
         <Link
           href={returnTo.href}
           className="inline-block pt-1 text-sm font-semibold text-primary-700 underline hover:text-primary-800"
