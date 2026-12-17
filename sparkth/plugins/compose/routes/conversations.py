@@ -61,6 +61,7 @@ def _message_response(msg: Message) -> MessageResponse:
             "tool_calls": parse_metadata_list(msg.model_metadata, "tool_calls"),
             "plan": parse_metadata_value(msg.model_metadata, "plan_snapshot"),
             "pruned_file_usages": parse_metadata_list(msg.model_metadata, "pruned_file_usages"),
+            "context_documents": parse_metadata_list(msg.model_metadata, "context_documents"),
             "is_error": msg.is_error,
             "stopped": parse_metadata_flag(msg.model_metadata, "stopped"),
         }

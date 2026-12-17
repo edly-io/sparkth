@@ -20,6 +20,7 @@ from sparkth.rag.mcp.tools import (
     list_document_sections,
     search_section_by_keyword,
 )
+from sparkth.rag.models import DocumentChunk, DocumentChunkLink
 from sparkth.rag.retrieval import agentic_retrieve_context, get_section_chunks
 from sparkth.rag.schemas import DocumentSections, SectionRef, SectionSelection
 from sparkth.rag.store import copy_document_chunk_links
@@ -38,6 +39,8 @@ __all__ = [
     "agentic_retrieve_context",
     "get_section_chunks",
     "copy_document_chunk_links",
+    "DocumentChunk",
+    "DocumentChunkLink",
     "get_chunk_stats",
     "get_document_metadata",
     "get_document_structure",

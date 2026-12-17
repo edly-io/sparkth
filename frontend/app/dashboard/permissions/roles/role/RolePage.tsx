@@ -18,6 +18,7 @@ import { DeleteRoleDialog } from "@/core/permissions/components/ui/DeleteRoleDia
 import { EditRoleDialog } from "@/core/permissions/components/ui/EditRoleDialog";
 import { RiskChips } from "@/core/permissions/components/ui/RiskChips";
 import { RoleAssignees } from "@/core/permissions/components/ui/RoleAssignees";
+import { RoleHistory } from "@/core/permissions/components/ui/RoleHistory";
 import { AutomaticRoleBadge, RoleTypeBadge } from "@/core/permissions/components/ui/RoleBadges";
 import { RolePermissionList } from "@/core/permissions/components/ui/RolePermissionList";
 import { usePermissionList, useRoleAccess } from "@/core/permissions/hooks";
@@ -25,9 +26,10 @@ import { ROLES_PATH, getAssignRolePath, getRolePath } from "@/core/permissions/p
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type { RoleCreate } from "@/core/permissions/types";
 import { useIdParam } from "@/lib/navigation/hooks";
+import { usePermissionCheck } from "@/lib/permissions/hooks";
 
 /** The role page's tabs, in the order shown. */
-const TABS = ["permissions", "assignees"] as const;
+const TABS = ["permissions", "assignees", "history"] as const;
 
 /**
  * One role's page, for the role named by `?id=`. It starts afresh when the address names another
@@ -39,7 +41,8 @@ export default function RolePage() {
 }
 
 /**
- * One role's heading and actions, then its permissions and its assignees on two tabs. What the
+ * One role's heading and actions, then its permissions, its assignees and its history on tabs. The
+ * history tab shows only on a custom role, to someone who can read the audit log. What the
  * signed-in user may do decides the actions and edits it offers.
  */
 function RoleDetails({ roleId }: { roleId: number | null }) {
@@ -57,6 +60,9 @@ function RoleDetails({ roleId }: { roleId: number | null }) {
     roleId ?? undefined,
   );
   const { permissionList, load: loadPermissionList } = usePermissionList(token);
+  const canReadHistory =
+    usePermissionCheck(roleId === null ? null : token, "audit.read", { scope: "global" }) ===
+    "allowed";
 
   useEffect(() => loadPermissionList(), [loadPermissionList]);
 
@@ -72,6 +78,9 @@ function RoleDetails({ roleId }: { roleId: number | null }) {
   const { role, checked, saveStatus } = state;
   const name = formatRoleName(role.name);
   const canEdit = canChange && !role.is_builtin;
+  const showHistory = canReadHistory && !role.is_builtin;
+  const tabs = showHistory ? TABS : TABS.filter((key) => key !== "history");
+  const openTab = tab === "history" && !showHistory ? "permissions" : tab;
 
   const createDuplicate = async (duplicate: RoleCreate) => {
     if (!token) throw new Error("not signed in");
@@ -166,9 +175,9 @@ function RoleDetails({ roleId }: { roleId: number | null }) {
         onSave={saveDetails}
         onClose={() => setEditing(false)}
       />
-      <Tabs value={tab} onValueChange={setTab} className="space-y-6">
+      <Tabs value={openTab} onValueChange={setTab} className="space-y-6">
         <TabsList aria-label={t("tabs.label")}>
-          {TABS.map((key) => (
+          {tabs.map((key) => (
             <TabsTrigger key={key} value={key}>
               {t(`tabs.${key}`)}
             </TabsTrigger>
@@ -216,6 +225,14 @@ function RoleDetails({ roleId }: { roleId: number | null }) {
             />
           )}
         </TabsContent>
+        {showHistory && (
+          <TabsContent value="history">
+            <RoleHistory
+              roleId={role.id}
+              permissions={permissionList.status === "loaded" ? permissionList.permissions : []}
+            />
+          </TabsContent>
+        )}
       </Tabs>
     </div>
   );

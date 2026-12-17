@@ -234,6 +234,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/audit/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List History
+         * @description Return one object's history, most recently recorded first: the events that target it or name it.
+         *
+         *     Pass the response's `next_before_id` as `before_id` to fetch the next page; it is null on the last page.
+         */
+        get: operations["list_history_api_v1_audit_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/google/authorize": {
         parameters: {
             query?: never;
@@ -1068,17 +1090,20 @@ export interface paths {
          * Answer Permission Checks
          * @description Return, in request order, each check with whether the current user holds its permission at its scope.
          *
-         *     A self-check any authenticated user may call about their own grants, for a capped number of
-         *     checks per request. It is not a security boundary (endpoints enforce their own permissions and
-         *     return 403); it lets a client gate UI precisely. Every permission and scope name is resolved against the
-         *     registered vocabulary first: an unknown name rejects the whole request (422) and no check is
+         *     A self-check any authenticated user may call about their own role assignments, for a capped number of
+         *     checks per request. It is not a security boundary, because endpoints enforce their own permissions. It
+         *     lets a client gate UI precisely. Every permission and scope name is looked up before any check is
          *     answered.
          *
          *     - With ``scope_object_id``, an object-bearing scope answers whether the user holds the
          *       permission at that one object.
          *     - Without ``scope_object_id`` an object-bearing scope answers whether the user holds the
-         *       permission at any of its objects.
+         *       permission at any of its objects, at any object of an ancestor scope, or at an objectless
+         *       ancestor scope.
          *     - An objectless scope answers for the scope itself.
+         *     - Raises PermissionNotFound, answering no check, when a check names a permission that is not registered.
+         *     - Raises PermissionScopeNotFound, answering no check, when a check names a scope that is not registered.
+         *     - Raises InvalidScopeObjectId, answering no check, when a scope object id contains a ``/``.
          */
         post: operations["answer_permission_checks_api_v1_permissions_can_batch_post"];
         delete?: never;
@@ -2214,6 +2239,62 @@ export interface components {
             target_type: string | null;
         };
         /**
+         * AuditHistoryEvent
+         * @description One event of an object's history: its summary, with the values before and after.
+         */
+        AuditHistoryEvent: {
+            /** Action */
+            action: string;
+            /** Actor Id */
+            actor_id: string | null;
+            /** Actor Label */
+            actor_label: string | null;
+            /** Actor Type */
+            actor_type: string;
+            /** Category */
+            category: string;
+            /** Id */
+            id: number;
+            /** New Values */
+            new_values: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Old Values */
+            old_values: {
+                [key: string]: unknown;
+            } | null;
+            /** Outcome */
+            outcome: string;
+            /** Source */
+            source: string;
+            /** Target Id */
+            target_id: string | null;
+            /**
+             * Target Label
+             * @description The name of the person or group the event targets, when it has one.
+             */
+            target_label?: string | null;
+            /** Target Type */
+            target_type: string | null;
+        };
+        /**
+         * AuditHistoryPage
+         * @description A page of an object's history, newest first.
+         *
+         *     Pass ``next_before_id`` back as ``before_id`` for the next one.
+         */
+        AuditHistoryPage: {
+            /** Items */
+            items: components["schemas"]["AuditHistoryEvent"][];
+            /** Next Before Id */
+            next_before_id: number | null;
+        };
+        /**
          * AuditOutcome
          * @description How the audited action ended (the NIST AU-3 outcome field).
          * @enum {string}
@@ -2319,6 +2400,29 @@ export interface components {
              * @enum {string}
              */
             type: "connection";
+        };
+        /**
+         * ContextDocument
+         * @description An attached document in the context, as saved with a reply.
+         *
+         *     Attributes:
+         *         document_id: The document the sections belong to.
+         *         name: What the document was called when the reply was saved.
+         *         sections: The headings of each of its sections in the context.
+         */
+        ContextDocument: {
+            /**
+             * Document Id
+             * @description The document's id.
+             */
+            document_id: number;
+            /** Name */
+            name: string;
+            /**
+             * Sections
+             * @description The sections the request needs.
+             */
+            sections: components["schemas"]["SectionRef"][];
         };
         /**
          * ConversationAttachmentCreate
@@ -2986,6 +3090,8 @@ export interface components {
             attachment_size: number | null;
             /** Content */
             content: string;
+            /** Context Documents */
+            context_documents?: components["schemas"]["ContextDocument"][] | null;
             /** Cost */
             cost: number | null;
             /**
@@ -3429,6 +3535,24 @@ export interface components {
             description?: string | null;
             /** Name */
             name?: string | null;
+        };
+        /** SectionRef */
+        SectionRef: {
+            /**
+             * Chapter
+             * @description The chapter title
+             */
+            chapter?: string | null;
+            /**
+             * Section
+             * @description The section title
+             */
+            section?: string | null;
+            /**
+             * Subsection
+             * @description The subsection title
+             */
+            subsection?: string | null;
         };
         /**
          * SidebarEntry
@@ -4243,6 +4367,48 @@ export interface operations {
             };
         };
     };
+    list_history_api_v1_audit_history_get: {
+        parameters: {
+            query: {
+                from?: string | null;
+                to?: string | null;
+                actor_id?: string | null;
+                category?: string | null;
+                action?: string | null;
+                outcome?: components["schemas"]["AuditOutcome"] | null;
+                source?: components["schemas"]["AuditSource"] | null;
+                target_type: string;
+                target_id: string;
+                request_id?: string | null;
+                limit?: number;
+                before_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditHistoryPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     google_authorize_api_v1_auth_google_authorize_get: {
         parameters: {
             query?: never;
@@ -4593,27 +4759,49 @@ export interface operations {
                          */
                         status: "generating";
                     } | {
+                        /** Context Documents */
+                        context_documents: {
+                            /**
+                             * Document Id
+                             * @description The document's id.
+                             */
+                            document_id: number;
+                            /** Name */
+                            name: string;
+                            /**
+                             * Sections
+                             * @description The sections the request needs.
+                             */
+                            sections: {
+                                /**
+                                 * Chapter
+                                 * @description The chapter title
+                                 */
+                                chapter?: string | null;
+                                /**
+                                 * Section
+                                 * @description The section title
+                                 */
+                                section?: string | null;
+                                /**
+                                 * Subsection
+                                 * @description The subsection title
+                                 */
+                                subsection?: string | null;
+                            }[];
+                        }[];
                         /**
                          * Done
                          * @default false
                          * @constant
                          */
                         done: false;
-                        /** RagSection */
-                        section: {
-                            /** Name */
-                            name: string;
-                            /** Source */
-                            source?: string | null;
-                            /** Type */
-                            type: string;
-                        };
                         /**
-                         * DocumentSectionProcessingStatus
-                         * @description What a streamed reply does with a document section.
-                         * @enum {string}
+                         * Status
+                         * @default context_updated
+                         * @constant
                          */
-                        status: "scanning_section" | "section_confirmed";
+                        status: "context_updated";
                     } | {
                         /**
                          * Done
@@ -4887,27 +5075,49 @@ export interface operations {
                          */
                         status: "generating";
                     } | {
+                        /** Context Documents */
+                        context_documents: {
+                            /**
+                             * Document Id
+                             * @description The document's id.
+                             */
+                            document_id: number;
+                            /** Name */
+                            name: string;
+                            /**
+                             * Sections
+                             * @description The sections the request needs.
+                             */
+                            sections: {
+                                /**
+                                 * Chapter
+                                 * @description The chapter title
+                                 */
+                                chapter?: string | null;
+                                /**
+                                 * Section
+                                 * @description The section title
+                                 */
+                                section?: string | null;
+                                /**
+                                 * Subsection
+                                 * @description The subsection title
+                                 */
+                                subsection?: string | null;
+                            }[];
+                        }[];
                         /**
                          * Done
                          * @default false
                          * @constant
                          */
                         done: false;
-                        /** RagSection */
-                        section: {
-                            /** Name */
-                            name: string;
-                            /** Source */
-                            source?: string | null;
-                            /** Type */
-                            type: string;
-                        };
                         /**
-                         * DocumentSectionProcessingStatus
-                         * @description What a streamed reply does with a document section.
-                         * @enum {string}
+                         * Status
+                         * @default context_updated
+                         * @constant
                          */
-                        status: "scanning_section" | "section_confirmed";
+                        status: "context_updated";
                     } | {
                         /**
                          * Done

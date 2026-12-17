@@ -84,13 +84,13 @@ describe("ScopePicker", () => {
     scopes.forEach((scope) => expect(scope).not.toBeChecked());
   });
 
-  it("offers every scope it is given in their order, a plugin's by the name it is stored under", () => {
+  it("offers every scope it is given in their order, a plugin's by its name with a capital letter", () => {
     renderWithIntl(<Picker scopes={["whitelist", "conversation", "group", "user"]} />);
 
     const scopes = screen.getAllByRole("radio");
     expect(scopes.map((scope) => scope.closest("label")?.textContent)).toEqual([
       "Registration whitelistWho may sign up to Sparkth.",
-      "conversation",
+      "Conversation",
       "GroupManage a single group and its members.",
       "UserOnly what belongs to that user, such as their conversations.",
     ]);
@@ -101,7 +101,9 @@ describe("ScopePicker", () => {
 
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
     expect(
-      screen.getByText("This role can't be given at any scope offered here."),
+      screen.getByText(
+        "This role has no permissions yet, so it can't be given anywhere. Add permissions to it first.",
+      ),
     ).toBeInTheDocument();
   });
 
@@ -135,7 +137,7 @@ describe("ScopePicker", () => {
     const onChange = vi.fn();
     renderWithIntl(<Picker scopes={["global", "conversation"]} onChange={onChange} />);
 
-    await userEvent.click(screen.getByRole("radio", { name: "conversation" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Conversation" }));
 
     expect(onChange).toHaveBeenLastCalledWith({ name: "conversation", object: null });
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
