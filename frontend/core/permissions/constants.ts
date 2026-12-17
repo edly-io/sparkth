@@ -12,3 +12,29 @@ export const ASSIGNEE_TYPES = ["users", "groups"] as const;
 
 /** The steps of giving a role, in order. */
 export const ASSIGNMENT_STEPS = ["who", "role", "where", "done"] as const;
+
+/** The catalog key of each message a role's history can show. */
+export const ROLE_HISTORY_MESSAGES = [
+  "created",
+  "updated",
+  "renamed",
+  "described",
+  "renamedAndDescribed",
+  "permissionGranted",
+  "permissionRevoked",
+  "assigned",
+  "revoked",
+  "other",
+] as const;
+
+/** The message a role's history shows for each event, by the event's category and action. */
+export const ROLE_HISTORY_EVENTS = {
+  "role.created": "created",
+  "role.updated": "updated",
+  "role.permission_granted": "permissionGranted",
+  "role.permission_revoked": "permissionRevoked",
+  "role.assigned": "assigned",
+  "role.unassigned": "revoked",
+  "group.role_assigned": "assigned",
+  "group.role_revoked": "revoked",
+} as const satisfies Record<string, (typeof ROLE_HISTORY_MESSAGES)[number]>;

@@ -68,7 +68,7 @@ export interface ChatMessage {
   statusPhase?: StreamStatusPhase;
   stepLabel?: string;
   plan?: PlanSnapshot;
-  ragSections?: {
+  contextSections?: {
     type: string;
     name: string;
     source?: string | null;

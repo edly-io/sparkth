@@ -7,7 +7,6 @@ from pydantic import TypeAdapter, ValidationError
 from sparkth.lib.log import get_logger
 from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.models import Message
-from sparkth.plugins.compose.planner import ExistingPlan
 
 logger = get_logger(__name__)
 
@@ -45,26 +44,29 @@ def get_agent_in_progress_or_none(conversation_messages: Sequence[Message], agen
     return name if any(agent.name == name for agent in agents) else None
 
 
-def get_existing_plan_or_none(conversation_messages: Sequence[Message]) -> ExistingPlan | None:
-    """Get the existing plan from the conversation's latest reply.
+def get_saved_value_or_none[T](conversation_messages: Sequence[Message], key: str, adapter: TypeAdapter[T]) -> T | None:
+    """Get one value saved with the latest reply.
 
     Args:
-        conversation_messages: The conversation's saved messages.
+        conversation_messages: The conversation's saved messages, oldest first.
+        key: The value's key in the reply's metadata.
+        adapter: The value's type.
 
     Returns:
-        The plan, or None when the reply has no plan or its plan can't be read.
+        The value, or None when the reply saved none or what it saved can't be read.
     """
     latest_reply = _get_latest_reply_or_none(conversation_messages)
     if latest_reply is None:
         return None
-    stored = parse_metadata_value(latest_reply.model_metadata, "plan")
-    if stored is None:
+    saved_value = parse_metadata_value(latest_reply.model_metadata, key)
+    if saved_value is None:
         return None
     try:
-        return TypeAdapter(ExistingPlan).validate_python(stored)
+        return adapter.validate_python(saved_value)
     except ValidationError as exc:
         logger.error(
-            "The plan stored with message %s (conversation %s) is not a valid plan; the plan is dropped: %s",
+            "Dropping the %s saved with message %s (conversation %s), which can't be read: %s",
+            key,
             latest_reply.id,
             latest_reply.conversation_id,
             exc.errors(include_url=False, include_input=False),

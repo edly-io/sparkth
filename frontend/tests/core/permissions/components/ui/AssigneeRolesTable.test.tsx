@@ -207,13 +207,13 @@ describe("AssigneeRolesTable", () => {
     expect(omar).toHaveFocus();
   });
 
-  it("shows a scope it has no name for as it is", async () => {
+  it("shows a scope it has no name for with a capital letter", async () => {
     renderTable([OMAR]);
 
     await userEvent.click(screen.getByRole("button", { name: "Show the roles of Omar Farooq" }));
 
     const [role] = getRoleRows("Omar Farooq");
-    expect(within(role).getByText("conversation")).toBeInTheDocument();
+    expect(within(role).getByText("Conversation")).toBeInTheDocument();
     expect(within(role).getByText("conversation:9")).toBeInTheDocument();
   });
 });

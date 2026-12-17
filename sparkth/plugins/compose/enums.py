@@ -16,13 +16,6 @@ class ResponseGenerationStatus(StrEnum):
     GENERATING = "generating"
 
 
-class DocumentSectionProcessingStatus(StrEnum):
-    """What a streamed reply does with a document section."""
-
-    SCANNING_SECTION = "scanning_section"
-    SECTION_CONFIRMED = "section_confirmed"
-
-
 class ToolExecutionStatus(StrEnum):
     """Where a tool call stands, as reported on a streamed reply or kept with a stored one."""
 

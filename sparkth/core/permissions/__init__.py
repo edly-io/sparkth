@@ -19,11 +19,20 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.core.i18n import gettext_noop
 from sparkth.core.models.user import User
 from sparkth.core.permissions.dependencies import get_scope_path_dependency
-from sparkth.core.permissions.engine import can, get_accessible_scope_object_ids
+from sparkth.core.permissions.engine import can, get_accessible_scope_role_assignments
 from sparkth.core.permissions.enums import PermissionRisk
 from sparkth.core.permissions.exceptions import PermissionNotFound
-from sparkth.core.permissions.scopes import GLOBAL, GROUP, PLUGIN, ROLE, USER, WHITELIST, PermissionScope
+from sparkth.core.permissions.scopes import (
+    GLOBAL,
+    GROUP,
+    PLUGIN,
+    ROLE,
+    USER,
+    WHITELIST,
+    PermissionScope,
+)
 from sparkth.core.permissions.scopes.mixins import ScopeObjectMixin
+from sparkth.core.permissions.scopes.objects import PermissionScopeObject
 from sparkth.lib.audit import record_event_now
 from sparkth.lib.audit.events import AuditOutcome, AuditTarget, PermissionDeniedAuditEvent
 from sparkth.lib.auth import get_current_user
@@ -196,6 +205,18 @@ class Permission:
     ) -> Callable[..., Awaitable[User]]:
         """Return a FastAPI dependency enforcing this permission at a scope.
 
+        The path the check runs at depends on the id in ``scope_param``:
+
+        - An id of a stored object, in a scope that has a table model, is checked at the path stored
+          for the object, so a role assignment at an ancestor object authorizes it.
+        - An id with no stored object is checked at a path of one segment.
+        - Every id of a scope that has no table model, or no ancestor object, is checked at a path of
+          one segment too.
+
+        An objectless scope takes no ``scope_param``; an object-bearing scope needs one. Any other
+        combination is a wiring error and raises ``ValueError`` at definition time. A route whose
+        object does not come from a path parameter uses :meth:`require_for_object`.
+
         Args:
             permission_scope: The scope to check at, as a declared ``PermissionScope`` object
                 (e.g. ``GLOBAL``, ``WHITELIST``, your ``COURSE``). Pass the registered instance,
@@ -205,9 +226,8 @@ class Permission:
                 ``request.path_params`` per request. A ``scope_param`` the route does not provide
                 raises 500 (a wiring error, never a silent 403).
 
-        An objectless scope takes no ``scope_param``; an object-bearing scope needs one. Any other
-        combination is a wiring error and raises ``ValueError`` at definition time. A route whose
-        object does not come from a path parameter uses :meth:`require_for_object`.
+        Returns:
+            A FastAPI dependency that gives the authenticated user when the check passes.
         """
         permission_scope.validate_names_object(scope_param is not None)
         return self._require_permission(permission_scope, scope_param, None)
@@ -227,47 +247,68 @@ class Permission:
     ) -> Callable[..., Awaitable[User]]:
         """Return a FastAPI dependency enforcing this permission at one object of a scope.
 
+        The path the check runs at depends on what ``scope_object_id`` gives:
+
+        - An id of a stored object, in a scope that has a table model, is checked at the path stored
+          for the object, so a role assigned at an ancestor object authorizes it too.
+        - An id with no stored object is checked at a path of one segment.
+        - Every id of a scope that has no table model, or no ancestor object, is checked at a path of
+          one segment too.
+        - A record is checked at its own ``path``, with no lookup, so a role assigned at an
+          ancestor object authorizes it too.
+        - ``None`` is checked at the scope itself, so a caller holding the permission only at objects
+          is refused with 403 and cannot tell a missing object from one they may not access. The route
+          then raises its own not-found after the check passes.
+
         Args:
             permission_scope: The object-bearing scope to check at. An objectless scope raises
                 ``ValueError`` at definition time.
             scope_object_id: A fixed id string, or an async FastAPI dependency returning the id as a
                 ``str`` or ``int``, a ``ScopeObjectMixin`` record, or ``None`` when the object does not exist.
-                For a record, its ``path`` is passed to the check, so a role assigned at an
-                ancestor object authorizes it too. ``None`` is checked at the scope itself, so a
-                caller holding the permission only at objects is refused with 403 and cannot tell a
-                missing object from one they may not access; the route then raises its own
-                not-found after the check passes. The dependency runs after authentication and
-                before the permission check.
+                The dependency runs after authentication and before the permission check.
+
+        Returns:
+            A FastAPI dependency that gives the authenticated user when the check passes.
         """
         permission_scope.validate_names_object(True)
         return self._require_permission(permission_scope, None, scope_object_id)
 
-    def require_for_any_object(self, permission_scope: PermissionScope) -> Callable[..., Awaitable[set[str] | None]]:
+    def require_for_any_object(
+        self, permission_scope: PermissionScope
+    ) -> Callable[..., Awaitable[set[PermissionScopeObject] | None]]:
         """Return a FastAPI dependency for a route that names no object, such as a list route.
 
-        The dependency returns the ids of the ``permission_scope`` objects at which the caller holds
-        this permission, or ``None`` when a grant at an objectless ancestor covers every object. A
-        caller who holds it at no object is refused with 403 and a ``permission.denied`` audit
-        event. The route filters its query by the returned ids.
+        The dependency tells the route where the caller holds this permission, and the route narrows its
+        own query with it. What the dependency gives depends on where the permission is held:
 
-        An objectless scope names no objects to list, so passing one raises ``ValueError`` at
-        definition time.
+        - At an objectless ancestor scope: ``None``, because every object is covered.
+        - At objects of the scope, or at ancestor objects: the scope objects the role assignments are held
+          at.
+        - Nowhere: the caller is refused with 403, and a ``permission.denied`` audit event is recorded. The
+          route never receives an empty set.
+
+        Args:
+            permission_scope: The scope whose objects the route lists.
 
         Returns:
-            The ids of the objects the caller holds the permission at, or ``None`` when a grant at an
-            objectless ancestor covers every object. A caller who holds it nowhere is refused with
-            403, so the route never receives an empty set.
+            The dependency for the route to declare.
+
+        Raises:
+            ValueError: The scope is objectless, so it names no objects to list. Raised when the route is
+                defined.
         """
         permission_scope.validate_listable()
 
         async def dependency(
             current_user: User = Depends(get_current_user),
             session: AsyncSession = Depends(get_async_session),
-        ) -> set[str] | None:
-            accessible_ids = await get_accessible_scope_object_ids(current_user, self, permission_scope, session)
-            if accessible_ids is not None and not accessible_ids:
+        ) -> set[PermissionScopeObject] | None:
+            role_assignments = await get_accessible_scope_role_assignments(
+                current_user, self, permission_scope, session
+            )
+            if role_assignments is not None and not role_assignments:
                 await self._deny(permission_scope, None)
-            return accessible_ids
+            return role_assignments
 
         return dependency
 
