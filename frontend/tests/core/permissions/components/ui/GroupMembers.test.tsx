@@ -82,7 +82,9 @@ describe("GroupMembers", () => {
 
     expect(await screen.findByText("This group has no members yet.")).toBeInTheDocument();
     expect(
-      screen.getByText(/^Members receive every role assigned to this group\./),
+      screen.getByText(
+        "Members get every role this group has, and lose them as soon as they are removed.",
+      ),
     ).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
@@ -223,7 +225,7 @@ describe("GroupMembers", () => {
       expect(onRemoved).toHaveBeenCalledTimes(1);
     });
 
-    it("moves focus to the row before when the last row is removed, even one focused before", async () => {
+    it("moves focus to the row before when the last row is removed, also when that row had focus already", async () => {
       listGroupMembers.mockResolvedValue(members(3));
       removeGroupMember.mockResolvedValue(undefined);
       renderMembers({ canRemove: true, memberCount: 3 });

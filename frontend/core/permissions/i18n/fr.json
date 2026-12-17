@@ -270,7 +270,7 @@
       },
       "members": {
         "label": "Membres",
-        "intro": "Les membres reçoivent tous les rôles attribués à ce groupe. Le retrait d'un membre révoque cet accès immédiatement.",
+        "intro": "Les membres reçoivent tous les rôles de ce groupe et les perdent dès qu'ils en sont retirés.",
         "empty": "Ce groupe n'a pas encore de membres.",
         "loading": "Chargement des membres…",
         "loadFailed": "Impossible de charger les membres. Réessayez plus tard.",

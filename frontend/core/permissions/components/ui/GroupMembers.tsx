@@ -28,8 +28,10 @@ const SHOW_MORE = "more";
 /** Where focus goes next: a member's row by user id, the no-members message or Show more. */
 type FocusTarget = number | typeof EMPTY_MESSAGE | typeof SHOW_MORE;
 
-/** Moves focus to the element the ref is on. */
-// Outside the component so React calls it only when an element becomes the target, not on every render.
+/**
+ * Moves focus to the element the ref is on. Outside the component, so React calls it only when an
+ * element becomes the target.
+ */
 function focusElement(element: HTMLElement | null) {
   element?.focus();
 }
