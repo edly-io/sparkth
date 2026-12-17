@@ -279,6 +279,14 @@
           "member": "Member",
           "actions": "Actions"
         },
+        "add": {
+          "button": "Add members",
+          "title": "Add members to {group}",
+          "intro": "They get every role this group has.",
+          "noMatches": "No user matches “{search}”. Users need a Sparkth account before they can join a group.",
+          "submit": "Add",
+          "failed": "Couldn't add the members. Try again."
+        },
         "remove": {
           "button": "Remove",
           "label": "Remove {name} from {group}",
@@ -408,7 +416,7 @@
         "searching": "Searching…",
         "searchFailed": "Couldn't search users. Try again.",
         "noMatches": "No user matches “{search}”. Users need a Sparkth account before they can get a role.",
-        "limitReached": "You've added {max, number} users, the most one assignment can take.",
+        "limitReached": "You've added {max, number} users, the most you can add at once.",
         "selectedLabel": "Selected users"
       },
       "plugins": {

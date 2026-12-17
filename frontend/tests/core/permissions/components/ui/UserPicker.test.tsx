@@ -238,7 +238,7 @@ describe("UserPicker", () => {
 
     await waitFor(() =>
       expect(screen.getByRole("status")).toHaveTextContent(
-        "You've added 100 users, the most one assignment can take.",
+        "You've added 100 users, the most you can add at once.",
       ),
     );
     expect(screen.queryByRole("option")).not.toBeInTheDocument();

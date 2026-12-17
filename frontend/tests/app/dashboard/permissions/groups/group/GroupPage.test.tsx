@@ -20,9 +20,13 @@ const client = vi.hoisted(() => ({
   deleteGroup: vi.fn(),
   listGroupMembers: vi.fn(),
   removeGroupMember: vi.fn(),
+  addGroupMembers: vi.fn(),
 }));
 vi.mock("@/core/permissions/client", () => client);
-const { getGroup, updateGroup, deleteGroup, listGroupMembers, removeGroupMember } = client;
+const { getGroup, updateGroup, deleteGroup, listGroupMembers, removeGroupMember, addGroupMembers } =
+  client;
+const listUsers = vi.hoisted(() => vi.fn());
+vi.mock("@/core/users/client", () => ({ listUsers }));
 const checkPermissions = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/permissions/client", () => ({ checkPermissions }));
 
@@ -46,7 +50,7 @@ const SARA = {
 beforeEach(() => {
   vi.clearAllMocks();
   nav.query = "id=5";
-  checkPermissions.mockResolvedValue([true, true, true]);
+  checkPermissions.mockResolvedValue([true, true, true, true, true]);
   listGroupMembers.mockResolvedValue([]);
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -108,7 +112,7 @@ describe("GroupPage", () => {
     expect(console.error).toHaveBeenCalled();
   });
 
-  it("asks whether the signed-in user may change and delete this group and remove its members", async () => {
+  it("asks whether the signed-in user may change and delete this group and change its members", async () => {
     getGroup.mockResolvedValue(reviewers);
     renderWithIntl(<GroupPage />);
 
@@ -117,11 +121,13 @@ describe("GroupPage", () => {
       { permission: "group.update", scope: "group", scopeObjectId: "5" },
       { permission: "group.delete", scope: "group", scopeObjectId: "5" },
       { permission: "group.member.remove", scope: "group", scopeObjectId: "5" },
+      { permission: "group.member.add", scope: "group", scopeObjectId: "5" },
+      { permission: "user.read", scope: "global" },
     ]);
   });
 
   it("offers Edit and Delete group only to those who may", async () => {
-    checkPermissions.mockResolvedValue([true, false, false]);
+    checkPermissions.mockResolvedValue([true, false, false, false, false]);
     getGroup.mockResolvedValue(reviewers);
     renderWithIntl(<GroupPage />);
 
@@ -312,5 +318,40 @@ describe("GroupPage", () => {
 
     expect(await screen.findByRole("tab", { name: "Members (1)" })).toBeInTheDocument();
     expect(removeGroupMember).toHaveBeenCalledWith("test-token", 5, 3);
+  });
+
+  it.each([
+    ["may not add members", [true, true, true, false, true]],
+    ["may not find users", [true, true, true, true, false]],
+  ])("offers no Add members to someone who %s", async (_case, answers) => {
+    checkPermissions.mockResolvedValue(answers);
+    getGroup.mockResolvedValue(reviewers);
+    renderWithIntl(<GroupPage />);
+
+    await screen.findByRole("heading", { level: 1, name: "Reviewers" });
+    expect(screen.queryByRole("button", { name: "Add members" })).not.toBeInTheDocument();
+  });
+
+  it("adds the users picked, then shows the members and their count again", async () => {
+    getGroup
+      .mockResolvedValueOnce(reviewers)
+      .mockResolvedValueOnce({ ...reviewers, member_count: 3 });
+    listGroupMembers.mockResolvedValueOnce([]).mockResolvedValue([SARA]);
+    listUsers.mockResolvedValue([
+      { id: 3, name: "Sara Ahmed", username: "sara", email: "sara@example.com" },
+    ]);
+    addGroupMembers.mockResolvedValue([SARA]);
+    renderWithIntl(<GroupPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Add members" }));
+    const dialog = screen.getByRole("dialog", { name: "Add members to Reviewers" });
+    await userEvent.type(within(dialog).getByRole("combobox", { name: "Find users" }), "sa");
+    await userEvent.click(await within(dialog).findByRole("option", { name: /Sara Ahmed/ }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+
+    expect(addGroupMembers).toHaveBeenCalledWith("test-token", 5, [3]);
+    expect(await screen.findByRole("tab", { name: "Members (3)" })).toBeInTheDocument();
+    expect(await screen.findByRole("row", { name: /Sara Ahmed/ })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
