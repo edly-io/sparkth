@@ -428,7 +428,8 @@
         "title": "{role} assigned to {assignees} {scope, select, global {across the whole platform} whitelist {for the registration whitelist} plugin {in the {scopeObject} plugin} group {in the {scopeObject} group} role {for the {scopeObject} role} user {in {scopeObject}'s records} other {in {scopeObject}}}.",
         "note": "It works right away and is recorded in the audit log.",
         "back": "Back to People & access",
-        "backToRole": "Back to {role}"
+        "backToRole": "Back to {role}",
+        "backToGroup": "Back to {group}"
       },
       "users": {
         "label": "Find users",

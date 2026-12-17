@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import en from "@/core/i18n/catalogs/en";
 import { renderWithIntl } from "@/tests/intl";
 import { ApiRequestError } from "@/lib/api";
-import { GROUPS_PATH } from "@/core/permissions/paths";
+import { GROUPS_PATH, getAssignRoleToGroupPath } from "@/core/permissions/paths";
 import type { GroupResponse } from "@/core/permissions/types";
 
 vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token" }) }));
@@ -71,7 +71,7 @@ const COURSE_EDITOR = {
 beforeEach(() => {
   vi.clearAllMocks();
   nav.query = "id=5";
-  checkPermissions.mockResolvedValue([true, true, true, true, true, true]);
+  checkPermissions.mockResolvedValue([true, true, true, true, true, true, true]);
   listGroupMembers.mockResolvedValue([]);
   listGroupRoles.mockResolvedValue([]);
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -134,7 +134,7 @@ describe("GroupPage", () => {
     expect(console.error).toHaveBeenCalled();
   });
 
-  it("asks whether the signed-in user may change and delete this group, change its members and revoke roles", async () => {
+  it("asks whether the signed-in user may change and delete this group, change its members and give or take roles", async () => {
     getGroup.mockResolvedValue(reviewers);
     renderWithIntl(<GroupPage />);
 
@@ -146,11 +146,12 @@ describe("GroupPage", () => {
       { permission: "group.member.add", scope: "group", scopeObjectId: "5" },
       { permission: "user.read", scope: "global" },
       { permission: "role.revoke", scope: "role" },
+      { permission: "role.assign", scope: "role" },
     ]);
   });
 
   it("offers Edit and Delete group only to those who may", async () => {
-    checkPermissions.mockResolvedValue([true, false, false, false, false, false]);
+    checkPermissions.mockResolvedValue([true, false, false, false, false, false, false]);
     getGroup.mockResolvedValue(reviewers);
     renderWithIntl(<GroupPage />);
 
@@ -344,8 +345,8 @@ describe("GroupPage", () => {
   });
 
   it.each([
-    ["may not add members", [true, true, true, false, true, true]],
-    ["may not find users", [true, true, true, true, false, true]],
+    ["may not add members", [true, true, true, false, true, true, true]],
+    ["may not find users", [true, true, true, true, false, true, true]],
   ])("offers no Add members to someone who %s", async (_case, answers) => {
     checkPermissions.mockResolvedValue(answers);
     getGroup.mockResolvedValue(reviewers);
@@ -405,7 +406,7 @@ describe("GroupPage", () => {
   });
 
   it("offers no Revoke to someone who may not revoke roles", async () => {
-    checkPermissions.mockResolvedValue([true, true, true, true, true, false]);
+    checkPermissions.mockResolvedValue([true, true, true, true, true, false, true]);
     getGroup.mockResolvedValue({ ...reviewers, role_count: 1 });
     listGroupRoles.mockResolvedValue([COURSE_EDITOR]);
     renderWithIntl(<GroupPage />);
@@ -430,5 +431,31 @@ describe("GroupPage", () => {
 
     expect(await screen.findByRole("tab", { name: "Roles (0)" })).toBeInTheDocument();
     expect(revokeGroupRoleAssignment).toHaveBeenCalledWith("test-token", 3, 9);
+  });
+
+  it("offers Assign role on the Roles tab, opening the Assign role page with this group picked", async () => {
+    getGroup.mockResolvedValue(reviewers);
+    renderWithIntl(<GroupPage />);
+
+    await userEvent.click(await screen.findByRole("tab", { name: "Roles (0)" }));
+
+    expect(await screen.findByRole("link", { name: "Assign role" })).toHaveAttribute(
+      "href",
+      getAssignRoleToGroupPath(5),
+    );
+  });
+
+  it.each([
+    ["may not assign roles", [true, true, true, true, true, true, false]],
+    ["may not find users", [true, true, true, true, false, true, true]],
+  ])("offers no Assign role to someone who %s", async (_case, answers) => {
+    checkPermissions.mockResolvedValue(answers);
+    getGroup.mockResolvedValue(reviewers);
+    renderWithIntl(<GroupPage />);
+
+    await userEvent.click(await screen.findByRole("tab", { name: "Roles (0)" }));
+
+    expect(await screen.findByText("This group has no roles yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Assign role" })).not.toBeInTheDocument();
   });
 });

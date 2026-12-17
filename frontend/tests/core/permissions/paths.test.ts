@@ -4,6 +4,7 @@ import {
   GROUPS_PATH,
   ROLES_PATH,
   getAssignRolePath,
+  getAssignRoleToGroupPath,
   getGroupPath,
   getRolePath,
 } from "@/core/permissions/paths";
@@ -19,6 +20,12 @@ describe("getAssignRolePath", () => {
   it("is the Assign role page with the role filled in", () => {
     expect(getAssignRolePath(7)).toBe(`${ASSIGN_ROLE_PATH}?role=7`);
     expect(ASSIGN_ROLE_PATH).toBe("/dashboard/permissions/assign");
+  });
+});
+
+describe("getAssignRoleToGroupPath", () => {
+  it("is the Assign role page with the group filled in", () => {
+    expect(getAssignRoleToGroupPath(4)).toBe(`${ASSIGN_ROLE_PATH}?group=4`);
   });
 });
 

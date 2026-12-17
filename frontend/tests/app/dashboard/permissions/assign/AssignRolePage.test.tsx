@@ -595,6 +595,40 @@ describe("AssignRolePage", () => {
     );
   });
 
+  it("opens on groups, with the group the link names already picked", async () => {
+    nav.query = "group=3";
+    renderWithIntl(<AssignRolePage />);
+
+    expect(await screen.findByRole("button", { name: "Groups" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("list", { name: "Selected groups" })).toHaveTextContent("CS staff");
+    expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+  });
+
+  it("opens on groups with none picked when the link names a group it doesn't offer", async () => {
+    nav.query = "group=99";
+    renderWithIntl(<AssignRolePage />);
+
+    expect(await screen.findByRole("button", { name: "Groups" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.queryByRole("list", { name: "Selected groups" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+  });
+
+  it("goes back to the group's page when it came from there", async () => {
+    nav.query = "group=3";
+    renderWithIntl(<AssignRolePage />);
+
+    expect(await screen.findByRole("link", { name: "Cancel" })).toHaveAttribute(
+      "href",
+      "/dashboard/permissions/groups/group?id=3",
+    );
+  });
+
   it("links back to People & access to cancel", async () => {
     await renderLoaded();
 

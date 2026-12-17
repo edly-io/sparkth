@@ -428,7 +428,8 @@
         "title": "{role} asignado a {assignees} {scope, select, global {en toda la plataforma} whitelist {para la lista blanca de registro} plugin {en el plugin {scopeObject}} group {en el grupo {scopeObject}} role {para el rol {scopeObject}} user {en los registros de {scopeObject}} other {en {scopeObject}}}.",
         "note": "Funciona de inmediato y queda registrado en el registro de auditoría.",
         "back": "Volver a Personas y acceso",
-        "backToRole": "Volver a {role}"
+        "backToRole": "Volver a {role}",
+        "backToGroup": "Volver a {group}"
       },
       "users": {
         "label": "Buscar usuarios",

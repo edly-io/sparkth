@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Pencil, Trash2, UserPlus } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -18,7 +19,7 @@ import { GroupHeader } from "@/core/permissions/components/ui/GroupHeader";
 import { GroupMembers } from "@/core/permissions/components/ui/GroupMembers";
 import { GroupRoles } from "@/core/permissions/components/ui/GroupRoles";
 import { useLoadById } from "@/core/permissions/hooks";
-import { GROUPS_PATH } from "@/core/permissions/paths";
+import { GROUPS_PATH, getAssignRoleToGroupPath } from "@/core/permissions/paths";
 import type { GroupUpdate } from "@/core/permissions/types";
 import { useIdParam } from "@/lib/navigation/hooks";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
@@ -37,8 +38,8 @@ export default function GroupPage() {
 
 /**
  * One group under a trail back to the groups, with Edit and Delete for those who may, then its
- * members and its roles on two tabs, with Add members and Revoke for those who may. Deleting goes
- * back to the groups.
+ * members and its roles on two tabs, with Add members, Assign role and Revoke for those who may.
+ * Deleting goes back to the groups.
  */
 function GroupDetails({ groupId }: { groupId: number | null }) {
   const t = useTranslations("permissions.groups");
@@ -52,15 +53,23 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
   const [membersReloadKey, setMembersReloadKey] = useState(0);
   const [tab, setTab] = useState<(typeof TABS)[number]>("members");
   const groupScope = { scope: "group", scopeObjectId: String(groupId) };
-  const [canEdit, canDelete, canRemoveMembers, canAddMembers, canFindUsers, canRevokeRoles] =
-    usePermissionChecks(groupId === null ? null : token, [
-      { permission: "group.update", ...groupScope },
-      { permission: "group.delete", ...groupScope },
-      { permission: "group.member.remove", ...groupScope },
-      { permission: "group.member.add", ...groupScope },
-      { permission: "user.read", scope: "global" },
-      { permission: "role.revoke", scope: "role" },
-    ]).map((access) => access === "allowed");
+  const [
+    canEdit,
+    canDelete,
+    canRemoveMembers,
+    canAddMembers,
+    canFindUsers,
+    canRevokeRoles,
+    canAssignRoles,
+  ] = usePermissionChecks(groupId === null ? null : token, [
+    { permission: "group.update", ...groupScope },
+    { permission: "group.delete", ...groupScope },
+    { permission: "group.member.remove", ...groupScope },
+    { permission: "group.member.add", ...groupScope },
+    { permission: "user.read", scope: "global" },
+    { permission: "role.revoke", scope: "role" },
+    { permission: "role.assign", scope: "role" },
+  ]).map((access) => access === "allowed");
 
   switch (state.status) {
     case "missing":
@@ -161,7 +170,18 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
             }
           />
         </TabsContent>
-        <TabsContent value="roles">
+        <TabsContent value="roles" className="space-y-4">
+          {/* The Assign role page also searches users. */}
+          {canAssignRoles && canFindUsers && (
+            <div className="flex justify-end">
+              <Button asChild size="sm">
+                <Link href={getAssignRoleToGroupPath(group.id)}>
+                  <UserPlus className="mr-1 h-4 w-4" aria-hidden="true" />
+                  {tPermissions("assign.title")}
+                </Link>
+              </Button>
+            </div>
+          )}
           <GroupRoles
             groupId={group.id}
             roleCount={group.role_count}
