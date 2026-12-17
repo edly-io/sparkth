@@ -84,7 +84,7 @@ function getPersonAssignee(assignment: UserRoleAssignmentResponse): Assignee {
  */
 export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove: boolean }) {
   const t = useTranslations("permissions.roles.detail.assignees");
-  const tRoles = useTranslations("permissions.roles");
+  const tForm = useTranslations("permissions.form");
   const format = useFormatter();
   const { token, user } = useAuth();
   const { plugins } = usePluginContext();
@@ -307,7 +307,7 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
           }
           confirmLabel={t("remove.confirm")}
           pendingLabel={t("remove.pending")}
-          cancelLabel={tRoles("cancel")}
+          cancelLabel={tForm("cancel")}
           errorMessage={t("remove.failed")}
           onConfirm={() => confirmRemove(removing)}
           onClose={() => setRemoving(null)}

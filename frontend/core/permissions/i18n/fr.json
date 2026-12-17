@@ -214,8 +214,7 @@
             "ownRecords": "{name} risque de perdre l'accès à ses propres conversations, clés d'IA et fichiers."
           }
         }
-      },
-      "cancel": "Annuler"
+      }
     },
     "form": {
       "name": "Nom",
@@ -313,7 +312,6 @@
       },
       "next": "Suivant",
       "back": "Retour",
-      "cancel": "Annuler",
       "errors": {
         "alreadyAssigned": "Un utilisateur ou un groupe sélectionné a déjà ce rôle dans cette portée, donc rien n'a été attribué. Revenez à la première étape et retirez-le.",
         "notAllowedAtScope": "Ce rôle ne peut pas être donné dans la portée choisie. Revenez à l'étape précédente et choisissez une autre portée.",
