@@ -11,7 +11,8 @@ vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token" }) }
 const listUsers = vi.hoisted(() => vi.fn());
 vi.mock("@/core/users/client", () => ({ listUsers }));
 
-const listObjects = vi.fn<PluginPermissionScope["listObjects"]>();
+// One mock serves both shapes of entry: with a parent it gets the parent id, without one only the token.
+const listObjects = vi.fn<(token: string, parentId?: string) => Promise<ScopeObject[]>>();
 const CONVERSATION: PluginPermissionScope = { name: "conversation", parent: "user", listObjects };
 const SARA = { id: 17, name: "Sara Ahmed", username: "sara", email: "sara@example.com" };
 const SARA_AS_OWNER: ScopeObject = { id: "17", name: "Sara Ahmed" };
@@ -173,12 +174,12 @@ describe("PluginScopeObjectPicker", () => {
     expect(listObjects).toHaveBeenCalledWith("test-token", "3");
   });
 
-  it("lists every object straight away for a scope with no parent", async () => {
+  it("lists every object straight away for a scope with no parent, passing only the token", async () => {
     listObjects.mockResolvedValue([{ id: "abc", name: "Week 1 quiz" }]);
     renderWithIntl(<Picker pluginScope={{ name: "conversation", listObjects }} />);
 
     expect(await screen.findByRole("combobox", { name: "Which conversation" })).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Which user" })).not.toBeInTheDocument();
-    expect(listObjects).toHaveBeenCalledWith("test-token", undefined);
+    expect(listObjects.mock.lastCall).toStrictEqual(["test-token"]);
   });
 });

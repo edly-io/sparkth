@@ -61,6 +61,16 @@ export type ScopeObjectListState =
   | { status: "idle" | "loading" | "failed" }
   | { status: "loaded"; objects: ScopeObject[] };
 
+/** The request for `pluginScope`'s objects, or null while the scope's parent is not picked yet. */
+function requestScopeObjects(
+  pluginScope: PluginPermissionScope,
+  parentId: string | undefined,
+  token: string,
+): Promise<ScopeObject[]> | null {
+  if (pluginScope.parent === undefined) return pluginScope.listObjects(token);
+  return parentId === undefined ? null : pluginScope.listObjects(token, parentId);
+}
+
 /**
  * The objects of `pluginScope` to pick from: those of the parent `parentId`, or all of them when the
  * scope has no parent. Idle until there is a token and, for a scope with a parent, a parent.
@@ -73,15 +83,15 @@ export function useScopeObjectList(
   const [list, setList] = useState<ScopeObjectListState>({ status: "idle" });
 
   useEffect(() => {
-    if (!token || (pluginScope.parent && parentId === undefined)) {
+    const request = token ? requestScopeObjects(pluginScope, parentId, token) : null;
+    if (request === null) {
       setList({ status: "idle" });
       return;
     }
     // An answer for an earlier parent is dropped.
     let active = true;
     setList({ status: "loading" });
-    pluginScope
-      .listObjects(token, parentId)
+    request
       .then((objects) => {
         if (active) setList({ status: "loaded", objects });
       })
