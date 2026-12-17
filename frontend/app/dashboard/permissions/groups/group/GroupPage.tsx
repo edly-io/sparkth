@@ -171,17 +171,18 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
           />
         </TabsContent>
         <TabsContent value="roles" className="space-y-4">
-          {/* The Assign role page also searches users. */}
-          {canAssignRoles && canFindUsers && (
-            <div className="flex justify-end">
-              <Button asChild size="sm">
+          <div className="flex items-center justify-between gap-4">
+            <p className="text-sm text-muted-foreground">{t("roles.intro")}</p>
+            {/* The Assign role page also searches users. */}
+            {canAssignRoles && canFindUsers && (
+              <Button asChild size="sm" className="shrink-0">
                 <Link href={getAssignRoleToGroupPath(group.id)}>
                   <UserPlus className="mr-1 h-4 w-4" aria-hidden="true" />
                   {tPermissions("assign.title")}
                 </Link>
               </Button>
-            </div>
-          )}
+            )}
+          </div>
           <GroupRoles
             groupId={group.id}
             roleCount={group.role_count}

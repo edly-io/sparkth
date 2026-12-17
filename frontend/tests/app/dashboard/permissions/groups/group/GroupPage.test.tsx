@@ -445,6 +445,20 @@ describe("GroupPage", () => {
     );
   });
 
+  it("explains the roles beside Assign role, already while they load", async () => {
+    getGroup.mockResolvedValue(reviewers);
+    listGroupRoles.mockReturnValue(new Promise(() => {}));
+    renderWithIntl(<GroupPage />);
+
+    await userEvent.click(await screen.findByRole("tab", { name: "Roles (0)" }));
+
+    const intro = await screen.findByText(
+      "Every member of this group has these roles, in the place shown.",
+    );
+    expect(intro.parentElement).toContainElement(screen.getByRole("link", { name: "Assign role" }));
+    expect(screen.getByRole("status", { name: "Loading the roles…" })).toBeInTheDocument();
+  });
+
   it.each([
     ["may not assign roles", [true, true, true, true, true, true, false]],
     ["may not find users", [true, true, true, true, false, true, true]],
