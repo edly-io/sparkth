@@ -6,6 +6,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from sparkth.lib.i18n import gettext
 from sparkth.lib.log import get_logger
+from sparkth.plugins.compose.enums import ApprovalAnswer
 from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.models import Message
 from sparkth.plugins.compose.planner.types import AgentProposedCall
@@ -62,6 +63,32 @@ def get_approved_call_or_none(
     if author_message.strip() != gettext("Confirm"):
         return None
     return get_saved_value_or_none(conversation_messages, "agent_proposed_call", TypeAdapter(AgentProposedCall))
+
+
+def get_approval_answer_or_none(
+    conversation_messages: Sequence[Message], author_message: str, approved_call: AgentProposedCall | None
+) -> ApprovalAnswer | None:
+    """Get how the author's message answered the question about the call saved with the latest reply.
+
+    Args:
+        conversation_messages: The conversation's saved messages.
+        author_message: The author's message.
+        approved_call: The call the author's message approved, or None.
+
+    Returns:
+        - None when the latest reply has no call.
+        - Approved when the message approved the call.
+        - Cancelled when the message is the Cancel choice, with or without spaces around it.
+        - Other for any other message.
+    """
+    latest_reply = _get_latest_reply_or_none(conversation_messages)
+    if latest_reply is None or parse_metadata_value(latest_reply.model_metadata, "agent_proposed_call") is None:
+        return None
+    if approved_call is not None:
+        return ApprovalAnswer.APPROVED
+    if author_message.strip() == gettext("Cancel"):
+        return ApprovalAnswer.CANCELLED
+    return ApprovalAnswer.OTHER
 
 
 def get_saved_value_or_none[T](conversation_messages: Sequence[Message], key: str, adapter: TypeAdapter[T]) -> T | None:

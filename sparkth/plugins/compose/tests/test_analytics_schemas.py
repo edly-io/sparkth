@@ -24,6 +24,7 @@ from sparkth.plugins.compose.analytics import (
     ComposeTurnAnalytics,
     ComposeTurnServed,
     ComposeTurnServedV2,
+    ComposeTurnServedV3,
     StopPoint,
     ToolOutcome,
     emit_turn_served,
@@ -31,6 +32,7 @@ from sparkth.plugins.compose.analytics import (
 )
 from sparkth.plugins.compose.analytics.types import AnalyticsAttribution, ExecutedTool, ServedTurn, StreamedTurn
 from sparkth.plugins.compose.detached import join_live_tasks, live_tasks
+from sparkth.plugins.compose.enums import ApprovalAnswer
 from sparkth.plugins.compose.planner import TurnRouting
 
 ALL_SCHEMAS = [
@@ -38,6 +40,7 @@ ALL_SCHEMAS = [
     ComposeMessageSent,
     ComposeTurnServed,
     ComposeTurnServedV2,
+    ComposeTurnServedV3,
     ComposeToolInvoked,
 ]
 
@@ -75,6 +78,7 @@ VALID_PAYLOADS: list[tuple[type[AnalyticsEventSchema], dict[str, Any]]] = [
     ),
     (ComposeTurnServed, TURN_SERVED),
     (ComposeTurnServedV2, {**TURN_SERVED, "routed_to_agent_in_progress": True, "returned_to_planner": True}),
+    (ComposeTurnServedV3, {**TURN_SERVED, "call_proposed": True, "approval_answer": "cancelled"}),
     (
         ComposeToolInvoked,
         {
@@ -142,6 +146,13 @@ def test_a_version_1_served_turn_is_a_valid_version_2_served_turn() -> None:
 
     assert event.routed_to_agent_in_progress is False
     assert event.returned_to_planner is False
+
+
+def test_a_version_2_served_turn_is_a_valid_version_3_served_turn() -> None:
+    event = ComposeTurnServedV3.model_validate({**TURN_SERVED, "routed_to_agent_in_progress": True})
+
+    assert event.call_proposed is False
+    assert event.approval_answer is None
 
 
 def test_tool_invoked_payload() -> None:
@@ -390,6 +401,8 @@ class TestSchedulingATurnEvent:
             agents=["canvas", "course_design"],
             routed_to_agent_in_progress=True,
             returned_to_planner=True,
+            call_proposed=True,
+            approval_answer=ApprovalAnswer.APPROVED,
         )
         with (
             patch("sparkth.plugins.compose.analytics.utils.emit_events", new_callable=AsyncMock) as emit,
@@ -420,6 +433,8 @@ class TestSchedulingATurnEvent:
             "agents": ["canvas", "course_design"],
             "routed_to_agent_in_progress": True,
             "returned_to_planner": True,
+            "call_proposed": True,
+            "approval_answer": "approved",
         }
         assert [event.payload["tool_name"] for event in landed[1:]] == [
             "openedx_create_xblock",
@@ -444,6 +459,8 @@ class TestSchedulingATurnEvent:
             agents=[],
             routed_to_agent_in_progress=False,
             returned_to_planner=False,
+            call_proposed=False,
+            approval_answer=None,
         )
         with patch("sparkth.plugins.compose.analytics.utils.emit_events", new_callable=AsyncMock) as emit:
             await emit_turn_served(attribution, served_turn)

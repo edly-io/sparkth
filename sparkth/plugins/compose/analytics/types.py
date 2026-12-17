@@ -7,6 +7,7 @@ from typing import NamedTuple
 
 from sparkth.lib.audit import ToolFailureKind
 from sparkth.plugins.compose.analytics.events import StopPoint
+from sparkth.plugins.compose.enums import ApprovalAnswer
 from sparkth.plugins.compose.planner import TurnRouting
 
 
@@ -46,6 +47,8 @@ class ServedTurn:
         agents: The agents that worked on the turn, in order.
         routed_to_agent_in_progress: Whether the message went straight to the agent working on a step in progress.
         returned_to_planner: Whether an agent returned the message to the planner.
+        call_proposed: Whether the turn ended on a question about a proposed call.
+        approval_answer: How the author's message answered the question about a proposed call, or None.
     """
 
     executed_tools: list[ExecutedTool]
@@ -55,6 +58,8 @@ class ServedTurn:
     agents: Sequence[str]
     routed_to_agent_in_progress: bool
     returned_to_planner: bool
+    call_proposed: bool
+    approval_answer: ApprovalAnswer | None
 
 
 @dataclass(frozen=True)

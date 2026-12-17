@@ -27,7 +27,7 @@ from sparkth.plugins.compose.analytics.events import (
     ComposeRagSearchCompleted,
     ComposeToolInvoked,
     ComposeTurnFailed,
-    ComposeTurnServedV2,
+    ComposeTurnServedV3,
     SearchResult,
     ToolOutcome,
     TurnFailureCause,
@@ -161,7 +161,7 @@ async def emit_turn_served(attribution: AnalyticsAttribution, served_turn: Serve
         served_turn: What happened in the turn.
     """
     events = [
-        ComposeTurnServedV2(
+        ComposeTurnServedV3(
             conversation_id=attribution.conversation_id,
             provider=attribution.provider,
             model=attribution.model,
@@ -174,6 +174,8 @@ async def emit_turn_served(attribution: AnalyticsAttribution, served_turn: Serve
             agents=list(served_turn.agents),
             routed_to_agent_in_progress=served_turn.routed_to_agent_in_progress,
             returned_to_planner=served_turn.returned_to_planner,
+            call_proposed=served_turn.call_proposed,
+            approval_answer=served_turn.approval_answer,
         ),
         *(
             ComposeToolInvoked(
