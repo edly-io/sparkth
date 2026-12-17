@@ -15,13 +15,14 @@ from scripts.dump_permissions_and_scopes import (
     get_outdated_paths,
     get_permission_and_scope_files,
     get_plugin_permission_or_scope_names,
+    get_scope_parent_names,
     main,
     render_core_file,
     render_plugin_file,
     write_permission_and_scope_files,
 )
 from sparkth.lib.permissions import Permission
-from sparkth.lib.permissions.scopes import PermissionScope
+from sparkth.lib.permissions.scopes import ObjectlessPermissionScope, PermissionScope
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "dump_permissions_and_scopes.py"
@@ -62,13 +63,20 @@ def test_render_core_file_lists_the_names_sorted() -> None:
 
 
 def test_render_plugin_file_adds_the_plugin_entries() -> None:
-    assert render_plugin_file("foo", ["foo.bar.write", "foo.bar.read"], ["foo_bar"]) == (
+    assert render_plugin_file(
+        "foo", ["foo.bar.write", "foo.bar.read"], ["foo_bar"], {"foo_bar": "bar", "baz": "bar"}
+    ) == (
         HEADER
         + "\n"
         + "/** Every scope name that the plugin registers. */\n"
         + "export const PERMISSION_SCOPES = [\n"
         + '  "foo_bar",\n'
         + "] as const;\n"
+        + "\n"
+        + "/** The scope whose object is picked first, for each scope that sits under one naming an object. */\n"
+        + "export const PERMISSION_SCOPE_PARENTS = {\n"
+        + '  foo_bar: "bar",\n'
+        + "} as const;\n"
         + "\n"
         + 'declare module "@/lib/permissions/names" {\n'
         + "  interface PluginPermissions {\n"
@@ -85,7 +93,7 @@ def test_render_plugin_file_adds_the_plugin_entries() -> None:
 
 
 def test_render_plugin_file_without_scopes_lists_none() -> None:
-    assert render_plugin_file("foo", ["foo.bar.read"], []) == (
+    assert render_plugin_file("foo", ["foo.bar.read"], [], {}) == (
         HEADER
         + "\n"
         + "export {};\n"
@@ -99,30 +107,36 @@ def test_render_plugin_file_without_scopes_lists_none() -> None:
     )
 
 
+def test_render_plugin_file_lists_no_parents_when_no_scope_sits_under_one_naming_an_object() -> None:
+    assert "PERMISSION_SCOPE_PARENTS" not in render_plugin_file("foo", [], ["foo_bar"], {"baz": "bar"})
+
+
 def test_get_permission_and_scope_files_gives_each_owner_its_file(tmp_path: Path) -> None:
     (tmp_path / "plugins" / "foo").mkdir(parents=True)
 
     files = get_permission_and_scope_files(
-        ["a.read"], ["a"], ["a"], {"foo": ["foo.bar.read"]}, {"foo": ["foo_bar"]}, tmp_path
+        ["a.read"], ["a"], ["a"], {"foo": ["foo.bar.read"]}, {"foo": ["foo_bar"]}, {"foo_bar": "a"}, tmp_path
     )
 
     assert files == {
         CORE_FILE: render_core_file(["a.read"], ["a"], ["a"]),
-        Path("plugins/foo/src/permissions.ts"): render_plugin_file("foo", ["foo.bar.read"], ["foo_bar"]),
+        Path("plugins/foo/src/permissions.ts"): render_plugin_file(
+            "foo", ["foo.bar.read"], ["foo_bar"], {"foo_bar": "a"}
+        ),
     }
 
 
 def test_get_permission_and_scope_files_gives_a_plugin_with_only_scopes_its_file(tmp_path: Path) -> None:
     (tmp_path / "plugins" / "foo").mkdir(parents=True)
 
-    files = get_permission_and_scope_files(["a.read"], ["a"], ["a"], {}, {"foo": ["foo_bar"]}, tmp_path)
+    files = get_permission_and_scope_files(["a.read"], ["a"], ["a"], {}, {"foo": ["foo_bar"]}, {}, tmp_path)
 
-    assert files[Path("plugins/foo/src/permissions.ts")] == render_plugin_file("foo", [], ["foo_bar"])
+    assert files[Path("plugins/foo/src/permissions.ts")] == render_plugin_file("foo", [], ["foo_bar"], {})
     assert "interface PluginPermissions" not in files[Path("plugins/foo/src/permissions.ts")]
 
 
 def test_get_permission_and_scope_files_skips_a_plugin_without_a_frontend_directory(tmp_path: Path) -> None:
-    files = get_permission_and_scope_files(["a.read"], ["a"], ["a"], {"foo": ["foo.bar.read"]}, {}, tmp_path)
+    files = get_permission_and_scope_files(["a.read"], ["a"], ["a"], {"foo": ["foo.bar.read"]}, {}, {}, tmp_path)
 
     assert list(files) == [CORE_FILE]
 
@@ -229,6 +243,14 @@ def test_core_names_are_the_registered_names_no_plugin_owns_sorted() -> None:
     ]
 
 
+def test_scope_parent_names_leave_out_a_root_and_a_scope_under_one_naming_no_object() -> None:
+    root = ObjectlessPermissionScope("root")
+    bar = PermissionScope("bar", parent=root)
+    foo = PermissionScope("foo", parent=bar)
+
+    assert get_scope_parent_names([root, bar, foo]) == {"foo": "bar"}
+
+
 def _get_names_with_global_as_a_plugin_scope(
     plugin_packages: Iterable[str],
     modules: Mapping[str, ModuleType],
@@ -294,6 +316,7 @@ def test_script_writes_each_owner_its_scope_names(frontend_root: Path) -> None:
     assert '"global"' in core_file
     assert '"user"' in core_file
     assert 'export const PERMISSION_SCOPES = [\n  "conversation",\n] as const;' in compose_file
+    assert 'export const PERMISSION_SCOPE_PARENTS = {\n  conversation: "user",\n} as const;' in compose_file
     assert '"conversation"' not in core_file
 
 
