@@ -39,6 +39,8 @@ const listUsers = vi.hoisted(() => vi.fn());
 vi.mock("@/core/users/client", () => ({ listUsers }));
 const checkPermissions = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/permissions/client", () => ({ checkPermissions }));
+const fetchAuditHistory = vi.hoisted(() => vi.fn());
+vi.mock("@/core/audit/client", () => ({ fetchAuditHistory }));
 
 import GroupPage from "@/app/dashboard/permissions/groups/group/GroupPage";
 
@@ -71,7 +73,7 @@ const COURSE_EDITOR = {
 beforeEach(() => {
   vi.clearAllMocks();
   nav.query = "id=5";
-  checkPermissions.mockResolvedValue([true, true, true, true, true, true, true]);
+  checkPermissions.mockResolvedValue([true, true, true, true, true, true, true, true]);
   listGroupMembers.mockResolvedValue([]);
   listGroupRoles.mockResolvedValue([]);
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -134,7 +136,7 @@ describe("GroupPage", () => {
     expect(console.error).toHaveBeenCalled();
   });
 
-  it("asks whether the signed-in user may change and delete this group, change its members and give or take roles", async () => {
+  it("asks whether the signed-in user may change and delete this group, change its members, give or take roles and read its history", async () => {
     getGroup.mockResolvedValue(reviewers);
     renderWithIntl(<GroupPage />);
 
@@ -147,11 +149,12 @@ describe("GroupPage", () => {
       { permission: "user.read", scope: "global" },
       { permission: "role.revoke", scope: "role" },
       { permission: "role.assign", scope: "role" },
+      { permission: "audit.read", scope: "global" },
     ]);
   });
 
   it("offers Edit and Delete group only to those who may", async () => {
-    checkPermissions.mockResolvedValue([true, false, false, false, false, false, false]);
+    checkPermissions.mockResolvedValue([true, false, false, false, false, false, false, true]);
     getGroup.mockResolvedValue(reviewers);
     renderWithIntl(<GroupPage />);
 
@@ -345,8 +348,8 @@ describe("GroupPage", () => {
   });
 
   it.each([
-    ["may not add members", [true, true, true, false, true, true, true]],
-    ["may not find users", [true, true, true, true, false, true, true]],
+    ["may not add members", [true, true, true, false, true, true, true, true]],
+    ["may not find users", [true, true, true, true, false, true, true, true]],
   ])("offers no Add members to someone who %s", async (_case, answers) => {
     checkPermissions.mockResolvedValue(answers);
     getGroup.mockResolvedValue(reviewers);
@@ -406,7 +409,7 @@ describe("GroupPage", () => {
   });
 
   it("offers no Revoke to someone who may not revoke roles", async () => {
-    checkPermissions.mockResolvedValue([true, true, true, true, true, false, true]);
+    checkPermissions.mockResolvedValue([true, true, true, true, true, false, true, true]);
     getGroup.mockResolvedValue({ ...reviewers, role_count: 1 });
     listGroupRoles.mockResolvedValue([COURSE_EDITOR]);
     renderWithIntl(<GroupPage />);
@@ -460,8 +463,8 @@ describe("GroupPage", () => {
   });
 
   it.each([
-    ["may not assign roles", [true, true, true, true, true, true, false]],
-    ["may not find users", [true, true, true, true, false, true, true]],
+    ["may not assign roles", [true, true, true, true, true, true, false, true]],
+    ["may not find users", [true, true, true, true, false, true, true, true]],
   ])("offers no Assign role to someone who %s", async (_case, answers) => {
     checkPermissions.mockResolvedValue(answers);
     getGroup.mockResolvedValue(reviewers);
@@ -471,5 +474,47 @@ describe("GroupPage", () => {
 
     expect(await screen.findByText("This group has no roles yet.")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Assign role" })).not.toBeInTheDocument();
+  });
+
+  it("shows the group's history on a History tab", async () => {
+    getGroup.mockResolvedValue(reviewers);
+    fetchAuditHistory.mockResolvedValue({
+      items: [
+        {
+          id: 1,
+          category: "group",
+          action: "member_added",
+          occurred_at: "2026-12-01T09:30:00Z",
+          outcome: "success",
+          source: "rest",
+          actor_type: "user",
+          actor_id: "1",
+          actor_label: "Alice",
+          target_type: "group",
+          target_id: "5",
+          target_label: "Reviewers",
+          old_values: null,
+          new_values: { user_id: 9 },
+        },
+      ],
+      next_before_id: null,
+    });
+    renderWithIntl(<GroupPage />);
+
+    await userEvent.click(await screen.findByRole("tab", { name: "History" }));
+
+    expect(await screen.findByRole("list", { name: "Group history" })).toHaveTextContent(
+      "Alice added a member",
+    );
+    expect(fetchAuditHistory).toHaveBeenCalledWith("test-token", "group", "5", {}, 51, undefined);
+  });
+
+  it("offers no History tab to someone who may not read the audit log", async () => {
+    checkPermissions.mockResolvedValue([true, true, true, true, true, true, true, false]);
+    getGroup.mockResolvedValue(reviewers);
+    renderWithIntl(<GroupPage />);
+
+    expect(await screen.findByRole("tab", { name: "Roles (0)" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "History" })).not.toBeInTheDocument();
   });
 });

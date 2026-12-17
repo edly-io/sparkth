@@ -18,7 +18,8 @@ import { DeleteRoleDialog } from "@/core/permissions/components/ui/DeleteRoleDia
 import { EditRoleDialog } from "@/core/permissions/components/ui/EditRoleDialog";
 import { RiskChips } from "@/core/permissions/components/ui/RiskChips";
 import { RoleAssignees } from "@/core/permissions/components/ui/RoleAssignees";
-import { RoleHistory } from "@/core/permissions/components/ui/RoleHistory";
+import { History } from "@/core/permissions/components/ui/History";
+import { RoleHistoryEvent } from "@/core/permissions/components/ui/RoleHistoryEvent";
 import { AutomaticRoleBadge, RoleTypeBadge } from "@/core/permissions/components/ui/RoleBadges";
 import { RolePermissionList } from "@/core/permissions/components/ui/RolePermissionList";
 import { usePermissionList, useRoleAccess } from "@/core/permissions/hooks";
@@ -227,9 +228,19 @@ function RoleDetails({ roleId }: { roleId: number | null }) {
         </TabsContent>
         {showHistory && (
           <TabsContent value="history">
-            <RoleHistory
-              roleId={role.id}
-              permissions={permissionList.status === "loaded" ? permissionList.permissions : []}
+            <History
+              targetType="role"
+              targetId={String(role.id)}
+              label={t("history.label")}
+              empty={t("history.empty")}
+              renderEvent={(event, ref) => (
+                <RoleHistoryEvent
+                  key={event.id}
+                  ref={ref}
+                  event={event}
+                  permissions={permissionList.status === "loaded" ? permissionList.permissions : []}
+                />
+              )}
             />
           </TabsContent>
         )}

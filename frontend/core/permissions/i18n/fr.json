@@ -212,12 +212,7 @@
         },
         "history": {
           "label": "Historique du rôle",
-          "loading": "Chargement de l'historique…",
-          "failed": "Impossible de charger l'historique. Réessayez plus tard.",
           "empty": "Aucune modification enregistrée pour ce rôle pour le moment.",
-          "more": "Afficher plus",
-          "loadingMore": "Chargement",
-          "moreFailed": "Impossible d'en charger plus. Réessayez.",
           "events": {
             "created": "<strong>{actor}</strong> a créé le rôle",
             "updated": "<strong>{actor}</strong> a mis à jour le rôle",
@@ -230,18 +225,7 @@
             "revoked": "<strong>{actor}</strong> a révoqué le rôle attribué à <strong>{name}</strong>",
             "other": "<strong>{actor}</strong> a fait une autre modification"
           },
-          "unknownPerson": "personne n° {id}",
-          "deletedGroup": "un groupe supprimé",
-          "filter": {
-            "label": "Filtrer l'historique",
-            "placeholder": "Filtrer par date, p. ex. from:2026-12-01 to:2026-12-15",
-            "clear": "Effacer le filtre",
-            "suggestions": "Suggestions de filtre",
-            "from": "À partir d'une date, au format AAAA-MM-JJ",
-            "to": "Jusqu'à une date, au format AAAA-MM-JJ",
-            "invalid": "Saisissez des dates valides au format AAAA-MM-JJ. La date de début doit être antérieure ou égale à la date de fin.",
-            "noMatches": "Aucune modification sur cette période."
-          }
+          "deletedGroup": "un groupe supprimé"
         }
       }
     },
@@ -255,6 +239,24 @@
       "moreFailed": "Impossible d'en charger plus. Réessayez.",
       "since": "Depuis"
     },
+    "history": {
+      "loading": "Chargement de l'historique…",
+      "failed": "Impossible de charger l'historique. Réessayez plus tard.",
+      "more": "Afficher plus",
+      "loadingMore": "Chargement",
+      "moreFailed": "Impossible d'en charger plus. Réessayez.",
+      "filter": {
+        "label": "Filtrer l'historique",
+        "placeholder": "Filtrer par date, p. ex. from:2026-12-01 to:2026-12-15",
+        "clear": "Effacer le filtre",
+        "suggestions": "Suggestions de filtre",
+        "from": "À partir d'une date, au format AAAA-MM-JJ",
+        "to": "Jusqu'à une date, au format AAAA-MM-JJ",
+        "invalid": "Saisissez des dates valides au format AAAA-MM-JJ. La date de début doit être antérieure ou égale à la date de fin.",
+        "noMatches": "Aucune modification sur cette période."
+      },
+      "unknownPerson": "personne n° {id}"
+    },
     "groups": {
       "label": "Groupes",
       "empty": "Aucun groupe pour l'instant.",
@@ -266,7 +268,24 @@
         "tabs": {
           "label": "Sections du groupe",
           "members": "Membres ({count, number})",
-          "roles": "Rôles ({count, number})"
+          "roles": "Rôles ({count, number})",
+          "history": "Historique"
+        },
+        "history": {
+          "label": "Historique du groupe",
+          "empty": "Aucune modification enregistrée pour ce groupe.",
+          "events": {
+            "created": "<strong>{actor}</strong> a créé le groupe",
+            "updated": "<strong>{actor}</strong> a modifié le groupe",
+            "renamed": "<strong>{actor}</strong> a renommé le groupe de « {from} » en « {to} »",
+            "described": "<strong>{actor}</strong> a modifié la description du groupe",
+            "renamedAndDescribed": "<strong>{actor}</strong> a renommé le groupe de « {from} » en « {to} » et modifié sa description",
+            "memberAdded": "<strong>{actor}</strong> a ajouté un membre",
+            "memberRemoved": "<strong>{actor}</strong> a retiré un membre",
+            "roleAssigned": "<strong>{actor}</strong> a attribué le rôle « {role} » au groupe",
+            "roleRevoked": "<strong>{actor}</strong> a révoqué le rôle « {role} » du groupe",
+            "other": "<strong>{actor}</strong> a fait une autre modification"
+          }
         }
       },
       "members": {

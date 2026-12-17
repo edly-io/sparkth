@@ -16,8 +16,10 @@ import { PermissionsBreadcrumb } from "@/core/permissions/components/layout/Perm
 import { AddMembersDialog } from "@/core/permissions/components/ui/AddMembersDialog";
 import { EditGroupDialog } from "@/core/permissions/components/ui/EditGroupDialog";
 import { GroupHeader } from "@/core/permissions/components/ui/GroupHeader";
+import { GroupHistoryEvent } from "@/core/permissions/components/ui/GroupHistoryEvent";
 import { GroupMembers } from "@/core/permissions/components/ui/GroupMembers";
 import { GroupRoles } from "@/core/permissions/components/ui/GroupRoles";
+import { History } from "@/core/permissions/components/ui/History";
 import { useLoadById } from "@/core/permissions/hooks";
 import { GROUPS_PATH, getAssignRoleToGroupPath } from "@/core/permissions/paths";
 import type { GroupUpdate } from "@/core/permissions/types";
@@ -25,7 +27,7 @@ import { useIdParam } from "@/lib/navigation/hooks";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
 
 /** The group page's tabs, in the order shown. */
-const TABS = ["members", "roles"] as const;
+const TABS = ["members", "roles", "history"] as const;
 
 /**
  * A group's page: the group named by `id` in the address. It starts afresh when the address names
@@ -38,8 +40,8 @@ export default function GroupPage() {
 
 /**
  * One group under a trail back to the groups, with Edit and Delete for those who may, then its
- * members and its roles on two tabs, with Add members, Assign role and Revoke for those who may.
- * Deleting goes back to the groups.
+ * members, its roles and, for those who may read the audit log, its history on tabs, with Add
+ * members, Assign role and Revoke for those who may. Deleting goes back to the groups.
  */
 function GroupDetails({ groupId }: { groupId: number | null }) {
   const t = useTranslations("permissions.groups");
@@ -61,6 +63,7 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
     canFindUsers,
     canRevokeRoles,
     canAssignRoles,
+    canReadHistory,
   ] = usePermissionChecks(groupId === null ? null : token, [
     { permission: "group.update", ...groupScope },
     { permission: "group.delete", ...groupScope },
@@ -69,6 +72,7 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
     { permission: "user.read", scope: "global" },
     { permission: "role.revoke", scope: "role" },
     { permission: "role.assign", scope: "role" },
+    { permission: "audit.read", scope: "global" },
   ]).map((access) => access === "allowed");
 
   switch (state.status) {
@@ -82,6 +86,8 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
   if (!token) return null;
   const group = state.value;
   const counts = { members: group.member_count, roles: group.role_count };
+  const tabs = canReadHistory ? TABS : TABS.filter((key) => key !== "history");
+  const openTab = tab === "history" && !canReadHistory ? "members" : tab;
   const hasRoleAssignees = counts.members > 0 && counts.roles > 0;
 
   const saveChanges = async (changes: GroupUpdate) => {
@@ -141,11 +147,13 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
           )}
         </div>
       </div>
-      <Tabs value={tab} onValueChange={setTab} className="space-y-6">
+      <Tabs value={openTab} onValueChange={setTab} className="space-y-6">
         <TabsList aria-label={t("detail.tabs.label")}>
-          {TABS.map((key) => (
+          {tabs.map((key) => (
             <TabsTrigger key={key} value={key}>
-              {t(`detail.tabs.${key}`, { count: counts[key] })}
+              {key === "history"
+                ? t("detail.tabs.history")
+                : t(`detail.tabs.${key}`, { count: counts[key] })}
             </TabsTrigger>
           ))}
         </TabsList>
@@ -192,6 +200,19 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
             }
           />
         </TabsContent>
+        {canReadHistory && (
+          <TabsContent value="history">
+            <History
+              targetType="group"
+              targetId={String(group.id)}
+              label={t("detail.history.label")}
+              empty={t("detail.history.empty")}
+              renderEvent={(event, ref) => (
+                <GroupHistoryEvent key={event.id} ref={ref} event={event} />
+              )}
+            />
+          </TabsContent>
+        )}
       </Tabs>
       {editing && (
         <EditGroupDialog group={group} onSave={saveChanges} onClose={() => setEditing(false)} />
