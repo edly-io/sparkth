@@ -7,7 +7,7 @@ import { Alert } from "@/core/components/ui/Alert";
 import { Avatar } from "@/core/components/ui/Avatar";
 import { Button } from "@/core/components/ui/Button";
 import { ConfirmDialog } from "@/core/components/ui/ConfirmDialog";
-import { Spinner } from "@/core/components/ui/Spinner";
+import { SectionSpinner } from "@/core/components/ui/Spinner";
 import { GroupAvatar } from "@/core/permissions/components/ui/GroupAvatar";
 import {
   listRoleGroupAssignments,
@@ -161,11 +161,7 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
   };
 
   if (lists.some(({ status }) => status === "loading")) {
-    return (
-      <div role="status" aria-label={t("loading")} className="flex justify-center py-8">
-        <Spinner size="md" />
-      </div>
-    );
+    return <SectionSpinner label={t("loading")} />;
   }
 
   const failed = lists.some(({ status }) => status === "failed");
