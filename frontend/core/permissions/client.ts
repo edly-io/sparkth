@@ -1,6 +1,7 @@
 import { api, bearer, call, type paths } from "@/lib/api";
 import type {
   GroupCreate,
+  GroupMemberResponse,
   GroupResponse,
   GroupRoleAssignmentResponse,
   GroupUpdate,
@@ -49,6 +50,25 @@ export async function getGroup(token: string, groupId: number): Promise<GroupRes
   return call<GroupResponse>(() =>
     api.GET("/api/v1/permissions/groups/{group_id}", {
       params: { path: { group_id: groupId } },
+      headers: bearer(token),
+    }),
+  );
+}
+
+/** The page of a group's members to load: how many, and how many to skip. */
+export type GroupMemberPageQuery = NonNullable<
+  paths["/api/v1/permissions/groups/{group_id}/members"]["get"]["parameters"]["query"]
+>;
+
+/** One page of a group's members, oldest first. */
+export async function listGroupMembers(
+  token: string,
+  groupId: number,
+  page: GroupMemberPageQuery,
+): Promise<GroupMemberResponse[]> {
+  return call<GroupMemberResponse[]>(() =>
+    api.GET("/api/v1/permissions/groups/{group_id}/members", {
+      params: { path: { group_id: groupId }, query: page },
       headers: bearer(token),
     }),
   );

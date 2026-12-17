@@ -9,15 +9,20 @@ import { Alert } from "@/core/components/ui/Alert";
 import { Button } from "@/core/components/ui/Button";
 import { ConfirmDialog } from "@/core/components/ui/ConfirmDialog";
 import { PageSpinner } from "@/core/components/ui/Spinner";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/Tabs";
 import { deleteGroup, getGroup, updateGroup } from "@/core/permissions/client";
 import { PermissionsBreadcrumb } from "@/core/permissions/components/layout/PermissionsBreadcrumb";
 import { EditGroupDialog } from "@/core/permissions/components/ui/EditGroupDialog";
 import { GroupHeader } from "@/core/permissions/components/ui/GroupHeader";
+import { GroupMembers } from "@/core/permissions/components/ui/GroupMembers";
 import { useLoadById } from "@/core/permissions/hooks";
 import { GROUPS_PATH } from "@/core/permissions/paths";
 import type { GroupUpdate } from "@/core/permissions/types";
 import { useIdParam } from "@/lib/navigation/hooks";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
+
+/** The group page's tabs, in the order shown. */
+const TABS = ["members"] as const;
 
 /**
  * A group's page: the group named by `id` in the address. It starts afresh when the address names
@@ -29,8 +34,8 @@ export default function GroupPage() {
 }
 
 /**
- * One group under a trail back to the groups, with Edit and Delete for those who may. Deleting
- * goes back to the groups.
+ * One group under a trail back to the groups, with Edit and Delete for those who may, then its
+ * members on a tab. Deleting goes back to the groups.
  */
 function GroupDetails({ groupId }: { groupId: number | null }) {
   const t = useTranslations("permissions.groups");
@@ -40,6 +45,7 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
   const { state, update } = useLoadById(token, groupId, getGroup, "group");
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [tab, setTab] = useState<(typeof TABS)[number]>("members");
   const groupScope = { scope: "group", scopeObjectId: String(groupId) };
   const [canEdit, canDelete] = usePermissionChecks(groupId === null ? null : token, [
     { permission: "group.update", ...groupScope },
@@ -106,6 +112,18 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
           )}
         </div>
       </div>
+      <Tabs value={tab} onValueChange={setTab} className="space-y-6">
+        <TabsList aria-label={t("detail.tabs.label")}>
+          {TABS.map((key) => (
+            <TabsTrigger key={key} value={key}>
+              {t(`detail.tabs.${key}`, { count: group.member_count })}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value="members">
+          <GroupMembers groupId={group.id} memberCount={group.member_count} />
+        </TabsContent>
+      </Tabs>
       {editing && (
         <EditGroupDialog group={group} onSave={saveChanges} onClose={() => setEditing(false)} />
       )}

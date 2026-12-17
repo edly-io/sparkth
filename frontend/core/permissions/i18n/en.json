@@ -41,14 +41,11 @@
       "empty": "No roles have been given to anyone yet.",
       "noMatches": "No matching assignments found.",
       "showing": "Showing {shown, number} of {total, number}",
-      "more": "Show more",
-      "moreFailed": "Couldn't load more. Try again.",
       "caption": "Who has access",
       "assignee": "Assignee",
       "role": "Role",
       "where": "Where it applies",
       "how": "How they got it",
-      "since": "Since",
       "roles": "Roles",
       "actions": "Actions",
       "revoke": {
@@ -185,11 +182,9 @@
           "peopleFailed": "Couldn't load the people with this role. Try again later.",
           "moreGroups": "Show more groups",
           "morePeople": "Show more people",
-          "moreFailed": "Couldn't load more. Try again.",
           "columns": {
             "assignee": "Assignee",
             "where": "Where it applies",
-            "since": "Since",
             "actions": "Actions"
           },
           "where": {
@@ -255,6 +250,11 @@
       "description": "Description",
       "cancel": "Cancel"
     },
+    "list": {
+      "more": "Show more",
+      "moreFailed": "Couldn't load more. Try again.",
+      "since": "Since"
+    },
     "groups": {
       "label": "Groups",
       "empty": "No groups yet.",
@@ -262,7 +262,22 @@
       "counts": "{members, plural, one {# member} other {# members}} · {roles, plural, one {# role} other {# roles}}",
       "detail": {
         "notFound": "This group doesn't exist.",
-        "loadFailed": "Couldn't load the group. Try again later."
+        "loadFailed": "Couldn't load the group. Try again later.",
+        "tabs": {
+          "label": "Group sections",
+          "members": "Members ({count, number})"
+        }
+      },
+      "members": {
+        "label": "Members",
+        "intro": "Members get every role this group has.",
+        "empty": "This group has no members yet.",
+        "loading": "Loading the members…",
+        "loadFailed": "Couldn't load the members. Try again later.",
+        "showing": "Showing {shown, number} of {total, plural, one {# member} other {# members}}",
+        "columns": {
+          "member": "Member"
+        }
       },
       "intro": "Everyone in a group gets the roles the group has. Open a group to manage its members and roles.",
       "create": {

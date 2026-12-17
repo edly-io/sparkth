@@ -41,14 +41,11 @@
       "empty": "Aún no se ha dado ningún rol a nadie.",
       "noMatches": "No se encontraron asignaciones.",
       "showing": "Mostrando {shown, number} de {total, number}",
-      "more": "Mostrar más",
-      "moreFailed": "No se pudieron cargar más. Inténtalo de nuevo.",
       "caption": "Quién tiene acceso",
       "assignee": "Asignado a",
       "role": "Rol",
       "where": "Dónde se aplica",
       "how": "Cómo lo obtuvo",
-      "since": "Desde",
       "roles": "Roles",
       "actions": "Acciones",
       "revoke": {
@@ -185,11 +182,9 @@
           "peopleFailed": "No se pudieron cargar las personas con este rol. Inténtalo más tarde.",
           "moreGroups": "Mostrar más grupos",
           "morePeople": "Mostrar más personas",
-          "moreFailed": "No se pudo cargar más. Inténtalo de nuevo.",
           "columns": {
             "assignee": "Asignado a",
             "where": "Dónde se aplica",
-            "since": "Desde",
             "actions": "Acciones"
           },
           "where": {
@@ -255,6 +250,11 @@
       "description": "Descripción",
       "cancel": "Cancelar"
     },
+    "list": {
+      "more": "Mostrar más",
+      "moreFailed": "No se pudieron cargar más. Inténtalo de nuevo.",
+      "since": "Desde"
+    },
     "groups": {
       "label": "Grupos",
       "empty": "Aún no hay grupos.",
@@ -262,7 +262,22 @@
       "counts": "{members, plural, one {# miembro} other {# miembros}} · {roles, plural, one {# rol} other {# roles}}",
       "detail": {
         "notFound": "Este grupo no existe.",
-        "loadFailed": "No se pudo cargar el grupo. Inténtalo de nuevo más tarde."
+        "loadFailed": "No se pudo cargar el grupo. Inténtalo de nuevo más tarde.",
+        "tabs": {
+          "label": "Secciones del grupo",
+          "members": "Miembros ({count, number})"
+        }
+      },
+      "members": {
+        "label": "Miembros",
+        "intro": "Los miembros reciben todos los roles que tiene este grupo.",
+        "empty": "Este grupo aún no tiene miembros.",
+        "loading": "Cargando los miembros…",
+        "loadFailed": "No se pudieron cargar los miembros. Inténtalo más tarde.",
+        "showing": "Mostrando {shown, number} de {total, plural, one {# miembro} other {# miembros}}",
+        "columns": {
+          "member": "Miembro"
+        }
       },
       "intro": "Todas las personas de un grupo reciben los roles del grupo. Abre un grupo para gestionar sus miembros y roles.",
       "create": {

@@ -14,12 +14,14 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(nav.query),
   useRouter: () => ({ push: nav.push }),
 }));
-const { getGroup, updateGroup, deleteGroup } = vi.hoisted(() => ({
+const client = vi.hoisted(() => ({
   getGroup: vi.fn(),
   updateGroup: vi.fn(),
   deleteGroup: vi.fn(),
+  listGroupMembers: vi.fn(),
 }));
-vi.mock("@/core/permissions/client", () => ({ getGroup, updateGroup, deleteGroup }));
+vi.mock("@/core/permissions/client", () => client);
+const { getGroup, updateGroup, deleteGroup, listGroupMembers } = client;
 const checkPermissions = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/permissions/client", () => ({ checkPermissions }));
 
@@ -37,6 +39,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   nav.query = "id=5";
   checkPermissions.mockResolvedValue([true, true]);
+  listGroupMembers.mockResolvedValue([]);
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -240,6 +243,23 @@ describe("GroupPage", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "Authors", hidden: true }),
     ).toBeInTheDocument();
+  });
+
+  it("shows the group's members on a tab that says how many there are", async () => {
+    getGroup.mockResolvedValue(reviewers);
+    listGroupMembers.mockResolvedValue([
+      { user_id: 3, name: "Sara Ahmed", username: "sara", added_at: "2026-10-20T09:00:00Z" },
+    ]);
+    renderWithIntl(<GroupPage />);
+
+    const tabs = await screen.findByRole("tablist", { name: "Group sections" });
+    expect(within(tabs).getByRole("tab", { name: "Members (2)" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    const table = await screen.findByRole("table", { name: "Members" });
+    expect(within(table).getByRole("row", { name: /Sara Ahmed/ })).toBeInTheDocument();
+    expect(listGroupMembers).toHaveBeenCalledWith("test-token", 5, expect.anything());
   });
 
   it("takes an open dialog away when the address changes to another group", async () => {

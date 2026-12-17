@@ -85,6 +85,7 @@ function getPersonAssignee(assignment: UserRoleAssignmentResponse): Assignee {
 export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove: boolean }) {
   const t = useTranslations("permissions.roles.detail.assignees");
   const tForm = useTranslations("permissions.form");
+  const tList = useTranslations("permissions.list");
   const format = useFormatter();
   const { token, user } = useAuth();
   const { plugins } = usePluginContext();
@@ -197,7 +198,7 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
                   {t("columns.where")}
                 </th>
                 <th scope="col" className="px-4 py-3 font-medium">
-                  {t("columns.since")}
+                  {tList("since")}
                 </th>
                 {canRemove && (
                   <th scope="col" className="px-4 py-3">
@@ -263,7 +264,7 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
           </table>
         </div>
       )}
-      {moreFailed && <Alert severity="error">{t("moreFailed")}</Alert>}
+      {moreFailed && <Alert severity="error">{tList("moreFailed")}</Alert>}
       <div className="flex flex-wrap gap-2">
         {groups.list.status === "loaded" && groups.list.hasNextPage && (
           <Button
