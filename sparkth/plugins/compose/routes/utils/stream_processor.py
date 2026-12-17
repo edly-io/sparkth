@@ -23,7 +23,6 @@ from sparkth.lib.llm import BaseChatProvider
 from sparkth.lib.log import get_logger
 from sparkth.lib.rag import SectionSelection
 from sparkth.plugins.compose.analytics import (
-    AnalyticsAttribution,
     ComposeRagSearchCompleted,
     StopPoint,
     TurnFailureCause,
@@ -33,7 +32,7 @@ from sparkth.plugins.compose.analytics import (
     rag_search_event,
     record_turn_failed,
 )
-from sparkth.plugins.compose.analytics.utils import StreamedTurn
+from sparkth.plugins.compose.analytics.types import AnalyticsAttribution, StreamedTurn
 from sparkth.plugins.compose.config import get_compose_settings
 from sparkth.plugins.compose.constants import LLM_PROVIDER_API_ERRORS, SSE_HEARTBEAT
 from sparkth.plugins.compose.context import Context

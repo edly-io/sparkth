@@ -23,7 +23,8 @@ from sparkth.lib.rag import (
     SectionSelection,
 )
 from sparkth.lib.testing import AddTranslation, ScriptedChatModel
-from sparkth.plugins.compose.analytics import AnalyticsAttribution, StopPoint
+from sparkth.plugins.compose.analytics import StopPoint
+from sparkth.plugins.compose.analytics.types import AnalyticsAttribution
 from sparkth.plugins.compose.constants import SSE_HEARTBEAT
 from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.context.documents import ContextSection, DocumentContext

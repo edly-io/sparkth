@@ -8,15 +8,14 @@ those counts are lower bounds. ``compose.message_sent`` and ``compose.turn_faile
 detached tasks instead, so a failed turn still counts both its message and its failure.
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Literal, NamedTuple
+from typing import Any, Literal
 
 from fastapi import BackgroundTasks
 
 from sparkth.lib.analytics import AnalyticsEventSchema, PendingEvent, emit_event, emit_events
-from sparkth.lib.audit import ToolFailureKind
 from sparkth.lib.log import get_logger
 from sparkth.plugins.compose.analytics.events import (
     ComposeAttachmentUnusable,
@@ -30,35 +29,17 @@ from sparkth.plugins.compose.analytics.events import (
     ComposeTurnFailed,
     ComposeTurnServedV2,
     SearchResult,
-    StopPoint,
     ToolOutcome,
     TurnFailureCause,
 )
+from sparkth.plugins.compose.analytics.types import AnalyticsAttribution, ExecutedTool, ServedTurn, StreamedTurn
 from sparkth.plugins.compose.detached import detach
-from sparkth.plugins.compose.planner import TurnRouting
 from sparkth.plugins.compose.tools import tool_category
 
 logger = get_logger(__name__)
 
 
 AnalyticsEventBuilder = Callable[[], AnalyticsEventSchema]
-
-
-@dataclass(frozen=True)
-class AnalyticsAttribution:
-    """What every event of one request shares.
-
-    Attributes:
-        conversation_id: The conversation the request belongs to.
-        provider: The provider of the request's model.
-        model: The model the agents run on.
-        actor_id: The author.
-    """
-
-    conversation_id: str
-    provider: str
-    model: str
-    actor_id: str
 
 
 # The two completion paths report executions under different keys: the streaming
@@ -75,13 +56,6 @@ def _record_name(record: dict[str, Any]) -> str | None:
         if isinstance(value, str) and value:
             return value
     return None
-
-
-class ExecutedTool(NamedTuple):
-    """One tool execution: its name and how it failed, or ``None`` if it succeeded."""
-
-    name: str
-    failure: ToolFailureKind | None
 
 
 def executed_tools_from(records: list[dict[str, Any]]) -> list[ExecutedTool]:
@@ -174,40 +148,6 @@ async def emit_documents_detached(
             for event in events
         ]
     )
-
-
-@dataclass(frozen=True)
-class ServedTurn:
-    """What happened in one served turn, to record in analytics.
-
-    Attributes:
-        executed_tools: The tools the turn executed.
-        occurred_at: When the reply was saved.
-        rag_used: Whether a step searched the attached documents.
-        routing: Which agent gave the latest answer, if any, and whether the message was refused.
-        agents: The agents that worked on the turn, in order.
-        routed_to_agent_in_progress: Whether the message went straight to the agent working on a step in progress.
-        was_returned_to_planner: Whether an agent returned the message to the planner.
-    """
-
-    executed_tools: list[ExecutedTool]
-    occurred_at: datetime
-    rag_used: bool
-    routing: TurnRouting
-    agents: Sequence[str]
-    routed_to_agent_in_progress: bool
-    was_returned_to_planner: bool
-
-
-@dataclass(frozen=True)
-class StreamedTurn(ServedTurn):
-    """What happened in one served turn whose reply was streamed.
-
-    Attributes:
-        stopped_at: Where the author stopped the turn, or None.
-    """
-
-    stopped_at: StopPoint | None = None
 
 
 async def emit_turn_served(attribution: AnalyticsAttribution, served_turn: ServedTurn) -> None:

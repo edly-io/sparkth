@@ -18,20 +18,18 @@ from pydantic import ValidationError
 from sparkth.lib.analytics import AnalyticsEventSchema, get_event_schema
 from sparkth.lib.audit import ToolFailureKind
 from sparkth.plugins.compose.analytics import (
-    AnalyticsAttribution,
     ComposeConversationStarted,
     ComposeMessageSent,
     ComposeToolInvoked,
     ComposeTurnAnalytics,
     ComposeTurnServed,
     ComposeTurnServedV2,
-    ExecutedTool,
     StopPoint,
     ToolOutcome,
     emit_turn_served,
     executed_tools_from,
 )
-from sparkth.plugins.compose.analytics.utils import ServedTurn, StreamedTurn
+from sparkth.plugins.compose.analytics.types import AnalyticsAttribution, ExecutedTool, ServedTurn, StreamedTurn
 from sparkth.plugins.compose.detached import join_live_tasks, live_tasks
 from sparkth.plugins.compose.planner import TurnRouting
 
