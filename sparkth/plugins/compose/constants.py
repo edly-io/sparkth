@@ -64,6 +64,8 @@ APPROVED_CALL_METADATA_KEY = "approved_call"
 # The tag of the fenced block that shows the author a proposed call. The tool's name follows the tag.
 PROPOSED_CALL_FENCE = "proposed-call"
 
+# What an agent reads in the description of a tool whose calls require the author's approval.
+CALL_APPROVAL_REQUIRED_DESCRIPTION = "A call to this tool requires the author's approval."
 # What an agent reads as the result of a call that requires the author's approval.
 CALL_APPROVAL_REQUIRED_NOTE = "The call to '{name}' was not run. It requires the author's approval."
 
