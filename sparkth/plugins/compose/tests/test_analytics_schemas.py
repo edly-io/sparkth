@@ -389,7 +389,7 @@ class TestSchedulingATurnEvent:
             routing=TurnRouting(agent="course_design"),
             agents=["canvas", "course_design"],
             routed_to_agent_in_progress=True,
-            was_returned_to_planner=True,
+            returned_to_planner=True,
         )
         with (
             patch("sparkth.plugins.compose.analytics.utils.emit_events", new_callable=AsyncMock) as emit,
@@ -443,7 +443,7 @@ class TestSchedulingATurnEvent:
             routing=TurnRouting(refused=True),
             agents=[],
             routed_to_agent_in_progress=False,
-            was_returned_to_planner=False,
+            returned_to_planner=False,
         )
         with patch("sparkth.plugins.compose.analytics.utils.emit_events", new_callable=AsyncMock) as emit:
             await emit_turn_served(attribution, served_turn)

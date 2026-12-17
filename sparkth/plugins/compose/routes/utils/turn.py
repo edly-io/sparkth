@@ -555,7 +555,7 @@ def _schedule_turn_served_analytics(
             routing=reply.routing,
             agents=reply.agents,
             routed_to_agent_in_progress=routed_to_agent_in_progress,
-            was_returned_to_planner=reply.was_returned_to_planner,
+            returned_to_planner=reply.returned_to_planner,
         )
     )
     # Nothing records when a step's search returned; the reply's is the nearest moment.

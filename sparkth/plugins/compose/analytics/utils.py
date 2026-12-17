@@ -173,7 +173,7 @@ async def emit_turn_served(attribution: AnalyticsAttribution, served_turn: Serve
             refused=served_turn.routing.refused,
             agents=list(served_turn.agents),
             routed_to_agent_in_progress=served_turn.routed_to_agent_in_progress,
-            returned_to_planner=served_turn.was_returned_to_planner,
+            returned_to_planner=served_turn.returned_to_planner,
         ),
         *(
             ComposeToolInvoked(

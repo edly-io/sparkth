@@ -557,7 +557,7 @@ async def test_non_streaming_tool_executions_emit_tool_invoked(
                 },
             ],
             section_selections=(),
-            was_returned_to_planner=False,
+            returned_to_planner=False,
         )
     )
 
@@ -611,7 +611,7 @@ async def test_each_non_streamed_section_selection_that_names_a_document_emits_a
                 SectionSelection(documents=[DocumentSections(document_id=8, sections=[])]),
                 SectionSelection(unavailable="No document is attached."),
             ],
-            was_returned_to_planner=False,
+            returned_to_planner=False,
         )
     )
 
