@@ -21,7 +21,7 @@ class TurnActivity:
         agents: The agents that worked on this turn, in order.
         section_selections: The document sections the agents picked.
         agent_in_progress: The agent working on a step in progress, or None.
-        was_returned_to_planner: Whether an agent returned the author's message to the planner.
+        returned_to_planner: Whether an agent returned the author's message to the planner.
     """
 
     def __init__(self, existing_plan: ExistingPlan | None, agent_in_progress: str | None = None) -> None:
@@ -36,7 +36,7 @@ class TurnActivity:
         self.section_selections: list[SectionSelection] = []
         # Updated only on a step status update. If the turn stops mid-step, the same agent stays in progress.
         self.agent_in_progress = agent_in_progress
-        self.was_returned_to_planner = False
+        self.returned_to_planner = False
 
     def record(self, event: dict[str, Any]) -> None:
         """Update the activity from one event of the turn.
@@ -64,7 +64,7 @@ class TurnActivity:
             case TurnEventType.STEP_STATUS_UPDATED:
                 in_progress = event["outcome"] == StepOutcome.IN_PROGRESS
                 self.agent_in_progress = event["agent"] if in_progress else None
-                self.was_returned_to_planner |= event["outcome"] == StepOutcome.RETURNED_TO_PLANNER
+                self.returned_to_planner |= event["outcome"] == StepOutcome.RETURNED_TO_PLANNER
             case TurnEventType.STRUCTURED_REPLY if isinstance(event["reply"], SectionSelection):
                 self.section_selections.append(event["reply"])
 

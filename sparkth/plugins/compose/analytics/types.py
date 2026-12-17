@@ -45,7 +45,7 @@ class ServedTurn:
         routing: Which agent gave the latest answer, if any, and whether the message was refused.
         agents: The agents that worked on the turn, in order.
         routed_to_agent_in_progress: Whether the message went straight to the agent working on a step in progress.
-        was_returned_to_planner: Whether an agent returned the message to the planner.
+        returned_to_planner: Whether an agent returned the message to the planner.
     """
 
     executed_tools: list[ExecutedTool]
@@ -54,7 +54,7 @@ class ServedTurn:
     routing: TurnRouting
     agents: Sequence[str]
     routed_to_agent_in_progress: bool
-    was_returned_to_planner: bool
+    returned_to_planner: bool
 
 
 @dataclass(frozen=True)

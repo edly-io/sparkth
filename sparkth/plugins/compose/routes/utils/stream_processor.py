@@ -133,7 +133,7 @@ class CollectedReply:
         plan: The plan in progress, or None.
         plan_snapshot: The plan shown to the author, or None.
         agent_in_progress: The agent working on a step in progress, or None.
-        was_returned_to_planner: Whether an agent returned the author's message to the planner.
+        returned_to_planner: Whether an agent returned the author's message to the planner.
     """
 
     text: str
@@ -144,7 +144,7 @@ class CollectedReply:
     plan: ExistingPlan | None
     plan_snapshot: PlanSnapshot | None
     agent_in_progress: str | None
-    was_returned_to_planner: bool
+    returned_to_planner: bool
 
 
 @dataclass(frozen=True)
@@ -481,7 +481,7 @@ class ComposeStreamProcessor:
                 ),
                 plan_snapshot=turn_activity.get_plan_snapshot(),
                 agent_in_progress=turn_activity.agent_in_progress,
-                was_returned_to_planner=turn_activity.was_returned_to_planner,
+                returned_to_planner=turn_activity.returned_to_planner,
             )
         except LLM_PROVIDER_API_ERRORS as e:
             logger.error("Streaming failed: %s", e)
@@ -567,7 +567,7 @@ class ComposeStreamProcessor:
         agents: Sequence[str] = (),
         plan_snapshot: PlanSnapshot | None = None,
         agent_in_progress: str | None = None,
-        was_returned_to_planner: bool = False,
+        returned_to_planner: bool = False,
     ) -> StreamedTurn:
         """Persist the assistant message, emit the done SSE, and return what it completed.
 
@@ -585,7 +585,7 @@ class ComposeStreamProcessor:
             agents: The agents that worked on the turn, in order.
             plan_snapshot: The plan shown to the author, or None.
             agent_in_progress: The agent working on a step in progress, or None.
-            was_returned_to_planner: Whether an agent returned the author's message to the planner.
+            returned_to_planner: Whether an agent returned the author's message to the planner.
 
         Returns:
             The tools this streamed turn executed and when the reply was stored, for the
@@ -646,7 +646,7 @@ class ComposeStreamProcessor:
             routing=routing,
             agents=agents,
             routed_to_agent_in_progress=self.planner_setup.agent_in_progress is not None,
-            was_returned_to_planner=was_returned_to_planner,
+            returned_to_planner=returned_to_planner,
             stopped_at=stopped_at,
         )
 
@@ -668,7 +668,7 @@ class ComposeStreamProcessor:
             reply.agents,
             reply.plan_snapshot,
             reply.agent_in_progress,
-            reply.was_returned_to_planner,
+            reply.returned_to_planner,
         )
 
     async def _run(self, bg_session: AsyncSession) -> StreamedTurn | None:

@@ -590,7 +590,7 @@ async def complete_turn(
         turn_activity.agents,
         tool_executions,
         turn_activity.section_selections,
-        turn_activity.was_returned_to_planner,
+        turn_activity.returned_to_planner,
     )
 
 

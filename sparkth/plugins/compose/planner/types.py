@@ -91,7 +91,7 @@ class NonStreamedReply:
         agents: The agents that worked on the turn, in order.
         tool_executions: The tool calls made in the turn.
         section_selections: The document sections the agents picked.
-        was_returned_to_planner: Whether an agent returned the author's message to the planner.
+        returned_to_planner: Whether an agent returned the author's message to the planner.
     """
 
     content: str
@@ -100,7 +100,7 @@ class NonStreamedReply:
     agents: Sequence[str]
     tool_executions: Sequence[dict[str, Any]]
     section_selections: Sequence[SectionSelection]
-    was_returned_to_planner: bool
+    returned_to_planner: bool
 
 
 @dataclass(frozen=True)

@@ -1388,8 +1388,8 @@ class TestTurnActivity:
             self._step_status_updated(StepOutcome.FINISHED),
         )
 
-        assert turn_activity.was_returned_to_planner
-        assert not self._recorded(None, self._step_status_updated(StepOutcome.FINISHED)).was_returned_to_planner
+        assert turn_activity.returned_to_planner
+        assert not self._recorded(None, self._step_status_updated(StepOutcome.FINISHED)).returned_to_planner
 
     def test_each_agent_a_step_went_to_is_kept_in_order(self) -> None:
         turn_activity = self._recorded(None, routed(STUB_AGENT.name), routed(OTHER_AGENT.name))
