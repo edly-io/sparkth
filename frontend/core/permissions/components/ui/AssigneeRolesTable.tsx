@@ -29,6 +29,7 @@ function AssigneeRows({
   onRevoke?: (assignment: RoleAssignmentResponse) => void;
 }) {
   const t = useTranslations("permissions.people");
+  const tList = useTranslations("permissions.list");
   const format = useFormatter();
   const getScopeLabel = useScopeLabel();
   const [isOpen, setIsOpen] = useState(false);
@@ -100,7 +101,7 @@ function AssigneeRows({
             {t("how")}
           </th>
           <th scope="col" className="px-4 py-2 font-medium">
-            {t("since")}
+            {tList("since")}
           </th>
           {onRevoke && (
             <th scope="col" className="px-4 py-2">

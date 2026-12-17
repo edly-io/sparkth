@@ -41,14 +41,11 @@
       "empty": "Aucun rôle n'a encore été attribué.",
       "noMatches": "Aucune attribution correspondante.",
       "showing": "{shown, number} sur {total, number} affichés",
-      "more": "Afficher plus",
-      "moreFailed": "Impossible d'en charger plus. Réessayez.",
       "caption": "Qui a accès",
       "assignee": "Attribué à",
       "role": "Rôle",
       "where": "Où il s'applique",
       "how": "Mode d'attribution",
-      "since": "Depuis",
       "roles": "Rôles",
       "actions": "Actions",
       "revoke": {
@@ -184,11 +181,9 @@
           "peopleFailed": "Impossible de charger les personnes ayant ce rôle. Réessayez plus tard.",
           "moreGroups": "Afficher plus de groupes",
           "morePeople": "Afficher plus de personnes",
-          "moreFailed": "Impossible d'en charger plus. Réessayez.",
           "columns": {
             "assignee": "Attribué à",
             "where": "Où il s'applique",
-            "since": "Depuis",
             "actions": "Actions"
           },
           "where": {

@@ -41,14 +41,11 @@
       "empty": "No roles have been given to anyone yet.",
       "noMatches": "No matching assignments found.",
       "showing": "Showing {shown, number} of {total, number}",
-      "more": "Show more",
-      "moreFailed": "Couldn't load more. Try again.",
       "caption": "Who has access",
       "assignee": "Assignee",
       "role": "Role",
       "where": "Where it applies",
       "how": "How they got it",
-      "since": "Since",
       "roles": "Roles",
       "actions": "Actions",
       "revoke": {
@@ -184,11 +181,9 @@
           "peopleFailed": "Couldn't load the people with this role. Try again later.",
           "moreGroups": "Show more groups",
           "morePeople": "Show more people",
-          "moreFailed": "Couldn't load more. Try again.",
           "columns": {
             "assignee": "Assignee",
             "where": "Where it applies",
-            "since": "Since",
             "actions": "Actions"
           },
           "where": {

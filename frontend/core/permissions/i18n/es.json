@@ -41,14 +41,11 @@
       "empty": "Aún no se ha dado ningún rol a nadie.",
       "noMatches": "No se encontraron asignaciones.",
       "showing": "Mostrando {shown, number} de {total, number}",
-      "more": "Mostrar más",
-      "moreFailed": "No se pudieron cargar más. Inténtalo de nuevo.",
       "caption": "Quién tiene acceso",
       "assignee": "Asignado a",
       "role": "Rol",
       "where": "Dónde se aplica",
       "how": "Cómo lo obtuvo",
-      "since": "Desde",
       "roles": "Roles",
       "actions": "Acciones",
       "revoke": {
@@ -184,11 +181,9 @@
           "peopleFailed": "No se pudieron cargar las personas con este rol. Inténtalo más tarde.",
           "moreGroups": "Mostrar más grupos",
           "morePeople": "Mostrar más personas",
-          "moreFailed": "No se pudo cargar más. Inténtalo de nuevo.",
           "columns": {
             "assignee": "Asignado a",
             "where": "Dónde se aplica",
-            "since": "Desde",
             "actions": "Acciones"
           },
           "where": {

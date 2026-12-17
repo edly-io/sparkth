@@ -160,6 +160,7 @@ function AssigneeList({
 }) {
   const t = useTranslations("permissions.people");
   const tForm = useTranslations("permissions.form");
+  const tList = useTranslations("permissions.list");
   const getScopeLabel = useScopeLabel();
   const { token, user } = useAuth();
   const [{ search, roleIds, scopes }] = useState(initialFilters);
@@ -217,7 +218,7 @@ function AssigneeList({
             focusedAssigneeId={focusedAssigneeId}
             onRevoke={canRevoke ? setRevoking : undefined}
           />
-          {list.more === "failed" && <Alert severity="error">{t("moreFailed")}</Alert>}
+          {list.more === "failed" && <Alert severity="error">{tList("moreFailed")}</Alert>}
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm text-muted-foreground">
               {t("showing", { shown: list.entries.length, total: total ?? 0 })}
@@ -229,7 +230,7 @@ function AssigneeList({
                 loading={list.more === "loading"}
                 onClick={async () => setFocusedAssigneeId((await loadMore())?.id)}
               >
-                {t("more")}
+                {tList("more")}
               </Button>
             )}
           </div>
