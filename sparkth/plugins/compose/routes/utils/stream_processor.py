@@ -18,11 +18,10 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.audit import ToolFailureKind
 from sparkth.lib.db import session_scope
-from sparkth.lib.documents import DocumentStatus
 from sparkth.lib.i18n import _, gettext
 from sparkth.lib.llm import BaseChatProvider
 from sparkth.lib.log import get_logger
-from sparkth.lib.rag import SectionSelection, get_readable_document
+from sparkth.lib.rag import SectionSelection
 from sparkth.plugins.compose.analytics import (
     AnalyticsAttribution,
     ComposeRagSearchCompleted,
@@ -37,10 +36,9 @@ from sparkth.plugins.compose.analytics import (
 )
 from sparkth.plugins.compose.config import get_compose_settings
 from sparkth.plugins.compose.constants import LLM_PROVIDER_API_ERRORS, SSE_HEARTBEAT
-from sparkth.plugins.compose.context.files import FileUsage
+from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.detached import detach
 from sparkth.plugins.compose.enums import (
-    DocumentSectionProcessingStatus,
     ResponseGenerationStatus,
     ToolExecutionStatus,
     TurnEventType,
@@ -52,9 +50,8 @@ from sparkth.plugins.compose.planner.turn_activity import TurnActivity
 from sparkth.plugins.compose.planner.types import PlanSnapshot
 from sparkth.plugins.compose.routes.utils.live_turns import register_turn, release_conversation, release_turn
 from sparkth.plugins.compose.schemas import (
-    DocumentSectionProcessingEvent,
+    ContextUpdatedEvent,
     PlanEvent,
-    RagSection,
     ResponseGenerationEvent,
     StepEvent,
     StreamStatusEvent,
@@ -73,7 +70,8 @@ class StreamedCompletion:
     emit runs: the emits deliberately happen after the stream has closed, so timing them
     there would place the completion later than it was. ``stopped_at`` is where the author's
     stop landed, ``None`` for a turn that ran to the end. ``routing`` is who answered it, and
-    ``agents`` the agents that ran, in order.
+    ``agents`` the agents that ran, in order. ``was_returned_to_planner`` is whether an agent returned
+    the author's message to the planner.
     """
 
     executed_tools: list[ExecutedTool]
@@ -81,16 +79,16 @@ class StreamedCompletion:
     stopped_at: StopPoint | None
     routing: TurnRouting
     agents: Sequence[str]
+    was_returned_to_planner: bool
 
 
 def _agent_reply_metadata(
-    rag_sections: list[dict[str, str | None]],
     tool_calls: list[dict[str, str]],
     agents: Sequence[str],
     plan: ExistingPlan | None,
     *,
     plan_snapshot: PlanSnapshot | None,
-    pruned_file_usages: Sequence[FileUsage],
+    context: Context,
     agent_in_progress: str | None,
     stopped: bool,
     interrupted: bool,
@@ -98,12 +96,11 @@ def _agent_reply_metadata(
     """Build the metadata saved with a reply.
 
     Args:
-        rag_sections: The document sections the reply used.
         tool_calls: The tool calls made in the turn.
         agents: The agents that worked on the turn.
         plan: The plan in progress, or None.
         plan_snapshot: The plan shown to the author, or None.
-        pruned_file_usages: The uploaded files not used in full.
+        context: The turn's context, whose pruned files and documents are saved.
         agent_in_progress: The agent working on a step in progress, or None.
         stopped: Whether the author stopped the turn.
         interrupted: Whether a failure cut the turn short.
@@ -112,8 +109,6 @@ def _agent_reply_metadata(
         The metadata, with only the keys that have a value.
     """
     metadata: dict[str, Any] = {}
-    if rag_sections:
-        metadata["rag_sections"] = rag_sections
     if tool_calls:
         metadata["tool_calls"] = tool_calls
     if agents:
@@ -122,8 +117,10 @@ def _agent_reply_metadata(
         metadata["plan"] = asdict(plan)
     if plan_snapshot is not None:
         metadata["plan_snapshot"] = asdict(plan_snapshot)
-    if pruned_file_usages:
-        metadata["pruned_file_usages"] = [asdict(usage) for usage in pruned_file_usages]
+    if context.files.pruned_file_usages:
+        metadata["pruned_file_usages"] = [asdict(usage) for usage in context.files.pruned_file_usages]
+    if context_documents := context.documents.get_context_documents():
+        metadata["context_documents"] = [document.model_dump() for document in context_documents]
     if agent_in_progress is not None:
         metadata["agent_in_progress"] = agent_in_progress
     if stopped:
@@ -151,24 +148,24 @@ class CollectedReply:
     Attributes:
         text: The reply's text.
         tool_calls: The tool calls made in the turn.
-        rag_sections: The document sections the reply used.
         stopped: Whether the author stopped the turn.
         routing: Which agent gave the latest answer, if any, and whether the message was refused.
         agents: The agents that worked on the turn, in order.
         plan: The plan in progress, or None.
         plan_snapshot: The plan shown to the author, or None.
         agent_in_progress: The agent working on a step in progress, or None.
+        was_returned_to_planner: Whether an agent returned the author's message to the planner.
     """
 
     text: str
     tool_calls: list[dict[str, Any]]
-    rag_sections: list[dict[str, str | None]]
     stopped: bool
     routing: TurnRouting
     agents: list[str]
     plan: ExistingPlan | None
     plan_snapshot: PlanSnapshot | None
     agent_in_progress: str | None
+    was_returned_to_planner: bool
 
 
 @dataclass(frozen=True)
@@ -180,16 +177,6 @@ class CompletedSearch:
 
     event: ComposeRagSearchCompleted
     occurred_at: datetime
-
-
-def _build_rag_section(
-    chapter: str | None, section: str | None, subsection: str | None, source: str | None
-) -> dict[str, str | None]:
-    """Build a section the turn drew on, as the author reads it in the reply's sources: its kind (the
-    deepest heading it has), its headings joined into its name, and the document it came from."""
-    label = "subsection" if subsection else "section" if section else "chapter"
-    parts = [part for part in (chapter, section, subsection) if part]
-    return {"type": label, "name": " / ".join(parts) if parts else "General", "source": source}
 
 
 def streaming_error_message(exc: Exception) -> str:
@@ -324,22 +311,6 @@ class ComposeStreamProcessor:
         self.queue: asyncio.Queue[str | None] = asyncio.Queue()
         self.disconnected: asyncio.Event = asyncio.Event()
 
-    async def _get_selected_rag_sections(
-        self, section_selection: SectionSelection, bg_session: AsyncSession
-    ) -> list[dict[str, str | None]]:
-        """The sections a step selected, once each, from the ready documents the turn may read, those the
-        author owns and attached to the conversation: the only ones whose text the step passed on."""
-        rag_sections: list[dict[str, str | None]] = []
-        for document_sections in section_selection.documents:
-            document = await get_readable_document(bg_session, document_sections.document_id)
-            if document is None or document.status != DocumentStatus.READY:
-                continue
-            for section in document_sections.sections:
-                rag_section = _build_rag_section(section.chapter, section.section, section.subsection, document.name)
-                if rag_section not in rag_sections:
-                    rag_sections.append(rag_section)
-        return rag_sections
-
     def _record_document_search(self, chunks_found: int, document_count: int) -> None:
         """Record a document search that returned, for its analytics to be emitted once the stream closes."""
         if self.analytics is None:
@@ -427,22 +398,11 @@ class ComposeStreamProcessor:
                 actor_id=self.analytics.actor_id,
             )
 
-    async def _emit_rag_section_events(self, rag_sections: list[dict[str, str | None]]) -> None:
-        """Two-pass emit (scanning then confirmed) lets the UI animate each section
-        before marking it resolved, rather than all sections appearing at once.
-        """
-        sections = [RagSection.model_validate(section) for section in rag_sections]
-        for section in sections:
-            await self._emit_status(
-                DocumentSectionProcessingEvent(status=DocumentSectionProcessingStatus.SCANNING_SECTION, section=section)
-            )
-        for section in sections:
-            await self._emit_status(
-                DocumentSectionProcessingEvent(
-                    status=DocumentSectionProcessingStatus.SECTION_CONFIRMED, section=section
-                )
-            )
-        await self._emit_status(ResponseGenerationEvent(status=ResponseGenerationStatus.GENERATING))
+    async def _emit_context_documents(self) -> None:
+        """Send the documents in the context with the headings of their sections, when the context has any."""
+        context_documents = self.planner_setup.context.documents.get_context_documents()
+        if context_documents:
+            await self._emit_status(ContextUpdatedEvent(context_documents=context_documents))
 
     async def _collect_stream_response(self, bg_session: AsyncSession) -> CollectedReply | None:
         """Returns None when a streaming error is handled; the error SSE and DB write are already done.
@@ -464,13 +424,14 @@ class ComposeStreamProcessor:
         """
         full_response = ""
         completed_tool_calls: list[dict[str, Any]] = []
-        rag_sections: list[dict[str, str | None]] = []
         stopped = False
         tool_running = False
         turn_activity = TurnActivity(self.planner_setup.existing_plan, self.planner_setup.agent_in_progress)
         max_tool_executions = self.max_tool_executions
         if max_tool_executions is None:
             max_tool_executions = get_compose_settings().max_tool_executions
+        # The sections earlier messages added are listed from the start, whether or not a step searches.
+        await self._emit_context_documents()
         try:
             turn = stream_turn(
                 self.messages,
@@ -523,9 +484,8 @@ class ComposeStreamProcessor:
                                 sum(len(document.sections) for document in section_selection.documents),
                                 len(section_selection.documents),
                             )
-                        selected = await self._get_selected_rag_sections(section_selection, bg_session)
-                        rag_sections.extend(section for section in selected if section not in rag_sections)
-                        await self._emit_rag_section_events(selected)
+                            await self._emit_context_documents()
+                        await self._emit_status(ResponseGenerationEvent(status=ResponseGenerationStatus.GENERATING))
                     if self._stop_is_requested():
                         stopped = True
                         break
@@ -534,7 +494,6 @@ class ComposeStreamProcessor:
             return CollectedReply(
                 text=full_response,
                 tool_calls=completed_tool_calls,
-                rag_sections=rag_sections,
                 stopped=stopped,
                 routing=turn_activity.routing,
                 agents=turn_activity.agents,
@@ -543,12 +502,12 @@ class ComposeStreamProcessor:
                 ),
                 plan_snapshot=turn_activity.get_plan_snapshot(),
                 agent_in_progress=turn_activity.agent_in_progress,
+                was_returned_to_planner=turn_activity.was_returned_to_planner,
             )
         except LLM_PROVIDER_API_ERRORS as e:
             logger.error("Streaming failed: %s", e)
             await self._persist_partial_reply(
                 full_response,
-                rag_sections,
                 completed_tool_calls,
                 turn_activity.agents,
                 turn_activity.get_plan_left_when_cut_short(),
@@ -564,7 +523,6 @@ class ComposeStreamProcessor:
             logger.exception("Unexpected streaming error: %s", e)
             await self._persist_partial_reply(
                 full_response,
-                rag_sections,
                 completed_tool_calls,
                 turn_activity.agents,
                 turn_activity.get_plan_left_when_cut_short(),
@@ -580,7 +538,6 @@ class ComposeStreamProcessor:
     async def _persist_partial_reply(
         self,
         text: str,
-        rag_sections: list[dict[str, str | None]],
         tool_calls: list[dict[str, Any]],
         agents: list[str],
         plan: ExistingPlan | None,
@@ -594,7 +551,6 @@ class ComposeStreamProcessor:
 
         Args:
             text: The text the turn wrote. Nothing is saved when it is empty.
-            rag_sections: The document sections the reply used.
             tool_calls: The tool calls made in the turn.
             agents: The agents that worked on the turn.
             plan: The plan in progress, or None.
@@ -610,12 +566,11 @@ class ComposeStreamProcessor:
             role="assistant",
             content=text,
             metadata=_agent_reply_metadata(
-                rag_sections,
                 _get_stored_tool_calls(tool_calls),
                 agents,
                 plan,
                 plan_snapshot=plan_snapshot,
-                pruned_file_usages=self.planner_setup.context.files.pruned_file_usages,
+                context=self.planner_setup.context,
                 agent_in_progress=agent_in_progress,
                 stopped=False,
                 interrupted=True,
@@ -625,7 +580,6 @@ class ComposeStreamProcessor:
     async def _persist_and_emit_done(
         self,
         full_response: str,
-        rag_sections: list[dict[str, str | None]],
         completed_tool_calls: list[dict[str, Any]],
         bg_session: AsyncSession,
         plan: ExistingPlan | None,
@@ -634,6 +588,7 @@ class ComposeStreamProcessor:
         agents: Sequence[str] = (),
         plan_snapshot: PlanSnapshot | None = None,
         agent_in_progress: str | None = None,
+        was_returned_to_planner: bool = False,
     ) -> StreamedCompletion:
         """Persist the assistant message, emit the done SSE, and return what it completed.
 
@@ -642,7 +597,6 @@ class ComposeStreamProcessor:
 
         Args:
             full_response: The reply's text.
-            rag_sections: The document sections the reply used.
             completed_tool_calls: The tool calls made in the turn.
             bg_session: The database session to save the reply with.
             plan: The plan in progress, or None. Before the model runs, it is the plan the turn was given.
@@ -652,6 +606,7 @@ class ComposeStreamProcessor:
             agents: The agents that worked on the turn, in order.
             plan_snapshot: The plan shown to the author, or None.
             agent_in_progress: The agent working on a step in progress, or None.
+            was_returned_to_planner: Whether an agent returned the author's message to the planner.
 
         Returns:
             The tools this completion executed and when the reply was stored, for the
@@ -661,12 +616,11 @@ class ComposeStreamProcessor:
         tool_calls = _get_stored_tool_calls(completed_tool_calls)
         stopped = stopped_at is not None
         metadata = _agent_reply_metadata(
-            rag_sections,
             tool_calls,
             agents,
             plan,
             plan_snapshot=plan_snapshot,
-            pruned_file_usages=self.planner_setup.context.files.pruned_file_usages,
+            context=self.planner_setup.context,
             agent_in_progress=agent_in_progress,
             stopped=stopped,
             interrupted=False,
@@ -691,10 +645,10 @@ class ComposeStreamProcessor:
                     "message_type": "text",
                     "attachment_name": None,
                     "attachment_size": None,
-                    "rag_sections": rag_sections or None,
                     "tool_calls": tool_calls or None,
                     "plan": asdict(plan_snapshot) if plan_snapshot is not None else None,
                     "pruned_file_usages": metadata.get("pruned_file_usages"),
+                    "context_documents": metadata.get("context_documents"),
                     "stopped": stopped,
                 },
             }
@@ -711,6 +665,7 @@ class ComposeStreamProcessor:
             stopped_at=stopped_at,
             routing=routing,
             agents=agents,
+            was_returned_to_planner=was_returned_to_planner,
         )
 
     async def _run_llm_phase(self, bg_session: AsyncSession) -> StreamedCompletion | None:
@@ -723,7 +678,6 @@ class ComposeStreamProcessor:
             return None
         return await self._persist_and_emit_done(
             reply.text,
-            reply.rag_sections,
             reply.tool_calls,
             bg_session,
             reply.plan,
@@ -732,6 +686,7 @@ class ComposeStreamProcessor:
             reply.agents,
             reply.plan_snapshot,
             reply.agent_in_progress,
+            reply.was_returned_to_planner,
         )
 
     async def _run(self, bg_session: AsyncSession) -> StreamedCompletion | None:
@@ -744,7 +699,6 @@ class ComposeStreamProcessor:
         if self._stop_is_requested():
             return await self._persist_and_emit_done(
                 "",
-                [],
                 [],
                 bg_session,
                 self.planner_setup.existing_plan,
@@ -807,6 +761,8 @@ class ComposeStreamProcessor:
                 occurred_at=completion.occurred_at,
                 routing=completion.routing,
                 agents=completion.agents,
+                routed_to_agent_in_progress=self.planner_setup.agent_in_progress is not None,
+                returned_to_planner=completion.was_returned_to_planner,
                 stopped_at=completion.stopped_at,
             )
         for search in self.completed_searches:

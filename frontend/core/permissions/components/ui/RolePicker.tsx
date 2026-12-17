@@ -53,7 +53,7 @@ export function RolePicker({
           </p>
           <section
             aria-labelledby={selectedLabelId}
-            className="flex items-start gap-3 rounded-xl border border-primary-500 bg-primary-50/50 px-4 py-3.5"
+            className="flex items-start gap-3 rounded-xl border border-primary-500 bg-primary-50/50 px-4 py-3.5 dark:bg-primary-500/10"
           >
             <div className="min-w-0 flex-1">
               <RoleSummary role={selected} />

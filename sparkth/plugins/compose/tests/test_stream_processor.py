@@ -11,30 +11,28 @@ import httpx
 import pytest
 from langchain_core.messages import AIMessage
 from pydantic import Field
-from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.i18n import locale_context
 from sparkth.lib.audit import ToolFailureKind
-from sparkth.lib.auth import bind_current_user_id
-from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.lib.llm import get_provider
 from sparkth.lib.mcp.hooks import Tool
 from sparkth.lib.rag import (
     DocumentSections,
+    RetrievedChunk,
     SectionRef,
     SectionSelection,
-    bind_readable_document_ids,
 )
 from sparkth.lib.testing import AddTranslation, ScriptedChatModel
 from sparkth.plugins.compose.analytics import AnalyticsAttribution, StopPoint
 from sparkth.plugins.compose.constants import SSE_HEARTBEAT
 from sparkth.plugins.compose.context import Context
+from sparkth.plugins.compose.context.documents import ContextSection, DocumentContext
 from sparkth.plugins.compose.context.files import FileContext, FileUsage
 from sparkth.plugins.compose.detached import join_live_tasks
 from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep
 from sparkth.plugins.compose.planner.types import PlanSnapshot
 from sparkth.plugins.compose.routes.utils.live_turns import claim_conversation, release_conversation, request_stop
-from sparkth.plugins.compose.routes.utils.stream_processor import ComposeStreamProcessor, _build_rag_section
+from sparkth.plugins.compose.routes.utils.stream_processor import ComposeStreamProcessor
 from sparkth.plugins.compose.tests.conftest import OTHER_AGENT, STUB_AGENT
 from sparkth.plugins.compose.tests.helpers import (
     STREAM_TURN,
@@ -295,16 +293,6 @@ async def _failing_in_a_planned_step(
     raise httpx.RemoteProtocolError("connection reset by peer")
 
 
-async def _failing_after_a_selection(
-    messages: list[dict[str, Any]], provider: Any, max_tool_executions: int, **planner: Any
-) -> AsyncGenerator[dict[str, Any], None]:
-    """A single step that selects document sections, then fails partway through its reply."""
-    yield routed(STUB_AGENT.name)
-    yield {"type": "structured_reply", "agent": STUB_AGENT.name, "reply": SectionSelection()}
-    yield {"type": "token", "content": "Here is the le"}
-    raise httpx.RemoteProtocolError("connection reset by peer")
-
-
 async def _failing_mid_reply(
     messages: list[dict[str, Any]], provider: Any, max_tool_executions: int, **planner: Any
 ) -> AsyncGenerator[dict[str, Any], None]:
@@ -312,19 +300,6 @@ async def _failing_mid_reply(
     yield routed(STUB_AGENT.name)
     yield {"type": "token", "content": "Here is the le"}
     raise httpx.RemoteProtocolError("connection reset by peer")
-
-
-class TestBuildRagSection:
-    def test_its_kind_is_its_deepest_heading(self) -> None:
-        assert _build_rag_section("C", "S", "Sub", "doc.pdf")["type"] == "subsection"
-        assert _build_rag_section("C", "S", None, "doc.pdf")["type"] == "section"
-        assert _build_rag_section("C", None, None, "doc.pdf")["type"] == "chapter"
-
-    def test_its_name_joins_its_headings(self) -> None:
-        assert _build_rag_section("Ch1", "S1", "Sub1", "doc.pdf")["name"] == "Ch1 / S1 / Sub1"
-
-    def test_its_name_is_general_without_headings(self) -> None:
-        assert _build_rag_section(None, None, None, "doc.pdf")["name"] == "General"
 
 
 class TestCollectStreamResponse:
@@ -702,21 +677,6 @@ class TestASteppedTurn:
         assert error["is_error"] is True
 
     @pytest.mark.asyncio
-    async def test_a_reply_cut_off_by_a_failure_keeps_the_sources_it_drew_on(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """A reload shows the kept text with its source pills, as it does for a finished reply."""
-        sections: list[dict[str, str | None]] = [{"type": "chapter", "name": "Cells", "source": "biology.pdf"}]
-        monkeypatch.setattr(STREAM_TURN, _failing_after_a_selection)
-        processor = _make_processor()
-
-        with patch.object(processor, "_get_selected_rag_sections", AsyncMock(return_value=sections)):
-            await processor._run_llm_phase(MagicMock())
-
-        written = _stored_replies(processor)[0]
-        assert written["metadata"]["rag_sections"] == sections
-
-    @pytest.mark.asyncio
     async def test_a_turn_that_fails_before_any_text_stores_only_the_error(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -810,40 +770,60 @@ SELECTING_TURN = partial(
 
 class TestADocumentSelection:
     @pytest.mark.asyncio
-    async def test_the_reply_lists_the_sections_selected_from_the_authors_ready_documents(
-        self, session: AsyncSession, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        session.add(Document(id=10, user_id=1, name="Biology.pdf", status=DocumentStatus.READY))
-        session.add(Document(id=11, user_id=2, name="Secret.pdf", status=DocumentStatus.READY))
-        session.add(Document(id=12, user_id=1, name="Draft.pdf", status=DocumentStatus.PROCESSING))
-        await session.commit()
-        bind_current_user_id(1)
+    async def test_a_selection_sends_the_documents_in_the_context(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A selection sends the documents in the context again, after the ones the turn started with."""
         monkeypatch.setattr(STREAM_TURN, SELECTING_TURN)
-        processor = _make_processor()
+        processor = _make_processor(context=_context_with_the_nucleus())
 
-        async for _ in processor.stream():
-            pass
+        payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
 
-        assert _stored_replies(processor)[-1]["metadata"]["rag_sections"] == [
-            {"type": "section", "name": "Cells / Membranes", "source": "Biology.pdf"},
-            {"type": "chapter", "name": "Cells", "source": "Biology.pdf"},
+        context_documents = [
+            {
+                "document_id": 10,
+                "name": "Biology.pdf",
+                "sections": [{"chapter": "Cells", "section": "Nucleus", "subsection": None}],
+            }
+        ]
+        assert [p["context_documents"] for p in payloads if p.get("status") == "context_updated"] == [
+            context_documents,
+            context_documents,
         ]
 
     @pytest.mark.asyncio
-    async def test_the_reply_leaves_out_a_document_the_turn_may_not_read(
-        self, session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    async def test_a_turn_with_sections_in_its_context_sends_them_before_any_step(
+        self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        session.add(Document(id=10, user_id=1, name="Biology.pdf", status=DocumentStatus.READY))
-        await session.commit()
-        bind_current_user_id(1)
-        bind_readable_document_ids([])
+        """A turn that starts with document sections in its context sends them first, with no search."""
+        monkeypatch.setattr(STREAM_TURN, HELLO_WORLD_TURN)
+        processor = _make_processor(context=_context_with_the_nucleus())
+
+        payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
+
+        assert payloads[0]["status"] == "context_updated"
+        assert [document["name"] for document in payloads[0]["context_documents"]] == ["Biology.pdf"]
+
+    @pytest.mark.asyncio
+    async def test_a_selection_that_adds_nothing_to_an_empty_context_sends_no_documents(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A turn whose context has no document sections sends no context event."""
         monkeypatch.setattr(STREAM_TURN, SELECTING_TURN)
         processor = _make_processor()
 
-        async for _ in processor.stream():
-            pass
+        payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
+
+        assert not [p for p in payloads if p.get("status") == "context_updated"]
+
+    @pytest.mark.asyncio
+    async def test_the_reply_is_stored_and_sent_without_rag_sections(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A reply after a document selection neither saves nor sends ``rag_sections``."""
+        monkeypatch.setattr(STREAM_TURN, SELECTING_TURN)
+        processor = _make_processor()
+
+        payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
 
         assert "rag_sections" not in _stored_replies(processor)[-1]["metadata"]
+        assert "rag_sections" not in payloads[-1]["message"]
 
     @pytest.mark.asyncio
     async def test_a_selection_is_reported_as_a_search_of_the_sections_selected(
@@ -865,25 +845,17 @@ class TestADocumentSelection:
 
 class TestPersistAndEmitDone:
     @pytest.mark.asyncio
-    async def test_calls_add_message_with_rag_sections_in_metadata(self) -> None:
-        processor = _make_processor()
-        sections: list[dict[str, str | None]] = [{"type": "section", "name": "Intro", "source": "doc.pdf"}]
-        await processor._persist_and_emit_done("response", sections, [], MagicMock(), plan=None)
-        call_kwargs = processor.service.add_message.call_args.kwargs  # type: ignore[attr-defined]
-        assert call_kwargs["metadata"]["rag_sections"] == sections
-
-    @pytest.mark.asyncio
     async def test_calls_add_message_with_tool_calls_in_metadata(self) -> None:
         processor = _make_processor()
         tool_calls = [{"name": "search_web"}]
-        await processor._persist_and_emit_done("response", [], tool_calls, MagicMock(), plan=None)
+        await processor._persist_and_emit_done("response", tool_calls, MagicMock(), plan=None)
         call_kwargs = processor.service.add_message.call_args.kwargs  # type: ignore[attr-defined]
         assert call_kwargs["metadata"]["tool_calls"] == [{"name": "search_web", "status": "done"}]
 
     @pytest.mark.asyncio
     async def test_calls_add_message_without_metadata_when_none(self) -> None:
         processor = _make_processor()
-        await processor._persist_and_emit_done("response", [], [], MagicMock(), plan=None)
+        await processor._persist_and_emit_done("response", [], MagicMock(), plan=None)
         call_kwargs = processor.service.add_message.call_args.kwargs  # type: ignore[attr-defined]
         assert call_kwargs.get("metadata") is None
 
@@ -892,7 +864,7 @@ class TestPersistAndEmitDone:
         import json
 
         processor = _make_processor()
-        await processor._persist_and_emit_done("Hello", [], [], MagicMock(), plan=None)
+        await processor._persist_and_emit_done("Hello", [], MagicMock(), plan=None)
         payload = await processor.queue.get()
         assert payload is not None
         data = json.loads(payload)
@@ -1168,3 +1140,55 @@ class TestStreamHeartbeat:
         chunks = [chunk async for chunk in processor.stream()]
 
         assert all(chunk.startswith("data: ") for chunk in chunks)
+
+
+def _context_with_the_nucleus() -> Context:
+    """Build a context holding the Nucleus section of Biology.pdf."""
+    chunk = RetrievedChunk("Biology.pdf", "Cells", "Nucleus", None, "The nucleus holds the DNA.")
+    return Context(documents=DocumentContext([ContextSection(10, (chunk,))]))
+
+
+class TestTheContextsDocumentSections:
+    """The documents in the context reach the stored reply and the reply the author is sent."""
+
+    SAVED_CONTEXT_DOCUMENTS = [
+        {
+            "document_id": 10,
+            "name": "Biology.pdf",
+            "sections": [{"chapter": "Cells", "section": "Nucleus", "subsection": None}],
+        }
+    ]
+
+    @pytest.mark.asyncio
+    async def test_a_reply_is_stored_and_sent_with_them(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A reply is stored and sent with the documents in the context and the headings of their sections."""
+        monkeypatch.setattr(STREAM_TURN, HELLO_WORLD_TURN)
+        processor = _make_processor(context=_context_with_the_nucleus())
+
+        payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
+
+        assert _stored_replies(processor)[-1]["metadata"]["context_documents"] == self.SAVED_CONTEXT_DOCUMENTS
+        assert payloads[-1]["message"]["context_documents"] == self.SAVED_CONTEXT_DOCUMENTS
+
+    @pytest.mark.asyncio
+    async def test_a_reply_with_no_sections_in_its_context_is_sent_with_none(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A reply whose context has no document sections is sent with no documents."""
+        monkeypatch.setattr(STREAM_TURN, HELLO_WORLD_TURN)
+        processor = _make_processor()
+
+        payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
+
+        assert payloads[-1]["message"]["context_documents"] is None
+
+    @pytest.mark.asyncio
+    async def test_a_reply_cut_off_by_a_failure_is_stored_with_them(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A reply that a failure cut off is still stored with them."""
+        monkeypatch.setattr(STREAM_TURN, _failing_mid_reply)
+        processor = _make_processor(context=_context_with_the_nucleus())
+
+        async for _ in processor.stream():
+            pass
+
+        assert _stored_replies(processor)[0]["metadata"]["context_documents"] == self.SAVED_CONTEXT_DOCUMENTS

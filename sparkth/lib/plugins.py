@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from sparkth.core.plugins.service import (
         PluginService,
         disabled_plugin_names,
+        get_allowed_plugin_names,
         get_disabled_plugins,
         get_plugin_service,
         load_plugin_config,
@@ -45,6 +46,7 @@ __all__ = [
     "PluginDisabledError",
     "PluginResponse",
     "disabled_plugin_names",
+    "get_allowed_plugin_names",
     "get_disabled_plugins",
     "load_plugin_config",
     "PluginNotConfiguredError",
@@ -62,6 +64,7 @@ _SERVICE_EXPORTS = {
     "PluginService",
     "get_plugin_service",
     "disabled_plugin_names",
+    "get_allowed_plugin_names",
     "get_disabled_plugins",
     "load_plugin_config",
 }

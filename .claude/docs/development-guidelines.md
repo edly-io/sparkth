@@ -15,6 +15,14 @@ of any subagent that writes code.
   models the value, return an instance of it.
 - Never write a thin wrapper of one or two lines around another function. Callers call the function
   they want.
+- Never write a one-line function for a single call site. Write a `lambda` there, with a one-line
+  comment above it that says why:
+
+  ```python
+  # A foo with no bar has nothing to look up.
+  return lambda: None
+  ```
+
 - List the parameters in a function definition from most to least relevant:
 
   ```python

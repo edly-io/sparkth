@@ -1,10 +1,8 @@
 import { useEffect, useState } from "react";
 import { listUsers, type UserSummary } from "@/core/users/client";
-import {
-  MAX_USER_SEARCH_RESULTS,
-  MIN_SEARCH_QUERY_LENGTH,
-  SEARCH_DELAY_MS,
-} from "@/core/users/constants";
+import { MAX_USER_SEARCH_RESULTS, MIN_SEARCH_QUERY_LENGTH } from "@/core/users/constants";
+import { SEARCH_DELAY_MS } from "@/lib/search/constants";
+import { useDebouncedValue } from "@/lib/search/hooks";
 
 /** Where a users search stands, with the last users it found and the text they were found for. */
 interface UserSearchAnswer {
@@ -32,27 +30,26 @@ export function useUserSearch(token: string | null): {
   });
   const identifier = search.trim();
   const isSearching = identifier.length >= MIN_SEARCH_QUERY_LENGTH;
+  // The identifier searched for: the typed one, once the viewer has stopped typing.
+  const searchedIdentifier = useDebouncedValue(identifier, SEARCH_DELAY_MS);
 
   useEffect(() => {
-    if (!token || !isSearching) return;
+    if (!token || searchedIdentifier.length < MIN_SEARCH_QUERY_LENGTH) return;
     let active = true;
-    const timer = setTimeout(() => {
-      // The last users found stay listed until the answer comes.
-      setAnswer((current) => ({ ...current, status: "loading" }));
-      listUsers(token, { identifier, limit: MAX_USER_SEARCH_RESULTS })
-        .then((users) => {
-          if (active) setAnswer({ status: "loaded", users, identifier });
-        })
-        .catch((error: unknown) => {
-          console.error("Searching users failed:", error);
-          if (active) setAnswer({ status: "failed", users: [], identifier });
-        });
-    }, SEARCH_DELAY_MS);
+    // The last users found stay listed until the answer comes.
+    setAnswer((current) => ({ ...current, status: "loading" }));
+    listUsers(token, { identifier: searchedIdentifier, limit: MAX_USER_SEARCH_RESULTS })
+      .then((users) => {
+        if (active) setAnswer({ status: "loaded", users, identifier: searchedIdentifier });
+      })
+      .catch((error: unknown) => {
+        console.error("Searching users failed:", error);
+        if (active) setAnswer({ status: "failed", users: [], identifier: searchedIdentifier });
+      });
     return () => {
       active = false;
-      clearTimeout(timer);
     };
-  }, [token, identifier, isSearching]);
+  }, [token, searchedIdentifier]);
 
   return {
     search,

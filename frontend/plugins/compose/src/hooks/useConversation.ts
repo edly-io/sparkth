@@ -6,6 +6,7 @@ import {
   getConversationUploadedFiles,
   getLastMessage,
 } from "@/plugins/compose/src/client";
+import { getReplySections } from "@/plugins/compose/src/contextSections";
 import {
   type ApiMessage,
   ChatMessage,
@@ -158,12 +159,7 @@ export function useConversation(
                     },
                   ]
                 : undefined,
-            ragSections: m.rag_sections
-              ? m.rag_sections.map((s) => ({
-                  ...s,
-                  state: "confirmed" as const,
-                }))
-              : undefined,
+            contextSections: getReplySections(m),
             toolCalls: m.tool_calls ?? undefined,
             prunedFileUsages: m.pruned_file_usages ?? undefined,
             plan: m.plan ?? undefined,
@@ -306,12 +302,7 @@ export function useConversation(
               id: String(lastApiMsg.id),
               role: "assistant" as const,
               content: lastApiMsg.content,
-              ragSections: lastApiMsg.rag_sections
-                ? lastApiMsg.rag_sections.map((s) => ({
-                    ...s,
-                    state: "confirmed" as const,
-                  }))
-                : undefined,
+              contextSections: getReplySections(lastApiMsg),
               toolCalls: lastApiMsg.tool_calls ?? undefined,
               prunedFileUsages: lastApiMsg.pruned_file_usages ?? undefined,
               plan: lastApiMsg.plan ?? undefined,
