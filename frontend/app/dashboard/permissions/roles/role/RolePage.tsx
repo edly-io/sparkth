@@ -30,15 +30,23 @@ import { useIdParam } from "@/lib/navigation/hooks";
 const TABS = ["permissions", "assignees"] as const;
 
 /**
- * One role's page, for the role named by `?id=`: its heading and actions, then its permissions and
- * its assignees on two tabs. What the signed-in user may do decides the actions and edits it offers.
+ * One role's page, for the role named by `?id=`. It starts afresh when the address names another
+ * role, so nothing left open carries over.
  */
 export default function RolePage() {
+  const roleId = useIdParam("id");
+  return <RoleDetails key={roleId} roleId={roleId} />;
+}
+
+/**
+ * One role's heading and actions, then its permissions and its assignees on two tabs. What the
+ * signed-in user may do decides the actions and edits it offers.
+ */
+function RoleDetails({ roleId }: { roleId: number | null }) {
   const t = useTranslations("permissions.roles.detail");
   const tPermissions = useTranslations("permissions");
   const { token } = useAuth();
   const router = useRouter();
-  const roleId = useIdParam("id");
   const { state, changed, setChecked, saveChecked, saveDetails } = useRoleEditor(roleId);
   const [editing, setEditing] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
@@ -49,9 +57,6 @@ export default function RolePage() {
     roleId ?? undefined,
   );
   const { permissionList, load: loadPermissionList } = usePermissionList(token);
-
-  // Another role opens on its permissions, whichever tab the last one was left on.
-  useEffect(() => setTab("permissions"), [roleId]);
 
   useEffect(() => loadPermissionList(), [loadPermissionList]);
 

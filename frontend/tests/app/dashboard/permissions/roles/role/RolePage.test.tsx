@@ -183,6 +183,25 @@ describe("RolePage", () => {
     );
   });
 
+  it("takes an open dialog away when the address changes to another role", async () => {
+    getRole.mockImplementation(async (_token: string, id: number) =>
+      id === 8 ? { ...ROLE, id: 8, name: "reviewer" } : ROLE,
+    );
+    const { rerender } = renderWithIntl(<RolePage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    nav.query = "id=8";
+    rerender(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>
+        <RolePage />
+      </NextIntlClientProvider>,
+    );
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Reviewer" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("shows a spinner while the permissions load", async () => {
     listPermissions.mockReturnValue(new Promise(() => {}));
     renderWithIntl(<RolePage />);
