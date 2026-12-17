@@ -19,21 +19,22 @@ import type { GroupMemberResponse } from "@/core/permissions/types";
 /** How many members the list shows before offering more. */
 export const GROUP_MEMBERS_PAGE_SIZE = 50;
 
-/** What takes focus once the last member shown is removed: the message saying there are none. */
+/** Focus target for the message shown when the group has no members. */
 const EMPTY_MESSAGE = "empty";
 
-/** What takes focus once the last member shown is removed while more remain: the Show more button. */
+/** Focus target for the Show more button. */
 const SHOW_MORE = "more";
 
-/** What should take focus next: a member's row, by their id, or one of the two above. */
+/** Where focus goes next: a member's row by user id, the no-members message or Show more. */
 type FocusTarget = number | typeof EMPTY_MESSAGE | typeof SHOW_MORE;
 
-/** Focuses the element given this ref. At module level so React calls it once, not per render. */
+/** Moves focus to the element the ref is on. */
+// Outside the component so React calls it only when an element becomes the target, not on every render.
 function focusElement(element: HTMLElement | null) {
   element?.focus();
 }
 
-/** One member's row: who, since when and, with `onRemove`, a button to remove them from the group. */
+/** One member as a table row, with a button to remove them when allowed. */
 function GroupMemberRow({
   member,
   groupName,
@@ -82,7 +83,7 @@ function GroupMemberRow({
   );
 }
 
-/** The table of `members`, the row named by `focusTarget` taking focus; `onRemove` adds the buttons. */
+/** The group's members as a table, with a Remove button on each row when allowed. */
 function GroupMembersTable({
   members,
   groupName,
@@ -131,9 +132,8 @@ function GroupMembersTable({
 }
 
 /**
- * The members of the group `groupId`, oldest first, a page at a time, saying how many of the
- * group's `memberCount` members show. With `canRemove`, each can be removed, after asking, and
- * `onRemoved` is called once they are out.
+ * A group's members, oldest first, with Show more for the rest. Loads them a page at a time and,
+ * when allowed, removes a member after asking.
  */
 export function GroupMembers({
   groupId,
@@ -158,11 +158,10 @@ export function GroupMembers({
     [groupId],
   );
   const { list, loadMore, remove } = usePagedList(token, loadMembers, GROUP_MEMBERS_PAGE_SIZE);
-  // What takes focus next: the first member "Show more" added, or what is beside one just removed.
   const [focusTarget, setFocusTarget] = useState<FocusTarget>();
   const [removing, setRemoving] = useState<GroupMemberResponse | null>(null);
 
-  // Used once: cleared as soon as it has taken focus, so the same target can take it again later.
+  // Clear the target once it has focus, so the same row can be focused again later.
   useEffect(() => {
     if (focusTarget !== undefined) setFocusTarget(undefined);
   }, [focusTarget]);
