@@ -98,8 +98,6 @@
         "compare": "Compare permissions"
       },
       "form": {
-        "name": "Name",
-        "description": "Description",
         "nameTaken": "A role with this name already exists."
       },
       "compare": {
@@ -252,6 +250,10 @@
         }
       },
       "cancel": "Cancel"
+    },
+    "form": {
+      "name": "Name",
+      "description": "Description"
     },
     "groups": {
       "label": "Groups",

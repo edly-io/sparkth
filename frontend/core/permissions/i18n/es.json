@@ -98,8 +98,6 @@
         "compare": "Comparar permisos"
       },
       "form": {
-        "name": "Nombre",
-        "description": "Descripción",
         "nameTaken": "Ya existe un rol con este nombre."
       },
       "compare": {
@@ -252,6 +250,10 @@
         }
       },
       "cancel": "Cancelar"
+    },
+    "form": {
+      "name": "Nombre",
+      "description": "Descripción"
     },
     "groups": {
       "label": "Grupos",

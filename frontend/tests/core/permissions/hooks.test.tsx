@@ -1,8 +1,10 @@
+import type { FormEvent } from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 
 import { listPermissions } from "@/core/permissions/client";
 import {
+  useFormSubmit,
   useLoadById,
   useOptionFilter,
   usePagedList,
@@ -330,6 +332,84 @@ describe("useOptionFilter", () => {
 
     expect(result.current.search).toBe("  AN ");
     expect(result.current.matching).toEqual(["Banana"]);
+  });
+});
+
+describe("useFormSubmit", () => {
+  const NAME_TAKEN = "That name is taken.";
+  const submitEvent = () => ({ preventDefault: vi.fn() }) as unknown as FormEvent;
+
+  it("runs the save instead of submitting the page, and reports nothing when it succeeds", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const event = submitEvent();
+    const { result } = renderHook(() => useFormSubmit(NAME_TAKEN));
+
+    await act(() => result.current.handleSubmit(save)(event));
+
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(save).toHaveBeenCalled();
+    expect(result.current).toMatchObject({ nameError: undefined, failed: false });
+  });
+
+  it("is submitting while the save runs, and stays so once it succeeds", async () => {
+    let finish = () => {};
+    const save = () => new Promise<void>((resolve) => (finish = resolve));
+    const { result } = renderHook(() => useFormSubmit(NAME_TAKEN));
+
+    let submitted: Promise<void> = Promise.resolve();
+    act(() => {
+      submitted = result.current.handleSubmit(save)(submitEvent());
+    });
+    expect(result.current.submitting).toBe(true);
+
+    await act(async () => {
+      finish();
+      await submitted;
+    });
+    expect(result.current.submitting).toBe(true);
+  });
+
+  it("puts the taken-name message under the name when the name is taken", async () => {
+    const save = vi
+      .fn()
+      .mockRejectedValue(new ApiRequestError({ message: "taken", fieldErrors: {} }, 409));
+    const { result } = renderHook(() => useFormSubmit(NAME_TAKEN));
+
+    await act(() => result.current.handleSubmit(save)(submitEvent()));
+
+    expect(result.current).toMatchObject({
+      submitting: false,
+      nameError: NAME_TAKEN,
+      failed: false,
+    });
+  });
+
+  it("reports and logs any other failure", async () => {
+    const logError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const failure = new Error("boom");
+    const { result } = renderHook(() => useFormSubmit(NAME_TAKEN));
+
+    await act(() => result.current.handleSubmit(() => Promise.reject(failure))(submitEvent()));
+
+    expect(result.current).toMatchObject({
+      submitting: false,
+      nameError: undefined,
+      failed: true,
+    });
+    expect(logError).toHaveBeenCalledWith("Saving the form failed:", failure);
+  });
+
+  it.each([
+    ["a taken name", new ApiRequestError({ message: "taken", fieldErrors: {} }, 409)],
+    ["any other failure", new Error("boom")],
+  ])("clears %s when submitting again", async (_, failure) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { result } = renderHook(() => useFormSubmit(NAME_TAKEN));
+
+    await act(() => result.current.handleSubmit(() => Promise.reject(failure))(submitEvent()));
+    await act(() => result.current.handleSubmit(() => Promise.resolve())(submitEvent()));
+
+    expect(result.current).toMatchObject({ nameError: undefined, failed: false });
   });
 });
 

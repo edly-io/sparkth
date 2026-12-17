@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { twMerge } from "tailwind-merge";
-import { ApiRequestError } from "@/lib/api";
 import { useAuth } from "@/core/auth/hooks";
 import { Button } from "@/core/components/ui/Button";
 import {
@@ -17,8 +16,12 @@ import {
 import { Select } from "@/core/components/ui/Select";
 import { Spinner } from "@/core/components/ui/Spinner";
 import { PermissionPicker } from "@/core/permissions/components/ui/PermissionPicker";
-import { RoleDetailsFields } from "@/core/permissions/components/ui/RoleDetailsFields";
-import { usePermissionList, type PermissionListState } from "@/core/permissions/hooks";
+import { NameAndDescriptionFields } from "@/core/permissions/components/ui/NameAndDescriptionFields";
+import {
+  useFormSubmit,
+  usePermissionList,
+  type PermissionListState,
+} from "@/core/permissions/hooks";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import { toggleItem } from "@/core/permissions/sets";
 import type { PermissionResponse, RoleCreate, RoleResponse } from "@/core/permissions/types";
@@ -101,9 +104,7 @@ function RoleForm({
   const permissionList: PermissionListState = permissions
     ? { status: "loaded", permissions }
     : loadedPermissionList;
-  const [nameError, setNameError] = useState<string>();
-  const [createFailed, setCreateFailed] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const { submitting, nameError, failed, handleSubmit } = useFormSubmit(t("form.nameTaken"));
 
   useEffect(() => {
     if (permissionSource === "choose" && !permissions) loadPermissionList();
@@ -129,32 +130,19 @@ function RoleForm({
     }
   };
 
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setCreating(true);
-    setNameError(undefined);
-    setCreateFailed(false);
-    try {
-      await onCreate({
-        name: name.trim(),
-        description: description.trim() || null,
-        ...getPermissionSourceFields(),
-      });
-      onClose();
-    } catch (error) {
-      if (error instanceof ApiRequestError && error.status === 409) {
-        setNameError(t("form.nameTaken"));
-      } else {
-        console.error("Creating the role failed:", error);
-        setCreateFailed(true);
-      }
-      setCreating(false);
-    }
-  };
-
   return (
-    <form onSubmit={submit} className="space-y-4">
-      <RoleDetailsFields
+    <form
+      onSubmit={handleSubmit(async () => {
+        await onCreate({
+          name: name.trim(),
+          description: description.trim() || null,
+          ...getPermissionSourceFields(),
+        });
+        onClose();
+      })}
+      className="space-y-4"
+    >
+      <NameAndDescriptionFields
         name={name}
         description={description}
         nameError={nameError}
@@ -219,18 +207,18 @@ function RoleForm({
           />
         )}
       </fieldset>
-      {createFailed && (
+      {failed && (
         <p role="alert" className="text-sm text-error-600">
           {t("create.failed")}
         </p>
       )}
       <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onClose} disabled={creating}>
+        <Button type="button" variant="ghost" onClick={onClose} disabled={submitting}>
           {t("cancel")}
         </Button>
         <Button
           type="submit"
-          loading={creating}
+          loading={submitting}
           disabled={
             !name.trim() || (permissionSource === "choose" && permissionList.status !== "loaded")
           }

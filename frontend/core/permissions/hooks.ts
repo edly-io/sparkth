@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import { listPermissions } from "@/core/permissions/client";
 import { PERMISSION_SCOPES } from "@/core/permissions/permissions";
@@ -6,7 +6,7 @@ import { ASSIGNEE_READ_CHECKS } from "@/core/permissions/section";
 import type { PermissionResponse } from "@/core/permissions/types";
 import type { PermissionCheckQuery } from "@/lib/permissions/client";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
-import { isForbiddenError, isNotFoundError } from "@/lib/api/errors";
+import { ApiRequestError, isForbiddenError, isNotFoundError } from "@/lib/api/errors";
 
 /**
  * What the signed-in user may do with roles, and with the role `roleId` when one is named.
@@ -202,6 +202,43 @@ export function useOptionFilter<T>(
     getText(option).toLocaleLowerCase().includes(searchText),
   );
   return { search, setSearch, matching };
+}
+
+/**
+ * Submits a form that names a role or a group. `handleSubmit(save)` runs `save` instead of submitting
+ * the page; a taken name shows `nameTaken` as `nameError`, and any other failure sets `failed`.
+ * `submitting` stays true once `save` succeeds, so the form can't be sent again while it closes.
+ */
+export function useFormSubmit(nameTaken: string): {
+  submitting: boolean;
+  nameError: string | undefined;
+  failed: boolean;
+  handleSubmit: (save: () => Promise<void>) => (event: FormEvent) => Promise<void>;
+} {
+  const [submitting, setSubmitting] = useState(false);
+  const [nameError, setNameError] = useState<string>();
+  const [failed, setFailed] = useState(false);
+
+  const handleSubmit = (save: () => Promise<void>) => async (event: FormEvent) => {
+    event.preventDefault();
+    setSubmitting(true);
+    setNameError(undefined);
+    setFailed(false);
+    try {
+      await save();
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.status === 409) {
+        setNameError(nameTaken);
+      } else {
+        console.error("Saving the form failed:", error);
+        setFailed(true);
+      }
+      // Only a failure ends the submit: after a save the form closes, and must not be sent twice.
+      setSubmitting(false);
+    }
+  };
+
+  return { submitting, nameError, failed, handleSubmit };
 }
 
 /** Where loading one item stands: "missing" when there is no such item to show. */
