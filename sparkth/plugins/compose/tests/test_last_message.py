@@ -116,6 +116,37 @@ class TestGetLastMessage:
 
         assert response.json()["pruned_file_usages"] == pruned_file_usages
 
+    async def test_returns_the_documents_in_a_replys_context(
+        self, client: httpx.AsyncClient, current_user: MagicMock, session: AsyncSession
+    ) -> None:
+        """A reply is returned with the documents saved in its context and the headings of their sections."""
+        context_documents = [
+            {
+                "document_id": 10,
+                "name": "Biology.pdf",
+                "sections": [{"chapter": "Cells", "section": "Nucleus", "subsection": None}],
+            }
+        ]
+        conv = Conversation(user_id=current_user.id, provider="openai", model="gpt-4o")
+        session.add(conv)
+        await session.commit()
+        await session.refresh(conv)
+        assert conv.id is not None
+        conv_uuid = conv.uuid
+        session.add(
+            Message(
+                conversation_id=conv.id,
+                role="assistant",
+                content="Here is the summary.",
+                model_metadata=json.dumps({"context_documents": context_documents}),
+            )
+        )
+        await session.commit()
+
+        response = await client.get(f"/api/v1/compose/conversations/{conv_uuid}/last-message")
+
+        assert response.json()["context_documents"] == context_documents
+
     async def test_returns_last_message_by_created_at_order(
         self, client: httpx.AsyncClient, current_user: MagicMock, session: AsyncSession
     ) -> None:
@@ -170,3 +201,4 @@ def test_message_response_schema_types_role_and_metadata() -> None:
     assert props["rag_sections"]["anyOf"][0]["items"]["$ref"] == "#/components/schemas/RagSection"
     assert props["tool_calls"]["anyOf"][0]["items"]["$ref"] == "#/components/schemas/PersistedToolCall"
     assert props["pruned_file_usages"]["anyOf"][0]["items"]["$ref"] == "#/components/schemas/FileUsage"
+    assert props["context_documents"]["anyOf"][0]["items"]["$ref"] == "#/components/schemas/ContextDocument"

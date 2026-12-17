@@ -24,6 +24,7 @@ from sparkth.plugins.compose.analytics import (
     ComposeToolInvoked,
     ComposeTurnAnalytics,
     ComposeTurnServed,
+    ComposeTurnServedV2,
     ExecutedTool,
     StopPoint,
     ToolOutcome,
@@ -37,6 +38,7 @@ ALL_SCHEMAS = [
     ComposeConversationStarted,
     ComposeMessageSent,
     ComposeTurnServed,
+    ComposeTurnServedV2,
     ComposeToolInvoked,
 ]
 
@@ -73,6 +75,7 @@ VALID_PAYLOADS: list[tuple[type[AnalyticsEventSchema], dict[str, Any]]] = [
         },
     ),
     (ComposeTurnServed, TURN_SERVED),
+    (ComposeTurnServedV2, {**TURN_SERVED, "routed_to_agent_in_progress": True, "returned_to_planner": True}),
     (
         ComposeToolInvoked,
         {
@@ -133,6 +136,13 @@ def test_turn_served_payload() -> None:
     assert event.streamed is True
     assert event.tool_call_count == 2
     assert event.agent == "course_design"
+
+
+def test_a_version_1_served_turn_is_a_valid_version_2_served_turn() -> None:
+    event = ComposeTurnServedV2.model_validate(TURN_SERVED)
+
+    assert event.routed_to_agent_in_progress is False
+    assert event.returned_to_planner is False
 
 
 def test_tool_invoked_payload() -> None:
@@ -386,6 +396,8 @@ class TestSchedulingATurnEvent:
                 ],
                 occurred_at=MOMENT,
                 routing=TurnRouting(agent="course_design"),
+                routed_to_agent_in_progress=True,
+                returned_to_planner=True,
                 agents=["canvas", "course_design"],
             )
 
@@ -410,6 +422,8 @@ class TestSchedulingATurnEvent:
             "agent": "course_design",
             "refused": False,
             "agents": ["canvas", "course_design"],
+            "routed_to_agent_in_progress": True,
+            "returned_to_planner": True,
         }
         assert [event.payload["tool_name"] for event in landed[1:]] == [
             "openedx_create_xblock",
@@ -436,6 +450,8 @@ class TestSchedulingATurnEvent:
                 executed_tools=[],
                 occurred_at=MOMENT,
                 routing=TurnRouting(refused=True),
+                routed_to_agent_in_progress=False,
+                returned_to_planner=False,
                 agents=[],
             )
 

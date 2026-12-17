@@ -209,7 +209,7 @@ describe("usePagedList", () => {
     await waitFor(() => expect(result.current.list.status).toBe("loaded"));
 
     expect(result.current.list).toMatchObject({ entries: ["a", "b"], hasNextPage: true });
-    expect(load).toHaveBeenCalledWith("test-token", { limit: PAGE_SIZE + 1, offset: 0 });
+    expect(load).toHaveBeenCalledWith("test-token", { limit: PAGE_SIZE + 1, offset: 0 }, []);
   });
 
   it("has no next page when exactly one page comes back", async () => {
@@ -233,7 +233,10 @@ describe("usePagedList", () => {
 
     expect(firstAdded).toBe("c");
     expect(result.current.list).toMatchObject({ entries: ["a", "b", "c"], hasNextPage: false });
-    expect(load).toHaveBeenLastCalledWith("test-token", { limit: PAGE_SIZE + 1, offset: 2 });
+    expect(load).toHaveBeenLastCalledWith("test-token", { limit: PAGE_SIZE + 1, offset: 2 }, [
+      "a",
+      "b",
+    ]);
   });
 
   it("fails when the first page can't be loaded", async () => {
@@ -298,7 +301,7 @@ describe("usePagedList", () => {
       await result.current.loadMore();
     });
 
-    expect(load).toHaveBeenLastCalledWith("test-token", { limit: PAGE_SIZE + 1, offset: 1 });
+    expect(load).toHaveBeenLastCalledWith("test-token", { limit: PAGE_SIZE + 1, offset: 1 }, ["b"]);
     expect(result.current.list).toMatchObject({ entries: ["b", "c"] });
   });
 

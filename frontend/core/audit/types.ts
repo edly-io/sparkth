@@ -4,6 +4,14 @@ import type { operations } from "@/lib/api/generated";
 export type AuditEventSummary = Schema<"AuditEventSummary">;
 export type AuditEventRecord = Schema<"AuditEventRecord">;
 export type AuditEventPage = Schema<"AuditEventPage">;
+export type AuditHistoryEvent = Schema<"AuditHistoryEvent">;
+export type AuditHistoryPage = Schema<"AuditHistoryPage">;
+
+/** The time a history is read between, as ISO date-times; an end left out is open. */
+export type AuditHistoryPeriod = Pick<
+  NonNullable<operations["list_history_api_v1_audit_history_get"]["parameters"]["query"]>,
+  "from" | "to"
+>;
 export type AuditOutcome = Schema<"AuditOutcome">;
 export type AuditSource = Schema<"AuditSource">;
 export type AuditExportFormat = Schema<"ExportFormat">;

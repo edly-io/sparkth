@@ -6,6 +6,7 @@ import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.permissions.exceptions import InvalidScopeObjectId
+from sparkth.core.permissions.models import Group
 from sparkth.lib.permissions import get_permission_scope_objects
 from sparkth.lib.permissions.scopes import GLOBAL, GROUP, PermissionScope, PermissionScopeObject
 from tests.permissions.nested_scopes import COURSE, NestedCourse
@@ -58,9 +59,22 @@ async def test_an_id_with_nothing_stored_has_no_stored_object_and_gets_the_one_s
 
 
 async def test_a_scope_without_a_model_gets_one_segment_paths_and_runs_no_query(session: AsyncSession) -> None:
+    lesson = PermissionScope("nested_lesson", parent=COURSE)
     with patch.object(session, "exec", wraps=session.exec) as spy:
-        scope_objects = await get_permission_scope_objects(GROUP, ["7"], session)
-    assert get_id_paths(scope_objects) == [("7", "group:7")]
+        scope_objects = await get_permission_scope_objects(lesson, ["3"], session)
+    assert get_id_paths(scope_objects) == [("3", "nested_lesson:3")]
+    assert spy.call_count == 0
+
+
+async def test_a_scope_with_no_ancestor_object_gets_one_segment_paths_and_runs_no_query(
+    session: AsyncSession,
+) -> None:
+    session.add(Group(id=7, name="staff"))
+    await session.flush()
+    with patch.object(session, "exec", wraps=session.exec) as spy:
+        scope_objects = await get_permission_scope_objects(GROUP, ["7", "07"], session)
+    assert [found.scope_object for found in scope_objects] == [None, None]
+    assert get_id_paths(scope_objects) == [("7", "group:7"), ("07", "group:07")]
     assert spy.call_count == 0
 
 

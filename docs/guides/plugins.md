@@ -713,11 +713,11 @@ An `Agent` has seven fields:
   add the same `Tool` to `MCP_TOOLS`. Agents compare without their tools, so a plugin may build
   them in its `__init__`.
 - `structured_reply`, optional, makes the agent reply with data for later steps instead of text
-  for the author. It's an `AgentStructuredReply(schema, build_context)`: `schema` is the pydantic
-  model the agent's reply must fit, and `build_context` is an async function that builds, from a
-  reply of that shape, the text the planner and later steps read. The author never sees the agent's
-  own text, only its tool calls. When the agent ends without a reply of that shape, the step returns
-  nothing.
+  for the author. It's an `AgentStructuredReply(schema)`: `schema` is the pydantic model the agent's
+  reply must fit. Compose decides what a reply of each shape becomes. A selection of document sections
+  joins the conversation's context, and the planner reads a summary of it. The author never sees the
+  agent's own text, only its tool calls. When the agent ends without a reply of that shape, the step
+  returns nothing.
 
 Keep the plugin's tools in a list in `tools.py`, define the agent in `agent.py`, and register both from
 `plugin.py`. For example:
@@ -803,17 +803,22 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
 - **Tools.** The agent runs with its own `tools` and no others. A tool call is recorded in
   analytics under the tool's category, or under the agent's name when the tool has none.
 - **Callbacks.** A callback is how an agent tells the planner what happened to the work it was given.
-  Compose adds two callbacks to every agent, so a plugin doesn't register them or mention them in its prompt:
-  - `report_step_outcome` is for an agent performing a step of a plan. The agent calls
-    `report_step_outcome` with `finished` when the step's work is delivered, or with `failed` when
-    the step can't be performed. The call goes in the agent's closing reply to the author. An agent
-    that is still waiting for the author's answer doesn't call `report_step_outcome`, and the step
-    stays in progress. Outside a plan the call does nothing.
+  Compose adds two callbacks to every agent without a structured reply, so a plugin doesn't register them or
+  mention them in its prompt:
+  - `report_step_outcome` is how an agent ends the work it was given, a step of a plan or a request
+    outside one. The agent calls `report_step_outcome` with `finished` when the work is delivered, or
+    with `failed` when it can't be done. The call goes in the agent's closing reply to the author. An
+    agent that is still waiting for the author's answer doesn't call `report_step_outcome`, and the
+    work stays in progress, so the author's next message goes straight to the agent.
   - `return_message_to_planner` is for a message that has nothing to do with the agent's work. The
     agent writes nothing to the author, and the planner decides who answers the message instead,
     which can't be that agent again in the same message.
 
   The author never sees these calls among an agent's tool calls, and they are not audited.
+
+  An agent with a structured reply gets neither callback. Its step finishes when it gives that reply, and has
+  failed when it ends without it. A failed step whose agent wrote nothing to the author ends the message with a
+  short notice asking the author to try again.
 - **Steps.** A step is one piece of work the planner gives to one agent. A step can span across
   multiple messages (also referred to as turns) in the conversation, before it is completed. The
   agent can call however many tools required to complete a step. If the agent requires the author's

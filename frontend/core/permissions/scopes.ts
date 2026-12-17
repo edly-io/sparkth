@@ -30,18 +30,15 @@ export function isObjectlessScope(scope: string): scope is ObjectlessPermissionS
 }
 
 /**
- * The scopes `role` can be assigned at, in alphabetical order. Every permission it holds can be
- * granted at each one.
+ * The scopes offered for `role`, in alphabetical order: every scope at least one of its permissions
+ * can be granted at.
  */
 export function getRoleScopes(role: RoleResponse, permissions: PermissionResponse[]): ScopeName[] {
-  const rolePermissions = permissions.filter((permission) =>
-    role.permissions.includes(permission.name),
-  );
   // The API names only registered scopes; `make test.frontend.api` keeps the generated names current.
-  const scopes = new Set(permissions.flatMap((permission) => permission.scopes as ScopeName[]));
-  return [...scopes]
-    .filter((scope) => rolePermissions.every((permission) => permission.scopes.includes(scope)))
-    .sort();
+  const scopes = permissions
+    .filter((permission) => role.permissions.includes(permission.name))
+    .flatMap((permission) => permission.scopes as ScopeName[]);
+  return [...new Set(scopes)].sort();
 }
 
 /** The groups, roles and plugins a scope can name, leaving out the plugins when they failed to load. */
