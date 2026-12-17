@@ -5,6 +5,7 @@ import {
   assignRoleToUsers,
   createRole,
   deleteRole,
+  getGroup,
   getRole,
   listGroups,
   listPermissions,
@@ -90,6 +91,21 @@ describe("listGroups", () => {
     expect(new URL(request.url).pathname).toBe("/api/v1/permissions/groups");
     expect(request.headers.get("authorization")).toBe("Bearer test-token");
     expect(result).toEqual(groups);
+  });
+});
+
+describe("getGroup", () => {
+  it("GETs /api/v1/permissions/groups/{id} and returns the group", async () => {
+    const group = { id: 7, name: "CS staff", description: null, member_count: 3, role_count: 1 };
+    const spy = mockFetch(group);
+
+    const result = await getGroup("test-token", 7);
+
+    const request = sentRequest(spy);
+    expect(request.method).toBe("GET");
+    expect(new URL(request.url).pathname).toBe("/api/v1/permissions/groups/7");
+    expect(request.headers.get("authorization")).toBe("Bearer test-token");
+    expect(result).toEqual(group);
   });
 });
 

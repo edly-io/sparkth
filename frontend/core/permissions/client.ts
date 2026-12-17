@@ -35,6 +35,16 @@ export async function listGroups(token: string): Promise<GroupResponse[]> {
   );
 }
 
+/** One group, with how many members and roles it has. */
+export async function getGroup(token: string, groupId: number): Promise<GroupResponse> {
+  return call<GroupResponse>(() =>
+    api.GET("/api/v1/permissions/groups/{group_id}", {
+      params: { path: { group_id: groupId } },
+      headers: bearer(token),
+    }),
+  );
+}
+
 /** Which role assignments to load; anything left out takes the backend's default. */
 export type RoleAssignmentListQuery = NonNullable<
   paths["/api/v1/permissions/assignments"]["get"]["parameters"]["query"]
