@@ -31,7 +31,7 @@ from sparkth.plugins.compose.analytics import (
     executed_tools_from,
     record_turn_failed,
 )
-from sparkth.plugins.compose.analytics.utils import ServedTurn
+from sparkth.plugins.compose.analytics.types import ServedTurn
 from sparkth.plugins.compose.constants import LLM_PROVIDER_API_ERRORS
 from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.context.files import FileContext
