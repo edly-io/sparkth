@@ -265,7 +265,8 @@
         "loadFailed": "Impossible de charger le groupe. Réessayez plus tard.",
         "tabs": {
           "label": "Sections du groupe",
-          "members": "Membres ({count, number})"
+          "members": "Membres ({count, number})",
+          "roles": "Rôles ({count, number})"
         }
       },
       "members": {
@@ -295,6 +296,28 @@
           "confirm": "Retirer",
           "pending": "Retrait",
           "failed": "Impossible de retirer le membre. Réessayez."
+        }
+      },
+      "roles": {
+        "label": "Rôles",
+        "intro": "Chaque membre de ce groupe a ces rôles, à l'endroit indiqué.",
+        "empty": "Ce groupe n'a pas encore de rôles.",
+        "loading": "Chargement des rôles…",
+        "loadFailed": "Impossible de charger les rôles. Réessayez plus tard.",
+        "showing": "Affichage de {shown, number} sur {total, plural, one {# rôle} other {# rôles}}",
+        "columns": {
+          "role": "Rôle",
+          "where": "Où il s'applique",
+          "actions": "Actions"
+        },
+        "revoke": {
+          "button": "Révoquer",
+          "label": "Révoquer {role} du groupe {group}",
+          "title": "Révoquer {role} du groupe {group} ?",
+          "description": "Les membres de {group} n'auront plus ce rôle à : {where}. Le changement est immédiat.",
+          "confirm": "Révoquer",
+          "pending": "Révocation…",
+          "failed": "Impossible de révoquer le rôle. Réessayez."
         }
       },
       "intro": "Chaque membre d'un groupe reçoit les rôles du groupe. Ouvrez un groupe pour gérer ses membres et ses rôles.",

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 import {
   addGroupMembers,
+  listGroupRoles,
   assignRoleToGroups,
   assignRoleToUsers,
   createGroup,
@@ -247,6 +248,33 @@ describe("listGroupMembers", () => {
     expect(url.searchParams.get("offset")).toBe("40");
     expect(request.headers.get("authorization")).toBe("Bearer test-token");
     expect(result).toEqual(members);
+  });
+});
+
+describe("listGroupRoles", () => {
+  it("GETs one page of /api/v1/permissions/groups/{id}/roles and returns it", async () => {
+    const roles = [
+      {
+        id: 1,
+        group_id: 7,
+        group_name: "Reviewers",
+        role_id: 3,
+        role_name: "course_editor",
+        scope: "global",
+        scope_object_id: null,
+        assigned_at: "2026-12-17T09:00:00Z",
+      },
+    ];
+    const spy = mockFetch(roles);
+
+    const result = await listGroupRoles("test-token", 7, { limit: 51, offset: 50 });
+
+    const url = new URL(sentRequest(spy).url);
+    expect(url.pathname).toBe("/api/v1/permissions/groups/7/roles");
+    expect(url.searchParams.get("limit")).toBe("51");
+    expect(url.searchParams.get("offset")).toBe("50");
+    expect(sentRequest(spy).headers.get("authorization")).toBe("Bearer test-token");
+    expect(result).toEqual(roles);
   });
 });
 
