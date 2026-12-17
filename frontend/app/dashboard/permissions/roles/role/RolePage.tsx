@@ -32,15 +32,24 @@ import { usePermissionCheck } from "@/lib/permissions/hooks";
 const TABS = ["permissions", "assignees", "history"] as const;
 
 /**
- * One role's page, for the role named by `?id=`, with three tabs: permissions, assignees and history.
- * The history tab shows only on a custom role, to someone who can read the audit log.
+ * One role's page, for the role named by `?id=`. It starts afresh when the address names another
+ * role, so nothing left open carries over.
  */
 export default function RolePage() {
+  const roleId = useIdParam("id");
+  return <RoleDetails key={roleId} roleId={roleId} />;
+}
+
+/**
+ * One role's heading and actions, then its permissions, its assignees and its history on tabs. The
+ * history tab shows only on a custom role, to someone who can read the audit log. What the
+ * signed-in user may do decides the actions and edits it offers.
+ */
+function RoleDetails({ roleId }: { roleId: number | null }) {
   const t = useTranslations("permissions.roles.detail");
   const tPermissions = useTranslations("permissions");
   const { token } = useAuth();
   const router = useRouter();
-  const roleId = useIdParam("id");
   const { state, changed, setChecked, saveChecked, saveDetails } = useRoleEditor(roleId);
   const [editing, setEditing] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
@@ -54,9 +63,6 @@ export default function RolePage() {
   const canReadHistory =
     usePermissionCheck(roleId === null ? null : token, "audit.read", { scope: "global" }) ===
     "allowed";
-
-  // Another role opens on its permissions, whichever tab the last one was left on.
-  useEffect(() => setTab("permissions"), [roleId]);
 
   useEffect(() => loadPermissionList(), [loadPermissionList]);
 

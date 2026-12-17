@@ -272,6 +272,21 @@
         "submit": "Créer",
         "failed": "Impossible de créer le groupe. Réessayez."
       },
+      "edit": {
+        "button": "Modifier",
+        "title": "Modifier le groupe",
+        "save": "Enregistrer",
+        "failed": "Impossible d'enregistrer le groupe. Réessayez."
+      },
+      "delete": {
+        "button": "Supprimer",
+        "title": "Supprimer {name} ?",
+        "holders": "Ce groupe compte {members, plural, one {# membre} other {# membres}} et {roles, plural, one {# rôle} other {# rôles}}. Ses membres perdront les rôles qu'il leur donne. Cette action est irréversible.",
+        "nobody": "{members, plural, =0 {{roles, plural, =0 {Ce groupe n'a ni membres ni rôles.} one {Ce groupe n'a aucun membre et compte # rôle.} other {Ce groupe n'a aucun membre et compte # rôles.}}} one {Ce groupe compte # membre et aucun rôle.} other {Ce groupe compte # membres et aucun rôle.}} Cette action est irréversible.",
+        "confirm": "Supprimer",
+        "pending": "Suppression",
+        "failed": "Impossible de supprimer le groupe. Réessayez."
+      },
       "form": {
         "nameTaken": "Un groupe porte déjà ce nom."
       }

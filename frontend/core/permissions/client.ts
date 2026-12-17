@@ -3,6 +3,7 @@ import type {
   GroupCreate,
   GroupResponse,
   GroupRoleAssignmentResponse,
+  GroupUpdate,
   PermissionResponse,
   RoleAssignmentListResponse,
   RoleCreate,
@@ -47,6 +48,31 @@ export async function createGroup(token: string, group: GroupCreate): Promise<Gr
 export async function getGroup(token: string, groupId: number): Promise<GroupResponse> {
   return call<GroupResponse>(() =>
     api.GET("/api/v1/permissions/groups/{group_id}", {
+      params: { path: { group_id: groupId } },
+      headers: bearer(token),
+    }),
+  );
+}
+
+/** Changes a group's name, its description or both; a field left out of `details` stays as it is. */
+export async function updateGroup(
+  token: string,
+  groupId: number,
+  details: GroupUpdate,
+): Promise<GroupResponse> {
+  return call<GroupResponse>(() =>
+    api.PATCH("/api/v1/permissions/groups/{group_id}", {
+      params: { path: { group_id: groupId } },
+      body: details,
+      headers: bearer(token),
+    }),
+  );
+}
+
+/** Deletes a group, taking its roles away from its members. */
+export async function deleteGroup(token: string, groupId: number): Promise<void> {
+  await call(() =>
+    api.DELETE("/api/v1/permissions/groups/{group_id}", {
       params: { path: { group_id: groupId } },
       headers: bearer(token),
     }),
