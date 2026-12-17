@@ -9,7 +9,7 @@ import { useRoleEditor } from "@/app/dashboard/permissions/roles/role/hooks";
 import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
 import { Button } from "@/core/components/ui/Button";
-import { Spinner } from "@/core/components/ui/Spinner";
+import { PageSpinner, SectionSpinner } from "@/core/components/ui/Spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/Tabs";
 import { createRole, deleteRole } from "@/core/permissions/client";
 import { PermissionsBreadcrumb } from "@/core/permissions/components/layout/PermissionsBreadcrumb";
@@ -61,11 +61,7 @@ export default function RolePage() {
     case "failed":
       return <Alert severity="error">{t("loadFailed")}</Alert>;
     case "loading":
-      return (
-        <div className="flex justify-center py-24">
-          <Spinner />
-        </div>
-      );
+      return <PageSpinner />;
   }
 
   const { role, checked, saveStatus } = state;
@@ -178,13 +174,7 @@ export default function RolePage() {
         </TabsContent>
         <TabsContent value="permissions">
           {permissionList.status === "loading" && (
-            <div
-              role="status"
-              aria-label={t("permissionsLoading")}
-              className="flex justify-center py-8"
-            >
-              <Spinner size="md" />
-            </div>
+            <SectionSpinner label={t("permissionsLoading")} />
           )}
           {permissionList.status === "failed" && (
             <Alert severity="error">{t("permissionsFailed")}</Alert>
