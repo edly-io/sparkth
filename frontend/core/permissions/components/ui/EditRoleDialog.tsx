@@ -56,6 +56,7 @@ function DetailsForm({
   onClose: () => void;
 }) {
   const t = useTranslations("permissions.roles");
+  const tForm = useTranslations("permissions.form");
   const [name, setName] = useState(role.name);
   const [description, setDescription] = useState(role.description ?? "");
   const { submitting, nameError, failed, handleSubmit } = useFormSubmit(t("form.nameTaken"));
@@ -90,7 +91,7 @@ function DetailsForm({
       )}
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={onClose} disabled={submitting}>
-          {t("cancel")}
+          {tForm("cancel")}
         </Button>
         <Button type="submit" loading={submitting} disabled={!name.trim() || !changed}>
           {t("edit.save")}

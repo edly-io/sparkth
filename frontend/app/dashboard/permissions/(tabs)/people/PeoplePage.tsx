@@ -155,7 +155,7 @@ function AssigneeList({
   onRevoked: () => void;
 }) {
   const t = useTranslations("permissions.people");
-  const tRoles = useTranslations("permissions.roles");
+  const tForm = useTranslations("permissions.form");
   const getScopeLabel = useScopeLabel();
   const { token, user } = useAuth();
   const [{ search, roleIds, scopes }] = useState(initialFilters);
@@ -251,7 +251,7 @@ function AssigneeList({
               }
               confirmLabel={t("revoke.button")}
               pendingLabel={t("revoke.pending")}
-              cancelLabel={tRoles("cancel")}
+              cancelLabel={tForm("cancel")}
               errorMessage={t("revoke.failed")}
               onConfirm={() => confirmRevoke(revoking)}
               onClose={() => setRevoking(null)}

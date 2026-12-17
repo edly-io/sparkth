@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   assignRoleToGroups,
   assignRoleToUsers,
+  createGroup,
   createRole,
   deleteRole,
   getGroup,
@@ -91,6 +92,22 @@ describe("listGroups", () => {
     expect(new URL(request.url).pathname).toBe("/api/v1/permissions/groups");
     expect(request.headers.get("authorization")).toBe("Bearer test-token");
     expect(result).toEqual(groups);
+  });
+});
+
+describe("createGroup", () => {
+  it("POSTs the name and description to /api/v1/permissions/groups and returns the new group", async () => {
+    const created = { id: 7, name: "CS staff", description: null, member_count: 0, role_count: 0 };
+    const spy = mockFetch(created, 201);
+
+    const result = await createGroup("test-token", { name: "CS staff", description: null });
+
+    const request = sentRequest(spy);
+    expect(request.method).toBe("POST");
+    expect(new URL(request.url).pathname).toBe("/api/v1/permissions/groups");
+    expect(await request.json()).toEqual({ name: "CS staff", description: null });
+    expect(request.headers.get("authorization")).toBe("Bearer test-token");
+    expect(result).toEqual(created);
   });
 });
 

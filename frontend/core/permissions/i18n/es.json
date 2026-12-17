@@ -248,12 +248,12 @@
             "noMatches": "No hay cambios en este periodo."
           }
         }
-      },
-      "cancel": "Cancelar"
+      }
     },
     "form": {
       "name": "Nombre",
-      "description": "Descripción"
+      "description": "Descripción",
+      "cancel": "Cancelar"
     },
     "groups": {
       "label": "Grupos",
@@ -263,6 +263,17 @@
       "detail": {
         "notFound": "Este grupo no existe.",
         "loadFailed": "No se pudo cargar el grupo. Inténtalo de nuevo más tarde."
+      },
+      "intro": "Todas las personas de un grupo reciben los roles del grupo. Abre un grupo para gestionar sus miembros y roles.",
+      "create": {
+        "button": "Crear grupo",
+        "title": "Crear grupo",
+        "intro": "Ponle un nombre que describa a quienes lo forman.",
+        "submit": "Crear",
+        "failed": "No se pudo crear el grupo. Inténtalo de nuevo."
+      },
+      "form": {
+        "nameTaken": "Ya existe un grupo con este nombre."
       }
     },
     "assign": {
@@ -335,7 +346,6 @@
       },
       "next": "Siguiente",
       "back": "Atrás",
-      "cancel": "Cancelar",
       "errors": {
         "alreadyAssigned": "Un usuario o grupo seleccionado ya tiene este rol en este ámbito, así que no se asignó nada. Vuelve al primer paso y quítalo.",
         "notAllowedAtScope": "Un permiso de este rol no se puede dar en el ámbito que elegiste. Elige otro ámbito.",

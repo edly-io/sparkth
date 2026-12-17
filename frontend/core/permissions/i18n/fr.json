@@ -248,12 +248,12 @@
             "noMatches": "Aucune modification sur cette période."
           }
         }
-      },
-      "cancel": "Annuler"
+      }
     },
     "form": {
       "name": "Nom",
-      "description": "Description"
+      "description": "Description",
+      "cancel": "Annuler"
     },
     "groups": {
       "label": "Groupes",
@@ -263,6 +263,17 @@
       "detail": {
         "notFound": "Ce groupe n'existe pas.",
         "loadFailed": "Impossible de charger le groupe. Réessayez plus tard."
+      },
+      "intro": "Chaque membre d'un groupe reçoit les rôles du groupe. Ouvrez un groupe pour gérer ses membres et ses rôles.",
+      "create": {
+        "button": "Créer un groupe",
+        "title": "Créer un groupe",
+        "intro": "Nommez-le d'après les personnes qui en font partie.",
+        "submit": "Créer",
+        "failed": "Impossible de créer le groupe. Réessayez."
+      },
+      "form": {
+        "nameTaken": "Un groupe porte déjà ce nom."
       }
     },
     "assign": {
@@ -335,7 +346,6 @@
       },
       "next": "Suivant",
       "back": "Retour",
-      "cancel": "Annuler",
       "errors": {
         "alreadyAssigned": "Un utilisateur ou un groupe sélectionné a déjà ce rôle dans cette portée, donc rien n'a été attribué. Revenez à la première étape et retirez-le.",
         "notAllowedAtScope": "Une permission de ce rôle ne peut pas être donnée dans la portée choisie. Choisissez une autre portée.",

@@ -248,12 +248,12 @@
             "noMatches": "No changes in this period."
           }
         }
-      },
-      "cancel": "Cancel"
+      }
     },
     "form": {
       "name": "Name",
-      "description": "Description"
+      "description": "Description",
+      "cancel": "Cancel"
     },
     "groups": {
       "label": "Groups",
@@ -263,6 +263,17 @@
       "detail": {
         "notFound": "This group doesn't exist.",
         "loadFailed": "Couldn't load the group. Try again later."
+      },
+      "intro": "Everyone in a group gets the roles the group has. Open a group to manage its members and roles.",
+      "create": {
+        "button": "Create group",
+        "title": "Create group",
+        "intro": "Name it after the people in it.",
+        "submit": "Create",
+        "failed": "Couldn't create the group. Try again."
+      },
+      "form": {
+        "nameTaken": "A group with this name already exists."
       }
     },
     "assign": {
@@ -335,7 +346,6 @@
       },
       "next": "Next",
       "back": "Back",
-      "cancel": "Cancel",
       "errors": {
         "alreadyAssigned": "A user or group you selected already has this role at this scope, so nothing was assigned. Return to the first step and remove them.",
         "notAllowedAtScope": "A permission in this role can't be given at the scope you chose. Choose a different scope.",
