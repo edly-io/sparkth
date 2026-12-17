@@ -214,8 +214,7 @@
             "ownRecords": "{name} may lose access to their own conversations, AI keys and files."
           }
         }
-      },
-      "cancel": "Cancel"
+      }
     },
     "form": {
       "name": "Name",
@@ -328,7 +327,6 @@
       },
       "next": "Next",
       "back": "Back",
-      "cancel": "Cancel",
       "errors": {
         "alreadyAssigned": "A user or group you selected already has this role at this scope, so nothing was assigned. Return to the first step and remove them.",
         "notAllowedAtScope": "This role can't be given at the scope you chose. Return to the previous step and choose a different scope.",

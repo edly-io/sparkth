@@ -19,6 +19,7 @@ export function DeleteRoleDialog({
   onClose: () => void;
 }) {
   const t = useTranslations("permissions.roles");
+  const tForm = useTranslations("permissions.form");
   const format = useFormatter();
   const holders = getRoleHolders(role, t);
   return (
@@ -31,7 +32,7 @@ export function DeleteRoleDialog({
       }
       confirmLabel={t("delete.confirm")}
       pendingLabel={t("delete.pending")}
-      cancelLabel={t("cancel")}
+      cancelLabel={tForm("cancel")}
       errorMessage={t("delete.failed")}
       onConfirm={onConfirm}
       onClose={onClose}
