@@ -82,7 +82,7 @@ async def _stream(service: MagicMock | None = None, section_selection: SectionSe
             _conversation(),
             service or _service(),
             1,
-            analytics=AnalyticsAttribution(provider="openai", actor_id="1"),
+            analytics=AnalyticsAttribution("conv-1", "openai", "gpt-4o", "1"),
             planner_setup=PLANNER,
         ).stream():
             pass

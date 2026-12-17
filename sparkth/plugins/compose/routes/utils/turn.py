@@ -31,6 +31,7 @@ from sparkth.plugins.compose.analytics import (
     executed_tools_from,
     record_turn_failed,
 )
+from sparkth.plugins.compose.analytics.utils import ServedTurn
 from sparkth.plugins.compose.constants import LLM_PROVIDER_API_ERRORS
 from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.context.files import FileContext
@@ -551,14 +552,15 @@ def _schedule_turn_served_analytics(
     response_metadata = response.get("metadata") or {}
     executions = response_metadata.get("tool_executions") or []
     turn_analytics.schedule_turn_served(
-        rag_used=bool(response.get("section_selections")),
-        streamed=False,
-        executed_tools=executed_tools_from(executions),
-        occurred_at=occurred_at,
-        routing=response["routing"],
-        agents=response_metadata.get("agents") or [],
-        routed_to_agent_in_progress=routed_to_agent_in_progress,
-        returned_to_planner=response.get("was_returned_to_planner", False),
+        ServedTurn(
+            executed_tools=executed_tools_from(executions),
+            occurred_at=occurred_at,
+            rag_used=bool(response.get("section_selections")),
+            routing=response["routing"],
+            agents=response_metadata.get("agents") or [],
+            routed_to_agent_in_progress=routed_to_agent_in_progress,
+            was_returned_to_planner=response.get("was_returned_to_planner", False),
+        )
     )
     # Nothing records when a step's search returned; the reply's is the nearest moment.
     for section_selection in response.get("section_selections") or []:
