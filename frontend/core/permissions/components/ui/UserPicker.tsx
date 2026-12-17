@@ -14,7 +14,7 @@ import type { SelectedUser } from "@/core/permissions/types";
 
 /**
  * A search for users by name, username or email. With `multiple` it adds each user chosen to a
- * list, up to the most that can be added at once; without, it chooses one and shows them in the box.
+ * list, up to the most one assignment takes; without, it chooses one and shows them in the box.
  */
 export function UserPicker({
   label,

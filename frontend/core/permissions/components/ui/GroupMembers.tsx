@@ -201,8 +201,8 @@ function RemoveMemberDialog({
 }
 
 /**
- * A group's members, oldest first, with Show more for the rest. Loads them a page at a time and,
- * when allowed, removes a member after asking.
+ * A group's members, oldest first, with Show more for the rest. Loads them a page at a time, again
+ * when `reloadKey` changes, and, when allowed, removes a member after asking.
  */
 export function GroupMembers({
   groupId,
@@ -210,12 +210,15 @@ export function GroupMembers({
   memberCount,
   canRemove,
   onRemoved,
+  reloadKey,
 }: {
   groupId: number;
   groupName: string;
   memberCount: number;
   canRemove: boolean;
   onRemoved: () => void;
+  /** Changing it loads the members again, after the caller has changed them. */
+  reloadKey?: number;
 }) {
   const t = useTranslations("permissions.groups.members");
   const { token } = useAuth();
@@ -224,7 +227,12 @@ export function GroupMembers({
       listGroupMembers(activeToken, groupId, page),
     [groupId],
   );
-  const { list, loadMore, remove } = usePagedList(token, loadMembers, GROUP_MEMBERS_PAGE_SIZE);
+  const { list, loadMore, remove } = usePagedList(
+    token,
+    loadMembers,
+    GROUP_MEMBERS_PAGE_SIZE,
+    reloadKey,
+  );
   const [focusTarget, setFocusTarget] = useState<FocusTarget>();
   const [removing, setRemoving] = useState<GroupMemberResponse | null>(null);
 

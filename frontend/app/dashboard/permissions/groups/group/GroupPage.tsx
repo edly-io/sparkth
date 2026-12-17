@@ -47,8 +47,7 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [addingMembers, setAddingMembers] = useState(false);
-  // Changing it shows the members list afresh, with those just added.
-  const [membersVersion, setMembersVersion] = useState(0);
+  const [membersReloadKey, setMembersReloadKey] = useState(0);
   const [tab, setTab] = useState<(typeof TABS)[number]>("members");
   const groupScope = { scope: "group", scopeObjectId: String(groupId) };
   const [canEdit, canDelete, canRemoveMembers, canAddMembers, canFindUsers] = usePermissionChecks(
@@ -84,8 +83,8 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
   const addMembers = async (userIds: number[]) => {
     await addGroupMembers(token, group.id, userIds);
     setAddingMembers(false);
-    setMembersVersion((version) => version + 1);
-    // Someone already a member is added again unchanged, so the group says how many it has now.
+    setMembersReloadKey((key) => key + 1);
+    // Some of the users picked may be members already, so ask the group how many it has now.
     getGroup(token, group.id)
       .then((updated) => update((current) => (current.id === updated.id ? updated : current)))
       .catch((error: unknown) => console.error(`Reloading group ${group.id} failed:`, error));
@@ -150,11 +149,11 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
             </div>
           )}
           <GroupMembers
-            key={membersVersion}
             groupId={group.id}
             groupName={group.name}
             memberCount={group.member_count}
             canRemove={canRemoveMembers}
+            reloadKey={membersReloadKey}
             onRemoved={() =>
               update((current) => ({ ...current, member_count: current.member_count - 1 }))
             }

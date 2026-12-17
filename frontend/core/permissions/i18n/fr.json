@@ -416,7 +416,7 @@
         "searching": "Recherche…",
         "searchFailed": "Impossible de rechercher des utilisateurs. Réessayez.",
         "noMatches": "Aucun utilisateur ne correspond à « {search} ». Un utilisateur a besoin d'un compte Sparkth pour recevoir un rôle.",
-        "limitReached": "Vous avez ajouté {max, number} utilisateurs, le maximum que vous pouvez ajouter en une fois.",
+        "limitReached": "Vous avez ajouté {max, number} utilisateurs, le maximum pour une attribution.",
         "selectedLabel": "Utilisateurs choisis"
       },
       "plugins": {

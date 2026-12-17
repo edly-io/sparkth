@@ -35,6 +35,7 @@ const PROPS = {
   memberCount: 2,
   canRemove: false,
   onRemoved: vi.fn(),
+  reloadKey: 0,
 };
 
 function renderMembers(props: Partial<typeof PROPS> = {}) {
@@ -47,6 +48,20 @@ beforeEach(() => {
 });
 
 describe("GroupMembers", () => {
+  it("loads the members again when reloadKey changes", async () => {
+    listGroupMembers.mockResolvedValueOnce(members(1)).mockResolvedValueOnce(members(2));
+    const { rerender } = renderMembers({ reloadKey: 0 });
+    expect(await screen.findByRole("row", { name: /Person 1/ })).toBeInTheDocument();
+
+    rerender(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>
+        <GroupMembers {...PROPS} reloadKey={1} />
+      </NextIntlClientProvider>,
+    );
+
+    expect(await screen.findByRole("row", { name: /Person 2/ })).toBeInTheDocument();
+  });
+
   it("lists each member with their username and when they were added", async () => {
     listGroupMembers.mockResolvedValue(members(2));
     renderMembers();
