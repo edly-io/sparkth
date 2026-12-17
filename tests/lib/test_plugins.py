@@ -34,6 +34,7 @@ class TestPluginsPublicApi:
             "PluginDisabledError",
             "PluginResponse",
             "disabled_plugin_names",
+            "get_allowed_plugin_names",
             "get_disabled_plugins",
             "load_plugin_config",
             "PluginNotConfiguredError",

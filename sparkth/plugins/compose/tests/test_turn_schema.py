@@ -41,10 +41,7 @@ def test_the_event_stream_schema_describes_every_status_event_in_full(path: str)
 
     assert set(events) == {event.__name__ for event in StreamStatusEvent.__subclasses__()}
     assert "$ref" not in json.dumps(events)
-    assert events["DocumentSectionProcessingEvent"]["properties"]["status"]["enum"] == [
-        "scanning_section",
-        "section_confirmed",
-    ]
+    assert events["ContextUpdatedEvent"]["properties"]["status"]["const"] == "context_updated"
 
 
 class TestTheRequestMustCarryAUserTurn:

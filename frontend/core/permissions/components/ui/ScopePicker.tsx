@@ -62,7 +62,7 @@ export function ScopePicker({
   value,
   onChange,
 }: {
-  /** The scopes the role can be assigned at. */
+  /** The scopes offered for the role. */
   scopes: ScopeName[];
   objects: ObjectsByScope;
   value: Scope | null;
