@@ -96,11 +96,6 @@ describe("GroupMembers", () => {
     renderMembers({ memberCount: 0 });
 
     expect(await screen.findByText("This group has no members yet.")).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "Members get every role this group has, and lose them as soon as they are removed.",
-      ),
-    ).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 

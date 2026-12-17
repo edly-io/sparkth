@@ -332,6 +332,20 @@ describe("GroupPage", () => {
     expect(screen.queryByRole("button", { name: "Add members" })).not.toBeInTheDocument();
   });
 
+  it("explains the members beside Add members, already while they load", async () => {
+    getGroup.mockResolvedValue(reviewers);
+    listGroupMembers.mockReturnValue(new Promise(() => {}));
+    renderWithIntl(<GroupPage />);
+
+    const intro = await screen.findByText(
+      "Members get every role this group has, and lose them as soon as they are removed.",
+    );
+    expect(intro.parentElement).toContainElement(
+      screen.getByRole("button", { name: "Add members" }),
+    );
+    expect(screen.getByRole("status", { name: "Loading the members…" })).toBeInTheDocument();
+  });
+
   it("adds the users picked, then shows the members and their count again", async () => {
     getGroup
       .mockResolvedValueOnce(reviewers)

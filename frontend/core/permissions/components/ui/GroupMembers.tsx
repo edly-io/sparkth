@@ -259,7 +259,6 @@ export function GroupMembers({
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">{t("intro")}</p>
       {list.entries.length === 0 && !list.hasNextPage && (
         <p
           ref={focusTarget === EMPTY_MESSAGE ? focusElement : undefined}

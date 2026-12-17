@@ -140,14 +140,15 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
           ))}
         </TabsList>
         <TabsContent value="members" className="space-y-4">
-          {canAddMembers && canFindUsers && (
-            <div className="flex justify-end">
-              <Button size="sm" onClick={() => setAddingMembers(true)}>
+          <div className="flex items-center justify-between gap-4">
+            <p className="text-sm text-muted-foreground">{t("members.intro")}</p>
+            {canAddMembers && canFindUsers && (
+              <Button size="sm" className="shrink-0" onClick={() => setAddingMembers(true)}>
                 <UserPlus className="mr-1 h-4 w-4" aria-hidden="true" />
                 {t("members.add.button")}
               </Button>
-            </div>
-          )}
+            )}
+          </div>
           <GroupMembers
             groupId={group.id}
             groupName={group.name}
