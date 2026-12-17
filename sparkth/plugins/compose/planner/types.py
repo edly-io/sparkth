@@ -11,7 +11,7 @@ from sparkth.lib.audit.events import AuditModelInfo
 from sparkth.lib.rag import SectionSelection
 from sparkth.plugins.compose.constants import MAX_PLAN_STEPS
 from sparkth.plugins.compose.context import Context
-from sparkth.plugins.compose.enums import StepOutcome
+from sparkth.plugins.compose.enums import ApprovalAnswer, StepOutcome
 from sparkth.plugins.compose.lib.hooks import Agent
 
 
@@ -129,6 +129,7 @@ class PlannerSetup:
         context: What the turn's model calls read besides the conversation.
         agent_in_progress: The agent working on a step in progress, or None.
         approved_call: The call of the agent in progress that the author approved, or None.
+        approval_answer: How the author's message answered the question about a proposed call, or None.
     """
 
     agents: Sequence[Agent]
@@ -137,3 +138,4 @@ class PlannerSetup:
     context: Context = field(default_factory=Context)
     agent_in_progress: str | None = None
     approved_call: AgentProposedCall | None = None
+    approval_answer: ApprovalAnswer | None = None

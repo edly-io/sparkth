@@ -662,6 +662,8 @@ class ComposeStreamProcessor:
             agents=agents,
             routed_to_agent_in_progress=self.planner_setup.agent_in_progress is not None,
             returned_to_planner=returned_to_planner,
+            call_proposed=agent_proposed_call is not None,
+            approval_answer=self.planner_setup.approval_answer,
             stopped_at=stopped_at,
         )
 

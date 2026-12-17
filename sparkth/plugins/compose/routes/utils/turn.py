@@ -55,6 +55,7 @@ from sparkth.plugins.compose.planner.types import NonStreamedReply
 from sparkth.plugins.compose.routes.dependencies import TurnDependencies
 from sparkth.plugins.compose.routes.utils import (
     get_agent_in_progress_or_none,
+    get_approval_answer_or_none,
     get_approved_call_or_none,
     get_saved_value_or_none,
 )
@@ -430,6 +431,7 @@ async def _create_planner_setup(
         - ``context``: The turn's context.
         - ``agent_in_progress``: The agent working on a step in progress, if any.
         - ``approved_call``: The call of that agent the author approved, if any.
+        - ``approval_answer``: How the author's message answered the question about a proposed call, if any.
     """
     # The planner picks who answers. The small model is quicker and cheaper; the reply's model follows the
     # planner's rules more closely.
@@ -450,13 +452,19 @@ async def _create_planner_setup(
     author_message = turn.request.messages[-1].content
     # Only the agent that proposed the call can run it, so the call cannot be approved once that agent is gone.
     is_approval_possible = agent_in_progress is not None and isinstance(author_message, str)
+    approved_call = (
+        get_approved_call_or_none(conversation_messages, cast(str, author_message)) if is_approval_possible else None
+    )
+    # A message that is not plain text is neither the Confirm nor the Cancel choice.
+    answer_text = author_message if isinstance(author_message, str) else ""
     return PlannerSetup(
         agents,
         planner_llm,
         existing_plan,
         context,
         agent_in_progress,
-        get_approved_call_or_none(conversation_messages, cast(str, author_message)) if is_approval_possible else None,
+        approved_call,
+        get_approval_answer_or_none(conversation_messages, answer_text, approved_call),
     )
 
 
@@ -534,10 +542,7 @@ async def _complete_reply(
         tokens_used=tokens_used,
         metadata=reply.metadata,
     )
-    routed_to_agent_in_progress = planner_setup.agent_in_progress is not None
-    _schedule_turn_served_analytics(
-        turn.turn_analytics, reply, routed_to_agent_in_progress, assistant_message.created_at
-    )
+    _schedule_turn_served_analytics(turn.turn_analytics, reply, planner_setup, assistant_message.created_at)
 
     return ConversationTurnResponse(
         message=ChatMessage(
@@ -556,7 +561,7 @@ async def _complete_reply(
 def _schedule_turn_served_analytics(
     turn_analytics: ComposeTurnAnalytics,
     reply: NonStreamedReply,
-    routed_to_agent_in_progress: bool,
+    planner_setup: PlannerSetup,
     occurred_at: datetime,
 ) -> None:
     """Queue the analytics of a reply that was not streamed.
@@ -564,7 +569,7 @@ def _schedule_turn_served_analytics(
     Args:
         turn_analytics: Queues the turn's analytics events.
         reply: What the turn returned.
-        routed_to_agent_in_progress: Whether the message went straight to the agent working on a step in progress.
+        planner_setup: What the turn's planner and agents were built from.
         occurred_at: When the reply was stored.
     """
     turn_analytics.schedule_turn_served(
@@ -574,8 +579,10 @@ def _schedule_turn_served_analytics(
             rag_used=bool(reply.section_selections),
             routing=reply.routing,
             agents=reply.agents,
-            routed_to_agent_in_progress=routed_to_agent_in_progress,
+            routed_to_agent_in_progress=planner_setup.agent_in_progress is not None,
             returned_to_planner=reply.returned_to_planner,
+            call_proposed="agent_proposed_call" in reply.metadata,
+            approval_answer=planner_setup.approval_answer,
         )
     )
     # Nothing records when a step's search returned; the reply's is the nearest moment.
