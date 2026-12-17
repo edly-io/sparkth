@@ -148,15 +148,50 @@ describe("ScopePicker", () => {
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   });
 
-  it("asks for the owner of a scope a plugin registered under user", async () => {
-    PLUGIN_PERMISSION_SCOPES.set("compose", [
-      { name: "conversation", parent: "user", listObjects: vi.fn() },
+  it("chooses an object of a plugin's scope, picked from its owner's", async () => {
+    listUsers.mockResolvedValue([
+      { id: 17, name: "Sara Ahmed", username: "sara", email: "sara@example.com" },
     ]);
-    renderWithIntl(<Picker scopes={["global", "conversation"]} />);
+    const listObjects = vi.fn().mockResolvedValue([{ id: "abc", name: "Week 1 quiz" }]);
+    PLUGIN_PERMISSION_SCOPES.set("compose", [
+      { name: "conversation", parent: "user", listObjects },
+    ]);
+    const onChange = vi.fn();
+    renderWithIntl(<Picker scopes={["global", "conversation"]} onChange={onChange} />);
 
     await userEvent.click(screen.getByRole("radio", { name: "Conversation" }));
+    await userEvent.type(screen.getByRole("combobox", { name: "Which user" }), "sa");
+    await userEvent.click(await screen.findByRole("option", { name: /Sara Ahmed/ }));
+    await userEvent.click(await screen.findByRole("combobox", { name: "Which conversation" }));
+    await userEvent.click(screen.getByRole("option", { name: "Week 1 quiz" }));
 
-    expect(screen.getByRole("combobox", { name: "Which user" })).toBeInTheDocument();
+    expect(listObjects).toHaveBeenCalledWith("test-token", "17");
+    expect(onChange).toHaveBeenLastCalledWith({
+      name: "conversation",
+      object: { id: "abc", name: "Week 1 quiz" },
+      parent: { id: "17", name: "Sara Ahmed" },
+    });
+  });
+
+  it("shows the owner and object of a plugin's scope chosen earlier", async () => {
+    const listObjects = vi.fn().mockResolvedValue([{ id: "abc", name: "Week 1 quiz" }]);
+    PLUGIN_PERMISSION_SCOPES.set("compose", [
+      { name: "conversation", parent: "user", listObjects },
+    ]);
+    const chosen: Scope = {
+      name: "conversation",
+      object: { id: "abc", name: "Week 1 quiz" },
+      parent: { id: "17", name: "Sara Ahmed" },
+    };
+
+    renderWithIntl(
+      <ScopePicker scopes={["conversation"]} objects={{}} value={chosen} onChange={vi.fn()} />,
+    );
+
+    expect(screen.getByRole("combobox", { name: "Which user" })).toHaveValue("Sara Ahmed");
+    expect(await screen.findByRole("combobox", { name: "Which conversation" })).toHaveValue(
+      "Week 1 quiz",
+    );
   });
 
   it("describes a plugin's scope with what the plugin registered", () => {

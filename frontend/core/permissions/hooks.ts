@@ -65,7 +65,7 @@ export type ScopeObjectListState =
  * The objects of `pluginScope` to pick from: those of the parent `parentId`, or all of them when the
  * scope has no parent. Idle until there is a token and, for a scope with a parent, a parent.
  */
-export function useScopeObjects(
+export function useScopeObjectList(
   pluginScope: PluginPermissionScope,
   parentId: string | undefined,
   token: string | null,

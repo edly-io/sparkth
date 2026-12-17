@@ -14,26 +14,31 @@ vi.mock("@/core/users/client", () => ({ listUsers }));
 const listObjects = vi.fn<PluginPermissionScope["listObjects"]>();
 const CONVERSATION: PluginPermissionScope = { name: "conversation", parent: "user", listObjects };
 const SARA = { id: 17, name: "Sara Ahmed", username: "sara", email: "sara@example.com" };
+const SARA_AS_OWNER: ScopeObject = { id: "17", name: "Sara Ahmed" };
+const WEEK_1_QUIZ: ScopeObject = { id: "abc", name: "Week 1 quiz" };
 
-/** A picker that keeps its own choice and reports every change to `onChange`. */
+/** A picker that keeps its own choice, its object and parent, and reports every change to `onChange`. */
 function Picker({
   pluginScope = CONVERSATION,
-  initialChoice = null,
+  initialParent = null,
+  initialObject = null,
   onChange = () => {},
 }: {
   pluginScope?: PluginPermissionScope;
-  initialChoice?: ScopeObject | null;
-  onChange?: (object: ScopeObject | null) => void;
+  initialParent?: ScopeObject | null;
+  initialObject?: ScopeObject | null;
+  onChange?: (object: ScopeObject | null, parent: ScopeObject | null) => void;
 }) {
-  const [choice, setChoice] = useState<ScopeObject | null>(initialChoice);
+  const [choice, setChoice] = useState({ object: initialObject, parent: initialParent });
   return (
     <PluginScopeObjectPicker
       pluginScope={pluginScope}
       objects={{ group: [{ id: "3", name: "CS staff" }] }}
-      value={choice}
-      onChange={(next) => {
-        setChoice(next);
-        onChange(next);
+      parent={choice.parent}
+      value={choice.object}
+      onChange={(object, parent) => {
+        setChoice({ object, parent });
+        onChange(object, parent);
       }}
     />
   );
@@ -55,7 +60,7 @@ describe("PluginScopeObjectPicker", () => {
     renderWithIntl(<Picker />);
 
     expect(screen.getByRole("combobox", { name: "Which user" })).toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: "Conversation" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Which conversation" })).not.toBeInTheDocument();
     expect(listObjects).not.toHaveBeenCalled();
   });
 
@@ -65,11 +70,11 @@ describe("PluginScopeObjectPicker", () => {
     renderWithIntl(<Picker onChange={onChange} />);
 
     await pickSara();
-    await userEvent.click(await screen.findByRole("combobox", { name: "Conversation" }));
+    await userEvent.click(await screen.findByRole("combobox", { name: "Which conversation" }));
     await userEvent.click(screen.getByRole("option", { name: "Week 1 quiz" }));
 
     expect(listObjects).toHaveBeenCalledWith("test-token", "17");
-    expect(onChange).toHaveBeenLastCalledWith({ id: "abc", name: "Week 1 quiz" });
+    expect(onChange).toHaveBeenLastCalledWith(WEEK_1_QUIZ, SARA_AS_OWNER);
   });
 
   it("names an object that has no name Untitled", async () => {
@@ -78,10 +83,10 @@ describe("PluginScopeObjectPicker", () => {
     renderWithIntl(<Picker onChange={onChange} />);
 
     await pickSara();
-    await userEvent.click(await screen.findByRole("combobox", { name: "Conversation" }));
+    await userEvent.click(await screen.findByRole("combobox", { name: "Which conversation" }));
     await userEvent.click(screen.getByRole("option", { name: "Untitled" }));
 
-    expect(onChange).toHaveBeenLastCalledWith({ id: "def", name: "Untitled" });
+    expect(onChange).toHaveBeenLastCalledWith({ id: "def", name: "Untitled" }, SARA_AS_OWNER);
   });
 
   it("says so when the owner has nothing to pick", async () => {
@@ -91,7 +96,7 @@ describe("PluginScopeObjectPicker", () => {
     await pickSara();
 
     expect(await screen.findByText("There is nothing to pick here.")).toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: "Conversation" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Which conversation" })).not.toBeInTheDocument();
   });
 
   it("says so when the list cannot be loaded", async () => {
@@ -111,23 +116,25 @@ describe("PluginScopeObjectPicker", () => {
     const onChange = vi.fn();
     renderWithIntl(<Picker onChange={onChange} />);
     await pickSara();
-    await userEvent.click(await screen.findByRole("combobox", { name: "Conversation" }));
+    await userEvent.click(await screen.findByRole("combobox", { name: "Which conversation" }));
     await userEvent.click(screen.getByRole("option", { name: "Week 1 quiz" }));
 
     await userEvent.type(screen.getByRole("combobox", { name: "Which user" }), "x");
 
-    expect(onChange).toHaveBeenLastCalledWith(null);
-    expect(screen.queryByRole("combobox", { name: "Conversation" })).not.toBeInTheDocument();
+    expect(onChange).toHaveBeenLastCalledWith(null, null);
+    expect(screen.queryByRole("combobox", { name: "Which conversation" })).not.toBeInTheDocument();
   });
 
-  it("forgets an object chosen earlier when it opens with no owner picked", () => {
-    const onChange = vi.fn();
+  it("shows the owner and object it is given, with that owner's objects to pick from", async () => {
+    listObjects.mockResolvedValue([WEEK_1_QUIZ]);
 
-    renderWithIntl(
-      <Picker initialChoice={{ id: "abc", name: "Week 1 quiz" }} onChange={onChange} />,
+    renderWithIntl(<Picker initialParent={SARA_AS_OWNER} initialObject={WEEK_1_QUIZ} />);
+
+    expect(screen.getByRole("combobox", { name: "Which user" })).toHaveValue("Sara Ahmed");
+    expect(await screen.findByRole("combobox", { name: "Which conversation" })).toHaveValue(
+      "Week 1 quiz",
     );
-
-    expect(onChange).toHaveBeenCalledWith(null);
+    expect(listObjects).toHaveBeenCalledWith("test-token", "17");
   });
 
   it("lists the latest owner's objects when an earlier owner's list arrives late", async () => {
@@ -147,10 +154,10 @@ describe("PluginScopeObjectPicker", () => {
     await userEvent.clear(screen.getByRole("combobox", { name: "Which user" }));
     await userEvent.type(screen.getByRole("combobox", { name: "Which user" }), "om");
     await userEvent.click(await screen.findByRole("option", { name: /Omar Khan/ }));
-    await screen.findByRole("combobox", { name: "Conversation" });
+    await screen.findByRole("combobox", { name: "Which conversation" });
     await act(async () => answerForSara([{ id: "sara-1", name: "Sara's notes" }]));
 
-    await userEvent.click(screen.getByRole("combobox", { name: "Conversation" }));
+    await userEvent.click(screen.getByRole("combobox", { name: "Which conversation" }));
     expect(screen.getByRole("option", { name: "Omar's notes" })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "Sara's notes" })).not.toBeInTheDocument();
   });
@@ -162,7 +169,7 @@ describe("PluginScopeObjectPicker", () => {
     await userEvent.click(screen.getByRole("combobox", { name: "Which group" }));
     await userEvent.click(screen.getByRole("option", { name: "CS staff" }));
 
-    expect(await screen.findByRole("combobox", { name: "Conversation" })).toBeInTheDocument();
+    expect(await screen.findByRole("combobox", { name: "Which conversation" })).toBeInTheDocument();
     expect(listObjects).toHaveBeenCalledWith("test-token", "3");
   });
 
@@ -170,7 +177,7 @@ describe("PluginScopeObjectPicker", () => {
     listObjects.mockResolvedValue([{ id: "abc", name: "Week 1 quiz" }]);
     renderWithIntl(<Picker pluginScope={{ name: "conversation", listObjects }} />);
 
-    expect(await screen.findByRole("combobox", { name: "Conversation" })).toBeInTheDocument();
+    expect(await screen.findByRole("combobox", { name: "Which conversation" })).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Which user" })).not.toBeInTheDocument();
     expect(listObjects).toHaveBeenCalledWith("test-token", undefined);
   });

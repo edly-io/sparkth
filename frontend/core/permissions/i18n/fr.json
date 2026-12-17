@@ -326,6 +326,7 @@
           "noMatches": "Aucun utilisateur ne correspond à « {search} »."
         },
         "objects": {
+          "which": "Sélection : {scope}",
           "placeholder": "Rechercher par nom",
           "listLabel": "Résultats",
           "showAll": "Tout afficher",

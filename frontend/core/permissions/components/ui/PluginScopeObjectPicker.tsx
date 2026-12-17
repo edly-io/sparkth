@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
@@ -10,11 +10,7 @@ import {
   ScopeObjectSearch,
   UserScopeObjectSearch,
 } from "@/core/permissions/components/ui/ScopeObjectSearch";
-import {
-  useScopeLabel,
-  useScopeObjects,
-  type ScopeObjectListState,
-} from "@/core/permissions/hooks";
+import { useScopeObjectList, type ScopeObjectListState } from "@/core/permissions/hooks";
 import type { ObjectsByScope, ScopeObject } from "@/core/permissions/types";
 import type { PluginPermissionScope } from "@/lib/permissions/slots";
 
@@ -22,34 +18,27 @@ import type { PluginPermissionScope } from "@/lib/permissions/slots";
 export function PluginScopeObjectPicker({
   pluginScope,
   objects,
+  parent,
   value,
   onChange,
 }: {
   pluginScope: PluginPermissionScope;
   /** The objects each core scope can name, which a parent is picked from. */
   objects: ObjectsByScope;
+  parent: ScopeObject | null;
   value: ScopeObject | null;
-  onChange: (object: ScopeObject | null) => void;
+  onChange: (object: ScopeObject | null, parent: ScopeObject | null) => void;
 }) {
   const t = useTranslations("permissions.assign");
   const { token } = useAuth();
-  const getScopeLabel = useScopeLabel();
-  const [parent, setParent] = useState<ScopeObject | null>(null);
   const parentScope = pluginScope.parent;
   const parentId = parent?.id;
-  const list = useScopeObjects(pluginScope, parentId, token);
+  const list = useScopeObjectList(pluginScope, parentId, token);
   const parentLabels = parentScope ? getScopeSearchLabels(parentScope, t) : null;
   const parentOptions = parentScope ? objects[parentScope] : undefined;
 
-  // The page keeps the object across its steps but not the parent, so one without the other is dropped.
-  useEffect(() => {
-    if (parentScope && !parent && value) onChange(null);
-  }, [parentScope, parent, value, onChange]);
-
-  const changeParent = (chosen: ScopeObject | null) => {
-    setParent(chosen);
-    if (value) onChange(null);
-  };
+  // Another parent has other objects, so the object chosen goes.
+  const changeParent = (chosen: ScopeObject | null) => onChange(null, chosen);
 
   return (
     <div className="space-y-4">
@@ -64,9 +53,9 @@ export function PluginScopeObjectPicker({
       )}
       <ScopeObjectList
         list={list}
-        label={getScopeLabel(pluginScope.name)}
+        label={t("scope.objects.which", { scope: pluginScope.name })}
         value={value}
-        onChange={onChange}
+        onChange={(object) => onChange(object, parent)}
       />
     </div>
   );

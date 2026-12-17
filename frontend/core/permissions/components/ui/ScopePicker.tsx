@@ -93,8 +93,9 @@ export function ScopePicker({
           key={value.name}
           pluginScope={pluginScope}
           objects={objects}
+          parent={value.parent ?? null}
           value={value.object}
-          onChange={(object) => onChange({ name: value.name, object })}
+          onChange={(object, parent) => onChange({ name: value.name, object, parent })}
         />
       )}
       {value?.name === "user" && (

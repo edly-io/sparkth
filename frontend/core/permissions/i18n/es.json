@@ -326,6 +326,7 @@
           "noMatches": "Ningún usuario coincide con «{search}»."
         },
         "objects": {
+          "which": "Qué {scope}",
           "placeholder": "Buscar por nombre",
           "listLabel": "Coincidencias",
           "showAll": "Mostrar todo",
