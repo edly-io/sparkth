@@ -13,7 +13,7 @@ import {
   removeGroupMember,
   type GroupMemberPageQuery,
 } from "@/core/permissions/client";
-import { usePagedList } from "@/core/permissions/hooks";
+import { usePagedList, type PagedListState } from "@/core/permissions/hooks";
 import type { GroupMemberResponse } from "@/core/permissions/types";
 
 /** How many members the list shows before offering more. */
@@ -131,6 +131,73 @@ function GroupMembersTable({
   );
 }
 
+/** Says how many of the group's members show, with Show more when more remain. */
+function GroupMembersFooter({
+  list,
+  memberCount,
+  isFocused,
+  onShowMore,
+}: {
+  list: Extract<PagedListState<GroupMemberResponse>, { status: "loaded" }>;
+  memberCount: number;
+  isFocused: boolean;
+  onShowMore: () => void;
+}) {
+  const t = useTranslations("permissions.groups.members");
+  const tList = useTranslations("permissions.list");
+  return (
+    <>
+      {list.more === "failed" && <Alert severity="error">{tList("moreFailed")}</Alert>}
+      {(list.entries.length > 0 || list.hasNextPage) && (
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm text-muted-foreground">
+            {t("showing", { shown: list.entries.length, total: memberCount })}
+          </p>
+          {list.hasNextPage && (
+            <Button
+              ref={isFocused ? focusElement : undefined}
+              variant="outline"
+              size="sm"
+              loading={list.more === "loading"}
+              onClick={onShowMore}
+            >
+              {tList("more")}
+            </Button>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Asks before removing `member` from the group, and says so if removing fails. */
+function RemoveMemberDialog({
+  member,
+  groupName,
+  onConfirm,
+  onClose,
+}: {
+  member: GroupMemberResponse;
+  groupName: string;
+  onConfirm: () => Promise<void>;
+  onClose: () => void;
+}) {
+  const t = useTranslations("permissions.groups.members.remove");
+  const tForm = useTranslations("permissions.form");
+  return (
+    <ConfirmDialog
+      title={t("title", { name: member.name, group: groupName })}
+      description={t("description", { name: member.name })}
+      confirmLabel={t("confirm")}
+      pendingLabel={t("pending")}
+      cancelLabel={tForm("cancel")}
+      errorMessage={t("failed")}
+      onConfirm={onConfirm}
+      onClose={onClose}
+    />
+  );
+}
+
 /**
  * A group's members, oldest first, with Show more for the rest. Loads them a page at a time and,
  * when allowed, removes a member after asking.
@@ -149,8 +216,6 @@ export function GroupMembers({
   onRemoved: () => void;
 }) {
   const t = useTranslations("permissions.groups.members");
-  const tList = useTranslations("permissions.list");
-  const tForm = useTranslations("permissions.form");
   const { token } = useAuth();
   const loadMembers = useCallback(
     (activeToken: string, page: GroupMemberPageQuery) =>
@@ -202,33 +267,16 @@ export function GroupMembers({
           onRemove={canRemove ? setRemoving : undefined}
         />
       )}
-      {list.more === "failed" && <Alert severity="error">{tList("moreFailed")}</Alert>}
-      {(list.entries.length > 0 || list.hasNextPage) && (
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-sm text-muted-foreground">
-            {t("showing", { shown: list.entries.length, total: memberCount })}
-          </p>
-          {list.hasNextPage && (
-            <Button
-              ref={focusTarget === SHOW_MORE ? focusElement : undefined}
-              variant="outline"
-              size="sm"
-              loading={list.more === "loading"}
-              onClick={async () => setFocusTarget((await loadMore())?.user_id)}
-            >
-              {tList("more")}
-            </Button>
-          )}
-        </div>
-      )}
+      <GroupMembersFooter
+        list={list}
+        memberCount={memberCount}
+        isFocused={focusTarget === SHOW_MORE}
+        onShowMore={async () => setFocusTarget((await loadMore())?.user_id)}
+      />
       {removing && (
-        <ConfirmDialog
-          title={t("remove.title", { name: removing.name, group: groupName })}
-          description={t("remove.description", { name: removing.name })}
-          confirmLabel={t("remove.confirm")}
-          pendingLabel={t("remove.pending")}
-          cancelLabel={tForm("cancel")}
-          errorMessage={t("remove.failed")}
+        <RemoveMemberDialog
+          member={removing}
+          groupName={groupName}
           onConfirm={() => confirmRemove(removing)}
           onClose={() => setRemoving(null)}
         />
