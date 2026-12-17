@@ -6,12 +6,13 @@ import { PLUGIN_PERMISSION_SCOPES } from "@/lib/permissions/slots";
 import { mockFetch, sentRequest } from "@/lib/testing/fetch";
 import { renderWithIntl } from "@/lib/testing/intl";
 import en from "@/plugins/compose/src/i18n/en.json";
+import { PERMISSION_SCOPE_PARENTS } from "@/plugins/compose/src/permissions";
 import "@/plugins/compose/src/slots/scopes";
 
 describe("Compose's permission scopes", () => {
-  it("registers conversation under user", () => {
+  it("registers conversation under the parent the backend gives it", () => {
     expect(PLUGIN_PERMISSION_SCOPES.get("compose")).toMatchObject([
-      { name: "conversation", parent: "user" },
+      { name: "conversation", parent: PERMISSION_SCOPE_PARENTS.conversation },
     ]);
   });
 
