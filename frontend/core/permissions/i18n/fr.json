@@ -172,7 +172,8 @@
         "tabs": {
           "label": "Sections du rôle",
           "permissions": "Permissions",
-          "assignees": "Attributions"
+          "assignees": "Attributions",
+          "history": "Historique"
         },
         "assignees": {
           "label": "Groupes et personnes ayant ce rôle",
@@ -212,6 +213,39 @@
             "failed": "Impossible de révoquer le rôle. Réessayez.",
             "ownAccess": "Il s'agit de votre propre accès. Vous ne pourrez peut-être plus gérer les rôles ensuite.",
             "ownRecords": "{name} risque de perdre l'accès à ses propres conversations, clés d'IA et fichiers."
+          }
+        },
+        "history": {
+          "label": "Historique du rôle",
+          "loading": "Chargement de l'historique…",
+          "failed": "Impossible de charger l'historique. Réessayez plus tard.",
+          "empty": "Aucune modification enregistrée pour ce rôle pour le moment.",
+          "more": "Afficher plus",
+          "loadingMore": "Chargement",
+          "moreFailed": "Impossible d'en charger plus. Réessayez.",
+          "events": {
+            "created": "<strong>{actor}</strong> a créé le rôle",
+            "updated": "<strong>{actor}</strong> a mis à jour le rôle",
+            "renamed": "<strong>{actor}</strong> a renommé le rôle de « {from} » en « {to} »",
+            "described": "<strong>{actor}</strong> a modifié la description du rôle",
+            "renamedAndDescribed": "<strong>{actor}</strong> a renommé le rôle de « {from} » en « {to} » et modifié sa description",
+            "permissionGranted": "<strong>{actor}</strong> a accordé la permission « {permission} »",
+            "permissionRevoked": "<strong>{actor}</strong> a révoqué la permission « {permission} »",
+            "assigned": "<strong>{actor}</strong> a attribué le rôle à <strong>{name}</strong>",
+            "revoked": "<strong>{actor}</strong> a révoqué le rôle attribué à <strong>{name}</strong>",
+            "other": "<strong>{actor}</strong> a fait une autre modification"
+          },
+          "unknownPerson": "personne n° {id}",
+          "deletedGroup": "un groupe supprimé",
+          "filter": {
+            "label": "Filtrer l'historique",
+            "placeholder": "Filtrer par date, p. ex. from:2026-12-01 to:2026-12-15",
+            "clear": "Effacer le filtre",
+            "suggestions": "Suggestions de filtre",
+            "from": "À partir d'une date, au format AAAA-MM-JJ",
+            "to": "Jusqu'à une date, au format AAAA-MM-JJ",
+            "invalid": "Saisissez des dates valides au format AAAA-MM-JJ. La date de début doit être antérieure ou égale à la date de fin.",
+            "noMatches": "Aucune modification sur cette période."
           }
         }
       }
@@ -271,7 +305,7 @@
       },
       "scope": {
         "intro": "Un rôle donné pour une portée plus large couvre aussi tout ce qu'elle contient.",
-        "none": "Ce rôle ne peut être donné à aucune des portées proposées ici.",
+        "none": "Ce rôle n'a pas encore de permissions, il ne peut donc être donné nulle part. Ajoutez-lui d'abord des permissions.",
         "plugin": {
           "description": "Seulement dans un seul plugin."
         },
@@ -314,7 +348,7 @@
       "back": "Retour",
       "errors": {
         "alreadyAssigned": "Un utilisateur ou un groupe sélectionné a déjà ce rôle dans cette portée, donc rien n'a été attribué. Revenez à la première étape et retirez-le.",
-        "notAllowedAtScope": "Ce rôle ne peut pas être donné dans la portée choisie. Revenez à l'étape précédente et choisissez une autre portée.",
+        "notAllowedAtScope": "Une permission de ce rôle ne peut pas être donnée dans la portée choisie. Choisissez une autre portée.",
         "failed": "Impossible d'attribuer le rôle. Réessayez.",
         "notFound": "Le rôle, ou un utilisateur ou un groupe sélectionné, n'existe plus. Revenez aux étapes précédentes et vérifiez votre sélection.",
         "refused": "Vous n'avez pas l'autorisation d'attribuer ce rôle. Revenez à l'étape précédente et sélectionnez un autre rôle."

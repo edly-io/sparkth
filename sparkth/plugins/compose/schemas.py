@@ -7,9 +7,9 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from sparkth.plugins.compose.constants import MAX_UPLOADED_FILE_TEXT_CHARS
+from sparkth.plugins.compose.context.documents import ContextDocument
 from sparkth.plugins.compose.context.files import FileUsage
 from sparkth.plugins.compose.enums import (
-    DocumentSectionProcessingStatus,
     ResponseGenerationStatus,
     ToolExecutionStatus,
 )
@@ -148,11 +148,16 @@ class ResponseGenerationEvent(StreamStatusEvent):
     status: ResponseGenerationStatus
 
 
-class DocumentSectionProcessingEvent(StreamStatusEvent):
-    """Compose scans a document section, or confirms it for the reply."""
+class ContextUpdatedEvent(StreamStatusEvent):
+    """A turn starts with document sections in the context, or a step adds some to it.
 
-    status: DocumentSectionProcessingStatus
-    section: RagSection
+    Attributes:
+        status: The kind of event.
+        context_documents: Every document now in the context.
+    """
+
+    status: Literal["context_updated"] = "context_updated"
+    context_documents: list[ContextDocument]
 
 
 class StepEvent(StreamStatusEvent):
@@ -178,9 +183,7 @@ class ToolExecutionEvent(StreamStatusEvent):
 
 
 # Every status event a streamed reply can send.
-AnyStreamStatusEvent = (
-    ResponseGenerationEvent | DocumentSectionProcessingEvent | StepEvent | PlanEvent | ToolExecutionEvent
-)
+AnyStreamStatusEvent = ResponseGenerationEvent | ContextUpdatedEvent | StepEvent | PlanEvent | ToolExecutionEvent
 
 
 class PersistedToolCall(BaseModel):
@@ -204,6 +207,7 @@ class MessageResponse(BaseModel):
     tool_calls: list[PersistedToolCall] | None = None
     plan: PlanSnapshot | None = None
     pruned_file_usages: list[FileUsage] | None = None
+    context_documents: list[ContextDocument] | None = None
     is_error: bool = False
     stopped: bool = False
 

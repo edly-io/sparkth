@@ -5,15 +5,17 @@ from dataclasses import asdict
 from typing import Any
 
 import pytest
+from pydantic import TypeAdapter
 
 from sparkth.plugins.compose.constants import MAX_PLAN_STEPS
 from sparkth.plugins.compose.models import Message
 from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep
-from sparkth.plugins.compose.routes.utils import get_agent_in_progress_or_none, get_existing_plan_or_none
+from sparkth.plugins.compose.routes.utils import get_agent_in_progress_or_none, get_saved_value_or_none
 from sparkth.plugins.compose.tests.conftest import OTHER_AGENT, STUB_AGENT
 
 STEPS = (PlannedStep(STUB_AGENT.name, "Write the lesson"), PlannedStep(OTHER_AGENT.name, "Write an activity"))
 PLAN = ExistingPlan(STEPS, current_step=1)
+EXISTING_PLAN = TypeAdapter(ExistingPlan)
 
 
 def _reply(metadata: dict[str, Any] | None, *, is_error: bool = False) -> Message:
@@ -35,7 +37,7 @@ def _reply(metadata: dict[str, Any] | None, *, is_error: bool = False) -> Messag
 def test_a_saved_plan_reads_back_as_it_was(current: int, has_current_step_run: bool) -> None:
     plan = ExistingPlan(STEPS, current, has_current_step_run)
 
-    assert get_existing_plan_or_none([_reply({"plan": asdict(plan)})]) == plan
+    assert get_saved_value_or_none([_reply({"plan": asdict(plan)})], "plan", EXISTING_PLAN) == plan
 
 
 @pytest.mark.parametrize(
@@ -51,29 +53,29 @@ def test_a_saved_plan_reads_back_as_it_was(current: int, has_current_step_run: b
     ids=["not_a_plan", "no_steps", "half_a_step", "before_its_first_step", "past_its_last_step", "too_many_steps"],
 )
 def test_a_saved_plan_that_is_not_whole_holds_none(stored: object) -> None:
-    assert get_existing_plan_or_none([_reply({"plan": stored})]) is None
+    assert get_saved_value_or_none([_reply({"plan": stored})], "plan", EXISTING_PLAN) is None
 
 
 @pytest.mark.parametrize("metadata", [None, {}], ids=["no_metadata", "no_plan"])
 def test_metadata_without_a_plan_holds_none(metadata: dict[str, Any] | None) -> None:
-    assert get_existing_plan_or_none([_reply(metadata)]) is None
+    assert get_saved_value_or_none([_reply(metadata)], "plan", EXISTING_PLAN) is None
 
 
 def test_an_error_message_is_not_the_latest_reply() -> None:
     """A failed turn saves its partial reply, plan included, before the error message."""
     failed = _reply(None, is_error=True)
 
-    assert get_existing_plan_or_none([_reply({"plan": asdict(PLAN)}), failed]) == PLAN
+    assert get_saved_value_or_none([_reply({"plan": asdict(PLAN)}), failed], "plan", EXISTING_PLAN) == PLAN
 
 
 def test_a_latest_reply_without_a_plan_hides_an_earlier_one() -> None:
-    assert get_existing_plan_or_none([_reply({"plan": asdict(PLAN)}), _reply({})]) is None
+    assert get_saved_value_or_none([_reply({"plan": asdict(PLAN)}), _reply({})], "plan", EXISTING_PLAN) is None
 
 
 def test_metadata_that_is_not_json_holds_none() -> None:
     reply = Message(conversation_id=1, role="assistant", content="Who are your learners?", model_metadata="{not json")
 
-    assert get_existing_plan_or_none([reply]) is None
+    assert get_saved_value_or_none([reply], "plan", EXISTING_PLAN) is None
 
 
 AGENTS = (STUB_AGENT, OTHER_AGENT)

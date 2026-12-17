@@ -36,6 +36,8 @@ from sparkth.lib.db import get_async_session, session_scope
 from sparkth.lib.frontend import get_plugin_display_info
 from sparkth.lib.i18n import _
 from sparkth.lib.log import get_logger
+from sparkth.lib.permissions import PLUGIN_USE, get_accessible_scope_role_assignments
+from sparkth.lib.permissions.scopes import PLUGIN
 
 logger = get_logger(__name__)
 
@@ -83,6 +85,24 @@ async def disabled_plugin_names(user_id: int | None, session: AsyncSession) -> s
     )
     result = await session.exec(statement)
     return set(result.all())
+
+
+async def get_allowed_plugin_names(user: User, session: AsyncSession) -> set[str] | None:
+    """Get the names of the plugins a user may use.
+
+    Args:
+        user: The user to answer for.
+        session: The database session to read through.
+
+    Returns:
+        The plugin names, or ``None`` when the user may use every plugin. The set is empty when the user may
+        use none.
+    """
+    accessible_scope_objects = await get_accessible_scope_role_assignments(user, PLUGIN_USE, PLUGIN, session)
+    if accessible_scope_objects is None:
+        return None
+    # A plugin's name is its scope object id.
+    return {scope_object.scope_object_id for scope_object in accessible_scope_objects}
 
 
 async def load_plugin_config[ConfigT: PluginConfig](plugin_name: str, config_class: type[ConfigT]) -> ConfigT:

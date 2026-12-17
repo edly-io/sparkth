@@ -15,6 +15,7 @@ from sparkth.lib.log import get_logger
 from sparkth.plugins.compose.constants import (
     MAX_REJECTED_PLANNER_CALLS,
     MAX_STEPS_PER_TURN,
+    STEP_NOT_FINISHED_NOTICE,
     STOPPED_EARLY_NOTICE,
 )
 from sparkth.plugins.compose.enums import StepOutcome, TurnEventType
@@ -196,6 +197,8 @@ def route_to_agent_in_progress(agent: str, existing_plan: ExistingPlan | None) -
 def end_turn_after_failed_step(state: AgentState[Any], runtime: Runtime[AuditModelInfo]) -> dict[str, Any] | None:
     """End the turn as it stands when the latest step failed.
 
+    A failed step whose agent wrote nothing to the author ends the turn with a notice.
+
     Args:
         state: the planner's conversation so far
         runtime: the planner's run
@@ -207,4 +210,6 @@ def end_turn_after_failed_step(state: AgentState[Any], runtime: Runtime[AuditMod
     if not just_ran or get_outcome_or_none(just_ran[0]) is not StepOutcome.FAILED:
         return None
     logger.info("The step of '%s' could not be done; the turn ends there", just_ran[0].name)
-    return {"jump_to": "end"}
+    if just_ran[0].artifact.reply:
+        return {"jump_to": "end"}
+    return {"jump_to": "end", "messages": [AIMessage(content=gettext(STEP_NOT_FINISHED_NOTICE))]}
