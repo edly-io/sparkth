@@ -54,7 +54,7 @@ async def test_a_completed_turn_records_its_tool_calls_with_compose_source_and_m
 ) -> None:
     response = await complete_turn(TURN, provider, 50, planner_setup=handing_off_to(LOOKER))
 
-    assert response["content"] == "done"
+    assert response.content == "done"
     invoked, completed = await audit_events()
     for row in (invoked, completed):
         assert row.source == "compose"

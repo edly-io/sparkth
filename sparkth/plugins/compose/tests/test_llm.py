@@ -139,8 +139,8 @@ async def test_tool_calls_run_one_at_a_time_in_the_order_the_model_listed_them(
         ]
     else:
         response = await complete_turn(TURN, provider, 50, planner_setup=_recording(runs))
-        assert response["content"] == "Let me record these.\n\nrecorded"
-        executions = response["metadata"]["tool_executions"]
+        assert response.content == "Let me record these.\n\nrecorded"
+        executions = response.metadata["tool_executions"]
         assert [execution["tool_input"] for execution in executions] == [{"step": 1}, {"step": 2}, {"step": 3}]
     assert runs == ["start 1", "end 1", "start 2", "end 2", "start 3", "end 3"]
 
@@ -170,8 +170,8 @@ async def test_calls_past_the_limit_are_blocked_and_the_model_answers(monkeypatc
 
     response = await complete_turn(TURN, provider, 2, planner_setup=_recording(runs))
 
-    metadata = response["metadata"]
-    assert response["content"] == "answer"
+    metadata = response.metadata
+    assert response.content == "answer"
     assert [execution["tool_input"]["step"] for execution in metadata["tool_executions"]] == [1, 2]
     assert metadata["num_executions"] == 2
     assert metadata["limit_reached"] is True
@@ -191,8 +191,8 @@ async def test_a_turn_where_the_model_calls_no_tool_returns_its_answer(
         assert await _events(runs, provider) == [{"type": "token", "content": "hi"}]
         return
     response = await complete_turn(TURN, provider, 50, planner_setup=_recording(runs))
-    metadata = response["metadata"]
-    assert response["content"] == "hi"
+    metadata = response.metadata
+    assert response.content == "hi"
     assert metadata["num_executions"] == 0
     assert metadata["limit_reached"] is False
     assert metadata["usage_metadata"]["total_tokens"] == 2
@@ -220,7 +220,7 @@ async def test_a_turn_counts_the_tokens_of_every_model_reply(monkeypatch: pytest
         planner_setup=planner_answering(hand_off, STUB_AGENT),
     )
 
-    assert response["metadata"]["usage_metadata"]["total_tokens"] == 12
+    assert response.metadata["usage_metadata"]["total_tokens"] == 12
 
 
 async def test_a_turn_the_planner_answers_counts_its_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -229,7 +229,7 @@ async def test_a_turn_the_planner_answers_counts_its_tokens(monkeypatch: pytest.
 
     response = await complete_turn(TURN, provider, 50, planner_setup=planner_answering(greeting, STUB_AGENT))
 
-    assert response["metadata"]["usage_metadata"]["total_tokens"] == 6
+    assert response.metadata["usage_metadata"]["total_tokens"] == 6
 
 
 @pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
@@ -248,7 +248,7 @@ async def test_a_content_block_answer_streams_block_by_block(stream: bool, monke
         assert [event["content"] for event in events if event["type"] == "token"] == ["Hello ", "there"]
         return
     response = await complete_turn(TURN, provider, 50, planner_setup=_recording(runs))
-    assert response["content"] == "Hello there"
+    assert response.content == "Hello there"
 
 
 @pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
@@ -280,8 +280,8 @@ async def test_a_model_that_ignores_the_block_ends_the_turn_with_a_notice(monkey
 
     response = await complete_turn(TURN, provider, 1, planner_setup=_recording([]))
 
-    assert response["content"] == LIMIT_NOTICE
-    assert response["metadata"]["limit_reached"] is True
+    assert response.content == LIMIT_NOTICE
+    assert response.metadata["limit_reached"] is True
     # The limit is used up by the first reply, the second is blocked, and the third asks for tools
     # again: the fourth reply is never asked for.
     assert next(model.messages) == AIMessage("never")
@@ -306,7 +306,7 @@ async def test_the_limit_notice_is_translated_into_the_active_locale(
     with locale_context("es"):
         response = await complete_turn(TURN, provider, 1, planner_setup=_recording([]))
 
-    assert response["content"] == "Alcancé el límite de herramientas de este turno."
+    assert response.content == "Alcancé el límite de herramientas de este turno."
 
 
 @pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
@@ -399,7 +399,7 @@ async def _reply(planner: PlannerSetup, provider: BaseChatProvider, stream: bool
     """The text the author sees for one turn."""
     if not stream:
         response = await complete_turn(TURN, provider, 50, planner_setup=planner)
-        return str(response["content"])
+        return str(response.content)
     turn = stream_turn(TURN, provider, 50, planner_setup=planner)
     return "".join([event["content"] async for event in turn if event["type"] == "token"])
 
@@ -440,7 +440,7 @@ async def test_a_refusal_is_the_refusal_sentence(stream: bool, monkeypatch: pyte
 async def _answered_by(planner: PlannerSetup, provider: BaseChatProvider, stream: bool) -> TurnRouting:
     """Who the turn says answered it; a streamed turn that names nobody leaves the default."""
     if not stream:
-        routing: TurnRouting = (await complete_turn(TURN, provider, 50, planner_setup=planner))["routing"]
+        routing = (await complete_turn(TURN, provider, 50, planner_setup=planner)).routing
         return routing
     turn = stream_turn(TURN, provider, 50, planner_setup=planner)
     routed = [event["routing"] async for event in turn if event["type"] == "routed"]
@@ -536,7 +536,7 @@ async def test_selected_sections_never_show_and_the_planner_reads_them_in_the_co
         turn = stream_turn(TURN, provider, 50, planner_setup=planner)
         shown = "".join([event["content"] async for event in turn if event["type"] == "token"])
     else:
-        shown = (await complete_turn(TURN, provider, 50, planner_setup=planner))["content"]
+        shown = (await complete_turn(TURN, provider, 50, planner_setup=planner)).content
 
     assert shown == "Found one section."
     assert planner_model.seen[1][-1].text == f"{STEP_RESULT_HEADING}\n{SECTIONS_ADDED_HEADING}\n- Biology.pdf: Cells"
@@ -598,7 +598,7 @@ async def test_a_turn_returns_the_document_sections_its_steps_selected(monkeypat
         TURN, provider, 50, planner_setup=PlannerSetup([SELECTING_AGENT], planner_model, None)
     )
 
-    assert response["section_selections"] == [section_selection]
+    assert response.section_selections == [section_selection]
 
 
 @pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
@@ -616,7 +616,7 @@ async def test_a_structured_agent_that_answers_in_text_ends_the_turn_with_a_noti
         turn = stream_turn(TURN, provider, 50, planner_setup=planner)
         shown = "".join([event["content"] async for event in turn if event["type"] == "token"])
     else:
-        shown = (await complete_turn(TURN, provider, 50, planner_setup=planner))["content"]
+        shown = (await complete_turn(TURN, provider, 50, planner_setup=planner)).content
 
     assert shown == STEP_NOT_FINISHED_NOTICE
     assert len(planner_model.seen) == 1
@@ -730,7 +730,7 @@ async def test_a_step_never_starts_for_a_reader_that_stops_when_it_is_announced(
 async def test_a_turn_lists_its_steps_in_order(monkeypatch: pytest.MonkeyPatch) -> None:
     response = await complete_turn(TURN, _two_replies(monkeypatch), 50, planner_setup=_two_step_turn(AIMessage("")))
 
-    assert response["metadata"]["agents"] == [STUB_AGENT.name, OTHER_AGENT.name]
+    assert response.metadata["agents"] == [STUB_AGENT.name, OTHER_AGENT.name]
 
 
 async def test_a_turn_the_planner_answers_has_no_steps(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -738,7 +738,7 @@ async def test_a_turn_the_planner_answers_has_no_steps(monkeypatch: pytest.Monke
 
     response = await complete_turn(TURN, provider, 50, planner_setup=planner_answering(AIMessage("Hello!"), STUB_AGENT))
 
-    assert response["metadata"]["agents"] == []
+    assert response.metadata["agents"] == []
 
 
 @pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
@@ -787,7 +787,7 @@ async def test_a_turns_reply_metadata_is_the_agents_not_the_planners(monkeypatch
 
     response = await complete_turn(TURN, provider, 50, planner_setup=planner)
 
-    assert response["metadata"]["response_metadata"]["model_name"] == "the-authors-model"
+    assert response.metadata["response_metadata"]["model_name"] == "the-authors-model"
 
 
 async def test_an_agent_may_answer_again_after_another_step(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -807,7 +807,7 @@ async def test_an_agent_may_answer_again_after_another_step(monkeypatch: pytest.
         TURN, _provider(ScriptedChatModel(messages=replies), monkeypatch), 50, planner_setup=planner
     )
 
-    assert response["metadata"]["agents"] == [STUB_AGENT.name, OTHER_AGENT.name, STUB_AGENT.name]
+    assert response.metadata["agents"] == [STUB_AGENT.name, OTHER_AGENT.name, STUB_AGENT.name]
 
 
 @pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
@@ -864,7 +864,7 @@ async def test_a_turn_that_stops_partway_through_its_plan_saves_it(monkeypatch: 
 
     response = await complete_turn(TURN, provider, 50, planner_setup=turn)
 
-    assert response["metadata"]["plan"] == asdict(
+    assert response.metadata["plan"] == asdict(
         ExistingPlan(WRITE_THEN_BUILD, current_step=1, has_current_step_run=False)
     )
 
@@ -878,8 +878,8 @@ async def test_a_turn_that_finishes_an_existing_plan_saves_none(monkeypatch: pyt
 
     response = await complete_turn(TURN, provider, 50, planner_setup=turn)
 
-    assert "plan" not in response["metadata"]
-    assert response["metadata"]["agents"] == [OTHER_AGENT.name]
+    assert "plan" not in response.metadata
+    assert response.metadata["agents"] == [OTHER_AGENT.name]
 
 
 async def test_a_turn_saves_the_agent_of_a_step_in_progress_and_none_once_it_finished(
@@ -895,8 +895,8 @@ async def test_a_turn_saves_the_agent_of_a_step_in_progress_and_none_once_it_fin
     waiting = await complete_turn(TURN, provider, 50, planner_setup=_planned_turn(step, existing_plan=existing_plan))
     finished = await complete_turn(TURN, provider, 50, planner_setup=_planned_turn(step, existing_plan=existing_plan))
 
-    assert waiting["metadata"]["agent_in_progress"] == OTHER_AGENT.name
-    assert "agent_in_progress" not in finished["metadata"]
+    assert waiting.metadata["agent_in_progress"] == OTHER_AGENT.name
+    assert "agent_in_progress" not in finished.metadata
 
 
 async def test_a_turn_about_something_else_leaves_the_existing_plan_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -906,7 +906,7 @@ async def test_a_turn_about_something_else_leaves_the_existing_plan_waiting(monk
 
     response = await complete_turn(TURN, provider, 50, planner_setup=turn)
 
-    assert response["metadata"]["plan"] == asdict(existing_plan)
+    assert response.metadata["plan"] == asdict(existing_plan)
 
 
 async def test_a_turn_whose_planner_drops_the_existing_plan_saves_none(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -919,8 +919,8 @@ async def test_a_turn_whose_planner_drops_the_existing_plan_saves_none(monkeypat
 
     response = await complete_turn(TURN, provider, 50, planner_setup=turn)
 
-    assert "plan" not in response["metadata"]
-    assert response["content"] == "I've stopped there."
+    assert "plan" not in response.metadata
+    assert response.content == "I've stopped there."
 
 
 async def test_a_streamed_turn_reports_the_plan_its_planner_dropped(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -949,10 +949,10 @@ async def test_a_turn_stopped_at_its_limit_leaves_the_plan_waiting_at_the_next_s
         TURN, provider, 50, planner_setup=_planned_turn(*calls, existing_plan=ExistingPlan(steps, 1, False))
     )
 
-    assert response["metadata"]["plan"] == asdict(
+    assert response.metadata["plan"] == asdict(
         ExistingPlan(steps, current_step=MAX_STEPS_PER_TURN + 1, has_current_step_run=False)
     )
-    assert response["content"].endswith("Continue\nStop here\n```")
+    assert response.content.endswith("Continue\nStop here\n```")
 
 
 async def test_a_streamed_turn_reports_its_step_status(monkeypatch: pytest.MonkeyPatch) -> None:

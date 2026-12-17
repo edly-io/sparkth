@@ -32,7 +32,8 @@ from sparkth.plugins.compose.constants import ATTACHED_DOCUMENTS_HEADING, REFUSA
 from sparkth.plugins.compose.enums import PlannerModel
 from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.models import Conversation, ConversationAttachment
-from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep, TurnRouting, render_planner_prompt
+from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep, render_planner_prompt
+from sparkth.plugins.compose.planner.types import NonStreamedReply, TurnRouting
 from sparkth.plugins.compose.prompt import render_system_prompt
 from sparkth.plugins.compose.tests.helpers import (
     CANVAS_CONFIG,
@@ -81,7 +82,7 @@ def _provider() -> MagicMock:
 
 def _turn_answer() -> AsyncMock:
     """Stands in for running a turn, which a mocked provider cannot do."""
-    return AsyncMock(return_value={"content": "On it.", "metadata": {}, "routing": TurnRouting()})
+    return AsyncMock(return_value=NonStreamedReply("On it.", {}, TurnRouting(), (), (), (), False))
 
 
 def _planner_prompt(get_provider: MagicMock) -> str:
@@ -208,7 +209,7 @@ class TestAnUnfinishedPlan:
         plan = ExistingPlan(
             (PlannedStep(stub_agent.name, "Write the lesson"), PlannedStep("other", "Write an activity")), 1
         )
-        reply = {"content": "Who are your learners?", "metadata": {"plan": asdict(plan)}, "routing": TurnRouting()}
+        reply = NonStreamedReply("Who are your learners?", {"plan": asdict(plan)}, TurnRouting(), (), (), (), False)
 
         with (
             patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_provider()),
@@ -227,7 +228,7 @@ class TestAStepInProgress:
         config_id = await _seed_llm_config(session, current_user.id or 1)
         conversation_uuid = await _seed_conversation(session, current_user.id or 1)
         metadata = {"agent_in_progress": stub_agent.name}
-        reply = {"content": "Who are your learners?", "metadata": metadata, "routing": TurnRouting()}
+        reply = NonStreamedReply("Who are your learners?", metadata, TurnRouting(), (), (), (), False)
 
         with (
             patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_provider()),
