@@ -12,7 +12,7 @@ import { AutomaticRoleBadge } from "@/core/permissions/components/ui/RoleBadges"
 import { useScopeLabel } from "@/core/permissions/hooks";
 import { getRolePath } from "@/core/permissions/paths";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
-import { getStoredScope } from "@/core/permissions/scopes";
+import { getPluginScope, getStoredScope } from "@/core/permissions/scopes";
 import type { RoleAssignmentResponse } from "@/core/permissions/types";
 
 /**
@@ -126,9 +126,12 @@ function AssigneeRows({
             </th>
             <td className="px-4 py-2.5">
               <p className="font-medium text-foreground">{getScopeLabel(assignment.scope)}</p>
-              <code className="break-all text-xs text-muted-foreground">
-                {getStoredScope(assignment.scope, assignment.scope_object_id)}
-              </code>
+              {/* A plugin scope's object id, such as a conversation's, means nothing to a reader. */}
+              {getPluginScope(assignment.scope) === null && (
+                <code className="break-all text-xs text-muted-foreground">
+                  {getStoredScope(assignment.scope, assignment.scope_object_id)}
+                </code>
+              )}
             </td>
             <td className="px-4 py-2.5">
               {assignment.source === "user" && (

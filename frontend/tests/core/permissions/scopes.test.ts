@@ -1,6 +1,7 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 import {
   getObjectsByScope,
+  getPluginScope,
   getRoleScopes,
   getStoredScope,
   isObjectlessScope,
@@ -109,6 +110,19 @@ describe("getRoleScopes", () => {
       "user",
       "conversation",
     ]);
+  });
+});
+
+describe("getPluginScope", () => {
+  it("is the scope a plugin registered under that name", () => {
+    PLUGIN_PERMISSION_SCOPES.set("compose", [CONVERSATION]);
+
+    expect(getPluginScope("conversation")).toBe(CONVERSATION);
+  });
+
+  it("is null for a core scope, and for a plugin scope no plugin registered", () => {
+    expect(getPluginScope("group")).toBeNull();
+    expect(getPluginScope("conversation")).toBeNull();
   });
 });
 

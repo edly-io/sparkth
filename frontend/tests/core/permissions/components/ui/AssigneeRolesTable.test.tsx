@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import userEvent from "@testing-library/user-event";
@@ -7,6 +7,7 @@ import en from "@/core/i18n/catalogs/en";
 import type { AssigneeRoles } from "@/core/permissions/assignees";
 import { AssigneeRolesTable } from "@/core/permissions/components/ui/AssigneeRolesTable";
 import type { RoleAssignmentResponse } from "@/core/permissions/types";
+import { PLUGIN_PERMISSION_SCOPES } from "@/lib/permissions/slots";
 
 const SARA_AS_ADMIN: RoleAssignmentResponse = {
   id: 1,
@@ -77,6 +78,10 @@ function getRoleRows(name: string) {
 }
 
 describe("AssigneeRolesTable", () => {
+  afterEach(() => {
+    PLUGIN_PERMISSION_SCOPES.clear();
+  });
+
   it("lists each assignee once, with their username and a chip for each role they hold", () => {
     const table = renderTable([SARA, OMAR]);
 
@@ -215,5 +220,18 @@ describe("AssigneeRolesTable", () => {
     const [role] = getRoleRows("Omar Farooq");
     expect(within(role).getByText("Conversation")).toBeInTheDocument();
     expect(within(role).getByText("conversation:9")).toBeInTheDocument();
+  });
+
+  it("shows a scope a plugin registered by its name only, without the object's id", async () => {
+    PLUGIN_PERMISSION_SCOPES.set("compose", [
+      { name: "conversation", parent: "user", listObjects: vi.fn() },
+    ]);
+    renderTable([OMAR]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Show the roles of Omar Farooq" }));
+
+    const [role] = getRoleRows("Omar Farooq");
+    expect(within(role).getByText("Conversation")).toBeInTheDocument();
+    expect(within(role).queryByText("conversation:9")).not.toBeInTheDocument();
   });
 });

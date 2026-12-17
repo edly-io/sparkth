@@ -14,7 +14,7 @@ import type {
   Scope,
 } from "@/core/permissions/types";
 import type { ScopeName } from "@/lib/permissions/names";
-import { PLUGIN_PERMISSION_SCOPES } from "@/lib/permissions/slots";
+import { PLUGIN_PERMISSION_SCOPES, type PluginPermissionScope } from "@/lib/permissions/slots";
 import { slotItems } from "@/lib/slots";
 
 /** A scope as it is stored: its kind alone (`global`), or with its object (`plugin:openedx`). */
@@ -30,6 +30,12 @@ export function isScopeSelected(scope: Scope | null): scope is Scope {
 /** Whether `scope` is a core scope that names no object, such as `global`. */
 export function isObjectlessScope(scope: string): scope is ObjectlessPermissionScopeName {
   return OBJECTLESS_PERMISSION_SCOPES.some((objectless) => objectless === scope);
+}
+
+/** The scope a plugin registered as `name`, or null for a core scope or one no plugin registered. */
+export function getPluginScope(name: string): PluginPermissionScope | null {
+  const registered = slotItems(PLUGIN_PERMISSION_SCOPES).map(([, scope]) => scope);
+  return registered.find((scope) => scope.name === name) ?? null;
 }
 
 /** Every scope the permissions pages offer: core's, then each one a plugin registered. */
