@@ -80,7 +80,7 @@ describe("getRoleScopes", () => {
   const SEE_ROLE = permission("role.read", ["global", "role"]);
   const EDIT_GROUPS = permission("group.update", ["global", "group"]);
 
-  it("gives every scope one of the role's permissions can be granted at, in alphabetical order", () => {
+  it("gives every scope one of the role's permissions can be granted at, in the order core declares them", () => {
     const permissions = [SEE_GROUPS, SEE_ROLE, EDIT_GROUPS];
 
     expect(getRoleScopes(role(["group.read", "group.update"]), permissions)).toEqual([
@@ -98,16 +98,16 @@ describe("getRoleScopes", () => {
     expect(getRoleScopes(role([]), [SEE_ROLE, SEE_GROUPS])).toEqual([]);
   });
 
-  it("gives a plugin's scope only once the plugin registered it", () => {
-    const readChats = permission("compose.conversation.read", ["global", "user", "conversation"]);
+  it("gives a plugin's scope only once the plugin registered it, after core's scopes", () => {
+    const readChats = permission("compose.conversation.read", ["conversation", "user", "global"]);
 
     expect(getRoleScopes(role([readChats.name]), [readChats])).toEqual(["global", "user"]);
 
     PLUGIN_PERMISSION_SCOPES.set("compose", [CONVERSATION]);
     expect(getRoleScopes(role([readChats.name]), [readChats])).toEqual([
-      "conversation",
       "global",
       "user",
+      "conversation",
     ]);
   });
 });
