@@ -75,7 +75,7 @@ function ScopeObjectList({
 }) {
   const t = useTranslations("permissions.assign.scope.objects");
   // Memoised so the search keeps its highlight between renders.
-  const named = useMemo(
+  const options = useMemo(
     () =>
       list.status === "loaded"
         ? list.objects.map((object) => ({ ...object, name: object.name || t("untitled") }))
@@ -98,7 +98,7 @@ function ScopeObjectList({
       </Alert>
     );
   }
-  if (named.length === 0) {
+  if (options.length === 0) {
     return (
       <p role="status" className="max-w-xl text-sm text-muted-foreground">
         {t("none")}
@@ -114,7 +114,7 @@ function ScopeObjectList({
         showAllLabel: t("showAll"),
         getEmptyMessage: (search) => t("noMatches", { search }),
       }}
-      options={named}
+      options={options}
       value={value}
       onChange={onChange}
     />
