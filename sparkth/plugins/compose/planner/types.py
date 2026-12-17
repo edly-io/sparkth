@@ -8,6 +8,7 @@ from langchain_core.language_models import BaseChatModel
 from langgraph.graph.state import CompiledStateGraph
 
 from sparkth.lib.audit.events import AuditModelInfo
+from sparkth.lib.rag import SectionSelection
 from sparkth.plugins.compose.constants import MAX_PLAN_STEPS
 from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.enums import StepOutcome
@@ -77,6 +78,29 @@ class PlanSnapshot:
     tasks: tuple[str, ...]
     current_step: int
     has_current_step_run: bool
+
+
+@dataclass(frozen=True)
+class NonStreamedReply:
+    """What one non-streamed turn returned.
+
+    Attributes:
+        content: The reply's text.
+        metadata: What is saved with the reply.
+        routing: Which agent gave the latest answer, if any, and whether the message was refused.
+        agents: The agents that worked on the turn, in order.
+        tool_executions: The tool calls made in the turn.
+        section_selections: The document sections the agents picked.
+        was_returned_to_planner: Whether an agent returned the author's message to the planner.
+    """
+
+    content: str
+    metadata: dict[str, Any]
+    routing: TurnRouting
+    agents: Sequence[str]
+    tool_executions: Sequence[dict[str, Any]]
+    section_selections: Sequence[SectionSelection]
+    was_returned_to_planner: bool
 
 
 @dataclass(frozen=True)

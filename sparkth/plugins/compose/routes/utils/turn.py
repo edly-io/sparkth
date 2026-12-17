@@ -51,6 +51,7 @@ from sparkth.plugins.compose.llm import complete_turn
 from sparkth.plugins.compose.models import Conversation, Message
 from sparkth.plugins.compose.permissions import CONVERSATION_WRITE
 from sparkth.plugins.compose.planner import ExistingPlan, PlannerSetup
+from sparkth.plugins.compose.planner.types import NonStreamedReply
 from sparkth.plugins.compose.routes.dependencies import TurnDependencies
 from sparkth.plugins.compose.routes.utils import get_agent_in_progress_or_none, get_saved_value_or_none
 from sparkth.plugins.compose.routes.utils.live_turns import (
@@ -490,7 +491,7 @@ async def _complete_reply(
     Returns:
         The whole reply.
     """
-    response = await complete_turn(
+    reply = await complete_turn(
         messages,
         provider,
         turn.dependencies.config.max_tool_executions,
@@ -499,43 +500,42 @@ async def _complete_reply(
 
     pruned_file_usages = planner_setup.context.files.pruned_file_usages
     if pruned_file_usages:
-        response["metadata"]["pruned_file_usages"] = [asdict(usage) for usage in pruned_file_usages]
+        reply.metadata["pruned_file_usages"] = [asdict(usage) for usage in pruned_file_usages]
     context_documents = planner_setup.context.documents.get_context_documents()
     if context_documents:
-        response["metadata"]["context_documents"] = [document.model_dump() for document in context_documents]
-    tokens_used = response["metadata"].get("usage_metadata", {}).get("total_tokens")
-    tool_calls = response.get("tool_calls")
+        reply.metadata["context_documents"] = [document.model_dump() for document in context_documents]
+    tokens_used = reply.metadata.get("usage_metadata", {}).get("total_tokens")
 
     assistant_message = await turn.dependencies.service.add_message(
         session=turn.dependencies.session,
         conversation_id=turn.conversation_id,
         role="assistant",
-        content=response["content"],
+        content=reply.content,
         tokens_used=tokens_used,
-        metadata=response.get("metadata"),
+        metadata=reply.metadata,
     )
     routed_to_agent_in_progress = planner_setup.agent_in_progress is not None
     _schedule_turn_served_analytics(
-        turn.turn_analytics, response, routed_to_agent_in_progress, assistant_message.created_at
+        turn.turn_analytics, reply, routed_to_agent_in_progress, assistant_message.created_at
     )
 
     return ConversationTurnResponse(
         message=ChatMessage(
             role="assistant",
-            content=response["content"],
+            content=reply.content,
         ),
         conversation_id=turn.conversation.uuid,
         model=turn.model,
         provider=turn.provider_name,
         tokens_used=tokens_used,
-        tool_calls=tool_calls,
-        metadata=response.get("metadata", {}),
+        tool_calls=None,
+        metadata=reply.metadata,
     )
 
 
 def _schedule_turn_served_analytics(
     turn_analytics: ComposeTurnAnalytics,
-    response: dict[str, Any],
+    reply: NonStreamedReply,
     routed_to_agent_in_progress: bool,
     occurred_at: datetime,
 ) -> None:
@@ -543,27 +543,23 @@ def _schedule_turn_served_analytics(
 
     Args:
         turn_analytics: Queues the turn's analytics events.
-        response: What the turn returned.
+        reply: What the turn returned.
         routed_to_agent_in_progress: Whether the message went straight to the agent working on a step in progress.
         occurred_at: When the reply was stored.
     """
-    # Executions live under metadata: response["tool_calls"] is always None, so reading
-    # it would count zero forever.
-    response_metadata = response.get("metadata") or {}
-    executions = response_metadata.get("tool_executions") or []
     turn_analytics.schedule_turn_served(
         ServedTurn(
-            executed_tools=executed_tools_from(executions),
+            executed_tools=executed_tools_from(list(reply.tool_executions)),
             occurred_at=occurred_at,
-            rag_used=bool(response.get("section_selections")),
-            routing=response["routing"],
-            agents=response_metadata.get("agents") or [],
+            rag_used=bool(reply.section_selections),
+            routing=reply.routing,
+            agents=reply.agents,
             routed_to_agent_in_progress=routed_to_agent_in_progress,
-            was_returned_to_planner=response.get("was_returned_to_planner", False),
+            was_returned_to_planner=reply.was_returned_to_planner,
         )
     )
     # Nothing records when a step's search returned; the reply's is the nearest moment.
-    for section_selection in response.get("section_selections") or []:
+    for section_selection in reply.section_selections:
         # A selection that names no document searched nothing.
         if not section_selection.documents:
             continue

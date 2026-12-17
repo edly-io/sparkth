@@ -54,6 +54,7 @@ from sparkth.plugins.compose.planner import (
 from sparkth.plugins.compose.planner.callbacks import STEP_CALLBACKS
 from sparkth.plugins.compose.planner.middleware import append_context
 from sparkth.plugins.compose.planner.turn_activity import TurnActivity
+from sparkth.plugins.compose.planner.types import NonStreamedReply
 from sparkth.plugins.compose.prompt import render_system_prompt
 from sparkth.plugins.compose.tools import convert_mcp_to_langchain_tool
 
@@ -521,7 +522,7 @@ async def complete_turn(
     max_tool_executions: int,
     *,
     planner_setup: PlannerSetup,
-) -> dict[str, Any]:
+) -> NonStreamedReply:
     """Run one non-streamed turn on the planner and return its answer.
 
     Args:
@@ -531,22 +532,16 @@ async def complete_turn(
         planner_setup: The planner's agents, its model and the plan to carry on.
 
     Returns:
-        The reply, with these keys:
+        The reply. Its ``metadata``, saved with the reply, has these keys:
 
-        - ``content``: the reply's text.
-        - ``routing``: which agent gave the final answer, if any, and whether the message was refused.
-        - ``was_returned_to_planner``: whether an agent returned the author's message to the planner.
-        - ``section_selections``: the document sections the agents picked.
-        - ``metadata``: a dict with these keys:
-
-          - ``plan``: the plan in progress, if any.
-          - ``agent_in_progress``: the agent working on a step in progress, if any.
-          - ``agents``: the agents that worked on this turn, in order.
-          - ``tool_executions``: the tool calls made in this turn.
-          - ``num_executions``: how many tool calls were made.
-          - ``limit_reached``: whether the turn hit its tool call limit.
-          - ``response_metadata``: the provider's details about the final answer.
-          - ``usage_metadata``: the tokens used by the planner and the agents.
+        - ``plan``: the plan in progress, if any.
+        - ``agent_in_progress``: the agent working on a step in progress, if any.
+        - ``agents``: the agents that worked on this turn, in order.
+        - ``tool_executions``: the tool calls made in this turn.
+        - ``num_executions``: how many tool calls were made.
+        - ``limit_reached``: whether the turn hit its tool call limit.
+        - ``response_metadata``: the provider's details about the final answer.
+        - ``usage_metadata``: the tokens used by the planner and the agents.
     """
     tokens: list[str] = []
     tool_executions: list[dict[str, Any]] = []
@@ -578,25 +573,25 @@ async def complete_turn(
                 final = event["message"]
 
     plan_in_progress = turn_activity.get_plan_in_progress()
-    return {
-        "content": "".join(tokens),
-        "role": "assistant",
-        "model": provider.model,
-        "tool_calls": None,
-        "routing": turn_activity.routing,
-        "was_returned_to_planner": turn_activity.was_returned_to_planner,
-        "section_selections": turn_activity.section_selections,
-        "metadata": {
-            **({"plan": asdict(plan_in_progress)} if plan_in_progress is not None else {}),
-            **({"agent_in_progress": turn_activity.agent_in_progress} if turn_activity.agent_in_progress else {}),
-            "agents": turn_activity.agents,
-            "tool_executions": tool_executions,
-            "num_executions": len(tool_executions),
-            "limit_reached": limit_reached,
-            "response_metadata": final.response_metadata if final else {},
-            "usage_metadata": usage or {},
-        },
+    metadata = {
+        **({"plan": asdict(plan_in_progress)} if plan_in_progress is not None else {}),
+        **({"agent_in_progress": turn_activity.agent_in_progress} if turn_activity.agent_in_progress else {}),
+        "agents": turn_activity.agents,
+        "tool_executions": tool_executions,
+        "num_executions": len(tool_executions),
+        "limit_reached": limit_reached,
+        "response_metadata": final.response_metadata if final else {},
+        "usage_metadata": usage or {},
     }
+    return NonStreamedReply(
+        "".join(tokens),
+        metadata,
+        turn_activity.routing,
+        turn_activity.agents,
+        tool_executions,
+        turn_activity.section_selections,
+        turn_activity.was_returned_to_planner,
+    )
 
 
 async def stream_turn(
