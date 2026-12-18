@@ -20,9 +20,7 @@ function RoleTimeline({ roleId }: { roleId: number }) {
       targetId={String(roleId)}
       label="Role history"
       empty="No changes recorded for this role yet."
-      renderEvent={(event, ref) => (
-        <RoleHistoryEvent key={event.id} ref={ref} event={event} permissions={[]} />
-      )}
+      renderMessage={(event) => <RoleHistoryEvent event={event} permissions={[]} />}
     />
   );
 }
@@ -88,6 +86,21 @@ describe("History", () => {
       PAGE_LIMIT,
       undefined,
     );
+  });
+
+  it("says when each event happened, under what happened", async () => {
+    fetchAuditHistory.mockResolvedValue({
+      items: [event(1, "role", "created")],
+      next_before_id: null,
+    });
+    renderWithIntl(<RoleTimeline roleId={7} />);
+
+    const row = within(await screen.findByRole("list", { name: "Role history" })).getByRole(
+      "listitem",
+    );
+    expect(row).toHaveTextContent("Alice created the role");
+    expect(row.querySelector("time")).toHaveAttribute("dateTime", "2026-12-01T09:30:00Z");
+    expect(row).toHaveTextContent("Dec 1, 2026");
   });
 
   it("says so when nothing has been recorded", async () => {

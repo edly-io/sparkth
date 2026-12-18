@@ -283,7 +283,7 @@
             "memberAdded": "<strong>{actor}</strong> añadió un miembro",
             "memberRemoved": "<strong>{actor}</strong> quitó un miembro",
             "roleAssigned": "<strong>{actor}</strong> asignó el rol «{role}» al grupo",
-            "roleRevoked": "<strong>{actor}</strong> revocó el rol «{role}» del grupo",
+            "roleRevoked": "<strong>{actor}</strong> revocó el rol «{role}» al grupo",
             "other": "<strong>{actor}</strong> hizo otro cambio"
           }
         }

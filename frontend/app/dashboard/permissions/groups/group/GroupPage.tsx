@@ -203,9 +203,7 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
               targetId={String(group.id)}
               label={t("detail.history.label")}
               empty={t("detail.history.empty")}
-              renderEvent={(event, ref) => (
-                <GroupHistoryEvent key={event.id} ref={ref} event={event} />
-              )}
+              renderMessage={(event) => <GroupHistoryEvent event={event} />}
             />
           </TabsContent>
         )}

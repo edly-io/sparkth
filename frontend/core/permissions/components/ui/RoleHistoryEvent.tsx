@@ -1,13 +1,8 @@
 "use client";
 
-import type { Ref } from "react";
 import { useTranslations } from "next-intl";
 import type { AuditHistoryEvent } from "@/core/audit/types";
-import {
-  getActorName,
-  getUpdateMessage,
-  HistoryEvent,
-} from "@/core/permissions/components/ui/History";
+import { getActorName, getUpdateMessage } from "@/core/permissions/historyMessages";
 import { ROLE_HISTORY_EVENTS } from "@/core/permissions/constants";
 import type { PermissionResponse, RoleHistoryMessage } from "@/core/permissions/types";
 
@@ -36,15 +31,13 @@ function getEventMessage(
 }
 
 /**
- * One event on a role's history timeline: who did what, with what changed, then when. A permission
- * is named by its label in `permissions`, or by its name when it is no longer declared.
+ * What one event on a role's history says: who did what, and what changed. A permission is named by
+ * its label, or by its name when it is no longer declared.
  */
 export function RoleHistoryEvent({
-  ref,
   event,
   permissions,
 }: {
-  ref?: Ref<HTMLLIElement>;
   event: AuditHistoryEvent;
   permissions: PermissionResponse[];
 }) {
@@ -58,14 +51,10 @@ export function RoleHistoryEvent({
       : t("deletedGroup"));
   const message = getEventMessage(event, permissions);
 
-  return (
-    <HistoryEvent ref={ref} event={event}>
-      {t.rich(`events.${message.key}`, {
-        ...message.values,
-        actor: getActorName(event, tHistory),
-        name: assignee,
-        strong: (chunks) => <strong className="font-semibold">{chunks}</strong>,
-      })}
-    </HistoryEvent>
-  );
+  return t.rich(`events.${message.key}`, {
+    ...message.values,
+    actor: getActorName(event, tHistory),
+    name: assignee,
+    strong: (chunks) => <strong className="font-semibold">{chunks}</strong>,
+  });
 }

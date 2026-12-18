@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useState, type ReactNode, type Ref } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
 import { fetchAuditHistory } from "@/core/audit/client";
@@ -14,47 +14,15 @@ import {
   getHistoryFilters,
   TO_FILTER_KEY,
 } from "@/core/permissions/historyFilter";
-import { usePagedList, type PageRequest } from "@/core/permissions/hooks";
+import { useFocusByKey, usePagedList, type PageRequest } from "@/core/permissions/hooks";
 import { SEARCH_DELAY_MS } from "@/lib/search/constants";
 import { useDebouncedValue } from "@/lib/search/hooks";
 
 /** How many events a history shows before "show more". */
 export const HISTORY_PAGE_SIZE = 50;
 
-/** How an update to a name and description reads, and the names it fills in. */
-export type UpdateMessage = {
-  key: "updated" | "renamed" | "described" | "renamedAndDescribed";
-  values?: { from: string; to: string };
-};
-
-/** How an update to a name or description reads: what changed, or just that it was updated. */
-export function getUpdateMessage(event: AuditHistoryEvent): UpdateMessage {
-  const { old_values: before, new_values: after } = event;
-  if (!before || !after) return { key: "updated" };
-  const from = before.name;
-  const to = after.name;
-  const names =
-    typeof from === "string" && typeof to === "string" && from !== to ? { from, to } : null;
-  const described = before.description !== after.description;
-  if (names) return { key: described ? "renamedAndDescribed" : "renamed", values: names };
-  return { key: described ? "described" : "updated" };
-}
-
-/** Who did `event`: their name, the person's id when they have none, or else the kind of actor. */
-export function getActorName(
-  event: AuditHistoryEvent,
-  t: ReturnType<typeof useTranslations<"permissions.history">>,
-): string {
-  return (
-    event.actor_label ??
-    (event.actor_type === "user" && event.actor_id
-      ? t("unknownPerson", { id: event.actor_id })
-      : (event.actor_id ?? event.actor_type))
-  );
-}
-
-/** One event on a history timeline: what happened, as `children` say it, then when. */
-export function HistoryEvent({
+/** One event on a history timeline: what happened, then when. */
+function HistoryEvent({
   ref,
   event,
   children,
@@ -92,15 +60,15 @@ interface HistoryProps {
   label: string;
   /** What to say when nothing has been recorded. */
   empty: string;
-  /** One event on the timeline, as a list item that takes `ref`. */
-  renderEvent: (event: AuditHistoryEvent, ref: Ref<HTMLLIElement>) => ReactNode;
+  /** What one event says happened. */
+  renderMessage: (event: AuditHistoryEvent) => ReactNode;
 }
 
 /**
  * The changes to one object, with a filter bar above that narrows them to a period with `from:`
  * and `to:` dates.
  */
-export function History({ targetType, targetId, label, empty, renderEvent }: HistoryProps) {
+export function History({ targetType, targetId, label, empty, renderMessage }: HistoryProps) {
   const t = useTranslations("permissions.history");
   const [query, setQuery] = useState("");
   const { period: typedPeriod, isInvalid } = getHistoryFilters(
@@ -139,20 +107,20 @@ export function History({ targetType, targetId, label, empty, renderEvent }: His
         targetId={targetId}
         label={label}
         empty={empty}
-        renderEvent={renderEvent}
+        renderMessage={renderMessage}
         period={period}
       />
     </div>
   );
 }
 
-/** The object's changes within `period`, most recently recorded first, a page at a time. */
+/** The object's changes in the chosen period, newest first, a page at a time. */
 function HistoryTimeline({
   targetType,
   targetId,
   label,
   empty,
-  renderEvent,
+  renderMessage,
   period: { from, to },
 }: HistoryProps & { period: AuditHistoryPeriod }) {
   const t = useTranslations("permissions.history");
@@ -173,19 +141,11 @@ function HistoryTimeline({
     [targetType, targetId, from, to],
   );
   const { list: history, loadMore } = usePagedList(token, loadEvents, HISTORY_PAGE_SIZE);
-  const rows = useRef(new Map<number, HTMLLIElement>());
-  // The first event a Show more added, focused once it is shown.
-  const [focusId, setFocusId] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (focusId === null) return;
-    rows.current.get(focusId)?.focus();
-    setFocusId(null);
-  }, [focusId]);
+  const { getRef, focus } = useFocusByKey();
 
   const showMore = async () => {
     const firstAdded = await loadMore();
-    if (firstAdded) setFocusId(firstAdded.id);
+    if (firstAdded) focus(String(firstAdded.id));
   };
 
   if (history.status === "loading") {
@@ -210,12 +170,11 @@ function HistoryTimeline({
   return (
     <div className="flex flex-col gap-4">
       <ol role="list" aria-label={label}>
-        {history.entries.map((event) =>
-          renderEvent(event, (row) => {
-            if (row) rows.current.set(event.id, row);
-            else rows.current.delete(event.id);
-          }),
-        )}
+        {history.entries.map((event) => (
+          <HistoryEvent key={event.id} ref={getRef(String(event.id))} event={event}>
+            {renderMessage(event)}
+          </HistoryEvent>
+        ))}
       </ol>
       {history.more === "failed" && <Alert severity="error">{t("moreFailed")}</Alert>}
       {history.hasNextPage && (

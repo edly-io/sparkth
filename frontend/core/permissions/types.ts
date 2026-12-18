@@ -1,6 +1,8 @@
 import type {
   ASSIGNMENT_STEPS,
   ASSIGNEE_TYPES,
+  GROUP_HISTORY_MESSAGES,
+  HISTORY_UPDATE_MESSAGES,
   ROLE_HISTORY_MESSAGES,
 } from "@/core/permissions/constants";
 import type { UserSummary } from "@/core/users/client";
@@ -50,3 +52,12 @@ export type AssignmentStep = (typeof ASSIGNMENT_STEPS)[number];
 
 /** The catalog key of a message in a role's history. */
 export type RoleHistoryMessage = (typeof ROLE_HISTORY_MESSAGES)[number];
+
+/** The catalog key of a message in a group's history. */
+export type GroupHistoryMessage = (typeof GROUP_HISTORY_MESSAGES)[number];
+
+/** How a change to a name or description reads in a history, and the names it fills in. */
+export interface HistoryUpdateMessage {
+  key: (typeof HISTORY_UPDATE_MESSAGES)[number];
+  values?: { from: string; to: string };
+}

@@ -26,23 +26,17 @@ function event(fields: Partial<AuditHistoryEvent> = {}): AuditHistoryEvent {
 }
 
 function renderEvent(fields: Partial<AuditHistoryEvent> = {}) {
-  return renderWithIntl(
-    <ol>
-      <GroupHistoryEvent event={event(fields)} />
-    </ol>,
-  );
+  return renderWithIntl(<GroupHistoryEvent event={event(fields)} />);
 }
 
 const COURSE_EDITOR = { role_id: 3, role: "course_editor", scope: "global", scope_object_id: null };
 
 describe("GroupHistoryEvent", () => {
-  it("says who did what, with the actor in bold, then when", () => {
+  it("says who did what, with the actor in bold", () => {
     renderEvent();
 
-    const item = screen.getByRole("listitem");
-    expect(item).toHaveTextContent("Alice created the group");
+    expect(document.body).toHaveTextContent("Alice created the group");
     expect(screen.getByText("Alice").tagName).toBe("STRONG");
-    expect(item.querySelector("time")).toHaveAttribute("dateTime", "2026-12-01T09:30:00Z");
   });
 
   it.each([
@@ -95,12 +89,12 @@ describe("GroupHistoryEvent", () => {
   ])("describes %s", (_case, fields, text) => {
     renderEvent(fields);
 
-    expect(screen.getByRole("listitem")).toHaveTextContent(text);
+    expect(document.body).toHaveTextContent(text);
   });
 
   it("names a person without a label by their id", () => {
     renderEvent({ actor_label: null, actor_id: "42" });
 
-    expect(screen.getByRole("listitem")).toHaveTextContent("person #42 created the group");
+    expect(document.body).toHaveTextContent("person #42 created the group");
   });
 });

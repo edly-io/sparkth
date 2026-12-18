@@ -276,7 +276,7 @@
           "empty": "Aucune modification enregistrée pour ce groupe.",
           "events": {
             "created": "<strong>{actor}</strong> a créé le groupe",
-            "updated": "<strong>{actor}</strong> a modifié le groupe",
+            "updated": "<strong>{actor}</strong> a mis à jour le groupe",
             "renamed": "<strong>{actor}</strong> a renommé le groupe de « {from} » en « {to} »",
             "described": "<strong>{actor}</strong> a modifié la description du groupe",
             "renamedAndDescribed": "<strong>{actor}</strong> a renommé le groupe de « {from} » en « {to} » et modifié sa description",

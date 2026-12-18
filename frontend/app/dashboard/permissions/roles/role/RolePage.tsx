@@ -233,10 +233,8 @@ function RoleDetails({ roleId }: { roleId: number | null }) {
               targetId={String(role.id)}
               label={t("history.label")}
               empty={t("history.empty")}
-              renderEvent={(event, ref) => (
+              renderMessage={(event) => (
                 <RoleHistoryEvent
-                  key={event.id}
-                  ref={ref}
                   event={event}
                   permissions={permissionList.status === "loaded" ? permissionList.permissions : []}
                 />
