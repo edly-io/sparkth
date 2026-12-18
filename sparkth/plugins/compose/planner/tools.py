@@ -16,6 +16,7 @@ from sparkth.lib.audit.events import AuditModelInfo
 from sparkth.lib.i18n import gettext
 from sparkth.plugins.compose.constants import (
     MAX_PLAN_STEPS,
+    MIN_PLAN_STEPS,
     PLAN_TASK_MAX_CHARS,
     PLAN_TASK_PATTERN,
     REFUSAL_MESSAGE,
@@ -194,8 +195,8 @@ def build_handoff_tool(agent: AgentGraph) -> BaseTool:
     )
 
 
-def _get_plan_schema(agents: Sequence[str]) -> type[BaseModel]:
-    """What a plan must look like: at least two steps and no more than ``MAX_PLAN_STEPS``. Each
+def _get_plan_schema(agents: Sequence[str], min_steps: int) -> type[BaseModel]:
+    """What a plan must look like: at least ``min_steps`` steps and no more than ``MAX_PLAN_STEPS``. Each
     step names one of ``agents`` and gives its task in one short line."""
     step_model = create_model(
         "PlanStep",
@@ -215,7 +216,7 @@ def _get_plan_schema(agents: Sequence[str]) -> type[BaseModel]:
     )
     return create_model(
         "Plan",
-        steps=(list[step_model], Field(min_length=2, max_length=MAX_PLAN_STEPS)),
+        steps=(list[step_model], Field(min_length=min_steps, max_length=MAX_PLAN_STEPS)),
     )
 
 
@@ -226,9 +227,10 @@ def _show_plan(steps: list[_StepOfAPlan]) -> tuple[str, list[PlannedStep]]:
     return numbered_tasks, plan
 
 
-def show_plan_tool(agents: Sequence[str]) -> BaseTool:
+def show_plan_tool(agents: Sequence[str], min_steps: int = MIN_PLAN_STEPS) -> BaseTool:
     """The planner's tool for showing the author its plan. ``agents`` are the names of those who may
-    do a step. A plan that breaks the rules is rejected."""
+    do a step, and ``min_steps`` is how many steps a plan needs at least. A plan that breaks the rules is
+    rejected."""
     return StructuredTool.from_function(
         func=_show_plan,
         name=SHOW_PLAN_TOOL_NAME,
@@ -236,7 +238,7 @@ def show_plan_tool(agents: Sequence[str]) -> BaseTool:
             "Show the author your plan before a request that needs several steps, then carry out the steps "
             "one by one, in order, giving each call its step's number."
         ),
-        args_schema=_get_plan_schema(agents),
+        args_schema=_get_plan_schema(agents, min_steps),
         response_format="content_and_artifact",
         tags=[AUDIT_SKIP_TAG],
     )

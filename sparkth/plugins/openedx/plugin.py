@@ -26,6 +26,7 @@ from sparkth.plugins.openedx.exceptions import (
     InvalidAuthorToken,
     OpenEdxSiteNotFound,
     StudioSessionExpired,
+    StudioSessionRequired,
     StudioSessionsDisabled,
     StudioSessionStoreUnavailable,
 )
@@ -48,6 +49,7 @@ register_exception_handler(ComposeDisabledForCourse, status.HTTP_409_CONFLICT)
 register_exception_handler(CourseAccessCheckFailed, status.HTTP_502_BAD_GATEWAY)
 register_exception_handler(StudioSessionStoreUnavailable, status.HTTP_503_SERVICE_UNAVAILABLE)
 register_exception_handler(StudioSessionExpired, status.HTTP_401_UNAUTHORIZED)
+register_exception_handler(StudioSessionRequired, status.HTTP_403_FORBIDDEN)
 
 
 class OpenEdxPlugin(SparkthPlugin):

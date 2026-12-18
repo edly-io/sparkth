@@ -848,6 +848,8 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   Compose can do, and unclear messages (with a question back) itself, and refuses a message no agent covers
   with a fixed sentence in the request's language. A refusal is stored like any other reply, and a
   refused first message still starts a conversation.
+  A turn sent with `mode` `plan_only` stops once the planner has shown its plan: no agent runs until the
+  author approves that plan with the next turn.
 - **Agent.** The agent runs on the user's model, with Compose's skeleton wrapped around its
   `prompt`. The skeleton owns the date, the assistant's identity, the output language, and the
   refusal, injection, returning-to-the-planner and offering-choices rules, so a prompt must not repeat them.

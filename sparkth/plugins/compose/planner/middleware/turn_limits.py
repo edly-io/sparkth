@@ -167,7 +167,8 @@ def route_to_agent_in_progress(agent: str, existing_plan: ExistingPlan | None) -
     the step ends.
 
     Args:
-        agent: The agent working on a step in progress.
+        agent: The agent working on a step in progress, or the agent of the next step of a plan the author
+            approved.
         existing_plan: The existing plan, or None.
 
     Returns:
@@ -185,7 +186,7 @@ def route_to_agent_in_progress(agent: str, existing_plan: ExistingPlan | None) -
 
     @before_agent(can_jump_to=["tools"], name="route_to_agent_in_progress")
     def route_to_agent_in_progress(state: AgentState[Any], runtime: Runtime[AuditModelInfo]) -> dict[str, Any]:
-        logger.info("The step of '%s' is in progress; the author's message goes straight to it", agent)
+        logger.info("The step of '%s' is next or in progress; the author's message goes straight to it", agent)
         hand_off = {"name": agent, "args": args, "id": "step_in_progress"}
         return {"messages": [AIMessage("", tool_calls=[hand_off])], "jump_to": "tools"}
 

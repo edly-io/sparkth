@@ -73,3 +73,7 @@ class StudioToolRefused(ToolFailure):
 
     The message is written for the agent that called the tool, to pass on to the author.
     """
+
+
+class StudioSessionRequired(Exception):
+    """Raised when a request that only a Studio session may make comes from any other login."""

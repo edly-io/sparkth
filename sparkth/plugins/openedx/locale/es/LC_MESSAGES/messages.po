@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sparkth 0.1.11\n"
 "Report-Msgid-Bugs-To: https://github.com/edly-io/sparkth/issues\n"
-"POT-Creation-Date: 2026-12-15 15:23+0500\n"
+"POT-Creation-Date: 2026-12-16 00:08+0500\n"
 "PO-Revision-Date: 2026-08-14 07:25+0500\n"
 "Last-Translator: Hamza Shafique <hamza.shafique1@arbisoft.com>\n"
 "Language: es\n"
@@ -23,20 +23,24 @@ msgstr ""
 msgid "Working on Open edX…"
 msgstr "Trabajando en Open edX…"
 
-#: sparkth/plugins/openedx/plugin.py:80
+#: sparkth/plugins/openedx/plugin.py:82
 msgid "Open edX"
 msgstr "Open edX"
 
-#: sparkth/plugins/openedx/plugin.py:81
+#: sparkth/plugins/openedx/plugin.py:83
 msgid "Open edX integration with tools for courses, sections, and units"
 msgstr ""
 "Integración con Open edX con herramientas para cursos, secciones y "
 "unidades"
 
-#: sparkth/plugins/openedx/routes.py:30
+#: sparkth/plugins/openedx/routes.py:41
 #: sparkth/plugins/openedx/studio/turns.py:45
 msgid "Studio sessions are switched off"
 msgstr "Las sesiones de Studio están desactivadas"
+
+#: sparkth/plugins/openedx/routes.py:134
+msgid "Changes can only be undone from Open edX Studio."
+msgstr "Los cambios solo pueden deshacerse desde Open edX Studio."
 
 #: sparkth/plugins/openedx/sites.py:109
 msgid "Unknown Open edX site"
@@ -91,4 +95,26 @@ msgstr "Verifica tu correo en tu sitio de Open edX antes de usar Compose"
 #: sparkth/plugins/openedx/studio/tokens.py:100
 msgid "The Studio token is not valid for this site"
 msgstr "El token de Studio no es válido para este sitio"
+
+#: sparkth/plugins/openedx/studio/undo.py:107
+msgid ""
+"This block now holds content that this reply did not create. Remove it in"
+" Studio if you still want it gone."
+msgstr ""
+"Este bloque ahora contiene contenido que esta respuesta no creó. "
+"Elimínalo en Studio si aún quieres quitarlo."
+
+#: sparkth/plugins/openedx/studio/undo.py:122
+msgid "Studio could not remove this block. Try again, or delete it in Studio."
+msgstr ""
+"Studio no pudo eliminar este bloque. Inténtalo de nuevo o elimínalo en "
+"Studio."
+
+#: sparkth/plugins/openedx/studio/undo.py:197
+msgid "No changes were found for this reply."
+msgstr "No se encontraron cambios para esta respuesta."
+
+#: sparkth/plugins/openedx/studio/undo.py:211
+msgid "Compose did not create this block in this reply."
+msgstr "Compose no creó este bloque en esta respuesta."
 

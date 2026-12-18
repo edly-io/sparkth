@@ -103,6 +103,7 @@ def test_a_change_set_event_has_the_shape_studio_reads() -> None:
                 "display_name": "Net ATP yield",
                 "parent_locator": "block-v1:Acme+BIO101+2027+type@sequential+block@xyz",
                 "course_key": COURSE_KEY,
+                "undone": False,
             }
         ],
     }

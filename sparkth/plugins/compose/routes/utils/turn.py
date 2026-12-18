@@ -1,4 +1,4 @@
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Literal, assert_never, cast
 from uuid import UUID
@@ -7,7 +7,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import StreamingResponse
 from langchain_core.exceptions import LangChainException
 from pydantic import ValidationError
+from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel.ext.asyncio.session import AsyncSession
+from uuid6 import uuid7
 
 from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.lib.i18n import _
@@ -36,14 +38,16 @@ from sparkth.plugins.compose.constants import LLM_PROVIDER_API_ERRORS
 from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.context.files import FileContext
 from sparkth.plugins.compose.conversation_title import extract_title_from_messages, schedule_title_generation
-from sparkth.plugins.compose.enums import PlannerModel
+from sparkth.plugins.compose.enums import PlannerModel, TurnMode
 from sparkth.plugins.compose.exceptions import (
     AIKeyDeactivated,
     AIKeyHasNoModel,
     AIKeyNotFound,
+    ApprovedPlanGone,
     ConversationBusy,
     ProviderFailedTurn,
     SiteAIKeyUnavailable,
+    SiteModelOverrideRefused,
     TurnFailedUnexpectedly,
     UnusableAIKey,
 )
@@ -53,8 +57,13 @@ from sparkth.plugins.compose.llm import complete_turn
 from sparkth.plugins.compose.models import Conversation, Message
 from sparkth.plugins.compose.permissions import CONVERSATION_WRITE
 from sparkth.plugins.compose.planner import PlannerSetup
+from sparkth.plugins.compose.planner.types import PlanSnapshot
 from sparkth.plugins.compose.routes.dependencies import TurnDependencies
-from sparkth.plugins.compose.routes.utils import get_agent_in_progress_or_none, get_existing_plan_or_none
+from sparkth.plugins.compose.routes.utils import (
+    get_agent_in_progress_or_none,
+    get_existing_plan_or_none,
+    get_plan_id_awaiting_approval_or_none,
+)
 from sparkth.plugins.compose.routes.utils.live_turns import (
     claim_conversation,
     release_conversation,
@@ -108,6 +117,10 @@ class _Turn:
         attachment_analytics: Queues the turn's attachment events.
         studio_turn: Where in a course the author is and what the turn changed there, for a turn sent
             from an Open edX Studio page; ``None`` for any other turn.
+        plan_id: The id a plan the turn shows can be approved with, for a turn that only shows its plan;
+            ``None`` for a turn that runs.
+        change_set_message_ids: The ids of the messages a turn that is not streamed stored its change set
+            with. Empty until one is stored, and never holds more than one.
     """
 
     request: ConversationTurnRequest
@@ -120,6 +133,8 @@ class _Turn:
     turn_analytics: ComposeTurnAnalytics
     attachment_analytics: ComposeAttachmentAnalytics
     studio_turn: StudioTurn | None = None
+    plan_id: UUID | None = None
+    change_set_message_ids: list[int] = field(default_factory=list)
 
     @property
     def user_id(self) -> int:
@@ -177,10 +192,13 @@ async def _get_attachable_document_ids(
     return []
 
 
-async def _get_site_llm_config(studio_grant: StudioTurnGrant, dependencies: TurnDependencies) -> tuple[LLMConfig, str]:
+async def _get_site_llm_config(
+    request: ConversationTurnRequest, studio_grant: StudioTurnGrant, dependencies: TurnDependencies
+) -> tuple[LLMConfig, str]:
     """Return the config and the decrypted key of the AI key a Studio session's site pays with.
 
     Args:
+        request: The turn's request, which must leave the model to the site's key.
         studio_grant: What the Studio session grants the turn, which names the site's AI key.
         dependencies: The caller, the stores and the settings the turn runs with.
 
@@ -188,8 +206,12 @@ async def _get_site_llm_config(studio_grant: StudioTurnGrant, dependencies: Turn
         The config and the decrypted API key.
 
     Raises:
+        SiteModelOverrideRefused: The request names the model to run on.
         SiteAIKeyUnavailable: The site has no AI key set up, or its key cannot be used.
     """
+    if request.model_override is not None:
+        logger.warning("Refused a model override on the site key of Open edX site %s", studio_grant.site_id)
+        raise SiteModelOverrideRefused(_("The model cannot be chosen for a turn that runs on the site's AI key."))
     unavailable = _("Compose has no AI key set up for this Open edX site. Ask your site administrator to set one up.")
     if studio_grant.ai_key is None:
         raise SiteAIKeyUnavailable(unavailable)
@@ -219,6 +241,7 @@ async def _get_usable_llm_config(
 
     Raises:
         RequestValidationError: The request names no AI key and is not sent from a Studio session.
+        SiteModelOverrideRefused: The request names no AI key and names the model to run on.
         SiteAIKeyUnavailable: The request names no AI key and its site has none that works.
         AIKeyNotFound: The caller has no AI key with the id the request names.
         AIKeyHasNoModel: The AI key the request names has no model set.
@@ -229,7 +252,7 @@ async def _get_usable_llm_config(
             # The same answer the field gave while it was required.
             missing = {"type": "missing", "loc": ("body", "llm_config_id"), "msg": "Field required"}
             raise RequestValidationError([{**missing, "input": request.model_dump(mode="json", exclude_unset=True)}])
-        return await _get_site_llm_config(studio_grant, dependencies)
+        return await _get_site_llm_config(request, studio_grant, dependencies)
     # One exception and one thing the user can do about it, per reason.
     try:
         return await dependencies.llm_service.resolve(
@@ -347,6 +370,7 @@ async def _open_turn(
             actor_id=str(user_id),
         ),
         studio_turn=StudioTurn(request.context) if request.context is not None else None,
+        plan_id=uuid7() if request.mode is TurnMode.PLAN_ONLY else None,
     )
     if conversation_was_created:
         _schedule_new_conversation_tasks(turn)
@@ -509,6 +533,8 @@ def _build_planner_setup(
         Context(files=file_context),
         get_agent_in_progress_or_none(conversation_messages, agents),
         turn.request.context,
+        turn.request.mode,
+        turn.request.approved_plan_id is not None,
     )
 
 
@@ -544,6 +570,7 @@ def _build_stream_processor(
         max_tool_executions=turn.dependencies.config.max_tool_executions,
         planner_setup=planner_setup,
         studio_turn=turn.studio_turn,
+        plan_id=turn.plan_id,
     )
 
 
@@ -556,7 +583,8 @@ async def _complete_reply(
     """Run the turn to its end, store the reply and return it.
 
     A turn sent from a Studio page is bound for its tools first, and its reply is stored and
-    returned with every block the turn changed.
+    returned with every block the turn changed. A turn that only shows its plan stores and returns
+    the plan with the id it can be approved with.
 
     Args:
         turn: The turn's data.
@@ -582,6 +610,11 @@ async def _complete_reply(
     tokens_used = response["metadata"].get("usage_metadata", {}).get("total_tokens")
     tool_calls = response.get("tool_calls")
     change_set = get_change_set_or_none(turn.studio_turn)
+    plan_snapshot = response["metadata"].get("plan_snapshot")
+    # Only a plan the turn showed can be approved: a turn that showed none stores no id.
+    plan_id = turn.plan_id if plan_snapshot is not None else None
+    if plan_id is not None:
+        response["metadata"]["plan_id"] = str(plan_id)
 
     assistant_message = await turn.dependencies.service.add_message(
         session=turn.dependencies.session,
@@ -592,6 +625,8 @@ async def _complete_reply(
         metadata=response.get("metadata"),
         change_set=change_set,
     )
+    if change_set is not None:
+        turn.change_set_message_ids.append(cast(int, assistant_message.id))
     routed_to_agent_in_progress = planner_setup.agent_in_progress is not None
     _schedule_turn_served_analytics(
         turn.turn_analytics, response, routed_to_agent_in_progress, assistant_message.created_at
@@ -609,6 +644,8 @@ async def _complete_reply(
         tool_calls=tool_calls,
         metadata=response.get("metadata", {}),
         change_set=turn.studio_turn.changes if turn.studio_turn is not None else None,
+        plan=PlanSnapshot(**plan_snapshot) if plan_snapshot is not None else None,
+        plan_id=plan_id,
     )
 
 
@@ -699,14 +736,17 @@ async def _record_provider_failure(turn: _Turn, exc: Exception) -> str:
     # so a reload still shows what happened.
     detail = streaming_error_message(exc)
     logger.error("Conversation %s failed on %s: %s", turn.conversation_id, type(exc).__name__, exc)
-    await turn.dependencies.service.add_message(
+    change_set = None if turn.change_set_message_ids else get_change_set_or_none(turn.studio_turn)
+    error_message = await turn.dependencies.service.add_message(
         session=turn.dependencies.session,
         conversation_id=turn.conversation_id,
         role="assistant",
         content=detail,
         is_error=True,
-        change_set=get_change_set_or_none(turn.studio_turn),
+        change_set=change_set,
     )
+    if change_set is not None:
+        turn.change_set_message_ids.append(cast(int, error_message.id))
     record_turn_failed(
         conversation_id=str(turn.conversation.uuid),
         provider=turn.provider_name,
@@ -736,25 +776,74 @@ def _record_unexpected_failure(turn: _Turn, exc: Exception) -> None:
     )
 
 
-async def _keep_changes_of_failed_turn(turn: _Turn, detail: str) -> None:
-    """Store what a Studio turn wrote to its course before it failed, with the error the author is shown.
+def _get_plan_gone_error() -> ApprovedPlanGone:
+    """Return the error of a turn that approves a plan which is not waiting in its conversation."""
+    return ApprovedPlanGone(_("This plan is no longer waiting to be run. Ask for a new plan."))
 
-    Does nothing for a turn that changed no block, so a failure that wrote nothing stores nothing.
+
+async def _ensure_plan_awaits_approval(turn: _Turn, agents: list[Agent]) -> None:
+    """Refuse a turn that approves a plan unless that plan is the one waiting in its conversation.
+
+    A plan waits for approval when the conversation's latest reply showed it without running any of
+    it. Every step of the plan must also belong to an agent the turn can use. Does nothing for a
+    turn that approves no plan. Call it once the conversation is claimed, so no other turn can
+    change which plan waits between this check and the run.
+
+    Args:
+        turn: The turn's data, whose request may name the plan the author approved.
+        agents: The agents the turn can hand steps to.
+
+    Raises:
+        ApprovedPlanGone: The plan the request approves is not waiting in the conversation, or one of
+            its steps belongs to an agent the turn cannot use.
+    """
+    approved_plan_id = turn.request.approved_plan_id
+    if approved_plan_id is None:
+        return
+    messages = await turn.dependencies.service.get_conversation_messages(
+        turn.dependencies.session, turn.conversation_id
+    )
+    plan = get_existing_plan_or_none(messages)
+    usable = {agent.name for agent in agents}
+    if (
+        plan is None
+        or get_plan_id_awaiting_approval_or_none(messages) != str(approved_plan_id)
+        or any(step.agent not in usable for step in plan.steps)
+    ):
+        logger.warning(
+            "Refused a turn of user %s that approves a plan which is not waiting (conversation %s)",
+            turn.user_id,
+            turn.conversation.uuid,
+        )
+        raise _get_plan_gone_error()
+
+
+async def _keep_unlisted_changes(turn: _Turn) -> None:
+    """Store what a Studio turn that is not streamed wrote to its course, when no message carries it yet.
+
+    Called however the turn ended. A turn whose reply or error message already stored the change
+    set, and one that changed no block, store nothing here. Whatever failed the turn, an author
+    then never has writes in their course that no message lists. A database error is logged and
+    swallowed: the turn's own failure is already on its way to the caller.
 
     Args:
         turn: The turn's data.
-        detail: The sentence the author is shown.
     """
-    if turn.studio_turn is None or not turn.studio_turn.changes:
+    if turn.studio_turn is None or not turn.studio_turn.changes or turn.change_set_message_ids:
         return
-    await turn.dependencies.service.add_message(
-        session=turn.dependencies.session,
-        conversation_id=turn.conversation_id,
-        role="assistant",
-        content=detail,
-        is_error=True,
-        change_set=get_change_set_or_none(turn.studio_turn),
-    )
+    try:
+        error_message = await turn.dependencies.service.add_message(
+            session=turn.dependencies.session,
+            conversation_id=turn.conversation_id,
+            role="assistant",
+            content=str(_("The reply could not be generated. Please try again.")),
+            is_error=True,
+            change_set=get_change_set_or_none(turn.studio_turn),
+        )
+    except SQLAlchemyError:
+        logger.exception("Failed to store the change set of the failed turn in conversation %s", turn.conversation_id)
+        return
+    turn.change_set_message_ids.append(cast(int, error_message.id))
 
 
 async def run_turn(
@@ -768,6 +857,7 @@ async def run_turn(
     The caller's AI key and plugins run the turn. The conversation and what the turn stores belong to its owner.
     A turn sent from an Open edX Studio session is checked against that session first. It may run
     on the site's AI key, and it stores every course block it changed, also when it fails.
+    A turn can ask for the plan only, which is shown and waits, and a later turn can approve that plan.
 
     Args:
         request: The turn's messages, files, documents and model settings.
@@ -780,12 +870,15 @@ async def run_turn(
 
     Raises:
         StudioContextRefused: The turn's Studio context may not be used on this request or conversation.
-        StudioDocumentsNotAllowed: The turn attaches documents in a course that switched them off.
+        StudioDocumentsNotAllowed: The turn attaches documents in a course that switched them off, or
+            without naming a course.
         RequestValidationError: The request names no AI key and is not sent from a Studio session.
+        SiteModelOverrideRefused: The request names no AI key and names the model to run on.
         SiteAIKeyUnavailable: The request names no AI key and its site has none that works.
         AIKeyNotFound: The caller has no AI key with the id the request names.
         AIKeyHasNoModel: The AI key the request names has no model set.
         AIKeyDeactivated: The AI key the request names is deactivated.
+        ApprovedPlanGone: The plan the request approves is not the one waiting in the conversation.
         ProviderFailedTurn: The AI provider failed the turn.
         TurnFailedUnexpectedly: The turn failed for a reason that is neither the AI key nor the provider.
         ConversationBusy: A reply is still being generated in the conversation.
@@ -803,6 +896,9 @@ async def run_turn(
         dependencies.current_user, PLUGIN_USE, PLUGIN, dependencies.session
     )
     agents = enabled_agents(dependencies.disabled_plugins, allowed_plugins)
+    if request.approved_plan_id is not None and conversation_uuid is None:
+        # No plan can wait in a conversation that does not exist yet, so none is started for it.
+        raise _get_plan_gone_error()
     turn = await _open_turn(request, conversation_uuid, owner_id, llm_config, api_key, studio_grant, dependencies)
 
     if not claim_conversation(str(turn.conversation.uuid)):
@@ -810,6 +906,7 @@ async def run_turn(
     # A streamed turn frees the conversation itself, when its stream task ends.
     stream_owns_claim = False
     try:
+        await _ensure_plan_awaits_approval(turn, agents)
         await _attach_requested_documents(turn, attachable_document_ids)
         file_context = await _store_incoming_turn(turn)
         conversation_messages = await dependencies.service.get_conversation_messages(
@@ -843,9 +940,9 @@ async def run_turn(
         raise ProviderFailedTurn(detail) from exc
     except (ValueError, RuntimeError, ValidationError, LangChainException) as exc:
         _record_unexpected_failure(turn, exc)
-        detail = str(_("The reply could not be generated. Please try again."))
-        await _keep_changes_of_failed_turn(turn, detail)
-        raise TurnFailedUnexpectedly(detail) from exc
+        raise TurnFailedUnexpectedly(_("The reply could not be generated. Please try again.")) from exc
     finally:
         if not stream_owns_claim:
+            # Whatever ended the turn, also a failure of a kind not handled above.
+            await _keep_unlisted_changes(turn)
             release_conversation(str(turn.conversation.uuid))

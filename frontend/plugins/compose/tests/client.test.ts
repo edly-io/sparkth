@@ -21,6 +21,7 @@ const TURN_BODY: ConversationTurnRequestBody = {
   messages: [{ role: "user", content: "hi" }],
   stream: true,
   temperature: 0.7,
+  mode: "run",
 };
 
 function mockFetch(body: unknown, status = 200) {

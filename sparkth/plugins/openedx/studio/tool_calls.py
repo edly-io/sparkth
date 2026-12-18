@@ -79,7 +79,7 @@ async def authorize_course_call(call: CourseCall, site: OpenEdxSite, user_id: in
         raise StudioToolRefused(ACTIVITIES_OFF)
     refusal = get_write_refusal_or_none(call, turn)
     if refusal is not None:
-        logger.info(f"Refused a {call.action} by user {user_id} on site '{site.id}': outside the open unit")
+        logger.info(f"Refused a {call.action} by user {user_id} on site '{site.id}': not allowed from this page")
         raise StudioToolRefused(refusal)
 
 

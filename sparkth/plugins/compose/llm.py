@@ -43,7 +43,7 @@ from sparkth.plugins.compose.constants import (
     TOOL_FAILURE_METADATA_KEY,
 )
 from sparkth.plugins.compose.context import Context
-from sparkth.plugins.compose.enums import TurnEventType
+from sparkth.plugins.compose.enums import TurnEventType, TurnMode
 from sparkth.plugins.compose.lib.constants import REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.plugins.compose.planner import (
     AgentGraph,
@@ -411,6 +411,8 @@ def _planner_for_turn(
         context=planner_setup.context,
         agent_in_progress=planner_setup.agent_in_progress,
         studio_context=planner_setup.studio_context,
+        mode=planner_setup.mode,
+        is_plan_approved=planner_setup.is_plan_approved,
     )
 
 
@@ -461,7 +463,8 @@ async def _turn_events(
     refusal sentence. Yields ``plan`` with the steps of a plan the turn makes, and ``plan_step``
     with the number of each step of that plan or of ``planner_setup``'s existing plan, when the step
     starts, once it has run, or when the plan waits at it. Yields ``plan_dropped`` when the planner
-    drops that existing plan.
+    drops that existing plan. A turn that only shows its plan runs no step, and its text is the plan's
+    numbered tasks.
     """
     planner = _planner_for_turn(planner_setup, provider, max_tool_executions)
     # A structured reply is data for later steps, so the author never sees it.
@@ -504,6 +507,11 @@ async def _turn_events(
                     # a refusal is new text.
                     if message.name == SHOW_PLAN_TOOL_NAME and message.status != "error":
                         yield {"type": TurnEventType.PLAN, "steps": message.artifact}
+                        if planner_setup.mode is TurnMode.PLAN_ONLY:
+                            # The plan is the whole reply of a turn that only shows it, so the reply is never
+                            # empty and the next turn's models read what was planned.
+                            for token in turn_text.notice_text(message):
+                                yield {"type": TurnEventType.TOKEN, "content": token}
                     elif message.name == REFUSAL_TOOL_NAME and message.status != "error":
                         yield {"type": TurnEventType.ROUTED, "routing": TurnRouting(refused=True)}
                         for token in turn_text.notice_text(message):
@@ -543,7 +551,9 @@ async def complete_turn(
         - ``section_selections``: the document sections the agents picked.
         - ``metadata``: a dict with these keys:
 
-          - ``plan``: the plan in progress, if any.
+          - ``plan``: the plan in progress, if any. A plan shown in a turn that only shows its plan waits at
+            its first step.
+          - ``plan_snapshot``: the plan as the author sees it, when the turn showed or carried on one.
           - ``agent_in_progress``: the agent working on a step in progress, if any.
           - ``agents``: the agents that worked on this turn, in order.
           - ``tool_executions``: the tool calls made in this turn.
@@ -557,7 +567,9 @@ async def complete_turn(
     limit_reached = False
     usage: UsageMetadata | None = None
     final: AIMessage | None = None
-    turn_activity = TurnActivity(planner_setup.existing_plan, planner_setup.agent_in_progress)
+    turn_activity = TurnActivity(
+        planner_setup.existing_plan, planner_setup.agent_in_progress, planner_setup.mode is TurnMode.PLAN_ONLY
+    )
     events = _turn_events(messages, provider, max_tool_executions, planner_setup)
     async with aclosing(events):
         async for event in events:
@@ -582,6 +594,7 @@ async def complete_turn(
                 final = event["message"]
 
     plan_in_progress = turn_activity.get_plan_in_progress()
+    plan_snapshot = turn_activity.get_plan_snapshot()
     return {
         "content": "".join(tokens),
         "role": "assistant",
@@ -592,6 +605,7 @@ async def complete_turn(
         "section_selections": turn_activity.section_selections,
         "metadata": {
             **({"plan": asdict(plan_in_progress)} if plan_in_progress is not None else {}),
+            **({"plan_snapshot": asdict(plan_snapshot)} if plan_snapshot is not None else {}),
             **({"agent_in_progress": turn_activity.agent_in_progress} if turn_activity.agent_in_progress else {}),
             "agents": turn_activity.agents,
             "tool_executions": tool_executions,

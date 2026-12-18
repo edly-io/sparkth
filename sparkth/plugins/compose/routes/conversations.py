@@ -66,6 +66,7 @@ def _message_response(msg: Message) -> MessageResponse:
             "is_error": msg.is_error,
             "stopped": parse_metadata_flag(msg.model_metadata, "stopped"),
             "change_set": msg.change_set,
+            "plan_id": parse_metadata_value(msg.model_metadata, "plan_id"),
         }
     )
 

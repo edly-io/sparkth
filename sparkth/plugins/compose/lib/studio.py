@@ -102,6 +102,7 @@ class BlockChange(BaseModel):
         display_name: The block's title as the author sees it.
         parent_locator: The usage key of the block's parent; absent when it is not known.
         course_key: The course the block belongs to.
+        undone: Whether the change was undone after the turn, so the block is gone again.
     """
 
     action: ChangeAction
@@ -110,6 +111,7 @@ class BlockChange(BaseModel):
     display_name: str
     parent_locator: str | None = None
     course_key: str
+    undone: bool = False
 
 
 @dataclass

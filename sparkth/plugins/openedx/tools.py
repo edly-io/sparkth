@@ -1,9 +1,7 @@
 import html
 import re
-import urllib
 from dataclasses import asdict
 from typing import Any
-from urllib.parse import quote
 
 import aiohttp
 
@@ -28,7 +26,7 @@ from sparkth.lib.mcp.hooks import Tool
 from sparkth.lib.plugins import load_plugin_config
 from sparkth.plugins.compose.lib.enums import ChangeAction
 from sparkth.plugins.compose.lib.studio import BlockChange, get_block_type, get_studio_turn_or_none
-from sparkth.plugins.openedx.client import OpenEdxApiClient, OpenEdxClient
+from sparkth.plugins.openedx.client import OpenEdxApiClient, OpenEdxClient, get_xblock_endpoint
 from sparkth.plugins.openedx.config import OpenEdxConfig
 from sparkth.plugins.openedx.constants import OPENEDX_PLUGIN_NAME
 from sparkth.plugins.openedx.enums import Component
@@ -45,6 +43,7 @@ from sparkth.plugins.openedx.schemas import (
     XBlockPayload,
 )
 from sparkth.plugins.openedx.studio.policy import CourseAction, CourseCall
+from sparkth.plugins.openedx.studio.reading import get_children, get_draft_outline, get_unit_components
 from sparkth.plugins.openedx.studio.session import get_studio_site_id_or_none
 from sparkth.plugins.openedx.studio.tool_calls import ANOTHER_COURSE, NO_COURSE_IN_SCOPE, open_studio_client
 
@@ -55,6 +54,18 @@ HTML_TAG = re.compile(r"<\s*/?\s*[a-zA-Z!][^<>]*>")
 
 # Html that is entity-escaped markup from its first tag to its last, such as "&lt;p&gt;Hi&lt;/p&gt;".
 ESCAPED_HTML_DOCUMENT = re.compile(r"\s*&lt;\s*[a-zA-Z!].*&gt;\s*", re.DOTALL)
+
+# What an agent reads when Studio's answer to a creation names no block, in a turn sent from Studio.
+UNLISTED_BLOCK = (
+    "Studio did not say which block it created, so it could not be listed among this reply's changes. "
+    "Tell the author to check the course in Studio for a block they did not expect."
+)
+
+# What an agent reads with the draft outline of a Studio session, which stops at units.
+DRAFT_OUTLINE_NOTE = (
+    "This is the course as the author sees it in Studio, drafts included, down to its units. A unit lists no "
+    "components here: read the unit with openedx_get_block_contentstore to see them."
+)
 
 # What an agent reads when it is asked to publish in a Studio session.
 STUDIO_NEVER_PUBLISHES = (
@@ -238,11 +249,6 @@ def _get_html_markup(content: str) -> str:
     return html.unescape(content)
 
 
-def _xblock_endpoint(course_id: str, locator: str) -> str:
-    """Return the content-store path that reads and writes one XBlock."""
-    return f"api/contentstore/v0/xblock/{course_id}/{urllib.parse.quote(locator, safe='')}"
-
-
 async def update_xblock_content(
     client: OpenEdxApiClient,
     course_id: str,
@@ -259,7 +265,7 @@ async def update_xblock_content(
 
     In a turn sent from Studio, a content change is listed among the turn's changes.
     """
-    endpoint = _xblock_endpoint(course_id, locator)
+    endpoint = get_xblock_endpoint(course_id, locator)
 
     if data is None and metadata is None and publish is None:
         raise LMSRequestError(Method.PATCH, endpoint, 400, "Nothing to update: provide `data` and/or `metadata`")
@@ -396,7 +402,7 @@ async def _hide_course_from_learners(created: dict[str, Any], client: OpenEdxApi
     if not course_id:
         logger.error("Cannot hide course from learners: created course has no id in %r", created)
         return False
-    endpoint = _xblock_endpoint(str(course_id), _course_block_locator(str(course_id)))
+    endpoint = get_xblock_endpoint(str(course_id), _course_block_locator(str(course_id)))
     try:
         await client.patch(client.studio_url, endpoint, {"metadata": {"visible_to_staff_only": True}})
     except (LMSRequestError, AuthenticationError, ValueError, aiohttp.ClientError, TimeoutError) as err:
@@ -565,6 +571,10 @@ async def openedx_create_xblock(payload: XBlockPayload) -> dict[str, Any]:
                 _record_created_block(
                     payload.course_id, locator, payload.category, payload.display_name, payload.parent_locator
                 )
+            elif get_studio_turn_or_none() is not None:
+                # A block may exist that the turn cannot list, so the call must not pass for a success.
+                logger.error("Studio's answer to a block creation in course %s names no block", payload.course_id)
+                raise LMSRequestError(Method.POST, endpoint, 500, UNLISTED_BLOCK)
 
             return {"response": res}
 
@@ -852,6 +862,10 @@ async def openedx_get_course_tree_raw(payload: CourseTreeRequest) -> dict[str, A
 
     async with await _open_client(CourseCall(payload.course_id, CourseAction.READ)) as client:
         try:
+            if get_studio_site_id_or_none() is not None:
+                # The LMS serves the published course only, and a Studio author works on drafts.
+                outline = await get_draft_outline(client, payload.course_id)
+                return {"response": {"outline": outline, "note": DRAFT_OUTLINE_NOTE}}
             response = await client.get(client.base_url, "api/courses/v1/blocks/", params)
 
             return {"response": response}
@@ -894,14 +908,19 @@ async def openedx_get_block_contentstore(payload: BlockContentArgs) -> dict[str,
         OR
             {"error": "<details>"} when an LMS error occurs.
     """
-    encoded_locator = quote(payload.locator, safe="")
-
-    endpoint = f"api/contentstore/v0/xblock/{payload.course_id}/{encoded_locator}"
+    endpoint = get_xblock_endpoint(payload.course_id, payload.locator)
     call = CourseCall(payload.course_id, CourseAction.READ, payload.locator)
 
     async with await _open_client(call) as client:
         try:
             response = await client.get(client.studio_url, endpoint)
+            if get_studio_site_id_or_none() is not None and response.get("has_children"):
+                # Studio's answer for a block leaves its children out, so a unit would read as empty. A
+                # unit's components come with their content, so one read is enough to work from it.
+                if get_block_type(payload.locator) == "vertical":
+                    response["children"] = await get_unit_components(client, payload.course_id, payload.locator)
+                else:
+                    response["children"] = [asdict(child) for child in await get_children(client, payload.locator)]
 
             return {"response": response}
 

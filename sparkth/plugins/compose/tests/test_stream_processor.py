@@ -1183,6 +1183,7 @@ CREATED_BLOCK = {
     "display_name": "Net ATP yield",
     "parent_locator": STUDIO_UNIT,
     "course_key": STUDIO_COURSE,
+    "undone": False,
 }
 
 
@@ -1278,7 +1279,12 @@ class TestAStudioTurn:
         payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
 
         assert payloads[-2] == {"done": False, "status": "change_set", "changes": [CREATED_BLOCK]}
-        assert payloads[-1] == {"error": CONNECTION_LOST, "done": True}
+        assert payloads[-1] == {
+            "error": CONNECTION_LOST,
+            "done": True,
+            "conversation_id": processor.conversation_uuid,
+            "message_id": 1,
+        }
         partial_reply, error = _stored_replies(processor)
         assert partial_reply.get("change_set") is None
         assert (error["is_error"], error["change_set"]) == (True, [CREATED_BLOCK])

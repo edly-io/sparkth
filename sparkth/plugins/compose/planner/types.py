@@ -8,9 +8,9 @@ from langchain_core.language_models import BaseChatModel
 from langgraph.graph.state import CompiledStateGraph
 
 from sparkth.lib.audit.events import AuditModelInfo
-from sparkth.plugins.compose.constants import MAX_PLAN_STEPS
+from sparkth.plugins.compose.constants import MAX_PLAN_STEPS, MIN_PLAN_STEPS_FOR_APPROVAL
 from sparkth.plugins.compose.context import Context
-from sparkth.plugins.compose.enums import StepOutcome
+from sparkth.plugins.compose.enums import StepOutcome, TurnMode
 from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.lib.studio import StudioTurnContext
 
@@ -64,8 +64,10 @@ class ExistingPlan:
 
     def __post_init__(self) -> None:
         """Refuse a plan whose number of steps a plan can't have, or whose ``current_step`` isn't one of its steps."""
-        if not 2 <= len(self.steps) <= MAX_PLAN_STEPS:
-            raise ValueError(f"A plan can have 2 to {MAX_PLAN_STEPS} steps, not {len(self.steps)}.")
+        if not MIN_PLAN_STEPS_FOR_APPROVAL <= len(self.steps) <= MAX_PLAN_STEPS:
+            raise ValueError(
+                f"A plan can have {MIN_PLAN_STEPS_FOR_APPROVAL} to {MAX_PLAN_STEPS} steps, not {len(self.steps)}."
+            )
         if not 1 <= self.current_step <= len(self.steps):
             raise ValueError(f"Step {self.current_step} is not one of the plan's {len(self.steps)} steps.")
 
@@ -91,6 +93,8 @@ class PlannerSetup:
         context: What the turn's model calls read besides the conversation.
         agent_in_progress: The agent working on a step in progress, or None.
         studio_context: Where in an Open edX course the author is, for a turn sent from a Studio page, or None.
+        mode: Whether the turn runs the author's message, or only shows the plan for it.
+        is_plan_approved: Whether the author approved the existing plan, which then runs from its next step.
     """
 
     agents: Sequence[Agent]
@@ -99,3 +103,5 @@ class PlannerSetup:
     context: Context = field(default_factory=Context)
     agent_in_progress: str | None = None
     studio_context: StudioTurnContext | None = None
+    mode: TurnMode = TurnMode.RUN
+    is_plan_approved: bool = False

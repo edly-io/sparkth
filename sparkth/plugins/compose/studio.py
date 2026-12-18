@@ -77,7 +77,7 @@ async def authorize_studio_turn(
 
     A turn that carries a Studio context must come from a Studio session of the site the context
     names. The session's plugin then checks the session and the course, and its answer decides
-    whether the turn may attach documents.
+    whether the turn may attach documents. A turn that names no course may attach none.
 
     Args:
         request: The turn's request.
@@ -90,7 +90,8 @@ async def authorize_studio_turn(
     Raises:
         StudioContextRefused: The turn carries a context and is not a Studio session, or the
             context names another site than the session's.
-        StudioDocumentsNotAllowed: The turn attaches documents in a course that switched them off.
+        StudioDocumentsNotAllowed: The turn attaches documents in a course that switched them off, or
+            without naming a course.
     """
     studio_session = _get_studio_session_or_none()
     context = request.context
@@ -106,6 +107,9 @@ async def authorize_studio_turn(
         raise StudioContextRefused(_("This course context belongs to another Open edX site."))
 
     grant = await provider.authorize_turn(site_id, context, user_id, session)
+    if context is None and _attaches_documents(request):
+        # Whether documents may be read is a course's setting, so a turn that names no course gets none.
+        raise StudioDocumentsNotAllowed(_("Attachments need a course. Send your message from a course page in Studio."))
     if not grant.allows_documents and _attaches_documents(request):
         raise StudioDocumentsNotAllowed(
             _("Documents are switched off for this course. Remove the attachments and send your message again.")

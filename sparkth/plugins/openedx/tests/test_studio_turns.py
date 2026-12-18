@@ -3,12 +3,10 @@
 Compose is driven through its REST routes only, as Studio drives it.
 """
 
-import asyncio
 import json
-from collections.abc import AsyncIterator, Iterator
 from functools import partial
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import httpx
 import pytest
@@ -16,101 +14,41 @@ from httpx import AsyncClient
 from langchain_core.messages import AIMessage
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.lib.encryption import get_encryption_service
 from sparkth.lib.llm import BaseChatProvider, get_provider, small_model_for
-from sparkth.lib.models import LLMConfig, User
-from sparkth.lib.security import create_access_token
-from sparkth.lib.settings import get_settings
+from sparkth.lib.models import User
 from sparkth.lib.testing import ScriptedChatModel
 from sparkth.plugins.openedx.agent import OPENEDX_AGENT
 from sparkth.plugins.openedx.config import get_openedx_settings
-from sparkth.plugins.openedx.models import OpenEdxIdentity, OpenEdxSite
-from sparkth.plugins.openedx.studio.access import CourseAccess
-from sparkth.plugins.openedx.studio.cache import store_author_token, store_course_access
-from sparkth.plugins.openedx.studio.session import STUDIO_SITE_CLAIM
+from sparkth.plugins.openedx.models import OpenEdxSite
 from sparkth.plugins.openedx.tests.conftest import http_response
 from sparkth.plugins.openedx.tests.studio_helpers import (
+    AUTHOR_ID,
+    AUTHOR_TOKEN,
+    COMPLETE_TURN,
+    CONVERSATIONS_URL,
     COURSE_KEY,
+    GET_PROVIDER,
     SITE_ID,
-    generate_signing_key,
+    STUDIO,
+    UNIT,
     get_access_body,
-    get_site,
+    get_context,
+    get_headers,
+    get_studio_http,
+    get_turn_answer,
+    get_turn_body,
+    open_session,
+    seed_key,
 )
 
-CONVERSATIONS_URL = "/api/v1/compose/conversations"
-GET_PROVIDER = "sparkth.plugins.compose.routes.utils.turn.get_provider"
-COMPLETE_TURN = "sparkth.plugins.compose.routes.utils.turn.complete_turn"
-AUTHOR = "existing-user"
-AUTHOR_ID = 1
-AUTHOR_TOKEN = "author-jwt"
 SERVICE_USER_ID = 7
-STUDIO = "https://studio.acme.example"
-UNIT = "block-v1:Acme+BIO101+2027+type@vertical+block@unit1"
 NEW_HTML = "block-v1:Acme+BIO101+2027+type@html+block@new"
 SESSION_EXPIRED = "Your Studio session has expired. Send your message again."
 
 # existing_user seeds the default roles and the author's account, user 1.
-pytestmark = pytest.mark.usefixtures("existing_user", "fake_redis")
-
-
-@pytest.fixture(autouse=True)
-def no_real_model() -> Iterator[None]:
-    """Keep every test away from a real model: a turn that reaches one fails, and no title is generated.
-
-    A test that runs a turn patches the provider itself, inside this patch.
-    """
-    unreachable = AssertionError("A test reached the model provider without standing in for it")
-    with (
-        patch("sparkth.plugins.compose.conversation_title.generate_conversation_title"),
-        patch(GET_PROVIDER, side_effect=unreachable),
-    ):
-        yield
-
-
-@pytest.fixture(autouse=True)
-def studio_sessions_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(get_openedx_settings(), "studio_sessions_enabled", True)
-
-
-@pytest.fixture(autouse=True)
-async def finished_turn_tasks() -> AsyncIterator[None]:
-    """Wait for the work a turn leaves running after its reply, before the test's database goes.
-
-    A turn records its analytics on tasks of their own. One still writing when the database is torn
-    down would fail whichever test runs next.
-    """
-    yield
-    for _round in range(3):
-        pending = asyncio.all_tasks() - {asyncio.current_task()}
-        if not pending:
-            break
-        await asyncio.wait(pending, timeout=10)
-
-
-@pytest.fixture(autouse=True)
-async def registered_site(session: AsyncSession) -> None:
-    """A registered site whose author 42 signs in as user 1."""
-    session.add(get_site(generate_signing_key()))
-    await session.commit()
-    session.add(OpenEdxIdentity(site_id=SITE_ID, lms_user_id=42, user_id=AUTHOR_ID, lms_username="author1"))
-    await session.commit()
-
-
-async def seed_key(session: AsyncSession, user_id: int, secret: str = "sk-author") -> int:
-    """An active AI key held by ``user_id`` whose secret is ``secret``, committed, returning its id."""
-    config = LLMConfig(
-        user_id=user_id,
-        name=f"key-{user_id}",
-        provider="openai",
-        model="gpt-4o",
-        encrypted_key=get_encryption_service(get_settings().ENCRYPTION_KEY).encrypt(secret),
-        masked_key="sk-***",
-    )
-    session.add(config)
-    await session.commit()
-    await session.refresh(config)
-    assert config.id is not None
-    return config.id
+pytestmark = pytest.mark.usefixtures(
+    "existing_user", "fake_redis", "no_real_model", "studio_sessions_on", "finished_turn_tasks", "studio_author"
+)
 
 
 async def give_site_a_key(session: AsyncSession) -> int:
@@ -125,46 +63,6 @@ async def give_site_a_key(session: AsyncSession) -> int:
     session.add(site)
     await session.commit()
     return config_id
-
-
-async def open_session(*, with_access: bool = True, **access_overrides: Any) -> dict[str, str]:
-    """Cache what an open Studio session of the author holds, and return the headers of its requests."""
-    await store_author_token(AUTHOR_TOKEN, AUTHOR_ID, SITE_ID, 3000)
-    if with_access:
-        access = CourseAccess.model_validate(get_access_body(**access_overrides))
-        await store_course_access(access, AUTHOR_ID, SITE_ID)
-    return get_headers(SITE_ID)
-
-
-def get_headers(site_id: str | None) -> dict[str, str]:
-    """The headers of a request by the author: of a Studio session of ``site_id``, or of a plain login."""
-    claims = {"sub": AUTHOR, STUDIO_SITE_CLAIM: site_id} if site_id is not None else {"sub": AUTHOR}
-    return {"Authorization": f"Bearer {create_access_token(claims)}"}
-
-
-def get_context(**changes: Any) -> dict[str, Any]:
-    return {"site_id": SITE_ID, "course_key": COURSE_KEY, "surface": "unit", "block_key": UNIT, **changes}
-
-
-def get_turn_body(llm_config_id: int | None = None, **changes: Any) -> dict[str, Any]:
-    body: dict[str, Any] = {"messages": [{"role": "user", "content": "Add a summary"}], **changes}
-    if llm_config_id is not None:
-        body["llm_config_id"] = llm_config_id
-    return body
-
-
-def get_turn_answer() -> dict[str, Any]:
-    """What a finished turn returns, for a test that stands in for the model."""
-    return {"content": "On it.", "metadata": {}, "routing": MagicMock(agent=None, refused=False)}
-
-
-def get_studio_http(*responses: AsyncMock) -> MagicMock:
-    """A session whose requests answer ``responses`` in order."""
-    http = MagicMock()
-    http.request.side_effect = list(responses)
-    http.closed = False
-    http.close = AsyncMock()
-    return http
 
 
 async def count_conversations(client: AsyncClient, headers: dict[str, str], **filters: str) -> int:
@@ -372,10 +270,10 @@ class TestAStreamedTurnWritesToTheOpenUnit:
     """The whole path: a real planner and agent, the Open edX tool, Studio, and the stream the author reads."""
 
     async def run_turn(
-        self, client: AsyncClient, session: AsyncSession, tool_call: dict[str, Any], http: MagicMock
+        self, client: AsyncClient, session: AsyncSession, tool_call: dict[str, Any], http: MagicMock, **context: Any
     ) -> Any:
         headers = await open_session()
-        body = get_turn_body(await seed_key(session, AUTHOR_ID), context=get_context(), stream=True)
+        body = get_turn_body(await seed_key(session, AUTHOR_ID), context=get_context(**context), stream=True)
         hand_off = {"name": OPENEDX_AGENT.name, "args": {"request": "Add a summary."}, "id": "hand_off"}
         planner_replies = [AIMessage("", tool_calls=[hand_off]), AIMessage("")]
         agent_replies = [AIMessage("", tool_calls=[tool_call]), AIMessage("Done.")]
@@ -403,6 +301,7 @@ class TestAStreamedTurnWritesToTheOpenUnit:
             "display_name": "Summary",
             "parent_locator": UNIT,
             "course_key": COURSE_KEY,
+            "undone": False,
         }
         assert {
             "done": False,
@@ -417,6 +316,26 @@ class TestAStreamedTurnWritesToTheOpenUnit:
             f"{CONVERSATIONS_URL}/{events[-1]['conversation_id']}", headers=get_headers(SITE_ID)
         )
         assert reloaded.json()["messages"][-1]["change_set"] == [created]
+
+    async def test_a_section_created_from_the_outline_page_is_sent_as_the_turns_change_set(
+        self, client: AsyncClient, session: AsyncSession
+    ) -> None:
+        course_block = "block-v1:Acme+BIO101+2027+type@course+block@course"
+        section = "block-v1:Acme+BIO101+2027+type@chapter+block@s1"
+        arguments = {
+            "course_id": COURSE_KEY,
+            "parent_locator": course_block,
+            "category": "chapter",
+            "display_name": "Week 3",
+        }
+        tool_call = {"name": "openedx_create_xblock", "args": arguments, "id": "create"}
+        http = get_studio_http(http_response(200, json.dumps({"locator": section})))
+
+        response = await self.run_turn(client, session, tool_call, http, surface="outline", block_key=None)
+
+        [change] = get_stream_events(response)[-2]["changes"]
+        assert (change["action"], change["block_type"], change["locator"]) == ("created", "chapter", section)
+        assert (change["display_name"], change["parent_locator"]) == ("Week 3", course_block)
 
     async def test_a_write_outside_the_open_unit_fails_and_changes_nothing(
         self, client: AsyncClient, session: AsyncSession

@@ -15,6 +15,8 @@ class TurnActivity:
     Args:
         existing_plan: The existing plan from earlier messages, or None.
         agent_in_progress: The agent in progress saved with the previous reply, or None.
+        waits_for_approval: Whether the turn only shows its plan, which then waits at its first step for
+            the author to approve it.
 
     Attributes:
         routing: Which agent gave the latest answer, if any, and whether the message was refused.
@@ -24,7 +26,13 @@ class TurnActivity:
         was_returned_to_planner: Whether an agent returned the author's message to the planner.
     """
 
-    def __init__(self, existing_plan: ExistingPlan | None, agent_in_progress: str | None = None) -> None:
+    def __init__(
+        self,
+        existing_plan: ExistingPlan | None,
+        agent_in_progress: str | None = None,
+        waits_for_approval: bool = False,
+    ) -> None:
+        self._waits_for_approval = waits_for_approval
         # Stays empty if the turn is stopped before an agent answers.
         self.routing = TurnRouting()
         self.agents: list[str] = []
@@ -85,14 +93,17 @@ class TurnActivity:
     def get_plan_left_when_cut_short(self) -> ExistingPlan | None:
         """Get the plan in progress after a turn cut short, either by the author or by a failure.
 
-        An existing plan the turn didn't touch comes back unchanged. The result is None when:
+        An existing plan the turn didn't touch comes back unchanged. A plan the turn showed for the
+        author to approve comes back waiting at its first step. The result is None when:
 
-        - The plan hasn't started.
+        - The plan hasn't started, and the turn doesn't wait for its approval.
         - The plan's last step has run.
 
         Returns:
             The plan, or None in the cases above.
         """
+        if self._waits_for_approval and self._is_plan_shown and self._current_step == 0:
+            return ExistingPlan(self._plan_steps, 1, has_current_step_run=False)
         finished = self._has_current_step_run and self._current_step >= len(self._plan_steps)
         if self._current_step == 0 or finished:
             return None

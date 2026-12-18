@@ -30,3 +30,12 @@ STUDIO_ACCESS_CHECK_TIMEOUT_SECONDS = 10
 
 # The longest email a Sparkth account can hold.
 EMAIL_MAX_LENGTH = 50
+
+# The most characters of one component's content a unit read returns.
+STUDIO_COMPONENT_CONTENT_MAX_CHARS = 2000
+
+# The most characters of component content one unit read returns in all.
+STUDIO_UNIT_CONTENT_MAX_CHARS = 12000
+
+# How many components of a unit are read from Studio at once.
+STUDIO_CONTENT_READS_AT_ONCE = 4

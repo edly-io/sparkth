@@ -996,6 +996,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/openedx/studio/changes/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo Studio Changes
+         * @description Remove blocks a Compose reply created from the author's course, from a Studio session.
+         *
+         *     Only blocks the reply lists as created are removed, children before their parents. Each block
+         *     asked for gets its own result, so some may be removed while others are not, and the reply's
+         *     stored change set records which changes are undone.
+         *
+         *     - Raises StudioSessionsDisabled while Studio sessions are switched off.
+         *     - Raises StudioSessionRequired when the request does not come from a Studio session.
+         *     - Raises ChangeSetNotFound when the caller has no such reply, or its conversation is held at another site.
+         *     - Raises OpenEdxSiteNotFound for a site that is no longer registered or enabled.
+         *     - Raises StudioSessionExpired when the session no longer holds the author's token.
+         *     - Raises CourseAccessDenied when the author may no longer edit the course.
+         *     - Raises ComposeDisabledForCourse when Compose is switched off for the course.
+         *     - Raises CourseAccessCheckFailed when Studio cannot confirm the author's access.
+         */
+        post: operations["undo_studio_changes_api_v1_openedx_studio_changes_undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/openedx/studio/session": {
         parameters: {
             query?: never;
@@ -2279,6 +2312,7 @@ export interface components {
          *         display_name: The block's title as the author sees it.
          *         parent_locator: The usage key of the block's parent; absent when it is not known.
          *         course_key: The course the block belongs to.
+         *         undone: Whether the change was undone after the turn, so the block is gone again.
          */
         BlockChange: {
             action: components["schemas"]["ChangeAction"];
@@ -2292,6 +2326,11 @@ export interface components {
             locator: string;
             /** Parent Locator */
             parent_locator?: string | null;
+            /**
+             * Undone
+             * @default false
+             */
+            undone: boolean;
         };
         /** Body_upload_text_api_v1_parser_upload_post */
         Body_upload_text_api_v1_parser_upload_post: {
@@ -2490,6 +2529,11 @@ export interface components {
         };
         /** ConversationTurnRequest */
         ConversationTurnRequest: {
+            /**
+             * Approved Plan Id
+             * @description The id of the plan the author approved, from the reply of a 'plan_only' turn of this conversation. The turn then runs that plan from its first step. Only with mode 'run'.
+             */
+            approved_plan_id?: string | null;
             /** @description Where in an Open edX course the author is. Accepted only in a session opened from Open edX Studio, for the session's own site and a course the author may edit. */
             context?: components["schemas"]["StudioTurnContext"] | null;
             /**
@@ -2511,6 +2555,11 @@ export interface components {
             max_tokens?: number | null;
             /** Messages */
             messages: components["schemas"]["ChatMessage"][];
+            /**
+             * @description What the turn does with the message: 'run' answers it, and 'plan_only' shows the plan for it and stops before anything runs, so the author can approve the plan.
+             * @default run
+             */
+            mode: components["schemas"]["TurnMode"];
             /**
              * Model Override
              * @description Overrides the model in the selected LLMConfig
@@ -2550,6 +2599,13 @@ export interface components {
             };
             /** Model */
             model: string;
+            /** @description The plan the turn showed or carried on, if any. */
+            plan?: components["schemas"]["PlanSnapshot"] | null;
+            /**
+             * Plan Id
+             * @description The id to approve the plan with. Present only when a 'plan_only' turn showed a plan.
+             */
+            plan_id?: string | null;
             /** Provider */
             provider: string;
             /** Tokens Used */
@@ -3089,6 +3145,8 @@ export interface components {
              */
             message_type: "text" | "attachment";
             plan?: components["schemas"]["PlanSnapshot"] | null;
+            /** Plan Id */
+            plan_id?: string | null;
             /** Pruned File Usages */
             pruned_file_usages?: components["schemas"]["FileUsage"][] | null;
             /** Rag Sections */
@@ -3720,6 +3778,68 @@ export interface components {
          * @enum {string}
          */
         ToolExecutionStatus: "running" | "done" | "failed";
+        /**
+         * TurnMode
+         * @description What a turn is asked to do with the author's message.
+         * @enum {string}
+         */
+        TurnMode: "run" | "plan_only";
+        /**
+         * UndoChangesRequest
+         * @description What Studio sends to undo blocks a Compose reply created.
+         *
+         *     Attributes:
+         *         conversation_id: The conversation the reply belongs to.
+         *         message_id: The id of the reply whose changes are undone.
+         *         locators: The usage keys of the blocks to remove.
+         */
+        UndoChangesRequest: {
+            /**
+             * Conversation Id
+             * Format: uuid
+             */
+            conversation_id: string;
+            /** Locators */
+            locators: string[];
+            /** Message Id */
+            message_id: number;
+        };
+        /**
+         * UndoChangesResponse
+         * @description The outcome of an undo: one result per block asked for, and the reply's change set as it is now stored.
+         *
+         *     Attributes:
+         *         results: One result per distinct block, in the order the blocks were asked for.
+         *         change_set: Every change of the reply, each marked with whether it is undone.
+         */
+        UndoChangesResponse: {
+            /** Change Set */
+            change_set: components["schemas"]["BlockChange"][];
+            /** Results */
+            results: components["schemas"]["UndoResult"][];
+        };
+        /**
+         * UndoResult
+         * @description What became of one block an author asked to undo.
+         *
+         *     Attributes:
+         *         locator: The block's usage key, as it was sent.
+         *         status: Whether the block was removed, was gone already, is not one the reply created, or could not be removed.
+         *         detail: A sentence for the author when the block was not removed; absent otherwise.
+         */
+        UndoResult: {
+            /** Detail */
+            detail?: string | null;
+            /** Locator */
+            locator: string;
+            status: components["schemas"]["UndoStatus"];
+        };
+        /**
+         * UndoStatus
+         * @description What became of one block an author asked to undo.
+         * @enum {string}
+         */
+        UndoStatus: "undone" | "already_gone" | "not_in_change_set" | "failed";
         /**
          * UpdatePluginRequest
          * @description Request model for turning a plugin on or off, for the calling user or for everyone.
@@ -4811,6 +4931,8 @@ export interface operations {
                             /** Tasks */
                             tasks: string[];
                         };
+                        /** Plan Id */
+                        plan_id?: string | null;
                         /**
                          * Status
                          * @default plan
@@ -4857,6 +4979,11 @@ export interface operations {
                             locator: string;
                             /** Parent Locator */
                             parent_locator?: string | null;
+                            /**
+                             * Undone
+                             * @default false
+                             */
+                            undone: boolean;
                         }[];
                         /**
                          * Done
@@ -5137,6 +5264,8 @@ export interface operations {
                             /** Tasks */
                             tasks: string[];
                         };
+                        /** Plan Id */
+                        plan_id?: string | null;
                         /**
                          * Status
                          * @default plan
@@ -5183,6 +5312,11 @@ export interface operations {
                             locator: string;
                             /** Parent Locator */
                             parent_locator?: string | null;
+                            /**
+                             * Undone
+                             * @default false
+                             */
+                            undone: boolean;
                         }[];
                         /**
                          * Done
@@ -5988,6 +6122,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProviderCatalogResponse"];
+                };
+            };
+        };
+    };
+    undo_studio_changes_api_v1_openedx_studio_changes_undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UndoChangesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UndoChangesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
