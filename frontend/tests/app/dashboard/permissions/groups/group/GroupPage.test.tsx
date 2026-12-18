@@ -144,7 +144,7 @@ describe("GroupPage", () => {
       { permission: "group.delete", scope: "group", scopeObjectId: "5" },
       { permission: "group.member.remove", scope: "group", scopeObjectId: "5" },
       { permission: "group.member.add", scope: "group", scopeObjectId: "5" },
-      { permission: "user.read", scope: "global" },
+      { permission: "user.read", scope: "user" },
       { permission: "role.revoke", scope: "role" },
       { permission: "role.assign", scope: "role" },
     ]);

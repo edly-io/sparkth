@@ -66,7 +66,8 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
     { permission: "group.delete", ...groupScope },
     { permission: "group.member.remove", ...groupScope },
     { permission: "group.member.add", ...groupScope },
-    { permission: "user.read", scope: "global" },
+    // Reading some users is enough: the user search finds only those.
+    { permission: "user.read", scope: "user" },
     { permission: "role.revoke", scope: "role" },
     { permission: "role.assign", scope: "role" },
   ]).map((access) => access === "allowed");
