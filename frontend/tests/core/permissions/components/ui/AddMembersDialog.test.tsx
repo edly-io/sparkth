@@ -55,6 +55,42 @@ describe("AddMembersDialog", () => {
     expect(onAdd).toHaveBeenCalledWith([17, 18]);
   });
 
+  it("adds no one when Enter is pressed in the search box", async () => {
+    const onAdd = vi.fn().mockResolvedValue(undefined);
+    renderWithIntl(<AddMembersDialog groupName="Reviewers" onAdd={onAdd} onClose={() => {}} />);
+
+    await pick("sa", "Sara Ahmed");
+    await userEvent.type(screen.getByRole("combobox", { name: "Find users" }), "om{Enter}");
+
+    expect(onAdd).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: "Add members to Reviewers" })).toBeInTheDocument();
+  });
+
+  it("stays busy and can't be closed while adding, and once added", async () => {
+    let finishAdding = () => {};
+    const onAdd = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishAdding = resolve;
+        }),
+    );
+    const onClose = vi.fn();
+    renderWithIntl(<AddMembersDialog groupName="Reviewers" onAdd={onAdd} onClose={onClose} />);
+
+    await pick("sa", "Sara Ahmed");
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    expect(screen.getByRole("button", { name: "Adding..." })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
+
+    finishAdding();
+    await vi.waitFor(() => expect(onAdd).toHaveBeenCalledOnce());
+    expect(screen.getByRole("button", { name: "Adding..." })).toBeDisabled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("offers Add only once a user is picked", async () => {
     renderWithIntl(<AddMembersDialog groupName="Reviewers" onAdd={vi.fn()} onClose={() => {}} />);
 
