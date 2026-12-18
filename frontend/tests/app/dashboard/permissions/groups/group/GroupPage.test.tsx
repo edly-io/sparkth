@@ -9,10 +9,10 @@ import { GROUPS_PATH } from "@/core/permissions/paths";
 import type { GroupResponse } from "@/core/permissions/types";
 
 vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token" }) }));
-const nav = vi.hoisted(() => ({ query: "id=5", push: vi.fn() }));
+const nav = vi.hoisted(() => ({ query: "id=5", push: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(nav.query),
-  useRouter: () => ({ push: nav.push }),
+  useRouter: () => ({ push: nav.push, replace: nav.replace }),
 }));
 const client = vi.hoisted(() => ({
   getGroup: vi.fn(),
@@ -292,6 +292,19 @@ describe("GroupPage", () => {
     expect(await screen.findByRole("tab", { name: "Roles (0)" })).toHaveAttribute(
       "aria-selected",
       "true",
+    );
+  });
+
+  it("names the tab opened in the address, so a reload stays on it", async () => {
+    nav.query = "id=5&tab=roles";
+    getGroup.mockResolvedValue(reviewers);
+    renderWithIntl(<GroupPage />);
+
+    await userEvent.click(await screen.findByRole("tab", { name: "Members (2)" }));
+
+    expect(nav.replace).toHaveBeenLastCalledWith(
+      "/dashboard/permissions/groups/group?id=5&tab=members",
+      { scroll: false },
     );
   });
 

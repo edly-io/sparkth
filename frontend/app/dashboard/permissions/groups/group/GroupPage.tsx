@@ -20,7 +20,7 @@ import { GroupMembers } from "@/core/permissions/components/ui/GroupMembers";
 import { GroupRoles } from "@/core/permissions/components/ui/GroupRoles";
 import { GROUP_TABS } from "@/core/permissions/constants";
 import { useLoadById } from "@/core/permissions/hooks";
-import { GROUPS_PATH, getAssignRoleToGroupPath } from "@/core/permissions/paths";
+import { GROUPS_PATH, getAssignRoleToGroupPath, getGroupPath } from "@/core/permissions/paths";
 import type { GroupTab, GroupUpdate } from "@/core/permissions/types";
 import { useIdParam } from "@/lib/navigation/hooks";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
@@ -96,6 +96,12 @@ function GroupDetails({ groupId, firstTab }: { groupId: number | null; firstTab:
       .catch((error: unknown) => console.error(`Reloading group ${group.id} failed:`, error));
   };
 
+  // The address names the open tab, so a reload or a shared link opens on it.
+  const switchTab = (key: GroupTab) => {
+    setTab(key);
+    router.replace(getGroupPath(group.id, key), { scroll: false });
+  };
+
   const confirmDelete = async () => {
     await deleteGroup(token, group.id);
     setDeleting(false);
@@ -137,7 +143,7 @@ function GroupDetails({ groupId, firstTab }: { groupId: number | null; firstTab:
           )}
         </div>
       </div>
-      <Tabs value={tab} onValueChange={setTab} className="space-y-6">
+      <Tabs value={tab} onValueChange={switchTab} className="space-y-6">
         <TabsList aria-label={t("detail.tabs.label")}>
           {GROUP_TABS.map((key) => (
             <TabsTrigger key={key} value={key}>
