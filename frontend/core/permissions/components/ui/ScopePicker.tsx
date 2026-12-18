@@ -4,12 +4,14 @@ import { useId } from "react";
 import { useTranslations } from "next-intl";
 import { twMerge } from "tailwind-merge";
 import { Alert } from "@/core/components/ui/Alert";
+import { PluginScopeObjectPicker } from "@/core/permissions/components/ui/PluginScopeObjectPicker";
 import {
   getScopeSearchLabels,
   ScopeObjectSearch,
   UserScopeObjectSearch,
 } from "@/core/permissions/components/ui/ScopeObjectSearch";
 import { useScopeLabel } from "@/core/permissions/hooks";
+import { getPluginScope } from "@/core/permissions/scopes";
 import type { ObjectsByScope, Scope } from "@/core/permissions/types";
 import type { ScopeName } from "@/lib/permissions/names";
 
@@ -32,6 +34,7 @@ export function ScopePicker({
   const radioName = useId();
   const searchLabels = value ? getScopeSearchLabels(value.name, t) : null;
   const searchOptions = value ? objects[value.name] : undefined;
+  const pluginScope = value ? getPluginScope(value.name) : null;
 
   if (scopes.length === 0) {
     return <p className="max-w-xl text-sm text-muted-foreground">{t("scope.none")}</p>;
@@ -41,8 +44,9 @@ export function ScopePicker({
       <fieldset className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2.5">
         <legend className="sr-only">{t("steps.where")}</legend>
         {scopes.map((scope) => {
-          // The scope comes from the API, so the catalog may have no description for it.
+          // Core's catalog describes core's scopes; a plugin describes its own.
           const descriptionKey = `scope.${scope}.description` as Parameters<typeof t.has>[0];
+          const PluginDescription = getPluginScope(scope)?.description;
           return (
             <label
               key={scope}
@@ -66,9 +70,9 @@ export function ScopePicker({
               <span className="block text-[15px] font-semibold text-foreground">
                 {getScopeLabel(scope)}
               </span>
-              {t.has(descriptionKey) && (
+              {(PluginDescription || t.has(descriptionKey)) && (
                 <span className="mt-1 block text-[13px] text-muted-foreground">
-                  {t(descriptionKey)}
+                  {PluginDescription ? <PluginDescription /> : t(descriptionKey)}
                 </span>
               )}
             </label>
@@ -82,6 +86,18 @@ export function ScopePicker({
           options={searchOptions}
           value={value.object}
           onChange={(object) => onChange({ name: value.name, object })}
+        />
+      )}
+      {value && pluginScope && (
+        <PluginScopeObjectPicker
+          key={value.name}
+          pluginScope={pluginScope}
+          objects={objects}
+          parent={value.parent ?? null}
+          value={value.object}
+          onChange={(object, parent) =>
+            onChange({ name: value.name, object, parent: parent ?? undefined })
+          }
         />
       )}
       {value?.name === "user" && (
