@@ -305,7 +305,7 @@
           "intro": "Ils reçoivent tous les rôles de ce groupe.",
           "noMatches": "Aucun utilisateur ne correspond à « {search} ». Un utilisateur a besoin d'un compte Sparkth pour rejoindre un groupe.",
           "submit": "Ajouter",
-          "pending": "Ajout",
+          "pending": "Ajout en cours",
           "failed": "Impossible d'ajouter les membres. Réessayez."
         },
         "remove": {
@@ -315,7 +315,7 @@
           "description": "{name} perdra les rôles que ce groupe lui donne. L'effet est immédiat.",
           "ownAccess": "Il s'agit de votre propre adhésion. Vous risquez de perdre les rôles qui vous permettent de gérer ce groupe.",
           "confirm": "Retirer",
-          "pending": "Retrait",
+          "pending": "Retrait en cours",
           "failed": "Impossible de retirer le membre. Réessayez."
         }
       },
@@ -337,7 +337,7 @@
           "title": "Révoquer {role} du groupe {group} ?",
           "description": "Les membres de {group} n'auront plus ce rôle à : {where}. Le changement est immédiat.",
           "confirm": "Révoquer",
-          "pending": "Révocation…",
+          "pending": "Révocation en cours",
           "failed": "Impossible de révoquer le rôle. Réessayez."
         }
       },
@@ -371,6 +371,7 @@
     "assign": {
       "title": "Attribuer un rôle",
       "submit": "Attribuer le rôle",
+      "button": "Attribuer un rôle",
       "subtitle": "Choisissez qui reçoit l'accès, quel rôle, et où il s'applique.",
       "loading": "Chargement de la page…",
       "loadFailed": "Impossible de charger la page. Réessayez plus tard.",

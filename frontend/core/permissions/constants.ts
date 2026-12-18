@@ -1,6 +1,12 @@
 /** How many role assignments People & access shows before offering more. */
 export const ASSIGNMENTS_PAGE_SIZE = 50;
 
+/** The focus key for a list's no-entries message. */
+export const EMPTY_LIST_FOCUS_KEY = "empty";
+
+/** The focus key for a list's Show more button. */
+export const SHOW_MORE_FOCUS_KEY = "more";
+
 /** The longest search text the API accepts. */
 export const MAX_SEARCH_QUERY_LENGTH = 50;
 

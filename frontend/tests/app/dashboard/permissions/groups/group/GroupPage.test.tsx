@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import en from "@/core/i18n/catalogs/en";
 import { renderWithIntl } from "@/tests/intl";
 import { ApiRequestError } from "@/lib/api";
-import { GROUPS_PATH, getAssignRoleToGroupPath } from "@/core/permissions/paths";
+import { GROUPS_PATH } from "@/core/permissions/paths";
 import type { GroupResponse } from "@/core/permissions/types";
 
 vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token" }) }));
@@ -444,7 +444,7 @@ describe("GroupPage", () => {
 
     expect(await screen.findByRole("link", { name: "Assign role" })).toHaveAttribute(
       "href",
-      getAssignRoleToGroupPath(5),
+      "/dashboard/permissions/assign?group=5",
     );
   });
 

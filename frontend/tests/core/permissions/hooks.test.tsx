@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 
 import { listPermissions } from "@/core/permissions/client";
 import {
-  useFocusOnShow,
+  useFocusByKey,
   useFormSubmit,
   useLoadById,
   useOptionFilter,
@@ -551,9 +551,9 @@ describe("useLoadById", () => {
   });
 });
 
-/** Two rows that each take focus from a button, as a list moves focus to a row it shows. */
+/** Shows the given rows, with buttons that ask for focus on them. */
 function FocusTargets({ shown }: { shown: string[] }) {
-  const { getRef, focus } = useFocusOnShow();
+  const { getRef, focus } = useFocusByKey();
   return (
     <>
       {shown.map((key) => (
@@ -568,7 +568,7 @@ function FocusTargets({ shown }: { shown: string[] }) {
   );
 }
 
-describe("useFocusOnShow", () => {
+describe("useFocusByKey", () => {
   it("moves focus to the element shown under the key asked for", async () => {
     render(<FocusTargets shown={["first", "second"]} />);
 

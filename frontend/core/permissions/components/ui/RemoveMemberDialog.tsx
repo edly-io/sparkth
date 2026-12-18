@@ -5,10 +5,7 @@ import { useAuth } from "@/core/auth/hooks";
 import { ConfirmDialog } from "@/core/components/ui/ConfirmDialog";
 import type { GroupMemberResponse } from "@/core/permissions/types";
 
-/**
- * Asks before removing `member` from the group, warning when that is the signed-in user, and says so
- * if removing fails.
- */
+/** Asks before removing a member from the group, with a warning when it's you. */
 export function RemoveMemberDialog({
   member,
   groupName,

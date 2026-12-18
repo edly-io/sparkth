@@ -6,7 +6,7 @@ import { useScopeLabel } from "@/core/permissions/hooks";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type { GroupRoleAssignmentResponse } from "@/core/permissions/types";
 
-/** Asks before revoking `groupRole` from the group, and says so if revoking fails. */
+/** Asks before revoking a role from the group. */
 export function RevokeRoleDialog({
   groupRole,
   onConfirm,

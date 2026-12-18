@@ -37,15 +37,18 @@ function getAssignableRole(roles: RoleResponse[], id: number | null): RoleRespon
   return roles.find((offered) => offered.id === id && !offered.is_default) ?? null;
 }
 
-/**
- * Where Cancel and the Done link lead, and what that link says: the role's page or the group's page
- * when the link named one, else People & access.
- */
-function getReturnTo(
+/** Where Cancel and Done lead from the Assign role page, and what Done says. */
+interface BackLink {
+  href: string;
+  label: string;
+}
+
+/** Back to the role the page was opened for, else its group, else to People & access. */
+function getBackLink(
   linkedRole: RoleResponse | null,
-  linkedGroup: GroupResponse | undefined,
+  linkedGroup: GroupResponse | null,
   t: ReturnType<typeof useTranslations<"permissions">>,
-): { href: string; label: string } {
+): BackLink {
   if (linkedRole) {
     return {
       href: getRolePath(linkedRole.id),
@@ -81,8 +84,8 @@ export default function AssignRolePage() {
     linkedGroupId === null ? "users" : "groups",
   );
   const [users, setUsers] = useState<SelectedUser[]>([]);
-  // Null until the user changes the groups, so a group named by the link is picked once they load.
-  const [chosenGroups, setGroups] = useState<GroupResponse[] | null>(null);
+  // Null until the user changes the groups, so a group the link names is picked once they load.
+  const [selectedGroups, setSelectedGroups] = useState<GroupResponse[] | null>(null);
   // The role is kept by id and looked up among the offered roles, so one named by the link is chosen
   // once they load.
   const [roleId, setRoleId] = useState<number | null>(linkedRoleId);
@@ -122,9 +125,9 @@ export default function AssignRolePage() {
   const roles = [...rolesAndGroups.roles, ...createdRoles];
   const role = getAssignableRole(roles, roleId);
   const linkedRole = getAssignableRole(roles, linkedRoleId);
-  const linkedGroup = rolesAndGroups.groups.find(({ id }) => id === linkedGroupId);
-  const groups = chosenGroups ?? (linkedGroup ? [linkedGroup] : []);
-  const returnTo = getReturnTo(linkedRole, linkedGroup, t);
+  const linkedGroup = rolesAndGroups.groups.find(({ id }) => id === linkedGroupId) ?? null;
+  const groups = selectedGroups ?? (linkedGroup ? [linkedGroup] : []);
+  const backLink = getBackLink(linkedRole, linkedGroup, t);
   const assignees = assigneeType === "users" ? users : groups;
   const stepIndex = ASSIGNMENT_STEPS.indexOf(step);
   const stepHeadings: Record<Exclude<AssignmentStep, "done">, string> = {
@@ -181,10 +184,10 @@ export default function AssignRolePage() {
                 onUsersChange={setUsers}
                 offeredGroups={rolesAndGroups.groups}
                 groups={groups}
-                onGroupsChange={setGroups}
+                onGroupsChange={setSelectedGroups}
               />
               <StepActions
-                cancelHref={returnTo.href}
+                cancelHref={backLink.href}
                 label={t("assign.next")}
                 onClick={goToNextStep}
                 disabled={assignees.length === 0}
@@ -214,7 +217,7 @@ export default function AssignRolePage() {
                 }}
               />
               <StepActions
-                cancelHref={returnTo.href}
+                cancelHref={backLink.href}
                 label={t("assign.next")}
                 onClick={goToNextStep}
                 disabled={role === null}
@@ -243,7 +246,7 @@ export default function AssignRolePage() {
                 </Alert>
               )}
               <StepActions
-                cancelHref={returnTo.href}
+                cancelHref={backLink.href}
                 label={t("assign.submit")}
                 onClick={assignRole}
                 disabled={!isScopeSelected(scope)}
@@ -260,7 +263,7 @@ export default function AssignRolePage() {
           assigneeNames={assignees.map(({ name }) => name)}
           scope={scope}
           headingRef={stepHeading}
-          returnTo={returnTo}
+          returnTo={backLink}
         />
       )}
     </div>

@@ -15,24 +15,19 @@ import {
   ListFooter,
   ListTable,
   NameCell,
-  SinceCell,
+  DateCell,
 } from "@/core/permissions/components/ui/ListTable";
 import { RemoveMemberDialog } from "@/core/permissions/components/ui/RemoveMemberDialog";
-import { useFocusOnShow, usePagedList } from "@/core/permissions/hooks";
+import { EMPTY_LIST_FOCUS_KEY, SHOW_MORE_FOCUS_KEY } from "@/core/permissions/constants";
+import { useFocusByKey, usePagedList } from "@/core/permissions/hooks";
 import type { GroupMemberResponse } from "@/core/permissions/types";
 
 /** How many members the list shows before offering more. */
 export const GROUP_MEMBERS_PAGE_SIZE = 50;
 
-/** The key the message shown when the group has no members takes focus under. */
-const EMPTY_KEY = "empty";
-
-/** The key Show more takes focus under. */
-const SHOW_MORE_KEY = "more";
-
 /**
- * A group's members, oldest first, with Show more for the rest. Loads them a page at a time, again
- * when `reloadKey` changes, and, when allowed, removes a member after asking.
+ * A group's members, oldest first. Loads them a page at a time, again when `reloadKey` changes,
+ * and, when allowed, removes one after asking.
  */
 export function GroupMembers({
   groupId,
@@ -47,7 +42,7 @@ export function GroupMembers({
   memberCount: number;
   canRemove: boolean;
   onRemoved: () => void;
-  /** Changing it loads the members again, after the caller has changed them. */
+  /** Change it to load the members again. */
   reloadKey?: number;
 }) {
   const t = useTranslations("permissions.groups.members");
@@ -64,8 +59,7 @@ export function GroupMembers({
     GROUP_MEMBERS_PAGE_SIZE,
     reloadKey,
   );
-  // Focus goes to the first row "Show more" added, or to what is beside a row just removed.
-  const { getRef, focus } = useFocusOnShow();
+  const { getRef, focus } = useFocusByKey();
   const [removing, setRemoving] = useState<GroupMemberResponse | null>(null);
 
   if (list.status === "failed") return <Alert severity="error">{t("loadFailed")}</Alert>;
@@ -81,7 +75,7 @@ export function GroupMembers({
     remove(member);
     setRemoving(null);
     if (neighbour) focus(String(neighbour.user_id));
-    else focus(list.hasNextPage ? SHOW_MORE_KEY : EMPTY_KEY);
+    else focus(list.hasNextPage ? SHOW_MORE_FOCUS_KEY : EMPTY_LIST_FOCUS_KEY);
     onRemoved();
   };
 
@@ -89,7 +83,7 @@ export function GroupMembers({
     <div className="space-y-4">
       {list.entries.length === 0 && !list.hasNextPage && (
         <p
-          ref={getRef(EMPTY_KEY)}
+          ref={getRef(EMPTY_LIST_FOCUS_KEY)}
           tabIndex={-1}
           className="rounded-lg border border-border bg-card p-12 text-center text-muted-foreground"
         >
@@ -110,7 +104,7 @@ export function GroupMembers({
                 name={member.name}
                 detail={`@${member.username}`}
               />
-              <SinceCell date={member.added_at} />
+              <DateCell date={member.added_at} />
             </>
           )}
           action={
@@ -133,7 +127,7 @@ export function GroupMembers({
             const firstAdded = await loadMore();
             if (firstAdded) focus(String(firstAdded.user_id));
           }}
-          showMoreRef={getRef(SHOW_MORE_KEY)}
+          showMoreRef={getRef(SHOW_MORE_FOCUS_KEY)}
         />
       )}
       {removing && (

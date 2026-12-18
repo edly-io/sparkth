@@ -290,7 +290,7 @@
       },
       "members": {
         "label": "Miembros",
-        "intro": "Los miembros reciben todos los roles de este grupo y los pierden en cuanto se les quita.",
+        "intro": "Los miembros reciben todos los roles de este grupo y los pierden en cuanto se les quita del grupo.",
         "empty": "Este grupo aún no tiene miembros.",
         "loading": "Cargando los miembros…",
         "loadFailed": "No se pudieron cargar los miembros. Inténtalo más tarde.",
@@ -337,7 +337,7 @@
           "title": "¿Revocar {role} del grupo {group}?",
           "description": "Los miembros de {group} dejarán de tener este rol en: {where}. El cambio es inmediato.",
           "confirm": "Revocar",
-          "pending": "Revocando…",
+          "pending": "Revocando",
           "failed": "No se pudo revocar el rol. Inténtalo de nuevo."
         }
       },
@@ -371,6 +371,7 @@
     "assign": {
       "title": "Asignar rol",
       "submit": "Asignar rol",
+      "button": "Asignar rol",
       "subtitle": "Elige quién recibe acceso, qué rol recibe y dónde se aplica.",
       "loading": "Cargando la página…",
       "loadFailed": "No se pudo cargar la página. Inténtalo más tarde.",
