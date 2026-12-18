@@ -6,7 +6,14 @@ from httpx import AsyncClient
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.permissions.scopes import USER
-from sparkth.lib.testing import grant_permission_at_scope, login_as, make_user, make_user_with_permissions
+from sparkth.lib.testing import (
+    assign_through_group,
+    grant_permission_at_scope,
+    login_as,
+    make_role,
+    make_user,
+    make_user_with_permissions,
+)
 
 
 async def test_list_users_returns_summaries(client: AsyncClient, session: AsyncSession) -> None:
@@ -93,10 +100,57 @@ async def test_users_routes_refuse_a_caller_without_user_read(client: AsyncClien
     assert (await client.get(f"/api/v1/users/{caller.id}")).status_code == 403
 
 
-async def test_user_read_at_a_user_scope_does_not_list_users(client: AsyncClient, session: AsyncSession) -> None:
+async def test_user_read_at_one_user_lists_only_that_user(client: AsyncClient, session: AsyncSession) -> None:
     caller = await make_user(session, "scoped_reader")
+    readable = await make_user(session, "readable_user")
+    await make_user(session, "hidden_user")
     assert caller.id is not None
-    await grant_permission_at_scope(session, caller.id, "user.read", USER, str(caller.id))
+    await grant_permission_at_scope(session, caller.id, "user.read", USER, str(readable.id))
+    login_as(client, caller)
+    response = await client.get("/api/v1/users")
+    assert response.status_code == 200
+    assert [row["username"] for row in response.json()] == ["readable_user"]
+
+
+async def test_user_read_at_one_user_reads_that_user(client: AsyncClient, session: AsyncSession) -> None:
+    caller = await make_user(session, "scoped_reader")
+    readable = await make_user(session, "readable_user")
+    assert caller.id is not None
+    await grant_permission_at_scope(session, caller.id, "user.read", USER, str(readable.id))
+    login_as(client, caller)
+    response = await client.get(f"/api/v1/users/{readable.id}")
+    assert response.status_code == 200
+    assert response.json()["username"] == "readable_user"
+
+
+async def test_user_read_at_one_user_refuses_another_user(client: AsyncClient, session: AsyncSession) -> None:
+    caller = await make_user(session, "scoped_reader")
+    readable = await make_user(session, "readable_user")
+    hidden = await make_user(session, "hidden_user")
+    assert caller.id is not None
+    await grant_permission_at_scope(session, caller.id, "user.read", USER, str(readable.id))
+    login_as(client, caller)
+    assert (await client.get(f"/api/v1/users/{hidden.id}")).status_code == 403
+
+
+async def test_user_read_at_one_user_refuses_an_unknown_user(client: AsyncClient, session: AsyncSession) -> None:
+    caller = await make_user(session, "scoped_reader")
+    readable = await make_user(session, "readable_user")
+    assert caller.id is not None
+    await grant_permission_at_scope(session, caller.id, "user.read", USER, str(readable.id))
+    login_as(client, caller)
+    assert (await client.get("/api/v1/users/999999")).status_code == 403
+
+
+async def test_user_read_through_a_group_reads_only_that_user(client: AsyncClient, session: AsyncSession) -> None:
+    caller = await make_user(session, "group_reader")
+    readable = await make_user(session, "readable_user")
+    hidden = await make_user(session, "hidden_user")
+    role = await make_role(session, "user-reader", ["user.read"])
+    await assign_through_group(session, caller, role, USER.name, str(readable.id))
     await session.commit()
     login_as(client, caller)
-    assert (await client.get("/api/v1/users")).status_code == 403
+    listed = await client.get("/api/v1/users")
+    assert [row["username"] for row in listed.json()] == ["readable_user"]
+    assert (await client.get(f"/api/v1/users/{readable.id}")).status_code == 200
+    assert (await client.get(f"/api/v1/users/{hidden.id}")).status_code == 403
