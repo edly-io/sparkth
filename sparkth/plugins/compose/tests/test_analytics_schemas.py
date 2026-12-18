@@ -18,19 +18,18 @@ from pydantic import ValidationError
 from sparkth.lib.analytics import AnalyticsEventSchema, get_event_schema
 from sparkth.lib.audit import ToolFailureKind
 from sparkth.plugins.compose.analytics import (
-    AnalyticsAttribution,
     ComposeConversationStarted,
     ComposeMessageSent,
     ComposeToolInvoked,
     ComposeTurnAnalytics,
     ComposeTurnServed,
     ComposeTurnServedV2,
-    ExecutedTool,
     StopPoint,
     ToolOutcome,
     emit_turn_served,
     executed_tools_from,
 )
+from sparkth.plugins.compose.analytics.types import AnalyticsAttribution, ExecutedTool, ServedTurn, StreamedTurn
 from sparkth.plugins.compose.detached import join_live_tasks, live_tasks
 from sparkth.plugins.compose.planner import TurnRouting
 
@@ -251,7 +250,7 @@ def test_tool_call_count_rejects_a_negative_count() -> None:
 
 
 def test_attribution_is_frozen() -> None:
-    attribution = AnalyticsAttribution(provider="openai", actor_id="7")
+    attribution = AnalyticsAttribution("conv-1", "openai", "gpt-4o", "7")
     with pytest.raises(FrozenInstanceError):
         attribution.provider = "changed"  # type: ignore[misc]
 
@@ -379,27 +378,24 @@ class TestSchedulingATurnEvent:
 
     async def test_emit_turn_served_lands_the_served_turn_and_every_tool_in_one_call(self) -> None:
         """One emit_events call, so the group shares a session and cannot half-queue."""
-        attribution = AnalyticsAttribution(provider="anthropic", actor_id="9")
+        attribution = AnalyticsAttribution("conv-2", "anthropic", "claude-sonnet-5", "9")
+        served_turn = StreamedTurn(
+            executed_tools=[
+                ExecutedTool("openedx_create_xblock", None),
+                ExecutedTool("canvas_create_quiz", ToolFailureKind.UPSTREAM),
+            ],
+            occurred_at=MOMENT,
+            rag_used=True,
+            routing=TurnRouting(agent="course_design"),
+            agents=["canvas", "course_design"],
+            routed_to_agent_in_progress=True,
+            was_returned_to_planner=True,
+        )
         with (
             patch("sparkth.plugins.compose.analytics.utils.emit_events", new_callable=AsyncMock) as emit,
             patch("sparkth.plugins.compose.analytics.utils.tool_category", return_value="openedx-course"),
         ):
-            await emit_turn_served(
-                conversation_id="conv-2",
-                attribution=attribution,
-                model="claude-sonnet-5",
-                rag_used=True,
-                streamed=True,
-                executed_tools=[
-                    ExecutedTool("openedx_create_xblock", None),
-                    ExecutedTool("canvas_create_quiz", ToolFailureKind.UPSTREAM),
-                ],
-                occurred_at=MOMENT,
-                routing=TurnRouting(agent="course_design"),
-                routed_to_agent_in_progress=True,
-                returned_to_planner=True,
-                agents=["canvas", "course_design"],
-            )
+            await emit_turn_served(attribution, served_turn)
 
         emit.assert_awaited_once()
         assert emit.await_args is not None
@@ -439,27 +435,26 @@ class TestSchedulingATurnEvent:
         assert {event.occurred_at for event in landed} == {MOMENT}
 
     async def test_emit_turn_served_without_tools_emits_only_the_served_turn(self) -> None:
-        attribution = AnalyticsAttribution(provider="openai", actor_id="7")
+        attribution = AnalyticsAttribution("conv-4", "openai", "gpt-4o", "7")
+        served_turn = ServedTurn(
+            executed_tools=[],
+            occurred_at=MOMENT,
+            rag_used=False,
+            routing=TurnRouting(refused=True),
+            agents=[],
+            routed_to_agent_in_progress=False,
+            was_returned_to_planner=False,
+        )
         with patch("sparkth.plugins.compose.analytics.utils.emit_events", new_callable=AsyncMock) as emit:
-            await emit_turn_served(
-                conversation_id="conv-4",
-                attribution=attribution,
-                model="gpt-4o",
-                rag_used=False,
-                streamed=False,
-                executed_tools=[],
-                occurred_at=MOMENT,
-                routing=TurnRouting(refused=True),
-                routed_to_agent_in_progress=False,
-                returned_to_planner=False,
-                agents=[],
-            )
+            await emit_turn_served(attribution, served_turn)
 
         emit.assert_awaited_once()
         assert emit.await_args is not None
         landed = emit.await_args.args[0]
         assert [event.event_type for event in landed] == ["compose.turn_served"]
         assert landed[0].payload["tool_call_count"] == 0
+        assert landed[0].payload["streamed"] is False
+        assert landed[0].payload["stopped_at"] is None
         assert landed[0].occurred_at == MOMENT
 
     async def test_a_negative_count_raises_in_the_task_and_not_at_the_seam(self) -> None:

@@ -6,4 +6,6 @@ For each document the request draws on:
 - Read its structure with get_document_structure, and use search_section_by_keyword to find sections by name.
 - Pick the sections that hold what the request needs. For positional references such as "the second half" or "the last chapter", use position_index.
 
+The message may end with context that already has the text of sections earlier replies drew on. The next step reads them too, so never pick one of them again. Pick only the sections the request needs that are not in the context yet, and none when the context already covers the request.
+
 Reply with the sections you picked, giving each chapter, section and subsection exactly as get_document_structure gave them, and null where it gave none.

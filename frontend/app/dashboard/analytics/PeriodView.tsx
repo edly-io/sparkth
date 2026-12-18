@@ -5,7 +5,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { RefreshCw } from "lucide-react";
 import { useAuth } from "@/core/auth/hooks";
 import { previousPeriod, type Bucket, type IsoDate } from "@/core/analytics";
-import { ApiRequestError } from "@/lib/api";
+import { isForbiddenError } from "@/lib/api/errors";
 import { Alert } from "@/core/components/ui/Alert";
 import { Button } from "@/core/components/ui/Button";
 import { Forbidden } from "@/core/components/layout/Forbidden";
@@ -75,7 +75,7 @@ export function PeriodView<D>({
       })
       .catch((err) => {
         if (!active) return;
-        if (err instanceof ApiRequestError && err.status === 403) {
+        if (isForbiddenError(err)) {
           setState({ status: "forbidden" });
         } else {
           setState({ status: "error" });
