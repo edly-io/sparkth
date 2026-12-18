@@ -37,15 +37,18 @@ function getAssignableRole(roles: RoleResponse[], id: number | null): RoleRespon
   return roles.find((offered) => offered.id === id && !offered.is_default) ?? null;
 }
 
-/**
- * Where Cancel and Done lead, and what Done says: back to the role or group the page was opened for,
- * else People & access.
- */
-function getReturnTo(
+/** Where Cancel and Done lead from the Assign role page, and what Done says. */
+interface BackLink {
+  href: string;
+  label: string;
+}
+
+/** Back to the role or group the page was opened for, else to People & access. */
+function getBackLink(
   linkedRole: RoleResponse | null,
-  linkedGroup: GroupResponse | undefined,
+  linkedGroup: GroupResponse | null,
   t: ReturnType<typeof useTranslations<"permissions">>,
-): { href: string; label: string } {
+): BackLink {
   if (linkedRole) {
     return {
       href: getRolePath(linkedRole.id),
@@ -122,9 +125,9 @@ export default function AssignRolePage() {
   const roles = [...rolesAndGroups.roles, ...createdRoles];
   const role = getAssignableRole(roles, roleId);
   const linkedRole = getAssignableRole(roles, linkedRoleId);
-  const linkedGroup = rolesAndGroups.groups.find(({ id }) => id === linkedGroupId);
+  const linkedGroup = rolesAndGroups.groups.find(({ id }) => id === linkedGroupId) ?? null;
   const groups = chosenGroups ?? (linkedGroup ? [linkedGroup] : []);
-  const returnTo = getReturnTo(linkedRole, linkedGroup, t);
+  const backLink = getBackLink(linkedRole, linkedGroup, t);
   const assignees = assigneeType === "users" ? users : groups;
   const stepIndex = ASSIGNMENT_STEPS.indexOf(step);
   const stepHeadings: Record<Exclude<AssignmentStep, "done">, string> = {
@@ -184,7 +187,7 @@ export default function AssignRolePage() {
                 onGroupsChange={setChosenGroups}
               />
               <StepActions
-                cancelHref={returnTo.href}
+                cancelHref={backLink.href}
                 label={t("assign.next")}
                 onClick={goToNextStep}
                 disabled={assignees.length === 0}
@@ -214,7 +217,7 @@ export default function AssignRolePage() {
                 }}
               />
               <StepActions
-                cancelHref={returnTo.href}
+                cancelHref={backLink.href}
                 label={t("assign.next")}
                 onClick={goToNextStep}
                 disabled={role === null}
@@ -243,7 +246,7 @@ export default function AssignRolePage() {
                 </Alert>
               )}
               <StepActions
-                cancelHref={returnTo.href}
+                cancelHref={backLink.href}
                 label={t("assign.submit")}
                 onClick={assignRole}
                 disabled={!isScopeSelected(scope)}
@@ -260,7 +263,7 @@ export default function AssignRolePage() {
           assigneeNames={assignees.map(({ name }) => name)}
           scope={scope}
           headingRef={stepHeading}
-          returnTo={returnTo}
+          returnTo={backLink}
         />
       )}
     </div>
