@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
+import { Avatar } from "@/core/components/ui/Avatar";
 import { SectionSpinner } from "@/core/components/ui/Spinner";
 import {
   listGroupMembers,
@@ -11,25 +12,23 @@ import {
   type GroupMemberPageQuery,
 } from "@/core/permissions/client";
 import {
-  focusElement,
-  GroupMembersFooter,
-  GroupMembersTable,
-} from "@/core/permissions/components/ui/GroupMembersTable";
+  ListFooter,
+  ListTable,
+  NameCell,
+  SinceCell,
+} from "@/core/permissions/components/ui/ListTable";
 import { RemoveMemberDialog } from "@/core/permissions/components/ui/RemoveMemberDialog";
-import { usePagedList } from "@/core/permissions/hooks";
+import { useFocusOnShow, usePagedList } from "@/core/permissions/hooks";
 import type { GroupMemberResponse } from "@/core/permissions/types";
 
 /** How many members the list shows before offering more. */
 export const GROUP_MEMBERS_PAGE_SIZE = 50;
 
-/** Focus target for the message shown when the group has no members. */
-const EMPTY_MESSAGE = "empty";
+/** The key the message shown when the group has no members takes focus under. */
+const EMPTY_KEY = "empty";
 
-/** Focus target for the Show more button. */
-const SHOW_MORE = "more";
-
-/** Where focus goes next: a member's row by user id, the no-members message or Show more. */
-type FocusTarget = number | typeof EMPTY_MESSAGE | typeof SHOW_MORE;
+/** The key Show more takes focus under. */
+const SHOW_MORE_KEY = "more";
 
 /**
  * A group's members, oldest first, with Show more for the rest. Loads them a page at a time and,
@@ -49,6 +48,7 @@ export function GroupMembers({
   onRemoved: () => void;
 }) {
   const t = useTranslations("permissions.groups.members");
+  const tList = useTranslations("permissions.list");
   const { token } = useAuth();
   const loadMembers = useCallback(
     (activeToken: string, page: GroupMemberPageQuery) =>
@@ -56,13 +56,9 @@ export function GroupMembers({
     [groupId],
   );
   const { list, loadMore, remove } = usePagedList(token, loadMembers, GROUP_MEMBERS_PAGE_SIZE);
-  const [focusTarget, setFocusTarget] = useState<FocusTarget>();
+  // Focus goes to the first row "Show more" added, or to what is beside a row just removed.
+  const { getRef, focus } = useFocusOnShow();
   const [removing, setRemoving] = useState<GroupMemberResponse | null>(null);
-
-  // Clear the target once it has focus, so the same row can be focused again later.
-  useEffect(() => {
-    if (focusTarget !== undefined) setFocusTarget(undefined);
-  }, [focusTarget]);
 
   if (list.status === "failed") return <Alert severity="error">{t("loadFailed")}</Alert>;
   if (list.status !== "loaded") {
@@ -76,7 +72,8 @@ export function GroupMembers({
     const neighbour = list.entries[index + 1] ?? list.entries[index - 1];
     remove(member);
     setRemoving(null);
-    setFocusTarget(neighbour?.user_id ?? (list.hasNextPage ? SHOW_MORE : EMPTY_MESSAGE));
+    if (neighbour) focus(String(neighbour.user_id));
+    else focus(list.hasNextPage ? SHOW_MORE_KEY : EMPTY_KEY);
     onRemoved();
   };
 
@@ -85,7 +82,7 @@ export function GroupMembers({
       <p className="text-sm text-muted-foreground">{t("intro")}</p>
       {list.entries.length === 0 && !list.hasNextPage && (
         <p
-          ref={focusTarget === EMPTY_MESSAGE ? focusElement : undefined}
+          ref={getRef(EMPTY_KEY)}
           tabIndex={-1}
           className="rounded-lg border border-border bg-card p-12 text-center text-muted-foreground"
         >
@@ -93,19 +90,45 @@ export function GroupMembers({
         </p>
       )}
       {list.entries.length > 0 && (
-        <GroupMembersTable
-          members={list.entries}
-          groupName={groupName}
-          focusedUserId={typeof focusTarget === "number" ? focusTarget : undefined}
-          onRemove={canRemove ? setRemoving : undefined}
+        <ListTable
+          label={t("label")}
+          columns={[{ label: t("columns.member") }, { label: tList("since"), className: "w-48" }]}
+          entries={list.entries}
+          getKey={(member) => String(member.user_id)}
+          getRowRef={getRef}
+          renderCells={(member) => (
+            <>
+              <NameCell
+                avatar={<Avatar name={member.name} />}
+                name={member.name}
+                detail={`@${member.username}`}
+              />
+              <SinceCell date={member.added_at} />
+            </>
+          )}
+          action={
+            canRemove
+              ? {
+                  header: t("columns.actions"),
+                  button: t("remove.button"),
+                  getLabel: (member) => t("remove.label", { name: member.name, group: groupName }),
+                  onClick: setRemoving,
+                }
+              : undefined
+          }
         />
       )}
-      <GroupMembersFooter
-        list={list}
-        memberCount={memberCount}
-        isFocused={focusTarget === SHOW_MORE}
-        onShowMore={async () => setFocusTarget((await loadMore())?.user_id)}
-      />
+      {(list.entries.length > 0 || list.hasNextPage) && (
+        <ListFooter
+          summary={t("showing", { shown: list.entries.length, total: memberCount })}
+          list={list}
+          onShowMore={async () => {
+            const firstAdded = await loadMore();
+            if (firstAdded) focus(String(firstAdded.user_id));
+          }}
+          showMoreRef={getRef(SHOW_MORE_KEY)}
+        />
+      )}
       {removing && (
         <RemoveMemberDialog
           member={removing}
