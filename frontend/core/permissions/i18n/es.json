@@ -285,6 +285,7 @@
           "intro": "Reciben todos los roles de este grupo.",
           "noMatches": "Ningún usuario coincide con «{search}». Un usuario necesita una cuenta de Sparkth para unirse a un grupo.",
           "submit": "Añadir",
+          "pending": "Añadiendo",
           "failed": "No se pudieron añadir los miembros. Inténtalo de nuevo."
         },
         "remove": {

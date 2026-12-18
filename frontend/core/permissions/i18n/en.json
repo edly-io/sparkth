@@ -285,6 +285,7 @@
           "intro": "They get every role this group has.",
           "noMatches": "No user matches “{search}”. Users need a Sparkth account before they can join a group.",
           "submit": "Add",
+          "pending": "Adding",
           "failed": "Couldn't add the members. Try again."
         },
         "remove": {
