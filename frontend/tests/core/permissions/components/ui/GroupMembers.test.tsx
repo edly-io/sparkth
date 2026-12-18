@@ -6,7 +6,8 @@ import en from "@/core/i18n/catalogs/en";
 import { renderWithIntl } from "@/tests/intl";
 import type { GroupMemberResponse } from "@/core/permissions/types";
 
-vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token" }) }));
+// The signed-in user is Person 2.
+vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token", user: { id: 2 } }) }));
 const client = vi.hoisted(() => ({ listGroupMembers: vi.fn(), removeGroupMember: vi.fn() }));
 vi.mock("@/core/permissions/client", () => client);
 const { listGroupMembers, removeGroupMember } = client;
@@ -202,6 +203,22 @@ describe("GroupMembers", () => {
         "Person 1 will lose the roles this group gives them. This takes effect right away.",
       );
       expect(removeGroupMember).not.toHaveBeenCalled();
+    });
+
+    it("warns when the member being removed is the signed-in user, and not otherwise", async () => {
+      listGroupMembers.mockResolvedValue(members(2));
+      renderMembers({ canRemove: true });
+      const warning =
+        "This is your own membership. You may lose the roles that let you manage this group.";
+
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Remove Person 2 from Reviewers" }),
+      );
+      expect(screen.getByRole("dialog")).toHaveTextContent(warning);
+      await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+      await userEvent.click(screen.getByRole("button", { name: "Remove Person 1 from Reviewers" }));
+      expect(screen.getByRole("dialog")).not.toHaveTextContent(warning);
     });
 
     it("removes no one when the question is cancelled", async () => {

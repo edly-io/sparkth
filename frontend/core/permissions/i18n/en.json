@@ -286,6 +286,7 @@
           "intro": "They get every role this group has.",
           "noMatches": "No user matches “{search}”. Users need a Sparkth account before they can join a group.",
           "submit": "Add",
+          "pending": "Adding",
           "failed": "Couldn't add the members. Try again."
         },
         "remove": {
@@ -293,6 +294,7 @@
           "label": "Remove {name} from {group}",
           "title": "Remove {name} from {group}?",
           "description": "{name} will lose the roles this group gives them. This takes effect right away.",
+          "ownAccess": "This is your own membership. You may lose the roles that let you manage this group.",
           "confirm": "Remove",
           "pending": "Removing",
           "failed": "Couldn't remove the member. Try again."
