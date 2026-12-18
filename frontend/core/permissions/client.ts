@@ -74,6 +74,21 @@ export async function listGroupMembers(
   );
 }
 
+/** Removes a user from a group. Does nothing to someone who isn't a member. */
+export async function removeGroupMember(
+  token: string,
+  groupId: number,
+  userId: number,
+): Promise<void> {
+  await call(() =>
+    api.DELETE("/api/v1/permissions/groups/{group_id}/members", {
+      params: { path: { group_id: groupId } },
+      body: { user_ids: [userId] },
+      headers: bearer(token),
+    }),
+  );
+}
+
 /** Changes a group's name, its description or both; a field left out of `details` stays as it is. */
 export async function updateGroup(
   token: string,

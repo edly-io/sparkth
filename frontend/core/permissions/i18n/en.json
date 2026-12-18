@@ -270,13 +270,24 @@
       },
       "members": {
         "label": "Members",
-        "intro": "Members get every role this group has.",
+        "intro": "Members get every role this group has, and lose them as soon as they are removed from the group.",
         "empty": "This group has no members yet.",
         "loading": "Loading the members…",
         "loadFailed": "Couldn't load the members. Try again later.",
         "showing": "Showing {shown, number} of {total, plural, one {# member} other {# members}}",
         "columns": {
-          "member": "Member"
+          "member": "Member",
+          "actions": "Actions"
+        },
+        "remove": {
+          "button": "Remove",
+          "label": "Remove {name} from {group}",
+          "title": "Remove {name} from {group}?",
+          "description": "{name} will lose the roles this group gives them. This takes effect right away.",
+          "ownAccess": "This is your own membership. You may lose the roles that let you manage this group.",
+          "confirm": "Remove",
+          "pending": "Removing",
+          "failed": "Couldn't remove the member. Try again."
         }
       },
       "intro": "Everyone in a group gets the roles the group has. Open a group to manage its members and roles.",

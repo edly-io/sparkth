@@ -1,14 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import userEvent from "@testing-library/user-event";
 import en from "@/core/i18n/catalogs/en";
 import { renderWithIntl } from "@/tests/intl";
 import type { GroupMemberResponse } from "@/core/permissions/types";
 
-vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token" }) }));
-const listGroupMembers = vi.hoisted(() => vi.fn());
-vi.mock("@/core/permissions/client", () => ({ listGroupMembers }));
+// The signed-in user is Person 2.
+vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token", user: { id: 2 } }) }));
+const client = vi.hoisted(() => ({ listGroupMembers: vi.fn(), removeGroupMember: vi.fn() }));
+vi.mock("@/core/permissions/client", () => client);
+const { listGroupMembers, removeGroupMember } = client;
 
 import {
   GROUP_MEMBERS_PAGE_SIZE,
@@ -28,6 +30,18 @@ function members(count: number, firstId = 1): GroupMemberResponse[] {
   return Array.from({ length: count }, (_, index) => member(firstId + index));
 }
 
+const PROPS = {
+  groupId: 5,
+  groupName: "Reviewers",
+  memberCount: 2,
+  canRemove: false,
+  onRemoved: vi.fn(),
+};
+
+function renderMembers(props: Partial<typeof PROPS> = {}) {
+  return renderWithIntl(<GroupMembers {...PROPS} {...props} />);
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -36,7 +50,7 @@ beforeEach(() => {
 describe("GroupMembers", () => {
   it("lists each member with their username and when they were added", async () => {
     listGroupMembers.mockResolvedValue(members(2));
-    renderWithIntl(<GroupMembers groupId={5} memberCount={2} />);
+    renderMembers();
 
     const table = await screen.findByRole("table", { name: "Members" });
     const row = within(table).getByRole("row", { name: /Person 1/ });
@@ -47,7 +61,7 @@ describe("GroupMembers", () => {
 
   it("asks for the group's first page, one more than it shows", async () => {
     listGroupMembers.mockResolvedValue(members(2));
-    renderWithIntl(<GroupMembers groupId={5} memberCount={2} />);
+    renderMembers();
 
     await screen.findByRole("table", { name: "Members" });
     expect(listGroupMembers).toHaveBeenCalledWith("test-token", 5, {
@@ -58,23 +72,27 @@ describe("GroupMembers", () => {
 
   it("says it is loading until the members arrive", () => {
     listGroupMembers.mockReturnValue(new Promise(() => {}));
-    renderWithIntl(<GroupMembers groupId={5} memberCount={2} />);
+    renderMembers();
 
     expect(screen.getByRole("status", { name: "Loading the members…" })).toBeInTheDocument();
   });
 
   it("says so when the group has no members", async () => {
     listGroupMembers.mockResolvedValue([]);
-    renderWithIntl(<GroupMembers groupId={5} memberCount={0} />);
+    renderMembers({ memberCount: 0 });
 
     expect(await screen.findByText("This group has no members yet.")).toBeInTheDocument();
-    expect(screen.getByText("Members get every role this group has.")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Members get every role this group has, and lose them as soon as they are removed from the group.",
+      ),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
   it("says so when the members can't be loaded", async () => {
     listGroupMembers.mockRejectedValue(new Error("boom"));
-    renderWithIntl(<GroupMembers groupId={5} memberCount={2} />);
+    renderMembers();
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Couldn't load the members. Try again later.",
@@ -83,7 +101,7 @@ describe("GroupMembers", () => {
 
   it("offers no more when every member is shown", async () => {
     listGroupMembers.mockResolvedValue(members(2));
-    renderWithIntl(<GroupMembers groupId={5} memberCount={2} />);
+    renderMembers();
 
     await screen.findByRole("table", { name: "Members" });
     expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
@@ -92,7 +110,7 @@ describe("GroupMembers", () => {
 
   it("counts a single member as one member", async () => {
     listGroupMembers.mockResolvedValue(members(1));
-    renderWithIntl(<GroupMembers groupId={5} memberCount={1} />);
+    renderMembers({ memberCount: 1 });
 
     expect(await screen.findByText("Showing 1 of 1 member")).toBeInTheDocument();
   });
@@ -101,7 +119,7 @@ describe("GroupMembers", () => {
     listGroupMembers
       .mockResolvedValueOnce(members(GROUP_MEMBERS_PAGE_SIZE + 1))
       .mockResolvedValueOnce(members(2, GROUP_MEMBERS_PAGE_SIZE + 1));
-    renderWithIntl(<GroupMembers groupId={5} memberCount={52} />);
+    renderMembers({ memberCount: 52 });
 
     expect(await screen.findByText("Showing 50 of 52 members")).toBeInTheDocument();
     expect(screen.queryByRole("row", { name: /Person 51/ })).not.toBeInTheDocument();
@@ -121,7 +139,7 @@ describe("GroupMembers", () => {
     listGroupMembers
       .mockResolvedValueOnce(members(GROUP_MEMBERS_PAGE_SIZE + 1))
       .mockRejectedValueOnce(new Error("boom"));
-    renderWithIntl(<GroupMembers groupId={5} memberCount={52} />);
+    renderMembers({ memberCount: 52 });
 
     await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
 
@@ -135,7 +153,7 @@ describe("GroupMembers", () => {
       .mockResolvedValueOnce(members(GROUP_MEMBERS_PAGE_SIZE + 1))
       .mockResolvedValueOnce(members(GROUP_MEMBERS_PAGE_SIZE + 1, GROUP_MEMBERS_PAGE_SIZE + 1))
       .mockResolvedValueOnce(members(1, 2 * GROUP_MEMBERS_PAGE_SIZE + 1));
-    const view = renderWithIntl(<GroupMembers groupId={5} memberCount={101} />);
+    const view = renderMembers({ memberCount: 101 });
 
     await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
     expect(await screen.findByRole("row", { name: /Person 51 / })).toHaveFocus();
@@ -143,12 +161,148 @@ describe("GroupMembers", () => {
     // A bare provider, as renderWithIntl renders, so the list stays mounted and renders again.
     view.rerender(
       <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>
-        <GroupMembers groupId={5} memberCount={102} />
+        <GroupMembers {...PROPS} memberCount={102} />
       </NextIntlClientProvider>,
     );
     expect(screen.getByRole("button", { name: "Show more" })).toHaveFocus();
 
     await userEvent.click(screen.getByRole("button", { name: "Show more" }));
     expect(await screen.findByRole("row", { name: /Person 101 / })).toHaveFocus();
+  });
+
+  describe("removing a member", () => {
+    it("offers no Remove to someone who may not remove members", async () => {
+      listGroupMembers.mockResolvedValue(members(2));
+      renderMembers();
+
+      await screen.findByRole("table", { name: "Members" });
+      expect(screen.queryByRole("button", { name: /Remove/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("columnheader", { name: "Actions" })).not.toBeInTheDocument();
+    });
+
+    it("asks before removing, naming the member and the group", async () => {
+      listGroupMembers.mockResolvedValue(members(2));
+      renderMembers({ canRemove: true });
+
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Remove Person 1 from Reviewers" }),
+      );
+
+      const dialog = screen.getByRole("dialog", { name: "Remove Person 1 from Reviewers?" });
+      expect(dialog).toHaveTextContent(
+        "Person 1 will lose the roles this group gives them. This takes effect right away.",
+      );
+      expect(removeGroupMember).not.toHaveBeenCalled();
+    });
+
+    it("warns when the member being removed is the signed-in user, and not otherwise", async () => {
+      listGroupMembers.mockResolvedValue(members(2));
+      renderMembers({ canRemove: true });
+      const warning =
+        "This is your own membership. You may lose the roles that let you manage this group.";
+
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Remove Person 2 from Reviewers" }),
+      );
+      expect(screen.getByRole("dialog")).toHaveTextContent(warning);
+      await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+      await userEvent.click(screen.getByRole("button", { name: "Remove Person 1 from Reviewers" }));
+      expect(screen.getByRole("dialog")).not.toHaveTextContent(warning);
+    });
+
+    it("removes no one when the question is cancelled", async () => {
+      listGroupMembers.mockResolvedValue(members(2));
+      renderMembers({ canRemove: true });
+
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Remove Person 1 from Reviewers" }),
+      );
+      await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+      expect(removeGroupMember).not.toHaveBeenCalled();
+      expect(screen.getByRole("row", { name: /Person 1 / })).toBeInTheDocument();
+    });
+
+    it("removes the member, drops their row, tells the page and moves focus to the next row", async () => {
+      listGroupMembers.mockResolvedValue(members(2));
+      removeGroupMember.mockResolvedValue(undefined);
+      const onRemoved = vi.fn();
+      renderMembers({ canRemove: true, onRemoved });
+
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Remove Person 1 from Reviewers" }),
+      );
+      await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+
+      expect(await screen.findByRole("row", { name: /Person 2 / })).toHaveFocus();
+      expect(removeGroupMember).toHaveBeenCalledWith("test-token", 5, 1);
+      expect(screen.queryByRole("row", { name: /Person 1 / })).not.toBeInTheDocument();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(onRemoved).toHaveBeenCalledTimes(1);
+    });
+
+    it("moves focus to the row before when the last row is removed, also when that row had focus already", async () => {
+      listGroupMembers.mockResolvedValue(members(3));
+      removeGroupMember.mockResolvedValue(undefined);
+      renderMembers({ canRemove: true, memberCount: 3 });
+
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Remove Person 1 from Reviewers" }),
+      );
+      await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+      expect(await screen.findByRole("row", { name: /Person 2 / })).toHaveFocus();
+      await userEvent.click(screen.getByRole("button", { name: "Remove Person 3 from Reviewers" }));
+      await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(screen.getByRole("row", { name: /Person 2 / })).toHaveFocus();
+    });
+
+    it("keeps the row and says so when removing fails", async () => {
+      listGroupMembers.mockResolvedValue(members(2));
+      removeGroupMember.mockRejectedValue(new Error("boom"));
+      const onRemoved = vi.fn();
+      renderMembers({ canRemove: true, onRemoved });
+
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Remove Person 1 from Reviewers" }),
+      );
+      await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+
+      expect(await screen.findByText("Couldn't remove the member. Try again.")).toBeInTheDocument();
+      expect(screen.getByRole("row", { name: /Person 1 /, hidden: true })).toBeInTheDocument();
+      expect(onRemoved).not.toHaveBeenCalled();
+    });
+
+    it("says the group has no members once the last is removed, and moves focus there", async () => {
+      listGroupMembers.mockResolvedValue(members(1));
+      removeGroupMember.mockResolvedValue(undefined);
+      renderMembers({ canRemove: true, memberCount: 1 });
+
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Remove Person 1 from Reviewers" }),
+      );
+      await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+
+      expect(await screen.findByText("This group has no members yet.")).toHaveFocus();
+    });
+
+    it("offers more, focused, not the empty message, when the rows shown are gone but more remain", async () => {
+      listGroupMembers.mockResolvedValue(members(GROUP_MEMBERS_PAGE_SIZE + 1));
+      removeGroupMember.mockResolvedValue(undefined);
+      renderMembers({ canRemove: true, memberCount: 51 });
+      await screen.findByRole("table", { name: "Members" });
+
+      // Plain clicks: a full page of rows goes through the dialog, which is slow with userEvent.
+      for (let id = 1; id <= GROUP_MEMBERS_PAGE_SIZE; id++) {
+        fireEvent.click(screen.getByRole("button", { name: `Remove Person ${id} from Reviewers` }));
+        fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      }
+
+      expect(screen.getByRole("button", { name: "Show more" })).toHaveFocus();
+      expect(screen.queryByText("This group has no members yet.")).not.toBeInTheDocument();
+    }, 30000);
   });
 });

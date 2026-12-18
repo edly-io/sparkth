@@ -270,13 +270,24 @@
       },
       "members": {
         "label": "Miembros",
-        "intro": "Los miembros reciben todos los roles que tiene este grupo.",
+        "intro": "Los miembros reciben todos los roles de este grupo y los pierden en cuanto se les quita del grupo.",
         "empty": "Este grupo aún no tiene miembros.",
         "loading": "Cargando los miembros…",
         "loadFailed": "No se pudieron cargar los miembros. Inténtalo más tarde.",
         "showing": "Mostrando {shown, number} de {total, plural, one {# miembro} other {# miembros}}",
         "columns": {
-          "member": "Miembro"
+          "member": "Miembro",
+          "actions": "Acciones"
+        },
+        "remove": {
+          "button": "Quitar",
+          "label": "Quitar a {name} del grupo {group}",
+          "title": "¿Quitar a {name} del grupo {group}?",
+          "description": "{name} perderá los roles que le da este grupo. Tiene efecto de inmediato.",
+          "ownAccess": "Esta es tu propia membresía. Puede que pierdas los roles que te permiten gestionar este grupo.",
+          "confirm": "Quitar",
+          "pending": "Quitando",
+          "failed": "No se pudo quitar al miembro. Inténtalo de nuevo."
         }
       },
       "intro": "Todas las personas de un grupo reciben los roles del grupo. Abre un grupo para gestionar sus miembros y roles.",
