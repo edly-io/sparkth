@@ -293,6 +293,7 @@
           "label": "Retirer {name} du groupe {group}",
           "title": "Retirer {name} du groupe {group} ?",
           "description": "{name} perdra les rôles que ce groupe lui donne. L'effet est immédiat.",
+          "ownAccess": "Il s'agit de votre propre adhésion. Vous risquez de perdre les rôles qui vous permettent de gérer ce groupe.",
           "confirm": "Retirer",
           "pending": "Retrait",
           "failed": "Impossible de retirer le membre. Réessayez."

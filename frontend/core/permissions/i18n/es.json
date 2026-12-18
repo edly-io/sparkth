@@ -293,6 +293,7 @@
           "label": "Quitar a {name} del grupo {group}",
           "title": "¿Quitar a {name} del grupo {group}?",
           "description": "{name} perderá los roles que le da este grupo. Tiene efecto de inmediato.",
+          "ownAccess": "Esta es tu propia membresía. Puede que pierdas los roles que te permiten gestionar este grupo.",
           "confirm": "Quitar",
           "pending": "Quitando",
           "failed": "No se pudo quitar al miembro. Inténtalo de nuevo."
