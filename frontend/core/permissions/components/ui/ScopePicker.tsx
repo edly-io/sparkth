@@ -95,7 +95,9 @@ export function ScopePicker({
           objects={objects}
           parent={value.parent ?? null}
           value={value.object}
-          onChange={(object, parent) => onChange({ name: value.name, object, parent })}
+          onChange={(object, parent) =>
+            onChange({ name: value.name, object, parent: parent ?? undefined })
+          }
         />
       )}
       {value?.name === "user" && (

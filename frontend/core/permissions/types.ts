@@ -38,7 +38,7 @@ export interface Scope {
   name: ScopeName;
   object: ScopeObject | null;
   /** The object picked first for a plugin's scope that has a parent, such as a conversation's owner. */
-  parent?: ScopeObject | null;
+  parent?: ScopeObject;
 }
 
 /** A user selected in a picker, by the id and name it needs. */
