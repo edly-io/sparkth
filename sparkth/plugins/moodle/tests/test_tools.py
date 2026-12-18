@@ -29,6 +29,7 @@ from sparkth.plugins.moodle.schemas import (
     SectionPayload,
 )
 from sparkth.plugins.moodle.tools import (
+    MOODLE_TOOLS,
     moodle_check_settings,
     moodle_create_course,
     moodle_create_page,
@@ -422,3 +423,9 @@ def test_no_moodle_tool_takes_a_credential() -> None:
 
     assert "courseid" in names
     assert not names & {"auth", "api_url", "api_token", "api_key"}
+
+
+def test_only_the_tools_that_delete_from_moodle_require_approval() -> None:
+    approval_required = {tool.name for tool in MOODLE_TOOLS if tool.approval_required}
+
+    assert approval_required == {tool.name for tool in MOODLE_TOOLS if tool.name.startswith("moodle_delete_")}

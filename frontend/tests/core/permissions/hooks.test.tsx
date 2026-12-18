@@ -1,9 +1,11 @@
 import type { FormEvent } from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 import { listPermissions } from "@/core/permissions/client";
 import {
+  useFocusOnShow,
   useFormSubmit,
   useLoadById,
   useOptionFilter,
@@ -131,7 +133,7 @@ describe("useRoleAccess", () => {
       { permission: "role.update", scope: "role", scopeObjectId: "7" },
       { permission: "role.revoke", scope: "role", scopeObjectId: "7" },
       { permission: "role.assign", scope: "role", scopeObjectId: "7" },
-      { permission: "user.read", scope: "global" },
+      { permission: "user.read", scope: "user" },
       { permission: "group.read", scope: "group" },
     ]);
   });
@@ -532,5 +534,52 @@ describe("useLoadById", () => {
 
     expect(result.current.state.status).toBe("loaded");
     expect(console.error).not.toHaveBeenCalled();
+  });
+});
+
+/** Two rows that each take focus from a button, as a list moves focus to a row it shows. */
+function FocusTargets({ shown }: { shown: string[] }) {
+  const { getRef, focus } = useFocusOnShow();
+  return (
+    <>
+      {shown.map((key) => (
+        <p key={key} ref={getRef(key)} tabIndex={-1}>
+          {key}
+        </p>
+      ))}
+      <button onClick={() => focus("first")}>Focus first</button>
+      <button onClick={() => focus("second")}>Focus second</button>
+      <button onClick={() => focus("missing")}>Focus missing</button>
+    </>
+  );
+}
+
+describe("useFocusOnShow", () => {
+  it("moves focus to the element shown under the key asked for", async () => {
+    render(<FocusTargets shown={["first", "second"]} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Focus second" }));
+
+    expect(screen.getByText("second")).toHaveFocus();
+  });
+
+  it("moves focus to the same element again when asked again", async () => {
+    render(<FocusTargets shown={["first", "second"]} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Focus first" }));
+    screen.getByRole("button", { name: "Focus second" }).focus();
+    await userEvent.click(screen.getByRole("button", { name: "Focus first" }));
+
+    expect(screen.getByText("first")).toHaveFocus();
+  });
+
+  it("leaves focus alone for a key nothing is shown under, also one that went away", async () => {
+    const { rerender } = render(<FocusTargets shown={["first", "second"]} />);
+    rerender(<FocusTargets shown={["first"]} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Focus second" }));
+    expect(screen.getByRole("button", { name: "Focus second" })).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Focus missing" }));
+    expect(screen.getByRole("button", { name: "Focus missing" })).toHaveFocus();
   });
 });

@@ -23,7 +23,8 @@ from sparkth.lib.rag import (
     SectionSelection,
 )
 from sparkth.lib.testing import AddTranslation, ScriptedChatModel
-from sparkth.plugins.compose.analytics import AnalyticsAttribution, StopPoint
+from sparkth.plugins.compose.analytics import StopPoint
+from sparkth.plugins.compose.analytics.types import AnalyticsAttribution
 from sparkth.plugins.compose.constants import SSE_HEARTBEAT
 from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.context.documents import ContextSection, DocumentContext
@@ -831,7 +832,7 @@ class TestADocumentSelection:
     ) -> None:
         monkeypatch.setattr(STREAM_TURN, SELECTING_TURN)
         processor = _make_processor()
-        processor.analytics = AnalyticsAttribution(provider="openai", actor_id="1")
+        processor.analytics = AnalyticsAttribution("conv-1", "openai", "gpt-4o", "1")
         module = "sparkth.plugins.compose.routes.utils.stream_processor"
 
         with patch(f"{module}.emit_turn_served"), patch(f"{module}.emit_rag_search_completed") as emit_search:
@@ -1069,7 +1070,7 @@ class TestStopHonoured:
 
 
 class TestStopPoint:
-    """``StreamedCompletion.stopped_at`` names the phase a stop landed in."""
+    """The served turn's ``stopped_at`` names the phase a stop landed in."""
 
     @pytest.mark.asyncio
     async def test_a_stop_before_the_turn_runs_is_before_the_model(self) -> None:
