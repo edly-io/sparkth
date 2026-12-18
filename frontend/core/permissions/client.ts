@@ -74,6 +74,21 @@ export async function listGroupMembers(
   );
 }
 
+/** Adds users to a group and returns their memberships. Someone already a member stays as they are. */
+export async function addGroupMembers(
+  token: string,
+  groupId: number,
+  userIds: number[],
+): Promise<GroupMemberResponse[]> {
+  return call<GroupMemberResponse[]>(() =>
+    api.POST("/api/v1/permissions/groups/{group_id}/members", {
+      params: { path: { group_id: groupId } },
+      body: { user_ids: userIds },
+      headers: bearer(token),
+    }),
+  );
+}
+
 /** Removes a user from a group. Does nothing to someone who isn't a member. */
 export async function removeGroupMember(
   token: string,

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, Trash2, UserPlus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
@@ -10,8 +10,9 @@ import { Button } from "@/core/components/ui/Button";
 import { ConfirmDialog } from "@/core/components/ui/ConfirmDialog";
 import { PageSpinner } from "@/core/components/ui/Spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/Tabs";
-import { deleteGroup, getGroup, updateGroup } from "@/core/permissions/client";
+import { addGroupMembers, deleteGroup, getGroup, updateGroup } from "@/core/permissions/client";
 import { PermissionsBreadcrumb } from "@/core/permissions/components/layout/PermissionsBreadcrumb";
+import { AddMembersDialog } from "@/core/permissions/components/ui/AddMembersDialog";
 import { EditGroupDialog } from "@/core/permissions/components/ui/EditGroupDialog";
 import { GroupHeader } from "@/core/permissions/components/ui/GroupHeader";
 import { GroupMembers } from "@/core/permissions/components/ui/GroupMembers";
@@ -33,10 +34,7 @@ export default function GroupPage() {
   return <GroupDetails key={groupId} groupId={groupId} />;
 }
 
-/**
- * One group under a trail back to the groups, with Edit and Delete for those who may, then its
- * members on a tab. Deleting goes back to the groups.
- */
+/** A group, with the actions the viewer may take on it. Goes back to the groups after a delete. */
 function GroupDetails({ groupId }: { groupId: number | null }) {
   const t = useTranslations("permissions.groups");
   const tPermissions = useTranslations("permissions");
@@ -45,14 +43,18 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
   const { state, update } = useLoadById(token, groupId, getGroup, "group");
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [addingMembers, setAddingMembers] = useState(false);
+  const [membersReloadKey, setMembersReloadKey] = useState(0);
   const [tab, setTab] = useState<(typeof TABS)[number]>("members");
   const groupScope = { scope: "group", scopeObjectId: String(groupId) };
-  const [canEdit, canDelete, canRemoveMembers] = usePermissionChecks(
+  const [canEdit, canDelete, canRemoveMembers, canAddMembers, canReadUsers] = usePermissionChecks(
     groupId === null ? null : token,
     [
       { permission: "group.update", ...groupScope },
       { permission: "group.delete", ...groupScope },
       { permission: "group.member.remove", ...groupScope },
+      { permission: "group.member.add", ...groupScope },
+      { permission: "user.read", scope: "user" },
     ],
   ).map((access) => access === "allowed");
 
@@ -73,6 +75,16 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
     const updated = await updateGroup(token, group.id, changes);
     update((current) => (current.id === updated.id ? updated : current));
     setEditing(false);
+  };
+
+  const addMembers = async (userIds: number[]) => {
+    await addGroupMembers(token, group.id, userIds);
+    setAddingMembers(false);
+    setMembersReloadKey((key) => key + 1);
+    // Some users picked may already be members, so get the new count from the group.
+    getGroup(token, group.id)
+      .then((updated) => update((current) => (current.id === updated.id ? updated : current)))
+      .catch((error: unknown) => console.error(`Reloading group ${group.id} failed:`, error));
   };
 
   const confirmDelete = async () => {
@@ -124,12 +136,22 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
             </TabsTrigger>
           ))}
         </TabsList>
-        <TabsContent value="members">
+        <TabsContent value="members" className="space-y-4">
+          <div className="flex items-center justify-between gap-4">
+            <p className="text-sm text-muted-foreground">{t("members.intro")}</p>
+            {canAddMembers && canReadUsers && (
+              <Button size="sm" className="shrink-0" onClick={() => setAddingMembers(true)}>
+                <UserPlus className="mr-1 h-4 w-4" aria-hidden="true" />
+                {t("members.add.button")}
+              </Button>
+            )}
+          </div>
           <GroupMembers
             groupId={group.id}
             groupName={group.name}
             memberCount={group.member_count}
             canRemove={canRemoveMembers}
+            reloadKey={membersReloadKey}
             onRemoved={() =>
               update((current) => ({ ...current, member_count: current.member_count - 1 }))
             }
@@ -138,6 +160,13 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
       </Tabs>
       {editing && (
         <EditGroupDialog group={group} onSave={saveChanges} onClose={() => setEditing(false)} />
+      )}
+      {addingMembers && (
+        <AddMembersDialog
+          groupName={group.name}
+          onAdd={addMembers}
+          onClose={() => setAddingMembers(false)}
+        />
       )}
       {deleting && (
         <ConfirmDialog

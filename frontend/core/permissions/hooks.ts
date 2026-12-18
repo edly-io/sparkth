@@ -157,12 +157,13 @@ export type PagedListState<T> =
  * A list loaded `pageSize` entries at a time: the first page once there is a token, the next on
  * `loadMore`, which resolves to the first entry it added, or null when it added none. `load` gets
  * the page to ask for and the entries already shown. `remove` takes one entry off the list. Loads
- * again from the start when `load` changes, so pass a stable function.
+ * again from the start when `load` or `reloadKey` changes, so pass a stable function.
  */
 export function usePagedList<T>(
   token: string | null,
   load: (token: string, page: PageRequest, shown: T[]) => Promise<T[]>,
   pageSize: number,
+  reloadKey?: number,
 ): {
   list: PagedListState<T>;
   loadMore: () => Promise<T | null>;
@@ -199,7 +200,7 @@ export function usePagedList<T>(
     return () => {
       active = false;
     };
-  }, [token, loadPage]);
+  }, [token, loadPage, reloadKey]);
 
   const loadMore = async () => {
     if (list.status !== "loaded" || !token) throw new Error("The list is not loaded");

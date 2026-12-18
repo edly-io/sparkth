@@ -26,8 +26,8 @@ import type { GroupMemberResponse } from "@/core/permissions/types";
 export const GROUP_MEMBERS_PAGE_SIZE = 50;
 
 /**
- * A group's members, oldest first. Loads them a page at a time and, when allowed, removes one after
- * asking.
+ * A group's members, oldest first. Loads them a page at a time, again when `reloadKey` changes,
+ * and, when allowed, removes one after asking.
  */
 export function GroupMembers({
   groupId,
@@ -35,12 +35,15 @@ export function GroupMembers({
   memberCount,
   canRemove,
   onRemoved,
+  reloadKey,
 }: {
   groupId: number;
   groupName: string;
   memberCount: number;
   canRemove: boolean;
   onRemoved: () => void;
+  /** Change it to load the members again. */
+  reloadKey?: number;
 }) {
   const t = useTranslations("permissions.groups.members");
   const tList = useTranslations("permissions.list");
@@ -50,7 +53,12 @@ export function GroupMembers({
       listGroupMembers(activeToken, groupId, page),
     [groupId],
   );
-  const { list, loadMore, remove } = usePagedList(token, loadMembers, GROUP_MEMBERS_PAGE_SIZE);
+  const { list, loadMore, remove } = usePagedList(
+    token,
+    loadMembers,
+    GROUP_MEMBERS_PAGE_SIZE,
+    reloadKey,
+  );
   const { getRef, focus } = useFocusByKey();
   const [removing, setRemoving] = useState<GroupMemberResponse | null>(null);
 
@@ -73,7 +81,6 @@ export function GroupMembers({
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">{t("intro")}</p>
       {list.entries.length === 0 && !list.hasNextPage && (
         <p
           ref={getRef(EMPTY_LIST_FOCUS_KEY)}

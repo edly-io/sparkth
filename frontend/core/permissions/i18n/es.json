@@ -279,6 +279,17 @@
           "member": "Miembro",
           "actions": "Acciones"
         },
+        "add": {
+          "button": "Añadir miembros",
+          "title": "Añadir miembros a {group}",
+          "intro": "Reciben todos los roles de este grupo.",
+          "noMatches": "Ningún usuario coincide con «{search}». Un usuario necesita una cuenta de Sparkth para unirse a un grupo.",
+          "submit": "Añadir",
+          "pending": "Añadiendo",
+          "failed": "No se pudieron añadir los miembros. Inténtalo de nuevo.",
+          "forbidden": "No puedes añadir miembros a este grupo.",
+          "notFound": "El grupo o un usuario que elegiste ya no existe."
+        },
         "remove": {
           "button": "Quitar",
           "label": "Quitar a {name} del grupo {group}",
@@ -419,7 +430,7 @@
         "searching": "Buscando…",
         "searchFailed": "No se pudo buscar usuarios. Inténtalo de nuevo.",
         "noMatches": "Ningún usuario coincide con «{search}». Un usuario necesita una cuenta de Sparkth para recibir un rol.",
-        "limitReached": "Has añadido {max, number} usuarios, el máximo para una asignación.",
+        "limitReached": "Has añadido {max, number} usuarios, el máximo que puedes añadir a la vez.",
         "selectedLabel": "Usuarios elegidos"
       },
       "plugins": {

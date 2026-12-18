@@ -309,6 +309,20 @@ describe("usePagedList", () => {
     expect(result.current.list).toMatchObject({ entries: ["b", "c"] });
   });
 
+  it("loads again from the start when reloadKey changes", async () => {
+    const load = vi.fn().mockResolvedValueOnce(["a"]).mockResolvedValueOnce(["a", "b"]);
+    const { result, rerender } = renderHook(
+      ({ reloadKey }) => usePagedList("test-token", load, PAGE_SIZE, reloadKey),
+      { initialProps: { reloadKey: 0 } },
+    );
+    await waitFor(() => expect(result.current.list).toMatchObject({ entries: ["a"] }));
+
+    rerender({ reloadKey: 1 });
+
+    await waitFor(() => expect(result.current.list).toMatchObject({ entries: ["a", "b"] }));
+    expect(load).toHaveBeenLastCalledWith("test-token", { limit: PAGE_SIZE + 1, offset: 0 }, []);
+  });
+
   it("waits for a token before loading", () => {
     const load = vi.fn();
     const { result } = renderPagedList(load, null);

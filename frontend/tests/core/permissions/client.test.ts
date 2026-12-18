@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 import {
+  addGroupMembers,
   assignRoleToGroups,
   assignRoleToUsers,
   createGroup,
@@ -246,6 +247,24 @@ describe("listGroupMembers", () => {
     expect(url.searchParams.get("offset")).toBe("40");
     expect(request.headers.get("authorization")).toBe("Bearer test-token");
     expect(result).toEqual(members);
+  });
+});
+
+describe("addGroupMembers", () => {
+  it("POSTs the users to /api/v1/permissions/groups/{id}/members and returns their memberships", async () => {
+    const added = [
+      { user_id: 3, name: "Sara Ahmed", username: "sara", added_at: "2026-12-17T09:00:00Z" },
+    ];
+    const spy = mockFetch(added, 201);
+
+    const result = await addGroupMembers("test-token", 7, [3, 4]);
+
+    const request = sentRequest(spy);
+    expect(request.method).toBe("POST");
+    expect(new URL(request.url).pathname).toBe("/api/v1/permissions/groups/7/members");
+    expect(await request.json()).toEqual({ user_ids: [3, 4] });
+    expect(request.headers.get("authorization")).toBe("Bearer test-token");
+    expect(result).toEqual(added);
   });
 });
 
