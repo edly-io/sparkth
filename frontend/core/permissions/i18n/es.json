@@ -271,7 +271,7 @@
       },
       "members": {
         "label": "Miembros",
-        "intro": "Los miembros reciben todos los roles de este grupo y los pierden en cuanto se les quita.",
+        "intro": "Los miembros reciben todos los roles de este grupo y los pierden en cuanto se les quita del grupo.",
         "empty": "Este grupo aún no tiene miembros.",
         "loading": "Cargando los miembros…",
         "loadFailed": "No se pudieron cargar los miembros. Inténtalo más tarde.",

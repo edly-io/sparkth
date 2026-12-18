@@ -35,11 +35,7 @@ export default function GroupPage() {
   return <GroupDetails key={groupId} groupId={groupId} />;
 }
 
-/**
- * One group under a trail back to the groups, with Edit and Delete for those who may, then its
- * members and its roles on two tabs, with Add members and Revoke for those who may. Deleting goes
- * back to the groups.
- */
+/** A group, with the actions the viewer may take on it. Goes back to the groups after a delete. */
 function GroupDetails({ groupId }: { groupId: number | null }) {
   const t = useTranslations("permissions.groups");
   const tPermissions = useTranslations("permissions");
@@ -52,13 +48,12 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
   const [membersReloadKey, setMembersReloadKey] = useState(0);
   const [tab, setTab] = useState<(typeof TABS)[number]>("members");
   const groupScope = { scope: "group", scopeObjectId: String(groupId) };
-  const [canEdit, canDelete, canRemoveMembers, canAddMembers, canFindUsers, canRevokeRoles] =
+  const [canEdit, canDelete, canRemoveMembers, canAddMembers, canReadUsers, canRevokeRoles] =
     usePermissionChecks(groupId === null ? null : token, [
       { permission: "group.update", ...groupScope },
       { permission: "group.delete", ...groupScope },
       { permission: "group.member.remove", ...groupScope },
       { permission: "group.member.add", ...groupScope },
-      // Reading some users is enough: the user search finds only those.
       { permission: "user.read", scope: "user" },
       { permission: "role.revoke", scope: "role" },
     ]).map((access) => access === "allowed");
@@ -86,7 +81,7 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
     await addGroupMembers(token, group.id, userIds);
     setAddingMembers(false);
     setMembersReloadKey((key) => key + 1);
-    // Some of the users picked may be members already, so ask the group how many it has now.
+    // Some users picked may already be members, so get the new count from the group.
     getGroup(token, group.id)
       .then((updated) => update((current) => (current.id === updated.id ? updated : current)))
       .catch((error: unknown) => console.error(`Reloading group ${group.id} failed:`, error));
@@ -144,7 +139,7 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
         <TabsContent value="members" className="space-y-4">
           <div className="flex items-center justify-between gap-4">
             <p className="text-sm text-muted-foreground">{t("members.intro")}</p>
-            {canAddMembers && canFindUsers && (
+            {canAddMembers && canReadUsers && (
               <Button size="sm" className="shrink-0" onClick={() => setAddingMembers(true)}>
                 <UserPlus className="mr-1 h-4 w-4" aria-hidden="true" />
                 {t("members.add.button")}

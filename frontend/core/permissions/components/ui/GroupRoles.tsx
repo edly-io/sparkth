@@ -11,9 +11,9 @@ import {
   revokeGroupRoleAssignment,
   type GroupRolePageQuery,
 } from "@/core/permissions/client";
-import { ListFooter, ListTable, SinceCell } from "@/core/permissions/components/ui/ListTable";
+import { ListFooter, ListTable, DateCell } from "@/core/permissions/components/ui/ListTable";
 import { RevokeRoleDialog } from "@/core/permissions/components/ui/RevokeRoleDialog";
-import { useFocusOnShow, usePagedList, useScopeLabel } from "@/core/permissions/hooks";
+import { useFocusByKey, usePagedList, useScopeLabel } from "@/core/permissions/hooks";
 import { getRolePath } from "@/core/permissions/paths";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import { getStoredScope } from "@/core/permissions/scopes";
@@ -48,7 +48,7 @@ function GroupRoleCells({ groupRole }: { groupRole: GroupRoleAssignmentResponse 
           {getStoredScope(groupRole.scope, groupRole.scope_object_id)}
         </code>
       </td>
-      <SinceCell date={groupRole.assigned_at} />
+      <DateCell date={groupRole.assigned_at} />
     </>
   );
 }
@@ -77,7 +77,7 @@ export function GroupRoles({
   );
   const { list, loadMore, remove } = usePagedList(token, loadRoles, GROUP_ROLES_PAGE_SIZE);
   // Focus goes to the first row "Show more" added, or to what is beside a row just revoked.
-  const { getRef, focus } = useFocusOnShow();
+  const { getRef, focus } = useFocusByKey();
   const [revoking, setRevoking] = useState<GroupRoleAssignmentResponse | null>(null);
 
   if (list.status === "failed") return <Alert severity="error">{t("loadFailed")}</Alert>;

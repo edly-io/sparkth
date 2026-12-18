@@ -9,7 +9,7 @@ import { Button } from "@/core/components/ui/Button";
 import { ConfirmDialog } from "@/core/components/ui/ConfirmDialog";
 import { SectionSpinner } from "@/core/components/ui/Spinner";
 import { GroupAvatar } from "@/core/permissions/components/ui/GroupAvatar";
-import { ListTable, NameCell, SinceCell } from "@/core/permissions/components/ui/ListTable";
+import { ListTable, NameCell, DateCell } from "@/core/permissions/components/ui/ListTable";
 import {
   listRoleGroupAssignments,
   listRoleUserAssignments,
@@ -18,7 +18,7 @@ import {
   type RoleAssignmentPageQuery,
 } from "@/core/permissions/client";
 import { ApiRequestError } from "@/lib/api";
-import { useFocusOnShow, usePagedList } from "@/core/permissions/hooks";
+import { useFocusByKey, usePagedList } from "@/core/permissions/hooks";
 import { getStoredScope, isObjectlessScope } from "@/core/permissions/scopes";
 import type {
   GroupRoleAssignmentResponse,
@@ -103,8 +103,7 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
   const people = usePagedList(token, loadPeople, ASSIGNEES_PAGE_SIZE);
   const lists = [groups.list, people.list];
   const assignees = lists.flatMap((list) => (list.status === "loaded" ? list.entries : []));
-  // Focus goes to the first row "show more" added, or to the one beside a row just removed.
-  const { getRef, focus } = useFocusOnShow();
+  const { getRef, focus } = useFocusByKey();
 
   const [removing, setRemoving] = useState<Assignee | null>(null);
 
@@ -204,7 +203,7 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
                   </code>
                 )}
               </td>
-              <SinceCell date={assignee.assignedAt} />
+              <DateCell date={assignee.assignedAt} />
             </>
           )}
           action={

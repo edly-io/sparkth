@@ -286,7 +286,7 @@
           "intro": "Ils reçoivent tous les rôles de ce groupe.",
           "noMatches": "Aucun utilisateur ne correspond à « {search} ». Un utilisateur a besoin d'un compte Sparkth pour rejoindre un groupe.",
           "submit": "Ajouter",
-          "pending": "Ajout",
+          "pending": "Ajout en cours",
           "failed": "Impossible d'ajouter les membres. Réessayez."
         },
         "remove": {
@@ -296,7 +296,7 @@
           "description": "{name} perdra les rôles que ce groupe lui donne. L'effet est immédiat.",
           "ownAccess": "Il s'agit de votre propre adhésion. Vous risquez de perdre les rôles qui vous permettent de gérer ce groupe.",
           "confirm": "Retirer",
-          "pending": "Retrait",
+          "pending": "Retrait en cours",
           "failed": "Impossible de retirer le membre. Réessayez."
         }
       },
