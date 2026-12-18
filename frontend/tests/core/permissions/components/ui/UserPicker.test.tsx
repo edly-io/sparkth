@@ -113,6 +113,18 @@ describe("UserPicker", () => {
     expect(screen.getByRole("combobox", { name: "Find users" })).toHaveFocus();
   });
 
+  it("keeps the results open after adding a user, and lets the next search replace the last", async () => {
+    listUsers.mockResolvedValue([SARA, OMAR]);
+    renderWithIntl(<UserPicker {...USER_LABEL} max={100} selected={[]} onChange={() => {}} />);
+
+    await search("ah");
+    await userEvent.click(await screen.findByRole("option", { name: /Sara Ahmed/ }));
+    expect(screen.getByRole("listbox", { name: "Matching users" })).toBeInTheDocument();
+    await userEvent.keyboard("om");
+
+    expect(screen.getByRole("combobox", { name: "Find users" })).toHaveValue("om");
+  });
+
   it("lists the users added, and removes one, moving focus to the search", async () => {
     const onChange = vi.fn();
     renderWithIntl(
