@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/core/components/ui/Button";
 import {
@@ -50,8 +50,7 @@ export function AddMembersDialog({
   const [adding, setAdding] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  const add = async (event: FormEvent) => {
-    event.preventDefault();
+  const add = async () => {
     setAdding(true);
     setFailed(false);
     try {
@@ -75,7 +74,8 @@ export function AddMembersDialog({
           <DialogTitle>{t("title", { group: groupName })}</DialogTitle>
           <DialogDescription>{t("intro")}</DialogDescription>
         </DialogHeader>
-        <form onSubmit={add} className="space-y-4">
+        {/* No form: Enter in the search box would add before the user has finished picking. */}
+        <div className="space-y-4">
           <UserPicker
             label={tUsers("label")}
             hint={tUsers("hint", { min: MIN_SEARCH_QUERY_LENGTH, max: MAX_ASSIGNEES })}
@@ -93,11 +93,16 @@ export function AddMembersDialog({
             <Button type="button" variant="ghost" onClick={onClose} disabled={adding}>
               {tForm("cancel")}
             </Button>
-            <Button type="submit" loading={adding} disabled={users.length === 0}>
+            <Button
+              loading={adding}
+              spinnerLabel={t("pending")}
+              disabled={users.length === 0}
+              onClick={add}
+            >
               {t("submit")}
             </Button>
           </DialogFooter>
-        </form>
+        </div>
       </DialogContent>
     </Dialog>
   );
