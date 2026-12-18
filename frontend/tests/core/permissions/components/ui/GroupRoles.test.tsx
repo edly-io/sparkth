@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import en from "@/core/i18n/catalogs/en";
 import userEvent from "@testing-library/user-event";
 import { renderWithIntl } from "@/tests/intl";
 import { ApiRequestError } from "@/lib/api";
@@ -123,6 +125,50 @@ describe("GroupRoles", () => {
     expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
   });
 
+  it("offers no more when every role is shown", async () => {
+    listGroupRoles.mockResolvedValue(groupRoles(2));
+    renderRoles();
+
+    await screen.findByRole("table", { name: "Roles" });
+    expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
+    expect(screen.getByText("Showing 2 of 2 roles")).toBeInTheDocument();
+  });
+
+  it("keeps the roles shown and says so when more can't be loaded", async () => {
+    listGroupRoles
+      .mockResolvedValueOnce(groupRoles(GROUP_ROLES_PAGE_SIZE + 1))
+      .mockRejectedValueOnce(new Error("boom"));
+    renderRoles({ roleCount: 52 });
+
+    await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load more. Try again.");
+    expect(screen.getByRole("row", { name: /Role 1 / })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show more" })).toBeInTheDocument();
+  });
+
+  it("moves focus once for each page it adds, and leaves it alone otherwise", async () => {
+    listGroupRoles
+      .mockResolvedValueOnce(groupRoles(GROUP_ROLES_PAGE_SIZE + 1))
+      .mockResolvedValueOnce(groupRoles(GROUP_ROLES_PAGE_SIZE + 1, GROUP_ROLES_PAGE_SIZE + 1))
+      .mockResolvedValueOnce(groupRoles(1, 2 * GROUP_ROLES_PAGE_SIZE + 1));
+    const view = renderRoles({ roleCount: 101 });
+
+    await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
+    expect(await screen.findByRole("row", { name: /Role 51 / })).toHaveFocus();
+    screen.getByRole("button", { name: "Show more" }).focus();
+    // A bare provider, as renderWithIntl renders, so the list stays mounted and renders again.
+    view.rerender(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>
+        <GroupRoles {...PROPS} roleCount={102} />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByRole("button", { name: "Show more" })).toHaveFocus();
+
+    await userEvent.click(screen.getByRole("button", { name: "Show more" }));
+    expect(await screen.findByRole("row", { name: /Role 101 / })).toHaveFocus();
+  });
+
   it("counts a single role as one role", async () => {
     listGroupRoles.mockResolvedValue(groupRoles(1));
     renderRoles({ roleCount: 1 });
@@ -174,6 +220,23 @@ describe("GroupRoles", () => {
       expect(onRevoked).toHaveBeenCalledTimes(1);
     });
 
+    it("moves focus to the row before when the last row is revoked, also when that row had focus already", async () => {
+      listGroupRoles.mockResolvedValue(groupRoles(3));
+      revokeGroupRoleAssignment.mockResolvedValue(undefined);
+      renderRoles({ canRevoke: true, roleCount: 3 });
+
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Revoke Role 1 from Reviewers" }),
+      );
+      await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
+      expect(await screen.findByRole("row", { name: /Role 2 / })).toHaveFocus();
+      await userEvent.click(screen.getByRole("button", { name: "Revoke Role 3 from Reviewers" }));
+      await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(screen.getByRole("row", { name: /Role 2 / })).toHaveFocus();
+    });
+
     it("drops the row all the same when the role was already revoked", async () => {
       listGroupRoles.mockResolvedValue(groupRoles(2));
       revokeGroupRoleAssignment.mockRejectedValue(
@@ -209,6 +272,24 @@ describe("GroupRoles", () => {
       expect(onRevoked).not.toHaveBeenCalled();
     });
 
+    it("keeps the row and gives the server's reason when revoking is refused", async () => {
+      listGroupRoles.mockResolvedValue(groupRoles(2));
+      revokeGroupRoleAssignment.mockRejectedValue(
+        new ApiRequestError({ message: "You may not revoke this role.", fieldErrors: {} }, 403),
+      );
+      const onRevoked = vi.fn();
+      renderRoles({ canRevoke: true, onRevoked });
+
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Revoke Role 1 from Reviewers" }),
+      );
+      await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
+
+      expect(await screen.findByText("You may not revoke this role.")).toBeInTheDocument();
+      expect(screen.getByRole("row", { name: /Role 1 /, hidden: true })).toBeInTheDocument();
+      expect(onRevoked).not.toHaveBeenCalled();
+    });
+
     it("says the group has no roles once the last is revoked, and moves focus there", async () => {
       listGroupRoles.mockResolvedValue(groupRoles(1));
       revokeGroupRoleAssignment.mockResolvedValue(undefined);
@@ -221,5 +302,22 @@ describe("GroupRoles", () => {
 
       expect(await screen.findByText("This group has no roles yet.")).toHaveFocus();
     });
+
+    it("offers more, focused, not the empty message, when the rows shown are gone but more remain", async () => {
+      listGroupRoles.mockResolvedValue(groupRoles(GROUP_ROLES_PAGE_SIZE + 1));
+      revokeGroupRoleAssignment.mockResolvedValue(undefined);
+      renderRoles({ canRevoke: true, roleCount: 51 });
+      await screen.findByRole("table", { name: "Roles" });
+
+      // Plain clicks: a full page of rows goes through the dialog, which is slow with userEvent.
+      for (let id = 1; id <= GROUP_ROLES_PAGE_SIZE; id++) {
+        fireEvent.click(screen.getByRole("button", { name: `Revoke Role ${id} from Reviewers` }));
+        fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      }
+
+      expect(screen.getByRole("button", { name: "Show more" })).toHaveFocus();
+      expect(screen.queryByText("This group has no roles yet.")).not.toBeInTheDocument();
+    }, 30000);
   });
 });
