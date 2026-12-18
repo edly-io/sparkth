@@ -69,7 +69,7 @@ interface HistoryProps {
  * The changes to one object, with a filter bar above that narrows them to a period with `from:`
  * and `to:` dates.
  */
-export function History({ targetType, targetId, label, empty, renderMessage }: HistoryProps) {
+export function AuditHistory({ targetType, targetId, label, empty, renderMessage }: HistoryProps) {
   const t = useTranslations("permissions.history");
   const [query, setQuery] = useState("");
   const { period: typedPeriod, isInvalid } = getHistoryFilters(

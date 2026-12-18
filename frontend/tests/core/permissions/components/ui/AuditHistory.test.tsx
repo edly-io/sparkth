@@ -9,13 +9,13 @@ import type { AuditHistoryEvent, AuditHistoryPage } from "@/core/audit/types";
 vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token", user: null }) }));
 const fetchAuditHistory = vi.hoisted(() => vi.fn());
 vi.mock("@/core/audit/client", () => ({ fetchAuditHistory }));
-import { HISTORY_PAGE_SIZE, History } from "@/core/permissions/components/ui/History";
+import { HISTORY_PAGE_SIZE, AuditHistory } from "@/core/permissions/components/ui/AuditHistory";
 import { RoleHistoryEvent } from "@/core/permissions/components/ui/RoleHistoryEvent";
 
 /** The history of the role `roleId`, as the role page shows it. */
 function RoleTimeline({ roleId }: { roleId: number }) {
   return (
-    <History
+    <AuditHistory
       targetType="role"
       targetId={String(roleId)}
       label="Role history"
@@ -59,7 +59,7 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
-describe("History", () => {
+describe("AuditHistory", () => {
   it("lists the role's history in the order the server sends it, most recent first", async () => {
     fetchAuditHistory.mockResolvedValue({
       items: [

@@ -19,7 +19,7 @@ import { GroupHeader } from "@/core/permissions/components/ui/GroupHeader";
 import { GroupHistoryEvent } from "@/core/permissions/components/ui/GroupHistoryEvent";
 import { GroupMembers } from "@/core/permissions/components/ui/GroupMembers";
 import { GroupRoles } from "@/core/permissions/components/ui/GroupRoles";
-import { History } from "@/core/permissions/components/ui/History";
+import { AuditHistory } from "@/core/permissions/components/ui/AuditHistory";
 import { useLoadById } from "@/core/permissions/hooks";
 import { GROUPS_PATH, getAssignRoleToGroupPath } from "@/core/permissions/paths";
 import type { GroupUpdate } from "@/core/permissions/types";
@@ -198,7 +198,7 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
         </TabsContent>
         {canReadHistory && (
           <TabsContent value="history">
-            <History
+            <AuditHistory
               targetType="group"
               targetId={String(group.id)}
               label={t("detail.history.label")}

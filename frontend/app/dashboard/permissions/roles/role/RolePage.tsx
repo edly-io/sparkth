@@ -18,7 +18,7 @@ import { DeleteRoleDialog } from "@/core/permissions/components/ui/DeleteRoleDia
 import { EditRoleDialog } from "@/core/permissions/components/ui/EditRoleDialog";
 import { RiskChips } from "@/core/permissions/components/ui/RiskChips";
 import { RoleAssignees } from "@/core/permissions/components/ui/RoleAssignees";
-import { History } from "@/core/permissions/components/ui/History";
+import { AuditHistory } from "@/core/permissions/components/ui/AuditHistory";
 import { RoleHistoryEvent } from "@/core/permissions/components/ui/RoleHistoryEvent";
 import { AutomaticRoleBadge, RoleTypeBadge } from "@/core/permissions/components/ui/RoleBadges";
 import { RolePermissionList } from "@/core/permissions/components/ui/RolePermissionList";
@@ -228,7 +228,7 @@ function RoleDetails({ roleId }: { roleId: number | null }) {
         </TabsContent>
         {showHistory && (
           <TabsContent value="history">
-            <History
+            <AuditHistory
               targetType="role"
               targetId={String(role.id)}
               label={t("history.label")}
