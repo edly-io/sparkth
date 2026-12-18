@@ -318,7 +318,7 @@
           "title": "Révoquer {role} du groupe {group} ?",
           "description": "Les membres de {group} n'auront plus ce rôle à : {where}. Le changement est immédiat.",
           "confirm": "Révoquer",
-          "pending": "Révocation…",
+          "pending": "Révocation en cours",
           "failed": "Impossible de révoquer le rôle. Réessayez."
         }
       },

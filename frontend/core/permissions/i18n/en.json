@@ -318,7 +318,7 @@
           "title": "Revoke {role} from {group}?",
           "description": "Members of {group} will no longer have this role at: {where}. This takes effect right away.",
           "confirm": "Revoke",
-          "pending": "Revoking…",
+          "pending": "Revoking",
           "failed": "Couldn't revoke the role. Try again."
         }
       },

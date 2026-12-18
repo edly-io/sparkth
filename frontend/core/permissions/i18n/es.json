@@ -318,7 +318,7 @@
           "title": "¿Revocar {role} del grupo {group}?",
           "description": "Los miembros de {group} dejarán de tener este rol en: {where}. El cambio es inmediato.",
           "confirm": "Revocar",
-          "pending": "Revocando…",
+          "pending": "Revocando",
           "failed": "No se pudo revocar el rol. Inténtalo de nuevo."
         }
       },

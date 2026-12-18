@@ -13,6 +13,7 @@ import {
 } from "@/core/permissions/client";
 import { ListFooter, ListTable, DateCell } from "@/core/permissions/components/ui/ListTable";
 import { RevokeRoleDialog } from "@/core/permissions/components/ui/RevokeRoleDialog";
+import { EMPTY_LIST_FOCUS_KEY, SHOW_MORE_FOCUS_KEY } from "@/core/permissions/constants";
 import { useFocusByKey, usePagedList, useScopeLabel } from "@/core/permissions/hooks";
 import { getRolePath } from "@/core/permissions/paths";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
@@ -23,13 +24,7 @@ import { ApiRequestError } from "@/lib/api";
 /** How many roles the list shows before offering more. */
 export const GROUP_ROLES_PAGE_SIZE = 50;
 
-/** The key the message shown when the group has no roles takes focus under. */
-const EMPTY_KEY = "empty";
-
-/** The key Show more takes focus under. */
-const SHOW_MORE_KEY = "more";
-
-/** A role the group holds as table cells: the role, linking to it, where it applies and since when. */
+/** The cells of one role the group holds. */
 function GroupRoleCells({ groupRole }: { groupRole: GroupRoleAssignmentResponse }) {
   const getScopeLabel = useScopeLabel();
   return (
@@ -54,8 +49,8 @@ function GroupRoleCells({ groupRole }: { groupRole: GroupRoleAssignmentResponse 
 }
 
 /**
- * The roles a group holds, oldest first, with Show more for the rest. Loads them a page at a time
- * and, when allowed, revokes a role from the group after asking.
+ * The roles a group holds, oldest first. Loads them a page at a time and, when allowed, revokes one
+ * after asking.
  */
 export function GroupRoles({
   groupId,
@@ -76,7 +71,6 @@ export function GroupRoles({
     [groupId],
   );
   const { list, loadMore, remove } = usePagedList(token, loadRoles, GROUP_ROLES_PAGE_SIZE);
-  // Focus goes to the first row "Show more" added, or to what is beside a row just revoked.
   const { getRef, focus } = useFocusByKey();
   const [revoking, setRevoking] = useState<GroupRoleAssignmentResponse | null>(null);
 
@@ -96,7 +90,7 @@ export function GroupRoles({
     remove(groupRole);
     setRevoking(null);
     if (neighbour) focus(String(neighbour.id));
-    else focus(list.hasNextPage ? SHOW_MORE_KEY : EMPTY_KEY);
+    else focus(list.hasNextPage ? SHOW_MORE_FOCUS_KEY : EMPTY_LIST_FOCUS_KEY);
     onRevoked();
   };
 
@@ -105,7 +99,7 @@ export function GroupRoles({
       <p className="text-sm text-muted-foreground">{t("intro")}</p>
       {list.entries.length === 0 && !list.hasNextPage && (
         <p
-          ref={getRef(EMPTY_KEY)}
+          ref={getRef(EMPTY_LIST_FOCUS_KEY)}
           tabIndex={-1}
           className="rounded-lg border border-border bg-card p-12 text-center text-muted-foreground"
         >
@@ -148,7 +142,7 @@ export function GroupRoles({
             const firstAdded = await loadMore();
             if (firstAdded) focus(String(firstAdded.id));
           }}
-          showMoreRef={getRef(SHOW_MORE_KEY)}
+          showMoreRef={getRef(SHOW_MORE_FOCUS_KEY)}
         />
       )}
       {revoking && (

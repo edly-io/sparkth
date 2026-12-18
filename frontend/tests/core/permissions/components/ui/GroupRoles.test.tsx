@@ -237,6 +237,19 @@ describe("GroupRoles", () => {
       expect(screen.getByRole("row", { name: /Role 2 / })).toHaveFocus();
     });
 
+    it("says it is revoking while the role is revoked", async () => {
+      listGroupRoles.mockResolvedValue(groupRoles(2));
+      revokeGroupRoleAssignment.mockReturnValue(new Promise(() => {}));
+      renderRoles({ canRevoke: true });
+
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Revoke Role 1 from Reviewers" }),
+      );
+      await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
+
+      expect(await screen.findByRole("button", { name: "Revoking..." })).toBeDisabled();
+    });
+
     it("drops the row all the same when the role was already revoked", async () => {
       listGroupRoles.mockResolvedValue(groupRoles(2));
       revokeGroupRoleAssignment.mockRejectedValue(
