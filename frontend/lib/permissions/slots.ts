@@ -23,6 +23,8 @@ export type PluginPermissionScope = {
   name: PluginScopes[keyof PluginScopes];
   /** Says what the scope covers, shown under its name. */
   description?: ComponentType;
+  /** Labels the field that picks one of the scope's objects, such as "Which course". */
+  useObjectLabel: () => string;
 } & (
   | {
       /** The scope whose object is picked first. */
