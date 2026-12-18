@@ -18,17 +18,12 @@ import {
   DateCell,
 } from "@/core/permissions/components/ui/ListTable";
 import { RemoveMemberDialog } from "@/core/permissions/components/ui/RemoveMemberDialog";
+import { EMPTY_LIST_FOCUS_KEY, SHOW_MORE_FOCUS_KEY } from "@/core/permissions/constants";
 import { useFocusByKey, usePagedList } from "@/core/permissions/hooks";
 import type { GroupMemberResponse } from "@/core/permissions/types";
 
 /** How many members the list shows before offering more. */
 export const GROUP_MEMBERS_PAGE_SIZE = 50;
-
-/** The focus key for the no-members message. */
-const EMPTY_KEY = "empty";
-
-/** The focus key for Show more. */
-const SHOW_MORE_KEY = "more";
 
 /**
  * A group's members, oldest first. Loads them a page at a time and, when allowed, removes one after
@@ -72,7 +67,7 @@ export function GroupMembers({
     remove(member);
     setRemoving(null);
     if (neighbour) focus(String(neighbour.user_id));
-    else focus(list.hasNextPage ? SHOW_MORE_KEY : EMPTY_KEY);
+    else focus(list.hasNextPage ? SHOW_MORE_FOCUS_KEY : EMPTY_LIST_FOCUS_KEY);
     onRemoved();
   };
 
@@ -81,7 +76,7 @@ export function GroupMembers({
       <p className="text-sm text-muted-foreground">{t("intro")}</p>
       {list.entries.length === 0 && !list.hasNextPage && (
         <p
-          ref={getRef(EMPTY_KEY)}
+          ref={getRef(EMPTY_LIST_FOCUS_KEY)}
           tabIndex={-1}
           className="rounded-lg border border-border bg-card p-12 text-center text-muted-foreground"
         >
@@ -125,7 +120,7 @@ export function GroupMembers({
             const firstAdded = await loadMore();
             if (firstAdded) focus(String(firstAdded.user_id));
           }}
-          showMoreRef={getRef(SHOW_MORE_KEY)}
+          showMoreRef={getRef(SHOW_MORE_FOCUS_KEY)}
         />
       )}
       {removing && (
