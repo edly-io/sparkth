@@ -1,6 +1,7 @@
 import type {
   ASSIGNMENT_STEPS,
   ASSIGNEE_TYPES,
+  GROUP_TABS,
   ROLE_HISTORY_MESSAGES,
 } from "@/core/permissions/constants";
 import type { UserSummary } from "@/core/users/client";
@@ -50,3 +51,6 @@ export type AssignmentStep = (typeof ASSIGNMENT_STEPS)[number];
 
 /** The catalog key of a message in a role's history. */
 export type RoleHistoryMessage = (typeof ROLE_HISTORY_MESSAGES)[number];
+
+/** One of the group page's tabs. */
+export type GroupTab = (typeof GROUP_TABS)[number];

@@ -16,6 +16,9 @@ export const MAX_ASSIGNEES = 100;
 /** The types of assignee a role can be given to. */
 export const ASSIGNEE_TYPES = ["users", "groups"] as const;
 
+/** The group page's tabs, in the order shown. */
+export const GROUP_TABS = ["members", "roles"] as const;
+
 /** The steps of giving a role, in order. */
 export const ASSIGNMENT_STEPS = ["who", "role", "where", "done"] as const;
 

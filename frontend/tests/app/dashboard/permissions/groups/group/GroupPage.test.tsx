@@ -284,6 +284,28 @@ describe("GroupPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("opens on the tab the address names", async () => {
+    nav.query = "id=5&tab=roles";
+    getGroup.mockResolvedValue(reviewers);
+    renderWithIntl(<GroupPage />);
+
+    expect(await screen.findByRole("tab", { name: "Roles (0)" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("opens on Members when the address names a tab it doesn't have", async () => {
+    nav.query = "id=5&tab=nope";
+    getGroup.mockResolvedValue(reviewers);
+    renderWithIntl(<GroupPage />);
+
+    expect(await screen.findByRole("tab", { name: "Members (2)" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
   it("shows the group's members on a tab that says how many there are", async () => {
     getGroup.mockResolvedValue(reviewers);
     listGroupMembers.mockResolvedValue([SARA]);

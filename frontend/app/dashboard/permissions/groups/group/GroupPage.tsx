@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Pencil, Trash2, UserPlus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
@@ -18,26 +18,26 @@ import { EditGroupDialog } from "@/core/permissions/components/ui/EditGroupDialo
 import { GroupHeader } from "@/core/permissions/components/ui/GroupHeader";
 import { GroupMembers } from "@/core/permissions/components/ui/GroupMembers";
 import { GroupRoles } from "@/core/permissions/components/ui/GroupRoles";
+import { GROUP_TABS } from "@/core/permissions/constants";
 import { useLoadById } from "@/core/permissions/hooks";
 import { GROUPS_PATH, getAssignRoleToGroupPath } from "@/core/permissions/paths";
-import type { GroupUpdate } from "@/core/permissions/types";
+import type { GroupTab, GroupUpdate } from "@/core/permissions/types";
 import { useIdParam } from "@/lib/navigation/hooks";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
 
-/** The group page's tabs, in the order shown. */
-const TABS = ["members", "roles"] as const;
-
 /**
- * A group's page: the group named by `id` in the address. It starts afresh when the address names
- * another group, so nothing left open carries over.
+ * A group's page: the group named by `id` in the address, open on the tab named by `tab`, else on
+ * Members. It starts afresh when the address names another group, so nothing left open carries over.
  */
 export default function GroupPage() {
   const groupId = useIdParam("id");
-  return <GroupDetails key={groupId} groupId={groupId} />;
+  const tabParam = useSearchParams()?.get("tab");
+  const firstTab = GROUP_TABS.find((key) => key === tabParam) ?? "members";
+  return <GroupDetails key={groupId} groupId={groupId} firstTab={firstTab} />;
 }
 
 /** A group, with the actions the viewer may take on it. Goes back to the groups after a delete. */
-function GroupDetails({ groupId }: { groupId: number | null }) {
+function GroupDetails({ groupId, firstTab }: { groupId: number | null; firstTab: GroupTab }) {
   const t = useTranslations("permissions.groups");
   const tPermissions = useTranslations("permissions");
   const router = useRouter();
@@ -47,7 +47,7 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
   const [deleting, setDeleting] = useState(false);
   const [addingMembers, setAddingMembers] = useState(false);
   const [membersReloadKey, setMembersReloadKey] = useState(0);
-  const [tab, setTab] = useState<(typeof TABS)[number]>("members");
+  const [tab, setTab] = useState(firstTab);
   const groupScope = { scope: "group", scopeObjectId: String(groupId) };
   const [
     canEdit,
@@ -139,7 +139,7 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
       </div>
       <Tabs value={tab} onValueChange={setTab} className="space-y-6">
         <TabsList aria-label={t("detail.tabs.label")}>
-          {TABS.map((key) => (
+          {GROUP_TABS.map((key) => (
             <TabsTrigger key={key} value={key}>
               {t(`detail.tabs.${key}`, { count: counts[key] })}
             </TabsTrigger>

@@ -43,7 +43,7 @@ interface BackLink {
   label: string;
 }
 
-/** Back to the role the page was opened for, else its group, else to People & access. */
+/** Back to the role the page was opened for, else its group's roles, else to People & access. */
 function getBackLink(
   linkedRole: RoleResponse | null,
   linkedGroup: GroupResponse | null,
@@ -57,7 +57,7 @@ function getBackLink(
   }
   if (linkedGroup) {
     return {
-      href: getGroupPath(linkedGroup.id),
+      href: getGroupPath(linkedGroup.id, "roles"),
       label: t("assign.done.backToGroup", { group: linkedGroup.name }),
     };
   }
