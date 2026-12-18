@@ -113,6 +113,20 @@ describe("ListFooter", () => {
     expect(onShowMore).toHaveBeenCalledTimes(1);
   });
 
+  it("gives Show more the ref it is handed, so it can take focus", () => {
+    const showMoreRef = vi.fn();
+    renderWithIntl(
+      <ListFooter
+        summary="Showing 2 of 5"
+        list={{ hasNextPage: true, more: "idle" }}
+        onShowMore={vi.fn()}
+        showMoreRef={showMoreRef}
+      />,
+    );
+
+    expect(showMoreRef).toHaveBeenCalledWith(screen.getByRole("button", { name: "Show more" }));
+  });
+
   it("offers no more on the last page", () => {
     renderWithIntl(
       <ListFooter
