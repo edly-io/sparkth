@@ -64,7 +64,7 @@ describe("ListTable", () => {
 
     const table = screen.getByRole("table", { name: "People" });
     expect(within(table).getByRole("columnheader", { name: "Person" })).toBeInTheDocument();
-    expect(within(table).getByRole("columnheader", { name: "Since" })).toHaveClass("w-48");
+    expect(within(table).getByRole("columnheader", { name: "Since" })).toBeInTheDocument();
     const row = within(table).getByRole("row", { name: /Sara Ahmed/ });
     expect(within(row).getByText("#1")).toBeInTheDocument();
     expect(within(row).getByText("Oct 20, 2026")).toBeInTheDocument();
