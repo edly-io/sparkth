@@ -16,11 +16,8 @@ import { MAX_ASSIGNEES } from "@/core/permissions/constants";
 import type { SelectedUser } from "@/core/permissions/types";
 import { MIN_SEARCH_QUERY_LENGTH } from "@/core/users/constants";
 
-/**
- * Keeps the dialog open when Escape is pressed in a search box whose matches are showing, so the
- * key closes only that list.
- */
-function keepOpenWhileListing(event: KeyboardEvent) {
+/** Lets Escape close the search's matches without closing the dialog. */
+function keepDialogOpen(event: KeyboardEvent) {
   if (
     event.target instanceof HTMLElement &&
     event.target.getAttribute("aria-expanded") === "true"
@@ -30,9 +27,8 @@ function keepOpenWhileListing(event: KeyboardEvent) {
 }
 
 /**
- * Asks which users to add to the group and calls `onAdd` with their ids. Render it only while it
- * should be open. It stays busy once they are added, for the caller to take away; it stays open
- * with a message when adding fails, and can't be closed while adding.
+ * Asks which users to add to the group. Can't be closed while adding, and stays open with a message
+ * if adding fails.
  */
 export function AddMembersDialog({
   groupName,
@@ -58,7 +54,7 @@ export function AddMembersDialog({
     } catch (error) {
       console.error(`Adding members to ${groupName} failed:`, error);
       setFailed(true);
-      // Only a failure ends adding: once added the dialog closes, and must not add twice.
+      // After adding, the caller closes the dialog, so only a failure ends the busy state.
       setAdding(false);
     }
   };
@@ -68,7 +64,7 @@ export function AddMembersDialog({
       {/* Visible overflow, so the list of matching users can hang below the dialog's edge. */}
       <DialogContent
         className="overflow-visible sm:max-w-lg md:max-w-lg lg:max-w-lg"
-        onEscapeKeyDown={keepOpenWhileListing}
+        onEscapeKeyDown={keepDialogOpen}
       >
         <DialogHeader>
           <DialogTitle>{t("title", { group: groupName })}</DialogTitle>

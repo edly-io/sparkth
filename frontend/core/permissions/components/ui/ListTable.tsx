@@ -7,7 +7,7 @@ import { Alert } from "@/core/components/ui/Alert";
 import { Button } from "@/core/components/ui/Button";
 import type { PagedListState } from "@/core/permissions/hooks";
 
-/** A column of a list table: its header, and classes such as a fixed width. */
+/** A column of a list table. */
 export interface ListColumn {
   label: string;
   className?: string;
@@ -17,15 +17,13 @@ export interface ListColumn {
 export interface ListRowAction<T> {
   /** The header of its column, read only by screen readers. */
   header: string;
-  /** The text on the button. */
   button: string;
-  /** The button's accessible name for one entry, naming it. */
+  /** The button's name for screen readers, naming the row's entry. */
   getLabel: (entry: T) => string;
-  /** Called with the row's entry when the button is clicked. */
   onClick: (entry: T) => void;
 }
 
-/** The person or group a row is about, beside their avatar, with a line under the name. */
+/** The cell naming who a row is about, with their avatar. */
 export function NameCell({
   avatar,
   name,
@@ -48,8 +46,8 @@ export function NameCell({
   );
 }
 
-/** The date a row's entry was added, as a medium date. */
-export function SinceCell({ date }: { date: string }) {
+/** A cell with a date, such as when a member joined. */
+export function DateCell({ date }: { date: string }) {
   const format = useFormatter();
   return (
     <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
@@ -58,10 +56,7 @@ export function SinceCell({ date }: { date: string }) {
   );
 }
 
-/**
- * A table of a list's entries, one row each, with an optional action button on every row. Each
- * row can take focus through the ref `getRowRef` gives for its key.
- */
+/** A table of a list's entries, with an action button on each row when given one. */
 export function ListTable<T>({
   label,
   columns,
@@ -134,16 +129,13 @@ export function ListTable<T>({
   );
 }
 
-/** The list fields the footer reads: whether more remain, and how loading them went. */
+/** The parts of a loaded list the footer needs. */
 type FooterListState = Pick<
   Extract<PagedListState<unknown>, { status: "loaded" }>,
   "hasNextPage" | "more"
 >;
 
-/**
- * Under a list: how many entries show, with Show more while more remain, and an alert when loading
- * more failed. Show more can take focus through `showMoreRef`.
- */
+/** Under a list: how many entries show, with Show more while more remain. */
 export function ListFooter({
   summary,
   list,

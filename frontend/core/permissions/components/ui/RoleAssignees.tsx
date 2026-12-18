@@ -9,7 +9,7 @@ import { Button } from "@/core/components/ui/Button";
 import { ConfirmDialog } from "@/core/components/ui/ConfirmDialog";
 import { SectionSpinner } from "@/core/components/ui/Spinner";
 import { GroupAvatar } from "@/core/permissions/components/ui/GroupAvatar";
-import { ListTable, NameCell, SinceCell } from "@/core/permissions/components/ui/ListTable";
+import { ListTable, NameCell, DateCell } from "@/core/permissions/components/ui/ListTable";
 import {
   listRoleGroupAssignments,
   listRoleUserAssignments,
@@ -18,7 +18,8 @@ import {
   type RoleAssignmentPageQuery,
 } from "@/core/permissions/client";
 import { ApiRequestError } from "@/lib/api";
-import { useFocusOnShow, usePagedList } from "@/core/permissions/hooks";
+import { EMPTY_LIST_FOCUS_KEY } from "@/core/permissions/constants";
+import { useFocusByKey, usePagedList } from "@/core/permissions/hooks";
 import { getStoredScope, isObjectlessScope } from "@/core/permissions/scopes";
 import type {
   GroupRoleAssignmentResponse,
@@ -26,9 +27,6 @@ import type {
 } from "@/core/permissions/types";
 import { usePluginContext } from "@/core/plugins/context";
 import { displayNameOf } from "@/core/plugins/metadata";
-
-/** The key the "no one has this role" message takes focus under. */
-const EMPTY_KEY = "empty";
 
 /** How many groups, and how many people, the list shows before offering more. */
 export const ASSIGNEES_PAGE_SIZE = 50;
@@ -103,8 +101,7 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
   const people = usePagedList(token, loadPeople, ASSIGNEES_PAGE_SIZE);
   const lists = [groups.list, people.list];
   const assignees = lists.flatMap((list) => (list.status === "loaded" ? list.entries : []));
-  // Focus goes to the first row "show more" added, or to the one beside a row just removed.
-  const { getRef, focus } = useFocusOnShow();
+  const { getRef, focus } = useFocusByKey();
 
   const [removing, setRemoving] = useState<Assignee | null>(null);
 
@@ -122,7 +119,7 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
     const neighbour = assignees[index + 1] ?? assignees[index - 1];
     (isGroup ? groups : people).remove(assignee);
     setRemoving(null);
-    focus(neighbour ? neighbour.key : EMPTY_KEY);
+    focus(neighbour ? neighbour.key : EMPTY_LIST_FOCUS_KEY);
   };
 
   const showMore = async ({ loadMore }: typeof groups) => {
@@ -168,7 +165,7 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
       {people.list.status === "failed" && <Alert severity="error">{t("peopleFailed")}</Alert>}
       {!failed && !hasUnloadedAssignees && assignees.length === 0 && (
         <p
-          ref={getRef(EMPTY_KEY)}
+          ref={getRef(EMPTY_LIST_FOCUS_KEY)}
           tabIndex={-1}
           className="rounded-lg border border-border bg-card p-12 text-center text-muted-foreground"
         >
@@ -204,7 +201,7 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
                   </code>
                 )}
               </td>
-              <SinceCell date={assignee.assignedAt} />
+              <DateCell date={assignee.assignedAt} />
             </>
           )}
           action={

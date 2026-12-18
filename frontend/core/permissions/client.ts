@@ -93,7 +93,7 @@ export async function listGroupRoles(
   );
 }
 
-/** Adds users to a group and returns their memberships; someone already a member stays as they are. */
+/** Adds users to a group and returns their memberships. Someone already a member stays as they are. */
 export async function addGroupMembers(
   token: string,
   groupId: number,
@@ -108,7 +108,7 @@ export async function addGroupMembers(
   );
 }
 
-/** Takes a user out of a group; someone who is not a member is left as they are. */
+/** Removes a user from a group. Does nothing to someone who isn't a member. */
 export async function removeGroupMember(
   token: string,
   groupId: number,
