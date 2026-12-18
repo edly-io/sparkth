@@ -24,15 +24,15 @@ import type { GroupMemberResponse } from "@/core/permissions/types";
 /** How many members the list shows before offering more. */
 export const GROUP_MEMBERS_PAGE_SIZE = 50;
 
-/** The key the message shown when the group has no members takes focus under. */
+/** The focus key for the no-members message. */
 const EMPTY_KEY = "empty";
 
-/** The key Show more takes focus under. */
+/** The focus key for Show more. */
 const SHOW_MORE_KEY = "more";
 
 /**
- * A group's members, oldest first, with Show more for the rest. Loads them a page at a time and,
- * when allowed, removes a member after asking.
+ * A group's members, oldest first. Loads them a page at a time and, when allowed, removes one after
+ * asking.
  */
 export function GroupMembers({
   groupId,

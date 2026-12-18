@@ -74,7 +74,7 @@ export async function listGroupMembers(
   );
 }
 
-/** Takes a user out of a group; someone who is not a member is left as they are. */
+/** Removes a user from a group. Does nothing to someone who isn't a member. */
 export async function removeGroupMember(
   token: string,
   groupId: number,
