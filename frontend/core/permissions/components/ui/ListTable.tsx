@@ -142,16 +142,18 @@ type FooterListState = Pick<
 
 /**
  * Under a list: how many entries show, with Show more while more remain, and an alert when loading
- * more failed.
+ * more failed. Show more can take focus through `showMoreRef`.
  */
 export function ListFooter({
   summary,
   list,
   onShowMore,
+  showMoreRef,
 }: {
   summary: string;
   list: FooterListState;
   onShowMore: () => void;
+  showMoreRef?: (button: HTMLElement | null) => void;
 }) {
   const t = useTranslations("permissions.list");
   return (
@@ -161,6 +163,7 @@ export function ListFooter({
         <p className="text-sm text-muted-foreground">{summary}</p>
         {list.hasNextPage && (
           <Button
+            ref={showMoreRef}
             variant="outline"
             size="sm"
             loading={list.more === "loading"}
