@@ -13,6 +13,9 @@ export const MAX_SEARCH_QUERY_LENGTH = 50;
 /** The most users or groups one assignment can give a role to, as the API allows. */
 export const MAX_ASSIGNEES = 100;
 
+/** The most users one Add members can add to a group, as the API allows. */
+export const MAX_MEMBERS_ADDED = 100;
+
 /** The types of assignee a role can be given to. */
 export const ASSIGNEE_TYPES = ["users", "groups"] as const;
 

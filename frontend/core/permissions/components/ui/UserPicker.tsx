@@ -8,19 +8,19 @@ import { Avatar } from "@/core/components/ui/Avatar";
 import { Combobox } from "@/core/components/ui/Combobox";
 import { OptionText } from "@/core/permissions/components/ui/OptionText";
 import { SelectedList } from "@/core/permissions/components/ui/SelectedList";
-import { MAX_ASSIGNEES, MAX_SEARCH_QUERY_LENGTH } from "@/core/permissions/constants";
+import { MAX_SEARCH_QUERY_LENGTH } from "@/core/permissions/constants";
 import { useUserSearch } from "@/core/users/hooks";
 import type { SelectedUser } from "@/core/permissions/types";
 
 /**
- * A search for users by name, username or email. With `multiple` it adds each user chosen to a
- * list, up to the most one assignment takes; without, it chooses one and shows them in the box.
+ * A search for users by name, username or email. With `max` it adds each user chosen to a list of
+ * up to that many; without, it chooses one and shows them in the box.
  */
 export function UserPicker({
   label,
   hint,
   getNoMatches,
-  multiple = false,
+  max,
   selected,
   onChange,
 }: {
@@ -28,7 +28,7 @@ export function UserPicker({
   hint: string;
   /** What to say when no user matches `search`. */
   getNoMatches: (search: string) => string;
-  multiple?: boolean;
+  max?: number;
   selected: SelectedUser[];
   onChange: (users: SelectedUser[]) => void;
 }) {
@@ -39,11 +39,12 @@ export function UserPicker({
   const { search, setSearch, matching, isAnswered, isLoading, hasFailed } = useUserSearch(token);
   const addedIds = new Set(selected.map(({ id }) => id));
   const isAdded = (user: SelectedUser) => addedIds.has(user.id);
-  const isFull = multiple && selected.length >= MAX_ASSIGNEES;
+  const multiple = max !== undefined;
+  const isFull = multiple && selected.length >= max;
   const chosen = multiple ? undefined : selected[0];
 
   const getEmptyMessage = () => {
-    if (isFull) return t("limitReached", { max: MAX_ASSIGNEES });
+    if (isFull) return t("limitReached", { max });
     if (isAnswered) return getNoMatches(search.trim());
     if (isLoading) return t("searching");
     return undefined;

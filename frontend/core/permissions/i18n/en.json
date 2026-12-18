@@ -286,7 +286,9 @@
           "noMatches": "No user matches “{search}”. Users need a Sparkth account before they can join a group.",
           "submit": "Add",
           "pending": "Adding",
-          "failed": "Couldn't add the members. Try again."
+          "failed": "Couldn't add the members. Try again.",
+          "forbidden": "You can't add members to this group.",
+          "notFound": "The group or a user you picked no longer exists."
         },
         "remove": {
           "button": "Remove",
@@ -418,7 +420,7 @@
         "searching": "Searching…",
         "searchFailed": "Couldn't search users. Try again.",
         "noMatches": "No user matches “{search}”. Users need a Sparkth account before they can get a role.",
-        "limitReached": "You've added {max, number} users, the most one assignment can take.",
+        "limitReached": "You've added {max, number} users, the most you can add at once.",
         "selectedLabel": "Selected users"
       },
       "plugins": {

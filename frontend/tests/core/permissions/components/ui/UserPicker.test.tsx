@@ -62,7 +62,7 @@ describe("UserPicker", () => {
 
   it("searches once two letters are typed, and lists the users found under the box", async () => {
     listUsers.mockResolvedValue([SARA, OMAR]);
-    renderWithIntl(<UserPicker {...USER_LABEL} multiple selected={[]} onChange={() => {}} />);
+    renderWithIntl(<UserPicker {...USER_LABEL} max={100} selected={[]} onChange={() => {}} />);
     expect(
       screen.getByText("Type at least 2 letters, then pick from the list. Add up to 100 users."),
     ).toBeInTheDocument();
@@ -89,7 +89,7 @@ describe("UserPicker", () => {
   it("adds a user when their result is clicked, and marks one already added", async () => {
     listUsers.mockResolvedValue([SARA, OMAR]);
     const onChange = vi.fn();
-    renderWithIntl(<UserPicker {...USER_LABEL} multiple selected={[OMAR]} onChange={onChange} />);
+    renderWithIntl(<UserPicker {...USER_LABEL} max={100} selected={[OMAR]} onChange={onChange} />);
 
     await search("ah");
     await userEvent.click(await screen.findByRole("option", { name: /Sara Ahmed/ }));
@@ -103,7 +103,7 @@ describe("UserPicker", () => {
   it("adds the highlighted user with the keyboard, keeping focus in the search", async () => {
     listUsers.mockResolvedValue([SARA, OMAR]);
     const onChange = vi.fn();
-    renderWithIntl(<UserPicker {...USER_LABEL} multiple selected={[]} onChange={onChange} />);
+    renderWithIntl(<UserPicker {...USER_LABEL} max={100} selected={[]} onChange={onChange} />);
 
     await search("ah");
     await screen.findByRole("listbox");
@@ -116,7 +116,7 @@ describe("UserPicker", () => {
   it("lists the users added, and removes one, moving focus to the search", async () => {
     const onChange = vi.fn();
     renderWithIntl(
-      <UserPicker {...USER_LABEL} multiple selected={[SARA, OMAR]} onChange={onChange} />,
+      <UserPicker {...USER_LABEL} max={100} selected={[SARA, OMAR]} onChange={onChange} />,
     );
 
     expect(screen.getByText("Selected (2)")).toBeInTheDocument();
@@ -127,7 +127,7 @@ describe("UserPicker", () => {
   });
 
   it("shows no selected list until someone is added", () => {
-    renderWithIntl(<UserPicker {...USER_LABEL} multiple selected={[]} onChange={() => {}} />);
+    renderWithIntl(<UserPicker {...USER_LABEL} max={100} selected={[]} onChange={() => {}} />);
 
     expect(screen.queryByText(/Selected/)).not.toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Selected users" })).not.toBeInTheDocument();
@@ -135,7 +135,7 @@ describe("UserPicker", () => {
 
   it("says when no user matches the search", async () => {
     listUsers.mockResolvedValue([]);
-    renderWithIntl(<UserPicker {...USER_LABEL} multiple selected={[]} onChange={() => {}} />);
+    renderWithIntl(<UserPicker {...USER_LABEL} max={100} selected={[]} onChange={() => {}} />);
 
     await search("zz");
 
@@ -148,7 +148,7 @@ describe("UserPicker", () => {
 
   it("says so when the search fails", async () => {
     listUsers.mockRejectedValue(new Error("boom"));
-    renderWithIntl(<UserPicker {...USER_LABEL} multiple selected={[]} onChange={() => {}} />);
+    renderWithIntl(<UserPicker {...USER_LABEL} max={100} selected={[]} onChange={() => {}} />);
 
     await search("sa");
 
@@ -156,7 +156,7 @@ describe("UserPicker", () => {
   });
 
   it("keeps the search within the length the server accepts", () => {
-    renderWithIntl(<UserPicker {...USER_LABEL} multiple selected={[]} onChange={() => {}} />);
+    renderWithIntl(<UserPicker {...USER_LABEL} max={100} selected={[]} onChange={() => {}} />);
 
     expect(screen.getByRole("combobox", { name: "Find users" })).toHaveAttribute("maxLength", "50");
   });
@@ -166,7 +166,7 @@ describe("UserPicker", () => {
     listUsers
       .mockResolvedValueOnce([SARA])
       .mockReturnValueOnce(new Promise((resolve) => (answerLater = resolve)));
-    renderWithIntl(<UserPicker {...USER_LABEL} multiple selected={[]} onChange={() => {}} />);
+    renderWithIntl(<UserPicker {...USER_LABEL} max={100} selected={[]} onChange={() => {}} />);
 
     await search("sa");
     await screen.findByRole("option", { name: /Sara Ahmed/ });
@@ -181,7 +181,7 @@ describe("UserPicker", () => {
 
   it("waits for typing to pause, then searches once for the whole text", async () => {
     listUsers.mockResolvedValue([SARA]);
-    renderWithIntl(<UserPicker {...USER_LABEL} multiple selected={[]} onChange={() => {}} />);
+    renderWithIntl(<UserPicker {...USER_LABEL} max={100} selected={[]} onChange={() => {}} />);
 
     await search("sara");
     await screen.findByRole("option", { name: /Sara Ahmed/ });
@@ -195,7 +195,7 @@ describe("UserPicker", () => {
     listUsers
       .mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
       .mockResolvedValueOnce([OMAR]);
-    renderWithIntl(<UserPicker {...USER_LABEL} multiple selected={[]} onChange={() => {}} />);
+    renderWithIntl(<UserPicker {...USER_LABEL} max={100} selected={[]} onChange={() => {}} />);
 
     await search("sa");
     await waitFor(() => expect(listUsers).toHaveBeenCalledOnce());
@@ -209,7 +209,7 @@ describe("UserPicker", () => {
 
   it("says no user matches only for the text that found no one", async () => {
     listUsers.mockResolvedValueOnce([]).mockReturnValueOnce(new Promise(() => {}));
-    renderWithIntl(<UserPicker {...USER_LABEL} multiple selected={[]} onChange={() => {}} />);
+    renderWithIntl(<UserPicker {...USER_LABEL} max={100} selected={[]} onChange={() => {}} />);
 
     await search("zzx");
     await waitFor(() =>
@@ -222,23 +222,23 @@ describe("UserPicker", () => {
 
   it("says it is searching while the first answer is on its way", async () => {
     listUsers.mockReturnValue(new Promise(() => {}));
-    renderWithIntl(<UserPicker {...USER_LABEL} multiple selected={[]} onChange={() => {}} />);
+    renderWithIntl(<UserPicker {...USER_LABEL} max={100} selected={[]} onChange={() => {}} />);
 
     await search("sa");
 
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Searching…"));
   });
 
-  it("stops offering users once 100 are added, and says why", async () => {
+  it("stops offering users once as many as allowed are added, and says why", async () => {
     listUsers.mockResolvedValue([SARA]);
-    const hundred = Array.from({ length: 100 }, (_, index) => ({ ...OMAR, id: 1000 + index }));
-    renderWithIntl(<UserPicker {...USER_LABEL} multiple selected={hundred} onChange={() => {}} />);
+    const three = Array.from({ length: 3 }, (_, index) => ({ ...OMAR, id: 1000 + index }));
+    renderWithIntl(<UserPicker {...USER_LABEL} max={3} selected={three} onChange={() => {}} />);
 
     await search("sa");
 
     await waitFor(() =>
       expect(screen.getByRole("status")).toHaveTextContent(
-        "You've added 100 users, the most one assignment can take.",
+        "You've added 3 users, the most you can add at once.",
       ),
     );
     expect(screen.queryByRole("option")).not.toBeInTheDocument();
