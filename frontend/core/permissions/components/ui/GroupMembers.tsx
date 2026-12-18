@@ -47,7 +47,7 @@ export function GroupMembers({
   memberCount: number;
   canRemove: boolean;
   onRemoved: () => void;
-  /** Changing it loads the members again, after the caller has changed them. */
+  /** Change it to load the members again. */
   reloadKey?: number;
 }) {
   const t = useTranslations("permissions.groups.members");

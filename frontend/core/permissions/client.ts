@@ -74,7 +74,7 @@ export async function listGroupMembers(
   );
 }
 
-/** Adds users to a group and returns their memberships; someone already a member stays as they are. */
+/** Adds users to a group and returns their memberships. Someone already a member stays as they are. */
 export async function addGroupMembers(
   token: string,
   groupId: number,

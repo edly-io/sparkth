@@ -57,7 +57,7 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
       { permission: "group.delete", ...groupScope },
       { permission: "group.member.remove", ...groupScope },
       { permission: "group.member.add", ...groupScope },
-      // Reading some users is enough: the user search finds only those.
+      // `user.read` at user scope is enough.
       { permission: "user.read", scope: "user" },
     ],
   ).map((access) => access === "allowed");
@@ -85,7 +85,7 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
     await addGroupMembers(token, group.id, userIds);
     setAddingMembers(false);
     setMembersReloadKey((key) => key + 1);
-    // Some of the users picked may be members already, so ask the group how many it has now.
+    // Some users picked may already be members, so get the new count from the group.
     getGroup(token, group.id)
       .then((updated) => update((current) => (current.id === updated.id ? updated : current)))
       .catch((error: unknown) => console.error(`Reloading group ${group.id} failed:`, error));
