@@ -270,7 +270,7 @@
       },
       "members": {
         "label": "Members",
-        "intro": "Members get every role this group has, and lose them as soon as they are removed.",
+        "intro": "Members get every role this group has, and lose them as soon as they are removed from the group.",
         "empty": "This group has no members yet.",
         "loading": "Loading the members…",
         "loadFailed": "Couldn't load the members. Try again later.",
