@@ -131,7 +131,7 @@ describe("useRoleAccess", () => {
       { permission: "role.update", scope: "role", scopeObjectId: "7" },
       { permission: "role.revoke", scope: "role", scopeObjectId: "7" },
       { permission: "role.assign", scope: "role", scopeObjectId: "7" },
-      { permission: "user.read", scope: "global" },
+      { permission: "user.read", scope: "user" },
       { permission: "group.read", scope: "group" },
     ]);
   });
