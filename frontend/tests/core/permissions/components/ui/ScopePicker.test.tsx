@@ -154,7 +154,12 @@ describe("ScopePicker", () => {
     ]);
     const listObjects = vi.fn().mockResolvedValue([{ id: "abc", name: "Week 1 quiz" }]);
     PLUGIN_PERMISSION_SCOPES.set("compose", [
-      { name: "conversation", parent: "user", listObjects },
+      {
+        name: "conversation",
+        useObjectLabel: () => "Which conversation",
+        parent: "user",
+        listObjects,
+      },
     ]);
     const onChange = vi.fn();
     renderWithIntl(<Picker scopes={["global", "conversation"]} onChange={onChange} />);
@@ -176,7 +181,12 @@ describe("ScopePicker", () => {
   it("shows the owner and object of a plugin's scope chosen earlier", async () => {
     const listObjects = vi.fn().mockResolvedValue([{ id: "abc", name: "Week 1 quiz" }]);
     PLUGIN_PERMISSION_SCOPES.set("compose", [
-      { name: "conversation", parent: "user", listObjects },
+      {
+        name: "conversation",
+        useObjectLabel: () => "Which conversation",
+        parent: "user",
+        listObjects,
+      },
     ]);
     const chosen: Scope = {
       name: "conversation",
@@ -198,6 +208,7 @@ describe("ScopePicker", () => {
     PLUGIN_PERMISSION_SCOPES.set("compose", [
       {
         name: "conversation",
+        useObjectLabel: () => "Which conversation",
         parent: "user",
         description: () => "Only a single conversation.",
         listObjects: vi.fn(),

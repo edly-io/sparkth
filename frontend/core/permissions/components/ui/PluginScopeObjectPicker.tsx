@@ -31,6 +31,7 @@ export function PluginScopeObjectPicker({
 }) {
   const t = useTranslations("permissions.assign");
   const { token } = useAuth();
+  const objectLabel = pluginScope.useObjectLabel();
   const parentScope = pluginScope.parent;
   const parentId = parent?.id;
   const list = useScopeObjectList(pluginScope, parentId, token);
@@ -53,7 +54,7 @@ export function PluginScopeObjectPicker({
       )}
       <ScopeObjectList
         list={list}
-        label={t("scope.objects.which", { scope: pluginScope.name })}
+        label={objectLabel}
         value={value}
         onChange={(object) => onChange(object, parent)}
       />

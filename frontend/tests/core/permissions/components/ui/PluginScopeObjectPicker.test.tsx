@@ -13,7 +13,12 @@ vi.mock("@/core/users/client", () => ({ listUsers }));
 
 // One mock serves both shapes of entry: with a parent it gets the parent id, without one only the token.
 const listObjects = vi.fn<(token: string, parentId?: string) => Promise<ScopeObject[]>>();
-const CONVERSATION: PluginPermissionScope = { name: "conversation", parent: "user", listObjects };
+const CONVERSATION: PluginPermissionScope = {
+  name: "conversation",
+  useObjectLabel: () => "Which conversation",
+  parent: "user",
+  listObjects,
+};
 const SARA = { id: 17, name: "Sara Ahmed", username: "sara", email: "sara@example.com" };
 const SARA_AS_OWNER: ScopeObject = { id: "17", name: "Sara Ahmed" };
 const WEEK_1_QUIZ: ScopeObject = { id: "abc", name: "Week 1 quiz" };
@@ -163,6 +168,17 @@ describe("PluginScopeObjectPicker", () => {
     expect(screen.queryByRole("option", { name: "Sara's notes" })).not.toBeInTheDocument();
   });
 
+  it("labels the object field with the plugin's label, not the scope's name", async () => {
+    listObjects.mockResolvedValue([WEEK_1_QUIZ]);
+    renderWithIntl(
+      <Picker pluginScope={{ ...CONVERSATION, useObjectLabel: () => "Pick a chat" }} />,
+    );
+
+    await pickSara();
+
+    expect(await screen.findByRole("combobox", { name: "Pick a chat" })).toBeInTheDocument();
+  });
+
   it("picks the parent from a list when the parent is not a user", async () => {
     listObjects.mockResolvedValue([{ id: "abc", name: "Week 1 quiz" }]);
     renderWithIntl(<Picker pluginScope={{ ...CONVERSATION, parent: "group" }} />);
@@ -176,7 +192,15 @@ describe("PluginScopeObjectPicker", () => {
 
   it("lists every object straight away for a scope with no parent, passing only the token", async () => {
     listObjects.mockResolvedValue([{ id: "abc", name: "Week 1 quiz" }]);
-    renderWithIntl(<Picker pluginScope={{ name: "conversation", listObjects }} />);
+    renderWithIntl(
+      <Picker
+        pluginScope={{
+          name: "conversation",
+          useObjectLabel: CONVERSATION.useObjectLabel,
+          listObjects,
+        }}
+      />,
+    );
 
     expect(await screen.findByRole("combobox", { name: "Which conversation" })).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Which user" })).not.toBeInTheDocument();
