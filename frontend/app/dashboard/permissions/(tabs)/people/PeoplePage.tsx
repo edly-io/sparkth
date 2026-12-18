@@ -21,10 +21,10 @@ import {
 } from "@/core/permissions/assignmentFilter";
 import { listRoleAssignments, revokeUserRoleAssignment } from "@/core/permissions/client";
 import { ASSIGNMENTS_PAGE_SIZE } from "@/core/permissions/constants";
-import { PERMISSION_SCOPES } from "@/core/permissions/permissions";
 import { AssigneeRolesTable } from "@/core/permissions/components/ui/AssigneeRolesTable";
 import { usePagedList, useScopeLabel, type PageRequest } from "@/core/permissions/hooks";
 import { ASSIGN_ROLE_PATH } from "@/core/permissions/paths";
+import { getOfferedScopes } from "@/core/permissions/scopes";
 import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type { RoleAssignmentResponse } from "@/core/permissions/types";
@@ -52,6 +52,7 @@ export default function PeoplePage() {
   // The query the list shows: the typed one, once the viewer has stopped typing.
   const appliedQuery = useDebouncedValue(query, SEARCH_DELAY_MS);
   const { roles, failed: rolesFailed } = useRoleOptions();
+  const getScopeLabel = useScopeLabel();
   // How many roles the viewer has revoked here; each one loads the list again.
   const [revokeCount, setRevokeCount] = useState(0);
   // How many people the list on show found, once it has loaded.
@@ -73,9 +74,9 @@ export default function PeoplePage() {
     {
       key: SCOPE_FILTER_KEY,
       description: t("filter.where"),
-      values: PERMISSION_SCOPES.map((scope) => ({
+      values: getOfferedScopes().map((scope) => ({
         value: scope,
-        description: t(`scopes.${scope}`),
+        description: getScopeLabel(scope),
       })),
     },
   ];

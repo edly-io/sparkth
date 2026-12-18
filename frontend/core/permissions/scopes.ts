@@ -1,5 +1,6 @@
 import {
   OBJECTLESS_PERMISSION_SCOPES,
+  PERMISSION_SCOPES,
   type ObjectlessPermissionScopeName,
 } from "@/core/permissions/permissions";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
@@ -13,6 +14,8 @@ import type {
   Scope,
 } from "@/core/permissions/types";
 import type { ScopeName } from "@/lib/permissions/names";
+import { PLUGIN_PERMISSION_SCOPES, type PluginPermissionScope } from "@/lib/permissions/slots";
+import { slotItems } from "@/lib/slots";
 
 /** A scope as it is stored: its kind alone (`global`), or with its object (`plugin:openedx`). */
 export function getStoredScope(scope: string, scopeObjectId: string | null): string {
@@ -29,16 +32,30 @@ export function isObjectlessScope(scope: string): scope is ObjectlessPermissionS
   return OBJECTLESS_PERMISSION_SCOPES.some((objectless) => objectless === scope);
 }
 
+/** The scope a plugin registered as `name`, or null for a core scope or one no plugin registered. */
+export function getPluginScope(name: string): PluginPermissionScope | null {
+  const registered = slotItems(PLUGIN_PERMISSION_SCOPES).map(([, scope]) => scope);
+  return registered.find((scope) => scope.name === name) ?? null;
+}
+
+/** Every scope the permissions pages offer: core's, then each one a plugin registered. */
+export function getOfferedScopes(): ScopeName[] {
+  const registered = slotItems(PLUGIN_PERMISSION_SCOPES).map(([, scope]) => scope.name);
+  return [...PERMISSION_SCOPES, ...registered];
+}
+
 /**
- * The scopes offered for `role`, in alphabetical order: every scope at least one of its permissions
- * can be granted at.
+ * The scopes offered for `role`: every scope at least one of its permissions can be granted at.
+ * Core's scopes come first, in the order core declares them. A plugin's scope is offered only once
+ * the plugin registered it.
  */
 export function getRoleScopes(role: RoleResponse, permissions: PermissionResponse[]): ScopeName[] {
-  // The API names only registered scopes; `make test.frontend.api` keeps the generated names current.
-  const scopes = permissions
-    .filter((permission) => role.permissions.includes(permission.name))
-    .flatMap((permission) => permission.scopes as ScopeName[]);
-  return [...new Set(scopes)].sort();
+  const granted = new Set(
+    permissions
+      .filter((permission) => role.permissions.includes(permission.name))
+      .flatMap((permission) => permission.scopes),
+  );
+  return getOfferedScopes().filter((scope) => granted.has(scope));
 }
 
 /** The groups, roles and plugins a scope can name, leaving out the plugins when they failed to load. */

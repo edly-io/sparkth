@@ -1,6 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { getAssignmentFilters, getRoleFilterValue } from "@/core/permissions/assignmentFilter";
 import { MAX_SEARCH_QUERY_LENGTH } from "@/core/permissions/constants";
+import { PLUGIN_PERMISSION_SCOPES } from "@/lib/permissions/slots";
 
 const ROLES = [
   { id: 1, name: "admin" },
@@ -19,6 +20,10 @@ describe("getRoleFilterValue", () => {
 });
 
 describe("getAssignmentFilters", () => {
+  afterEach(() => {
+    PLUGIN_PERMISSION_SCOPES.clear();
+  });
+
   it("asks for nothing when the query is empty", () => {
     expect(getAssignmentFilters("", ROLES)).toEqual({
       search: "",
@@ -47,6 +52,23 @@ describe("getAssignmentFilters", () => {
       "group",
       "plugin",
     ]);
+  });
+
+  it("asks for a plugin's scope only once the plugin registered it", () => {
+    expect(getAssignmentFilters("where:conversation", ROLES)).toMatchObject({
+      scopes: [],
+      hasNoMatches: true,
+    });
+
+    PLUGIN_PERMISSION_SCOPES.set("compose", [
+      {
+        name: "conversation",
+        useObjectLabel: () => "Which conversation",
+        parent: "user",
+        listObjects: vi.fn(),
+      },
+    ]);
+    expect(getAssignmentFilters("where:conversation", ROLES).scopes).toEqual(["conversation"]);
   });
 
   it("leaves out a value it does not know while it knows another", () => {

@@ -4,56 +4,14 @@ import { useId } from "react";
 import { useTranslations } from "next-intl";
 import { twMerge } from "tailwind-merge";
 import { Alert } from "@/core/components/ui/Alert";
-import { Combobox } from "@/core/components/ui/Combobox";
-import { UserPicker } from "@/core/permissions/components/ui/UserPicker";
-import { useOptionFilter, useScopeLabel } from "@/core/permissions/hooks";
-import type { ObjectsByScope, Scope, ScopeObject } from "@/core/permissions/types";
-import { MIN_SEARCH_QUERY_LENGTH } from "@/core/users/constants";
+import {
+  getScopeSearchLabels,
+  ScopeObjectSearch,
+  UserScopeObjectSearch,
+} from "@/core/permissions/components/ui/ScopeObjectSearch";
+import { useScopeLabel } from "@/core/permissions/hooks";
+import type { ObjectsByScope, Scope } from "@/core/permissions/types";
 import type { ScopeName } from "@/lib/permissions/names";
-
-/** The text a scope's object search shows. */
-interface ScopeSearchLabels {
-  label: string;
-  placeholder: string;
-  listLabel: string;
-  showAllLabel: string;
-  getEmptyMessage: (search: string) => string;
-}
-
-/** The text the search for `scope`'s objects shows, or null for a scope the picker has no search for. */
-function getScopeSearchLabels(
-  scope: ScopeName,
-  t: ReturnType<typeof useTranslations<"permissions.assign">>,
-): ScopeSearchLabels | null {
-  switch (scope) {
-    case "group":
-      return {
-        label: t("scope.groups.which"),
-        placeholder: t("scope.groups.placeholder"),
-        listLabel: t("groups.listLabel"),
-        showAllLabel: t("groups.showAll"),
-        getEmptyMessage: (search) => t("groups.noMatches", { search }),
-      };
-    case "plugin":
-      return {
-        label: t("scope.plugins.which"),
-        placeholder: t("scope.plugins.placeholder"),
-        listLabel: t("plugins.listLabel"),
-        showAllLabel: t("plugins.showAll"),
-        getEmptyMessage: (search) => t("plugins.noMatches", { search }),
-      };
-    case "role":
-      return {
-        label: t("scope.roles.which"),
-        placeholder: t("scope.roles.placeholder"),
-        listLabel: t("roles.listLabel"),
-        showAllLabel: t("roles.showAll"),
-        getEmptyMessage: (search) => t("roles.noMatches", { search }),
-      };
-    default:
-      return null;
-  }
-}
 
 /** Selects the scope a role is assigned at. */
 export function ScopePicker({
@@ -126,19 +84,10 @@ export function ScopePicker({
           onChange={(object) => onChange({ name: value.name, object })}
         />
       )}
-      {/* Users are searched for on the server, so they have no list in the objects. */}
       {value?.name === "user" && (
-        <UserPicker
-          label={t("scope.users.which")}
-          hint={t("scope.users.hint", { min: MIN_SEARCH_QUERY_LENGTH })}
-          getNoMatches={(search) => t("scope.users.noMatches", { search })}
-          selected={value.object ? [{ id: Number(value.object.id), name: value.object.name }] : []}
-          onChange={([user]) =>
-            onChange({
-              name: "user",
-              object: user ? { id: String(user.id), name: user.name } : null,
-            })
-          }
+        <UserScopeObjectSearch
+          value={value.object}
+          onChange={(object) => onChange({ name: "user", object })}
         />
       )}
       {value?.name === "global" && (
@@ -148,49 +97,6 @@ export function ScopePicker({
           })}
         </Alert>
       )}
-    </div>
-  );
-}
-
-/** Selects one of a scope's objects from a search. */
-function ScopeObjectSearch({
-  labels,
-  options,
-  value,
-  onChange,
-}: {
-  labels: ScopeSearchLabels;
-  options: ScopeObject[];
-  value: ScopeObject | null;
-  onChange: (object: ScopeObject | null) => void;
-}) {
-  const { search, setSearch, matching } = useOptionFilter(options, (option) => option.name);
-
-  return (
-    <div className="max-w-xl">
-      <Combobox
-        label={labels.label}
-        listLabel={labels.listLabel}
-        placeholder={labels.placeholder}
-        search={value?.name ?? search}
-        onSearchChange={(text) => {
-          setSearch(text);
-          if (value) onChange(null);
-        }}
-        options={matching}
-        getOptionKey={(option) => option.id}
-        renderOption={(option) => (
-          <span className="text-sm font-medium text-foreground">{option.name}</span>
-        )}
-        onChoose={(option) => {
-          // The one chosen is shown in the box, so the search it came from is over.
-          setSearch("");
-          onChange(option);
-        }}
-        isOptionSelected={(option) => option.id === value?.id}
-        showAllLabel={labels.showAllLabel}
-        emptyMessage={labels.getEmptyMessage(search.trim())}
-      />
     </div>
   );
 }
