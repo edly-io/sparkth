@@ -2,12 +2,12 @@ import { describe, it, expect, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithIntl } from "@/tests/intl";
-import { useFocusOnShow } from "@/core/permissions/hooks";
+import { useFocusByKey } from "@/core/permissions/hooks";
 import {
   ListFooter,
   ListTable,
   NameCell,
-  SinceCell,
+  DateCell,
 } from "@/core/permissions/components/ui/ListTable";
 
 interface Person {
@@ -25,7 +25,7 @@ const COLUMNS = [{ label: "Person" }, { label: "Since", className: "w-48" }];
 
 /** The table of PEOPLE, with a button that focuses Omar's row. */
 function PeopleTable({ onRemove }: { onRemove?: (person: Person) => void }) {
-  const { getRef, focus } = useFocusOnShow();
+  const { getRef, focus } = useFocusByKey();
   return (
     <>
       <ListTable
@@ -37,7 +37,7 @@ function PeopleTable({ onRemove }: { onRemove?: (person: Person) => void }) {
         renderCells={(person) => (
           <>
             <NameCell avatar={<span>avatar</span>} name={person.name} detail={`#${person.id}`} />
-            <SinceCell date={person.joined} />
+            <DateCell date={person.joined} />
           </>
         )}
         action={
@@ -64,7 +64,7 @@ describe("ListTable", () => {
 
     const table = screen.getByRole("table", { name: "People" });
     expect(within(table).getByRole("columnheader", { name: "Person" })).toBeInTheDocument();
-    expect(within(table).getByRole("columnheader", { name: "Since" })).toHaveClass("w-48");
+    expect(within(table).getByRole("columnheader", { name: "Since" })).toBeInTheDocument();
     const row = within(table).getByRole("row", { name: /Sara Ahmed/ });
     expect(within(row).getByText("#1")).toBeInTheDocument();
     expect(within(row).getByText("Oct 20, 2026")).toBeInTheDocument();

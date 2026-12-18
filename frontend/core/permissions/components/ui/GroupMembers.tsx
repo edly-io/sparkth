@@ -15,10 +15,10 @@ import {
   ListFooter,
   ListTable,
   NameCell,
-  SinceCell,
+  DateCell,
 } from "@/core/permissions/components/ui/ListTable";
 import { RemoveMemberDialog } from "@/core/permissions/components/ui/RemoveMemberDialog";
-import { useFocusOnShow, usePagedList } from "@/core/permissions/hooks";
+import { useFocusByKey, usePagedList } from "@/core/permissions/hooks";
 import type { GroupMemberResponse } from "@/core/permissions/types";
 
 /** How many members the list shows before offering more. */
@@ -56,8 +56,7 @@ export function GroupMembers({
     [groupId],
   );
   const { list, loadMore, remove } = usePagedList(token, loadMembers, GROUP_MEMBERS_PAGE_SIZE);
-  // Focus goes to the first row "Show more" added, or to what is beside a row just removed.
-  const { getRef, focus } = useFocusOnShow();
+  const { getRef, focus } = useFocusByKey();
   const [removing, setRemoving] = useState<GroupMemberResponse | null>(null);
 
   if (list.status === "failed") return <Alert severity="error">{t("loadFailed")}</Alert>;
@@ -103,7 +102,7 @@ export function GroupMembers({
                 name={member.name}
                 detail={`@${member.username}`}
               />
-              <SinceCell date={member.added_at} />
+              <DateCell date={member.added_at} />
             </>
           )}
           action={
