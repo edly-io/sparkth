@@ -295,7 +295,7 @@
           "description": "{name} perdra les rôles que ce groupe lui donne. L'effet est immédiat.",
           "ownAccess": "Il s'agit de votre propre adhésion. Vous risquez de perdre les rôles qui vous permettent de gérer ce groupe.",
           "confirm": "Retirer",
-          "pending": "Retrait",
+          "pending": "Retrait en cours",
           "failed": "Impossible de retirer le membre. Réessayez."
         }
       },

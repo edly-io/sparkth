@@ -15,24 +15,24 @@ import {
   ListFooter,
   ListTable,
   NameCell,
-  SinceCell,
+  DateCell,
 } from "@/core/permissions/components/ui/ListTable";
 import { RemoveMemberDialog } from "@/core/permissions/components/ui/RemoveMemberDialog";
-import { useFocusOnShow, usePagedList } from "@/core/permissions/hooks";
+import { useFocusByKey, usePagedList } from "@/core/permissions/hooks";
 import type { GroupMemberResponse } from "@/core/permissions/types";
 
 /** How many members the list shows before offering more. */
 export const GROUP_MEMBERS_PAGE_SIZE = 50;
 
-/** The key the message shown when the group has no members takes focus under. */
+/** The focus key for the no-members message. */
 const EMPTY_KEY = "empty";
 
-/** The key Show more takes focus under. */
+/** The focus key for Show more. */
 const SHOW_MORE_KEY = "more";
 
 /**
- * A group's members, oldest first, with Show more for the rest. Loads them a page at a time, again
- * when `reloadKey` changes, and, when allowed, removes a member after asking.
+ * A group's members, oldest first. Loads them a page at a time, again when `reloadKey` changes,
+ * and, when allowed, removes one after asking.
  */
 export function GroupMembers({
   groupId,
@@ -64,8 +64,7 @@ export function GroupMembers({
     GROUP_MEMBERS_PAGE_SIZE,
     reloadKey,
   );
-  // Focus goes to the first row "Show more" added, or to what is beside a row just removed.
-  const { getRef, focus } = useFocusOnShow();
+  const { getRef, focus } = useFocusByKey();
   const [removing, setRemoving] = useState<GroupMemberResponse | null>(null);
 
   if (list.status === "failed") return <Alert severity="error">{t("loadFailed")}</Alert>;
@@ -110,7 +109,7 @@ export function GroupMembers({
                 name={member.name}
                 detail={`@${member.username}`}
               />
-              <SinceCell date={member.added_at} />
+              <DateCell date={member.added_at} />
             </>
           )}
           action={
