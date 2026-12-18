@@ -113,7 +113,7 @@ describe("PluginScopeObjectPicker", () => {
     await pickSara();
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Couldn't load the list. You may not have access to it, or try again later.",
+      "Couldn't load the list. You may not have access to it. Otherwise, try again later.",
     );
   });
 

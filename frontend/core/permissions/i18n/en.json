@@ -380,7 +380,7 @@
           "noMatches": "Nothing matches “{search}”.",
           "none": "There is nothing to pick here.",
           "loading": "Loading the list",
-          "loadFailed": "Couldn't load the list. You may not have access to it, or try again later.",
+          "loadFailed": "Couldn't load the list. You may not have access to it. Otherwise, try again later.",
           "untitled": "Untitled"
         }
       },

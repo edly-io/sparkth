@@ -380,7 +380,7 @@
           "noMatches": "Nada coincide con «{search}».",
           "none": "No hay nada que elegir aquí.",
           "loading": "Cargando la lista",
-          "loadFailed": "No se pudo cargar la lista. Puede que no tengas acceso a ella; inténtalo de nuevo más tarde.",
+          "loadFailed": "No se pudo cargar la lista. Puede que no tengas acceso a ella. Si lo tienes, inténtalo más tarde.",
           "untitled": "Sin título"
         }
       },
