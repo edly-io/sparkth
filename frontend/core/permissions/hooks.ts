@@ -350,3 +350,30 @@ export function useLoadById<T>(
 
   return { state, update };
 }
+
+/**
+ * Moves focus to a row or other element by its key, such as the row beside one just removed. Does
+ * nothing when no element has that key.
+ */
+export function useFocusByKey(): {
+  getRef: (key: string) => (element: HTMLElement | null) => void;
+  focus: (key: string) => void;
+} {
+  const elements = useRef(new Map<string, HTMLElement>());
+  const [focusKey, setFocusKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (focusKey === null) return;
+    elements.current.get(focusKey)?.focus();
+    setFocusKey(null);
+  }, [focusKey]);
+
+  const getRef = useCallback(
+    (key: string) => (element: HTMLElement | null) => {
+      if (element) elements.current.set(key, element);
+      else elements.current.delete(key);
+    },
+    [],
+  );
+  return { getRef, focus: setFocusKey };
+}

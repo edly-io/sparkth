@@ -10,9 +10,12 @@ export const PERMISSIONS_SECTION_CHECKS: PermissionCheckQuery[] = [
   { permission: "group.read", scope: "group" },
 ];
 
-/** Reading the users and groups a role can be assigned to, which assigning one needs. */
+/**
+ * The permissions for finding the users and groups to assign a role to. `user.read` at user scope
+ * is enough.
+ */
 export const ASSIGNEE_READ_CHECKS: PermissionCheckQuery[] = [
-  { permission: "user.read", scope: "global" },
+  { permission: "user.read", scope: "user" },
   { permission: "group.read", scope: "group" },
 ];
 

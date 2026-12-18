@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useCallback, useState } from "react";
+import { useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
 import { Avatar } from "@/core/components/ui/Avatar";
@@ -9,6 +9,7 @@ import { Button } from "@/core/components/ui/Button";
 import { ConfirmDialog } from "@/core/components/ui/ConfirmDialog";
 import { SectionSpinner } from "@/core/components/ui/Spinner";
 import { GroupAvatar } from "@/core/permissions/components/ui/GroupAvatar";
+import { ListTable, NameCell, DateCell } from "@/core/permissions/components/ui/ListTable";
 import {
   listRoleGroupAssignments,
   listRoleUserAssignments,
@@ -17,7 +18,8 @@ import {
   type RoleAssignmentPageQuery,
 } from "@/core/permissions/client";
 import { ApiRequestError } from "@/lib/api";
-import { usePagedList } from "@/core/permissions/hooks";
+import { EMPTY_LIST_FOCUS_KEY } from "@/core/permissions/constants";
+import { useFocusByKey, usePagedList } from "@/core/permissions/hooks";
 import { getStoredScope, isObjectlessScope } from "@/core/permissions/scopes";
 import type {
   GroupRoleAssignmentResponse,
@@ -25,9 +27,6 @@ import type {
 } from "@/core/permissions/types";
 import { usePluginContext } from "@/core/plugins/context";
 import { displayNameOf } from "@/core/plugins/metadata";
-
-/** The key the "no one has this role" message takes focus under. */
-const EMPTY_KEY = "empty";
 
 /** How many groups, and how many people, the list shows before offering more. */
 export const ASSIGNEES_PAGE_SIZE = 50;
@@ -86,7 +85,6 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
   const t = useTranslations("permissions.roles.detail.assignees");
   const tForm = useTranslations("permissions.form");
   const tList = useTranslations("permissions.list");
-  const format = useFormatter();
   const { token, user } = useAuth();
   const { plugins } = usePluginContext();
   const loadGroups = useCallback(
@@ -103,16 +101,7 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
   const people = usePagedList(token, loadPeople, ASSIGNEES_PAGE_SIZE);
   const lists = [groups.list, people.list];
   const assignees = lists.flatMap((list) => (list.status === "loaded" ? list.entries : []));
-  const rows = useRef(new Map<string, HTMLElement>());
-  // The row to move focus to once it is shown: the first one a "show more" added, or the one
-  // beside a row just removed.
-  const [focusKey, setFocusKey] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (focusKey === null) return;
-    rows.current.get(focusKey)?.focus();
-    setFocusKey(null);
-  }, [focusKey]);
+  const { getRef, focus } = useFocusByKey();
 
   const [removing, setRemoving] = useState<Assignee | null>(null);
 
@@ -130,12 +119,12 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
     const neighbour = assignees[index + 1] ?? assignees[index - 1];
     (isGroup ? groups : people).remove(assignee);
     setRemoving(null);
-    setFocusKey(neighbour ? neighbour.key : EMPTY_KEY);
+    focus(neighbour ? neighbour.key : EMPTY_LIST_FOCUS_KEY);
   };
 
   const showMore = async ({ loadMore }: typeof groups) => {
     const firstAdded = await loadMore();
-    if (firstAdded) setFocusKey(firstAdded.key);
+    if (firstAdded) focus(firstAdded.key);
   };
 
   const formatPlugin = (pluginName: string) => {
@@ -176,10 +165,7 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
       {people.list.status === "failed" && <Alert severity="error">{t("peopleFailed")}</Alert>}
       {!failed && !hasUnloadedAssignees && assignees.length === 0 && (
         <p
-          ref={(message) => {
-            if (message) rows.current.set(EMPTY_KEY, message);
-            else rows.current.delete(EMPTY_KEY);
-          }}
+          ref={getRef(EMPTY_LIST_FOCUS_KEY)}
           tabIndex={-1}
           className="rounded-lg border border-border bg-card p-12 text-center text-muted-foreground"
         >
@@ -187,82 +173,48 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
         </p>
       )}
       {assignees.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border border-border bg-card">
-          <table aria-label={t("label")} className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-border bg-surface-variant/50 text-muted-foreground">
-                <th scope="col" className="px-4 py-3 font-medium">
-                  {t("columns.assignee")}
-                </th>
-                <th scope="col" className="px-4 py-3 font-medium">
-                  {t("columns.where")}
-                </th>
-                <th scope="col" className="px-4 py-3 font-medium">
-                  {tList("since")}
-                </th>
-                {canRemove && (
-                  <th scope="col" className="px-4 py-3">
-                    <span className="sr-only">{t("columns.actions")}</span>
-                  </th>
+        <ListTable
+          label={t("label")}
+          columns={[
+            { label: t("columns.assignee") },
+            { label: t("columns.where") },
+            { label: tList("since") },
+          ]}
+          entries={assignees}
+          getKey={(assignee) => assignee.key}
+          getRowRef={getRef}
+          renderCells={(assignee) => (
+            <>
+              <NameCell
+                avatar={
+                  assignee.username === null ? <GroupAvatar /> : <Avatar name={assignee.name} />
+                }
+                name={assignee.name}
+                detail={assignee.username === null ? t("group") : `@${assignee.username}`}
+              />
+              <td className="px-4 py-3">
+                <p className="font-medium text-foreground">{formatWhere(assignee)}</p>
+                {getStoredScope(assignee.scope, assignee.scopeObjectId) !==
+                  formatWhere(assignee) && (
+                  <code className="text-xs text-muted-foreground">
+                    {getStoredScope(assignee.scope, assignee.scopeObjectId)}
+                  </code>
                 )}
-              </tr>
-            </thead>
-            <tbody>
-              {assignees.map((assignee) => (
-                <tr
-                  key={assignee.key}
-                  ref={(row) => {
-                    if (row) rows.current.set(assignee.key, row);
-                    else rows.current.delete(assignee.key);
-                  }}
-                  tabIndex={-1}
-                  className="border-b border-border last:border-b-0"
-                >
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-3">
-                      {assignee.username === null ? (
-                        <GroupAvatar />
-                      ) : (
-                        <Avatar name={assignee.name} />
-                      )}
-                      <div>
-                        <p className="text-base font-medium text-foreground">{assignee.name}</p>
-                        <p className="text-muted-foreground">
-                          {assignee.username === null ? t("group") : `@${assignee.username}`}
-                        </p>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <p className="font-medium text-foreground">{formatWhere(assignee)}</p>
-                    {getStoredScope(assignee.scope, assignee.scopeObjectId) !==
-                      formatWhere(assignee) && (
-                      <code className="text-xs text-muted-foreground">
-                        {getStoredScope(assignee.scope, assignee.scopeObjectId)}
-                      </code>
-                    )}
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
-                    {format.dateTime(new Date(assignee.assignedAt), { dateStyle: "medium" })}
-                  </td>
-                  {canRemove && (
-                    <td className="px-4 py-3 text-right">
-                      <Button
-                        variant="outline-error"
-                        size="sm"
-                        className="px-2.5 py-1 text-xs"
-                        aria-label={t("remove.label", { name: assignee.name })}
-                        onClick={() => setRemoving(assignee)}
-                      >
-                        {t("remove.button")}
-                      </Button>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </td>
+              <DateCell date={assignee.assignedAt} />
+            </>
+          )}
+          action={
+            canRemove
+              ? {
+                  header: t("columns.actions"),
+                  button: t("remove.button"),
+                  getLabel: (assignee) => t("remove.label", { name: assignee.name }),
+                  onClick: setRemoving,
+                }
+              : undefined
+          }
+        />
       )}
       {moreFailed && <Alert severity="error">{tList("moreFailed")}</Alert>}
       <div className="flex flex-wrap gap-2">
