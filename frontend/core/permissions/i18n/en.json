@@ -314,7 +314,7 @@
         },
         "revoke": {
           "button": "Revoke",
-          "label": "Revoke {role} from {group}",
+          "label": "Revoke {role} ({where}) from {group}",
           "title": "Revoke {role} from {group}?",
           "description": "Members of {group} will no longer have this role at: {where}. This takes effect right away.",
           "confirm": "Revoke",

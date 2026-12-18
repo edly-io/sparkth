@@ -191,7 +191,9 @@ describe("GroupRoles", () => {
       renderRoles({ canRevoke: true });
 
       await userEvent.click(
-        await screen.findByRole("button", { name: "Revoke Role 1 from Reviewers" }),
+        await screen.findByRole("button", {
+          name: "Revoke Role 1 (Whole platform) from Reviewers",
+        }),
       );
 
       const dialog = screen.getByRole("dialog", { name: "Revoke Role 1 from Reviewers?" });
@@ -203,6 +205,23 @@ describe("GroupRoles", () => {
       expect(screen.getByRole("row", { name: /Role 1 / })).toBeInTheDocument();
     });
 
+    it("tells apart one role held on two objects, by the object's id", async () => {
+      listGroupRoles.mockResolvedValue([
+        { ...groupRole(1), scope: "group", scope_object_id: "5" },
+        { ...groupRole(2), role_name: "role_1", scope: "group", scope_object_id: "6" },
+      ]);
+      renderRoles({ canRevoke: true });
+
+      await screen.findByRole("button", { name: "Revoke Role 1 (Group · 5) from Reviewers" });
+      await userEvent.click(
+        screen.getByRole("button", { name: "Revoke Role 1 (Group · 6) from Reviewers" }),
+      );
+
+      expect(screen.getByRole("dialog")).toHaveTextContent(
+        "Members of Reviewers will no longer have this role at: Group · 6.",
+      );
+    });
+
     it("revokes the role, drops its row, tells the page and moves focus to the next row", async () => {
       listGroupRoles.mockResolvedValue(groupRoles(2));
       revokeGroupRoleAssignment.mockResolvedValue(undefined);
@@ -210,7 +229,9 @@ describe("GroupRoles", () => {
       renderRoles({ canRevoke: true, onRevoked });
 
       await userEvent.click(
-        await screen.findByRole("button", { name: "Revoke Role 1 from Reviewers" }),
+        await screen.findByRole("button", {
+          name: "Revoke Role 1 (Whole platform) from Reviewers",
+        }),
       );
       await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
 
@@ -226,11 +247,15 @@ describe("GroupRoles", () => {
       renderRoles({ canRevoke: true, roleCount: 3 });
 
       await userEvent.click(
-        await screen.findByRole("button", { name: "Revoke Role 1 from Reviewers" }),
+        await screen.findByRole("button", {
+          name: "Revoke Role 1 (Whole platform) from Reviewers",
+        }),
       );
       await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
       expect(await screen.findByRole("row", { name: /Role 2 / })).toHaveFocus();
-      await userEvent.click(screen.getByRole("button", { name: "Revoke Role 3 from Reviewers" }));
+      await userEvent.click(
+        screen.getByRole("button", { name: "Revoke Role 3 (Whole platform) from Reviewers" }),
+      );
       await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
 
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -243,7 +268,9 @@ describe("GroupRoles", () => {
       renderRoles({ canRevoke: true });
 
       await userEvent.click(
-        await screen.findByRole("button", { name: "Revoke Role 1 from Reviewers" }),
+        await screen.findByRole("button", {
+          name: "Revoke Role 1 (Whole platform) from Reviewers",
+        }),
       );
       await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
 
@@ -259,7 +286,9 @@ describe("GroupRoles", () => {
       renderRoles({ canRevoke: true, onRevoked });
 
       await userEvent.click(
-        await screen.findByRole("button", { name: "Revoke Role 1 from Reviewers" }),
+        await screen.findByRole("button", {
+          name: "Revoke Role 1 (Whole platform) from Reviewers",
+        }),
       );
       await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
 
@@ -276,7 +305,9 @@ describe("GroupRoles", () => {
       renderRoles({ canRevoke: true, onRevoked });
 
       await userEvent.click(
-        await screen.findByRole("button", { name: "Revoke Role 1 from Reviewers" }),
+        await screen.findByRole("button", {
+          name: "Revoke Role 1 (Whole platform) from Reviewers",
+        }),
       );
       await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
 
@@ -294,7 +325,9 @@ describe("GroupRoles", () => {
       renderRoles({ canRevoke: true, onRevoked });
 
       await userEvent.click(
-        await screen.findByRole("button", { name: "Revoke Role 1 from Reviewers" }),
+        await screen.findByRole("button", {
+          name: "Revoke Role 1 (Whole platform) from Reviewers",
+        }),
       );
       await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
 
@@ -309,7 +342,9 @@ describe("GroupRoles", () => {
       renderRoles({ canRevoke: true, roleCount: 1 });
 
       await userEvent.click(
-        await screen.findByRole("button", { name: "Revoke Role 1 from Reviewers" }),
+        await screen.findByRole("button", {
+          name: "Revoke Role 1 (Whole platform) from Reviewers",
+        }),
       );
       await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
 
@@ -324,7 +359,9 @@ describe("GroupRoles", () => {
 
       // Plain clicks: a full page of rows goes through the dialog, which is slow with userEvent.
       for (let id = 1; id <= GROUP_ROLES_PAGE_SIZE; id++) {
-        fireEvent.click(screen.getByRole("button", { name: `Revoke Role ${id} from Reviewers` }));
+        fireEvent.click(
+          screen.getByRole("button", { name: `Revoke Role ${id} (Whole platform) from Reviewers` }),
+        );
         fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
         await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
       }
