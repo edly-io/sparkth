@@ -2,7 +2,11 @@
 
 import { useTranslations } from "next-intl";
 import type { AuditHistoryEvent } from "@/core/audit/types";
-import { getActorName, getUpdateMessage } from "@/core/permissions/historyMessages";
+import {
+  getActorName,
+  getHistoryMessageKey,
+  getUpdateMessage,
+} from "@/core/permissions/historyMessages";
 import { ROLE_HISTORY_EVENTS } from "@/core/permissions/constants";
 import type { PermissionResponse, RoleHistoryMessage } from "@/core/permissions/types";
 
@@ -11,10 +15,7 @@ function getEventMessage(
   event: AuditHistoryEvent,
   permissions: PermissionResponse[],
 ): { key: RoleHistoryMessage; values?: Record<string, string> } {
-  const eventName = `${event.category}.${event.action}`;
-  const message: RoleHistoryMessage = Object.hasOwn(ROLE_HISTORY_EVENTS, eventName)
-    ? ROLE_HISTORY_EVENTS[eventName as keyof typeof ROLE_HISTORY_EVENTS]
-    : "other";
+  const message = getHistoryMessageKey(event, ROLE_HISTORY_EVENTS);
   switch (message) {
     case "updated":
       return getUpdateMessage(event);

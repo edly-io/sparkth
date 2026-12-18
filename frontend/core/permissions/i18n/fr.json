@@ -273,7 +273,7 @@
         },
         "history": {
           "label": "Historique du groupe",
-          "empty": "Aucune modification enregistrée pour ce groupe.",
+          "empty": "Aucune modification enregistrée pour ce groupe pour le moment.",
           "events": {
             "created": "<strong>{actor}</strong> a créé le groupe",
             "updated": "<strong>{actor}</strong> a mis à jour le groupe",
@@ -283,7 +283,7 @@
             "memberAdded": "<strong>{actor}</strong> a ajouté un membre",
             "memberRemoved": "<strong>{actor}</strong> a retiré un membre",
             "roleAssigned": "<strong>{actor}</strong> a attribué le rôle « {role} » au groupe",
-            "roleRevoked": "<strong>{actor}</strong> a révoqué le rôle « {role} » du groupe",
+            "roleRevoked": "<strong>{actor}</strong> a révoqué le rôle « {role} » attribué au groupe",
             "other": "<strong>{actor}</strong> a fait une autre modification"
           }
         }

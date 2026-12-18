@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import en from "@/core/i18n/catalogs/en";
 import { renderWithIntl } from "@/tests/intl";
 import { ApiRequestError } from "@/lib/api";
+import { HISTORY_PAGE_SIZE } from "@/core/permissions/components/ui/History";
 import { GROUPS_PATH } from "@/core/permissions/paths";
 import type { GroupResponse } from "@/core/permissions/types";
 
@@ -506,7 +507,14 @@ describe("GroupPage", () => {
     expect(await screen.findByRole("list", { name: "Group history" })).toHaveTextContent(
       "Alice added a member",
     );
-    expect(fetchAuditHistory).toHaveBeenCalledWith("test-token", "group", "5", {}, 51, undefined);
+    expect(fetchAuditHistory).toHaveBeenCalledWith(
+      "test-token",
+      "group",
+      "5",
+      {},
+      HISTORY_PAGE_SIZE + 1,
+      undefined,
+    );
   });
 
   it("offers no History tab to someone who may not read the audit log", async () => {

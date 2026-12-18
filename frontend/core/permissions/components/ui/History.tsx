@@ -53,8 +53,9 @@ function HistoryEvent({
 
 /** What a history shows: the object it is of, and how its list and each event read. */
 interface HistoryProps {
-  /** The kind of object, such as `role` or `group`, and its id. */
+  /** The kind of object, such as `role` or `group`. */
   targetType: string;
+  /** The object's id. */
   targetId: string;
   /** The list's accessible name. */
   label: string;

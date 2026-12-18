@@ -3,7 +3,11 @@
 import { useTranslations } from "next-intl";
 import type { AuditHistoryEvent } from "@/core/audit/types";
 import { GROUP_HISTORY_EVENTS } from "@/core/permissions/constants";
-import { getActorName, getUpdateMessage } from "@/core/permissions/historyMessages";
+import {
+  getActorName,
+  getHistoryMessageKey,
+  getUpdateMessage,
+} from "@/core/permissions/historyMessages";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type { GroupHistoryMessage } from "@/core/permissions/types";
 
@@ -12,10 +16,7 @@ function getEventMessage(event: AuditHistoryEvent): {
   key: GroupHistoryMessage;
   values?: Record<string, string>;
 } {
-  const eventName = `${event.category}.${event.action}`;
-  const message: GroupHistoryMessage = Object.hasOwn(GROUP_HISTORY_EVENTS, eventName)
-    ? GROUP_HISTORY_EVENTS[eventName as keyof typeof GROUP_HISTORY_EVENTS]
-    : "other";
+  const message = getHistoryMessageKey(event, GROUP_HISTORY_EVENTS);
   switch (message) {
     case "updated":
       return getUpdateMessage(event);
