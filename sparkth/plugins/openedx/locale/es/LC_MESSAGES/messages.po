@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sparkth 0.1.11\n"
 "Report-Msgid-Bugs-To: https://github.com/edly-io/sparkth/issues\n"
-"POT-Creation-Date: 2026-12-16 00:08+0500\n"
+"POT-Creation-Date: 2026-12-16 14:13+0500\n"
 "PO-Revision-Date: 2026-08-14 07:25+0500\n"
 "Last-Translator: Hamza Shafique <hamza.shafique1@arbisoft.com>\n"
 "Language: es\n"
@@ -33,14 +33,18 @@ msgstr ""
 "Integración con Open edX con herramientas para cursos, secciones y "
 "unidades"
 
-#: sparkth/plugins/openedx/routes.py:41
+#: sparkth/plugins/openedx/routes.py:44
 #: sparkth/plugins/openedx/studio/turns.py:45
 msgid "Studio sessions are switched off"
 msgstr "Las sesiones de Studio están desactivadas"
 
-#: sparkth/plugins/openedx/routes.py:134
+#: sparkth/plugins/openedx/routes.py:137
 msgid "Changes can only be undone from Open edX Studio."
 msgstr "Los cambios solo pueden deshacerse desde Open edX Studio."
+
+#: sparkth/plugins/openedx/routes.py:171
+msgid "Changes can only be reviewed from Open edX Studio."
+msgstr "Los cambios solo pueden revisarse desde Open edX Studio."
 
 #: sparkth/plugins/openedx/sites.py:109
 msgid "Unknown Open edX site"
@@ -77,6 +81,23 @@ msgstr "Una cuenta de Sparkth ya usa tu dirección de correo"
 msgid "Your Studio session has expired. Send your message again."
 msgstr "Tu sesión de Studio ha caducado. Vuelve a enviar tu mensaje."
 
+#: sparkth/plugins/openedx/studio/restore.py:31
+msgid ""
+"Studio could not restore this block. Try again, or change it back in "
+"Studio."
+msgstr ""
+"Studio no pudo restaurar este bloque. Inténtalo de nuevo o devuélvelo a "
+"su estado anterior en Studio."
+
+#: sparkth/plugins/openedx/studio/restore.py:135
+msgid ""
+"This block was changed after this reply, so it was left as it is. Change "
+"it back in Studio if you still want the earlier version."
+msgstr ""
+"Este bloque se modificó después de esta respuesta, así que se dejó como "
+"está. Devuélvelo a su estado anterior en Studio si aún quieres la versión"
+" anterior."
+
 #: sparkth/plugins/openedx/studio/session.py:129
 msgid "Compose is not available right now. Try again in a moment."
 msgstr ""
@@ -96,7 +117,11 @@ msgstr "Verifica tu correo en tu sitio de Open edX antes de usar Compose"
 msgid "The Studio token is not valid for this site"
 msgstr "El token de Studio no es válido para este sitio"
 
-#: sparkth/plugins/openedx/studio/undo.py:107
+#: sparkth/plugins/openedx/studio/undo.py:65
+msgid "No changes were found for this reply."
+msgstr "No se encontraron cambios para esta respuesta."
+
+#: sparkth/plugins/openedx/studio/undo.py:151
 msgid ""
 "This block now holds content that this reply did not create. Remove it in"
 " Studio if you still want it gone."
@@ -104,17 +129,21 @@ msgstr ""
 "Este bloque ahora contiene contenido que esta respuesta no creó. "
 "Elimínalo en Studio si aún quieres quitarlo."
 
-#: sparkth/plugins/openedx/studio/undo.py:122
+#: sparkth/plugins/openedx/studio/undo.py:166
 msgid "Studio could not remove this block. Try again, or delete it in Studio."
 msgstr ""
 "Studio no pudo eliminar este bloque. Inténtalo de nuevo o elimínalo en "
 "Studio."
 
-#: sparkth/plugins/openedx/studio/undo.py:197
-msgid "No changes were found for this reply."
-msgstr "No se encontraron cambios para esta respuesta."
+#: sparkth/plugins/openedx/studio/undo.py:252
+msgid "Compose did not create or change this block in this reply."
+msgstr "Compose no creó ni modificó este bloque en esta respuesta."
 
-#: sparkth/plugins/openedx/studio/undo.py:211
-msgid "Compose did not create this block in this reply."
-msgstr "Compose no creó este bloque en esta respuesta."
+#: sparkth/plugins/openedx/studio/undo.py:293
+msgid "No change was found for this block in this reply."
+msgstr "No se encontró ningún cambio de este bloque en esta respuesta."
+
+#: sparkth/plugins/openedx/studio/undo.py:299
+msgid "Studio could not answer for this block. Try again."
+msgstr "Studio no pudo responder sobre este bloque. Inténtalo de nuevo."
 

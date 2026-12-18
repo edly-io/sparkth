@@ -27,12 +27,16 @@ def get_change(locator: str, **changes: Any) -> dict[str, Any]:
         "display_name": "Summary",
         "parent_locator": UNIT,
         "course_key": COURSE_KEY,
+        "changed_fields": None,
     }
     return {**entry, **changes}
 
 
 async def seed_reply(
-    session: AsyncSession, change_set: list[dict[str, Any]] | None, user_id: int = 1
+    session: AsyncSession,
+    change_set: list[dict[str, Any]] | None,
+    user_id: int = 1,
+    snapshots: dict[str, Any] | None = None,
 ) -> tuple[UUID, int]:
     """A conversation held at the site and course with one reply storing ``change_set``; its uuid and the reply's id."""
     conversation = Conversation(
@@ -42,7 +46,13 @@ async def seed_reply(
     await session.commit()
     await session.refresh(conversation)
     assert conversation.id is not None
-    message = Message(conversation_id=conversation.id, role="assistant", content="Added.", change_set=change_set)
+    message = Message(
+        conversation_id=conversation.id,
+        role="assistant",
+        content="Added.",
+        change_set=change_set,
+        change_snapshots=snapshots,
+    )
     session.add(message)
     await session.commit()
     await session.refresh(message)
@@ -57,6 +67,24 @@ async def test_a_replys_change_set_reads_back_with_where_its_conversation_is_hel
 
     assert (stored.site_id, stored.course_key) == (SITE_ID, COURSE_KEY)
     assert [(change.locator, change.undone) for change in stored.changes] == [(FIRST, False), (SECOND, True)]
+
+
+async def test_a_replys_private_records_of_its_changes_read_back_with_it(session: AsyncSession) -> None:
+    snapshots = {FIRST: {"before": {"display_name": "Old"}}}
+    change = get_change(FIRST, action="updated")
+    conversation_uuid, message_id = await seed_reply(session, [change], snapshots=snapshots)
+
+    stored = await get_stored_change_set(conversation_uuid, message_id, 1, session)
+
+    assert stored.snapshots == snapshots
+
+
+async def test_a_reply_without_private_records_reads_back_none(session: AsyncSession) -> None:
+    conversation_uuid, message_id = await seed_reply(session, [get_change(FIRST)])
+
+    stored = await get_stored_change_set(conversation_uuid, message_id, 1, session)
+
+    assert stored.snapshots == {}
 
 
 async def test_no_change_set_is_found_for_someone_elses_conversation(session: AsyncSession) -> None:

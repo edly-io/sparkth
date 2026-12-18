@@ -1,9 +1,10 @@
-"""Undoes what a Compose reply created in a course: removes the blocks from Studio and records it.
+"""Undoes what a Compose reply did in a course: removes the blocks it created, puts back those it changed.
 
 This module was generated with LLM (Claude) assistance.
 """
 
 from functools import partial
+from uuid import UUID
 
 from aiohttp import ClientError
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -17,23 +18,83 @@ from sparkth.plugins.compose.lib.exceptions import ChangeSetNotFound
 from sparkth.plugins.compose.lib.studio import BlockChange, is_block_in_course
 from sparkth.plugins.openedx.client import OpenEdxApiClient, get_xblock_endpoint
 from sparkth.plugins.openedx.enums import UndoStatus
+from sparkth.plugins.openedx.exceptions import CourseAccessCheckFailed
 from sparkth.plugins.openedx.sites import get_enabled_site
 from sparkth.plugins.openedx.studio.cache import get_author_token_or_none
 from sparkth.plugins.openedx.studio.client import StudioAuthorClient, get_session_expired_error
 from sparkth.plugins.openedx.studio.course_access import get_verified_course_access
 from sparkth.plugins.openedx.studio.reading import get_children
-from sparkth.plugins.openedx.studio.schemas import UndoChangesRequest, UndoChangesResponse, UndoResult
+from sparkth.plugins.openedx.studio.restore import get_change_diff, restore_block
+from sparkth.plugins.openedx.studio.schemas import (
+    ChangeDiffResponse,
+    UndoChangesRequest,
+    UndoChangesResponse,
+    UndoResult,
+)
 
 logger = get_logger(__name__)
 
 
-def _get_created_blocks(stored: StoredChangeSet, course_key: str) -> dict[str, BlockChange]:
-    """Return the blocks of the course a reply created, by usage key: the only blocks an undo may remove."""
+def _get_blocks(stored: StoredChangeSet, course_key: str, action: ChangeAction) -> dict[str, BlockChange]:
+    """Return the blocks of the course a reply created, or changed, by usage key: the only blocks an undo touches."""
     return {
         change.locator: change
         for change in stored.changes
-        if change.action == ChangeAction.CREATED and is_block_in_course(change.locator, course_key)
+        if change.action == action and is_block_in_course(change.locator, course_key)
     }
+
+
+async def _open_reply(
+    conversation_id: UUID, message_id: int, site_id: str, user_id: int, session: AsyncSession
+) -> tuple[StoredChangeSet, str, StudioAuthorClient]:
+    """Return a reply's stored change set, its course, and a client that acts as the author in that course.
+
+    Raises:
+        ChangeSetNotFound: The caller has no such reply with a change set, or its conversation is
+            held at another site or names no course.
+        OpenEdxSiteNotFound: The site is no longer registered or enabled.
+        StudioSessionExpired: The session has no cached author token.
+        CourseAccessDenied: The author may no longer edit the course.
+        ComposeDisabledForCourse: Compose is switched off for the course.
+        CourseAccessCheckFailed: Studio could not confirm the author's access.
+    """
+    stored = await get_stored_change_set(conversation_id, message_id, user_id, session)
+    course_key = stored.course_key
+    if stored.site_id != site_id or course_key is None:
+        logger.warning(f"Refused a request by user {user_id} of site '{site_id}' on a conversation held elsewhere")
+        raise ChangeSetNotFound(_("No changes were found for this reply."))
+    site = await get_enabled_site(site_id, session)
+    token = await get_author_token_or_none(user_id, site_id)
+    if token is None:
+        raise get_session_expired_error()
+    await get_verified_course_access(course_key, site, user_id)
+    return stored, course_key, StudioAuthorClient(site_id, site.lms_url, site.studio_url, token, user_id)
+
+
+async def _restore_blocks(
+    locators: list[str], stored: StoredChangeSet, course_key: str, client: OpenEdxApiClient
+) -> dict[str, UndoResult]:
+    """Put back the blocks a reply changed. Once Studio stops accepting the author's token, every block left fails."""
+    updated = _get_blocks(stored, course_key, ChangeAction.UPDATED)
+    created = set(_get_blocks(stored, course_key, ChangeAction.CREATED))
+    results: dict[str, UndoResult] = {}
+    expired: str | None = None
+    for locator in locators:
+        change = updated[locator]
+        if change.undone:
+            results[locator] = UndoResult(locator=locator, status=UndoStatus.ALREADY_UNDONE)
+        elif expired is not None:
+            results[locator] = UndoResult(locator=locator, status=UndoStatus.FAILED, detail=expired)
+        else:
+            try:
+                results[locator] = await restore_block(
+                    client, course_key, change, stored.snapshots.get(locator), created
+                )
+            except AuthenticationError as e:
+                logger.warning(f"Studio stopped accepting the token of user {client.user_id} during an undo")
+                expired = e.message
+                results[locator] = UndoResult(locator=locator, status=UndoStatus.FAILED, detail=expired)
+    return results
 
 
 def _get_depth(locator: str, created: dict[str, BlockChange]) -> int:
@@ -147,13 +208,14 @@ async def _delete_blocks(
 async def undo_changes(
     request: UndoChangesRequest, site_id: str, user_id: int, session: AsyncSession
 ) -> UndoChangesResponse:
-    """Remove blocks a reply created from the author's course, and record which changes no longer stand.
+    """Undo what a reply did in the author's course, and record which changes no longer stand.
 
     Only a block the named reply lists as created, in the course its conversation is about, is ever
-    removed, and only while everything it holds in Studio is something that reply created. Any
-    other usage key is answered as not in the change set. Removing a block also
-    removes what the reply created inside it, so those changes are marked undone with it. What
-    could be removed stays removed when another block fails.
+    removed, and only while everything it holds in Studio is something that reply created. Removing
+    a block also removes what the reply created inside it, so those changes are marked undone with
+    it. A block the reply changed is put back as it was, unless it changed after the reply. Any
+    other usage key is answered as not in the change set. What could be undone stays undone when
+    another block fails.
 
     Args:
         request: The reply and the blocks to undo.
@@ -173,29 +235,66 @@ async def undo_changes(
         ComposeDisabledForCourse: Compose is switched off for the course.
         CourseAccessCheckFailed: Studio could not confirm the author's access.
     """
-    stored = await get_stored_change_set(request.conversation_id, request.message_id, user_id, session)
-    course_key = stored.course_key
-    if stored.site_id != site_id or course_key is None:
-        logger.warning(f"Refused an undo by user {user_id} of site '{site_id}' on a conversation held elsewhere")
-        raise ChangeSetNotFound(_("No changes were found for this reply."))
-    site = await get_enabled_site(site_id, session)
-    token = await get_author_token_or_none(user_id, site_id)
-    if token is None:
-        raise get_session_expired_error()
-    await get_verified_course_access(course_key, site, user_id)
-
-    created = _get_created_blocks(stored, course_key)
+    stored, course_key, studio = await _open_reply(
+        request.conversation_id, request.message_id, site_id, user_id, session
+    )
+    created = _get_blocks(stored, course_key, ChangeAction.CREATED)
+    updated = _get_blocks(stored, course_key, ChangeAction.UPDATED)
     locators = list(dict.fromkeys(request.locators))
-    async with StudioAuthorClient(site_id, site.lms_url, site.studio_url, token, user_id) as client:
+    async with studio as client:
         deleted = await _delete_blocks([key for key in locators if key in created], created, course_key, client)
+        # After the deletions, so a unit's order is put back once the blocks the reply added are gone.
+        restored = await _restore_blocks([key for key in locators if key in updated], stored, course_key, client)
 
     removed = {locator for locator, result in deleted.items() if result.status is not UndoStatus.FAILED}
     undone = removed.union(*(_get_blocks_inside(locator, created) for locator in removed))
-    not_created = str(_("Compose did not create this block in this reply."))
+    # A changed block that is gone was never put back, so its change is not marked undone.
+    undone |= {locator for locator, result in restored.items() if result.status is UndoStatus.UNDONE}
+    not_listed = str(_("Compose did not create or change this block in this reply."))
     rejected = UndoStatus.NOT_IN_CHANGE_SET
+    found = {**deleted, **restored}
     results = [
-        deleted.get(locator) or UndoResult(locator=locator, status=rejected, detail=not_created) for locator in locators
+        found.get(locator) or UndoResult(locator=locator, status=rejected, detail=not_listed) for locator in locators
     ]
     changes = await mark_changes_undone(request.conversation_id, request.message_id, user_id, undone, session)
     logger.info(f"User {user_id} undid {len(removed)} of {len(locators)} blocks of a reply on site '{site_id}'")
     return UndoChangesResponse(results=results, change_set=changes)
+
+
+async def get_studio_change_diff(
+    conversation_id: UUID, message_id: int, locator: str, site_id: str, user_id: int, session: AsyncSession
+) -> ChangeDiffResponse:
+    """Return a block a reply changed as it was before the reply and as Studio holds it now.
+
+    Args:
+        conversation_id: The conversation the reply belongs to.
+        message_id: The id of the reply.
+        locator: The usage key of the changed block.
+        site_id: The id of the Open edX site the caller's Studio session belongs to.
+        user_id: The Sparkth user the author signed in as, who must own the conversation.
+        session: The database session to read through.
+
+    Returns:
+        The changed fields before and now.
+
+    Raises:
+        ChangeSetNotFound: The reply did not change that block, the caller has no such reply, or
+            its conversation is held at another site.
+        OpenEdxSiteNotFound: The site is no longer registered or enabled.
+        StudioSessionExpired: The session has no cached author token.
+        CourseAccessDenied: The author may no longer edit the course.
+        ComposeDisabledForCourse: Compose is switched off for the course.
+        CourseAccessCheckFailed: Studio could not confirm the author's access, or answer for the block.
+    """
+    stored, course_key, studio = await _open_reply(conversation_id, message_id, site_id, user_id, session)
+    change = _get_blocks(stored, course_key, ChangeAction.UPDATED).get(locator)
+    record = stored.snapshots.get(locator)
+    if change is None or not isinstance(record, dict) or not isinstance(record.get("before"), dict):
+        await studio.close()
+        raise ChangeSetNotFound(_("No change was found for this block in this reply."))
+    async with studio as client:
+        try:
+            return await get_change_diff(client, course_key, change, record)
+        except (LMSRequestError, ClientError, TimeoutError, ValueError) as e:
+            logger.error(f"Could not read a block Compose changed for its review: {type(e).__name__}")
+            raise CourseAccessCheckFailed(_("Studio could not answer for this block. Try again.")) from e

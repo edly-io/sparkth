@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sparkth 0.1.11\n"
 "Report-Msgid-Bugs-To: https://github.com/edly-io/sparkth/issues\n"
-"POT-Creation-Date: 2026-12-16 00:08+0500\n"
+"POT-Creation-Date: 2026-12-16 14:13+0500\n"
 "PO-Revision-Date: 2026-08-14 07:25+0500\n"
 "Last-Translator: Hamza Shafique <hamza.shafique1@arbisoft.com>\n"
 "Language: fr\n"
@@ -31,14 +31,18 @@ msgstr "Open edX"
 msgid "Open edX integration with tools for courses, sections, and units"
 msgstr "Intégration Open edX avec des outils pour les cours, sections et unités"
 
-#: sparkth/plugins/openedx/routes.py:41
+#: sparkth/plugins/openedx/routes.py:44
 #: sparkth/plugins/openedx/studio/turns.py:45
 msgid "Studio sessions are switched off"
 msgstr "Les sessions Studio sont désactivées"
 
-#: sparkth/plugins/openedx/routes.py:134
+#: sparkth/plugins/openedx/routes.py:137
 msgid "Changes can only be undone from Open edX Studio."
 msgstr "Les modifications ne peuvent être annulées que depuis Open edX Studio."
+
+#: sparkth/plugins/openedx/routes.py:171
+msgid "Changes can only be reviewed from Open edX Studio."
+msgstr "Les modifications ne peuvent être examinées que depuis Open edX Studio."
 
 #: sparkth/plugins/openedx/sites.py:109
 msgid "Unknown Open edX site"
@@ -75,6 +79,23 @@ msgstr "Un compte Sparkth utilise déjà votre adresse e-mail"
 msgid "Your Studio session has expired. Send your message again."
 msgstr "Votre session Studio a expiré. Renvoyez votre message."
 
+#: sparkth/plugins/openedx/studio/restore.py:31
+msgid ""
+"Studio could not restore this block. Try again, or change it back in "
+"Studio."
+msgstr ""
+"Studio n'a pas pu restaurer ce bloc. Réessayez, ou rétablissez-le dans "
+"Studio."
+
+#: sparkth/plugins/openedx/studio/restore.py:135
+msgid ""
+"This block was changed after this reply, so it was left as it is. Change "
+"it back in Studio if you still want the earlier version."
+msgstr ""
+"Ce bloc a été modifié après cette réponse, il a donc été laissé tel quel."
+" Rétablissez-le dans Studio si vous voulez toujours la version "
+"précédente."
+
 #: sparkth/plugins/openedx/studio/session.py:129
 msgid "Compose is not available right now. Try again in a moment."
 msgstr "Compose n'est pas disponible pour le moment. Réessayez dans un instant."
@@ -92,7 +113,11 @@ msgstr "Vérifiez votre e-mail sur votre site Open edX avant d'utiliser Compose"
 msgid "The Studio token is not valid for this site"
 msgstr "Le jeton Studio n'est pas valide pour ce site"
 
-#: sparkth/plugins/openedx/studio/undo.py:107
+#: sparkth/plugins/openedx/studio/undo.py:65
+msgid "No changes were found for this reply."
+msgstr "Aucune modification n'a été trouvée pour cette réponse."
+
+#: sparkth/plugins/openedx/studio/undo.py:151
 msgid ""
 "This block now holds content that this reply did not create. Remove it in"
 " Studio if you still want it gone."
@@ -100,17 +125,21 @@ msgstr ""
 "Ce bloc contient désormais du contenu que cette réponse n'a pas créé. "
 "Supprimez-le dans Studio si vous voulez toujours le retirer."
 
-#: sparkth/plugins/openedx/studio/undo.py:122
+#: sparkth/plugins/openedx/studio/undo.py:166
 msgid "Studio could not remove this block. Try again, or delete it in Studio."
 msgstr ""
 "Studio n'a pas pu supprimer ce bloc. Réessayez ou supprimez-le dans "
 "Studio."
 
-#: sparkth/plugins/openedx/studio/undo.py:197
-msgid "No changes were found for this reply."
-msgstr "Aucune modification n'a été trouvée pour cette réponse."
+#: sparkth/plugins/openedx/studio/undo.py:252
+msgid "Compose did not create or change this block in this reply."
+msgstr "Compose n'a ni créé ni modifié ce bloc dans cette réponse."
 
-#: sparkth/plugins/openedx/studio/undo.py:211
-msgid "Compose did not create this block in this reply."
-msgstr "Compose n'a pas créé ce bloc dans cette réponse."
+#: sparkth/plugins/openedx/studio/undo.py:293
+msgid "No change was found for this block in this reply."
+msgstr "Aucune modification de ce bloc n'a été trouvée dans cette réponse."
+
+#: sparkth/plugins/openedx/studio/undo.py:299
+msgid "Studio could not answer for this block. Try again."
+msgstr "Studio n'a pas pu répondre pour ce bloc. Réessayez."
 

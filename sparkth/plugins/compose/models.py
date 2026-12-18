@@ -89,6 +89,8 @@ class Message(TimestampedModel, SQLModel, table=True):
 
     ``change_set`` lists every course block the turn that wrote the message changed. It is set on
     the last assistant message of a turn sent from an Open edX Studio page, and empty otherwise.
+    ``change_snapshots`` holds what the plugin that made those changes keeps about them, such as a
+    block as it was before. It is never sent to a client.
     """
 
     __tablename__ = "compose_messages"
@@ -117,6 +119,7 @@ class Message(TimestampedModel, SQLModel, table=True):
     attachment_name: str | None = Field(default=None, max_length=255)
     attachment_size: int | None = Field(default=None)
     change_set: list[dict[str, Any]] | None = Field(default=None, sa_column=Column(JSON(none_as_null=True)))
+    change_snapshots: dict[str, Any] | None = Field(default=None, sa_column=Column(JSON(none_as_null=True)))
     conversation: Conversation = Relationship(back_populates="messages")
 
     @field_validator("message_type")

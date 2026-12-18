@@ -36,15 +36,34 @@ STUDIO_COURSE_SECTION = read_asset(__file__, "studio_course.txt")
 
 # What a turn sent from a unit page of Studio may write.
 STUDIO_UNIT_WRITING_RULE = (
-    "Only create components inside the open unit. Nothing else in the course can be created or changed yet, "
-    "so when the author asks for it, say that it is not available from this page."
+    "Only create components inside the open unit. You can also change the open unit's title, the order of its "
+    "components with openedx_reorder_unit_components, and the content, title and these problem settings of the "
+    "components inside it: max_attempts, showanswer, rerandomize and show_reset_button. A component you created "
+    "in this reply also takes its other settings, such as a problem's weight or a video's settings. Nothing else "
+    "in the course can be created or changed from this page, so when the author asks for it, say that it is not "
+    "available from this page."
+)
+
+# What a turn sent from a unit or the outline page of Studio must never change.
+STUDIO_NEVER_CHANGED_RULE = (
+    "Change only what the author asked for. Never change release dates, due dates, visibility, access or grading, "
+    "not even on a block you created, and never set them on a problem's <problem> element. Change nothing else "
+    "there either, never delete a block, and never publish: the author does those in Studio."
 )
 
 # What a turn sent from the outline page of Studio may write.
 STUDIO_OUTLINE_WRITING_RULE = (
-    "You can create sections, subsections, units and components anywhere in this course, and change the blocks "
-    "you created in this reply. Blocks that already existed cannot be changed or deleted yet, so when the author "
-    "asks for it, say that it is not available yet."
+    "You can create sections, subsections, units and components anywhere in this course, and change any unit or "
+    "component of this course: titles, content, the order of a unit's components with "
+    "openedx_reorder_unit_components, and these problem settings: max_attempts, showanswer, rerandomize and "
+    "show_reset_button. A block you created in this reply also takes its other settings, such as a problem's "
+    "weight or a video's settings. You can put the sections of the course, the subsections of a section or the "
+    "units of a subsection in a new order with openedx_reorder_outline_children. That order takes effect for "
+    "learners at once, as when the author drags a block in Studio, so change it only when the author asks for a "
+    'new order or a place, such as "at the start" or "after Week 1". To place a new block, create it, then put '
+    "it in place: never create it twice. Sections and subsections that already existed cannot be changed in any "
+    "other way, because Open edX would publish the change at once: say so when the author asks, and change the "
+    "ones you created in this reply only."
 )
 
 # Added on the outline page when the author pointed at a block, such as with "Compose here" on a subsection.
@@ -137,6 +156,13 @@ MIN_PLAN_STEPS_FOR_APPROVAL = 1
 
 # How many of the planner's calls may be rejected in one turn before it is stopped.
 MAX_REJECTED_PLANNER_CALLS = 2
+
+# Added to what the model reads of a tool call that failed in a turn sent from Studio, so its reply
+# never says the step is done and never creates the reply's blocks again.
+STUDIO_FAILED_CALL_NOTE = (
+    "Note from Sparkth: this call failed, so what it was for is not done. Do not tell the author it is done. "
+    "Blocks this reply created so far, to use rather than create again: {blocks}."
+)
 
 # What an agent is told when a tool failed in a way its author never planned for. The cause is logged, never
 # handed over: whatever the agent reads, it may repeat to the author.

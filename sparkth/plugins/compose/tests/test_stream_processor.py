@@ -1184,7 +1184,12 @@ CREATED_BLOCK = {
     "parent_locator": STUDIO_UNIT,
     "course_key": STUDIO_COURSE,
     "undone": False,
+    "changed_fields": None,
 }
+
+
+# What a tool keeps about a change for itself: stored with the reply, never sent.
+SNAPSHOT = {"before": {"display_name": "kept server-side"}}
 
 
 def _studio_turn() -> StudioTurn:
@@ -1200,6 +1205,7 @@ async def _writing_tool(seen_sites: list[str | None], turn_id: str | None) -> st
     studio_turn = get_studio_turn_or_none()
     assert studio_turn is not None
     studio_turn.changes.append(BlockChange.model_validate({**CREATED_BLOCK, "action": ChangeAction.CREATED}))
+    studio_turn.snapshots[str(CREATED_BLOCK["locator"])] = SNAPSHOT
     if turn_id is not None:
         request_stop(turn_id, 1)
     return "ok"
@@ -1242,6 +1248,8 @@ class TestAStudioTurn:
         assert payloads[-1]["done"] is True
         assert payloads[-1]["message"]["change_set"] == [CREATED_BLOCK]
         assert _stored_replies(processor)[-1]["change_set"] == [CREATED_BLOCK]
+        assert _stored_replies(processor)[-1]["change_snapshots"] == {CREATED_BLOCK["locator"]: SNAPSHOT}
+        assert "kept server-side" not in json.dumps(payloads)
 
     @pytest.mark.asyncio
     async def test_a_turn_stopped_after_a_write_still_sends_and_stores_it(

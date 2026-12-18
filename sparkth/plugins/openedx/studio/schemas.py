@@ -4,7 +4,7 @@ This module was generated with LLM (Claude) assistance.
 """
 
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -92,3 +92,51 @@ class UndoChangesResponse(BaseModel):
 
     results: list[UndoResult]
     change_set: list[BlockChange]
+
+
+class ChildView(BaseModel):
+    """A block another block holds, as a review shows it.
+
+    Attributes:
+        locator: The block's usage key.
+        type: The block's type, such as ``html``.
+        display_name: The block's title.
+    """
+
+    locator: str
+    type: str
+    display_name: str
+
+
+class BlockView(BaseModel):
+    """A block as a review of a change shows it.
+
+    Attributes:
+        display_name: The block's title as the author sees it.
+        data: The block's content, when the change changed it; absent otherwise.
+        settings: The settings the change changed, by name, each ``null`` when it is not set.
+        children: The blocks a unit holds, in order, when the change reordered them; absent otherwise.
+    """
+
+    display_name: str
+    data: str | None = None
+    settings: dict[str, Any] = Field(default_factory=dict)
+    children: list[ChildView] | None = None
+
+
+class ChangeDiffResponse(BaseModel):
+    """What a reply changed in a block that existed before it: the block before the reply, and now.
+
+    Attributes:
+        locator: The block's usage key.
+        block_type: The block's type.
+        changed_fields: The fields the reply changed.
+        before: The block before the reply changed it.
+        after: The block as Studio holds it now; absent when the block is gone.
+    """
+
+    locator: str
+    block_type: str
+    changed_fields: list[str]
+    before: BlockView
+    after: BlockView | None

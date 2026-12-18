@@ -39,10 +39,22 @@ from sparkth.plugins.openedx.schemas import (
     ListCourseRunsArgs,
     ProblemOrHtmlArgs,
     PublishContentArgs,
+    ReorderOutlineArgs,
+    ReorderUnitArgs,
     UpdateXBlockPayload,
     XBlockPayload,
 )
-from sparkth.plugins.openedx.studio.policy import CourseAction, CourseCall
+from sparkth.plugins.openedx.studio.edits import get_portable_data, remember_before_change, remember_change
+from sparkth.plugins.openedx.studio.policy import (
+    COURSE_CATEGORY,
+    REORDERED_CATEGORIES,
+    SECTION_CATEGORY,
+    SUBSECTION_CATEGORY,
+    UNIT_CATEGORY,
+    CourseAction,
+    CourseCall,
+    get_problem_root_attributes,
+)
 from sparkth.plugins.openedx.studio.reading import get_children, get_draft_outline, get_unit_components
 from sparkth.plugins.openedx.studio.session import get_studio_site_id_or_none
 from sparkth.plugins.openedx.studio.tool_calls import ANOTHER_COURSE, NO_COURSE_IN_SCOPE, open_studio_client
@@ -59,6 +71,29 @@ ESCAPED_HTML_DOCUMENT = re.compile(r"\s*&lt;\s*[a-zA-Z!].*&gt;\s*", re.DOTALL)
 UNLISTED_BLOCK = (
     "Studio did not say which block it created, so it could not be listed among this reply's changes. "
     "Tell the author to check the course in Studio for a block they did not expect."
+)
+
+# What an agent reads when a new order of a unit's components is not the unit's components.
+REORDER_MISMATCH = (
+    "The new order must list each {child} the {parent} holds now exactly once, and nothing else. Nothing was changed."
+)
+
+# What each block whose children Compose reorders is called, and what its children are called.
+REORDERED_BLOCKS = {
+    COURSE_CATEGORY: ("course", "section"),
+    SECTION_CATEGORY: ("section", "subsection"),
+    SUBSECTION_CATEGORY: ("subsection", "unit"),
+    UNIT_CATEGORY: ("unit", "component"),
+}
+NOT_A_UNIT = (
+    "openedx_reorder_unit_components puts the components of a unit in a new order. Use "
+    "openedx_reorder_outline_children for the sections of the course, the subsections of a section or the units "
+    "of a subsection. Nothing was changed."
+)
+NOT_AN_OUTLINE_PARENT = (
+    "openedx_reorder_outline_children puts the sections of the course, the subsections of a section or the units "
+    "of a subsection in a new order. Use openedx_reorder_unit_components for the components of a unit. Nothing "
+    "was changed."
 )
 
 # What an agent reads with the draft outline of a Studio session, which stops at units.
@@ -168,31 +203,20 @@ def _record_created_block(course_id: str, locator: str, category: str, display_n
     )
 
 
-def _record_updated_block(course_id: str, locator: str, metadata: dict[str, Any] | None) -> None:
-    """List a block the running Studio turn updated among the turn's changes.
+def _record_updated_block(locator: str, metadata: dict[str, Any] | None) -> None:
+    """Give a block the running Studio turn created the new title an update set on it.
 
-    An update to a block the same turn created is part of creating it: no second change is
-    listed, and the created one takes the new title when the update sets one. Does nothing
-    outside a turn sent from Studio.
+    An update to a block the same turn created is part of creating it, so no second change is
+    listed. A change to a block that existed before the turn is listed where it is kept. Does
+    nothing outside a turn sent from Studio.
     """
     turn = get_studio_turn_or_none()
-    if turn is None:
-        return
     display_name = (metadata or {}).get("display_name")
-    listed = next((change for change in turn.changes if change.locator == locator), None)
-    if listed is not None:
-        if isinstance(display_name, str):
-            listed.display_name = display_name
+    if turn is None or not isinstance(display_name, str):
         return
-    turn.changes.append(
-        BlockChange(
-            action=ChangeAction.UPDATED,
-            locator=locator,
-            block_type=get_block_type(locator),
-            display_name=display_name if isinstance(display_name, str) else "",
-            course_key=course_id,
-        )
-    )
+    listed = next((change for change in turn.changes if change.locator == locator), None)
+    if listed is not None and listed.action == ChangeAction.CREATED:
+        listed.display_name = display_name
 
 
 async def create_basic_component(
@@ -289,7 +313,7 @@ async def update_xblock_content(
         ) from err
 
     if data is not None or metadata is not None:
-        _record_updated_block(course_id, locator, metadata)
+        _record_updated_block(locator, metadata)
     return response
 
 
@@ -631,6 +655,9 @@ async def openedx_create_problem_or_html(payload: ProblemOrHtmlArgs) -> dict[str
                 - weight
                 - max_attempts
                 - any other supported XBlock fields.
+                Content is never sent here. In Open edX Studio, release dates, visibility, access and
+                grading settings are refused, and so is any setting other than display_name and these
+                on a problem's <problem> element: max_attempts, showanswer, rerandomize, show_reset_button.
 
     Returns:
         dict[str, Any]: A dictionary containing the XBlock creation result:
@@ -643,7 +670,16 @@ async def openedx_create_problem_or_html(payload: ProblemOrHtmlArgs) -> dict[str
 
     """
     component = payload.kind or Component.PROBLEM
-    call = CourseCall(payload.course_id, CourseAction.CREATE, payload.unit_locator, component)
+    settings = frozenset(payload.metadata or {})
+    call = CourseCall(
+        payload.course_id,
+        CourseAction.CREATE,
+        payload.unit_locator,
+        component.value,
+        fields=frozenset({"display_name", "data"}) | settings,
+        setting_keys=settings,
+        root_attributes=get_problem_root_attributes(payload.data) if component == Component.PROBLEM else frozenset(),
+    )
 
     async with await _open_client(call) as client:
         if payload.display_name:
@@ -722,30 +758,134 @@ async def openedx_update_xblock(payload: UpdateXBlockPayload) -> dict[str, Any]:
                 OLX or HTML markup to replace the XBlock body.
             metadata (dict, optional):
                 Metadata fields to update (e.g., display_name, weight, max_attempts).
+                Content is never sent here. In Open edX Studio, release dates, visibility, access and
+                grading settings are refused on every block. A block created in this reply takes any
+                other setting. A block that existed before takes its title, its content, and a
+                problem's max_attempts, showanswer, rerandomize and show_reset_button. Children are
+                never sent here: an order is changed with the reorder tools.
 
     Returns
     -------
     dict[str, Any]: A dictionary containing the XBlock update result
 
     """
-    call = CourseCall(payload.course_id, CourseAction.UPDATE, payload.locator)
+    settings = frozenset(payload.metadata or {})
+    block_type = get_block_type(payload.locator)
+    call = CourseCall(
+        payload.course_id,
+        CourseAction.UPDATE,
+        payload.locator,
+        fields=(frozenset({"data"}) if payload.data is not None else frozenset()) | settings,
+        setting_keys=settings,
+        root_attributes=get_problem_root_attributes(payload.data) if block_type == Component.PROBLEM else frozenset(),
+    )
     data = payload.data
-    if data is not None and get_block_type(payload.locator) == Component.HTML:
+    if data is not None and block_type == Component.HTML:
         data = _get_html_markup(data)
 
     async with await _open_client(call) as client:
         try:
-            response = await update_xblock_content(
-                client,
-                payload.course_id,
-                payload.locator,
-                data,
-                payload.metadata,
-            )
+            turn = get_studio_turn_or_none()
+            metadata = payload.metadata
+            if turn is not None:
+                data, metadata = _get_studio_update(payload.course_id, payload.locator, data, metadata)
+                await remember_before_change(client, payload.course_id, payload.locator, turn, None)
+            response = await update_xblock_content(client, payload.course_id, payload.locator, data, metadata)
+            if turn is not None:
+                await remember_change(client, payload.course_id, payload.locator, set(call.fields), turn)
             return {"response": response}
 
         except (LMSRequestError, AuthenticationError) as err:
             return _lms_error(err)
+        except ValueError as err:
+            return {"error": {"message": str(err)}}
+
+
+def _get_studio_update(
+    course_id: str, locator: str, data: str | None, metadata: dict[str, Any] | None
+) -> tuple[str | None, dict[str, Any] | None]:
+    """Return the content and settings of an update in a Studio turn, as Studio's own editors write them.
+
+    Asset links are written as ``/static/`` links. A problem whose OLX changes loses its markdown,
+    as when the author saves it from Studio's advanced editor, so the editor shows the new OLX.
+
+    Args:
+        course_id: The course key.
+        locator: The usage key of the block to update.
+        data: The content to write, or ``None`` when the update sets none.
+        metadata: The settings to write, or ``None``.
+
+    Returns:
+        The content and the settings to send to Studio.
+    """
+    if data is None:
+        return None, metadata
+    if get_block_type(locator) == Component.PROBLEM:
+        metadata = {**(metadata or {}), "markdown": None, "markdown_edited": False}
+    return get_portable_data(data, course_id), metadata
+
+
+async def openedx_reorder_unit_components(payload: ReorderUnitArgs) -> dict[str, Any]:
+    """
+    Put the components of an Open edX unit in a new order.
+
+    `children` lists the usage key of every component the unit holds now, each once, in the order
+    they should appear. Nothing is added or removed: an order that leaves out a component, adds one
+    or lists one twice is refused. Read the unit first to get its components.
+
+    Returns:
+        dict[str, Any]: `{"response": {"locator": <str>, "children": [<str>, ...]}}`, or `{"error": {...}}`.
+    """
+    if get_block_type(payload.unit_locator) != UNIT_CATEGORY:
+        return {"error": {"message": NOT_A_UNIT}}
+    return await _reorder_children(payload.course_id, payload.unit_locator, payload.children)
+
+
+async def openedx_reorder_outline_children(payload: ReorderOutlineArgs) -> dict[str, Any]:
+    """
+    Put the sections of an Open edX course, the subsections of a section or the units of a subsection in a new order.
+
+    `parent_locator` is the course block, a section or a subsection. `children` lists the usage key of
+    every block it holds now, each once, in the order they should appear. Nothing is added, removed
+    or moved to another parent: an order that leaves out a block, adds one or lists one twice is
+    refused. Read the course outline first to get the blocks.
+
+    Open edX makes the order of sections, subsections and units live for learners at once, as when
+    the author drags a block in Studio's outline. Change it only when the author asks for a new
+    order or a place, such as "at the start" or "after Week 1". To place a new block, create it,
+    then put it in place with this tool. A unit's components are put in order with the unit tool.
+
+    Returns:
+        dict[str, Any]: `{"response": {"locator": <str>, "children": [<str>, ...]}}`, or `{"error": {...}}`.
+    """
+    if get_block_type(payload.parent_locator) not in REORDERED_CATEGORIES - {UNIT_CATEGORY}:
+        return {"error": {"message": NOT_AN_OUTLINE_PARENT}}
+    return await _reorder_children(payload.course_id, payload.parent_locator, payload.children)
+
+
+async def _reorder_children(course_id: str, parent: str, children: list[str]) -> dict[str, Any]:
+    """Put the blocks a block holds in a new order, keeping the block as it was in a Studio turn.
+
+    The order must hold the same blocks the parent holds now, each once, so no block is added,
+    dropped or moved from another parent.
+    """
+    call = CourseCall(course_id, CourseAction.UPDATE, parent, fields=frozenset({"children"}))
+    parent_name, child_name = REORDERED_BLOCKS[get_block_type(parent)]
+    async with await _open_client(call) as client:
+        try:
+            current = [child.locator for child in await get_children(client, parent)]
+            if len(children) != len(current) or set(children) != set(current):
+                return {"error": {"message": REORDER_MISMATCH.format(child=child_name, parent=parent_name)}}
+            turn = get_studio_turn_or_none()
+            if turn is not None:
+                await remember_before_change(client, course_id, parent, turn, None)
+            await client.patch(client.studio_url, get_xblock_endpoint(course_id, parent), {"children": children})
+            if turn is not None:
+                await remember_change(client, course_id, parent, {"children"}, turn)
+            return {"response": {"locator": parent, "children": children}}
+
+        except (LMSRequestError, AuthenticationError) as err:
+            return _lms_error(err, prefix=f"Reordering the {parent_name} failed")
         except ValueError as err:
             return {"error": {"message": str(err)}}
 
@@ -1087,6 +1227,8 @@ OPENEDX_TOOLS = [
     Tool(openedx_create_xblock, category="openedx-course"),
     Tool(openedx_create_problem_or_html, category="openedx-course"),
     Tool(openedx_update_xblock, category="openedx-course"),
+    Tool(openedx_reorder_unit_components, category="openedx-course"),
+    Tool(openedx_reorder_outline_children, category="openedx-course"),
     Tool(openedx_publish_content, category="openedx-course"),
     Tool(openedx_get_course_tree_raw, category="openedx-course-tree"),
     Tool(openedx_get_block_contentstore, category="openedx-content-store"),

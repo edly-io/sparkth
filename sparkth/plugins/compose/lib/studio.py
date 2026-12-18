@@ -15,7 +15,7 @@ The plugin that opens Studio sessions tells Compose about the request in progres
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from typing import Self
+from typing import Any, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -102,7 +102,9 @@ class BlockChange(BaseModel):
         display_name: The block's title as the author sees it.
         parent_locator: The usage key of the block's parent; absent when it is not known.
         course_key: The course the block belongs to.
-        undone: Whether the change was undone after the turn, so the block is gone again.
+        undone: Whether the change was undone after the turn, so the block is as it was before.
+        changed_fields: The fields an update changed, such as ``data`` or ``display_name``; absent
+            for a block the turn created.
     """
 
     action: ChangeAction
@@ -112,6 +114,7 @@ class BlockChange(BaseModel):
     parent_locator: str | None = None
     course_key: str
     undone: bool = False
+    changed_fields: list[str] | None = None
 
 
 @dataclass
@@ -121,10 +124,13 @@ class StudioTurn:
     Attributes:
         context: Where in the course the author is. The turn may work in this course only.
         changes: Every block the turn's tools changed, in the order they changed them.
+        snapshots: What the tools keep about each changed block for themselves, by usage key, such
+            as the block as it was before. It is stored with the turn's reply and never sent.
     """
 
     context: StudioTurnContext
     changes: list[BlockChange] = field(default_factory=list)
+    snapshots: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def get_created_locators(self) -> set[str]:
         """Get the usage keys of the blocks this turn created.

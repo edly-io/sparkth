@@ -302,6 +302,7 @@ class TestAStreamedTurnWritesToTheOpenUnit:
             "parent_locator": UNIT,
             "course_key": COURSE_KEY,
             "undone": False,
+            "changed_fields": None,
         }
         assert {
             "done": False,

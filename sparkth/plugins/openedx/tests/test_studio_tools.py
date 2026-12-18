@@ -448,6 +448,7 @@ class TestWritesAreLimitedToTheOpenUnit:
                 "parent_locator": UNIT,
                 "course_key": COURSE_KEY,
                 "undone": False,
+                "changed_fields": None,
             }
         ]
 
@@ -496,13 +497,6 @@ class TestWritesAreLimitedToTheOpenUnit:
         assert result["error"]["status_code"] == 500
         assert turn is not None
         assert [change.locator for change in turn.changes] == [NEW_HTML]
-
-    async def test_a_block_that_existed_before_the_turn_is_not_updated(self) -> None:
-        await open_studio_session(get_context())
-        payload = UpdateXBlockPayload(course_id=COURSE_KEY, locator=EXISTING_HTML, data="<p>Changed</p>")
-
-        with pytest.raises(StudioToolRefused, match="can only change blocks it created in this reply"):
-            await openedx_update_xblock(payload)
 
     async def test_a_block_the_turn_created_can_be_updated(self) -> None:
         turn = await open_studio_session(get_context())
@@ -647,13 +641,6 @@ class TestTheOutlinePageWritesAnywhereInTheCourse:
 
         with pytest.raises(StudioToolRefused, match="does not belong to the course that is open"):
             await openedx_create_xblock(payload)
-
-    async def test_a_block_that_existed_before_the_turn_is_still_not_updated(self) -> None:
-        await open_studio_session(get_context("outline", None))
-        payload = UpdateXBlockPayload(course_id=COURSE_KEY, locator=EXISTING_HTML, data="<p>Changed</p>")
-
-        with pytest.raises(StudioToolRefused, match="can only change blocks it created in this reply"):
-            await openedx_update_xblock(payload)
 
     async def test_a_block_the_turn_created_can_be_renamed(self) -> None:
         turn = await open_studio_session(get_context("outline", None))

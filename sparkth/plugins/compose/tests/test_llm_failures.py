@@ -6,8 +6,9 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
-from langchain_core.messages import AIMessage
-from pydantic import TypeAdapter
+from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
+from langchain_core.outputs import ChatResult
+from pydantic import Field, TypeAdapter
 
 from sparkth.lib.audit import ToolFailureKind
 from sparkth.lib.llm import get_provider
@@ -15,7 +16,13 @@ from sparkth.lib.mcp.exceptions import ToolFailure
 from sparkth.lib.mcp.hooks import Tool
 from sparkth.lib.plugins import PluginNotConfiguredError
 from sparkth.lib.testing import ScriptedChatModel
-from sparkth.plugins.compose.constants import REPORT_STEP_OUTCOME_CALLBACK_NAME, TOOL_FAILED_UNEXPECTEDLY
+from sparkth.plugins.compose.constants import (
+    REPORT_STEP_OUTCOME_CALLBACK_NAME,
+    STUDIO_FAILED_CALL_NOTE,
+    TOOL_FAILED_UNEXPECTEDLY,
+)
+from sparkth.plugins.compose.lib.enums import ChangeAction
+from sparkth.plugins.compose.lib.studio import BlockChange, StudioTurn, StudioTurnContext
 from sparkth.plugins.compose.llm import complete_turn
 from sparkth.plugins.compose.tests.conftest import STUB_AGENT
 from sparkth.plugins.compose.tests.helpers import handing_off_to
@@ -226,3 +233,102 @@ async def test_an_agent_that_reports_its_step_failed_still_tells_the_author_why(
     )
 
     assert response["content"] == CLOSING_REPLY
+
+
+class RecordingChatModel(ScriptedChatModel):
+    """A scripted chat model that keeps the messages each of its calls was given."""
+
+    seen: list[list[BaseMessage]] = Field(default_factory=list)
+
+    def _generate(self, messages: list[BaseMessage], *args: Any, **kwargs: Any) -> ChatResult:
+        self.seen.append(list(messages))
+        return super()._generate(messages, *args, **kwargs)
+
+
+CREATED_SECTION = "block-v1:Acme+BIO101+2027+type@chapter+block@objectives"
+
+
+def get_studio_turn() -> StudioTurn:
+    """A Studio turn that created one section so far."""
+    context = StudioTurnContext.model_validate(
+        {"site_id": "edly-acme", "course_key": "course-v1:Acme+BIO101+2027", "surface": "outline"}
+    )
+    created = BlockChange(
+        action=ChangeAction.CREATED,
+        locator=CREATED_SECTION,
+        block_type="chapter",
+        display_name="Course Learning Objectives",
+        course_key="course-v1:Acme+BIO101+2027",
+    )
+    return StudioTurn(context=context, changes=[created])
+
+
+async def _failed_result_the_model_reads(
+    handler: Callable[..., Awaitable[dict[str, Any]]], name: str, monkeypatch: pytest.MonkeyPatch
+) -> str:
+    """The result the model reads of the one call to ``name`` a non-streamed turn makes."""
+    provider = get_provider("anthropic", "test-key", "claude-sonnet-5")
+    call = AIMessage(content="", tool_calls=[{"name": name, "args": {}, "id": "call_1"}])
+    model = RecordingChatModel(messages=iter([call, AIMessage("done")]), disable_streaming=True)
+    monkeypatch.setattr(provider, "_create_llm", lambda streaming=False, callbacks=None: model)
+
+    await complete_turn(
+        [{"role": "user", "content": "go"}],
+        provider,
+        50,
+        planner_setup=handing_off_to(replace(STUB_AGENT, tools=(Tool(handler),))),
+    )
+
+    results = [message for message in model.seen[-1] if isinstance(message, ToolMessage)]
+    return results[-1].text
+
+
+async def test_a_failed_call_in_a_studio_turn_tells_the_model_it_is_not_done(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """So the reply never says a failed step is done, and never creates again what the reply created."""
+    monkeypatch.setattr("sparkth.plugins.compose.llm.get_studio_turn_or_none", get_studio_turn)
+
+    result = await _failed_result_the_model_reads(rejecting_tool, "rejecting_tool", monkeypatch)
+
+    assert REPORTED_FAILURE in result
+    assert result.endswith(STUDIO_FAILED_CALL_NOTE.format(blocks=f'"Course Learning Objectives" ({CREATED_SECTION})'))
+
+
+async def test_a_failed_call_in_a_studio_turn_that_created_nothing_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
+    turn = get_studio_turn()
+    turn.changes = []
+    monkeypatch.setattr("sparkth.plugins.compose.llm.get_studio_turn_or_none", lambda: turn)
+
+    result = await _failed_result_the_model_reads(rejecting_tool, "rejecting_tool", monkeypatch)
+
+    assert result.endswith(STUDIO_FAILED_CALL_NOTE.format(blocks="none"))
+
+
+async def test_a_failed_call_outside_studio_gets_no_note(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("sparkth.plugins.compose.llm.get_studio_turn_or_none", lambda: None)
+
+    result = await _failed_result_the_model_reads(rejecting_tool, "rejecting_tool", monkeypatch)
+
+    assert result == f"Error executing tool 'rejecting_tool': {REPORTED_FAILURE}"
+
+
+async def test_a_call_that_worked_in_a_studio_turn_gets_no_note(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("sparkth.plugins.compose.llm.get_studio_turn_or_none", get_studio_turn)
+
+    result = await _failed_result_the_model_reads(lookup_course_one, "lookup_course_one", monkeypatch)
+
+    assert "Note from Sparkth" not in result
+
+
+async def lookup_course_one() -> dict[str, Any]:
+    """Look up the first course."""
+    return {"course_id": 1}
+
+
+async def test_the_author_still_sees_the_tool_output_without_the_note(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("sparkth.plugins.compose.llm.get_studio_turn_or_none", get_studio_turn)
+
+    execution = await _first_execution(rejecting_tool, "rejecting_tool", {}, monkeypatch)
+
+    assert execution["output"] == f"Error executing tool 'rejecting_tool': {REPORTED_FAILURE}"

@@ -58,6 +58,9 @@ CREATED_HTML = BlockChange(
     parent_locator=UNIT,
     course_key=COURSE_KEY,
 )
+# What a tool keeps about a change for itself: stored with the reply, never sent.
+SNAPSHOT = {"before": {"display_name": "kept server-side"}}
+
 CREATED_HTML_JSON = {
     "action": "created",
     "locator": NEW_HTML,
@@ -66,6 +69,7 @@ CREATED_HTML_JSON = {
     "parent_locator": UNIT,
     "course_key": COURSE_KEY,
     "undone": False,
+    "changed_fields": None,
 }
 
 pytestmark = pytest.mark.usefixtures("current_user", "fake_redis")
@@ -178,6 +182,7 @@ async def answer_after_writing(
     studio_turn = get_studio_turn_or_none()
     assert studio_turn is not None
     studio_turn.changes.extend(changes)
+    studio_turn.snapshots.update({change.locator: SNAPSHOT for change in changes})
     return get_turn_answer()
 
 
@@ -634,6 +639,10 @@ class TestTheChangeSet:
         assert response.json()["change_set"] == [CREATED_HTML_JSON]
         reply = (await stored_messages(session, response.json()["conversation_id"]))[-1]
         assert reply.change_set == [CREATED_HTML_JSON]
+        assert reply.change_snapshots == {CREATED_HTML.locator: SNAPSHOT}
+        assert "kept server-side" not in response.text
+        reloaded = await client.get(f"{START_CONVERSATION_URL}/{response.json()['conversation_id']}")
+        assert "kept server-side" not in reloaded.text
 
     async def test_a_turn_that_is_not_streamed_and_names_no_course_returns_no_change_set(
         self, client: AsyncClient, llm_config_id: int
