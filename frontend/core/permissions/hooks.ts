@@ -300,11 +300,10 @@ export function useLoadById<T>(
 }
 
 /**
- * Moves focus to the element shown under a key, such as the row "Show more" added or the one beside
- * a row just removed. `getRef(key)` marks the element; `focus(key)` asks for it once the page has
- * drawn, and does nothing when no element is shown under the key.
+ * Moves focus to a row or other element by its key, such as the row beside one just removed. Does
+ * nothing when no element has that key.
  */
-export function useFocusOnShow(): {
+export function useFocusByKey(): {
   getRef: (key: string) => (element: HTMLElement | null) => void;
   focus: (key: string) => void;
 } {

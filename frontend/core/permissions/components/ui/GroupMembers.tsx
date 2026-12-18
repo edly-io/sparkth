@@ -11,9 +11,9 @@ import {
   ListFooter,
   ListTable,
   NameCell,
-  SinceCell,
+  DateCell,
 } from "@/core/permissions/components/ui/ListTable";
-import { useFocusOnShow, usePagedList } from "@/core/permissions/hooks";
+import { useFocusByKey, usePagedList } from "@/core/permissions/hooks";
 
 /** How many members the list shows before offering more. */
 export const GROUP_MEMBERS_PAGE_SIZE = 50;
@@ -32,7 +32,7 @@ export function GroupMembers({ groupId, memberCount }: { groupId: number; member
     [groupId],
   );
   const { list, loadMore } = usePagedList(token, loadMembers, GROUP_MEMBERS_PAGE_SIZE);
-  const { getRef, focus } = useFocusOnShow();
+  const { getRef, focus } = useFocusByKey();
 
   if (list.status === "failed") return <Alert severity="error">{t("loadFailed")}</Alert>;
   if (list.status !== "loaded") {
@@ -60,7 +60,7 @@ export function GroupMembers({ groupId, memberCount }: { groupId: number; member
                   name={member.name}
                   detail={`@${member.username}`}
                 />
-                <SinceCell date={member.added_at} />
+                <DateCell date={member.added_at} />
               </>
             )}
           />

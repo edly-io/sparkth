@@ -2,12 +2,12 @@ import { describe, it, expect, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithIntl } from "@/tests/intl";
-import { useFocusOnShow } from "@/core/permissions/hooks";
+import { useFocusByKey } from "@/core/permissions/hooks";
 import {
   ListFooter,
   ListTable,
   NameCell,
-  SinceCell,
+  DateCell,
 } from "@/core/permissions/components/ui/ListTable";
 
 interface Person {
@@ -25,7 +25,7 @@ const COLUMNS = [{ label: "Person" }, { label: "Since", className: "w-48" }];
 
 /** The table of PEOPLE, with a button that focuses Omar's row. */
 function PeopleTable({ onRemove }: { onRemove?: (person: Person) => void }) {
-  const { getRef, focus } = useFocusOnShow();
+  const { getRef, focus } = useFocusByKey();
   return (
     <>
       <ListTable
@@ -37,7 +37,7 @@ function PeopleTable({ onRemove }: { onRemove?: (person: Person) => void }) {
         renderCells={(person) => (
           <>
             <NameCell avatar={<span>avatar</span>} name={person.name} detail={`#${person.id}`} />
-            <SinceCell date={person.joined} />
+            <DateCell date={person.joined} />
           </>
         )}
         action={
