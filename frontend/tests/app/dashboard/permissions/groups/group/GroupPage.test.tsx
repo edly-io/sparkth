@@ -21,10 +21,20 @@ const client = vi.hoisted(() => ({
   listGroupMembers: vi.fn(),
   removeGroupMember: vi.fn(),
   addGroupMembers: vi.fn(),
+  listGroupRoles: vi.fn(),
+  revokeGroupRoleAssignment: vi.fn(),
 }));
 vi.mock("@/core/permissions/client", () => client);
-const { getGroup, updateGroup, deleteGroup, listGroupMembers, removeGroupMember, addGroupMembers } =
-  client;
+const {
+  getGroup,
+  updateGroup,
+  deleteGroup,
+  listGroupMembers,
+  removeGroupMember,
+  addGroupMembers,
+  listGroupRoles,
+  revokeGroupRoleAssignment,
+} = client;
 const listUsers = vi.hoisted(() => vi.fn());
 vi.mock("@/core/users/client", () => ({ listUsers }));
 const checkPermissions = vi.hoisted(() => vi.fn());
@@ -47,11 +57,23 @@ const SARA = {
   added_at: "2026-10-20T09:00:00Z",
 };
 
+const COURSE_EDITOR = {
+  id: 9,
+  group_id: 5,
+  group_name: "Reviewers",
+  role_id: 3,
+  role_name: "course_editor",
+  scope: "global",
+  scope_object_id: null,
+  assigned_at: "2026-10-20T09:00:00Z",
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   nav.query = "id=5";
-  checkPermissions.mockResolvedValue([true, true, true, true, true]);
+  checkPermissions.mockResolvedValue([true, true, true, true, true, true]);
   listGroupMembers.mockResolvedValue([]);
+  listGroupRoles.mockResolvedValue([]);
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -112,7 +134,7 @@ describe("GroupPage", () => {
     expect(console.error).toHaveBeenCalled();
   });
 
-  it("asks whether the signed-in user may change and delete this group and change its members", async () => {
+  it("asks whether the signed-in user may change and delete this group, change its members and revoke roles", async () => {
     getGroup.mockResolvedValue(reviewers);
     renderWithIntl(<GroupPage />);
 
@@ -123,11 +145,12 @@ describe("GroupPage", () => {
       { permission: "group.member.remove", scope: "group", scopeObjectId: "5" },
       { permission: "group.member.add", scope: "group", scopeObjectId: "5" },
       { permission: "user.read", scope: "user" },
+      { permission: "role.revoke", scope: "role" },
     ]);
   });
 
   it("offers Edit and Delete group only to those who may", async () => {
-    checkPermissions.mockResolvedValue([true, false, false, false, false]);
+    checkPermissions.mockResolvedValue([true, false, false, false, false, false]);
     getGroup.mockResolvedValue(reviewers);
     renderWithIntl(<GroupPage />);
 
@@ -321,8 +344,8 @@ describe("GroupPage", () => {
   });
 
   it.each([
-    ["may not add members", [true, true, true, false, true]],
-    ["may not find users", [true, true, true, true, false]],
+    ["may not add members", [true, true, true, false, true, true]],
+    ["may not find users", [true, true, true, true, false, true]],
   ])("offers no Add members to someone who %s", async (_case, answers) => {
     checkPermissions.mockResolvedValue(answers);
     getGroup.mockResolvedValue(reviewers);
@@ -367,5 +390,47 @@ describe("GroupPage", () => {
     expect(await screen.findByRole("tab", { name: "Members (3)" })).toBeInTheDocument();
     expect(await screen.findByRole("row", { name: /Sara Ahmed/ })).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("shows the group's roles on a tab that says how many there are", async () => {
+    getGroup.mockResolvedValue({ ...reviewers, role_count: 1 });
+    listGroupRoles.mockResolvedValue([COURSE_EDITOR]);
+    renderWithIntl(<GroupPage />);
+
+    expect(await screen.findByRole("tab", { name: "Members (2)" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Roles (1)" }));
+
+    expect(await screen.findByRole("link", { name: "Course editor" })).toBeInTheDocument();
+    expect(listGroupRoles).toHaveBeenCalledWith("test-token", 5, expect.anything());
+  });
+
+  it("offers no Revoke to someone who may not revoke roles", async () => {
+    checkPermissions.mockResolvedValue([true, true, true, true, true, false]);
+    getGroup.mockResolvedValue({ ...reviewers, role_count: 1 });
+    listGroupRoles.mockResolvedValue([COURSE_EDITOR]);
+    renderWithIntl(<GroupPage />);
+
+    await userEvent.click(await screen.findByRole("tab", { name: "Roles (1)" }));
+
+    expect(await screen.findByRole("link", { name: "Course editor" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Revoke/ })).not.toBeInTheDocument();
+  });
+
+  it("counts one role fewer once a role is revoked", async () => {
+    getGroup.mockResolvedValue({ ...reviewers, role_count: 1 });
+    listGroupRoles.mockResolvedValue([COURSE_EDITOR]);
+    revokeGroupRoleAssignment.mockResolvedValue(undefined);
+    renderWithIntl(<GroupPage />);
+
+    await userEvent.click(await screen.findByRole("tab", { name: "Roles (1)" }));
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: "Revoke Course editor (Whole platform) from Reviewers",
+      }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
+
+    expect(await screen.findByRole("tab", { name: "Roles (0)" })).toBeInTheDocument();
+    expect(revokeGroupRoleAssignment).toHaveBeenCalledWith("test-token", 3, 9);
   });
 });

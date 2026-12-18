@@ -74,6 +74,25 @@ export async function listGroupMembers(
   );
 }
 
+/** The part of a group's roles one page asks for. */
+export type GroupRolePageQuery = NonNullable<
+  paths["/api/v1/permissions/groups/{group_id}/roles"]["get"]["parameters"]["query"]
+>;
+
+/** One page of the roles a group holds, oldest first. */
+export async function listGroupRoles(
+  token: string,
+  groupId: number,
+  page: GroupRolePageQuery,
+): Promise<GroupRoleAssignmentResponse[]> {
+  return call<GroupRoleAssignmentResponse[]>(() =>
+    api.GET("/api/v1/permissions/groups/{group_id}/roles", {
+      params: { path: { group_id: groupId }, query: page },
+      headers: bearer(token),
+    }),
+  );
+}
+
 /** Adds users to a group and returns their memberships. Someone already a member stays as they are. */
 export async function addGroupMembers(
   token: string,

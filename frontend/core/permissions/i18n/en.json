@@ -265,7 +265,8 @@
         "loadFailed": "Couldn't load the group. Try again later.",
         "tabs": {
           "label": "Group sections",
-          "members": "Members ({count, number})"
+          "members": "Members ({count, number})",
+          "roles": "Roles ({count, number})"
         }
       },
       "members": {
@@ -299,6 +300,28 @@
           "confirm": "Remove",
           "pending": "Removing",
           "failed": "Couldn't remove the member. Try again."
+        }
+      },
+      "roles": {
+        "label": "Roles",
+        "intro": "Every member of this group has these roles, in the place shown.",
+        "empty": "This group has no roles yet.",
+        "loading": "Loading the roles…",
+        "loadFailed": "Couldn't load the roles. Try again later.",
+        "showing": "Showing {shown, number} of {total, plural, one {# role} other {# roles}}",
+        "columns": {
+          "role": "Role",
+          "where": "Where it applies",
+          "actions": "Actions"
+        },
+        "revoke": {
+          "button": "Revoke",
+          "label": "Revoke {role} ({where}) from {group}",
+          "title": "Revoke {role} from {group}?",
+          "description": "Members of {group} will no longer have this role at: {where}. This takes effect right away.",
+          "confirm": "Revoke",
+          "pending": "Revoking",
+          "failed": "Couldn't revoke the role. Try again."
         }
       },
       "intro": "Everyone in a group gets the roles the group has. Open a group to manage its members and roles.",

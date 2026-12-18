@@ -16,6 +16,7 @@ import { AddMembersDialog } from "@/core/permissions/components/ui/AddMembersDia
 import { EditGroupDialog } from "@/core/permissions/components/ui/EditGroupDialog";
 import { GroupHeader } from "@/core/permissions/components/ui/GroupHeader";
 import { GroupMembers } from "@/core/permissions/components/ui/GroupMembers";
+import { GroupRoles } from "@/core/permissions/components/ui/GroupRoles";
 import { useLoadById } from "@/core/permissions/hooks";
 import { GROUPS_PATH } from "@/core/permissions/paths";
 import type { GroupUpdate } from "@/core/permissions/types";
@@ -23,7 +24,7 @@ import { useIdParam } from "@/lib/navigation/hooks";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
 
 /** The group page's tabs, in the order shown. */
-const TABS = ["members"] as const;
+const TABS = ["members", "roles"] as const;
 
 /**
  * A group's page: the group named by `id` in the address. It starts afresh when the address names
@@ -47,16 +48,15 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
   const [membersReloadKey, setMembersReloadKey] = useState(0);
   const [tab, setTab] = useState<(typeof TABS)[number]>("members");
   const groupScope = { scope: "group", scopeObjectId: String(groupId) };
-  const [canEdit, canDelete, canRemoveMembers, canAddMembers, canReadUsers] = usePermissionChecks(
-    groupId === null ? null : token,
-    [
+  const [canEdit, canDelete, canRemoveMembers, canAddMembers, canReadUsers, canRevokeRoles] =
+    usePermissionChecks(groupId === null ? null : token, [
       { permission: "group.update", ...groupScope },
       { permission: "group.delete", ...groupScope },
       { permission: "group.member.remove", ...groupScope },
       { permission: "group.member.add", ...groupScope },
       { permission: "user.read", scope: "user" },
-    ],
-  ).map((access) => access === "allowed");
+      { permission: "role.revoke", scope: "role" },
+    ]).map((access) => access === "allowed");
 
   switch (state.status) {
     case "missing":
@@ -132,7 +132,7 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
         <TabsList aria-label={t("detail.tabs.label")}>
           {TABS.map((key) => (
             <TabsTrigger key={key} value={key}>
-              {t(`detail.tabs.${key}`, { count: group.member_count })}
+              {t(`detail.tabs.${key}`, { count: counts[key] })}
             </TabsTrigger>
           ))}
         </TabsList>
@@ -154,6 +154,16 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
             reloadKey={membersReloadKey}
             onRemoved={() =>
               update((current) => ({ ...current, member_count: current.member_count - 1 }))
+            }
+          />
+        </TabsContent>
+        <TabsContent value="roles">
+          <GroupRoles
+            groupId={group.id}
+            roleCount={group.role_count}
+            canRevoke={canRevokeRoles}
+            onRevoked={() =>
+              update((current) => ({ ...current, role_count: current.role_count - 1 }))
             }
           />
         </TabsContent>
