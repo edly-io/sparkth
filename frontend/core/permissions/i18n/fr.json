@@ -354,6 +354,7 @@
     "assign": {
       "title": "Attribuer un rôle",
       "submit": "Attribuer le rôle",
+      "button": "Attribuer un rôle",
       "subtitle": "Choisissez qui reçoit l'accès, quel rôle, et où il s'applique.",
       "loading": "Chargement de la page…",
       "loadFailed": "Impossible de charger la page. Réessayez plus tard.",
@@ -442,7 +443,8 @@
         "title": "{role} attribué à {assignees} {scope, select, global {sur toute la plateforme} whitelist {pour la liste blanche d'inscription} plugin {dans le plugin {scopeObject}} group {dans le groupe {scopeObject}} role {pour le rôle {scopeObject}} user {dans les données de {scopeObject}} other {dans {scopeObject}}}.",
         "note": "Cela prend effet immédiatement et est enregistré dans le journal d'audit.",
         "back": "Retour à Personnes et accès",
-        "backToRole": "Retour à {role}"
+        "backToRole": "Retour à {role}",
+        "backToGroup": "Retour à {group}"
       },
       "users": {
         "label": "Trouver des utilisateurs",

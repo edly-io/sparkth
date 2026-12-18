@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Pencil, Trash2, UserPlus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
@@ -17,26 +18,26 @@ import { EditGroupDialog } from "@/core/permissions/components/ui/EditGroupDialo
 import { GroupHeader } from "@/core/permissions/components/ui/GroupHeader";
 import { GroupMembers } from "@/core/permissions/components/ui/GroupMembers";
 import { GroupRoles } from "@/core/permissions/components/ui/GroupRoles";
+import { GROUP_TABS } from "@/core/permissions/constants";
 import { useLoadById } from "@/core/permissions/hooks";
-import { GROUPS_PATH } from "@/core/permissions/paths";
-import type { GroupUpdate } from "@/core/permissions/types";
+import { GROUPS_PATH, getAssignRoleToGroupPath, getGroupPath } from "@/core/permissions/paths";
+import type { GroupTab, GroupUpdate } from "@/core/permissions/types";
 import { useIdParam } from "@/lib/navigation/hooks";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
 
-/** The group page's tabs, in the order shown. */
-const TABS = ["members", "roles"] as const;
-
 /**
- * A group's page: the group named by `id` in the address. It starts afresh when the address names
- * another group, so nothing left open carries over.
+ * A group's page: the group named by `id` in the address, open on the tab named by `tab`, else on
+ * Members. It starts afresh when the address names another group, so nothing left open carries over.
  */
 export default function GroupPage() {
   const groupId = useIdParam("id");
-  return <GroupDetails key={groupId} groupId={groupId} />;
+  const tabParam = useSearchParams()?.get("tab");
+  const firstTab = GROUP_TABS.find((key) => key === tabParam) ?? "members";
+  return <GroupDetails key={groupId} groupId={groupId} firstTab={firstTab} />;
 }
 
 /** A group, with the actions the viewer may take on it. Goes back to the groups after a delete. */
-function GroupDetails({ groupId }: { groupId: number | null }) {
+function GroupDetails({ groupId, firstTab }: { groupId: number | null; firstTab: GroupTab }) {
   const t = useTranslations("permissions.groups");
   const tPermissions = useTranslations("permissions");
   const router = useRouter();
@@ -46,17 +47,25 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
   const [deleting, setDeleting] = useState(false);
   const [addingMembers, setAddingMembers] = useState(false);
   const [membersReloadKey, setMembersReloadKey] = useState(0);
-  const [tab, setTab] = useState<(typeof TABS)[number]>("members");
+  const [tab, setTab] = useState(firstTab);
   const groupScope = { scope: "group", scopeObjectId: String(groupId) };
-  const [canEdit, canDelete, canRemoveMembers, canAddMembers, canReadUsers, canRevokeRoles] =
-    usePermissionChecks(groupId === null ? null : token, [
-      { permission: "group.update", ...groupScope },
-      { permission: "group.delete", ...groupScope },
-      { permission: "group.member.remove", ...groupScope },
-      { permission: "group.member.add", ...groupScope },
-      { permission: "user.read", scope: "user" },
-      { permission: "role.revoke", scope: "role" },
-    ]).map((access) => access === "allowed");
+  const [
+    canEdit,
+    canDelete,
+    canRemoveMembers,
+    canAddMembers,
+    canReadUsers,
+    canRevokeRoles,
+    canAssignRoles,
+  ] = usePermissionChecks(groupId === null ? null : token, [
+    { permission: "group.update", ...groupScope },
+    { permission: "group.delete", ...groupScope },
+    { permission: "group.member.remove", ...groupScope },
+    { permission: "group.member.add", ...groupScope },
+    { permission: "user.read", scope: "user" },
+    { permission: "role.revoke", scope: "role" },
+    { permission: "role.assign", scope: "role" },
+  ]).map((access) => access === "allowed");
 
   switch (state.status) {
     case "missing":
@@ -85,6 +94,12 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
     getGroup(token, group.id)
       .then((updated) => update((current) => (current.id === updated.id ? updated : current)))
       .catch((error: unknown) => console.error(`Reloading group ${group.id} failed:`, error));
+  };
+
+  // The address names the open tab, so a reload or a shared link opens on it.
+  const switchTab = (key: GroupTab) => {
+    setTab(key);
+    router.replace(getGroupPath(group.id, key), { scroll: false });
   };
 
   const confirmDelete = async () => {
@@ -128,9 +143,9 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
           )}
         </div>
       </div>
-      <Tabs value={tab} onValueChange={setTab} className="space-y-6">
+      <Tabs value={tab} onValueChange={switchTab} className="space-y-6">
         <TabsList aria-label={t("detail.tabs.label")}>
-          {TABS.map((key) => (
+          {GROUP_TABS.map((key) => (
             <TabsTrigger key={key} value={key}>
               {t(`detail.tabs.${key}`, { count: counts[key] })}
             </TabsTrigger>
@@ -157,7 +172,19 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
             }
           />
         </TabsContent>
-        <TabsContent value="roles">
+        <TabsContent value="roles" className="space-y-4">
+          <div className="flex items-center justify-between gap-4">
+            <p className="text-sm text-muted-foreground">{t("roles.intro")}</p>
+            {/* The Assign role page needs `user.read` too, as it searches users. */}
+            {canAssignRoles && canReadUsers && (
+              <Button asChild size="sm" className="shrink-0">
+                <Link href={getAssignRoleToGroupPath(group.id)}>
+                  <UserPlus className="mr-1 h-4 w-4" aria-hidden="true" />
+                  {tPermissions("assign.button")}
+                </Link>
+              </Button>
+            )}
+          </div>
           <GroupRoles
             groupId={group.id}
             roleCount={group.role_count}

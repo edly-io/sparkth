@@ -1,3 +1,5 @@
+import type { GroupTab } from "@/core/permissions/types";
+
 /** Where the People & access tab lives. */
 export const PEOPLE_AND_ACCESS_PATH = "/dashboard/permissions/people";
 
@@ -23,7 +25,13 @@ export function getAssignRolePath(roleId: number): string {
   return `${ASSIGN_ROLE_PATH}?role=${roleId}`;
 }
 
-/** Where the page of the group with `groupId` lives. */
-export function getGroupPath(groupId: number): string {
-  return `${GROUPS_PATH}/group?id=${groupId}`;
+/** The Assign role page's address, with a group already picked. */
+export function getAssignRoleToGroupPath(groupId: number): string {
+  return `${ASSIGN_ROLE_PATH}?group=${groupId}`;
+}
+
+/** Where the page of the group with `groupId` lives, opening on `tab` when given one. */
+export function getGroupPath(groupId: number, tab?: GroupTab): string {
+  const path = `${GROUPS_PATH}/group?id=${groupId}`;
+  return tab ? `${path}&tab=${tab}` : path;
 }

@@ -595,6 +595,89 @@ describe("AssignRolePage", () => {
     );
   });
 
+  it("opens on groups, with the group the link names already picked", async () => {
+    nav.query = "group=3";
+    renderWithIntl(<AssignRolePage />);
+
+    expect(await screen.findByRole("button", { name: "Groups" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("list", { name: "Selected groups" })).toHaveTextContent("CS staff");
+    expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+  });
+
+  it("opens on groups with none picked when the link names a group it doesn't offer", async () => {
+    nav.query = "group=99";
+    renderWithIntl(<AssignRolePage />);
+
+    expect(await screen.findByRole("button", { name: "Groups" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.queryByRole("list", { name: "Selected groups" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+  });
+
+  it("keeps the group the link names unpicked once it is removed", async () => {
+    nav.query = "group=3";
+    renderWithIntl(<AssignRolePage />);
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Remove CS staff from the list" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Users" }));
+    await userEvent.click(screen.getByRole("button", { name: "Groups" }));
+
+    expect(screen.queryByRole("list", { name: "Selected groups" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+  });
+
+  it("assigns to the group the link names, then leads back to the group's roles", async () => {
+    nav.query = "group=3";
+    renderWithIntl(<AssignRolePage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Next" }));
+    await pickRole(/Course author/);
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await userEvent.click(screen.getByRole("radio", { name: /Whole platform/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Assign role" }));
+
+    expect(assignRoleToGroups).toHaveBeenCalledWith("test-token", 5, [3], {
+      name: "global",
+      object: null,
+    });
+    expect(await screen.findByRole("link", { name: "Back to CS staff" })).toHaveAttribute(
+      "href",
+      "/dashboard/permissions/groups/group?id=3&tab=roles",
+    );
+  });
+
+  it("goes back to the group's Roles tab when it came from there", async () => {
+    nav.query = "group=3";
+    renderWithIntl(<AssignRolePage />);
+
+    expect(await screen.findByRole("link", { name: "Cancel" })).toHaveAttribute(
+      "href",
+      "/dashboard/permissions/groups/group?id=3&tab=roles",
+    );
+  });
+
+  it("picks both a role and a group the link names, and goes back to the role", async () => {
+    nav.query = "role=5&group=3";
+    renderWithIntl(<AssignRolePage />);
+
+    expect(await screen.findByRole("button", { name: "Groups" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("list", { name: "Selected groups" })).toHaveTextContent("CS staff");
+    expect(screen.getByRole("link", { name: "Cancel" })).toHaveAttribute(
+      "href",
+      "/dashboard/permissions/roles/role?id=5",
+    );
+  });
+
   it("links back to People & access to cancel", async () => {
     await renderLoaded();
 

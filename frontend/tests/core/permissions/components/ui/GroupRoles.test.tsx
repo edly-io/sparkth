@@ -93,9 +93,6 @@ describe("GroupRoles", () => {
     renderRoles({ roleCount: 0 });
 
     expect(await screen.findByText("This group has no roles yet.")).toBeInTheDocument();
-    expect(
-      screen.getByText("Every member of this group has these roles, in the place shown."),
-    ).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 

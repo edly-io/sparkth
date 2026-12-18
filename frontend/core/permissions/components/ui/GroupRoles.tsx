@@ -108,7 +108,6 @@ export function GroupRoles({
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">{t("intro")}</p>
       {list.entries.length === 0 && !list.hasNextPage && (
         <p
           ref={getRef(EMPTY_LIST_FOCUS_KEY)}
