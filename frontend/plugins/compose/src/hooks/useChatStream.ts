@@ -1,6 +1,8 @@
 import { useCallback, useRef, useState } from "react";
 import { requestConversationTurnStream, stopTurn } from "@/plugins/compose/src/client";
+import { getReplySections, getStreamedReplySections } from "@/plugins/compose/src/contextSections";
 import {
+  type ApiMessage,
   ChatMessage,
   PlanSnapshot,
   StreamStatusEvent,
@@ -24,6 +26,9 @@ interface UseChatStreamOptions {
   onNewConversation: (id: string) => void;
 }
 
+/** How long a section added to the context shows as scanning before it shows as confirmed. */
+const SECTION_SCANNING_MS = 600;
+
 function applyStatusEvent(
   event: StreamStatusEvent,
   assistantId: string,
@@ -33,23 +38,34 @@ function applyStatusEvent(
     setMessages((prev) => prev.map((msg) => (msg.id === assistantId ? change(msg) : msg)));
 
   switch (event.status) {
-    case "scanning_section": {
-      const { section } = event;
-      update((msg) => ({
-        ...msg,
-        statusPhase: undefined,
-        ragSections: [...(msg.ragSections ?? []), { ...section, state: "scanning" }],
-      }));
-      break;
-    }
-    case "section_confirmed": {
-      const { name } = event.section;
-      update((msg) => ({
-        ...msg,
-        ragSections: msg.ragSections?.map((s) =>
-          s.name === name ? { ...s, state: "confirmed" } : s,
-        ),
-      }));
+    case "context_updated": {
+      const sections = getReplySections(event) ?? [];
+      setMessages((prev) => {
+        const earlierSections = prev.flatMap((msg) =>
+          msg.id === assistantId ? [] : (msg.contextSections ?? []),
+        );
+        return prev.map((msg) =>
+          msg.id === assistantId
+            ? {
+                ...msg,
+                statusPhase: undefined,
+                contextSections: getStreamedReplySections(
+                  sections,
+                  msg.contextSections ?? [],
+                  earlierSections,
+                ),
+              }
+            : msg,
+        );
+      });
+      setTimeout(
+        () =>
+          update((msg) => ({
+            ...msg,
+            contextSections: msg.contextSections?.map((s) => ({ ...s, state: "confirmed" })),
+          })),
+        SECTION_SCANNING_MS,
+      );
       break;
     }
     case "generating": {
@@ -159,7 +175,7 @@ async function readStream(
   let buffer = "";
   let newConversationId: string | null = null;
   let hasError = false;
-  let doneRagSections: { type: string; name: string; source?: string }[] | null = null;
+  let doneContextSections: ChatMessage["contextSections"];
   let doneToolCalls: ToolCall[] | null = null;
   let donePrunedFileUsages: FileUsage[] | null = null;
   let doneStopped = false;
@@ -218,14 +234,8 @@ async function readStream(
         if (parsed.done) {
           if (parsed.conversation_id) newConversationId = String(parsed.conversation_id);
           if (parsed.content) assistantText = parsed.content;
-          const sections = (parsed.message as Record<string, unknown> | undefined)?.rag_sections;
-          if (Array.isArray(sections) && sections.length > 0) {
-            doneRagSections = sections as {
-              type: string;
-              name: string;
-              source?: string;
-            }[];
-          }
+          const sections = getReplySections((parsed.message ?? {}) as Partial<ApiMessage>);
+          if (sections?.length) doneContextSections = sections;
           const toolCallsFromDone = (parsed.message as Record<string, unknown> | undefined)
             ?.tool_calls;
           if (Array.isArray(toolCallsFromDone) && toolCallsFromDone.length > 0) {
@@ -256,7 +266,7 @@ async function readStream(
     assistantText,
     newConversationId,
     hasError,
-    doneRagSections,
+    doneContextSections,
     doneToolCalls,
     donePrunedFileUsages,
     doneStopped,
@@ -379,7 +389,7 @@ export function useChatStream({
           assistantText,
           newConversationId,
           hasError,
-          doneRagSections,
+          doneContextSections,
           doneToolCalls,
           donePrunedFileUsages,
           doneStopped,
@@ -400,12 +410,7 @@ export function useChatStream({
                     statusPhase: undefined,
                     stepLabel: undefined,
                     ...(finalPlan && { plan: finalPlan }),
-                    ...(doneRagSections && {
-                      ragSections: doneRagSections.map((s) => ({
-                        ...s,
-                        state: "confirmed" as const,
-                      })),
-                    }),
+                    ...(doneContextSections && { contextSections: doneContextSections }),
                     ...(doneToolCalls && { toolCalls: doneToolCalls }),
                     ...(donePrunedFileUsages && { prunedFileUsages: donePrunedFileUsages }),
                     ...(doneStopped && { stopped: true }),

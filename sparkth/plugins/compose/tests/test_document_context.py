@@ -19,7 +19,7 @@ from sparkth.lib.rag import (
     get_section_chunks,
 )
 from sparkth.plugins.compose.config import get_compose_settings
-from sparkth.plugins.compose.constants import NO_SECTION_MATCHED, SECTIONS_ADDED_HEADING
+from sparkth.plugins.compose.constants import NO_SECTION_ADDED, SECTIONS_ADDED_HEADING
 from sparkth.plugins.compose.context import documents
 from sparkth.plugins.compose.context.documents import ContextDocument, ContextSection, DocumentContext
 
@@ -128,18 +128,18 @@ async def test_a_section_already_in_the_context_is_listed_but_not_fetched_again(
 
 
 async def test_an_empty_selection_returns_nothing_matched() -> None:
-    assert await _add_and_summarize(DocumentContext(), SectionSelection()) == NO_SECTION_MATCHED
+    assert await _add_and_summarize(DocumentContext(), SectionSelection()) == NO_SECTION_ADDED
 
 
 async def test_a_section_the_document_lacks_returns_nothing_matched() -> None:
-    assert await _add_and_summarize(DocumentContext(), _select(SectionRef(chapter="Plants"))) == NO_SECTION_MATCHED
+    assert await _add_and_summarize(DocumentContext(), _select(SectionRef(chapter="Plants"))) == NO_SECTION_ADDED
 
 
 async def test_a_document_outside_the_readable_ones_adds_nothing() -> None:
     bind_readable_document_ids([])
     context = DocumentContext()
 
-    assert await _add_and_summarize(context, _select(NUCLEUS)) == NO_SECTION_MATCHED
+    assert await _add_and_summarize(context, _select(NUCLEUS)) == NO_SECTION_ADDED
     assert context.format() == ""
 
 

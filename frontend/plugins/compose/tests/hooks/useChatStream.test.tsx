@@ -28,9 +28,9 @@ function sseBody(payloads: Record<string, unknown>[]): ReadableStream<Uint8Array
 
 type AssistantSnapshot = Pick<ChatMessage, "statusPhase" | "streamedContent" | "stepLabel">;
 
-function runStream(payloads: Record<string, unknown>[]) {
+function runStream(payloads: Record<string, unknown>[], earlierMessages: ChatMessage[] = []) {
   requestConversationTurnStream.mockResolvedValue({ body: sseBody(payloads) });
-  let messages: ChatMessage[] = [];
+  let messages: ChatMessage[] = earlierMessages;
   const snapshots: AssistantSnapshot[] = [];
   const setMessages = (updater: ChatMessage[] | ((prev: ChatMessage[]) => ChatMessage[])) => {
     messages = typeof updater === "function" ? updater(messages) : updater;
@@ -161,6 +161,24 @@ describe("useChatStream — the plan and the running step", () => {
     expect(stream.assistant()?.prunedFileUsages).toEqual(prunedFileUsages);
   });
 
+  it("lists the sections in the finished reply's context", async () => {
+    const biology = {
+      document_id: 10,
+      name: "Biology.pdf",
+      sections: [{ chapter: "Cells", section: "Nucleus", subsection: null }],
+    };
+    const stream = runStream([
+      { token: "Here is the summary.", done: false },
+      { ...DONE, message: { context_documents: [biology] } },
+    ]);
+    await act(async () => {
+      await stream.send();
+    });
+    expect(stream.assistant()?.contextSections).toEqual([
+      { type: "section", name: "Cells / Nucleus", source: "Biology.pdf", state: "confirmed" },
+    ]);
+  });
+
   it("names the running step while the reply is written, then drops it", async () => {
     const stream = runStream([
       { status: "step", step_status: "Working on your course design…", done: false },
@@ -174,16 +192,79 @@ describe("useChatStream — the plan and the running step", () => {
     expect(stream.assistant()?.stepLabel).toBeUndefined();
   });
 
-  it("shows a section while it is scanned", async () => {
+  it("shows a section in the context as scanning, then confirmed", async () => {
     const stream = runStream([
-      { status: "scanning_section", section: { type: "chapter", name: "Light" }, done: false },
+      {
+        status: "context_updated",
+        context_documents: [
+          { document_id: 10, name: "Physics.pdf", sections: [{ chapter: "Light" }] },
+        ],
+        done: false,
+      },
     ]);
     await act(async () => {
       await stream.send();
     });
-    expect(stream.assistant()?.ragSections).toEqual([
-      { type: "chapter", name: "Light", state: "scanning" },
-    ]);
+    const section = { type: "chapter", name: "Light", source: "Physics.pdf" };
+    expect(stream.assistant()?.contextSections).toEqual([{ ...section, state: "scanning" }]);
+    await waitFor(() =>
+      expect(stream.assistant()?.contextSections).toEqual([{ ...section, state: "confirmed" }]),
+    );
+  });
+
+  it("shows a section listed under an earlier reply as confirmed at once", async () => {
+    const light = { type: "chapter", name: "Light", source: "Physics.pdf" };
+    const earlierReply: ChatMessage = {
+      id: "earlier",
+      role: "assistant",
+      content: "Light travels in waves.",
+      contextSections: [{ ...light, state: "confirmed" }],
+    };
+    const stream = runStream(
+      [
+        {
+          status: "context_updated",
+          context_documents: [
+            {
+              document_id: 10,
+              name: "Physics.pdf",
+              sections: [{ chapter: "Light" }, { chapter: "Sound" }],
+            },
+          ],
+          done: false,
+        },
+      ],
+      [earlierReply],
+    );
+    await act(async () => {
+      await stream.send();
+    });
+    expect(
+      stream
+        .replies()
+        .at(-1)
+        ?.contextSections?.map((s) => s.state),
+    ).toEqual(["confirmed", "scanning"]);
+  });
+
+  it("lists a section once when the context gains another", async () => {
+    const light = { chapter: "Light" };
+    const event = (sections: object[]) => ({
+      status: "context_updated",
+      context_documents: [{ document_id: 10, name: "Physics.pdf", sections }],
+      done: false,
+    });
+    const stream = runStream([event([light]), event([light, { chapter: "Sound" }])]);
+    await act(async () => {
+      await stream.send();
+    });
+    expect(stream.assistant()?.contextSections?.map((s) => s.name)).toEqual(["Light", "Sound"]);
+    await waitFor(() =>
+      expect(stream.assistant()?.contextSections?.map((s) => s.state)).toEqual([
+        "confirmed",
+        "confirmed",
+      ]),
+    );
   });
 });
 

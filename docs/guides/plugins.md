@@ -491,6 +491,8 @@ A tool is a plugin method registered with the `MCP_TOOLS` hook via a `Tool`
 (`sparkth/lib/mcp/hooks.py`). The tool's **name** is the method name, its **description**
 is the method's docstring, and its input schema is auto-generated from the signature.
 Register each tool in `__init__`; pass an optional `category` to group it.
+Pass `approval_required=True` for a tool whose calls should wait for a person's approval, such as one
+that deletes content. The MCP server runs a marked tool like any other.
 
 ```python
 class MyAppPlugin(SparkthPlugin):
