@@ -465,6 +465,8 @@ it. Settle these before declaring one:
   `OBJECTLESS_PERMISSION_SCOPES`. After you add, rename or remove a permission or a scope, run
   `make frontend.build.api` to regenerate them.
   `make test.frontend.api` fails while they are out of date.
+  A plugin that adds a scope also registers it in the `PLUGIN_PERMISSION_SCOPES` slot, so the
+  permissions pages can offer it (see [Frontend plugins](frontend-plugins.md#permissions-optional)).
 
 ## Extending the permission system
 
