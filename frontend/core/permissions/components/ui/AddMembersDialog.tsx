@@ -12,9 +12,10 @@ import {
   DialogTitle,
 } from "@/core/components/ui/Dialog";
 import { UserPicker } from "@/core/permissions/components/ui/UserPicker";
-import { MAX_ASSIGNEES } from "@/core/permissions/constants";
+import { MAX_MEMBERS_ADDED } from "@/core/permissions/constants";
 import type { SelectedUser } from "@/core/permissions/types";
 import { MIN_SEARCH_QUERY_LENGTH } from "@/core/users/constants";
+import { isForbiddenError, isNotFoundError } from "@/lib/api/errors";
 
 /** Lets Escape close the search's matches without closing the dialog. */
 function keepDialogOpen(event: KeyboardEvent) {
@@ -24,6 +25,12 @@ function keepDialogOpen(event: KeyboardEvent) {
   ) {
     event.preventDefault();
   }
+}
+
+/** The message for a failed add: why, when trying again can't help, else to try again. */
+function getAddFailedKey(error: unknown): "forbidden" | "notFound" | "failed" {
+  if (isForbiddenError(error)) return "forbidden";
+  return isNotFoundError(error) ? "notFound" : "failed";
 }
 
 /**
@@ -44,16 +51,16 @@ export function AddMembersDialog({
   const tForm = useTranslations("permissions.form");
   const [users, setUsers] = useState<SelectedUser[]>([]);
   const [adding, setAdding] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<ReturnType<typeof getAddFailedKey> | null>(null);
 
   const add = async () => {
     setAdding(true);
-    setFailed(false);
+    setFailure(null);
     try {
       await onAdd(users.map(({ id }) => id));
     } catch (error) {
       console.error(`Adding members to ${groupName} failed:`, error);
-      setFailed(true);
+      setFailure(getAddFailedKey(error));
       // After adding, the caller closes the dialog, so only a failure ends the busy state.
       setAdding(false);
     }
@@ -74,15 +81,15 @@ export function AddMembersDialog({
         <div className="space-y-4">
           <UserPicker
             label={tUsers("label")}
-            hint={tUsers("hint", { min: MIN_SEARCH_QUERY_LENGTH, max: MAX_ASSIGNEES })}
+            hint={tUsers("hint", { min: MIN_SEARCH_QUERY_LENGTH, max: MAX_MEMBERS_ADDED })}
             getNoMatches={(search) => t("noMatches", { search })}
-            multiple
+            max={MAX_MEMBERS_ADDED}
             selected={users}
             onChange={setUsers}
           />
-          {failed && (
+          {failure && (
             <p role="alert" className="text-sm text-error-600">
-              {t("failed")}
+              {t(failure)}
             </p>
           )}
           <DialogFooter>

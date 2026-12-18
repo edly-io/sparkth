@@ -384,7 +384,7 @@ describe("GroupPage", () => {
     renderWithIntl(<GroupPage />);
 
     const intro = await screen.findByText(
-      "Members get every role this group has, and lose them as soon as they are removed.",
+      "Members get every role this group has, and lose them as soon as they are removed from the group.",
     );
     expect(intro.parentElement).toContainElement(
       screen.getByRole("button", { name: "Add members" }),
@@ -447,7 +447,9 @@ describe("GroupPage", () => {
 
     await userEvent.click(await screen.findByRole("tab", { name: "Roles (1)" }));
     await userEvent.click(
-      await screen.findByRole("button", { name: "Revoke Course editor from Reviewers" }),
+      await screen.findByRole("button", {
+        name: "Revoke Course editor (Whole platform) from Reviewers",
+      }),
     );
     await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
 

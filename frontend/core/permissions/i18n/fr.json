@@ -287,7 +287,9 @@
           "noMatches": "Aucun utilisateur ne correspond à « {search} ». Un utilisateur a besoin d'un compte Sparkth pour rejoindre un groupe.",
           "submit": "Ajouter",
           "pending": "Ajout en cours",
-          "failed": "Impossible d'ajouter les membres. Réessayez."
+          "failed": "Impossible d'ajouter les membres. Réessayez.",
+          "forbidden": "Vous ne pouvez pas ajouter de membres à ce groupe.",
+          "notFound": "Le groupe ou un utilisateur choisi n'existe plus."
         },
         "remove": {
           "button": "Retirer",
@@ -314,7 +316,7 @@
         },
         "revoke": {
           "button": "Révoquer",
-          "label": "Révoquer {role} du groupe {group}",
+          "label": "Révoquer {role} ({where}) du groupe {group}",
           "title": "Révoquer {role} du groupe {group} ?",
           "description": "Les membres de {group} n'auront plus ce rôle à : {where}. Le changement est immédiat.",
           "confirm": "Révoquer",
@@ -443,7 +445,7 @@
         "searching": "Recherche…",
         "searchFailed": "Impossible de rechercher des utilisateurs. Réessayez.",
         "noMatches": "Aucun utilisateur ne correspond à « {search} ». Un utilisateur a besoin d'un compte Sparkth pour recevoir un rôle.",
-        "limitReached": "Vous avez ajouté {max, number} utilisateurs, le maximum pour une attribution.",
+        "limitReached": "Vous avez ajouté {max, number} utilisateurs, le maximum que vous pouvez ajouter à la fois.",
         "selectedLabel": "Utilisateurs choisis"
       },
       "plugins": {
