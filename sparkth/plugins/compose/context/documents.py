@@ -5,7 +5,7 @@ from dataclasses import dataclass, field, replace
 from sparkth.lib.llm import count_tokens
 from sparkth.lib.rag import DocumentSections, RetrievedChunk, SectionRef, SectionSelection, get_section_chunks
 from sparkth.plugins.compose.config import get_compose_settings
-from sparkth.plugins.compose.constants import NO_SECTION_MATCHED, SECTIONS_ADDED_HEADING
+from sparkth.plugins.compose.constants import NO_SECTION_ADDED, SECTIONS_ADDED_HEADING
 from sparkth.plugins.compose.context.source import ContextSource
 
 
@@ -117,7 +117,7 @@ class DocumentContext(ContextSource):
             section_selection: The sections a request needs.
 
         Returns:
-            The document name and headings of each selected section in the context, or that nothing matched,
+            The document name and headings of each selected section in the context, or that none was added,
             followed by why a document could not be read, if given.
         """
         selected = [
@@ -128,7 +128,7 @@ class DocumentContext(ContextSource):
             for context_section in self.sections
             if (context_section.document_id, context_section.section_ref) in selected
         ]
-        blocks = ["\n".join([SECTIONS_ADDED_HEADING, *lines]) if lines else NO_SECTION_MATCHED]
+        blocks = ["\n".join([SECTIONS_ADDED_HEADING, *lines]) if lines else NO_SECTION_ADDED]
         if section_selection.unavailable:
             blocks.append(section_selection.unavailable)
         return "\n\n".join(blocks)

@@ -8,15 +8,14 @@ those counts are lower bounds. ``compose.message_sent`` and ``compose.turn_faile
 detached tasks instead, so a failed turn still counts both its message and its failure.
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Literal, NamedTuple
+from typing import Any, Literal
 
 from fastapi import BackgroundTasks
 
 from sparkth.lib.analytics import AnalyticsEventSchema, PendingEvent, emit_event, emit_events
-from sparkth.lib.audit import ToolFailureKind
 from sparkth.lib.log import get_logger
 from sparkth.plugins.compose.analytics.events import (
     ComposeAttachmentUnusable,
@@ -30,29 +29,17 @@ from sparkth.plugins.compose.analytics.events import (
     ComposeTurnFailed,
     ComposeTurnServedV2,
     SearchResult,
-    StopPoint,
     ToolOutcome,
     TurnFailureCause,
 )
+from sparkth.plugins.compose.analytics.types import AnalyticsAttribution, ExecutedTool, ServedTurn, StreamedTurn
 from sparkth.plugins.compose.detached import detach
-from sparkth.plugins.compose.planner import TurnRouting
 from sparkth.plugins.compose.tools import tool_category
 
 logger = get_logger(__name__)
 
 
 AnalyticsEventBuilder = Callable[[], AnalyticsEventSchema]
-
-
-@dataclass(frozen=True)
-class AnalyticsAttribution:
-    """Who acted, and through which provider.
-
-    The only completion facts a self-emitting seam cannot derive from its own state.
-    """
-
-    provider: str
-    actor_id: str
 
 
 # The two completion paths report executions under different keys: the streaming
@@ -69,13 +56,6 @@ def _record_name(record: dict[str, Any]) -> str | None:
         if isinstance(value, str) and value:
             return value
     return None
-
-
-class ExecutedTool(NamedTuple):
-    """One tool execution: its name and how it failed, or ``None`` if it succeeded."""
-
-    name: str
-    failure: ToolFailureKind | None
 
 
 def executed_tools_from(records: list[dict[str, Any]]) -> list[ExecutedTool]:
@@ -170,63 +150,40 @@ async def emit_documents_detached(
     )
 
 
-async def emit_turn_served(
-    conversation_id: str,
-    attribution: AnalyticsAttribution,
-    model: str,
-    rag_used: bool,
-    streamed: bool,
-    executed_tools: list[ExecutedTool],
-    occurred_at: datetime,
-    routing: TurnRouting,
-    agents: Sequence[str],
-    routed_to_agent_in_progress: bool,
-    returned_to_planner: bool,
-    stopped_at: StopPoint | None = None,
-) -> None:
+async def emit_turn_served(attribution: AnalyticsAttribution, served_turn: ServedTurn) -> None:
     """Emit one served turn and one ``compose.tool_invoked`` per tool it executed.
 
     The events go out together, so they share a session and a failed served-turn write cannot drop the
     tool events behind it.
 
     Args:
-        conversation_id: The conversation the turn belongs to.
-        attribution: The author and the provider of the turn.
-        model: The model the agents ran on.
-        rag_used: Whether a step searched the attached documents.
-        streamed: Whether the reply was streamed.
-        executed_tools: The tools the turn executed.
-        occurred_at: When the reply was saved.
-        routing: Which agent gave the latest answer, if any, and whether the message was refused.
-        agents: The agents that worked on the turn, in order.
-        routed_to_agent_in_progress: Whether the message went straight to the agent working on a step in progress.
-        returned_to_planner: Whether an agent returned the message to the planner.
-        stopped_at: Where the author stopped the turn, or None.
+        attribution: The conversation, provider, model and author of the turn.
+        served_turn: What happened in the turn.
     """
     events = [
         ComposeTurnServedV2(
-            conversation_id=conversation_id,
+            conversation_id=attribution.conversation_id,
             provider=attribution.provider,
-            model=model,
-            streamed=streamed,
-            rag_used=rag_used,
-            tool_call_count=len(executed_tools),
-            stopped_at=stopped_at,
-            agent=routing.agent,
-            refused=routing.refused,
-            agents=list(agents),
-            routed_to_agent_in_progress=routed_to_agent_in_progress,
-            returned_to_planner=returned_to_planner,
+            model=attribution.model,
+            streamed=isinstance(served_turn, StreamedTurn),
+            rag_used=served_turn.rag_used,
+            tool_call_count=len(served_turn.executed_tools),
+            stopped_at=served_turn.stopped_at if isinstance(served_turn, StreamedTurn) else None,
+            agent=served_turn.routing.agent,
+            refused=served_turn.routing.refused,
+            agents=list(served_turn.agents),
+            routed_to_agent_in_progress=served_turn.routed_to_agent_in_progress,
+            returned_to_planner=served_turn.was_returned_to_planner,
         ),
         *(
             ComposeToolInvoked(
-                conversation_id=conversation_id,
+                conversation_id=attribution.conversation_id,
                 tool_name=tool.name,
                 tool_category=tool_category(tool.name),
                 outcome=ToolOutcome.SUCCEEDED if tool.failure is None else ToolOutcome.FAILED,
                 failure_kind=tool.failure,
             )
-            for tool in executed_tools
+            for tool in served_turn.executed_tools
         ),
     ]
     await emit_events(
@@ -236,7 +193,7 @@ async def emit_turn_served(
                 version=event.version,
                 payload=event.model_dump(mode="json"),
                 actor_id=attribution.actor_id,
-                occurred_at=occurred_at,
+                occurred_at=served_turn.occurred_at,
             )
             for event in events
         ]
@@ -296,33 +253,9 @@ class ComposeTurnAnalytics:
             )
         )
 
-    def schedule_turn_served(
-        self,
-        *,
-        rag_used: bool,
-        streamed: bool,
-        executed_tools: list[ExecutedTool],
-        occurred_at: datetime,
-        routing: TurnRouting,
-        agents: Sequence[str],
-        routed_to_agent_in_progress: bool,
-        returned_to_planner: bool,
-    ) -> None:
+    def schedule_turn_served(self, served_turn: ServedTurn) -> None:
         """Queue the served turn and its tool events as one task, through one session."""
-        self.background_tasks.add_task(
-            emit_turn_served,
-            conversation_id=self.conversation_id,
-            attribution=self.attribution,
-            model=self.model,
-            rag_used=rag_used,
-            streamed=streamed,
-            executed_tools=executed_tools,
-            occurred_at=occurred_at,
-            routing=routing,
-            agents=agents,
-            routed_to_agent_in_progress=routed_to_agent_in_progress,
-            returned_to_planner=returned_to_planner,
-        )
+        self.background_tasks.add_task(emit_turn_served, self.attribution, served_turn)
 
     def schedule_rag_search_completed(self, *, chunks_found: int, document_count: int, occurred_at: datetime) -> None:
         """Queue ``compose.rag_search_completed`` for a non-streamed search that returned."""
@@ -341,8 +274,8 @@ class ComposeTurnAnalytics:
 
     @property
     def attribution(self) -> AnalyticsAttribution:
-        """The two facts a self-emitting seam cannot derive; the streaming seam takes these."""
-        return AnalyticsAttribution(provider=self.provider, actor_id=self.actor_id)
+        """What every event of the request shares; the streaming seam takes these."""
+        return AnalyticsAttribution(self.conversation_id, self.provider, self.model, self.actor_id)
 
 
 @dataclass(frozen=True)

@@ -1,7 +1,7 @@
 """Find the objects of a permission scope.
 
 An object is found from its scope and its id. It holds what is stored under the id and gives its scope path.
-A set of such objects also gives the query condition that matches the records they cover.
+A set of such objects also gives their ids, and the query condition that matches the records they cover.
 """
 
 from collections.abc import Iterable
@@ -60,6 +60,23 @@ class PermissionScopeObject:
         if self.scope_object is not None:
             return self.scope_object.path
         return get_scope_path(self.permission_scope.name, self.scope_object_id, self.parent_path)
+
+
+def get_scope_object_ids(scope_objects: Iterable[PermissionScopeObject] | None) -> set[str] | None:
+    """Get the object ids that a set of scope objects names.
+
+    A scope object of an ancestor scope gives its id too. So the ids name the objects of one scope only when
+    that scope has no ancestor object, as a role or a group has none.
+
+    Args:
+        scope_objects: The scope objects, or ``None`` when every object is meant.
+
+    Returns:
+        The object ids, or ``None`` when every object is meant.
+    """
+    if scope_objects is None:
+        return None
+    return {scope_object.scope_object_id for scope_object in scope_objects}
 
 
 def parse_scope_ids(model: type[ScopeObjectMixin], scope_ids: Iterable[str]) -> dict[str, object]:

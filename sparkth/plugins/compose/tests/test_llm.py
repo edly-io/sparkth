@@ -544,6 +544,33 @@ async def test_selected_sections_never_show_and_the_planner_reads_them_in_the_co
     assert any(document_text in message.text for message in planner_model.seen[1])
 
 
+async def test_a_selection_is_reported_once_its_sections_are_in_the_context(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A selection reaches the stream after the context has the sections it selected."""
+    bind_current_user_id(1)
+    session.add(Document(id=7, user_id=1, name="Biology.pdf", status=DocumentStatus.READY))
+    session.add(DocumentChunk(id=1, source_name="Biology.pdf", chapter="Cells", content="Cells divide."))
+    session.add(DocumentChunkLink(document_id=7, chunk_id=1))
+    await session.commit()
+    section_selection = SectionSelection(
+        documents=[DocumentSections(document_id=7, sections=[SectionRef(chapter="Cells")])]
+    )
+    provider = _provider(ScriptedChatModel(messages=iter([_selecting(section_selection)])), monkeypatch)
+    planner_model = RecordingChatModel(
+        messages=iter([_calling(SELECTING_AGENT.name, {"request": "Find it"}), AIMessage("Found.")]),
+        disable_streaming=True,
+    )
+    planner = PlannerSetup([SELECTING_AGENT], planner_model, None)
+
+    turn = stream_turn(TURN, provider, 50, planner_setup=planner)
+    sections_in_context = [
+        len(planner.context.documents.sections) async for event in turn if event["type"] == "structured_reply"
+    ]
+
+    assert sections_in_context == [1]
+
+
 async def test_a_structured_reply_is_reported_on_the_stream(monkeypatch: pytest.MonkeyPatch) -> None:
     provider = _provider(ScriptedChatModel(messages=iter([_picked("1.2")])), monkeypatch)
     planner_model = RecordingChatModel(

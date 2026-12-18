@@ -1,8 +1,11 @@
+import type { FormEvent } from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 
 import { listPermissions } from "@/core/permissions/client";
 import {
+  useFormSubmit,
+  useLoadById,
   useOptionFilter,
   usePagedList,
   usePermissionList,
@@ -10,6 +13,7 @@ import {
 } from "@/core/permissions/hooks";
 import type { PermissionResponse } from "@/core/permissions/types";
 import { checkPermissions } from "@/lib/permissions/client";
+import { ApiRequestError } from "@/lib/api";
 
 vi.mock("@/core/permissions/client", () => ({ listPermissions: vi.fn() }));
 vi.mock("@/lib/permissions/client", () => ({ checkPermissions: vi.fn() }));
@@ -328,5 +332,205 @@ describe("useOptionFilter", () => {
 
     expect(result.current.search).toBe("  AN ");
     expect(result.current.matching).toEqual(["Banana"]);
+  });
+});
+
+describe("useFormSubmit", () => {
+  const NAME_TAKEN = "That name is taken.";
+  const submitEvent = () => ({ preventDefault: vi.fn() }) as unknown as FormEvent;
+
+  it("runs the save instead of submitting the page, and reports nothing when it succeeds", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const event = submitEvent();
+    const { result } = renderHook(() => useFormSubmit(NAME_TAKEN));
+
+    await act(() => result.current.handleSubmit(save)(event));
+
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(save).toHaveBeenCalled();
+    expect(result.current).toMatchObject({ nameError: undefined, failed: false });
+  });
+
+  it("is submitting while the save runs, and stays so once it succeeds", async () => {
+    let finish = () => {};
+    const save = () => new Promise<void>((resolve) => (finish = resolve));
+    const { result } = renderHook(() => useFormSubmit(NAME_TAKEN));
+
+    let submitted: Promise<void> = Promise.resolve();
+    act(() => {
+      submitted = result.current.handleSubmit(save)(submitEvent());
+    });
+    expect(result.current.submitting).toBe(true);
+
+    await act(async () => {
+      finish();
+      await submitted;
+    });
+    expect(result.current.submitting).toBe(true);
+  });
+
+  it("puts the taken-name message under the name when the name is taken", async () => {
+    const save = vi
+      .fn()
+      .mockRejectedValue(new ApiRequestError({ message: "taken", fieldErrors: {} }, 409));
+    const { result } = renderHook(() => useFormSubmit(NAME_TAKEN));
+
+    await act(() => result.current.handleSubmit(save)(submitEvent()));
+
+    expect(result.current).toMatchObject({
+      submitting: false,
+      nameError: NAME_TAKEN,
+      failed: false,
+    });
+  });
+
+  it("reports and logs any other failure", async () => {
+    const logError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const failure = new Error("boom");
+    const { result } = renderHook(() => useFormSubmit(NAME_TAKEN));
+
+    await act(() => result.current.handleSubmit(() => Promise.reject(failure))(submitEvent()));
+
+    expect(result.current).toMatchObject({
+      submitting: false,
+      nameError: undefined,
+      failed: true,
+    });
+    expect(logError).toHaveBeenCalledWith("Saving the form failed:", failure);
+  });
+
+  it.each([
+    ["a taken name", new ApiRequestError({ message: "taken", fieldErrors: {} }, 409)],
+    ["any other failure", new Error("boom")],
+  ])("clears %s when submitting again", async (_, failure) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { result } = renderHook(() => useFormSubmit(NAME_TAKEN));
+
+    await act(() => result.current.handleSubmit(() => Promise.reject(failure))(submitEvent()));
+    await act(() => result.current.handleSubmit(() => Promise.resolve())(submitEvent()));
+
+    expect(result.current).toMatchObject({ nameError: undefined, failed: false });
+  });
+});
+
+type Course = { id: number; title: string };
+
+const load = vi.fn<(token: string, id: number) => Promise<Course>>();
+
+function renderLoader(token: string | null, id: number | null) {
+  return renderHook(({ token, id }) => useLoadById(token, id, load, "course"), {
+    initialProps: { token, id },
+  });
+}
+
+describe("useLoadById", () => {
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  it("loads the item with the token and id, and is loading until it arrives", async () => {
+    load.mockResolvedValue({ id: 4, title: "Algebra" });
+    const { result } = renderLoader("test-token", 4);
+
+    expect(result.current.state).toEqual({ status: "loading" });
+    await waitFor(() =>
+      expect(result.current.state).toEqual({
+        status: "loaded",
+        value: { id: 4, title: "Algebra" },
+      }),
+    );
+    expect(load).toHaveBeenCalledWith("test-token", 4);
+  });
+
+  it("is missing, without loading, when there is no id", () => {
+    const { result } = renderLoader("test-token", null);
+
+    expect(result.current.state).toEqual({ status: "missing" });
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it("keeps loading, without asking, until there is a token", () => {
+    const { result } = renderLoader(null, 4);
+
+    expect(result.current.state).toEqual({ status: "loading" });
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["does not exist", 404],
+    ["has an id nothing can have", 422],
+    ["is refused to the signed-in user", 403],
+  ])("is missing, and logs nothing, when the item %s", async (_, status) => {
+    load.mockRejectedValue(new ApiRequestError({ message: "no", fieldErrors: {} }, status));
+    const { result } = renderLoader("test-token", 4);
+
+    await waitFor(() => expect(result.current.state).toEqual({ status: "missing" }));
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it("fails, and logs the error under the item's name, when loading fails any other way", async () => {
+    const error = new Error("boom");
+    load.mockRejectedValue(error);
+    const { result } = renderLoader("test-token", 4);
+
+    await waitFor(() => expect(result.current.state).toEqual({ status: "failed" }));
+    expect(console.error).toHaveBeenCalledWith("Loading course 4 failed:", error);
+  });
+
+  it("loads again when the id changes, ignoring an answer for the last id", async () => {
+    let finishFirst: (course: Course) => void = () => {};
+    load.mockImplementationOnce(() => new Promise((resolve) => (finishFirst = resolve)));
+    load.mockResolvedValueOnce({ id: 5, title: "Biology" });
+    const { result, rerender } = renderLoader("test-token", 4);
+
+    rerender({ token: "test-token", id: 5 });
+    expect(result.current.state).toEqual({ status: "loading" });
+    await waitFor(() => expect(result.current.state.status).toBe("loaded"));
+    act(() => finishFirst({ id: 4, title: "Algebra" }));
+
+    expect(result.current.state).toEqual({
+      status: "loaded",
+      value: { id: 5, title: "Biology" },
+    });
+  });
+
+  it("changes the loaded item with update, and nothing while there is none", async () => {
+    load.mockResolvedValue({ id: 4, title: "Algebra" });
+    const { result } = renderLoader("test-token", 4);
+
+    act(() => result.current.update((course) => ({ ...course, title: "Too early" })));
+    expect(result.current.state).toEqual({ status: "loading" });
+
+    await waitFor(() => expect(result.current.state.status).toBe("loaded"));
+    act(() => result.current.update((course) => ({ ...course, title: "Geometry" })));
+
+    expect(result.current.state).toEqual({
+      status: "loaded",
+      value: { id: 4, title: "Geometry" },
+    });
+  });
+
+  it("loads again when the token changes", async () => {
+    load.mockResolvedValue({ id: 4, title: "Algebra" });
+    const { result, rerender } = renderLoader("test-token", 4);
+    await waitFor(() => expect(result.current.state.status).toBe("loaded"));
+
+    rerender({ token: "other-token", id: 4 });
+
+    await waitFor(() => expect(load).toHaveBeenCalledWith("other-token", 4));
+  });
+
+  it("ignores, and does not log, a failure for the last id", async () => {
+    let failFirst: (error: Error) => void = () => {};
+    load.mockImplementationOnce(() => new Promise((_, reject) => (failFirst = reject)));
+    load.mockResolvedValueOnce({ id: 5, title: "Biology" });
+    const { result, rerender } = renderLoader("test-token", 4);
+
+    rerender({ token: "test-token", id: 5 });
+    await waitFor(() => expect(result.current.state.status).toBe("loaded"));
+    await act(async () => failFirst(new Error("boom")));
+
+    expect(result.current.state.status).toBe("loaded");
+    expect(console.error).not.toHaveBeenCalled();
   });
 });

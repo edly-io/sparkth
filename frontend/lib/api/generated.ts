@@ -4759,27 +4759,49 @@ export interface operations {
                          */
                         status: "generating";
                     } | {
+                        /** Context Documents */
+                        context_documents: {
+                            /**
+                             * Document Id
+                             * @description The document's id.
+                             */
+                            document_id: number;
+                            /** Name */
+                            name: string;
+                            /**
+                             * Sections
+                             * @description The sections the request needs.
+                             */
+                            sections: {
+                                /**
+                                 * Chapter
+                                 * @description The chapter title
+                                 */
+                                chapter?: string | null;
+                                /**
+                                 * Section
+                                 * @description The section title
+                                 */
+                                section?: string | null;
+                                /**
+                                 * Subsection
+                                 * @description The subsection title
+                                 */
+                                subsection?: string | null;
+                            }[];
+                        }[];
                         /**
                          * Done
                          * @default false
                          * @constant
                          */
                         done: false;
-                        /** RagSection */
-                        section: {
-                            /** Name */
-                            name: string;
-                            /** Source */
-                            source?: string | null;
-                            /** Type */
-                            type: string;
-                        };
                         /**
-                         * DocumentSectionProcessingStatus
-                         * @description What a streamed reply does with a document section.
-                         * @enum {string}
+                         * Status
+                         * @default context_updated
+                         * @constant
                          */
-                        status: "scanning_section" | "section_confirmed";
+                        status: "context_updated";
                     } | {
                         /**
                          * Done
@@ -5053,27 +5075,49 @@ export interface operations {
                          */
                         status: "generating";
                     } | {
+                        /** Context Documents */
+                        context_documents: {
+                            /**
+                             * Document Id
+                             * @description The document's id.
+                             */
+                            document_id: number;
+                            /** Name */
+                            name: string;
+                            /**
+                             * Sections
+                             * @description The sections the request needs.
+                             */
+                            sections: {
+                                /**
+                                 * Chapter
+                                 * @description The chapter title
+                                 */
+                                chapter?: string | null;
+                                /**
+                                 * Section
+                                 * @description The section title
+                                 */
+                                section?: string | null;
+                                /**
+                                 * Subsection
+                                 * @description The subsection title
+                                 */
+                                subsection?: string | null;
+                            }[];
+                        }[];
                         /**
                          * Done
                          * @default false
                          * @constant
                          */
                         done: false;
-                        /** RagSection */
-                        section: {
-                            /** Name */
-                            name: string;
-                            /** Source */
-                            source?: string | null;
-                            /** Type */
-                            type: string;
-                        };
                         /**
-                         * DocumentSectionProcessingStatus
-                         * @description What a streamed reply does with a document section.
-                         * @enum {string}
+                         * Status
+                         * @default context_updated
+                         * @constant
                          */
-                        status: "scanning_section" | "section_confirmed";
+                        status: "context_updated";
                     } | {
                         /**
                          * Done

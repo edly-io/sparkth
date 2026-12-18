@@ -1,11 +1,12 @@
 import { Dispatch, SetStateAction, useCallback, useEffect, useRef, useState } from "react";
-import { ApiRequestError, isNotFoundError } from "@/lib/api/errors";
+import { isForbiddenError, isNotFoundError } from "@/lib/api/errors";
 import {
   getConversation,
   getConversationAttachments,
   getConversationUploadedFiles,
   getLastMessage,
 } from "@/plugins/compose/src/client";
+import { getReplySections } from "@/plugins/compose/src/contextSections";
 import {
   type ApiMessage,
   ChatMessage,
@@ -58,8 +59,7 @@ const WELCOME_MESSAGE: ChatMessage = {
 
 // Compose refuses someone else's chat with a 403: to the author, that chat does not exist either.
 function getLoadError(error: unknown): ConversationLoadError {
-  const refused = error instanceof ApiRequestError && error.status === 403;
-  return isNotFoundError(error) || refused ? "notFound" : "failed";
+  return isNotFoundError(error) || isForbiddenError(error) ? "notFound" : "failed";
 }
 
 interface UseConversationResult {
@@ -159,12 +159,7 @@ export function useConversation(
                     },
                   ]
                 : undefined,
-            ragSections: m.rag_sections
-              ? m.rag_sections.map((s) => ({
-                  ...s,
-                  state: "confirmed" as const,
-                }))
-              : undefined,
+            contextSections: getReplySections(m),
             toolCalls: m.tool_calls ?? undefined,
             prunedFileUsages: m.pruned_file_usages ?? undefined,
             plan: m.plan ?? undefined,
@@ -307,12 +302,7 @@ export function useConversation(
               id: String(lastApiMsg.id),
               role: "assistant" as const,
               content: lastApiMsg.content,
-              ragSections: lastApiMsg.rag_sections
-                ? lastApiMsg.rag_sections.map((s) => ({
-                    ...s,
-                    state: "confirmed" as const,
-                  }))
-                : undefined,
+              contextSections: getReplySections(lastApiMsg),
               toolCalls: lastApiMsg.tool_calls ?? undefined,
               prunedFileUsages: lastApiMsg.pruned_file_usages ?? undefined,
               plan: lastApiMsg.plan ?? undefined,

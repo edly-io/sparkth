@@ -41,14 +41,11 @@
       "empty": "Aucun rôle n'a encore été attribué.",
       "noMatches": "Aucune attribution correspondante.",
       "showing": "{shown, number} sur {total, number} affichés",
-      "more": "Afficher plus",
-      "moreFailed": "Impossible d'en charger plus. Réessayez.",
       "caption": "Qui a accès",
       "assignee": "Attribué à",
       "role": "Rôle",
       "where": "Où il s'applique",
       "how": "Mode d'attribution",
-      "since": "Depuis",
       "roles": "Rôles",
       "actions": "Actions",
       "revoke": {
@@ -98,8 +95,6 @@
         "compare": "Comparer les autorisations"
       },
       "form": {
-        "name": "Nom",
-        "description": "Description",
         "nameTaken": "Un rôle porte déjà ce nom."
       },
       "compare": {
@@ -187,11 +182,9 @@
           "peopleFailed": "Impossible de charger les personnes ayant ce rôle. Réessayez plus tard.",
           "moreGroups": "Afficher plus de groupes",
           "morePeople": "Afficher plus de personnes",
-          "moreFailed": "Impossible d'en charger plus. Réessayez.",
           "columns": {
             "assignee": "Attribué à",
             "where": "Où il s'applique",
-            "since": "Depuis",
             "actions": "Actions"
           },
           "where": {
@@ -250,13 +243,68 @@
             "noMatches": "Aucune modification sur cette période."
           }
         }
-      },
+      }
+    },
+    "form": {
+      "name": "Nom",
+      "description": "Description",
       "cancel": "Annuler"
+    },
+    "list": {
+      "more": "Afficher plus",
+      "moreFailed": "Impossible d'en charger plus. Réessayez.",
+      "since": "Depuis"
     },
     "groups": {
       "label": "Groupes",
       "empty": "Aucun groupe pour l'instant.",
-      "loadFailed": "Impossible de charger les groupes. Réessayez plus tard."
+      "loadFailed": "Impossible de charger les groupes. Réessayez plus tard.",
+      "counts": "{members, plural, one {# membre} other {# membres}} · {roles, plural, one {# rôle} other {# rôles}}",
+      "detail": {
+        "notFound": "Ce groupe n'existe pas.",
+        "loadFailed": "Impossible de charger le groupe. Réessayez plus tard.",
+        "tabs": {
+          "label": "Sections du groupe",
+          "members": "Membres ({count, number})"
+        }
+      },
+      "members": {
+        "label": "Membres",
+        "intro": "Les membres reçoivent tous les rôles de ce groupe.",
+        "empty": "Ce groupe n'a pas encore de membres.",
+        "loading": "Chargement des membres…",
+        "loadFailed": "Impossible de charger les membres. Réessayez plus tard.",
+        "showing": "Affichage de {shown, number} sur {total, plural, one {# membre} other {# membres}}",
+        "columns": {
+          "member": "Membre"
+        }
+      },
+      "intro": "Chaque membre d'un groupe reçoit les rôles du groupe. Ouvrez un groupe pour gérer ses membres et ses rôles.",
+      "create": {
+        "button": "Créer un groupe",
+        "title": "Créer un groupe",
+        "intro": "Nommez-le d'après les personnes qui en font partie.",
+        "submit": "Créer",
+        "failed": "Impossible de créer le groupe. Réessayez."
+      },
+      "edit": {
+        "button": "Modifier",
+        "title": "Modifier le groupe",
+        "save": "Enregistrer",
+        "failed": "Impossible d'enregistrer le groupe. Réessayez."
+      },
+      "delete": {
+        "button": "Supprimer",
+        "title": "Supprimer {name} ?",
+        "holders": "Ce groupe compte {members, plural, one {# membre} other {# membres}} et {roles, plural, one {# rôle} other {# rôles}}. Ses membres perdront les rôles qu'il leur donne. Cette action est irréversible.",
+        "nobody": "{members, plural, =0 {{roles, plural, =0 {Ce groupe n'a ni membres ni rôles.} one {Ce groupe n'a aucun membre et compte # rôle.} other {Ce groupe n'a aucun membre et compte # rôles.}}} one {Ce groupe compte # membre et aucun rôle.} other {Ce groupe compte # membres et aucun rôle.}} Cette action est irréversible.",
+        "confirm": "Supprimer",
+        "pending": "Suppression",
+        "failed": "Impossible de supprimer le groupe. Réessayez."
+      },
+      "form": {
+        "nameTaken": "Un groupe porte déjà ce nom."
+      }
     },
     "assign": {
       "title": "Attribuer un rôle",
@@ -339,7 +387,6 @@
       },
       "next": "Suivant",
       "back": "Retour",
-      "cancel": "Annuler",
       "errors": {
         "alreadyAssigned": "Un utilisateur ou un groupe sélectionné a déjà ce rôle dans cette portée, donc rien n'a été attribué. Revenez à la première étape et retirez-le.",
         "notAllowedAtScope": "Une permission de ce rôle ne peut pas être donnée dans la portée choisie. Choisissez une autre portée.",

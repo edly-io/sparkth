@@ -23,7 +23,6 @@ from sparkth.api.v1.permissions.schemas import (
     GroupRoleAssignmentResponse,
     GroupUpdate,
 )
-from sparkth.api.v1.permissions.utils import get_scope_object_ids
 from sparkth.core.permissions import groups as group_engine
 from sparkth.core.permissions.models import Group
 from sparkth.core.permissions.roles import list_roles
@@ -35,6 +34,7 @@ from sparkth.lib.permissions import (
     GROUP_MEMBER_REMOVE,
     GROUP_READ,
     GROUP_UPDATE,
+    get_scope_object_ids,
     object_id_str_to_int,
 )
 from sparkth.lib.permissions.scopes import GROUP, PermissionScopeObject
