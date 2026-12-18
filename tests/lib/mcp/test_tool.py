@@ -36,3 +36,8 @@ def test_input_schema_matches_generator() -> None:
 def test_category_defaults_none_and_is_stored() -> None:
     assert Tool(handler_with_doc).category is None
     assert Tool(handler_with_doc, category="things").category == "things"
+
+
+def test_approval_required_defaults_false_and_is_stored() -> None:
+    assert Tool(handler_with_doc).approval_required is False
+    assert Tool(handler_with_doc, approval_required=True).approval_required is True
