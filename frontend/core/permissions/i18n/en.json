@@ -212,12 +212,7 @@
         },
         "history": {
           "label": "Role history",
-          "loading": "Loading the history…",
-          "failed": "Couldn't load the history. Try again later.",
           "empty": "No changes recorded for this role yet.",
-          "more": "Show more",
-          "loadingMore": "Loading",
-          "moreFailed": "Couldn't load more. Try again.",
           "events": {
             "created": "<strong>{actor}</strong> created the role",
             "updated": "<strong>{actor}</strong> updated the role",
@@ -230,18 +225,7 @@
             "revoked": "<strong>{actor}</strong> revoked the role from <strong>{name}</strong>",
             "other": "<strong>{actor}</strong> made another change"
           },
-          "unknownPerson": "person #{id}",
-          "deletedGroup": "a deleted group",
-          "filter": {
-            "label": "Filter history",
-            "placeholder": "Filter by date, e.g. from:2026-12-01 to:2026-12-15",
-            "clear": "Clear filter",
-            "suggestions": "Filter suggestions",
-            "from": "On or after a date, as YYYY-MM-DD",
-            "to": "On or before a date, as YYYY-MM-DD",
-            "invalid": "Enter valid dates as YYYY-MM-DD. The start date must be on or before the end date.",
-            "noMatches": "No changes in this period."
-          }
+          "deletedGroup": "a deleted group"
         }
       }
     },
@@ -255,6 +239,24 @@
       "moreFailed": "Couldn't load more. Try again.",
       "since": "Since"
     },
+    "history": {
+      "loading": "Loading the history…",
+      "failed": "Couldn't load the history. Try again later.",
+      "more": "Show more",
+      "loadingMore": "Loading",
+      "moreFailed": "Couldn't load more. Try again.",
+      "filter": {
+        "label": "Filter history",
+        "placeholder": "Filter by date, e.g. from:2026-12-01 to:2026-12-15",
+        "clear": "Clear filter",
+        "suggestions": "Filter suggestions",
+        "from": "On or after a date, as YYYY-MM-DD",
+        "to": "On or before a date, as YYYY-MM-DD",
+        "invalid": "Enter valid dates as YYYY-MM-DD. The start date must be on or before the end date.",
+        "noMatches": "No changes in this period."
+      },
+      "unknownPerson": "person #{id}"
+    },
     "groups": {
       "label": "Groups",
       "empty": "No groups yet.",
@@ -266,7 +268,24 @@
         "tabs": {
           "label": "Group sections",
           "members": "Members ({count, number})",
-          "roles": "Roles ({count, number})"
+          "roles": "Roles ({count, number})",
+          "history": "History"
+        },
+        "history": {
+          "label": "Group history",
+          "empty": "No changes recorded for this group yet.",
+          "events": {
+            "created": "<strong>{actor}</strong> created the group",
+            "updated": "<strong>{actor}</strong> updated the group",
+            "renamed": "<strong>{actor}</strong> renamed the group from “{from}” to “{to}”",
+            "described": "<strong>{actor}</strong> changed the group's description",
+            "renamedAndDescribed": "<strong>{actor}</strong> renamed the group from “{from}” to “{to}” and changed its description",
+            "memberAdded": "<strong>{actor}</strong> added a member",
+            "memberRemoved": "<strong>{actor}</strong> removed a member",
+            "roleAssigned": "<strong>{actor}</strong> assigned the “{role}” role to the group",
+            "roleRevoked": "<strong>{actor}</strong> revoked the “{role}” role from the group",
+            "other": "<strong>{actor}</strong> made another change"
+          }
         }
       },
       "members": {

@@ -16,8 +16,10 @@ import { PermissionsBreadcrumb } from "@/core/permissions/components/layout/Perm
 import { AddMembersDialog } from "@/core/permissions/components/ui/AddMembersDialog";
 import { EditGroupDialog } from "@/core/permissions/components/ui/EditGroupDialog";
 import { GroupHeader } from "@/core/permissions/components/ui/GroupHeader";
+import { GroupHistoryEvent } from "@/core/permissions/components/ui/GroupHistoryEvent";
 import { GroupMembers } from "@/core/permissions/components/ui/GroupMembers";
 import { GroupRoles } from "@/core/permissions/components/ui/GroupRoles";
+import { AuditHistory } from "@/core/permissions/components/ui/AuditHistory";
 import { GROUP_TABS } from "@/core/permissions/constants";
 import { useLoadById } from "@/core/permissions/hooks";
 import { GROUPS_PATH, getAssignRoleToGroupPath, getGroupPath } from "@/core/permissions/paths";
@@ -57,6 +59,7 @@ function GroupDetails({ groupId, firstTab }: { groupId: number | null; firstTab:
     canReadUsers,
     canRevokeRoles,
     canAssignRoles,
+    canReadHistory,
   ] = usePermissionChecks(groupId === null ? null : token, [
     { permission: "group.update", ...groupScope },
     { permission: "group.delete", ...groupScope },
@@ -65,6 +68,7 @@ function GroupDetails({ groupId, firstTab }: { groupId: number | null; firstTab:
     { permission: "user.read", scope: "user" },
     { permission: "role.revoke", scope: "role" },
     { permission: "role.assign", scope: "role" },
+    { permission: "audit.read", scope: "global" },
   ]).map((access) => access === "allowed");
 
   switch (state.status) {
@@ -78,6 +82,8 @@ function GroupDetails({ groupId, firstTab }: { groupId: number | null; firstTab:
   if (!token) return null;
   const group = state.value;
   const counts = { members: group.member_count, roles: group.role_count };
+  const tabs = canReadHistory ? GROUP_TABS : GROUP_TABS.filter((key) => key !== "history");
+  const openTab = tab === "history" && !canReadHistory ? "members" : tab;
   const hasRoleAssignees = counts.members > 0 && counts.roles > 0;
 
   const saveChanges = async (changes: GroupUpdate) => {
@@ -143,11 +149,13 @@ function GroupDetails({ groupId, firstTab }: { groupId: number | null; firstTab:
           )}
         </div>
       </div>
-      <Tabs value={tab} onValueChange={switchTab} className="space-y-6">
+      <Tabs value={openTab} onValueChange={switchTab} className="space-y-6">
         <TabsList aria-label={t("detail.tabs.label")}>
-          {GROUP_TABS.map((key) => (
+          {tabs.map((key) => (
             <TabsTrigger key={key} value={key}>
-              {t(`detail.tabs.${key}`, { count: counts[key] })}
+              {key === "history"
+                ? t("detail.tabs.history")
+                : t(`detail.tabs.${key}`, { count: counts[key] })}
             </TabsTrigger>
           ))}
         </TabsList>
@@ -194,6 +202,17 @@ function GroupDetails({ groupId, firstTab }: { groupId: number | null; firstTab:
             }
           />
         </TabsContent>
+        {canReadHistory && (
+          <TabsContent value="history">
+            <AuditHistory
+              targetType="group"
+              targetId={String(group.id)}
+              label={t("detail.history.label")}
+              empty={t("detail.history.empty")}
+              renderMessage={(event) => <GroupHistoryEvent event={event} />}
+            />
+          </TabsContent>
+        )}
       </Tabs>
       {editing && (
         <EditGroupDialog group={group} onSave={saveChanges} onClose={() => setEditing(false)} />
