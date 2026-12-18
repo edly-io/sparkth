@@ -23,6 +23,7 @@ import { listRoleAssignments, revokeUserRoleAssignment } from "@/core/permission
 import { ASSIGNMENTS_PAGE_SIZE } from "@/core/permissions/constants";
 import { PERMISSION_SCOPES } from "@/core/permissions/permissions";
 import { AssigneeRolesTable } from "@/core/permissions/components/ui/AssigneeRolesTable";
+import { ListFooter } from "@/core/permissions/components/ui/ListTable";
 import { usePagedList, useScopeLabel, type PageRequest } from "@/core/permissions/hooks";
 import { ASSIGN_ROLE_PATH } from "@/core/permissions/paths";
 import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
@@ -156,7 +157,6 @@ function AssigneeList({
 }) {
   const t = useTranslations("permissions.people");
   const tForm = useTranslations("permissions.form");
-  const tList = useTranslations("permissions.list");
   const getScopeLabel = useScopeLabel();
   const { token, user } = useAuth();
   const [{ search, roleIds, scopes }] = useState(initialFilters);
@@ -214,22 +214,11 @@ function AssigneeList({
             focusedAssigneeId={focusedAssigneeId}
             onRevoke={canRevoke ? setRevoking : undefined}
           />
-          {list.more === "failed" && <Alert severity="error">{tList("moreFailed")}</Alert>}
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-sm text-muted-foreground">
-              {t("showing", { shown: list.entries.length, total: total ?? 0 })}
-            </p>
-            {list.hasNextPage && (
-              <Button
-                variant="outline"
-                size="sm"
-                loading={list.more === "loading"}
-                onClick={async () => setFocusedAssigneeId((await loadMore())?.id)}
-              >
-                {tList("more")}
-              </Button>
-            )}
-          </div>
+          <ListFooter
+            summary={t("showing", { shown: list.entries.length, total: total ?? 0 })}
+            list={list}
+            onShowMore={async () => setFocusedAssigneeId((await loadMore())?.id)}
+          />
           {revoking && (
             <ConfirmDialog
               title={t("revoke.title", {
