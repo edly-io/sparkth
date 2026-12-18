@@ -137,14 +137,12 @@ python data types such as a `string`, `dict`, `tuple` etc.
 
 ##### Example of Good Return Type
 ```python
-async def create_group(name: str, description: str | None, session: AsyncSession) -> Group:
-    ...
+async def create_group(name: str, description: str | None, session: AsyncSession) -> Group: ...
 ```
 
 ##### Example of Bad Return Type
 ```python
-async def get_group_member_counts(group_ids: list[int], session: AsyncSession) -> dict[int, int]:
-    ...
+async def get_group_member_counts(group_ids: list[int], session: AsyncSession) -> dict[int, int]: ...
 ```
 
 ### v. Function Arguments/Parameters
@@ -156,36 +154,21 @@ The information related to the user being fetched is more relevant so they are t
 to be fetched from DB, `db_session` is the listed after user info and the `metadata` is  least relevant so its listed 
 at the end.
 ```python
-async def get_user(
-    user_id: str | None,
-    user_name: str | None,
-    db_session: DBSession,
-    metadata: dict
-) -> User:
+async def get_user(user_id: str | None, user_name: str | None, db_session: DBSession, metadata: dict) -> User:
     """Returns the user based on either ID or username"""
     ...
 ```
 In the following example, the function name says `role` before it says `user`, this is why the `role_name` is the  first 
 argument and `user_id` is the second argument, and then the least relevant argument `db_session` at the end.
 ```python
-async def assign_role_to_user(
-    role_name: str,
-    user_id: int,
-    db_session: AsyncSession
-) -> RoleAssignment:
-    ...
+async def assign_role_to_user(role_name: str, user_id: int, db_session: AsyncSession) -> RoleAssignment: ...
 ```
 
 ##### Example of Bad Argument Order
 `db_session` is the first argument but its not the most relevant for searcing a user, `user_id` and `user_name` should 
 have been the first two arguments.
 ```python
-async def get_user(
-    db_session: DBSession,
-    user_id: str | None,
-    user_name: str | None,
-    metadata: dict
-) -> User:
+async def get_user(db_session: DBSession, user_id: str | None, user_name: str | None, metadata: dict) -> User:
     """Returns the user based on either ID or username"""
     ...
 ```
