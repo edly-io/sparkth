@@ -4,10 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
+import { Avatar } from "@/core/components/ui/Avatar";
 import { Button } from "@/core/components/ui/Button";
 import { ConfirmDialog } from "@/core/components/ui/ConfirmDialog";
-import { Spinner } from "@/core/components/ui/Spinner";
-import { AssigneeAvatar } from "@/core/permissions/components/ui/AssigneeAvatar";
+import { SectionSpinner } from "@/core/components/ui/Spinner";
+import { GroupAvatar } from "@/core/permissions/components/ui/GroupAvatar";
 import {
   listRoleGroupAssignments,
   listRoleUserAssignments,
@@ -83,7 +84,8 @@ function getPersonAssignee(assignment: UserRoleAssignmentResponse): Assignee {
  */
 export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove: boolean }) {
   const t = useTranslations("permissions.roles.detail.assignees");
-  const tRoles = useTranslations("permissions.roles");
+  const tForm = useTranslations("permissions.form");
+  const tList = useTranslations("permissions.list");
   const format = useFormatter();
   const { token, user } = useAuth();
   const { plugins } = usePluginContext();
@@ -160,11 +162,7 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
   };
 
   if (lists.some(({ status }) => status === "loading")) {
-    return (
-      <div role="status" aria-label={t("loading")} className="flex justify-center py-8">
-        <Spinner size="md" />
-      </div>
-    );
+    return <SectionSpinner label={t("loading")} />;
   }
 
   const failed = lists.some(({ status }) => status === "failed");
@@ -200,7 +198,7 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
                   {t("columns.where")}
                 </th>
                 <th scope="col" className="px-4 py-3 font-medium">
-                  {t("columns.since")}
+                  {tList("since")}
                 </th>
                 {canRemove && (
                   <th scope="col" className="px-4 py-3">
@@ -222,7 +220,11 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
                 >
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
-                      <AssigneeAvatar name={assignee.name} isGroup={assignee.username === null} />
+                      {assignee.username === null ? (
+                        <GroupAvatar />
+                      ) : (
+                        <Avatar name={assignee.name} />
+                      )}
                       <div>
                         <p className="text-base font-medium text-foreground">{assignee.name}</p>
                         <p className="text-muted-foreground">
@@ -262,7 +264,7 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
           </table>
         </div>
       )}
-      {moreFailed && <Alert severity="error">{t("moreFailed")}</Alert>}
+      {moreFailed && <Alert severity="error">{tList("moreFailed")}</Alert>}
       <div className="flex flex-wrap gap-2">
         {groups.list.status === "loaded" && groups.list.hasNextPage && (
           <Button
@@ -306,7 +308,7 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
           }
           confirmLabel={t("remove.confirm")}
           pendingLabel={t("remove.pending")}
-          cancelLabel={tRoles("cancel")}
+          cancelLabel={tForm("cancel")}
           errorMessage={t("remove.failed")}
           onConfirm={() => confirmRemove(removing)}
           onClose={() => setRemoving(null)}

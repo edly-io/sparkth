@@ -193,6 +193,25 @@ describe("RolePage", () => {
     );
   });
 
+  it("takes an open dialog away when the address changes to another role", async () => {
+    getRole.mockImplementation(async (_token: string, id: number) =>
+      id === 8 ? { ...ROLE, id: 8, name: "reviewer" } : ROLE,
+    );
+    const { rerender } = renderWithIntl(<RolePage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    nav.query = "id=8";
+    rerender(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>
+        <RolePage />
+      </NextIntlClientProvider>,
+    );
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Reviewer" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("offers a History tab to someone who can read the audit log, showing the role's history", async () => {
     renderWithIntl(<RolePage />);
 

@@ -1,0 +1,284 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { act, screen, within } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import userEvent from "@testing-library/user-event";
+import en from "@/core/i18n/catalogs/en";
+import { renderWithIntl } from "@/tests/intl";
+import { ApiRequestError } from "@/lib/api";
+import { GROUPS_PATH } from "@/core/permissions/paths";
+import type { GroupResponse } from "@/core/permissions/types";
+
+vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token" }) }));
+const nav = vi.hoisted(() => ({ query: "id=5", push: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(nav.query),
+  useRouter: () => ({ push: nav.push }),
+}));
+const client = vi.hoisted(() => ({
+  getGroup: vi.fn(),
+  updateGroup: vi.fn(),
+  deleteGroup: vi.fn(),
+  listGroupMembers: vi.fn(),
+}));
+vi.mock("@/core/permissions/client", () => client);
+const { getGroup, updateGroup, deleteGroup, listGroupMembers } = client;
+const checkPermissions = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/permissions/client", () => ({ checkPermissions }));
+
+import GroupPage from "@/app/dashboard/permissions/groups/group/GroupPage";
+
+const reviewers: GroupResponse = {
+  id: 5,
+  name: "Reviewers",
+  description: "Check courses before release.",
+  member_count: 2,
+  role_count: 0,
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  nav.query = "id=5";
+  checkPermissions.mockResolvedValue([true, true]);
+  listGroupMembers.mockResolvedValue([]);
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+describe("GroupPage", () => {
+  it("shows the group named in the address, under a link back to the groups", async () => {
+    getGroup.mockResolvedValue(reviewers);
+    renderWithIntl(<GroupPage />);
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Reviewers" })).toBeInTheDocument();
+    expect(screen.getByText("Check courses before release.")).toBeInTheDocument();
+    expect(getGroup).toHaveBeenCalledWith("test-token", 5);
+    const breadcrumb = screen.getByRole("navigation");
+    expect(within(breadcrumb).getByRole("link", { name: "Groups" })).toHaveAttribute(
+      "href",
+      GROUPS_PATH,
+    );
+    expect(within(breadcrumb).getByText("Reviewers")).toHaveAttribute("aria-current", "page");
+  });
+
+  it("shows no group and no note while the group loads", () => {
+    getGroup.mockReturnValue(new Promise(() => {}));
+    renderWithIntl(<GroupPage />);
+
+    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["there is no such group", 404],
+    ["the caller may not read the group", 403],
+  ])("says the group doesn't exist when %s", async (_, status) => {
+    getGroup.mockRejectedValue(
+      new ApiRequestError({ message: "refused", fieldErrors: {} }, status),
+    );
+    renderWithIntl(<GroupPage />);
+
+    expect(await screen.findByText("This group doesn't exist.")).toBeInTheDocument();
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it("says so, without asking for a group, when the address names none", async () => {
+    nav.query = "id=abc";
+    renderWithIntl(<GroupPage />);
+
+    expect(await screen.findByText("This group doesn't exist.")).toBeInTheDocument();
+    expect(getGroup).not.toHaveBeenCalled();
+    expect(checkPermissions).not.toHaveBeenCalled();
+  });
+
+  it("says so when loading the group fails", async () => {
+    getGroup.mockRejectedValue(new Error("boom"));
+    renderWithIntl(<GroupPage />);
+
+    expect(
+      await screen.findByText("Couldn't load the group. Try again later."),
+    ).toBeInTheDocument();
+    expect(console.error).toHaveBeenCalled();
+  });
+
+  it("asks whether the signed-in user may change and delete this group", async () => {
+    getGroup.mockResolvedValue(reviewers);
+    renderWithIntl(<GroupPage />);
+
+    await screen.findByRole("heading", { level: 1, name: "Reviewers" });
+    expect(checkPermissions).toHaveBeenCalledWith("test-token", [
+      { permission: "group.update", scope: "group", scopeObjectId: "5" },
+      { permission: "group.delete", scope: "group", scopeObjectId: "5" },
+    ]);
+  });
+
+  it("offers Edit and Delete group only to those who may", async () => {
+    checkPermissions.mockResolvedValue([true, false]);
+    getGroup.mockResolvedValue(reviewers);
+    renderWithIntl(<GroupPage />);
+
+    expect(await screen.findByRole("button", { name: "Edit" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+  });
+
+  it("renames the group and shows its new name", async () => {
+    getGroup.mockResolvedValue(reviewers);
+    updateGroup.mockResolvedValue({ ...reviewers, name: "Course reviewers" });
+    renderWithIntl(<GroupPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    await userEvent.clear(screen.getByLabelText("Name"));
+    await userEvent.type(screen.getByLabelText("Name"), "Course reviewers");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Course reviewers" }),
+    ).toBeInTheDocument();
+    expect(updateGroup).toHaveBeenCalledWith("test-token", 5, { name: "Course reviewers" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("asks before deleting, saying what the group has, then goes back to the groups", async () => {
+    getGroup.mockResolvedValue(reviewers);
+    deleteGroup.mockResolvedValue(undefined);
+    renderWithIntl(<GroupPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Delete" }));
+    const dialog = screen.getByRole("dialog", { name: "Delete Reviewers?" });
+    expect(dialog).toHaveTextContent(
+      "This group has 2 members and no roles. This can't be undone.",
+    );
+    expect(deleteGroup).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+    expect(deleteGroup).toHaveBeenCalledWith("test-token", 5);
+    expect(nav.push).toHaveBeenCalledWith(GROUPS_PATH);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("stays on the group, with the reason, when deleting fails", async () => {
+    getGroup.mockResolvedValue(reviewers);
+    deleteGroup.mockRejectedValue(new Error("boom"));
+    renderWithIntl(<GroupPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Delete" }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    expect(await screen.findByText("Couldn't delete the group. Try again.")).toBeInTheDocument();
+    expect(nav.push).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["no members or roles", 0, 0, "This group has no members or roles. This can't be undone."],
+    ["roles but no members", 0, 1, "This group has no members and 1 role. This can't be undone."],
+  ])("says so before deleting a group with %s", async (_case, members, roles, text) => {
+    getGroup.mockResolvedValue({ ...reviewers, member_count: members, role_count: roles });
+    renderWithIntl(<GroupPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Delete" }));
+
+    expect(screen.getByRole("dialog", { name: "Delete Reviewers?" })).toHaveTextContent(text);
+  });
+
+  it("says the members lose the group's roles when it has both", async () => {
+    getGroup.mockResolvedValue({ ...reviewers, role_count: 1 });
+    renderWithIntl(<GroupPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Delete" }));
+
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "This group has 2 members and 1 role. Its members will lose the roles it gives them. This can't be undone.",
+    );
+  });
+
+  it("offers neither Edit nor Delete until it knows the user may", async () => {
+    checkPermissions.mockReturnValue(new Promise(() => {}));
+    getGroup.mockResolvedValue(reviewers);
+    renderWithIntl(<GroupPage />);
+
+    await screen.findByRole("heading", { level: 1, name: "Reviewers" });
+    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the dialog open and the old name when saving fails", async () => {
+    getGroup.mockResolvedValue(reviewers);
+    updateGroup.mockRejectedValue(new Error("boom"));
+    renderWithIntl(<GroupPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    await userEvent.type(screen.getByLabelText("Name"), " 2");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn't save the group. Try again.",
+    );
+    // The open dialog hides the page behind it from assistive technology.
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Reviewers", hidden: true }),
+    ).toBeInTheDocument();
+  });
+
+  it("leaves another group alone when a save finishes after that group opened", async () => {
+    const authors = { ...reviewers, id: 6, name: "Authors" };
+    getGroup.mockImplementation(async (_token: string, id: number) =>
+      id === 6 ? authors : reviewers,
+    );
+    let finishSave = (_group: GroupResponse) => {};
+    updateGroup.mockReturnValue(new Promise((resolve) => (finishSave = resolve)));
+    const view = renderWithIntl(<GroupPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    await userEvent.type(screen.getByLabelText("Name"), " 2");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    nav.query = "id=6";
+    // A bare provider, as renderWithIntl renders, so the page stays mounted and renders again.
+    view.rerender(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>
+        <GroupPage />
+      </NextIntlClientProvider>,
+    );
+    await screen.findByRole("heading", { level: 1, name: "Authors", hidden: true });
+    await act(async () => finishSave({ ...reviewers, name: "Reviewers 2" }));
+
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Authors", hidden: true }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the group's members on a tab that says how many there are", async () => {
+    getGroup.mockResolvedValue(reviewers);
+    listGroupMembers.mockResolvedValue([
+      { user_id: 3, name: "Sara Ahmed", username: "sara", added_at: "2026-10-20T09:00:00Z" },
+    ]);
+    renderWithIntl(<GroupPage />);
+
+    const tabs = await screen.findByRole("tablist", { name: "Group sections" });
+    expect(within(tabs).getByRole("tab", { name: "Members (2)" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    const table = await screen.findByRole("table", { name: "Members" });
+    expect(within(table).getByRole("row", { name: /Sara Ahmed/ })).toBeInTheDocument();
+    expect(listGroupMembers).toHaveBeenCalledWith("test-token", 5, expect.anything());
+  });
+
+  it("takes an open dialog away when the address changes to another group", async () => {
+    const authors = { ...reviewers, id: 6, name: "Authors" };
+    getGroup.mockImplementation(async (_token: string, id: number) =>
+      id === 6 ? authors : reviewers,
+    );
+    const view = renderWithIntl(<GroupPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    nav.query = "id=6";
+    view.rerender(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>
+        <GroupPage />
+      </NextIntlClientProvider>,
+    );
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Authors" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});

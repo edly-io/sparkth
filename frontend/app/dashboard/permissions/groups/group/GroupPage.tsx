@@ -1,0 +1,144 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Pencil, Trash2 } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { useAuth } from "@/core/auth/hooks";
+import { Alert } from "@/core/components/ui/Alert";
+import { Button } from "@/core/components/ui/Button";
+import { ConfirmDialog } from "@/core/components/ui/ConfirmDialog";
+import { PageSpinner } from "@/core/components/ui/Spinner";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/Tabs";
+import { deleteGroup, getGroup, updateGroup } from "@/core/permissions/client";
+import { PermissionsBreadcrumb } from "@/core/permissions/components/layout/PermissionsBreadcrumb";
+import { EditGroupDialog } from "@/core/permissions/components/ui/EditGroupDialog";
+import { GroupHeader } from "@/core/permissions/components/ui/GroupHeader";
+import { GroupMembers } from "@/core/permissions/components/ui/GroupMembers";
+import { useLoadById } from "@/core/permissions/hooks";
+import { GROUPS_PATH } from "@/core/permissions/paths";
+import type { GroupUpdate } from "@/core/permissions/types";
+import { useIdParam } from "@/lib/navigation/hooks";
+import { usePermissionChecks } from "@/lib/permissions/hooks";
+
+/** The group page's tabs, in the order shown. */
+const TABS = ["members"] as const;
+
+/**
+ * A group's page: the group named by `id` in the address. It starts afresh when the address names
+ * another group, so nothing left open carries over.
+ */
+export default function GroupPage() {
+  const groupId = useIdParam("id");
+  return <GroupDetails key={groupId} groupId={groupId} />;
+}
+
+/**
+ * One group under a trail back to the groups, with Edit and Delete for those who may, then its
+ * members on a tab. Deleting goes back to the groups.
+ */
+function GroupDetails({ groupId }: { groupId: number | null }) {
+  const t = useTranslations("permissions.groups");
+  const tPermissions = useTranslations("permissions");
+  const router = useRouter();
+  const { token } = useAuth();
+  const { state, update } = useLoadById(token, groupId, getGroup, "group");
+  const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [tab, setTab] = useState<(typeof TABS)[number]>("members");
+  const groupScope = { scope: "group", scopeObjectId: String(groupId) };
+  const [canEdit, canDelete] = usePermissionChecks(groupId === null ? null : token, [
+    { permission: "group.update", ...groupScope },
+    { permission: "group.delete", ...groupScope },
+  ]).map((access) => access === "allowed");
+
+  switch (state.status) {
+    case "missing":
+      return <Alert severity="warning">{t("detail.notFound")}</Alert>;
+    case "failed":
+      return <Alert severity="error">{t("detail.loadFailed")}</Alert>;
+    case "loading":
+      return <PageSpinner />;
+  }
+  if (!token) return null;
+  const group = state.value;
+  const counts = { members: group.member_count, roles: group.role_count };
+  const hasRoleAssignees = counts.members > 0 && counts.roles > 0;
+
+  const saveChanges = async (changes: GroupUpdate) => {
+    const updated = await updateGroup(token, group.id, changes);
+    update((current) => (current.id === updated.id ? updated : current));
+    setEditing(false);
+  };
+
+  const confirmDelete = async () => {
+    await deleteGroup(token, group.id);
+    setDeleting(false);
+    router.push(GROUPS_PATH);
+  };
+
+  return (
+    <div className="space-y-6">
+      <PermissionsBreadcrumb
+        parent={{ href: GROUPS_PATH, label: tPermissions("nav.groups") }}
+        current={group.name}
+      />
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0 flex-1">
+          <GroupHeader group={group} />
+        </div>
+        <div className="flex gap-2">
+          {canEdit && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="px-2.5 py-1 text-xs"
+              onClick={() => setEditing(true)}
+            >
+              <Pencil className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+              {t("edit.button")}
+            </Button>
+          )}
+          {canDelete && (
+            <Button
+              variant="outline-error"
+              size="sm"
+              className="px-2.5 py-1 text-xs"
+              onClick={() => setDeleting(true)}
+            >
+              <Trash2 className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+              {t("delete.button")}
+            </Button>
+          )}
+        </div>
+      </div>
+      <Tabs value={tab} onValueChange={setTab} className="space-y-6">
+        <TabsList aria-label={t("detail.tabs.label")}>
+          {TABS.map((key) => (
+            <TabsTrigger key={key} value={key}>
+              {t(`detail.tabs.${key}`, { count: group.member_count })}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value="members">
+          <GroupMembers groupId={group.id} memberCount={group.member_count} />
+        </TabsContent>
+      </Tabs>
+      {editing && (
+        <EditGroupDialog group={group} onSave={saveChanges} onClose={() => setEditing(false)} />
+      )}
+      {deleting && (
+        <ConfirmDialog
+          title={t("delete.title", { name: group.name })}
+          description={hasRoleAssignees ? t("delete.holders", counts) : t("delete.nobody", counts)}
+          confirmLabel={t("delete.confirm")}
+          pendingLabel={t("delete.pending")}
+          cancelLabel={tPermissions("form.cancel")}
+          errorMessage={t("delete.failed")}
+          onConfirm={confirmDelete}
+          onClose={() => setDeleting(false)}
+        />
+      )}
+    </div>
+  );
+}

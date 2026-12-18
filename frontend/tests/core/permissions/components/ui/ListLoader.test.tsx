@@ -7,9 +7,15 @@ import { renderWithIntl } from "@/tests/intl";
 const auth = vi.hoisted(() => ({ token: "test-token" as string | null }));
 vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: auth.token }) }));
 
-import { NamedEntryList } from "@/core/permissions/components/ui/NamedEntryList";
+import { ListLoader } from "@/core/permissions/components/ui/ListLoader";
 
-const load = vi.fn();
+interface Entry {
+  id: number;
+  name: string;
+  description: string | null;
+}
+
+const load = vi.fn<(token: string) => Promise<Entry[]>>();
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -17,22 +23,32 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
-// A new element each call, so a re-render reaches the list and it reads the token again.
-const list = () => (
-  <NamedEntryList label="Roles" load={load} empty="No roles yet." loadFailed="Couldn't load." />
+// A new element each call, so a re-render reaches the loader and it reads the token again.
+const loader = () => (
+  <ListLoader load={load} empty="No roles yet." loadFailed="Couldn't load.">
+    {(entries) => (
+      <ul aria-label="Roles">
+        {entries.map(({ id, name, description }) => (
+          <li key={id}>
+            {name} {description}
+          </li>
+        ))}
+      </ul>
+    )}
+  </ListLoader>
 );
 
-function renderList() {
-  return renderWithIntl(list());
+function renderLoader() {
+  return renderWithIntl(loader());
 }
 
-describe("NamedEntryList", () => {
-  it("lists each entry's name and description in the order loaded", async () => {
+describe("ListLoader", () => {
+  it("hands its children the entries in the order loaded", async () => {
     load.mockResolvedValue([
       { id: 1, name: "admin", description: "Everything" },
       { id: 2, name: "viewer", description: null },
     ]);
-    renderList();
+    renderLoader();
 
     const list = await screen.findByRole("list", { name: "Roles" });
     const items = within(list).getAllByRole("listitem");
@@ -45,7 +61,7 @@ describe("NamedEntryList", () => {
 
   it("says so when there are no entries", async () => {
     load.mockResolvedValue([]);
-    renderList();
+    renderLoader();
 
     expect(await screen.findByText("No roles yet.")).toBeInTheDocument();
     expect(screen.queryByRole("list")).not.toBeInTheDocument();
@@ -53,7 +69,7 @@ describe("NamedEntryList", () => {
 
   it("shows an error when loading fails", async () => {
     load.mockRejectedValue(new Error("boom"));
-    renderList();
+    renderLoader();
 
     expect(await screen.findByText("Couldn't load.")).toBeInTheDocument();
     expect(screen.queryByRole("list")).not.toBeInTheDocument();
@@ -61,21 +77,21 @@ describe("NamedEntryList", () => {
 
   it("waits for a token before loading", () => {
     auth.token = null;
-    renderList();
+    renderLoader();
 
     expect(load).not.toHaveBeenCalled();
   });
 
   it("stops showing the entries when the token goes away", async () => {
     load.mockResolvedValue([{ id: 1, name: "admin", description: null }]);
-    const { rerender } = renderList();
+    const { rerender } = renderLoader();
     await screen.findByRole("list", { name: "Roles" });
 
     auth.token = null;
-    // A bare provider, as renderWithIntl renders, so the list stays mounted.
+    // A bare provider, as renderWithIntl renders, so the loader stays mounted.
     rerender(
       <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>
-        {list()}
+        {loader()}
       </NextIntlClientProvider>,
     );
 

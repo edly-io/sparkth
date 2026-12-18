@@ -41,14 +41,11 @@
       "empty": "Aún no se ha dado ningún rol a nadie.",
       "noMatches": "No se encontraron asignaciones.",
       "showing": "Mostrando {shown, number} de {total, number}",
-      "more": "Mostrar más",
-      "moreFailed": "No se pudieron cargar más. Inténtalo de nuevo.",
       "caption": "Quién tiene acceso",
       "assignee": "Asignado a",
       "role": "Rol",
       "where": "Dónde se aplica",
       "how": "Cómo lo obtuvo",
-      "since": "Desde",
       "roles": "Roles",
       "actions": "Acciones",
       "revoke": {
@@ -98,8 +95,6 @@
         "compare": "Comparar permisos"
       },
       "form": {
-        "name": "Nombre",
-        "description": "Descripción",
         "nameTaken": "Ya existe un rol con este nombre."
       },
       "compare": {
@@ -187,11 +182,9 @@
           "peopleFailed": "No se pudieron cargar las personas con este rol. Inténtalo más tarde.",
           "moreGroups": "Mostrar más grupos",
           "morePeople": "Mostrar más personas",
-          "moreFailed": "No se pudo cargar más. Inténtalo de nuevo.",
           "columns": {
             "assignee": "Asignado a",
             "where": "Dónde se aplica",
-            "since": "Desde",
             "actions": "Acciones"
           },
           "where": {
@@ -250,13 +243,68 @@
             "noMatches": "No hay cambios en este periodo."
           }
         }
-      },
+      }
+    },
+    "form": {
+      "name": "Nombre",
+      "description": "Descripción",
       "cancel": "Cancelar"
+    },
+    "list": {
+      "more": "Mostrar más",
+      "moreFailed": "No se pudieron cargar más. Inténtalo de nuevo.",
+      "since": "Desde"
     },
     "groups": {
       "label": "Grupos",
       "empty": "Aún no hay grupos.",
-      "loadFailed": "No se pudieron cargar los grupos. Inténtalo más tarde."
+      "loadFailed": "No se pudieron cargar los grupos. Inténtalo más tarde.",
+      "counts": "{members, plural, one {# miembro} other {# miembros}} · {roles, plural, one {# rol} other {# roles}}",
+      "detail": {
+        "notFound": "Este grupo no existe.",
+        "loadFailed": "No se pudo cargar el grupo. Inténtalo de nuevo más tarde.",
+        "tabs": {
+          "label": "Secciones del grupo",
+          "members": "Miembros ({count, number})"
+        }
+      },
+      "members": {
+        "label": "Miembros",
+        "intro": "Los miembros reciben todos los roles que tiene este grupo.",
+        "empty": "Este grupo aún no tiene miembros.",
+        "loading": "Cargando los miembros…",
+        "loadFailed": "No se pudieron cargar los miembros. Inténtalo más tarde.",
+        "showing": "Mostrando {shown, number} de {total, plural, one {# miembro} other {# miembros}}",
+        "columns": {
+          "member": "Miembro"
+        }
+      },
+      "intro": "Todas las personas de un grupo reciben los roles del grupo. Abre un grupo para gestionar sus miembros y roles.",
+      "create": {
+        "button": "Crear grupo",
+        "title": "Crear grupo",
+        "intro": "Ponle un nombre que describa a quienes lo forman.",
+        "submit": "Crear",
+        "failed": "No se pudo crear el grupo. Inténtalo de nuevo."
+      },
+      "edit": {
+        "button": "Editar",
+        "title": "Editar grupo",
+        "save": "Guardar",
+        "failed": "No se pudo guardar el grupo. Inténtalo de nuevo."
+      },
+      "delete": {
+        "button": "Eliminar",
+        "title": "¿Eliminar {name}?",
+        "holders": "Este grupo tiene {members, plural, one {# miembro} other {# miembros}} y {roles, plural, one {# rol} other {# roles}}. Sus miembros perderán los roles que les da. No se puede deshacer.",
+        "nobody": "{members, plural, =0 {{roles, plural, =0 {Este grupo no tiene miembros ni roles.} one {Este grupo no tiene miembros y tiene # rol.} other {Este grupo no tiene miembros y tiene # roles.}}} one {Este grupo tiene # miembro y ningún rol.} other {Este grupo tiene # miembros y ningún rol.}} No se puede deshacer.",
+        "confirm": "Eliminar",
+        "pending": "Eliminando",
+        "failed": "No se pudo eliminar el grupo. Inténtalo de nuevo."
+      },
+      "form": {
+        "nameTaken": "Ya existe un grupo con este nombre."
+      }
     },
     "assign": {
       "title": "Asignar rol",
@@ -328,7 +376,6 @@
       },
       "next": "Siguiente",
       "back": "Atrás",
-      "cancel": "Cancelar",
       "errors": {
         "alreadyAssigned": "Un usuario o grupo seleccionado ya tiene este rol en este ámbito, así que no se asignó nada. Vuelve al primer paso y quítalo.",
         "notAllowedAtScope": "Un permiso de este rol no se puede dar en el ámbito que elegiste. Elige otro ámbito.",

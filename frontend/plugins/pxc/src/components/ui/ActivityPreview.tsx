@@ -8,7 +8,7 @@ import { Alert } from "@/lib/components/ui/Alert";
 import { Button } from "@/lib/components/ui/Button";
 import { NotFound } from "@/lib/components/layout/NotFound";
 import { Spinner } from "@/lib/components/ui/Spinner";
-import { ApiRequestError, isNotFoundError } from "@/lib/api/errors";
+import { ApiRequestError, isForbiddenError, isNotFoundError } from "@/lib/api/errors";
 import { useAuth } from "@/lib/auth/hooks";
 import { getActivityLaunch, type LaunchPermission } from "@/plugins/pxc/src/client";
 import { RetryAlert } from "@/plugins/pxc/src/components/ui/RetryAlert";
@@ -21,7 +21,7 @@ type LaunchError = "notFound" | "forbidden" | "notConfigured" | "failed";
 // a retry fixes neither.
 function launchErrorOf(error: unknown): LaunchError {
   if (isNotFoundError(error)) return "notFound";
-  if (error instanceof ApiRequestError && error.status === 403) return "forbidden";
+  if (isForbiddenError(error)) return "forbidden";
   return error instanceof ApiRequestError && error.status === 503 ? "notConfigured" : "failed";
 }
 

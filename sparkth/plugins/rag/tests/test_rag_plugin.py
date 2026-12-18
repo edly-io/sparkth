@@ -29,3 +29,13 @@ def test_the_agent_reads_documents_with_its_own_tools() -> None:
         "get_document_structure",
         "search_section_by_keyword",
     ]
+
+
+def test_the_agent_is_told_to_skip_sections_already_in_the_context() -> None:
+    """The agent picks only the sections the context does not have yet."""
+    assert "never pick one of them again" in RAG.prompt
+
+
+def test_the_planner_is_told_not_to_search_for_sections_already_in_the_context() -> None:
+    """The planner gives the agent no step when the context has the sections the next step needs."""
+    assert "already has the sections that step needs" in RAG.description
