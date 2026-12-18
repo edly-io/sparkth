@@ -43,7 +43,7 @@ interface BackLink {
   label: string;
 }
 
-/** Back to the role or group the page was opened for, else to People & access. */
+/** Back to the role the page was opened for, else its group, else to People & access. */
 function getBackLink(
   linkedRole: RoleResponse | null,
   linkedGroup: GroupResponse | null,
@@ -84,8 +84,8 @@ export default function AssignRolePage() {
     linkedGroupId === null ? "users" : "groups",
   );
   const [users, setUsers] = useState<SelectedUser[]>([]);
-  // Null until the user changes the groups, so a group named in the address is picked on load.
-  const [chosenGroups, setChosenGroups] = useState<GroupResponse[] | null>(null);
+  // Null until the user changes the groups, so a group the link names is picked once they load.
+  const [selectedGroups, setSelectedGroups] = useState<GroupResponse[] | null>(null);
   // The role is kept by id and looked up among the offered roles, so one named by the link is chosen
   // once they load.
   const [roleId, setRoleId] = useState<number | null>(linkedRoleId);
@@ -126,7 +126,7 @@ export default function AssignRolePage() {
   const role = getAssignableRole(roles, roleId);
   const linkedRole = getAssignableRole(roles, linkedRoleId);
   const linkedGroup = rolesAndGroups.groups.find(({ id }) => id === linkedGroupId) ?? null;
-  const groups = chosenGroups ?? (linkedGroup ? [linkedGroup] : []);
+  const groups = selectedGroups ?? (linkedGroup ? [linkedGroup] : []);
   const backLink = getBackLink(linkedRole, linkedGroup, t);
   const assignees = assigneeType === "users" ? users : groups;
   const stepIndex = ASSIGNMENT_STEPS.indexOf(step);
@@ -184,7 +184,7 @@ export default function AssignRolePage() {
                 onUsersChange={setUsers}
                 offeredGroups={rolesAndGroups.groups}
                 groups={groups}
-                onGroupsChange={setChosenGroups}
+                onGroupsChange={setSelectedGroups}
               />
               <StepActions
                 cancelHref={backLink.href}
