@@ -77,6 +77,8 @@ export function UserPicker({
           onChoose={(user) => {
             if (multiple) {
               onChange([...selected, user]);
+              // The results stay open for more picks; typing again starts a new search.
+              searchBox.current?.select();
             } else {
               // The user chosen is shown in the box, so the search they came from is over.
               setSearch("");
