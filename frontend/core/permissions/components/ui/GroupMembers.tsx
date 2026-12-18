@@ -172,7 +172,10 @@ function GroupMembersFooter({
   );
 }
 
-/** Asks before removing `member` from the group, and says so if removing fails. */
+/**
+ * Asks before removing `member` from the group, warning when that is the signed-in user, and says so
+ * if removing fails.
+ */
 function RemoveMemberDialog({
   member,
   groupName,
@@ -186,10 +189,16 @@ function RemoveMemberDialog({
 }) {
   const t = useTranslations("permissions.groups.members.remove");
   const tForm = useTranslations("permissions.form");
+  const { user } = useAuth();
   return (
     <ConfirmDialog
       title={t("title", { name: member.name, group: groupName })}
-      description={t("description", { name: member.name })}
+      description={
+        <>
+          {t("description", { name: member.name })}
+          {member.user_id === user?.id && <strong className="mt-2 block">{t("ownAccess")}</strong>}
+        </>
+      }
       confirmLabel={t("confirm")}
       pendingLabel={t("pending")}
       cancelLabel={tForm("cancel")}
