@@ -13,7 +13,8 @@ from sparkth.core.analytics import ANALYTICS_EVENTS
 from sparkth.core.models.user import User
 from sparkth.lib.analytics import AnalyticsEventSchema, ingest_event
 from sparkth.lib.auth import get_current_user
-from sparkth.lib.testing import grant_global_permission
+from sparkth.lib.permissions.scopes import USER
+from sparkth.lib.testing import grant_global_permission, grant_permission_at_scope
 
 URL = "/api/v1/analytics/query"
 EVENT = "test.explore_names"
@@ -82,6 +83,18 @@ async def test_query_needs_analytics_read_and_user_read(
     permissions: tuple[str, ...], client: AsyncClient, session: AsyncSession, analytics_session: SQLAlchemyAsyncSession
 ) -> None:
     await _setup(session, analytics_session, *permissions)
+
+    response = await client.get(URL, params=_params())
+
+    assert response.status_code == 403
+
+
+async def test_query_refuses_user_read_on_one_user(
+    client: AsyncClient, session: AsyncSession, analytics_session: SQLAlchemyAsyncSession
+) -> None:
+    """Explore shows every user's activity, so ``user.read`` on one user is not enough."""
+    await _setup(session, analytics_session, "analytics.read")
+    await grant_permission_at_scope(session, 1, "user.read", USER, "2")
 
     response = await client.get(URL, params=_params())
 

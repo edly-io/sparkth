@@ -8,6 +8,7 @@ from sparkth.lib.frontend import (
 from sparkth.lib.mcp.hooks import MCP_TOOLS
 from sparkth.plugins.compose.lib.hooks import COMPOSE_AGENTS, enabled_agents
 from sparkth.plugins.openedx.plugin import OpenEdxPlugin
+from sparkth.plugins.openedx.tools import OPENEDX_TOOLS
 
 
 def test_declares_explicit_name() -> None:
@@ -40,3 +41,9 @@ def test_its_agent_is_offered_once_after_a_second_construction() -> None:
     first, second = OpenEdxPlugin(), OpenEdxPlugin()  # noqa: F841 - keeps the weakly-keyed hook entries alive
 
     assert [agent.name for agent in enabled_agents(set(), None)].count("openedx") == 1
+
+
+def test_only_the_tools_that_delete_from_openedx_require_approval() -> None:
+    approval_required = {tool.name for tool in OPENEDX_TOOLS if tool.approval_required}
+
+    assert approval_required == {tool.name for tool in OPENEDX_TOOLS if tool.name.startswith("openedx_delete_")}

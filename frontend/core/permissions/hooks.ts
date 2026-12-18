@@ -299,3 +299,31 @@ export function useLoadById<T>(
 
   return { state, update };
 }
+
+/**
+ * Moves focus to the element shown under a key, such as the row "Show more" added or the one beside
+ * a row just removed. `getRef(key)` marks the element; `focus(key)` asks for it once the page has
+ * drawn, and does nothing when no element is shown under the key.
+ */
+export function useFocusOnShow(): {
+  getRef: (key: string) => (element: HTMLElement | null) => void;
+  focus: (key: string) => void;
+} {
+  const elements = useRef(new Map<string, HTMLElement>());
+  const [focusKey, setFocusKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (focusKey === null) return;
+    elements.current.get(focusKey)?.focus();
+    setFocusKey(null);
+  }, [focusKey]);
+
+  const getRef = useCallback(
+    (key: string) => (element: HTMLElement | null) => {
+      if (element) elements.current.set(key, element);
+      else elements.current.delete(key);
+    },
+    [],
+  );
+  return { getRef, focus: setFocusKey };
+}
