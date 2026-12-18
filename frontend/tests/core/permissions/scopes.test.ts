@@ -13,6 +13,7 @@ import { PLUGIN_PERMISSION_SCOPES, type PluginPermissionScope } from "@/lib/perm
 
 const CONVERSATION: PluginPermissionScope = {
   name: "conversation",
+  useObjectLabel: () => "Which conversation",
   parent: "user",
   listObjects: vi.fn(),
 };

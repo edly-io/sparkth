@@ -547,6 +547,8 @@ A plugin that declares a scope must also register it in the `PLUGIN_PERMISSION_S
 - `name`: the scope's name.
 - `description` (optional): a component that says what the scope covers, using text from the plugin's
   own catalog.
+- `useObjectLabel`: a hook that returns the label of the field that picks one of the scope's objects, such as
+  "Which course", from the plugin's own catalog.
 - `parent`: the scope whose object is picked first, taken from `PERMISSION_SCOPE_PARENTS`. Leave it out for
   a scope under `global`, which has no entry there.
 - `listObjects`: a function that returns the objects to pick from, as `{ id, name }`. With a parent, it takes
@@ -554,6 +556,8 @@ A plugin that declares a scope must also register it in the `PLUGIN_PERMISSION_S
 
 ```ts
 // plugins/exampleplugin/src/slots/scopes.ts
+import { useTranslations } from "next-intl";
+
 import { PLUGIN_PERMISSION_SCOPES } from "@/lib/permissions/slots";
 import type { ScopeObject } from "@/lib/permissions/types";
 import { listCoursesOfOwner } from "@/plugins/exampleplugin/src/client";
@@ -565,9 +569,15 @@ async function listCourseObjects(token: string, ownerId: string): Promise<ScopeO
   return courses.map(({ id, title }) => ({ id, name: title }));
 }
 
+function useCourseLabel(): string {
+  const t = useTranslations("exampleplugin");
+  return t("scopes.example_course.which");
+}
+
 PLUGIN_PERMISSION_SCOPES.set(EXAMPLEPLUGIN_PLUGIN_NAME, [
   {
     name: "example_course",
+    useObjectLabel: useCourseLabel,
     parent: PERMISSION_SCOPE_PARENTS.example_course,
     listObjects: listCourseObjects,
   },
