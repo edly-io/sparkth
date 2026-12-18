@@ -288,6 +288,28 @@ describe("GroupPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("opens on the tab the address names", async () => {
+    nav.query = "id=5&tab=roles";
+    getGroup.mockResolvedValue(reviewers);
+    renderWithIntl(<GroupPage />);
+
+    expect(await screen.findByRole("tab", { name: "Roles (0)" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("opens on Members when the address names a tab it doesn't have", async () => {
+    nav.query = "id=5&tab=nope";
+    getGroup.mockResolvedValue(reviewers);
+    renderWithIntl(<GroupPage />);
+
+    expect(await screen.findByRole("tab", { name: "Members (2)" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
   it("shows the group's members on a tab that says how many there are", async () => {
     getGroup.mockResolvedValue(reviewers);
     listGroupMembers.mockResolvedValue([SARA]);
@@ -366,7 +388,7 @@ describe("GroupPage", () => {
     renderWithIntl(<GroupPage />);
 
     const intro = await screen.findByText(
-      "Members get every role this group has, and lose them as soon as they are removed.",
+      "Members get every role this group has, and lose them as soon as they are removed from the group.",
     );
     expect(intro.parentElement).toContainElement(
       screen.getByRole("button", { name: "Add members" }),
@@ -429,7 +451,9 @@ describe("GroupPage", () => {
 
     await userEvent.click(await screen.findByRole("tab", { name: "Roles (1)" }));
     await userEvent.click(
-      await screen.findByRole("button", { name: "Revoke Course editor from Reviewers" }),
+      await screen.findByRole("button", {
+        name: "Revoke Course editor (Whole platform) from Reviewers",
+      }),
     );
     await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
 

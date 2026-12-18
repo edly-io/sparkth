@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithIntl } from "@/tests/intl";
+import { ApiRequestError } from "@/lib/api";
 import type { UserSummary } from "@/core/users/client";
 
 vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token" }) }));
@@ -112,6 +113,21 @@ describe("AddMembersDialog", () => {
     );
     expect(screen.getByRole("button", { name: "Add" })).toBeEnabled();
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [403, "You can't add members to this group."],
+    [404, "The group or a user you picked no longer exists."],
+  ])("says why, with no Try again, when adding is refused with %i", async (status, message) => {
+    const onAdd = vi
+      .fn()
+      .mockRejectedValue(new ApiRequestError({ message: "", fieldErrors: {} }, status));
+    renderWithIntl(<AddMembersDialog groupName="Reviewers" onAdd={onAdd} onClose={() => {}} />);
+
+    await pick("sa", "Sara Ahmed");
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
   });
 
   it("says when no user matches the search", async () => {

@@ -290,7 +290,7 @@
       },
       "members": {
         "label": "Members",
-        "intro": "Members get every role this group has, and lose them as soon as they are removed.",
+        "intro": "Members get every role this group has, and lose them as soon as they are removed from the group.",
         "empty": "This group has no members yet.",
         "loading": "Loading the members…",
         "loadFailed": "Couldn't load the members. Try again later.",
@@ -306,7 +306,9 @@
           "noMatches": "No user matches “{search}”. Users need a Sparkth account before they can join a group.",
           "submit": "Add",
           "pending": "Adding",
-          "failed": "Couldn't add the members. Try again."
+          "failed": "Couldn't add the members. Try again.",
+          "forbidden": "You can't add members to this group.",
+          "notFound": "The group or a user you picked no longer exists."
         },
         "remove": {
           "button": "Remove",
@@ -333,7 +335,7 @@
         },
         "revoke": {
           "button": "Revoke",
-          "label": "Revoke {role} from {group}",
+          "label": "Revoke {role} ({where}) from {group}",
           "title": "Revoke {role} from {group}?",
           "description": "Members of {group} will no longer have this role at: {where}. This takes effect right away.",
           "confirm": "Revoke",
@@ -462,7 +464,7 @@
         "searching": "Searching…",
         "searchFailed": "Couldn't search users. Try again.",
         "noMatches": "No user matches “{search}”. Users need a Sparkth account before they can get a role.",
-        "limitReached": "You've added {max, number} users, the most one assignment can take.",
+        "limitReached": "You've added {max, number} users, the most you can add at once.",
         "selectedLabel": "Selected users"
       },
       "plugins": {

@@ -21,6 +21,17 @@ import { getStoredScope } from "@/core/permissions/scopes";
 import type { GroupRoleAssignmentResponse } from "@/core/permissions/types";
 import { ApiRequestError } from "@/lib/api";
 
+/** Where a role applies: the scope's name, with the object's id when it is on one object. */
+function getRoleWhere(
+  groupRole: GroupRoleAssignmentResponse,
+  getScopeLabel: (scope: string) => string,
+): string {
+  const scopeLabel = getScopeLabel(groupRole.scope);
+  return groupRole.scope_object_id === null
+    ? scopeLabel
+    : `${scopeLabel} · ${groupRole.scope_object_id}`;
+}
+
 /** How many roles the list shows before offering more. */
 export const GROUP_ROLES_PAGE_SIZE = 50;
 
@@ -72,6 +83,7 @@ export function GroupRoles({
   );
   const { list, loadMore, remove } = usePagedList(token, loadRoles, GROUP_ROLES_PAGE_SIZE);
   const { getRef, focus } = useFocusByKey();
+  const getScopeLabel = useScopeLabel();
   const [revoking, setRevoking] = useState<GroupRoleAssignmentResponse | null>(null);
 
   if (list.status === "failed") return <Alert severity="error">{t("loadFailed")}</Alert>;
@@ -125,6 +137,7 @@ export function GroupRoles({
                   getLabel: (groupRole) =>
                     t("revoke.label", {
                       role: formatRoleName(groupRole.role_name),
+                      where: getRoleWhere(groupRole, getScopeLabel),
                       group: groupRole.group_name,
                     }),
                   onClick: setRevoking,
@@ -147,6 +160,7 @@ export function GroupRoles({
       {revoking && (
         <RevokeRoleDialog
           groupRole={revoking}
+          where={getRoleWhere(revoking, getScopeLabel)}
           onConfirm={() => confirmRevoke(revoking)}
           onClose={() => setRevoking(null)}
         />

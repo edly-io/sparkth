@@ -633,7 +633,7 @@ describe("AssignRolePage", () => {
     expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
   });
 
-  it("assigns to the group the link names, then leads back to the group", async () => {
+  it("assigns to the group the link names, then leads back to the group's roles", async () => {
     nav.query = "group=3";
     renderWithIntl(<AssignRolePage />);
 
@@ -649,17 +649,17 @@ describe("AssignRolePage", () => {
     });
     expect(await screen.findByRole("link", { name: "Back to CS staff" })).toHaveAttribute(
       "href",
-      "/dashboard/permissions/groups/group?id=3",
+      "/dashboard/permissions/groups/group?id=3&tab=roles",
     );
   });
 
-  it("goes back to the group's page when it came from there", async () => {
+  it("goes back to the group's Roles tab when it came from there", async () => {
     nav.query = "group=3";
     renderWithIntl(<AssignRolePage />);
 
     expect(await screen.findByRole("link", { name: "Cancel" })).toHaveAttribute(
       "href",
-      "/dashboard/permissions/groups/group?id=3",
+      "/dashboard/permissions/groups/group?id=3&tab=roles",
     );
   });
 

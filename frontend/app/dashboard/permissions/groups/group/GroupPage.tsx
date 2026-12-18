@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Pencil, Trash2, UserPlus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
@@ -20,26 +20,26 @@ import { GroupHistoryEvent } from "@/core/permissions/components/ui/GroupHistory
 import { GroupMembers } from "@/core/permissions/components/ui/GroupMembers";
 import { GroupRoles } from "@/core/permissions/components/ui/GroupRoles";
 import { AuditHistory } from "@/core/permissions/components/ui/AuditHistory";
+import { GROUP_TABS } from "@/core/permissions/constants";
 import { useLoadById } from "@/core/permissions/hooks";
 import { GROUPS_PATH, getAssignRoleToGroupPath } from "@/core/permissions/paths";
-import type { GroupUpdate } from "@/core/permissions/types";
+import type { GroupTab, GroupUpdate } from "@/core/permissions/types";
 import { useIdParam } from "@/lib/navigation/hooks";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
 
-/** The group page's tabs, in the order shown. */
-const TABS = ["members", "roles", "history"] as const;
-
 /**
- * A group's page: the group named by `id` in the address. It starts afresh when the address names
- * another group, so nothing left open carries over.
+ * A group's page: the group named by `id` in the address, open on the tab named by `tab`, else on
+ * Members. It starts afresh when the address names another group, so nothing left open carries over.
  */
 export default function GroupPage() {
   const groupId = useIdParam("id");
-  return <GroupDetails key={groupId} groupId={groupId} />;
+  const tabParam = useSearchParams()?.get("tab");
+  const firstTab = GROUP_TABS.find((key) => key === tabParam) ?? "members";
+  return <GroupDetails key={groupId} groupId={groupId} firstTab={firstTab} />;
 }
 
 /** A group, with the actions the viewer may take on it. Goes back to the groups after a delete. */
-function GroupDetails({ groupId }: { groupId: number | null }) {
+function GroupDetails({ groupId, firstTab }: { groupId: number | null; firstTab: GroupTab }) {
   const t = useTranslations("permissions.groups");
   const tPermissions = useTranslations("permissions");
   const router = useRouter();
@@ -49,7 +49,7 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
   const [deleting, setDeleting] = useState(false);
   const [addingMembers, setAddingMembers] = useState(false);
   const [membersReloadKey, setMembersReloadKey] = useState(0);
-  const [tab, setTab] = useState<(typeof TABS)[number]>("members");
+  const [tab, setTab] = useState(firstTab);
   const groupScope = { scope: "group", scopeObjectId: String(groupId) };
   const [
     canEdit,
@@ -82,7 +82,7 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
   if (!token) return null;
   const group = state.value;
   const counts = { members: group.member_count, roles: group.role_count };
-  const tabs = canReadHistory ? TABS : TABS.filter((key) => key !== "history");
+  const tabs = canReadHistory ? GROUP_TABS : GROUP_TABS.filter((key) => key !== "history");
   const openTab = tab === "history" && !canReadHistory ? "members" : tab;
   const hasRoleAssignees = counts.members > 0 && counts.roles > 0;
 

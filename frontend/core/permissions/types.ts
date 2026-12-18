@@ -2,6 +2,7 @@ import type {
   ASSIGNMENT_STEPS,
   ASSIGNEE_TYPES,
   GROUP_HISTORY_MESSAGES,
+  GROUP_TABS,
   HISTORY_UPDATE_MESSAGES,
   ROLE_HISTORY_MESSAGES,
 } from "@/core/permissions/constants";
@@ -61,3 +62,6 @@ export interface HistoryUpdateMessage {
   key: (typeof HISTORY_UPDATE_MESSAGES)[number];
   values?: { from: string; to: string };
 }
+
+/** One of the group page's tabs. */
+export type GroupTab = (typeof GROUP_TABS)[number];
