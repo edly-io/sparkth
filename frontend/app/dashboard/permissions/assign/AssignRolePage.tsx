@@ -38,8 +38,8 @@ function getAssignableRole(roles: RoleResponse[], id: number | null): RoleRespon
 }
 
 /**
- * Where Cancel and the Done link lead, and what that link says: the role's page or the group's page
- * when the link named one, else People & access.
+ * Where Cancel and Done lead, and what Done says: back to the role or group the page was opened for,
+ * else People & access.
  */
 function getReturnTo(
   linkedRole: RoleResponse | null,
@@ -81,8 +81,8 @@ export default function AssignRolePage() {
     linkedGroupId === null ? "users" : "groups",
   );
   const [users, setUsers] = useState<SelectedUser[]>([]);
-  // Null until the user changes the groups, so a group named by the link is picked once they load.
-  const [chosenGroups, setGroups] = useState<GroupResponse[] | null>(null);
+  // Null until the user changes the groups, so a group named in the address is picked on load.
+  const [chosenGroups, setChosenGroups] = useState<GroupResponse[] | null>(null);
   // The role is kept by id and looked up among the offered roles, so one named by the link is chosen
   // once they load.
   const [roleId, setRoleId] = useState<number | null>(linkedRoleId);
@@ -181,7 +181,7 @@ export default function AssignRolePage() {
                 onUsersChange={setUsers}
                 offeredGroups={rolesAndGroups.groups}
                 groups={groups}
-                onGroupsChange={setGroups}
+                onGroupsChange={setChosenGroups}
               />
               <StepActions
                 cancelHref={returnTo.href}

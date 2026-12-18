@@ -352,6 +352,7 @@
     "assign": {
       "title": "Asignar rol",
       "submit": "Asignar rol",
+      "button": "Asignar rol",
       "subtitle": "Elige quién recibe acceso, qué rol recibe y dónde se aplica.",
       "loading": "Cargando la página…",
       "loadFailed": "No se pudo cargar la página. Inténtalo más tarde.",

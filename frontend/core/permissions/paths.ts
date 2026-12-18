@@ -23,7 +23,7 @@ export function getAssignRolePath(roleId: number): string {
   return `${ASSIGN_ROLE_PATH}?role=${roleId}`;
 }
 
-/** Where the Assign role page lives, with the group with `groupId` already picked. */
+/** The Assign role page's address, with a group already picked. */
 export function getAssignRoleToGroupPath(groupId: number): string {
   return `${ASSIGN_ROLE_PATH}?group=${groupId}`;
 }

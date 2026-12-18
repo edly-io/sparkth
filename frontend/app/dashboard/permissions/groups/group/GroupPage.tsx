@@ -169,12 +169,12 @@ function GroupDetails({ groupId }: { groupId: number | null }) {
         <TabsContent value="roles" className="space-y-4">
           <div className="flex items-center justify-between gap-4">
             <p className="text-sm text-muted-foreground">{t("roles.intro")}</p>
-            {/* The Assign role page also searches users. */}
+            {/* The Assign role page needs `user.read` too, as it searches users. */}
             {canAssignRoles && canReadUsers && (
               <Button asChild size="sm" className="shrink-0">
                 <Link href={getAssignRoleToGroupPath(group.id)}>
                   <UserPlus className="mr-1 h-4 w-4" aria-hidden="true" />
-                  {tPermissions("assign.title")}
+                  {tPermissions("assign.button")}
                 </Link>
               </Button>
             )}

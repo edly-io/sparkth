@@ -352,6 +352,7 @@
     "assign": {
       "title": "Assign role",
       "submit": "Assign role",
+      "button": "Assign role",
       "subtitle": "Choose who gets access, which role they get, and where it applies.",
       "loading": "Loading the page…",
       "loadFailed": "Couldn't load the page. Try again later.",

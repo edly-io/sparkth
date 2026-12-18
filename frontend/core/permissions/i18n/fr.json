@@ -352,6 +352,7 @@
     "assign": {
       "title": "Attribuer un rôle",
       "submit": "Attribuer le rôle",
+      "button": "Attribuer un rôle",
       "subtitle": "Choisissez qui reçoit l'accès, quel rôle, et où il s'applique.",
       "loading": "Chargement de la page…",
       "loadFailed": "Impossible de charger la page. Réessayez plus tard.",
