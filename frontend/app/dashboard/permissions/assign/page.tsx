@@ -9,8 +9,8 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  // The role or group a link names comes from the query string, which a static export only reads under
-  // Suspense; the spinner matches the page's own while it loads, so loading shows as one.
+  // The role or group a link names comes from the query string, which a static export only reads
+  // under Suspense; the spinner matches the page's own while it loads, so loading shows as one.
   return (
     <Suspense
       fallback={
