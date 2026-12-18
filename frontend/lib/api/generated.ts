@@ -429,7 +429,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Conversations */
+        /**
+         * List Conversations
+         * @description List the owner's conversations, newest first.
+         *
+         *     ``course_key`` keeps only the conversations about that Open edX course. In a session opened
+         *     from Open edX Studio it keeps only those held at the session's own site, because a course key
+         *     is unique only within its site.
+         */
         get: operations["list_conversations_api_v1_compose_conversations_get"];
         put?: never;
         /**
@@ -2261,6 +2268,31 @@ export interface components {
          * @enum {string}
          */
         AuditSource: "rest" | "mcp" | "compose" | "rag" | "cli" | "system";
+        /**
+         * BlockChange
+         * @description One block a turn created, updated or deleted in a course's draft.
+         *
+         *     Attributes:
+         *         action: What happened to the block.
+         *         locator: The block's usage key.
+         *         block_type: The block's type, such as ``vertical`` or ``html``.
+         *         display_name: The block's title as the author sees it.
+         *         parent_locator: The usage key of the block's parent; absent when it is not known.
+         *         course_key: The course the block belongs to.
+         */
+        BlockChange: {
+            action: components["schemas"]["ChangeAction"];
+            /** Block Type */
+            block_type: string;
+            /** Course Key */
+            course_key: string;
+            /** Display Name */
+            display_name: string;
+            /** Locator */
+            locator: string;
+            /** Parent Locator */
+            parent_locator?: string | null;
+        };
         /** Body_upload_text_api_v1_parser_upload_post */
         Body_upload_text_api_v1_parser_upload_post: {
             /** File */
@@ -2303,6 +2335,12 @@ export interface components {
          * @enum {string}
          */
         Bucket: "day" | "week" | "month";
+        /**
+         * ChangeAction
+         * @description What a turn did to a course block.
+         * @enum {string}
+         */
+        ChangeAction: "created" | "updated" | "deleted";
         /**
          * ChartKind
          * @description How an Explore result is drawn.
@@ -2452,6 +2490,8 @@ export interface components {
         };
         /** ConversationTurnRequest */
         ConversationTurnRequest: {
+            /** @description Where in an Open edX course the author is. Accepted only in a session opened from Open edX Studio, for the session's own site and a course the author may edit. */
+            context?: components["schemas"]["StudioTurnContext"] | null;
             /**
              * Document Ids
              * @description Document IDs to attach to the conversation before processing.
@@ -2464,9 +2504,9 @@ export interface components {
             files?: components["schemas"]["UploadedFile"][];
             /**
              * Llm Config Id
-             * @description ID of the LLMConfig to use for this turn
+             * @description ID of the LLMConfig to use for this turn. Required, except in a session opened from Open edX Studio, where leaving it out uses the site's AI key.
              */
-            llm_config_id: number;
+            llm_config_id?: number | null;
             /** Max Tokens */
             max_tokens?: number | null;
             /** Messages */
@@ -2494,6 +2534,11 @@ export interface components {
         };
         /** ConversationTurnResponse */
         ConversationTurnResponse: {
+            /**
+             * Change Set
+             * @description Every course block the turn changed. Present only on a turn sent with a Studio context.
+             */
+            change_set?: components["schemas"]["BlockChange"][] | null;
             /** Conversation Id */
             conversation_id?: string | null;
             /** Cost */
@@ -3020,6 +3065,8 @@ export interface components {
             attachment_name: string | null;
             /** Attachment Size */
             attachment_size: number | null;
+            /** Change Set */
+            change_set?: components["schemas"]["BlockChange"][] | null;
             /** Content */
             content: string;
             /** Cost */
@@ -3550,6 +3597,34 @@ export interface components {
             name: string;
             /** Username */
             username: string;
+        };
+        /**
+         * StudioSurface
+         * @description The Studio page a turn is sent from.
+         * @enum {string}
+         */
+        StudioSurface: "outline" | "unit" | "settings";
+        /**
+         * StudioTurnContext
+         * @description Where in an Open edX course the author is when they send a turn.
+         *
+         *     Attributes:
+         *         site_id: The id the Open edX site is registered under.
+         *         course_key: The course the author is working in.
+         *         surface: The Studio page the turn is sent from.
+         *         block_key: The block that page shows, such as the open unit; absent on a page that shows none.
+         *         selected_block_keys: The blocks the author selected on that page.
+         */
+        StudioTurnContext: {
+            /** Block Key */
+            block_key?: string | null;
+            /** Course Key */
+            course_key: string;
+            /** Selected Block Keys */
+            selected_block_keys?: string[];
+            /** Site Id */
+            site_id: string;
+            surface: components["schemas"]["StudioSurface"];
         };
         /**
          * SummaryCount
@@ -4617,6 +4692,7 @@ export interface operations {
             query?: {
                 limit?: number;
                 offset?: number;
+                course_key?: string | null;
                 owner_id?: number | null;
             };
             header?: never;
@@ -4762,6 +4838,38 @@ export interface operations {
                          * @enum {string}
                          */
                         tool_status: "running" | "done" | "failed";
+                    } | {
+                        /** Changes */
+                        changes: {
+                            /**
+                             * ChangeAction
+                             * @description What a turn did to a course block.
+                             * @enum {string}
+                             */
+                            action: "created" | "updated" | "deleted";
+                            /** Block Type */
+                            block_type: string;
+                            /** Course Key */
+                            course_key: string;
+                            /** Display Name */
+                            display_name: string;
+                            /** Locator */
+                            locator: string;
+                            /** Parent Locator */
+                            parent_locator?: string | null;
+                        }[];
+                        /**
+                         * Done
+                         * @default false
+                         * @constant
+                         */
+                        done: false;
+                        /**
+                         * Status
+                         * @default change_set
+                         * @constant
+                         */
+                        status: "change_set";
                     };
                 };
             };
@@ -5056,6 +5164,38 @@ export interface operations {
                          * @enum {string}
                          */
                         tool_status: "running" | "done" | "failed";
+                    } | {
+                        /** Changes */
+                        changes: {
+                            /**
+                             * ChangeAction
+                             * @description What a turn did to a course block.
+                             * @enum {string}
+                             */
+                            action: "created" | "updated" | "deleted";
+                            /** Block Type */
+                            block_type: string;
+                            /** Course Key */
+                            course_key: string;
+                            /** Display Name */
+                            display_name: string;
+                            /** Locator */
+                            locator: string;
+                            /** Parent Locator */
+                            parent_locator?: string | null;
+                        }[];
+                        /**
+                         * Done
+                         * @default false
+                         * @constant
+                         */
+                        done: false;
+                        /**
+                         * Status
+                         * @default change_set
+                         * @constant
+                         */
+                        status: "change_set";
                     };
                 };
             };

@@ -40,6 +40,22 @@ class AIKeyDeactivated(UnusableAIKey):
     """Raised when the AI key a turn names is deactivated."""
 
 
+class SiteAIKeyUnavailable(UnusableAIKey):
+    """Raised when a turn sent from Open edX Studio names no AI key and its site has none that works."""
+
+
+class StudioContextRefused(Exception):
+    """Raised when a turn's Studio context may not be used on the request that carries it.
+
+    The request is not a Studio session, the context names another site than the session's, or
+    the conversation belongs to another site or course.
+    """
+
+
+class StudioDocumentsNotAllowed(Exception):
+    """Raised when a turn attaches documents or files in a course that does not let Compose read them."""
+
+
 class ProviderFailedTurn(Exception):
     """Raised when the AI provider fails a turn. The message is the sentence the user is shown."""
 

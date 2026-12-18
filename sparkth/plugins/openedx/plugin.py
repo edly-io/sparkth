@@ -11,6 +11,7 @@ from sparkth.lib.mcp.hooks import MCP_TOOLS
 from sparkth.lib.plugins import SparkthPlugin
 from sparkth.lib.routes import register_router
 from sparkth.plugins.compose.lib.hooks import register_agent
+from sparkth.plugins.compose.lib.studio import STUDIO_SESSION_PROVIDERS, StudioSessionProvider
 from sparkth.plugins.openedx.agent import OPENEDX_AGENT
 from sparkth.plugins.openedx.cli import app as cli_app
 from sparkth.plugins.openedx.config import OpenEdxConfig
@@ -24,11 +25,14 @@ from sparkth.plugins.openedx.exceptions import (
     CourseAccessDenied,
     InvalidAuthorToken,
     OpenEdxSiteNotFound,
+    StudioSessionExpired,
     StudioSessionsDisabled,
     StudioSessionStoreUnavailable,
 )
 from sparkth.plugins.openedx.routes import router
 from sparkth.plugins.openedx.sites import get_studio_origins
+from sparkth.plugins.openedx.studio.session import get_studio_site_id_or_none
+from sparkth.plugins.openedx.studio.turns import authorize_studio_turn
 from sparkth.plugins.openedx.tools import OPENEDX_TOOLS
 
 # Registered here rather than in OpenEdxPlugin.__init__: a second registration of the same
@@ -43,6 +47,7 @@ register_exception_handler(CourseAccessDenied, status.HTTP_403_FORBIDDEN)
 register_exception_handler(ComposeDisabledForCourse, status.HTTP_409_CONFLICT)
 register_exception_handler(CourseAccessCheckFailed, status.HTTP_502_BAD_GATEWAY)
 register_exception_handler(StudioSessionStoreUnavailable, status.HTTP_503_SERVICE_UNAVAILABLE)
+register_exception_handler(StudioSessionExpired, status.HTTP_401_UNAUTHORIZED)
 
 
 class OpenEdxPlugin(SparkthPlugin):
@@ -61,7 +66,9 @@ class OpenEdxPlugin(SparkthPlugin):
 
     It also lets a registered Open edX site open Compose sessions for its Studio authors: a
     route that trades an author's JWT for a Sparkth token, the browser origins those sites are
-    served from, and a command to register a site.
+    served from, and a command to register a site. In such a session the tools act as the author
+    with the author's own token, inside the course the turn was sent from, and Compose is told
+    what the session lets each turn do.
     """
 
     def __init__(self) -> None:
@@ -79,3 +86,6 @@ class OpenEdxPlugin(SparkthPlugin):
         register_router(self, router)
         CORS_ORIGIN_SOURCES.add_item(self, get_studio_origins)
         PLUGIN_CLI_APPS.add_item(self, cli_app)
+        STUDIO_SESSION_PROVIDERS.add_item(
+            self, StudioSessionProvider(get_studio_site_id_or_none, authorize_studio_turn)
+        )

@@ -15,10 +15,15 @@ the dependency as tokens or user lookup change.
 :func:`current_user_id` is the trusted caller identity for tool handlers. It is bound beside the
 audit actor on every request that resolves ``get_current_user``, and is unavailable on
 ``/ai/mcp``, which authenticates no one.
+
+:func:`get_token_claim_or_none` reads one claim of the request's verified token. A plugin that
+issues tokens with a claim of its own learns from it what kind of session the request belongs to.
+It is bound on the same requests as the caller's id.
 """
 
+from collections.abc import Mapping
 from contextvars import ContextVar
-from typing import cast
+from typing import Any, cast
 
 import jwt
 from fastapi import Depends, HTTPException, Request, status
@@ -42,6 +47,29 @@ security_scheme = HTTPBearer()
 # The authenticated caller's id, bound per request by get_current_user.
 _current_user_id: ContextVar[int | None] = ContextVar("current_user_id", default=None)
 
+# The claims of the request's verified token, bound per request by get_current_user.
+_token_claims: ContextVar[Mapping[str, Any] | None] = ContextVar("token_claims", default=None)
+
+
+def get_token_claims_or_none(token: str) -> dict[str, Any] | None:
+    """Return the claims of a bearer token, or ``None`` when the token cannot be trusted.
+
+    ``None`` covers a token that is malformed, signed with the wrong key or expired. Never raises.
+
+    Args:
+        token: The raw JWT from the ``Authorization`` header, without the ``Bearer`` prefix.
+
+    Returns:
+        The token's claims once its signature and expiry are verified, otherwise ``None``.
+    """
+    try:
+        return security.decode_access_token(token)
+    except jwt.InvalidTokenError as e:
+        # Debug, not warning: expired tokens are routine (every session eventually reaches
+        # this path), so logging louder would bury real failures in noise.
+        logger.debug(f"Rejected an unreadable access token: {e}")
+        return None
+
 
 def decode_token_username(token: str) -> str | None:
     """Return the username a bearer token identifies, or ``None`` if it identifies nobody.
@@ -54,12 +82,8 @@ def decode_token_username(token: str) -> str | None:
     Args:
         token: The raw JWT from the ``Authorization`` header, without the ``Bearer`` prefix.
     """
-    try:
-        payload = security.decode_access_token(token)
-    except jwt.InvalidTokenError as e:
-        # Debug, not warning: expired tokens are routine (every session eventually reaches
-        # this path), so logging louder would bury real failures in noise.
-        logger.debug(f"Rejected an unreadable access token: {e}")
+    payload = get_token_claims_or_none(token)
+    if payload is None:
         return None
 
     username = payload.get("sub")
@@ -95,6 +119,37 @@ def bind_current_user_id(user_id: int) -> None:
     for a user outside a request.
     """
     _current_user_id.set(user_id)
+
+
+def bind_token_claims(claims: Mapping[str, Any]) -> None:
+    """Bind ``claims`` as the claims of the request's verified token for the rest of this context.
+
+    Bound on every request that resolves its caller, and by tests that act for a session outside
+    a request. Tasks the request spawns copy the binding.
+
+    Args:
+        claims: The verified token's claims, or an empty mapping when the request carries none.
+    """
+    _token_claims.set(claims)
+
+
+def get_token_claim_or_none(name: str) -> str | None:
+    """Return a text claim of the token the running request was authenticated with.
+
+    The claim comes from a token Sparkth signed, never from the request's body or a tool argument,
+    so neither a client nor a model can set it. It reaches the tools a chat turn runs on the
+    turn's detached task.
+
+    Args:
+        name: The claim to read.
+
+    Returns:
+        The claim's value, or ``None`` when no token is bound, the token has no such claim, or the
+        claim is not a non-empty string.
+    """
+    claims = _token_claims.get()
+    value = claims.get(name) if claims is not None else None
+    return value if isinstance(value, str) and value else None
 
 
 def current_user_id() -> int:
@@ -159,14 +214,19 @@ async def get_current_user(
     ``Accept-Language``, so translated copy follows what the user chose rather than what
     their browser advertises, on both exits below — the cached one and the full lookup.
     An unset or unsupported stored value leaves the negotiated locale in place.
+
+    Both exits also bind the token's claims, so code that runs later in the request can read one.
     """
+    claims = get_token_claims_or_none(credentials.credentials)
+    bind_token_claims(claims or {})
+
     cached_user = getattr(request.state, "user", None)
     if isinstance(cached_user, User):
         bind_request_user(cached_user)
         return cached_user
 
-    username = decode_token_username(credentials.credentials)
-    if username is None:
+    username = claims.get("sub") if claims is not None else None
+    if not isinstance(username, str) or not username:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=_("Could not validate credentials"),

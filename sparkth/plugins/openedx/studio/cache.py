@@ -5,7 +5,10 @@ This module was generated with LLM (Claude) assistance.
 
 from datetime import datetime
 
+from pydantic import ValidationError
+
 from sparkth.lib.cache import CacheService, get_cache_service
+from sparkth.lib.log import get_logger
 from sparkth.lib.models import utc_now
 from sparkth.lib.settings import get_settings
 from sparkth.plugins.openedx.constants import (
@@ -15,6 +18,8 @@ from sparkth.plugins.openedx.constants import (
     STUDIO_COURSE_ACCESS_TTL_SECONDS,
 )
 from sparkth.plugins.openedx.studio.access import CourseAccess
+
+logger = get_logger(__name__)
 
 
 def _get_cache() -> CacheService:
@@ -45,6 +50,31 @@ async def store_author_token(token: str, user_id: int, site_id: str, ttl: int) -
     """
     cache = _get_cache()
     return await cache.set(cache.make_key(STUDIO_AUTHOR_TOKEN_CACHE_PREFIX, str(user_id), site_id), token, ttl)
+
+
+async def delete_author_token(user_id: int, site_id: str) -> None:
+    """Drop the author token cached for this user and site, which ends their Studio session."""
+    cache = _get_cache()
+    await cache.delete(cache.make_key(STUDIO_AUTHOR_TOKEN_CACHE_PREFIX, str(user_id), site_id))
+
+
+async def get_cached_course_access_or_none(user_id: int, site_id: str, course_key: str) -> CourseAccess | None:
+    """Return Studio's cached access answer for this user, site and course.
+
+    Returns:
+        The answer, or ``None`` when none is cached, it has expired, or it cannot be read.
+    """
+    cache = _get_cache()
+    cached = await cache.get(cache.make_key(STUDIO_COURSE_ACCESS_CACHE_PREFIX, str(user_id), site_id, course_key))
+    if cached is None:
+        return None
+    try:
+        return CourseAccess.model_validate_json(cached)
+    except ValidationError as e:
+        # Log only where each field failed; the error's input holds the author's details.
+        problems = [(".".join(map(str, error["loc"])), error["type"]) for error in e.errors()]
+        logger.warning(f"Ignored a cached course access answer for Open edX site '{site_id}': {problems}")
+        return None
 
 
 async def store_course_access(access: CourseAccess, user_id: int, site_id: str) -> None:

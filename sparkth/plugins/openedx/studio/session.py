@@ -13,6 +13,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.lib.audit import record_event_now
 from sparkth.lib.audit.context import UserActor
 from sparkth.lib.audit.events import AuditOutcome, LoginAuditEvent
+from sparkth.lib.auth import get_token_claim_or_none
 from sparkth.lib.i18n import _
 from sparkth.lib.log import get_logger
 from sparkth.lib.models import User, utc_now
@@ -21,15 +22,13 @@ from sparkth.lib.settings import get_settings
 from sparkth.plugins.openedx.exceptions import (
     AuthorEmailAlreadyRegistered,
     AuthorEmailNotVerified,
-    ComposeDisabledForCourse,
     CourseAccessCheckFailed,
-    CourseAccessDenied,
     InvalidAuthorToken,
     StudioSessionStoreUnavailable,
 )
 from sparkth.plugins.openedx.models import OpenEdxSite
 from sparkth.plugins.openedx.sites import get_enabled_site
-from sparkth.plugins.openedx.studio.access import CourseAccess, get_course_access
+from sparkth.plugins.openedx.studio.access import CourseAccess, ensure_compose_allowed, get_course_access
 from sparkth.plugins.openedx.studio.accounts import create_author_user, get_identity_or_none, get_returning_author
 from sparkth.plugins.openedx.studio.cache import (
     get_author_token_or_none,
@@ -44,6 +43,16 @@ logger = get_logger(__name__)
 
 # The claim of a Sparkth token that names the Open edX site a Studio session belongs to.
 STUDIO_SITE_CLAIM = "oe_site"
+
+
+def get_studio_site_id_or_none() -> str | None:
+    """Return the id of the Open edX site whose Studio session the running request belongs to.
+
+    Returns:
+        The site id the request's Sparkth token carries, or ``None`` when the request is not a
+        Studio session.
+    """
+    return get_token_claim_or_none(STUDIO_SITE_CLAIM)
 
 
 @dataclass(frozen=True)
@@ -78,10 +87,7 @@ def _check_access(access: CourseAccess, claims: AuthorClaims, site: OpenEdxSite)
     if access.lms_user_id != claims.lms_user_id:
         logger.error(f"Open edX site '{site.id}' answered the course access check for another user")
         raise CourseAccessCheckFailed(_("Studio could not confirm your access to this course"))
-    if not access.can_write:
-        raise CourseAccessDenied(_("You need edit access to this course"))
-    if not access.enabled:
-        raise ComposeDisabledForCourse(_("Compose is switched off for this course"))
+    ensure_compose_allowed(access)
 
 
 async def _sign_in_author(access: CourseAccess, site_id: str, session: AsyncSession) -> tuple[User, bool]:

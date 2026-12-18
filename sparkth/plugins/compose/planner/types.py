@@ -12,6 +12,7 @@ from sparkth.plugins.compose.constants import MAX_PLAN_STEPS
 from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.enums import StepOutcome
 from sparkth.plugins.compose.lib.hooks import Agent
+from sparkth.plugins.compose.lib.studio import StudioTurnContext
 
 
 @dataclass(frozen=True)
@@ -89,6 +90,7 @@ class PlannerSetup:
         existing_plan: The plan saved with the latest reply, for this turn to carry on, or None.
         context: What the turn's model calls read besides the conversation.
         agent_in_progress: The agent working on a step in progress, or None.
+        studio_context: Where in an Open edX course the author is, for a turn sent from a Studio page, or None.
     """
 
     agents: Sequence[Agent]
@@ -96,3 +98,4 @@ class PlannerSetup:
     existing_plan: ExistingPlan | None
     context: Context = field(default_factory=Context)
     agent_in_progress: str | None = None
+    studio_context: StudioTurnContext | None = None

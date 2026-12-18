@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from sparkth.core.models.llm import LLMConfig
+from sparkth.core.models.user import User
+from sparkth.llm.exceptions import LLMServiceConfigUnavailableError
 from sparkth.llm.service import LLMConfigService
 
 if TYPE_CHECKING:
@@ -443,3 +445,50 @@ async def test_name_reuse_after_soft_delete(session: "AsyncSession") -> None:
 
     # Must not raise — the deleted row should be invisible to the name check
     await service._assert_name_available(session, user_id=99, name="reusable")
+
+
+async def _seed_service_config(session: "AsyncSession", **changes: Any) -> LLMConfig:
+    """A key held by a service account, user 7, committed."""
+    fields: dict[str, Any] = {
+        "user_id": 7,
+        "name": "Site key",
+        "provider": "openai",
+        "model": "gpt-4o",
+        "encrypted_key": "enc-abc",
+        "masked_key": "sk-...abcd",
+        **changes,
+    }
+    session.add(User(id=7, name="Site", username="site-service", email="site@example.com"))
+    config = LLMConfig(**fields)
+    session.add(config)
+    await session.commit()
+    await session.refresh(config)
+    return config
+
+
+async def test_a_service_accounts_key_is_resolved_for_someone_else(session: "AsyncSession") -> None:
+    service, _, _ = _make_service()
+    config = await _seed_service_config(session)
+    assert config.id is not None
+
+    resolved, api_key = await service.resolve_service_config(session, 7, config.id)
+
+    assert (resolved.id, api_key) == (config.id, "sk-plaintext")
+
+
+@pytest.mark.parametrize(
+    ("changes", "owner_id"),
+    [({}, 8), ({"is_active": False}, 7), ({"model": ""}, 7), ({"is_deleted": True}, 7)],
+    ids=["held-by-another-account", "deactivated", "no-model", "deleted"],
+)
+async def test_a_service_key_that_cannot_be_used_is_one_error_that_names_no_account(
+    session: "AsyncSession", changes: dict[str, Any], owner_id: int
+) -> None:
+    service, _, _ = _make_service()
+    config = await _seed_service_config(session, **changes)
+    assert config.id is not None
+
+    with pytest.raises(LLMServiceConfigUnavailableError) as raised:
+        await service.resolve_service_config(session, owner_id, config.id)
+
+    assert str(owner_id) not in str(raised.value)

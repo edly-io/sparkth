@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from typing import Any, Literal, assert_never, cast
 from uuid import UUID
 
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import StreamingResponse
 from langchain_core.exceptions import LangChainException
 from pydantic import ValidationError
@@ -15,6 +16,7 @@ from sparkth.lib.llm import (
     LLMConfigInactiveError,
     LLMConfigModelNotSetError,
     LLMConfigNotFoundError,
+    LLMServiceConfigUnavailableError,
     get_provider,
     small_model_for,
 )
@@ -41,10 +43,12 @@ from sparkth.plugins.compose.exceptions import (
     AIKeyNotFound,
     ConversationBusy,
     ProviderFailedTurn,
+    SiteAIKeyUnavailable,
     TurnFailedUnexpectedly,
     UnusableAIKey,
 )
 from sparkth.plugins.compose.lib.hooks import Agent, enabled_agents
+from sparkth.plugins.compose.lib.studio import StudioTurn, StudioTurnGrant, bind_studio_turn
 from sparkth.plugins.compose.llm import complete_turn
 from sparkth.plugins.compose.models import Conversation, Message
 from sparkth.plugins.compose.permissions import CONVERSATION_WRITE
@@ -65,6 +69,8 @@ from sparkth.plugins.compose.schemas import (
     ConversationTurnRequest,
     ConversationTurnResponse,
 )
+from sparkth.plugins.compose.studio import authorize_studio_turn, get_change_set_or_none
+from sparkth.plugins.compose.types import StudioPlacement
 from sparkth.plugins.compose.uploaded_files import update_file_context
 
 logger = get_logger(__name__)
@@ -97,9 +103,11 @@ class _Turn:
         conversation: The conversation the turn goes into.
         provider_name: The AI provider that runs the turn.
         model: The model that answers the turn.
-        api_key: The caller's decrypted key for the provider.
+        api_key: The decrypted key for the provider: the caller's own, or the site's for a turn sent from Studio.
         turn_analytics: Queues the turn's analytics events.
         attachment_analytics: Queues the turn's attachment events.
+        studio_turn: Where in a course the author is and what the turn changed there, for a turn sent
+            from an Open edX Studio page; ``None`` for any other turn.
     """
 
     request: ConversationTurnRequest
@@ -111,6 +119,7 @@ class _Turn:
     api_key: str
     turn_analytics: ComposeTurnAnalytics
     attachment_analytics: ComposeAttachmentAnalytics
+    studio_turn: StudioTurn | None = None
 
     @property
     def user_id(self) -> int:
@@ -168,23 +177,59 @@ async def _get_attachable_document_ids(
     return []
 
 
-async def _get_usable_llm_config(
-    request: ConversationTurnRequest, dependencies: TurnDependencies
-) -> tuple[LLMConfig, str]:
-    """Return the AI key's config and its decrypted key, or raise when the key cannot run the turn.
+async def _get_site_llm_config(studio_grant: StudioTurnGrant, dependencies: TurnDependencies) -> tuple[LLMConfig, str]:
+    """Return the config and the decrypted key of the AI key a Studio session's site pays with.
 
     Args:
-        request: The turn's request, which names the AI key.
+        studio_grant: What the Studio session grants the turn, which names the site's AI key.
         dependencies: The caller, the stores and the settings the turn runs with.
 
     Returns:
         The config and the decrypted API key.
 
     Raises:
+        SiteAIKeyUnavailable: The site has no AI key set up, or its key cannot be used.
+    """
+    unavailable = _("Compose has no AI key set up for this Open edX site. Ask your site administrator to set one up.")
+    if studio_grant.ai_key is None:
+        raise SiteAIKeyUnavailable(unavailable)
+    try:
+        return await dependencies.llm_service.resolve_service_config(
+            dependencies.session, studio_grant.ai_key.owner_id, studio_grant.ai_key.config_id
+        )
+    except LLMServiceConfigUnavailableError as exc:
+        raise SiteAIKeyUnavailable(unavailable) from exc
+
+
+async def _get_usable_llm_config(
+    request: ConversationTurnRequest, studio_grant: StudioTurnGrant | None, dependencies: TurnDependencies
+) -> tuple[LLMConfig, str]:
+    """Return the AI key's config and its decrypted key, or raise when the key cannot run the turn.
+
+    A request that names a key runs on that key of the caller's. A request that names none runs
+    on the site's key when it is sent from a Studio session, and is refused otherwise.
+
+    Args:
+        request: The turn's request, which may name the AI key.
+        studio_grant: What the Studio session grants the turn, or ``None`` outside a Studio session.
+        dependencies: The caller, the stores and the settings the turn runs with.
+
+    Returns:
+        The config and the decrypted API key.
+
+    Raises:
+        RequestValidationError: The request names no AI key and is not sent from a Studio session.
+        SiteAIKeyUnavailable: The request names no AI key and its site has none that works.
         AIKeyNotFound: The caller has no AI key with the id the request names.
         AIKeyHasNoModel: The AI key the request names has no model set.
         AIKeyDeactivated: The AI key the request names is deactivated.
     """
+    if request.llm_config_id is None:
+        if studio_grant is None:
+            # The same answer the field gave while it was required.
+            missing = {"type": "missing", "loc": ("body", "llm_config_id"), "msg": "Field required"}
+            raise RequestValidationError([{**missing, "input": request.model_dump(mode="json", exclude_unset=True)}])
+        return await _get_site_llm_config(studio_grant, dependencies)
     # One exception and one thing the user can do about it, per reason.
     try:
         return await dependencies.llm_service.resolve(
@@ -209,17 +254,47 @@ async def _get_usable_llm_config(
         ) from exc
 
 
+async def _get_llm_config_or_record_failure(
+    request: ConversationTurnRequest,
+    conversation_uuid: UUID | None,
+    studio_grant: StudioTurnGrant | None,
+    dependencies: TurnDependencies,
+) -> tuple[LLMConfig, str]:
+    """Return the AI key's config and its decrypted key, recording the failure when the key cannot run the turn.
+
+    Args:
+        request: The turn's request, which may name the AI key.
+        conversation_uuid: The conversation a failure's message is stored in, or None when there is none yet.
+        studio_grant: What the Studio session grants the turn, or ``None`` outside a Studio session.
+        dependencies: The caller, the stores and the settings the turn runs with.
+
+    Returns:
+        The config and the decrypted API key.
+
+    Raises:
+        RequestValidationError: The request names no AI key and is not sent from a Studio session.
+        UnusableAIKey: The key the turn would run on cannot run it. Each cause is a subclass.
+    """
+    try:
+        return await _get_usable_llm_config(request, studio_grant, dependencies)
+    except UnusableAIKey as failure:
+        await _record_unusable_key_failure(request, conversation_uuid, dependencies, failure)
+        raise
+
+
 async def _open_turn(
     request: ConversationTurnRequest,
     conversation_uuid: UUID | None,
     owner_id: int,
     llm_config: LLMConfig,
     api_key: str,
+    studio_grant: StudioTurnGrant | None,
     dependencies: TurnDependencies,
 ) -> _Turn:
     """Find or start the conversation the turn goes into and return the turn's data.
 
-    A conversation started here also has its title and its started event queued.
+    A conversation started here also has its title and its started event queued. A turn sent from
+    a Studio session records on the conversation where in Studio it was sent from.
 
     Args:
         request: The turn's request.
@@ -227,6 +302,7 @@ async def _open_turn(
         owner_id: The id of the user who owns the conversation, or will own the one started.
         llm_config: The AI key's config.
         api_key: The decrypted API key.
+        studio_grant: What the Studio session grants the turn, or ``None`` outside a Studio session.
         dependencies: The caller, the stores and the settings the turn runs with.
 
     Returns:
@@ -234,6 +310,7 @@ async def _open_turn(
 
     Raises:
         ConversationNotFound: No conversation has the given uuid.
+        StudioContextRefused: The conversation is held at another site, or is about another course.
     """
     user_id = cast(int, dependencies.current_user.id)
     provider_name = llm_config.provider
@@ -242,10 +319,12 @@ async def _open_turn(
         dependencies.session,
         conversation_uuid=conversation_uuid,
         user_id=owner_id,
-        llm_config_id=request.llm_config_id,
+        # The key the request names, or the site's key the turn resolved to when it names none.
+        llm_config_id=request.llm_config_id if request.llm_config_id is not None else llm_config.id,
         provider=provider_name,
         model=model,
         title=extract_title_from_messages(request.messages, max_length=dependencies.config.title_max_length),
+        studio=StudioPlacement(studio_grant.site_id, request.context) if studio_grant is not None else None,
     )
     turn = _Turn(
         request=request,
@@ -267,6 +346,7 @@ async def _open_turn(
             conversation_id=str(conversation.uuid),
             actor_id=str(user_id),
         ),
+        studio_turn=StudioTurn(request.context) if request.context is not None else None,
     )
     if conversation_was_created:
         _schedule_new_conversation_tasks(turn)
@@ -428,6 +508,7 @@ def _build_planner_setup(
         get_existing_plan_or_none(conversation_messages),
         Context(files=file_context),
         get_agent_in_progress_or_none(conversation_messages, agents),
+        turn.request.context,
     )
 
 
@@ -462,6 +543,7 @@ def _build_stream_processor(
         turn_id=turn_key,
         max_tool_executions=turn.dependencies.config.max_tool_executions,
         planner_setup=planner_setup,
+        studio_turn=turn.studio_turn,
     )
 
 
@@ -473,6 +555,9 @@ async def _complete_reply(
 ) -> ConversationTurnResponse:
     """Run the turn to its end, store the reply and return it.
 
+    A turn sent from a Studio page is bound for its tools first, and its reply is stored and
+    returned with every block the turn changed.
+
     Args:
         turn: The turn's data.
         provider: The chat provider that answers.
@@ -482,6 +567,8 @@ async def _complete_reply(
     Returns:
         The whole reply.
     """
+    if turn.studio_turn is not None:
+        bind_studio_turn(turn.studio_turn)
     response = await complete_turn(
         messages,
         provider,
@@ -494,6 +581,7 @@ async def _complete_reply(
         response["metadata"]["pruned_file_usages"] = [asdict(usage) for usage in pruned_file_usages]
     tokens_used = response["metadata"].get("usage_metadata", {}).get("total_tokens")
     tool_calls = response.get("tool_calls")
+    change_set = get_change_set_or_none(turn.studio_turn)
 
     assistant_message = await turn.dependencies.service.add_message(
         session=turn.dependencies.session,
@@ -502,6 +590,7 @@ async def _complete_reply(
         content=response["content"],
         tokens_used=tokens_used,
         metadata=response.get("metadata"),
+        change_set=change_set,
     )
     routed_to_agent_in_progress = planner_setup.agent_in_progress is not None
     _schedule_turn_served_analytics(
@@ -519,6 +608,7 @@ async def _complete_reply(
         tokens_used=tokens_used,
         tool_calls=tool_calls,
         metadata=response.get("metadata", {}),
+        change_set=turn.studio_turn.changes if turn.studio_turn is not None else None,
     )
 
 
@@ -615,6 +705,7 @@ async def _record_provider_failure(turn: _Turn, exc: Exception) -> str:
         role="assistant",
         content=detail,
         is_error=True,
+        change_set=get_change_set_or_none(turn.studio_turn),
     )
     record_turn_failed(
         conversation_id=str(turn.conversation.uuid),
@@ -645,6 +736,27 @@ def _record_unexpected_failure(turn: _Turn, exc: Exception) -> None:
     )
 
 
+async def _keep_changes_of_failed_turn(turn: _Turn, detail: str) -> None:
+    """Store what a Studio turn wrote to its course before it failed, with the error the author is shown.
+
+    Does nothing for a turn that changed no block, so a failure that wrote nothing stores nothing.
+
+    Args:
+        turn: The turn's data.
+        detail: The sentence the author is shown.
+    """
+    if turn.studio_turn is None or not turn.studio_turn.changes:
+        return
+    await turn.dependencies.service.add_message(
+        session=turn.dependencies.session,
+        conversation_id=turn.conversation_id,
+        role="assistant",
+        content=detail,
+        is_error=True,
+        change_set=get_change_set_or_none(turn.studio_turn),
+    )
+
+
 async def run_turn(
     request: ConversationTurnRequest,
     conversation_uuid: UUID | None,
@@ -654,6 +766,8 @@ async def run_turn(
     """Run one turn of a conversation and return its reply.
 
     The caller's AI key and plugins run the turn. The conversation and what the turn stores belong to its owner.
+    A turn sent from an Open edX Studio session is checked against that session first. It may run
+    on the site's AI key, and it stores every course block it changed, also when it fails.
 
     Args:
         request: The turn's messages, files, documents and model settings.
@@ -665,6 +779,10 @@ async def run_turn(
         The whole reply, or an event stream of it when the request asks for one.
 
     Raises:
+        StudioContextRefused: The turn's Studio context may not be used on this request or conversation.
+        StudioDocumentsNotAllowed: The turn attaches documents in a course that switched them off.
+        RequestValidationError: The request names no AI key and is not sent from a Studio session.
+        SiteAIKeyUnavailable: The request names no AI key and its site has none that works.
         AIKeyNotFound: The caller has no AI key with the id the request names.
         AIKeyHasNoModel: The AI key the request names has no model set.
         AIKeyDeactivated: The AI key the request names is deactivated.
@@ -674,19 +792,18 @@ async def run_turn(
         ConversationNotFound: No conversation has the given uuid.
         UploadedFilesTooLarge: The turn's files take the conversation over the size it may keep.
     """
+    studio_grant = await authorize_studio_turn(request, cast(int, dependencies.current_user.id), dependencies.session)
     attachable_document_ids = await _get_attachable_document_ids(
         request.document_ids, conversation_uuid, owner_id, dependencies.current_user, dependencies.session
     )
-    try:
-        llm_config, api_key = await _get_usable_llm_config(request, dependencies)
-    except UnusableAIKey as failure:
-        await _record_unusable_key_failure(request, conversation_uuid, dependencies, failure)
-        raise
+    llm_config, api_key = await _get_llm_config_or_record_failure(
+        request, conversation_uuid, studio_grant, dependencies
+    )
     allowed_plugins = await get_accessible_scope_object_ids(
         dependencies.current_user, PLUGIN_USE, PLUGIN, dependencies.session
     )
     agents = enabled_agents(dependencies.disabled_plugins, allowed_plugins)
-    turn = await _open_turn(request, conversation_uuid, owner_id, llm_config, api_key, dependencies)
+    turn = await _open_turn(request, conversation_uuid, owner_id, llm_config, api_key, studio_grant, dependencies)
 
     if not claim_conversation(str(turn.conversation.uuid)):
         raise ConversationBusy(_("A reply is still being generated in this conversation. Wait for it to finish."))
@@ -726,7 +843,9 @@ async def run_turn(
         raise ProviderFailedTurn(detail) from exc
     except (ValueError, RuntimeError, ValidationError, LangChainException) as exc:
         _record_unexpected_failure(turn, exc)
-        raise TurnFailedUnexpectedly(_("The reply could not be generated. Please try again.")) from exc
+        detail = str(_("The reply could not be generated. Please try again."))
+        await _keep_changes_of_failed_turn(turn, detail)
+        raise TurnFailedUnexpectedly(detail) from exc
     finally:
         if not stream_owns_claim:
             release_conversation(str(turn.conversation.uuid))

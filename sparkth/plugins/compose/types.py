@@ -8,6 +8,7 @@ These carry what a service call did, separate from the SQLModel rows in
 from dataclasses import dataclass
 
 from sparkth.lib.documents import Document
+from sparkth.plugins.compose.lib.studio import StudioTurnContext
 from sparkth.plugins.compose.models import ConversationAttachment
 
 
@@ -30,3 +31,16 @@ class ConversationDocuments:
 
     ready: list[Document]
     unusable: list[Document]
+
+
+@dataclass(frozen=True)
+class StudioPlacement:
+    """Where in Open edX Studio a turn is sent from, which its conversation is then held at.
+
+    Attributes:
+        site_id: The id of the site the turn's Studio session belongs to.
+        context: The course, page and blocks the turn names, or ``None`` when it names no course.
+    """
+
+    site_id: str
+    context: StudioTurnContext | None

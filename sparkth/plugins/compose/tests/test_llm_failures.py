@@ -15,7 +15,7 @@ from sparkth.lib.mcp.exceptions import ToolFailure
 from sparkth.lib.mcp.hooks import Tool
 from sparkth.lib.plugins import PluginNotConfiguredError
 from sparkth.lib.testing import ScriptedChatModel
-from sparkth.plugins.compose.constants import TOOL_FAILED_UNEXPECTEDLY
+from sparkth.plugins.compose.constants import REPORT_STEP_OUTCOME_CALLBACK_NAME, TOOL_FAILED_UNEXPECTEDLY
 from sparkth.plugins.compose.llm import complete_turn
 from sparkth.plugins.compose.tests.conftest import STUB_AGENT
 from sparkth.plugins.compose.tests.helpers import handing_off_to
@@ -203,3 +203,26 @@ async def test_an_agent_still_answers_after_its_tool_failed(monkeypatch: pytest.
     reply = await _reply_of_a_turn_whose_tool_fails(monkeypatch)
 
     assert reply == f"{BEFORE_ANY_FAILURE}\n\n{CLOSING_REPLY}"
+
+
+async def test_an_agent_that_reports_its_step_failed_still_tells_the_author_why(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The closing reply carries the report of the step's outcome, which is no attempt to try again."""
+    provider = get_provider("anthropic", "test-key", "claude-sonnet-5")
+    report = {"name": REPORT_STEP_OUTCOME_CALLBACK_NAME, "args": {"outcome": "failed"}, "id": "callback"}
+    replies = [
+        AIMessage("", tool_calls=[{"name": "rejecting_tool", "args": {}, "id": "call_1"}]),
+        AIMessage(CLOSING_REPLY, tool_calls=[report]),
+    ]
+    model = ScriptedChatModel(messages=iter(replies), disable_streaming=True)
+    monkeypatch.setattr(provider, "_create_llm", lambda streaming=False, callbacks=None: model)
+
+    response = await complete_turn(
+        [{"role": "user", "content": "go"}],
+        provider,
+        50,
+        planner_setup=handing_off_to(replace(STUB_AGENT, tools=(Tool(rejecting_tool),))),
+    )
+
+    assert response["content"] == CLOSING_REPLY

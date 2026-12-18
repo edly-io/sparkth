@@ -13,6 +13,7 @@ from sparkth.plugins.compose.enums import (
     ResponseGenerationStatus,
     ToolExecutionStatus,
 )
+from sparkth.plugins.compose.lib.studio import BlockChange, StudioTurnContext
 from sparkth.plugins.compose.models import MessageRole, MessageType
 from sparkth.plugins.compose.planner.types import PlanSnapshot
 
@@ -81,7 +82,13 @@ class ToolCall(BaseModel):
 class ConversationTurnRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    llm_config_id: int = Field(..., description="ID of the LLMConfig to use for this turn")
+    llm_config_id: int | None = Field(
+        default=None,
+        description=(
+            "ID of the LLMConfig to use for this turn. Required, except in a session opened from Open edX "
+            "Studio, where leaving it out uses the site's AI key."
+        ),
+    )
     model_override: str | None = Field(
         default=None,
         description="Overrides the model in the selected LLMConfig",
@@ -102,6 +109,13 @@ class ConversationTurnRequest(BaseModel):
     files: list[UploadedFile] = Field(
         default_factory=list,
         description="The files uploaded from the computer with this turn. Kept for later turns, never in the database.",
+    )
+    context: StudioTurnContext | None = Field(
+        default=None,
+        description=(
+            "Where in an Open edX course the author is. Accepted only in a session opened from Open edX "
+            "Studio, for the session's own site and a course the author may edit."
+        ),
     )
 
     @field_validator("messages")
@@ -128,6 +142,10 @@ class ConversationTurnResponse(BaseModel):
     cost: float | None = None
     tool_calls: list[ToolCall] | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
+    change_set: list[BlockChange] | None = Field(
+        default=None,
+        description="Every course block the turn changed. Present only on a turn sent with a Studio context.",
+    )
 
 
 class RagSection(BaseModel):
@@ -177,9 +195,24 @@ class ToolExecutionEvent(StreamStatusEvent):
     tool_status: ToolExecutionStatus
 
 
+class ChangeSetEvent(StreamStatusEvent):
+    """Every course block the turn changed, sent last before the stream's final event.
+
+    Sent on each turn that carries a Studio context, with an empty list when the turn changed nothing.
+    """
+
+    status: Literal["change_set"] = "change_set"
+    changes: list[BlockChange]
+
+
 # Every status event a streamed reply can send.
 AnyStreamStatusEvent = (
-    ResponseGenerationEvent | DocumentSectionProcessingEvent | StepEvent | PlanEvent | ToolExecutionEvent
+    ResponseGenerationEvent
+    | DocumentSectionProcessingEvent
+    | StepEvent
+    | PlanEvent
+    | ToolExecutionEvent
+    | ChangeSetEvent
 )
 
 
@@ -206,6 +239,7 @@ class MessageResponse(BaseModel):
     pruned_file_usages: list[FileUsage] | None = None
     is_error: bool = False
     stopped: bool = False
+    change_set: list[BlockChange] | None = None
 
 
 class ConversationResponse(BaseModel):

@@ -15,6 +15,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.lib.cors import OriginSourceUnavailable
 from sparkth.lib.db import session_scope
 from sparkth.lib.i18n import _
+from sparkth.plugins.compose.lib.studio import SITE_ID_PATTERN
 from sparkth.plugins.openedx.config import get_openedx_settings
 from sparkth.plugins.openedx.exceptions import OpenEdxSiteNotFound
 from sparkth.plugins.openedx.models import OpenEdxSite
@@ -39,7 +40,7 @@ class SiteRegistration(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    id: str = Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$", max_length=64)
+    id: str = Field(pattern=SITE_ID_PATTERN, max_length=64)
     name: str = Field(min_length=1, max_length=255)
     lms_url: HttpUrl
     studio_url: HttpUrl

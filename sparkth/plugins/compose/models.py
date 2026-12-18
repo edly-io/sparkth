@@ -1,9 +1,9 @@
 from datetime import datetime, timezone
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import field_validator
-from sqlalchemy import Connection, DateTime, ForeignKey, Index, Integer, UniqueConstraint, event
+from sqlalchemy import JSON, Connection, DateTime, ForeignKey, Index, Integer, UniqueConstraint, event
 from sqlalchemy.orm import Mapper
 from sqlmodel import Column, Field, Relationship, SQLModel, Text
 from uuid6 import uuid7
@@ -17,7 +17,13 @@ MessageRole = Literal["system", "user", "assistant", "tool"]
 
 
 class Conversation(ScopeObjectMixin, TimestampedModel, SQLModel, table=True):
-    """A chat conversation, an object of the conversation scope under its owner's user scope."""
+    """A chat conversation, an object of the conversation scope under its owner's user scope.
+
+    A conversation held in Open edX Studio also records where: ``studio_site_id`` is the site its
+    Studio session belongs to, ``studio_course_key`` the course it is about, and ``studio_context``
+    the page, open block and selected blocks of its latest turn. All three are empty for a
+    conversation held anywhere else, and the course and the context stay empty until a turn names a course.
+    """
 
     scope = CONVERSATION
     scope_id_field_name = "uuid"
@@ -25,6 +31,8 @@ class Conversation(ScopeObjectMixin, TimestampedModel, SQLModel, table=True):
     __table_args__ = (
         Index("idx_user_created", "user_id", "created_at"),
         Index("idx_provider_model", "provider", "model"),
+        # A course key is unique only within its site, so the two are always looked up together.
+        Index("idx_compose_conversations_studio_course", "studio_site_id", "studio_course_key"),
     )
 
     id: int | None = Field(default=None, primary_key=True)
@@ -44,6 +52,9 @@ class Conversation(ScopeObjectMixin, TimestampedModel, SQLModel, table=True):
     title: str | None = Field(default=None, max_length=255)
     total_tokens_used: int = Field(default=0)
     total_cost: float = Field(default=0.0)
+    studio_site_id: str | None = Field(default=None, max_length=64)
+    studio_course_key: str | None = Field(default=None, max_length=255)
+    studio_context: dict[str, Any] | None = Field(default=None, sa_column=Column(JSON(none_as_null=True)))
 
     messages: list["Message"] = Relationship(
         back_populates="conversation",
@@ -74,6 +85,12 @@ def set_conversation_parent_scope_path(
 
 
 class Message(TimestampedModel, SQLModel, table=True):
+    """One message of a conversation.
+
+    ``change_set`` lists every course block the turn that wrote the message changed. It is set on
+    the last assistant message of a turn sent from an Open edX Studio page, and empty otherwise.
+    """
+
     __tablename__ = "compose_messages"
     __table_args__ = (
         Index("idx_conversation_created", "conversation_id", "created_at"),
@@ -99,6 +116,7 @@ class Message(TimestampedModel, SQLModel, table=True):
     message_type: str = Field(default="text", max_length=20)
     attachment_name: str | None = Field(default=None, max_length=255)
     attachment_size: int | None = Field(default=None)
+    change_set: list[dict[str, Any]] | None = Field(default=None, sa_column=Column(JSON(none_as_null=True)))
     conversation: Conversation = Relationship(back_populates="messages")
 
     @field_validator("message_type")

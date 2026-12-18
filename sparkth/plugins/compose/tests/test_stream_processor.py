@@ -15,7 +15,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.i18n import locale_context
 from sparkth.lib.audit import ToolFailureKind
-from sparkth.lib.auth import bind_current_user_id
+from sparkth.lib.auth import bind_current_user_id, bind_token_claims, get_token_claim_or_none
 from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.lib.llm import get_provider
 from sparkth.lib.mcp.hooks import Tool
@@ -31,6 +31,8 @@ from sparkth.plugins.compose.constants import SSE_HEARTBEAT
 from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.context.files import FileContext, FileUsage
 from sparkth.plugins.compose.detached import join_live_tasks
+from sparkth.plugins.compose.lib.enums import ChangeAction
+from sparkth.plugins.compose.lib.studio import BlockChange, StudioTurn, StudioTurnContext, get_studio_turn_or_none
 from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep
 from sparkth.plugins.compose.planner.types import PlanSnapshot
 from sparkth.plugins.compose.routes.utils.live_turns import claim_conversation, release_conversation, request_stop
@@ -101,6 +103,7 @@ def _make_processor(
     existing_plan: ExistingPlan | None = None,
     context: Context | None = None,
     agent_in_progress: str | None = None,
+    studio_turn: StudioTurn | None = None,
 ) -> ComposeStreamProcessor:
     conversation = MagicMock()
     conversation.id = 1
@@ -120,6 +123,7 @@ def _make_processor(
             context=context if context is not None else Context(),
             agent_in_progress=agent_in_progress,
         ),
+        studio_turn=studio_turn,
     )
 
 
@@ -1168,3 +1172,126 @@ class TestStreamHeartbeat:
         chunks = [chunk async for chunk in processor.stream()]
 
         assert all(chunk.startswith("data: ") for chunk in chunks)
+
+
+STUDIO_COURSE = "course-v1:Acme+BIO101+2027"
+STUDIO_UNIT = "block-v1:Acme+BIO101+2027+type@vertical+block@unit1"
+CREATED_BLOCK = {
+    "action": "created",
+    "locator": "block-v1:Acme+BIO101+2027+type@html+block@new",
+    "block_type": "html",
+    "display_name": "Net ATP yield",
+    "parent_locator": STUDIO_UNIT,
+    "course_key": STUDIO_COURSE,
+}
+
+
+def _studio_turn() -> StudioTurn:
+    """A turn sent from a unit page of Studio that has changed nothing yet."""
+    context = {"site_id": "edly-acme", "course_key": STUDIO_COURSE, "surface": "unit", "block_key": STUDIO_UNIT}
+    return StudioTurn(StudioTurnContext.model_validate(context))
+
+
+async def _writing_tool(seen_sites: list[str | None], turn_id: str | None) -> str:
+    """Lists a block as created on the Studio turn in progress, as an Open edX tool does, then asks for
+    ``turn_id`` to stop when given. ``seen_sites`` fills with the site the request's token names."""
+    seen_sites.append(get_token_claim_or_none("oe_site"))
+    studio_turn = get_studio_turn_or_none()
+    assert studio_turn is not None
+    studio_turn.changes.append(BlockChange.model_validate({**CREATED_BLOCK, "action": ChangeAction.CREATED}))
+    if turn_id is not None:
+        request_stop(turn_id, 1)
+    return "ok"
+
+
+def _writing_provider(monkeypatch: pytest.MonkeyPatch) -> Any:
+    """The real provider, whose agent's model calls the ``write`` tool, then ``second``, then answers."""
+    provider = get_provider("anthropic", "test-key", "claude-sonnet-5")
+    calls = AIMessage(
+        content="",
+        tool_calls=[{"name": "write", "args": {}, "id": "call_1"}, {"name": "second", "args": {}, "id": "call_2"}],
+    )
+    model = ScriptedChatModel(messages=iter([calls, AIMessage("Added.")]), disable_streaming=True)
+    monkeypatch.setattr(provider, "_create_llm", lambda streaming=False, callbacks=None: model)
+    return provider
+
+
+class TestAStudioTurn:
+    """A turn sent from Open edX Studio lists what its tools changed, through the real planner and agent."""
+
+    @pytest.mark.asyncio
+    async def test_a_change_a_tool_lists_is_sent_last_before_the_final_event_and_stored(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        executed: list[str] = []
+        seen_sites: list[str | None] = []
+        bind_token_claims({"oe_site": "edly-acme"})
+        tools = (
+            _no_argument_tool("write", partial(_writing_tool, seen_sites, None)),
+            _no_argument_tool("second", partial(_next_tool, executed)),
+        )
+        processor = _make_processor(
+            provider=_writing_provider(monkeypatch), agent_tools=tools, studio_turn=_studio_turn()
+        )
+
+        payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
+
+        assert seen_sites == ["edly-acme"]
+        assert payloads[-2] == {"done": False, "status": "change_set", "changes": [CREATED_BLOCK]}
+        assert payloads[-1]["done"] is True
+        assert payloads[-1]["message"]["change_set"] == [CREATED_BLOCK]
+        assert _stored_replies(processor)[-1]["change_set"] == [CREATED_BLOCK]
+
+    @pytest.mark.asyncio
+    async def test_a_turn_stopped_after_a_write_still_sends_and_stores_it(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        executed: list[str] = []
+        tools = (
+            _no_argument_tool("write", partial(_writing_tool, [], "turn-21")),
+            _no_argument_tool("second", partial(_next_tool, executed)),
+        )
+        processor = _make_processor(
+            provider=_writing_provider(monkeypatch),
+            turn_id="turn-21",
+            user_id=1,
+            agent_tools=tools,
+            studio_turn=_studio_turn(),
+        )
+
+        payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
+
+        assert executed == []
+        assert payloads[-2] == {"done": False, "status": "change_set", "changes": [CREATED_BLOCK]}
+        assert payloads[-1]["stopped"] is True
+        assert _stored_replies(processor)[-1]["change_set"] == [CREATED_BLOCK]
+
+    @pytest.mark.asyncio
+    async def test_a_turn_that_fails_after_a_write_sends_it_before_the_error_and_stores_it_once(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        studio_turn = _studio_turn()
+        studio_turn.changes.append(BlockChange.model_validate(CREATED_BLOCK))
+        monkeypatch.setattr(STREAM_TURN, _failing_mid_reply)
+        processor = _make_processor(studio_turn=studio_turn)
+
+        payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
+
+        assert payloads[-2] == {"done": False, "status": "change_set", "changes": [CREATED_BLOCK]}
+        assert payloads[-1] == {"error": CONNECTION_LOST, "done": True}
+        partial_reply, error = _stored_replies(processor)
+        assert partial_reply.get("change_set") is None
+        assert (error["is_error"], error["change_set"]) == (True, [CREATED_BLOCK])
+
+    @pytest.mark.asyncio
+    async def test_a_turn_sent_from_anywhere_else_sends_and_stores_no_change_set(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(STREAM_TURN, HELLO_WORLD_TURN)
+        processor = _make_processor()
+
+        payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
+
+        assert all(payload.get("status") != "change_set" for payload in payloads)
+        assert payloads[-1]["message"]["change_set"] is None
+        assert _stored_replies(processor)[-1]["change_set"] is None

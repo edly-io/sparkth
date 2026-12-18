@@ -183,6 +183,9 @@ async def endpoint(
 - Signup analytics: each account-creation path emits `user.registered {method}`; `/verify-email`
   emits `user.email_verified`; a Google signup is verified on creation, so it gets no verification event.
 - `HTTPBearer` security scheme used on all protected routes
+- `get_current_user` binds the verified token's claims for the request. A plugin that issues tokens with a
+  claim of its own reads it back with `get_token_claim_or_none` (`sparkth/lib/auth.py`), as the Open edX
+  plugin does to recognise a Studio session. Core never names such a claim.
 
 ---
 

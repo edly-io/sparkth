@@ -10,6 +10,7 @@ from sparkth.lib.db import get_async_session
 from sparkth.lib.log import get_logger
 from sparkth.lib.permissions import get_listed_owner_id
 from sparkth.lib.permissions.scopes import USER
+from sparkth.plugins.compose.lib.studio import COURSE_KEY_PATTERN
 from sparkth.plugins.compose.models import Conversation, Message
 from sparkth.plugins.compose.permissions import CONVERSATION, CONVERSATION_READ, CONVERSATION_WRITE
 from sparkth.plugins.compose.routes.dependencies import TurnDependencies
@@ -26,6 +27,7 @@ from sparkth.plugins.compose.schemas import (
     MessageResponse,
 )
 from sparkth.plugins.compose.service import ComposeService, get_compose_service
+from sparkth.plugins.compose.studio import get_studio_site_id_or_none
 
 logger = get_logger(__name__)
 
@@ -63,6 +65,7 @@ def _message_response(msg: Message) -> MessageResponse:
             "pruned_file_usages": parse_metadata_list(msg.model_metadata, "pruned_file_usages"),
             "is_error": msg.is_error,
             "stopped": parse_metadata_flag(msg.model_metadata, "stopped"),
+            "change_set": msg.change_set,
         }
     )
 
@@ -75,15 +78,19 @@ def _message_response(msg: Message) -> MessageResponse:
 async def list_conversations(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
+    course_key: str | None = Query(default=None, max_length=255, pattern=COURSE_KEY_PATTERN),
     owner_id: int = Depends(get_listed_owner_id),
     session: AsyncSession = Depends(get_async_session),
     service: ComposeService = Depends(get_compose_service),
 ) -> ConversationListResponse:
+    """List the owner's conversations, newest first.
+
+    ``course_key`` keeps only the conversations about that Open edX course. In a session opened
+    from Open edX Studio it keeps only those held at the session's own site, because a course key
+    is unique only within its site.
+    """
     conversations, total = await service.list_conversations(
-        session=session,
-        user_id=owner_id,
-        limit=limit,
-        offset=offset,
+        session, owner_id, limit, offset, course_key, get_studio_site_id_or_none()
     )
 
     conv_ids = [conv.id for conv in conversations]

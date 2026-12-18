@@ -258,10 +258,11 @@ class _TurnText:
     An agent's text shows as it is written, with a blank line between messages. Once a tool call of
     a step has failed, the text of each of that step's agent messages is held until the message
     ends, and shows only when the message calls no tool: what an agent writes before trying again
-    never shows. The planner's text is held until the turn ends and shows only when no agent wrote
-    last: when no step ran or the last agent wrote nothing. So an agent's reply, a question or choices
-    included, is the last thing the author reads, and the planner never repeats it. Held text of a
-    planner message that calls a tool never shows.
+    never shows, while a closing reply that only reports the step's outcome does. The planner's text
+    is held until the turn ends and shows only when no agent wrote last: when no step ran or the last
+    agent wrote nothing. So an agent's reply, a question or choices included, is the last thing the
+    author reads, and the planner never repeats it. Held text of a planner message that calls a tool
+    never shows.
     """
 
     def __init__(self) -> None:
@@ -289,9 +290,11 @@ class _TurnText:
 
     def agent_message_ended(self, message: AIMessage) -> list[str]:
         """The held text of an agent's ``message`` to show now that it has ended: all of it, or none when
-        the message calls a tool."""
+        the message calls a tool. Reporting the step's outcome is no tool call: the message that carries
+        it is the agent's closing reply."""
         held, self._held_agent_text = self._held_agent_text, []
-        return [] if message.tool_calls else self._show_agent_text(message.id, held)
+        tries_again = any(call["name"] != REPORT_STEP_OUTCOME_CALLBACK_NAME for call in message.tool_calls)
+        return [] if tries_again else self._show_agent_text(message.id, held)
 
     def _show_agent_text(self, message_id: str | None, texts: list[str]) -> list[str]:
         """``texts`` of an agent's message to show, noting whether the agent wrote."""
@@ -373,7 +376,8 @@ def _planner_for_turn(
 ) -> CompiledStateGraph[Any, AuditModelInfo, Any, Any]:
     """Build the planner for one turn.
 
-    Each agent runs on the provider's model, with the agent's own prompt and tools.
+    Each agent runs on the provider's model, with the agent's own prompt and tools. For a turn sent from
+    Open edX Studio, the planner and every agent are also told which course and page it was sent from.
 
     Args:
         planner_setup: The planner's model and agents, the existing plan and the agent in progress.
@@ -394,7 +398,7 @@ def _planner_for_turn(
                 build_turn_agent(
                     agent_llm,
                     [convert_mcp_to_langchain_tool(tool) for tool in agent.tools],
-                    render_system_prompt(agent),
+                    render_system_prompt(agent, planner_setup.studio_context),
                     max_tool_executions,
                     name=agent.name,
                     context=planner_setup.context,
@@ -406,6 +410,7 @@ def _planner_for_turn(
         existing_plan=planner_setup.existing_plan,
         context=planner_setup.context,
         agent_in_progress=planner_setup.agent_in_progress,
+        studio_context=planner_setup.studio_context,
     )
 
 
