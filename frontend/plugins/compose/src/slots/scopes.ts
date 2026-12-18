@@ -16,11 +16,17 @@ function ConversationDescription(): string {
   return t("scopes.conversation.description");
 }
 
+function useConversationLabel(): string {
+  const t = useTranslations("compose");
+  return t("scopes.conversation.which");
+}
+
 PLUGIN_PERMISSION_SCOPES.set(COMPOSE_PLUGIN_NAME, [
   {
     name: "conversation",
     parent: PERMISSION_SCOPE_PARENTS.conversation,
     description: ConversationDescription,
+    useObjectLabel: useConversationLabel,
     listObjects: listConversationObjects,
   },
 ]);
