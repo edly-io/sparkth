@@ -61,7 +61,12 @@ describe("getAssignmentFilters", () => {
     });
 
     PLUGIN_PERMISSION_SCOPES.set("compose", [
-      { name: "conversation", parent: "user", listObjects: vi.fn() },
+      {
+        name: "conversation",
+        useObjectLabel: () => "Which conversation",
+        parent: "user",
+        listObjects: vi.fn(),
+      },
     ]);
     expect(getAssignmentFilters("where:conversation", ROLES).scopes).toEqual(["conversation"]);
   });

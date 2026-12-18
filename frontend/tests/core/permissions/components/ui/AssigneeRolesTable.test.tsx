@@ -224,7 +224,12 @@ describe("AssigneeRolesTable", () => {
 
   it("shows a scope a plugin registered by its name only, without the object's id", async () => {
     PLUGIN_PERMISSION_SCOPES.set("compose", [
-      { name: "conversation", parent: "user", listObjects: vi.fn() },
+      {
+        name: "conversation",
+        useObjectLabel: () => "Which conversation",
+        parent: "user",
+        listObjects: vi.fn(),
+      },
     ]);
     renderTable([OMAR]);
 

@@ -318,7 +318,12 @@ describe("PeoplePage", () => {
 
   it("suggests a scope a plugin registered as a place to filter by", async () => {
     PLUGIN_PERMISSION_SCOPES.set("compose", [
-      { name: "conversation", parent: "user", listObjects: vi.fn() },
+      {
+        name: "conversation",
+        useObjectLabel: () => "Which conversation",
+        parent: "user",
+        listObjects: vi.fn(),
+      },
     ]);
     listRoleAssignments.mockResolvedValue({ assignments: [SARA_AS_ADMIN], total: 1 });
     renderWithIntl(<PeoplePage />);
