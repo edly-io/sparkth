@@ -704,9 +704,9 @@ An `Agent` has seven fields:
 - `title` is the heading the agent appears under, both in the system prompt and in the planner's
   list.
 - `description` is the text the planner reads to decide whether a message is this agent's.
-- `prompt` is plain text inserted into the system prompt as written, so a brace in it needs no
-  escaping. Keep it in the plugin's `assets/` and load it with `read_asset(__file__, "<name>.txt")`
-  from `sparkth.lib.assets`.
+- `prompt` is inserted into the system prompt as written, so a brace in it needs no escaping. Keep it in the plugin's
+  `assets/` as `<name>.md`, written as the [prompts guide](prompts.md) describes, and load it with
+  `read_asset(__file__, "<name>.md")` from `sparkth.lib.assets`.
 - `status` is the short line the author reads while the agent works, such as "Building your
   activity…". Mark it with `gettext_noop` and translate it in the plugin's catalogs; Compose shows
   it in the author's language.
