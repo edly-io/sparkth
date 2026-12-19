@@ -45,6 +45,21 @@ default `frontend/out`) at `/`.
   backend. It also prevents a leftover local `frontend/out` build from being served
   stale.
 
+### `OPENEDX_STUDIO_SESSIONS_ENABLED`
+
+- Type: `boolean (true / false)`
+- Default: `false`
+
+Controls whether a registered Open edX site may open Compose sessions for its Studio authors.
+
+- If `OPENEDX_STUDIO_SESSIONS_ENABLED=true`, `POST /api/v1/openedx/studio/session` trades an
+  author's JWT, signed by a registered site, for a short-lived Sparkth token. An author with
+  edit access to the course gets a Sparkth account on first use, with no whitelist check.
+- If `OPENEDX_STUDIO_SESSIONS_ENABLED=false`, the route answers 404 and no account is created.
+
+Turning the flag on is not enough on its own: a site must also be registered. See the
+[Open edX Studio guide](../guides/openedx-studio.md).
+
 ## Language
 
 ### `DEFAULT_LANGUAGE`

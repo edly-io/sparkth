@@ -56,3 +56,19 @@ class TurnEventType(StrEnum):
     FINAL = "final"
     STRUCTURED_REPLY = "structured_reply"
     STEP_STATUS_UPDATED = "step_status_updated"
+
+
+class StudioSurface(StrEnum):
+    """The Studio page a turn is sent from."""
+
+    OUTLINE = "outline"
+    UNIT = "unit"
+    SETTINGS = "settings"
+
+
+class ChangeAction(StrEnum):
+    """What a turn did to a course block."""
+
+    CREATED = "created"
+    UPDATED = "updated"
+    DELETED = "deleted"

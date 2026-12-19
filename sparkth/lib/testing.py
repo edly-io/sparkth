@@ -57,6 +57,7 @@ from sparkth.core.audit.context import audit_context
 from sparkth.core.audit.models import AuditEvent
 from sparkth.core.audit.types import AuditSystemContext, SystemActor
 from sparkth.core.cache import get_cache_service
+from sparkth.core.cors import invalidate_allowed_origins
 from sparkth.core.db import dispose_engine, get_engine
 from sparkth.core.models.plugin import Plugin, UserPluginPreference
 from sparkth.core.models.user import User
@@ -481,6 +482,13 @@ def _reset_cache_service() -> Generator[None, None, None]:
     yield
 
     get_cache_service.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def _reset_allowed_origins() -> Generator[None]:
+    """Forget the cross-origin allowlist before each test, so one test's origins never reach the next."""
+    invalidate_allowed_origins()
+    yield
 
 
 @pytest.fixture(autouse=True)

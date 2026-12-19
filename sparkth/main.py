@@ -11,6 +11,7 @@ import sparkth.lib.audit.callbacks  # noqa: F401  # registers the process-global
 from sparkth.api.v1 import api_router
 from sparkth.core.audit.middleware import AuditContextMiddleware
 from sparkth.core.config import MCP_MOUNT_PATH, get_settings
+from sparkth.core.cors import AllowedOriginsCORSMiddleware
 from sparkth.core.exceptions.handlers import EXCEPTION_HANDLERS
 from sparkth.core.i18n.middleware import LocaleMiddleware
 from sparkth.core.plugins.service import get_plugin_service
@@ -136,9 +137,12 @@ def assemble_app(lifespan: Lifespan[FastAPI] | None = None) -> FastAPI:
     # Wraps PluginAccessMiddleware so its responses (and everything inside)
     # render under the request's negotiated locale.
     application.add_middleware(LocaleMiddleware)
-    # Added last so it wraps everything (outermost): the audit context must
-    # exist before any other middleware or handler runs.
+    # Wraps every middleware and handler that records audit events: the audit context must
+    # exist before any of them runs.
     application.add_middleware(AuditContextMiddleware)
+    # Added last so it is outermost: every response, a middleware's refusal included, gets the
+    # cross-origin headers a trusted origin's browser needs to read it.
+    application.add_middleware(AllowedOriginsCORSMiddleware)
     application.include_router(api_router, prefix="/api/v1")
     _register_plugin_routes(application)
     _register_exception_handlers(application)
