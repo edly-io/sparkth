@@ -2,6 +2,8 @@ site_name: Sparkth
 site_description: AI-first, open-source learning platform — user guide and developer documentation
 repo_url: https://github.com/edly-io/sparkth
 docs_dir: docs
+# Instruction files for coding agents are not pages of the site.
+exclude_docs: CLAUDE.md
 # Output goes to site/ (git-ignored). Built locally with `make docs`; published to GitHub Pages by
 # .github/workflows/docs.yml on pushes to main that touch its `paths` (docs, this file, deps).
 
