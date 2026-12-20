@@ -39,6 +39,8 @@ which file to open.
   2. The smallest shape of a thing they add, and runs as written.
 - For a made-up code examples, name things `Foo` and `Bar`.
 - NEVER write history, e.g "previously", "now", "refactored", and ticket or PR numbers.
+- NEVER refer to a previous implementation.
+- NEVER refer to a past or current PR, a past commit, external documentation or a migration file.
 - Keep every line under 120 characters. Wrap prose across lines and never break inside inline code. Tables,
   URLs and code blocks are exempt.
 

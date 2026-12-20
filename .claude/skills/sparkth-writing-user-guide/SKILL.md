@@ -41,6 +41,8 @@ A step the reader cannot perform in the browser does not belong in the User Guid
 - NEVER write code blocks. The only text in backticks is a value the reader types or a permission name an
   administrator has to recognise.
 - NEVER write history, e.g "previously", "now", "new", and ticket or PR numbers.
+- NEVER refer to a previous implementation.
+- NEVER refer to a past or current PR, a past commit, external documentation or a migration file.
 - Keep every line under 120 characters. Wrap prose across lines. Tables and URLs are exempt.
 
 ## v. Structure of a Page
