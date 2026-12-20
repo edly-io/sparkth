@@ -49,6 +49,12 @@ Spec Doc for $0 on $1: /absolute/path/to/file
 - When the user asks for a change to the spec doc, make it.
 - NEVER continue to the next step until the user approves the spec doc.
 
+When the user approves the spec doc, add it to ticket $0 on $1:
+
+- When $1 allows attachments on a ticket, attach the spec doc file to the ticket.
+- When $1 does not allow attachments, post the full spec doc as a comment on the ticket.
+- NEVER add the spec doc to the ticket before the user approves it. Only the approved version goes on the ticket.
+
 ## 5. Write the Implementation Plan
 Spawn the `sparkth-plan-writer` sub-agent. Ask it for a full implementation plan based on the approved spec doc.
 
@@ -68,10 +74,13 @@ Implementation Plan for $0 on $1: /absolute/path/to/file
 - NEVER continue to the next step until the user approves the implementation plan.
 
 ## 6. Implement the Plan
-Use the `superpowers:subagent-driven-development` skill to spawn the `sparkth-implementation-worker` sub-agents, one
-for each task of the implementation plan.
+Before any implementation starts, create a new git worktree named exactly as the ticket being picked. Every branch
+of the work lives in that worktree. NEVER implement in the main checkout or in another worktree.
 
-- Give each sub-agent its task and the branch to work on.
+Then use the `superpowers:subagent-driven-development` skill to spawn the `sparkth-implementation-worker`
+sub-agents, one for each task of the implementation plan.
+
+- Give each sub-agent its task, the worktree and the branch to work on.
 - Run the tasks that do not depend on each other in parallel.
 - You are the primary orchestrator of the execution. Every `sparkth-implementation-worker` sub-agent reports back to
   you.
