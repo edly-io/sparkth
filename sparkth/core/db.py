@@ -1,7 +1,9 @@
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
+from sqlalchemy.orm import Session as SQLAlchemySession
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.config import get_settings
@@ -21,6 +23,43 @@ def _create_engine(url: str) -> AsyncEngine:
     async_url = _get_async_database_url(url)
     pool_kwargs = dict(pool_size=3, max_overflow=2, pool_recycle=1800) if not async_url.startswith("sqlite") else {}
     return create_async_engine(async_url, echo=False, pool_pre_ping=True, **pool_kwargs)
+
+
+AfterCommitHandler = Callable[[], Awaitable[None]]
+
+_AFTER_COMMIT_HANDLERS_KEY = "after_commit_handlers"
+
+
+class AppSession(AsyncSession):
+    """The database session of the app, which awaits its after-commit handlers once it commits.
+
+    - A commit that raises awaits no handler and the exception propagates.
+    - A rollback awaits no handler.
+    - Handlers stay registered, so every later commit awaits them again.
+
+    A commit made by leaving an ``async with session.begin():`` block does not pass through ``commit()``, so it
+    awaits no handler.
+    """
+
+    async def commit(self) -> None:
+        """Commit the transaction, then await each handler in the order it was registered."""
+        await super().commit()
+        for handler in self.info.get(_AFTER_COMMIT_HANDLERS_KEY, []):
+            await handler()
+
+
+def add_after_commit_handler(handler: AfterCommitHandler, session: SQLAlchemyAsyncSession | SQLAlchemySession) -> None:
+    """Register a handler that the session awaits after each of its commits.
+
+    Registering a handler the session already holds does nothing.
+
+    Args:
+        handler: The async function to await after a commit.
+        session: The session to register it on, either the async session or its sync session.
+    """
+    handlers: list[AfterCommitHandler] = session.info.setdefault(_AFTER_COMMIT_HANDLERS_KEY, [])
+    if handler not in handlers:
+        handlers.append(handler)
 
 
 # Lazily-built singleton async engine. Built on first `get_engine()` call rather
@@ -44,8 +83,8 @@ def get_engine() -> AsyncEngine:
 
 
 @asynccontextmanager
-async def open_session(expire_on_commit: bool = False) -> AsyncGenerator[AsyncSession, None]:
-    """Open an :class:`AsyncSession` bound to the engine from :func:`get_engine`.
+async def open_session(expire_on_commit: bool = False) -> AsyncGenerator[AppSession, None]:
+    """Open an :class:`AppSession` bound to the engine from :func:`get_engine`.
 
     This is the single low-level session provider that :func:`sparkth.lib.db.session_scope`
     delegates to. Application code should use ``session_scope`` (or the
@@ -56,7 +95,7 @@ async def open_session(expire_on_commit: bool = False) -> AsyncGenerator[AsyncSe
     override reaches every caller, including modules that did
     ``from sparkth.lib.db import session_scope``.
     """
-    async with AsyncSession(get_engine(), expire_on_commit=expire_on_commit) as session:
+    async with AppSession(get_engine(), expire_on_commit=expire_on_commit) as session:
         yield session
 
 
