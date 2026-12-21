@@ -25,13 +25,13 @@ constants.
 
 ## ii. Tags
 
-| Tag           | Add it when                                           | Form                                                |
-|---------------|-------------------------------------------------------|-----------------------------------------------------|
-| `@param`      | ALWAYS                                                | `@param name 1-line description of what the param.` |
-| `@throws`     | The code throws an error the caller should handle     | `@throws Error when <the condition>.`               |
-| `@example`    | A call is hard to get right from the signature alone  | a fenced code block with one short call             |
-| `@returns`    | ALWAYS                                                | `@returns 1-line description of what the param.`    |
-| `@typeParam`  | A generic parameter's role is not clear from its name | `@typeParam T What the type stands for.`            |
+| Tag           | Add it when                                           | Form                                                         |
+|---------------|-------------------------------------------------------|--------------------------------------------------------------|
+| `@param`      | ALWAYS                                                | `@param name 1-line description of the param.`               |
+| `@throws`     | The code throws an error the caller should handle     | `@throws Error when <the condition>.`                        |
+| `@example`    | A call is hard to get right from the signature alone  | a fenced code block with one short call                      |
+| `@returns`    | ALWAYS                                                | `@returns 1-line description of what the function returns.`  |
+| `@typeParam`  | A generic parameter's role is not clear from its name | `@typeParam T What the type stands for.`                     |
 | `@deprecated` | It must not be used in new code                       | `@deprecated Use the replacement described here.`   |
 
 - Write tags after the description, in the order of the table, with one blank `*` line before the first tag.
