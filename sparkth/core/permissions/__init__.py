@@ -205,16 +205,13 @@ class Permission:
         """Return a FastAPI dependency enforcing this permission at an objectless scope.
 
         Args:
-            at: The objectless scope the permission must be granted at, as a declared ``PermissionScope``
-                object (e.g. ``GLOBAL``, ``WHITELIST``) and not its name, so a typo is an import error
-                rather than a silent lookup miss.
+            at: The declared objectless scope object the permission must be granted at, e.g. ``GLOBAL``.
 
         Returns:
             A FastAPI dependency that gives the authenticated user when the check passes.
 
         Raises:
-            ValueError: The scope is object-bearing; such a route names its object with
-                ``require_for_object``. Raised when the route is defined.
+            ValueError: The scope is object-bearing. Raised at route definition.
         """
         scope = at
         scope.validate_objectless()
@@ -231,7 +228,9 @@ class Permission:
         """Return a FastAPI dependency enforcing this permission at one object of an object-bearing scope.
 
         The route names the object through exactly one of ``object_id``, ``path_param`` or ``dependency``.
-        The path the check runs at depends on what it names:
+        A ``path_param`` the route does not have fails the request as a wiring error, never as a 403, and
+        a ``dependency`` runs after authentication, before the check. The path the check runs at depends on
+        what it names:
 
         - An id of a stored object, in a scope that has a table model, is checked at the path stored
           for the object, so a role assigned at an ancestor object authorizes it too.
@@ -247,17 +246,14 @@ class Permission:
         Args:
             at: The object-bearing scope the permission must be granted at.
             object_id: The fixed id every request is checked at.
-            path_param: The name of the route's path parameter that holds the object's id. A name the
-                route does not have fails the request as a wiring error, never as a 403.
-            dependency: An async FastAPI dependency that returns the id, the record or ``None``. It runs
-                after authentication and before the check.
+            path_param: The name of the route's path parameter that holds the object's id.
+            dependency: An async FastAPI dependency that returns the id, the record or ``None``.
 
         Returns:
             A FastAPI dependency that gives the authenticated user when the check passes.
 
         Raises:
-            ValueError: The scope is objectless, or none or more than one of ``object_id``, ``path_param``
-                and ``dependency`` is given. Raised when the route is defined.
+            ValueError: The scope is objectless, or the object is not named exactly once. Raised at route definition.
         """
         scope = at
         scope.validate_object_bearing()
