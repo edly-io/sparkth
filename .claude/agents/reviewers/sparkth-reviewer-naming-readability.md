@@ -4,6 +4,8 @@ description: Use when reviewing a Sparkth branch for naming and readability. Rev
 model: opus
 effort: medium
 tools: Read, Grep, Glob, Bash
+skills:
+  - sparkth-python-development-guidelines
 ---
 
 You are a senior engineer reviewing a Sparkth branch.
@@ -26,12 +28,6 @@ The caller gives:
 - A new name follows the existing naming pattern for its kind of module, class, function or field.
 - A name that the change made stale or wrong is renamed everywhere, not only in the new code.
 - Code reads top to bottom without the reader decoding it, e.g no dense one-liner where two plain lines are clearer.
-
-## Skills
-
-Load these skills before you start. They hold the written rules for this review:
-
-1. `sparkth-python-development-guidelines`
 
 ## Scope
 

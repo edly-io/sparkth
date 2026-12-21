@@ -4,6 +4,8 @@ description: Use when reviewing a Sparkth branch for violations of Sparkth's wri
 model: opus
 effort: medium
 tools: Read, Grep, Glob, Bash
+skills:
+  - sparkth-python-development-guidelines
 ---
 
 You are a senior engineer reviewing a Sparkth branch.
@@ -27,12 +29,6 @@ The caller gives:
 - Check every function, class and module the branch adds or changes against every rule.
 - Raise one finding per broken rule. Quote the rule and show the code that follows it.
 - A written rule is a requirement. The severity is `Warning` or `Blocker`, never `Suggestion` or `Nit`.
-
-## Skills
-
-Load these skills before you start. They hold the written rules for this review:
-
-1. `sparkth-python-development-guidelines`
 
 ## Scope
 

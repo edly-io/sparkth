@@ -4,6 +4,8 @@ description: Use when reviewing a Sparkth branch for codebase organization. Revi
 model: opus
 effort: medium
 tools: Read, Grep, Glob, Bash
+skills:
+  - sparkth-python-development-guidelines
 ---
 
 You are a senior engineer reviewing a Sparkth branch.
@@ -28,12 +30,6 @@ The caller gives:
   `types.py`.
 - Callers import from the real location. No re-exports, and no `__all__` unless mypy needs it.
 - A test sits where the tests of its module belong.
-
-## Skills
-
-Load these skills before you start. They hold the written rules for this review:
-
-1. `sparkth-python-development-guidelines`
 
 ## Scope
 
