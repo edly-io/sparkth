@@ -145,29 +145,29 @@ async def test_dependency_denies_admin_role_without_the_checked_permission(
 
 
 def test_require_object_bearing_scope_is_rejected(course_scope: PermissionScope) -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="is object-bearing"):
         Permission("assignment.grade").require(course_scope)
 
 
 def test_require_for_object_objectless_scope_is_rejected() -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="is objectless"):
         Permission("assignment.grade").require_for_object(GLOBAL, object_id="5")
 
 
 def test_require_for_object_without_an_object_is_rejected(course_scope: PermissionScope) -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="exactly one"):
         Permission("assignment.grade").require_for_object(course_scope)
 
 
 def test_require_for_object_with_more_than_one_object_is_rejected(course_scope: PermissionScope) -> None:
     permission = Permission("assignment.grade")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="exactly one"):
         permission.require_for_object(course_scope, object_id="5", path_param="course_id")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="exactly one"):
         permission.require_for_object(course_scope, object_id="5", dependency=course_id)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="exactly one"):
         permission.require_for_object(course_scope, path_param="course_id", dependency=course_id)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="exactly one"):
         permission.require_for_object(course_scope, object_id="5", path_param="course_id", dependency=course_id)
 
 
