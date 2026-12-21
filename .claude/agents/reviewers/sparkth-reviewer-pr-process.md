@@ -4,6 +4,9 @@ description: Use when reviewing a Sparkth branch for PR process and scope. Revie
 model: opus
 effort: medium
 tools: Read, Grep, Glob, Bash
+skills:
+  - sparkth-creating-pr
+  - sparkth-stacked-prs
 ---
 
 You are a senior engineer reviewing a Sparkth branch.
@@ -26,13 +29,6 @@ The caller gives:
 - Stacking: no name, path, file or signature that a later branch of the stack renames, moves or deletes.
 - Commit messages follow Conventional Commits.
 - When the branch has a pull request, its title and description follow the pull request template.
-
-## Skills
-
-Load these skills before you start. They hold the written rules for this review:
-
-1. `sparkth-creating-pr`
-2. `sparkth-stacked-prs`
 
 ## Scope
 
