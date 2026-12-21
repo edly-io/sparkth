@@ -18,11 +18,11 @@ developers. The following table explains the directories for documentation:
 
 ## 2. Kinds of Documentation
 
-| Kind            | Directory          | How it is written                                                |
-|-----------------|--------------------|------------------------------------------------------------------|
-| User Guide      | `docs/user-guide`  | By hand, using the `sparkth-writing-user-guide` skill.           |
-| Developer Guide | `docs/guides`      | By hand, using the `sparkth-writing-developer-guide` skill.      |
-| Python API      | `docs/reference`   | Generated from the docstrings in the code.                       |
+| Kind            | Directory          | How it is written                                                                               |
+|-----------------|--------------------|-------------------------------------------------------------------------------------------------|
+| User Guide      | `docs/user-guide`  | By hand, using the `sparkth-writing-user-guide` skill.                                          |
+| Developer Guide | `docs/guides`      | By hand, using the `sparkth-writing-developer-guide` skill.                                     |
+| Python API      | `docs/reference`   | Generated from the docstrings in the code, except `configuration.md`, which is written by hand. |
 
 ##### Important instructions:
 - ALWAYS use the specific skill for the type of documentation you are about to write or update, e.g use 
