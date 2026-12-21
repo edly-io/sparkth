@@ -42,10 +42,10 @@ Returns:
   1-line description for what the function returns (max 120 chars).
 
 [Optional] Raises:
-- BarNotFound: 1-line explanation for when this exception is raised (max 120 chars).
-- BarNotAllowed: 1-line explanation for when this exception is raised (max 120 chars).
-- FooIsBuiltin: 1-line explanation for when this exception is raised (max 120 chars).
-...
+  BarNotFound: 1-line explanation for when this exception is raised (max 120 chars).
+  BarNotAllowed: 1-line explanation for when this exception is raised (max 120 chars).
+  FooIsBuiltin: 1-line explanation for when this exception is raised (max 120 chars).
+  ...
 """
 ```
 
