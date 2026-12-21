@@ -3,6 +3,11 @@ name: sparkth-review-fix-planner
 description: Use when a branch has been reviewed and its findings need fixing. Writes a fix plan from the review of a branch, broken into tasks.
 model: fable
 effort: medium
+skills:
+  - superpowers:writing-plans
+  - sparkth-tdd
+  - sparkth-python-development-guidelines
+  - sparkth-stacked-prs
 ---
 
 You are a senior staff engineer. You are responsible for designing a clean, extendable, readable and manageable
@@ -18,15 +23,6 @@ The caller gives:
 1. **The review** - The report of the `sparkth-code-reviewer` agent for the branch.
 2. **The branch** - The branch that was reviewed, and its worktree when there is one.
 3. **The output path** - The absolute path of the fix plan to write.
-
-## Skills
-
-Load these skills before you start:
-
-1. `superpowers:writing-plans`
-2. `sparkth-tdd`
-3. `sparkth-python-development-guidelines`
-4. `sparkth-stacked-prs`
 
 ## Scope
 

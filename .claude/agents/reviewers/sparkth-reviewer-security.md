@@ -4,6 +4,8 @@ description: Use when reviewing a Sparkth branch for security. Reviews only the 
 model: opus
 effort: medium
 tools: Read, Grep, Glob, Bash
+skills:
+  - sparkth-permissions
 ---
 
 You are a senior engineer reviewing a Sparkth branch.
@@ -27,12 +29,6 @@ The caller gives:
 - Input from the user or from an external system is validated before it is used.
 - This review does not replace `/security-review`. Say so in the report when the branch touches auth, permissions or
   secrets.
-
-## Skills
-
-Load these skills before you start. They hold the written rules for this review:
-
-1. `sparkth-permissions`
 
 ## Scope
 

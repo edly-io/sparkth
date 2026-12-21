@@ -4,6 +4,8 @@ description: Use when reviewing a Sparkth branch for tests. Reviews only the tes
 model: opus
 effort: medium
 tools: Read, Grep, Glob, Bash
+skills:
+  - sparkth-tdd
 ---
 
 You are a senior engineer reviewing a Sparkth branch.
@@ -27,12 +29,6 @@ The caller gives:
 - Weak tests: an assertion that passes whether or not the code works.
 - Brittle tests: an assertion on an incidental detail that an unrelated change breaks.
 - Shared test setup lives in fixtures, not copied between tests.
-
-## Skills
-
-Load these skills before you start. They hold the written rules for this review:
-
-1. `sparkth-tdd`
 
 ## Scope
 

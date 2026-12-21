@@ -4,6 +4,8 @@ description: Use when reviewing a Sparkth branch for the design of functions and
 model: opus
 effort: medium
 tools: Read, Grep, Glob, Bash
+skills:
+  - sparkth-python-development-guidelines
 ---
 
 You are a senior engineer reviewing a Sparkth branch.
@@ -29,12 +31,6 @@ The caller gives:
 - Mutable default arguments, fragile tuple unpacking, and calls with the arguments in the wrong order.
 - One responsibility: a function does not mix orchestration, data transformation and external I/O.
 - Return values and API contracts: one shape per function or route, consistent with its siblings.
-
-## Skills
-
-Load these skills before you start. They hold the written rules for this review:
-
-1. `sparkth-python-development-guidelines`
 
 ## Scope
 

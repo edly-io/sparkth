@@ -4,6 +4,8 @@ description: Use when reviewing a Sparkth branch for error handling. Reviews onl
 model: opus
 effort: medium
 tools: Read, Grep, Glob, Bash
+skills:
+  - sparkth-handling-python-exceptions
 ---
 
 You are a senior engineer reviewing a Sparkth branch.
@@ -26,12 +28,6 @@ The caller gives:
 - Code raises a specific exception that names the failure, defined where Sparkth defines its exceptions.
 - A REST route turns an error into an HTTP response the way the `sparkth-handling-python-exceptions` skill describes.
 - An error is logged once, with the context needed to debug it.
-
-## Skills
-
-Load these skills before you start. They hold the written rules for this review:
-
-1. `sparkth-handling-python-exceptions`
 
 ## Scope
 

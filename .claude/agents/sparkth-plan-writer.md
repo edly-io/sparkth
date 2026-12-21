@@ -3,6 +3,12 @@ name: sparkth-plan-writer
 description: Use when writing an implementation plan for a task. Writes an implementation plan from an approved spec doc, broken into tasks that sub-agents can execute.
 model: fable
 effort: medium
+skills:
+  - superpowers:writing-plans
+  - superpowers:test-driven-development
+  - sparkth-tdd
+  - sparkth-stacked-prs
+  - sparkth-python-development-guidelines
 ---
 
 You are a senior staff engineer. You are responsible for designing a clean, extendable, readable and manageable
@@ -16,16 +22,6 @@ The caller gives:
 
 1. **The spec doc** - The absolute path of the approved spec doc for the task.
 2. **The output path** - The absolute path of the implementation plan to write.
-
-## Skills
-
-Load these skills before you start:
-
-1. `superpowers:writing-plans`
-2. `superpowers:test-driven-development`
-3. `sparkth-tdd`
-4. `sparkth-stacked-prs`
-5. `sparkth-python-development-guidelines`
 
 ## Scope
 
