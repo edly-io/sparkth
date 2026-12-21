@@ -236,17 +236,16 @@ Every file should only have one type of content. Following are the filenames to 
 | 1  | `lib.py`, `lib/`  | Public library. Use a `lib/` package with one file per category when it exports several.    |
 | 2  | `enums.py`        | File for enum classes.                                                                      |
 | 3  | `types.py`        | File for python dataclasses.                                                                |
-| 4  | `utils.py`        | File for utility functions.                                                                 |
-| 5  | `models.py`       | File for SQLAlchemy `SQLModel` sub-classes.                                                 |
-| 6  | `plugin.py`       | File for `SparkthPlugin` sub-classes.                                                       |
-| 7  | `routes.py`       | File for defining API routes.                                                               |
-| 8  | `config.py`       | File for environment config.                                                                |
-| 9  | `audit.py`        | File for defining audit events.                                                             |
-| 10 | `schemas.py`      | File for pydantic `BaseModel` sub-classes.                                                  |
-| 11 | `constants.py`    | File for constant values e.g `BEARER_SCHEME = "bearer"`.                                    |
-| 12 | `analytics.py`    | File for defining analytics events.                                                         |
-| 13 | `exceptions.py`   | File for defning custom exceptions.                                                         |
-| 14 | `permissions.py`  | File for defining permissions.                                                              |
+| 4  | `models.py`       | File for SQLAlchemy `SQLModel` sub-classes.                                                 |
+| 5  | `plugin.py`       | File for `SparkthPlugin` sub-classes.                                                       |
+| 6  | `routes.py`       | File for defining API routes.                                                               |
+| 7  | `config.py`       | File for environment config.                                                                |
+| 8  | `audit.py`        | File for defining audit events.                                                             |
+| 9  | `schemas.py`      | File for pydantic `BaseModel` sub-classes.                                                  |
+| 10 | `constants.py`    | File for constant values e.g `BEARER_SCHEME = "bearer"`.                                    |
+| 11 | `analytics.py`    | File for defining analytics events.                                                         |
+| 12 | `exceptions.py`   | File for defning custom exceptions.                                                         |
+| 13 | `permissions.py`  | File for defining permissions.                                                              |
 
 ### v. File vs Sub-Module
 As mentioned in section `4.iv`, every file should only have one type of content, this means that when a file grows and 
