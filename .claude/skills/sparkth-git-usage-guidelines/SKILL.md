@@ -3,7 +3,7 @@ name: sparkth-git-usage-guidelines
 description: Use when using the `git` command for commit messages, and committing LLM-generated code.
 ---
 
-# Sparkth Project Management
+# Sparkth Git Usage Guidelines
 
 Conventions for managing the Sparkth project on GitHub. Follow these whenever you
 contribute LLM-generated code.
