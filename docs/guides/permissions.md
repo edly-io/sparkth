@@ -501,7 +501,8 @@ it. Settle these before declaring one:
   [Scopes](#scopes-where-not-what)).
 - **Who holds it after deploy?** Nobody, unless a data migration grants it to a seeded role
   (see *Add a role and its permissions* below). Granting it to `admin` that way gives it to
-  every current admin as soon as the release is migrated. Left ungranted, an operator grants
+  every current admin within the delay that [Caching](#caching) gives for a change made outside
+  Sparkth. Left ungranted, an operator grants
   it at runtime through the role-management API, to a role they created: a built-in role's
   permissions change only by migration.
 - **Does the UI check it?** The frontend checks a permission with `usePermissionCheck` (or
