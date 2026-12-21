@@ -24,7 +24,7 @@ of the course. A scope is a representation of a database entity table.
 - ALWAYS check if a permission or scope already exists, re-use them.
 - NEVER declare, rename, split, merge or drop a permission or a scope, and never grant one to
 a role, on your own judgement, ALWAYS get the developer's handoff first.
-- ONLY define permissions via `sparkth.core.permissions::Permission.create`.
+- ONLY define permissions via `sparkth.lib.permissions::Permission.create`.
 - ALWAYS define permissions in a file named `permissions.py`, unless the developer asks for a different file.
 - NEVER make a decision about a permissions yourself, always generate a message/document to get the developer's response
  about the relevant permission or scope.
