@@ -23,19 +23,48 @@ resolves exactly this — it is the single authorization check.
 
 ### Caching
 
-A user's **grants** are the permissions they hold, each with the scopes it is held at. They are kept in a
-**session permission cache**: each user's grants, kept on one database session. A session reads a user's grants
-from the database once and answers every later permission check on that session from them. The checks are
-`can()`, `batched_can()` and `get_accessible_scope_role_assignments()`.
+A user's **grants** are the permissions they hold, each with the scopes it is held at. They are kept in two
+layers. The **session permission cache** keeps each user's grants on one database session. A session reads a
+user's grants once and answers every later permission check on that session from them. The checks are `can()`,
+`batched_can()` and `get_accessible_scope_role_assignments()`.
+
+The **shared permission cache** keeps each user's grants in Redis, so every request and process can use them. A
+session that has no grants for the user in its own cache asks the shared permission cache before the database.
+After a miss, the session reads the database and fills both caches. What is cached is a user's whole set of
+grants. The answer of one check is never cached.
+
+Every entry of the shared permission cache is stored with the **permission cache token**, a random value kept in
+Redis. An entry counts only while its permission cache token is the current one. Replacing the permission cache
+token turns every entry into a miss at once.
 
 A session that changes a role assignment, a group membership, a group's role assignment or a role's permissions
 reads the database for every permission check after that change, so it sees its own change. This holds when the
-change and the check use the same session.
+change and the check use the same session. Each commit of such a session replaces the permission cache token.
+A change to a group's role assignment or to a role's permissions therefore reaches every member or holder at once.
 
 Each session has its own cache, and one request or tool can open more than one session. A session that has
 loaded a user's grants does not see a change that another session commits. A revoked role assignment keeps
-authorizing on that session until the session ends. A session that loads the grants after the commit sees the
-change.
+authorizing on that session until the session ends.
+
+How soon a change reaches a session that loads the grants afterwards depends on how it was made:
+
+| Change                                                   | When access follows                          |
+|----------------------------------------------------------|----------------------------------------------|
+| Made through Sparkth (the API or the CLI)                | On the next session that loads the grants    |
+| Made outside Sparkth (a migration or a direct edit)      | Within `PERMISSION_CACHE_TTL_SECONDS`        |
+| Made through Sparkth while Redis rejects the replacement | Within `PERMISSION_CACHE_TTL_SECONDS`        |
+| Any change, on a session that already loaded the grants  | When that session ends                       |
+
+A session that loads the grants between the commit and the replacement of the permission cache token can still
+read the old entry. A migration or a script that writes `role_assignment`, `group_role_assignment`,
+`group_membership` or `role_permission` directly does not replace the permission cache token. Only
+`PERMISSION_CACHE_TTL_SECONDS` covers it.
+
+A Redis failure is a miss: the check reads the database. A check is never allowed or refused because Redis failed.
+
+`PERMISSION_CACHE_TTL_SECONDS` is how long an entry lives in Redis. It is set in `.env`; see the
+[configuration reference](../reference/configuration.md). Setting it to `0` turns the shared permission cache off.
+Checks then use the session permission cache and the database only.
 
 The code lives in `sparkth/core/permissions/cache.py`.
 
@@ -339,8 +368,8 @@ joins or leaves the set) is a membership edit, not a grant edit.
   direct one, and `has_role` counts a role granted through a group as held, like a direct
   assignment.
 - Membership and group-role assignments are **soft-deleted**: removing a member (or revoking
-  a group's role) drops the inherited access immediately while keeping the history row for
-  auditing.
+  a group's role) drops the inherited access, after the delay in [Caching](#caching), while keeping the
+  history row for auditing.
   Deleting the group itself hard-deletes those history rows along with the group.
 - Membership rows carry a **`source`** column (`"manual"` today); rule-driven membership can
   later own its `"rule"` rows without touching manually managed ones.
@@ -387,7 +416,8 @@ Giving and taking away are each all or nothing: if any listed group or
 assignment is refused, nothing is changed and nothing is recorded. A request with no ids, or with more than 100, is
 422. A user assignment's id is not found on the groups path, nor a group assignment's on the users path. Revoking
 an assignment whose scope kind is no longer registered is 422 and leaves it, and every other assignment in the
-request, in place. Members gain the role as soon as the assignment is made and lose it when it is revoked.
+request, in place. Members gain the role when it is assigned and lose it when it is revoked, after the delay in
+[Caching](#caching).
 
 The CLI manages the same operations:
 
@@ -543,7 +573,8 @@ The CLI defers this to `assign_role_to_user`, which raises `InvalidScopeObjectId
 the CLI also checks that `--scope-object-id` names a loaded plugin, so a mistyped plugin name is rejected rather
 than stored as a grant that reaches no plugin. The command also refuses a scope where one of the role's
 permissions cannot be granted: it names the permission and the scope, and exits non-zero.
-Assigning a role the user already holds at that scope says so and exits non-zero too.
+Assigning a role the user already holds at that scope says so and exits non-zero too. How soon the user's
+permission checks see the new role assignment is in [Caching](#caching).
 
 **Revoke a role from a user** with `roles revoke-role`, which takes the same arguments and `--scope` /
 `--scope-object-id` options and removes only the assignment at that exact scope:
@@ -556,7 +587,8 @@ make cli -- roles revoke-role john grader --scope course --scope-object-id 42
 An unknown scope kind or user, or a `--scope-object-id` that contradicts the scope kind, exits non-zero. A user
 who holds no assignment of that role at that exact scope (a mistyped role name included) gets a "nothing revoked"
 notice and exit zero, so a re-run is harmless. Built-in roles can be revoked from a user. `revoke-role` does not
-check that a plugin is loaded, so a grant left on a plugin that was removed can still be revoked.
+check that a plugin is loaded, so a grant left on a plugin that was removed can still be revoked. How soon the
+user's permission checks stop honouring it is in [Caching](#caching).
 
 From application code, call `assign_role_to_user`:
 
@@ -807,7 +839,7 @@ checks, at most `MAX_PERMISSION_CHECKS` (50), each with `permission`, `scope` (r
 `global`) and an optional `scope_object_id`. The response has one result per check, in request
 order. Each result repeats its check and adds `allowed` (`true` or `false`), so the same permission
 can be checked at two scopes. A single check is a list of one, and `batched_can()` answers them all
-from one read of the user's grants.
+from one read of the user's grants (see [Caching](#caching)).
 
 What a check answers depends on what it names:
 
