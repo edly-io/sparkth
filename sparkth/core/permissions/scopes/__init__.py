@@ -109,15 +109,21 @@ class PermissionScope:
             logger.warning("Object-bearing scope %r requires an object id", self.name)
             raise InvalidScopeObjectId(self.name, scope_object_id)
 
-    def validate_names_object(self, names_object: bool) -> None:
-        """Raise ``ValueError`` unless a route names the object this scope checks at.
+    def validate_objectless(self) -> None:
+        """Raise ``ValueError`` unless this scope is objectless.
 
-        ``Permission.require`` calls it for a route that names no object and ``Permission.require_for_object``
-        for one that does, when the route is defined, so a wrong pairing fails at startup and never as a
-        per-request denial.
+        An object-bearing scope is not objectless, so it always raises.
+
+        Raises:
+            ValueError: The scope is object-bearing.
         """
-        if not names_object:
-            raise ValueError(f"Scope {self.name!r} is object-bearing; name its object with require_for_object()")
+        raise ValueError(f"Scope {self.name!r} is object-bearing; name its object with require_for_object()")
+
+    def validate_object_bearing(self) -> None:
+        """Raise ``ValueError`` unless this scope is object-bearing.
+
+        An object-bearing scope is, so there is nothing to refuse.
+        """
 
     def validate_listable(self) -> None:
         """Raise ``ValueError`` unless this scope has objects to list.
@@ -143,9 +149,11 @@ class ObjectlessPermissionScope(PermissionScope):
             logger.warning("Objectless scope %r was given object id %r", self.name, scope_object_id)
             raise InvalidScopeObjectId(self.name, scope_object_id)
 
-    def validate_names_object(self, names_object: bool) -> None:
-        if names_object:
-            raise ValueError(f"Scope {self.name!r} is objectless and names no object; use require()")
+    def validate_objectless(self) -> None:
+        pass
+
+    def validate_object_bearing(self) -> None:
+        raise ValueError(f"Scope {self.name!r} is objectless and names no object; use require()")
 
     def validate_listable(self) -> None:
         raise ValueError(f"Scope {self.name!r} is objectless and names no objects to list")

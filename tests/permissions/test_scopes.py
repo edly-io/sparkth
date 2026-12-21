@@ -90,12 +90,12 @@ class TestPermissionScope:
         with pytest.raises(InvalidScopeObjectId):
             PermissionScope("s").validate_object_id(None)
 
-    def test_validate_names_object_accepts_naming_an_object(self) -> None:
-        PermissionScope("s").validate_names_object(True)  # no raise
+    def test_validate_object_bearing_accepts_an_object_bearing_scope(self) -> None:
+        PermissionScope("s").validate_object_bearing()  # no raise
 
-    def test_validate_names_object_rejects_naming_none(self) -> None:
-        with pytest.raises(ValueError):
-            PermissionScope("s").validate_names_object(False)
+    def test_validate_objectless_rejects_an_object_bearing_scope(self) -> None:
+        with pytest.raises(ValueError, match="is object-bearing"):
+            PermissionScope("s").validate_objectless()
 
 
 class TestObjectlessPermissionScope:
@@ -106,12 +106,12 @@ class TestObjectlessPermissionScope:
         with pytest.raises(InvalidScopeObjectId):
             ObjectlessPermissionScope("s").validate_object_id("42")
 
-    def test_validate_names_object_accepts_naming_none(self) -> None:
-        ObjectlessPermissionScope("s").validate_names_object(False)  # no raise
+    def test_validate_objectless_accepts_an_objectless_scope(self) -> None:
+        ObjectlessPermissionScope("s").validate_objectless()  # no raise
 
-    def test_validate_names_object_rejects_naming_an_object(self) -> None:
-        with pytest.raises(ValueError):
-            ObjectlessPermissionScope("s").validate_names_object(True)
+    def test_validate_object_bearing_rejects_an_objectless_scope(self) -> None:
+        with pytest.raises(ValueError, match="is objectless"):
+            ObjectlessPermissionScope("s").validate_object_bearing()
 
 
 class TestScopeChain:

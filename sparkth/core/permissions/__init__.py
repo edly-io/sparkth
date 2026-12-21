@@ -217,7 +217,7 @@ class Permission:
                 ``require_for_object``. Raised when the route is defined.
         """
         scope = at
-        scope.validate_names_object(False)
+        scope.validate_objectless()
         return self._require_permission(scope, resolve_objectless_scope_path)
 
     def require_for_object(
@@ -260,7 +260,7 @@ class Permission:
                 and ``dependency`` is given. Raised when the route is defined.
         """
         scope = at
-        scope.validate_names_object(True)
+        scope.validate_object_bearing()
         if sum(argument is not None for argument in (object_id, path_param, dependency)) != 1:
             raise ValueError("Give exactly one of object_id, path_param or dependency")
         if object_id is not None:
