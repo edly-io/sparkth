@@ -75,10 +75,12 @@ _engine: AsyncEngine | None = None
 def get_engine() -> AsyncEngine:
     """Return the process-wide async engine, building it on first use.
 
-    All database access goes through this provider (via `sparkth.lib.db.session_scope`
-    / `get_async_session`) rather than a module-level constant, so the engine can
-    be resolved at call time — which is what lets the test suite inject a
-    throwaway per-test engine.
+    All database access reaches the engine through this function, by way of the public session API, and not through
+    a module-level constant. The engine is resolved when the function is called, so the test suite can put in its
+    own engine for each test.
+
+    Returns:
+        The process-wide async engine.
     """
     global _engine
     if _engine is None:
@@ -88,16 +90,23 @@ def get_engine() -> AsyncEngine:
 
 @asynccontextmanager
 async def open_session(expire_on_commit: bool = False) -> AsyncGenerator[AppSession, None]:
-    """Open an :class:`AppSession` bound to the engine from :func:`get_engine`.
+    """Open the app's database session on the shared, process-wide engine.
 
-    This is the single low-level session provider that :func:`sparkth.lib.db.session_scope`
-    delegates to. Application code should use ``session_scope`` (or the
-    ``get_async_session`` dependency), not this directly.
+    Use it as an ``async with`` context: the session is closed when the block exits. The session awaits its
+    after-commit handlers once it commits.
 
-    It is kept as a dedicated seam so the test suite can override this one function —
-    ``session_scope`` resolves it via module attribute at call time, so a single
-    override reaches every caller, including modules that did
-    ``from sparkth.lib.db import session_scope``.
+    This is the single low-level session provider underneath the public session API. Application code and plugins
+    take their session from that API, both outside a request and through the request dependency, and do not call
+    this function directly.
+
+    It is a separate function because the test suite replaces it. The public session API looks it up each time it
+    is called, so one replacement reaches every caller, including a caller that imported the public helper by value.
+
+    Args:
+        expire_on_commit: Whether the session expires its loaded objects after a commit. Defaults to False.
+
+    Yields:
+        The open app database session.
     """
     async with AppSession(get_engine(), expire_on_commit=expire_on_commit) as session:
         yield session
