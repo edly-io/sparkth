@@ -27,7 +27,6 @@ from sparkth.core.db import add_after_commit_handler
 from sparkth.core.permissions.constants import (
     GRANTS_WRITTEN_MARK_KEY,
     PERMISSION_CACHE_TOKEN_CACHE_KEY,
-    PERMISSION_CACHE_TOKEN_KEY,
     SESSION_PERMISSION_CACHE_KEY,
     USER_GRANTS_CACHE_PREFIX,
 )
@@ -111,32 +110,72 @@ def _get_grants_from_entry_or_none(entry: object, token: str, user_id: int | Non
     return UserGrants(stored.grants)
 
 
-async def _get_shared_user_grants_or_none(user_id: int | None, session: BaseAsyncSession) -> UserGrants | None:
-    """Get a user's grants from the shared permission cache and keep them on the session.
+async def get_permission_cache_token_or_none(session: BaseAsyncSession) -> str | None:
+    """Get the permission cache token a session uses the shared permission cache with.
 
-    The permission cache token is read from Redis at every call and kept on the session, or taken off it when Redis
-    has none and does not store a new one. A missing token is created, and a new token matches no entry.
+    - The token is read from Redis at every call. A missing token is created, and a new token matches no entry.
+    - There is no token when the TTL setting is 0 or less, when the session carries the mark or holds an unflushed
+      grant write, or when Redis has no token and does not store a new one.
+
+    Args:
+        session: The database session that wants to use the shared permission cache.
+
+    Returns:
+        The token, or None when the session does not use the shared permission cache.
+    """
+    settings = get_settings()
+    sync_session = session.sync_session
+    if (
+        settings.PERMISSION_CACHE_TTL_SECONDS <= 0
+        or sync_session.info.get(GRANTS_WRITTEN_MARK_KEY)
+        or _has_pending_grant_write(sync_session)
+    ):
+        return None
+    return await _get_or_create_permission_cache_token_or_none(
+        get_cache_service(settings.REDIS_URL, settings.REDIS_KEY_TTL)
+    )
+
+
+async def get_shared_user_grants_or_none(user_id: int | None, permission_cache_token: str | None) -> UserGrants | None:
+    """Get a user's grants from the shared permission cache.
 
     Args:
         user_id: The user whose grants are wanted.
-        session: The database session to keep the grants and the token on.
+        permission_cache_token: The token the user's entry must carry, None when the shared permission cache is not
+            in use.
 
     Returns:
-        The user's grants, or None when the user has no entry in the expected form under the current token.
+        The user's grants, or None when there is no token or the user has no entry in the expected form under it.
     """
+    if permission_cache_token is None:
+        return None
     settings = get_settings()
     cache = get_cache_service(settings.REDIS_URL, settings.REDIS_KEY_TTL)
-    token = await _get_or_create_permission_cache_token_or_none(cache)
-    if token is None:
-        session.info.pop(PERMISSION_CACHE_TOKEN_KEY, None)
-        return None
-    session.info[PERMISSION_CACHE_TOKEN_KEY] = token
-    grants = _get_grants_from_entry_or_none(
-        await cache.get_json(cache.make_key(USER_GRANTS_CACHE_PREFIX, str(user_id))), token, user_id
+    entry = await cache.get_json(cache.make_key(USER_GRANTS_CACHE_PREFIX, str(user_id)))
+    return _get_grants_from_entry_or_none(entry, permission_cache_token, user_id)
+
+
+async def cache_shared_user_grants(user_id: int | None, grants: UserGrants, permission_cache_token: str | None) -> None:
+    """Store a user's grants in the shared permission cache under a permission cache token.
+
+    Nothing is stored when there is no token or when the TTL setting is 0 or less.
+
+    Args:
+        user_id: The user the grants belong to.
+        grants: The user's grants.
+        permission_cache_token: The token read before the grants were read from the database, None when the shared
+            permission cache is not in use.
+    """
+    settings = get_settings()
+    if permission_cache_token is None or settings.PERMISSION_CACHE_TTL_SECONDS <= 0:
+        return
+    cache = get_cache_service(settings.REDIS_URL, settings.REDIS_KEY_TTL)
+    entry = PermissionCacheEntry(permission_cache_token=permission_cache_token, grants=grants.scope_pairs_by_permission)
+    await cache.set_json(
+        cache.make_key(USER_GRANTS_CACHE_PREFIX, str(user_id)),
+        entry.model_dump(mode="json"),
+        settings.PERMISSION_CACHE_TTL_SECONDS,
     )
-    if grants is not None:
-        session.info.setdefault(SESSION_PERMISSION_CACHE_KEY, {})[user_id] = grants
-    return grants
 
 
 async def replace_permission_cache_token() -> None:
@@ -159,10 +198,9 @@ async def replace_permission_cache_token() -> None:
 
 
 async def get_cached_user_grants_or_none(user_id: int | None, session: BaseAsyncSession) -> UserGrants | None:
-    """Get the grants cached for a user, from the session or else from the shared permission cache.
+    """Get the grants cached for a user on a session.
 
     - A session that carries the mark, or holds an unflushed grant write, has nothing cached.
-    - The shared permission cache is read only when its TTL setting is above 0.
     - Grants that hold no permission are a cached answer: the user holds nothing.
 
     Args:
@@ -178,18 +216,13 @@ async def get_cached_user_grants_or_none(user_id: int | None, session: BaseAsync
     if _has_pending_grant_write(sync_session):
         return None
     cached: dict[int | None, UserGrants] = sync_session.info.get(SESSION_PERMISSION_CACHE_KEY, {})
-    grants = cached.get(user_id)
-    if grants is None and get_settings().PERMISSION_CACHE_TTL_SECONDS > 0:
-        grants = await _get_shared_user_grants_or_none(user_id, session)
-    return grants
+    return cached.get(user_id)
 
 
 async def cache_user_grants(user_id: int | None, grants: UserGrants, session: BaseAsyncSession) -> None:
-    """Cache a user's grants on a session, and in the shared permission cache under the session's token.
+    """Cache a user's grants on a session.
 
-    - A session that carries the mark caches nothing.
-    - The entry is stored only when the TTL setting is above 0 and the session holds the permission cache token
-      its last shared lookup read.
+    A session that carries the mark caches nothing.
 
     Args:
         user_id: The user the grants belong to.
@@ -199,16 +232,6 @@ async def cache_user_grants(user_id: int | None, grants: UserGrants, session: Ba
     if session.info.get(GRANTS_WRITTEN_MARK_KEY):
         return
     session.info.setdefault(SESSION_PERMISSION_CACHE_KEY, {})[user_id] = grants
-    settings = get_settings()
-    token = session.info.get(PERMISSION_CACHE_TOKEN_KEY)
-    if settings.PERMISSION_CACHE_TTL_SECONDS > 0 and token is not None:
-        cache = get_cache_service(settings.REDIS_URL, settings.REDIS_KEY_TTL)
-        entry = PermissionCacheEntry(permission_cache_token=token, grants=grants.scope_pairs_by_permission)
-        await cache.set_json(
-            cache.make_key(USER_GRANTS_CACHE_PREFIX, str(user_id)),
-            entry.model_dump(mode="json"),
-            settings.PERMISSION_CACHE_TTL_SECONDS,
-        )
 
 
 @event.listens_for(Session, "before_flush")

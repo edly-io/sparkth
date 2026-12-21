@@ -11,10 +11,10 @@ from sqlalchemy import text
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.db import get_engine
-from sparkth.core.permissions.cache import cache_user_grants
-from sparkth.core.permissions.constants import PERMISSION_CACHE_TOKEN_KEY
+from sparkth.core.permissions.cache import cache_shared_user_grants
 from sparkth.core.permissions.grants import delete_grants_at_object
 from sparkth.core.permissions.groups import delete_group
+from sparkth.core.permissions.models import RoleAssignment
 from sparkth.core.permissions.roles import delete_role, update_role_permissions
 from sparkth.core.permissions.types import UserGrants
 from sparkth.lib.cache import get_cache_service
@@ -473,14 +473,12 @@ async def test_no_redis_call_is_made_when_the_ttl_is_zero(
 
 
 @pytest.mark.usefixtures("shared_cache_enabled")
-async def test_no_entry_is_stored_when_the_ttl_is_zero_and_the_session_holds_a_token(
-    session: AsyncSession, recording_redis: RecordingRedis, monkeypatch: pytest.MonkeyPatch
+async def test_no_entry_is_stored_when_the_ttl_is_zero(
+    recording_redis: RecordingRedis, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(get_settings(), "PERMISSION_CACHE_TTL_SECONDS", 0)
-    async with session_scope() as new_session:
-        new_session.info[PERMISSION_CACHE_TOKEN_KEY] = "0" * 32
 
-        await cache_user_grants(1, UserGrants({}), new_session)
+    await cache_shared_user_grants(1, UserGrants({}), "0" * 32)
 
     assert recording_redis.calls == []
 
@@ -497,6 +495,24 @@ async def test_a_session_stores_no_entry_after_it_wrote_grants(session: AsyncSes
         assert await can(bob, GROUP_READ, GLOBAL, None, writer)
 
     assert _get_entry_key(bob.id) not in shared_cache.store
+
+
+async def test_a_session_with_an_unflushed_grant_write_reads_the_database(
+    session: AsyncSession, shared_cache: FakeRedis
+) -> None:
+    alice = await make_user_with_permissions(session, [GROUP_READ.name])
+    bob = await make_user(session, "bob")
+    role = await make_role(session, "reader", [GROUP_READ.name])
+    await session.commit()
+    await _get_check_on_new_session(alice)
+    assert bob.id is not None and role.id is not None
+    async with session_scope() as writer:
+        writer.add(RoleAssignment(user_id=bob.id, role_id=role.id, scope=GLOBAL.name, scope_object_id=None))
+
+        with record_statements() as statements:
+            answer = await can(alice, GROUP_READ, GLOBAL, None, writer)
+
+    assert CheckResult(answer, count_grant_queries(statements)) == CheckResult(True, 1)
 
 
 async def test_a_session_stores_no_entry_when_the_lost_token_cannot_be_stored(

@@ -21,9 +21,6 @@ SESSION_PERMISSION_CACHE_KEY = "session_permission_cache"
 # Key in the session's `info` dictionary: True once the session has written grants (the mark).
 GRANTS_WRITTEN_MARK_KEY = "permission_grants_written"
 
-PERMISSION_CACHE_TOKEN_KEY = "permission_cache_token"
-"""The key in a session's info dictionary of the permission cache token its last shared lookup read or created."""
-
 PERMISSION_CACHE_TOKEN_CACHE_KEY = "permissions:permission_cache_token"
 """The Redis key the permission cache token is stored under."""
 
