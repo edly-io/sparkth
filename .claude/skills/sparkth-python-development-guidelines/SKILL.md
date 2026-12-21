@@ -102,7 +102,7 @@ by the  name of the value/object (the name should be a noun) it is creating.
   - `create_role_assignment`
   - `_create_user`
   - `_create_audit_snapshot`
-- Following are examples of BAD `Getter Function` names:
+- Following are examples of BAD `Creator Function` names:
   - `_store_role_assignment`
   - `build_dependency`
   - `build_user_dependency`
