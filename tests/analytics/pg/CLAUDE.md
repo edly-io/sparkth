@@ -6,8 +6,7 @@ The backend suite for Sparkth runs on in-memory SQLite by default. SQLite has no
 suite can only imitate them. 
 
 The tests in this directory (`tests/analytics/pg/`) run the same analytics reads against a real TimescaleDB instance. 
-They check that production gives the same answers as the SQLite suite. These tests need a real PostgreSQL/TimescaleDB 
-instance, because they exercise continuous aggregates that SQLite cannot represent.
+They check that production gives the same answers as the SQLite suite.
 
 ## i. Writing a Test
 - ALWAYS place a test that needs TimescaleDB in this directory.
