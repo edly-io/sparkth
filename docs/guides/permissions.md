@@ -552,13 +552,13 @@ await assign_role_to_user("grader", user_id, GLOBAL, None, session)
 await assign_role_to_user("grader", user_id, COURSE, "42", session)
 ```
 
-**Gate an endpoint on a permission** — call one gate per kind of scope on the permission itself:
+**Gate an endpoint on a permission** — call the gate that fits the route on the permission itself:
 `.require(at)` for an objectless scope, `.require_for_object(at, ...)` for one object of an object-bearing
 scope, and `.require_for_any_object(at)` for a route that names no object. `at` is the declared
 `PermissionScope` **object** the permission must be granted at (e.g. `GLOBAL`, `WHITELIST`, your `COURSE`),
 not its name.
 
-`require_for_object` names its object through exactly one keyword:
+The route names its object through exactly one keyword of `require_for_object`:
 
 - `object_id`: a fixed id string.
 - `path_param`: the name of the route's path parameter that holds the id. The path the guard checks at
@@ -629,7 +629,7 @@ cannot name one directly. Gate each kind of route as follows:
   under `global`, so the route gates with `require(GLOBAL)`. A record the caller will own is created at
   the caller's own `user` scope: gate the route with `require_for_object(USER, dependency=get_current_user_id)`,
   where `get_current_user_id` returns the caller's id.
-- **List** uses `.require_for_any_object(scope)`. The dependency tells the route where the caller holds the
+- **List** uses `.require_for_any_object(at)`. The dependency tells the route where the caller holds the
   permission, as `PermissionScopeObject` values. Each has the `permission_scope` and `scope_object_id` a role
   assignment is held at. It gives `None` when a role assignment at an objectless ancestor (`global`) covers
   every object. A role assignment whose object id contains a `/` names no object, so it is left out. A caller
