@@ -39,4 +39,6 @@ Every internal symbol a plugin imports becomes an implicit public API and blocks
 ### iii. API Reference
 - The module-by-module reference is generated from the docstrings. Build it with `make docs` and read it in the
   [Python API reference](../docs/reference/lib.md).
+- The modules of the reference are listed by hand in `docs/reference/`, one `::: sparkth.lib.<module>` line each. When
+  you add a module to `sparkth/lib/`, add its line, or it does not appear in the reference.
 - NEVER maintain an API listing here or in the README. The docstrings are authoritative.
