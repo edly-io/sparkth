@@ -72,9 +72,9 @@ A FastAPI route that needs a permission only as a gate declares it in the `depen
 decorator.  Do not add an unused parameter to the handler for the check.
 
 Following are a few examples of gating FastAPI routes with Sparkth permissions:
-1. Create route
+1. Read route
 ```python
-@router.get("/foos", dependencies=[Depends(FOO_CREATE.require())])
+@router.get("/foos", dependencies=[Depends(FOO_READ.require(FOO))])
 ```
 2. List routes
 ```python
