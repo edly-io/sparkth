@@ -38,6 +38,7 @@ from sparkth.lib.permissions.scopes import GLOBAL, GROUP
 from sparkth.lib.testing import (
     add_role_assignment,
     assign_through_group,
+    count_grant_queries,
     make_role,
     make_user,
     make_user_with_permissions,
@@ -291,20 +292,6 @@ async def test_an_unflushed_delete_of_a_role_assignment_drops_the_cached_grants(
         assert await get_cached_user_grants_or_none(1, other) is None
 
 
-def _count_grant_queries(statements: list[str]) -> int:
-    """Count the queries that read grants among recorded SQL statements.
-
-    Args:
-        statements: The SQL statements a block of the test ran, in order.
-
-    Returns:
-        How many of them are a read of the grants.
-    """
-    return len(
-        [statement for statement in statements if statement.startswith("SELECT") and "role_permission" in statement]
-    )
-
-
 async def test_two_checks_on_one_session_run_one_grant_query(session: AsyncSession) -> None:
     user = await make_user_with_permissions(session, [GROUP_READ.name])
     async with session_scope() as reader:
@@ -313,7 +300,7 @@ async def test_two_checks_on_one_session_run_one_grant_query(session: AsyncSessi
             second = await can(user, GROUP_READ, GROUP, "group:1", reader)
 
     assert (first, second) == (True, True)
-    assert _count_grant_queries(statements) == 1
+    assert count_grant_queries(statements) == 1
 
 
 async def test_every_kind_of_check_uses_the_same_load(session: AsyncSession) -> None:
@@ -325,7 +312,7 @@ async def test_every_kind_of_check_uses_the_same_load(session: AsyncSession) -> 
             accessible = await get_accessible_scope_role_assignments(user, GROUP_READ, GROUP, reader)
 
     assert (single, batched, accessible) == (True, [True], None)
-    assert _count_grant_queries(statements) == 1
+    assert count_grant_queries(statements) == 1
 
 
 async def test_checks_of_different_permissions_use_the_same_load(session: AsyncSession) -> None:
@@ -336,7 +323,7 @@ async def test_checks_of_different_permissions_use_the_same_load(session: AsyncS
             update = await can(user, GROUP_UPDATE, GLOBAL, None, reader)
 
     assert (read, update) == (True, True)
-    assert _count_grant_queries(statements) == 1
+    assert count_grant_queries(statements) == 1
 
 
 async def test_a_user_without_grants_is_loaded_once(session: AsyncSession) -> None:
@@ -348,7 +335,7 @@ async def test_a_user_without_grants_is_loaded_once(session: AsyncSession) -> No
             second = await can(user, GROUP_READ, GLOBAL, None, reader)
 
     assert (first, second) == (False, False)
-    assert _count_grant_queries(statements) == 1
+    assert count_grant_queries(statements) == 1
 
 
 async def test_each_user_is_loaded_once_on_a_session(session: AsyncSession) -> None:
@@ -364,7 +351,7 @@ async def test_each_user_is_loaded_once_on_a_session(session: AsyncSession) -> N
             ]
 
     assert answers == [True, False, True]
-    assert _count_grant_queries(statements) == 2
+    assert count_grant_queries(statements) == 2
 
 
 async def test_a_check_sees_an_orm_write_made_on_the_same_session(session: AsyncSession) -> None:
@@ -489,7 +476,7 @@ async def test_a_check_after_a_savepoint_rollback_answers_from_the_database(sess
         answer = await can(user, GROUP_READ, GLOBAL, None, session)
 
     assert not answer
-    assert _count_grant_queries(statements) == 1
+    assert count_grant_queries(statements) == 1
 
 
 async def test_a_check_after_a_full_rollback_answers_from_the_database(session: AsyncSession) -> None:
