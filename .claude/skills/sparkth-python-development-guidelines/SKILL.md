@@ -271,7 +271,7 @@ The core importing anything from a plugin is STRICTLY PROHIBITED.
 A plugin importing directly form another plugin is STRICTLY PROHIBITED. The only exception where a plugin can import 
 from another plugin is that via the exporting plugin's public library, NEVER from the plugin's other files.
 
-### vi. Core-to-API Imports
+### iv. Core-to-API Imports
 The API importing directly from the core is STRICTLY PROHIBITED. The API (at `sparkth/api/`) should only import core 
 utilities via the public library.
 
