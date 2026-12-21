@@ -140,6 +140,22 @@ async def test_a_bulk_delete_drops_the_cached_grants(session: AsyncSession) -> N
 
 
 def _create_grant_row(model: type[GrantRow], user_id: int, role_id: int, group_id: int) -> GrantRow:
+    """Create a row of one grant table.
+
+    The row is not added to a session.
+
+    Args:
+        model: The grant table's model to create a row of.
+        user_id: The user the row belongs to, where the table has one.
+        role_id: The role the row names, where the table has one.
+        group_id: The group the row names, where the table has one.
+
+    Returns:
+        The new row.
+
+    Raises:
+        AssertionError: The model is not one this helper knows how to create.
+    """
     if model is RoleAssignment:
         return RoleAssignment(user_id=user_id, role_id=role_id, scope=GLOBAL.name, scope_object_id=None)
     if model is GroupRoleAssignment:
@@ -276,6 +292,14 @@ async def test_an_unflushed_delete_of_a_role_assignment_drops_the_cached_grants(
 
 
 def _count_grant_queries(statements: list[str]) -> int:
+    """Count the queries that read grants among recorded SQL statements.
+
+    Args:
+        statements: The SQL statements a block of the test ran, in order.
+
+    Returns:
+        How many of them are a read of the grants.
+    """
     return len(
         [statement for statement in statements if statement.startswith("SELECT") and "role_permission" in statement]
     )
