@@ -26,7 +26,7 @@ developers. The following table explains the directories for documentation:
 
 ##### Important instructions:
 - ALWAYS use the specific skill for the type of documentation you are about to write or update, e.g use 
-`sparkth-writing-developer-guide` for developer documentation, `saprkth-writing-user-guide` for end user documentation 
+`sparkth-writing-developer-guide` for developer documentation, `sparkth-writing-user-guide` for end user documentation 
 etc.
 - NEVER write a description of a function or a class in a reference page. Update its docstring in the code.
 - NEVER add technical detail to the User Guide. It belongs in the Developer Guide.
