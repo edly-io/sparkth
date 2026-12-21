@@ -3,8 +3,10 @@
 A user's roles are their own active assignments plus the assignments of any group they actively
 belong to, both matched against the same scope chain. It answers whether a permission or role is held
 at one scope object. It gives the role assignments that cover the objects of a scope, held at the scope
-itself or at an ancestor object. It also answers many permission checks at once. The permission checks read
-all of a user's grants once for each database session and reuse them. The write operations (assigning and
+itself or at an ancestor object. It also answers many permission checks at once. The permission checks answer
+from all of a user's grants. The grants are read from the database once for each user on a database session,
+and the later permission checks on that session reuse them. A session that has written grants, or holds a grant
+write it has not flushed, reads the database at every permission check. The write operations (assigning and
 revoking roles) never cascade and live elsewhere.
 """
 
@@ -115,9 +117,8 @@ async def can(
 ) -> bool:
     """Say whether a user holds a permission at a permission scope.
 
-    The user's grants are read once for each database session and reused. A grant at the checked object, or at
-    any ancestor object on the path, authorizes. Without a path, only the scope itself and its objectless
-    ancestors do.
+    A grant at the checked object, or at any ancestor object on the path, authorizes. Without a path, only the
+    scope itself and its objectless ancestors do.
 
     Args:
         user: The user whose grants are checked.
@@ -281,9 +282,8 @@ async def get_accessible_scope_role_assignments(
 
     A role assignment counts when it is held at the scope itself or at one of its ancestor scopes, because
     a role assignment at an ancestor object covers every object beneath it. The user's own active role
-    assignments count, and so do those of the groups the user actively belongs to. They are read once for each
-    database session and reused. A role assignment whose object id contains a ``/`` names no object, so it is
-    left out.
+    assignments count, and so do those of the groups the user actively belongs to. A role assignment whose object
+    id contains a ``/`` names no object, so it is left out.
 
     Args:
         user: The user whose role assignments are read.
@@ -330,9 +330,8 @@ def _check_permission_role_assignments(
 async def batched_can(user: User, check_queries: list[PermissionCheckQuery], session: AsyncSession) -> list[bool]:
     """Return, in order, whether user holds each check query's permission at its scope.
 
-    The user's grants are read once for each database session and reused. The user's own active role assignments
-    count, and so do those of the groups the user actively belongs to. What authorizes a check depends on its
-    scope path:
+    The user's own active role assignments count, and so do those of the groups the user actively belongs to.
+    What authorizes a check depends on its scope path:
 
     - A scope path names one object. A role assignment at that object, or at an ancestor object on the
       path, authorizes.
