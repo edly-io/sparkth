@@ -314,6 +314,10 @@ async def test_a_user_without_grants_is_answered_from_the_entry(session: AsyncSe
             lambda token: json.dumps({"permission_cache_token": token, "grants": {"a": [[1, None]]}}),
             id="scope_not_a_string",
         ),
+        pytest.param(
+            lambda token: json.dumps({"permission_cache_token": token, "grants": {"a": [["global", 5]]}}),
+            id="object_id_not_a_string",
+        ),
     ],
 )
 async def test_an_entry_in_another_form_is_not_used(
