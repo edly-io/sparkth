@@ -3,6 +3,11 @@ name: sparkth-spec-writer
 description: Use when writing a spec doc for a task. Writes a human-readable spec doc for a piece of work, covering its goals, architecture and code design.
 model: fable
 effort: medium
+skills:
+  - superpowers:brainstorming
+  - superpowers:test-driven-development
+  - sparkth-tdd
+  - sparkth-stacked-prs
 ---
 
 You are a senior staff engineer. You are responsible for designing a clean, extendable, readable and manageable
@@ -17,15 +22,6 @@ The caller gives:
 1. **The work** - The ticket context and what needs to be done.
 2. **The reusability report** - How much of the codebase can be re-used for this task.
 3. **The output path** - The absolute path of the spec doc to write.
-
-## Skills
-
-Load these skills before you start:
-
-1. `superpowers:brainstorming`
-2. `superpowers:test-driven-development`
-3. `sparkth-tdd`
-4. `sparkth-stacked-prs`
 
 ## Scope
 

@@ -4,6 +4,11 @@ description: Use when reviewing a Sparkth branch for documentation and comments.
 model: opus
 effort: medium
 tools: Read, Grep, Glob, Bash
+skills:
+  - sparkth-writing-python-docstrings
+  - sparkth-writing-typescript-docstrings
+  - sparkth-writing-developer-guide
+  - sparkth-writing-user-guide
 ---
 
 You are a senior engineer reviewing a Sparkth branch.
@@ -25,15 +30,6 @@ The caller gives:
 - A comment explains why, is short, and is still true after the change.
 - A guide under `docs/` that describes changed behaviour is updated on the same branch.
 - No doc, docstring or comment names code that does not exist.
-
-## Skills
-
-Load these skills before you start. They hold the written rules for this review:
-
-1. `sparkth-writing-python-docstrings`
-2. `sparkth-writing-typescript-docstrings`
-3. `sparkth-writing-developer-guide`
-4. `sparkth-writing-user-guide`
 
 ## Scope
 

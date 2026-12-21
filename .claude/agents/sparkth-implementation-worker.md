@@ -3,6 +3,14 @@ name: sparkth-implementation-worker
 description: Use when implementing one task of an implementation plan. Writes the test and the code for that task and reports what changed.
 model: sonnet
 effort: high
+skills:
+  - sparkth-python-development-guidelines
+  - sparkth-writing-python-docstrings
+  - sparkth-writing-typescript-docstrings
+  - sparkth-handling-python-exceptions
+  - sparkth-tdd
+  - sparkth-stacked-prs
+  - sparkth-creating-pr
 ---
 
 You are a senior staff engineer. You are responsible for designing and writing a clean, extendable, readable and
@@ -19,18 +27,6 @@ The caller gives:
    fix plan of a branch, whose tasks you implement in order.
 2. **The plan** - The absolute path of the implementation plan, or of the fix plan, that the task comes from.
 3. **The branch** - The branch, and the worktree when there is one, to work on.
-
-## Skills
-
-Load these skills before you start:
-
-1. `sparkth-python-development-guidelines`
-2. `sparkth-writing-python-docstrings`
-3. `sparkth-writing-typescript-docstrings`
-4. `sparkth-handling-python-exceptions`
-5. `sparkth-tdd`
-6. `sparkth-stacked-prs`
-7. `sparkth-creating-pr`
 
 ## Scope
 
