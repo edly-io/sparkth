@@ -24,7 +24,6 @@ The caller gives:
 - NEVER a `# type: ignore` comment. The type is fixed instead, e.g with a narrower type or `typing.cast`.
 - A field or a parameter is optional only when the value can really be absent.
 - Precise types over `Any`, bare `dict` and bare `list`.
-- Every new function has type hints for its parameters and its return value.
 - A TypeScript type says what the value is. No `any` and no non-null assertion to silence the compiler.
 
 ## Scope
