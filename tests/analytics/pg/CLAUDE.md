@@ -6,20 +6,19 @@ The backend suite for Sparkth runs on in-memory SQLite by default. SQLite has no
 suite can only imitate them. 
 
 The tests in this directory (`tests/analytics/pg/`) run the same analytics reads against a real TimescaleDB instance. 
-They check that production gives the same answers as the SQLite suite. These tests need a real PostgreSQL/TimescaleDB 
-instance, because they exercise continuous aggregates that SQLite cannot represent.
+They check that production gives the same answers as the SQLite suite.
 
-## ii. Writing a Test
+## i. Writing a Test
 - ALWAYS place a test that needs TimescaleDB in this directory.
 - ALWAYS mark the whole module with the `pg` marker: `pytestmark = pytest.mark.pg`.
 
-## iii. Running the Tests
+## ii. Running the Tests
 - The tests skip unless `ANALYTICS_TEST_PG_URL` points at a real instance. A plain `pytest` run stays green
   without one.
 - Run them with `make test.backend.analytics`. It starts the backing services first.
 - In CI they run in the `analytics-timescale` job, on every non-draft PR.
 
-## iv. Fixtures
+## iii. Fixtures
 The fixtures live in `tests/analytics/pg/conftest.py`. A test requests them by name:
 
 | Fixture                | What it gives a test                                                           |
