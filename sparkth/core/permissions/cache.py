@@ -37,11 +37,11 @@ from sparkth.lib.log import get_logger
 
 logger = get_logger(__name__)
 
-_GRANT_MODELS = (RoleAssignment, GroupRoleAssignment, GroupMembership, RolePermission)
+_PERMISSION_GRANT_MODELS = (RoleAssignment, GroupRoleAssignment, GroupMembership, RolePermission)
 
 
-def _has_pending_grant_write(session: BaseSession) -> bool:
-    """Say whether the session holds a row of a grant table that it has not flushed.
+def _has_pending_permission_grant_write(session: BaseSession) -> bool:
+    """Say whether the session holds a row of a permission grant table that it has not flushed.
 
     A new row, a changed row and a deleted row all count.
 
@@ -51,7 +51,7 @@ def _has_pending_grant_write(session: BaseSession) -> bool:
     Returns:
         True when at least one such row is waiting, else False.
     """
-    return any(isinstance(obj, _GRANT_MODELS) for obj in chain(session.new, session.dirty, session.deleted))
+    return any(isinstance(obj, _PERMISSION_GRANT_MODELS) for obj in chain(session.new, session.dirty, session.deleted))
 
 
 async def _create_permission_cache_token(cache: CacheService) -> str | None:
@@ -200,38 +200,40 @@ async def replace_permission_cache_token() -> None:
 async def get_cached_user_grants_or_none(user_id: int | None, session: BaseAsyncSession) -> UserGrants | None:
     """Get the grants cached for a user on a session.
 
-    - A session that carries the mark, or holds an unflushed grant write, has nothing cached.
-    - Grants that hold no permission are a cached answer: the user holds nothing.
+    - A session that carries the mark, or holds an unflushed permission grant write, has nothing cached.
+    - Permission grants that hold no permission are a cached answer: the user holds nothing.
 
     Args:
-        user_id: The user whose grants are wanted.
-        session: The database session the grants were cached on.
+        user_id: The user whose permission grants are wanted.
+        session: The database session the permission grants were cached on.
 
     Returns:
-        The user's grants, or None when they are not cached.
+        The user's permission grants, or None when they are not cached.
     """
     sync_session = session.sync_session
-    if sync_session.info.get(GRANTS_WRITTEN_MARK_KEY):
+    if sync_session.info.get(PERMISSION_GRANTS_WRITTEN_MARK_KEY):
         return None
-    if _has_pending_grant_write(sync_session):
+    if _has_pending_permission_grant_write(sync_session):
         return None
-    cached: dict[int | None, UserGrants] = sync_session.info.get(SESSION_PERMISSION_CACHE_KEY, {})
+    cached: dict[int | None, UserPermissionGrants] = sync_session.info.get(SESSION_PERMISSION_CACHE_KEY, {})
     return cached.get(user_id)
 
 
-async def cache_user_grants(user_id: int | None, grants: UserGrants, session: BaseAsyncSession) -> None:
-    """Cache a user's grants on a session.
+async def cache_user_permission_grants(
+    user_id: int | None, permission_grants: UserPermissionGrants, session: BaseAsyncSession
+) -> None:
+    """Cache a user's permission grants on a session.
 
     A session that carries the mark caches nothing.
 
     Args:
-        user_id: The user the grants belong to.
-        grants: The user's grants.
+        user_id: The user the permission grants belong to.
+        permission_grants: The user's permission grants.
         session: The database session to cache them on.
     """
-    if session.info.get(GRANTS_WRITTEN_MARK_KEY):
+    if session.info.get(PERMISSION_GRANTS_WRITTEN_MARK_KEY):
         return
-    session.info.setdefault(SESSION_PERMISSION_CACHE_KEY, {})[user_id] = grants
+    session.info.setdefault(SESSION_PERMISSION_CACHE_KEY, {})[user_id] = permission_grants
 
 
 @event.listens_for(Session, "before_flush")

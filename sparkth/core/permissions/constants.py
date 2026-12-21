@@ -15,7 +15,7 @@ PLUGIN_USER_ROLE = "plugin_user"
 # The roles every account is given when it is created.
 DEFAULT_ROLES = frozenset({SPARKTH_USER_ROLE, PLUGIN_USER_ROLE})
 
-# Key in the session's `info` dictionary: the grants of each user the session has read, by user id.
+# Key in the session's `info` dictionary: the permission grants of each user the session has read, by user id.
 SESSION_PERMISSION_CACHE_KEY = "session_permission_cache"
 
 # Key in the session's `info` dictionary: True once the session has written grants (the mark).

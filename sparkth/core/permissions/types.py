@@ -78,7 +78,7 @@ class RoleGrantsByUserPage:
 
 
 @dataclass(frozen=True)
-class UserGrants:
+class UserPermissionGrants:
     """Every permission a user holds, each with the scopes it is held at.
 
     Attributes:
