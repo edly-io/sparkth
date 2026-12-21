@@ -233,7 +233,7 @@ Every file should only have one type of content. Following are the filenames to 
 
 | #  | Filename          | Description                                                                                 |
 |----|-------------------|---------------------------------------------------------------------------------------------|
-| 1  | `lib.py`          | File for defining public library.                                                           |
+| 1  | `lib.py`, `lib/`  | Public library. Use a `lib/` package with one file per category when it exports several.    |
 | 2  | `enums.py`        | File for enum classes.                                                                      |
 | 3  | `types.py`        | File for python dataclasses.                                                                |
 | 4  | `utils.py`        | File for utility functions.                                                                 |
