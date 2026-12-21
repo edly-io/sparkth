@@ -24,7 +24,7 @@ of the course. A scope is a representation of a database entity table.
 - ALWAYS check if a permission or scope already exists, re-use them.
 - NEVER declare, rename, split, merge or drop a permission or a scope, and never grant one to
 a role, on your own judgement, ALWAYS get the developer's handoff first.
-- ONLY define permissions via `sparkth.core.permissions::Permission.create`.
+- ONLY define permissions via `sparkth.lib.permissions::Permission.create`.
 - ALWAYS define permissions in a file named `permissions.py`, unless the developer asks for a different file.
 - NEVER make a decision about a permissions yourself, always generate a message/document to get the developer's response
  about the relevant permission or scope.
@@ -72,9 +72,9 @@ A FastAPI route that needs a permission only as a gate declares it in the `depen
 decorator.  Do not add an unused parameter to the handler for the check.
 
 Following are a few examples of gating FastAPI routes with Sparkth permissions:
-1. Create route
+1. Read route
 ```python
-@router.get("/foos", dependencies=[Depends(FOO_CREATE.require())])
+@router.get("/foos", dependencies=[Depends(FOO_READ.require(FOO))])
 ```
 2. List routes
 ```python
@@ -105,4 +105,5 @@ async def list_conversation_attachment(
 ```
 
 ### ii. Using Permissions in FastMCP tools
-TBA
+TODO: Document how to gate a FastMCP tool with a permission. Tracked in
+[SPARKTH-121](https://projects.arbisoft.com/arbisoft/projects/a4b4edb1-5e44-48b7-ad08-a7f2daf14b75/issues/fb73bfde-93d8-4cc5-a10d-4f37d7a70c24).
