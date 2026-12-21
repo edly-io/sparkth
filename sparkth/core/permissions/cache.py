@@ -102,7 +102,9 @@ def _get_grants_from_entry_or_none(entry: object, token: str, user_id: int | Non
     try:
         stored = PermissionCacheEntry.model_validate(entry)
     except ValidationError as exc:
-        logger.warning("Shared permission cache entry of user %s is not in the expected form: %s", user_id, exc)
+        # The stored values stay out of the log: they hold the permission cache token.
+        errors = exc.errors(include_url=False, include_input=False)
+        logger.warning("Shared permission cache entry of user %s is not in the expected form: %s", user_id, errors)
         return None
     if stored.permission_cache_token != token:
         return None
