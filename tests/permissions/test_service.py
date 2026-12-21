@@ -24,7 +24,6 @@ from sparkth.lib.permissions import (
     can,
     get_permission,
     get_permission_scope,
-    has_role,
     revoke_role,
 )
 from sparkth.lib.permissions.scopes import GLOBAL, GROUP, PLUGIN, WHITELIST, PermissionScope
@@ -118,8 +117,9 @@ async def test_assign_role_to_users_gives_the_role_to_each_user_in_order(session
     assignments = await grants_module.assign_role_to_users("grader", [bob.id, alice.id], GLOBAL, None, session)
 
     assert [assignment.user_id for assignment in assignments] == [bob.id, alice.id]
-    assert await has_role(alice, "grader", GLOBAL, None, session)
-    assert await has_role(bob, "grader", GLOBAL, None, session)
+    await session.commit()
+    assigned_user_ids = {assignment.user_id for assignment in (await session.exec(select(RoleAssignment))).all()}
+    assert assigned_user_ids == {alice.id, bob.id}
 
 
 async def test_assign_role_to_users_reads_the_role_permissions_once_for_all_the_users(
@@ -310,39 +310,6 @@ async def test_revoke_role_noop_when_no_assignment(session: AsyncSession) -> Non
     await revoke_role(user.id, "grader", GLOBAL, None, session)
 
 
-async def test_has_role_false_without_assignment(session: AsyncSession) -> None:
-    user = await make_user(session, "alice")
-    await make_role(session, "admin", [])
-    assert await has_role(user, "admin", GLOBAL, None, session) is False
-
-
-async def test_has_role_true_when_assigned(session: AsyncSession) -> None:
-    user = await make_user(session, "alice")
-    assert user.id is not None
-    await make_role(session, "admin", [])
-    await assign_role_to_user("admin", user.id, GLOBAL, None, session)
-    assert await has_role(user, "admin", GLOBAL, None, session) is True
-
-
-async def test_has_role_is_scope_specific(session: AsyncSession) -> None:
-    user = await make_user(session, "alice")
-    assert user.id is not None
-    await make_role(session, "grader", [])
-    await assign_role_to_user("grader", user.id, PermissionScope("course"), "1", session)
-    # The same role at a different scope must not satisfy the global check.
-    assert await has_role(user, "grader", GLOBAL, None, session) is False
-    assert await has_role(user, "grader", PermissionScope("course"), "course:1", session) is True
-
-
-async def test_has_role_false_after_revoke(session: AsyncSession) -> None:
-    user = await make_user(session, "alice")
-    assert user.id is not None
-    await make_role(session, "admin", [])
-    await assign_role_to_user("admin", user.id, GLOBAL, None, session)
-    await revoke_role(user.id, "admin", GLOBAL, None, session)
-    assert await has_role(user, "admin", GLOBAL, None, session) is False
-
-
 async def test_can_cascades_from_global_to_whitelist(session: AsyncSession) -> None:
     user = await make_user(session, "alice")
     role = await make_role(session, "admin", ["email.whitelist.read"])
@@ -423,12 +390,6 @@ async def test_can_still_cascades_global_grant_with_path(session: AsyncSession) 
     assert await can(user, Permission("quiz.grade"), QUIZ, QUIZ_PATH, session) is True
 
 
-async def test_has_role_cascades_from_ancestor_object_through_scope_path(session: AsyncSession) -> None:
-    user = await grant_at(session, "alice", "quiz.grade", "org", "5")
-    assert await has_role(user, "role-alice", QUIZ, QUIZ_PATH, session) is True
-    assert await has_role(user, "role-alice", QUIZ, "quiz:777", session) is False
-
-
 def test_facade_exposes_public_surface() -> None:
     from sparkth.core.permissions.scopes import GLOBAL, ObjectlessPermissionScope, PermissionScope
     from sparkth.lib import permissions as facade
@@ -439,7 +400,6 @@ def test_facade_exposes_public_surface() -> None:
     assert facade.can is can
     assert facade.assign_role_to_user is assign_role_to_user
     assert facade.revoke_role is revoke_role
-    assert facade.has_role is has_role
     assert facade.get_permission is get_permission
     assert facade.get_permission_scope is get_permission_scope
     # Permission exception classes are re-exported from the sparkth.lib.permissions.exceptions

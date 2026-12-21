@@ -1,7 +1,7 @@
 """The read-side permission engine: resolves which grants satisfy a check.
 
 A user's roles are their own active assignments plus the assignments of any group they actively
-belong to, both matched against the same scope chain. It answers whether a permission or role is held
+belong to, both matched against the same scope chain. It answers whether a permission is held
 at one scope object. It gives the role assignments that cover the objects of a scope, held at the scope
 itself or at an ancestor object. It also answers many permission checks at once. The permission checks answer
 from all of a user's grants. The grants are read from the database once for each user on a database session,
@@ -13,8 +13,7 @@ revoking roles) never cascade and live elsewhere.
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, NamedTuple
 
-from sqlalchemy import ColumnElement, Subquery, and_, or_
-from sqlalchemy.orm import Mapped
+from sqlalchemy import ColumnElement, Subquery
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql.expression import Select, SelectOfScalar
@@ -25,7 +24,6 @@ from sparkth.core.permissions.exceptions import InvalidScopeObjectId
 from sparkth.core.permissions.models import (
     GroupMembership,
     GroupRoleAssignment,
-    Role,
     RoleAssignment,
     RolePermission,
 )
@@ -52,59 +50,11 @@ class PermissionCheckQuery(NamedTuple):
     scope_path: str | None
 
 
-def _scope_clause(
-    scope_column: Mapped[str],
-    object_id_column: Mapped[str | None],
-    scope_chain: list[tuple[str, str | None]],
-) -> ColumnElement[bool]:
-    """WHERE clause matching an assignment table's (scope, object id) columns against ``scope_chain``,
-    the ``(scope name, object id)`` pairs a grant may occupy to satisfy a check.
-
-    The pairs are the checked scope and object, each ancestor object named by the check's scope
-    path, and each objectless ancestor.
-
-    Read-side only: a write targets the exact assignment row and must not use this, because writes
-    never cascade to ancestor scopes.
-    """
-    return or_(*(and_(scope_column == name, object_id_column == object_id) for name, object_id in scope_chain))
-
-
-def _user_role_ids_at_scope(user_id: int | None, scope_chain: list[tuple[str, str | None]]) -> SelectOfScalar[int]:
-    """Subquery of role ids the user holds via their own active assignments at any of ``scope_chain``."""
-    return select(RoleAssignment.role_id).where(
-        col(RoleAssignment.user_id) == user_id,
-        col(RoleAssignment.is_deleted) == False,
-        _scope_clause(col(RoleAssignment.scope), col(RoleAssignment.scope_object_id), scope_chain),
-    )
-
-
 def _active_membership_group_ids(user_id: int | None) -> SelectOfScalar[int]:
     """Subquery of the ids of the groups the user actively belongs to."""
     return select(GroupMembership.group_id).where(
         col(GroupMembership.user_id) == user_id,
         col(GroupMembership.is_deleted) == False,
-    )
-
-
-def _group_role_ids_at_scope(user_id: int | None, scope_chain: list[tuple[str, str | None]]) -> SelectOfScalar[int]:
-    """Subquery of role ids granted at any of ``scope_chain`` to a group the user actively belongs to."""
-    return select(GroupRoleAssignment.role_id).where(
-        col(GroupRoleAssignment.group_id).in_(_active_membership_group_ids(user_id)),
-        col(GroupRoleAssignment.is_deleted) == False,
-        _scope_clause(col(GroupRoleAssignment.scope), col(GroupRoleAssignment.scope_object_id), scope_chain),
-    )
-
-
-def _granted_role_ids_clause(
-    role_id_column: Mapped[int] | Mapped[int | None],
-    user_id: int | None,
-    scope_chain: list[tuple[str, str | None]],
-) -> ColumnElement[bool]:
-    """Whether ``role_id_column`` is a role the user holds at any of ``scope_chain`` — via their own
-    assignments or via an assignment to a group they actively belong to."""
-    return or_(
-        role_id_column.in_(_user_role_ids_at_scope(user_id, scope_chain)),
-        role_id_column.in_(_group_role_ids_at_scope(user_id, scope_chain)),
     )
 
 
@@ -136,32 +86,6 @@ async def can(
     scope_chain = permission_scope.scope_chain(scope_path)
     grants = await _get_user_grants(user.id, session)
     return not grants.get_scope_pairs(permission.name).isdisjoint(scope_chain)
-
-
-async def has_role(
-    user: User,
-    role_name: str,
-    permission_scope: PermissionScope,
-    scope_path: str | None,
-    session: AsyncSession,
-) -> bool:
-    """Return whether user holds an active assignment of role_name at the given permission scope.
-
-    ``scope_path`` is the materialized path of the checked object; a role granted at the object or
-    at any ancestor object on the path counts. Raises ``ValueError`` when the path's leaf names
-    another scope.
-    """
-    scope_chain = permission_scope.scope_chain(scope_path)
-    statement = (
-        select(Role.id)
-        .where(
-            Role.name == role_name,
-            _granted_role_ids_clause(col(Role.id), user.id, scope_chain),
-        )
-        .limit(1)
-    )
-    result = await session.exec(statement)
-    return result.first() is not None
 
 
 def _get_role_assignment_grants_query(

@@ -59,7 +59,6 @@ from sparkth.core.permissions.engine import (
     batched_can,
     can,
     get_accessible_scope_role_assignments,
-    has_role,
 )
 from sparkth.core.permissions.enums import PermissionRisk
 from sparkth.core.permissions.grants import assign_default_roles, assign_role_to_user, revoke_role
@@ -96,7 +95,6 @@ __all__ = [
     "get_permission_scope",
     "get_permission_scope_objects",
     "get_scope_object_ids",
-    "has_role",
     "remove_group_member",
     "revoke_role",
     "revoke_role_from_group",
