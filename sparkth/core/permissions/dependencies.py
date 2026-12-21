@@ -31,14 +31,15 @@ from sparkth.lib.log import get_logger
 
 logger = get_logger(__name__)
 
-ScopePathDependency = Callable[..., Awaitable[str | None] | None]
-"""A FastAPI dependency yielding the checked object's scope path, or ``None`` for an objectless scope."""
+ScopePathDependency = Callable[..., Awaitable[str | None]]
+"""An async FastAPI dependency giving the checked object's scope path, or ``None`` for an objectless scope or a
+missing object."""
 
 ScopeObjectDependency = Callable[..., Awaitable[str | int | ScopeObjectMixin | None]]
 """An async FastAPI dependency returning a scope object's id, its record, or ``None`` when it does not exist."""
 
 
-def get_path_param_dependency(permission_scope: PermissionScope, path_param: str) -> ScopePathDependency:
+def create_path_param_dependency(permission_scope: PermissionScope, path_param: str) -> ScopePathDependency:
     """Build the dependency that gives the scope path of a scope object.
 
     The dependency raises RuntimeError when the route has no path parameter of that name.
@@ -66,7 +67,7 @@ def get_path_param_dependency(permission_scope: PermissionScope, path_param: str
     return resolve_scope_path
 
 
-def get_fixed_id_dependency(permission_scope: PermissionScope, object_id: str) -> ScopePathDependency:
+def create_fixed_id_dependency(permission_scope: PermissionScope, object_id: str) -> ScopePathDependency:
     """Build the dependency that gives the scope path of the object a fixed id names.
 
     Args:
@@ -84,7 +85,9 @@ def get_fixed_id_dependency(permission_scope: PermissionScope, object_id: str) -
     return resolve_scope_path
 
 
-def get_object_dependency(permission_scope: PermissionScope, dependency: ScopeObjectDependency) -> ScopePathDependency:
+def create_object_dependency(
+    permission_scope: PermissionScope, dependency: ScopeObjectDependency
+) -> ScopePathDependency:
     """Build the dependency that gives the scope path of what another dependency returns.
 
     The path depends on what that dependency returns:
@@ -117,7 +120,7 @@ def get_object_dependency(permission_scope: PermissionScope, dependency: ScopeOb
     return resolve_scope_path
 
 
-async def resolve_objectless_scope_path() -> None:
+async def get_objectless_scope_path() -> None:
     """Give the scope path of an objectless scope's check: there is none, as the scope has no object.
 
     Returns:

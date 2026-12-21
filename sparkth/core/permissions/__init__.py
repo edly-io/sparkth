@@ -21,10 +21,10 @@ from sparkth.core.models.user import User
 from sparkth.core.permissions.dependencies import (
     ScopeObjectDependency,
     ScopePathDependency,
-    get_fixed_id_dependency,
-    get_object_dependency,
-    get_path_param_dependency,
-    resolve_objectless_scope_path,
+    create_fixed_id_dependency,
+    create_object_dependency,
+    create_path_param_dependency,
+    get_objectless_scope_path,
 )
 from sparkth.core.permissions.engine import can, get_accessible_scope_role_assignments
 from sparkth.core.permissions.enums import PermissionRisk
@@ -215,7 +215,7 @@ class Permission:
         """
         scope = at
         scope.validate_objectless()
-        return self._require_permission(scope, resolve_objectless_scope_path)
+        return self._require_permission(scope, get_objectless_scope_path)
 
     def require_for_object(
         self,
@@ -260,11 +260,11 @@ class Permission:
         if sum(argument is not None for argument in (object_id, path_param, dependency)) != 1:
             raise ValueError("Give exactly one of object_id, path_param or dependency")
         if object_id is not None:
-            scope_path_dependency = get_fixed_id_dependency(scope, object_id)
+            scope_path_dependency = create_fixed_id_dependency(scope, object_id)
         elif path_param is not None:
-            scope_path_dependency = get_path_param_dependency(scope, path_param)
+            scope_path_dependency = create_path_param_dependency(scope, path_param)
         elif dependency is not None:
-            scope_path_dependency = get_object_dependency(scope, dependency)
+            scope_path_dependency = create_object_dependency(scope, dependency)
         return self._require_permission(scope, scope_path_dependency)
 
     def require_for_any_object(
