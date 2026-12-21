@@ -14,8 +14,7 @@ from sqlmodel import Session
 
 from sparkth.core.permissions.constants import GRANTS_WRITTEN_MARK_KEY, SESSION_PERMISSION_CACHE_KEY
 from sparkth.core.permissions.models import GroupMembership, GroupRoleAssignment, RoleAssignment, RolePermission
-
-type UserGrants = dict[str, set[tuple[str, str | None]]]
+from sparkth.core.permissions.types import UserGrants
 
 _GRANT_MODELS = (RoleAssignment, GroupRoleAssignment, GroupMembership, RolePermission)
 
@@ -25,18 +24,18 @@ def _has_pending_grant_write(session: BaseSession) -> bool:
     return any(isinstance(obj, _GRANT_MODELS) for obj in chain(session.new, session.dirty, session.deleted))
 
 
-async def get_cached_user_grants(user_id: int | None, session: BaseAsyncSession) -> UserGrants | None:
+async def get_cached_user_grants_or_none(user_id: int | None, session: BaseAsyncSession) -> UserGrants | None:
     """Get the grants cached for a user on a session.
 
     - A session that carries the mark, or holds an unflushed grant write, has nothing cached.
-    - An empty dictionary is a cached answer: the user holds nothing.
+    - Grants that hold no permission are a cached answer: the user holds nothing.
 
     Args:
         user_id: The user whose grants are wanted.
         session: The database session the grants were cached on.
 
     Returns:
-        The grants by permission name, or None when they are not cached.
+        The user's grants, or None when they are not cached.
     """
     sync_session = session.sync_session
     if sync_session.info.get(GRANTS_WRITTEN_MARK_KEY):
@@ -54,7 +53,7 @@ async def cache_user_grants(user_id: int | None, grants: UserGrants, session: Ba
 
     Args:
         user_id: The user the grants belong to.
-        grants: The scope pairs the user holds each permission at, by permission name.
+        grants: The user's grants.
         session: The database session to cache them on.
     """
     if session.info.get(GRANTS_WRITTEN_MARK_KEY):

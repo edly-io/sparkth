@@ -75,3 +75,26 @@ class RoleGrantsByUserPage:
 
     grants: list[UserRoleGrant | GroupRoleGrant]
     total: int
+
+
+@dataclass(frozen=True)
+class UserGrants:
+    """Every permission a user holds, each with the scopes it is held at.
+
+    Attributes:
+        scope_pairs_by_permission: The pairs of scope name and object id for each permission name. The object id is
+            None at a scope without objects.
+    """
+
+    scope_pairs_by_permission: dict[str, frozenset[tuple[str, str | None]]]
+
+    def get_scope_pairs(self, permission_name: str) -> frozenset[tuple[str, str | None]]:
+        """Get the pairs of scope name and object id at which a permission is held.
+
+        Args:
+            permission_name: The name of the permission.
+
+        Returns:
+            The pairs of scope name and object id, empty when the permission is held nowhere.
+        """
+        return self.scope_pairs_by_permission.get(permission_name, frozenset())
