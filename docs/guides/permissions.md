@@ -21,6 +21,18 @@ rows include the permission — either through an active `role_assignment` of th
 through an active `group_role_assignment` of a group they actively belong to. `can()`
 resolves exactly this — it is the single authorization check.
 
+### Caching
+
+A user's **grants** are the permissions they hold, each with the scopes it is held at. They are kept in a
+**session permission cache**: the grants of one user, stored on one database session, loaded from the database
+once and reused by every later check on that session. A request has one database session, so a request reads a
+user's grants from the database once, however many checks it makes.
+
+A request that changes a role assignment, a group membership, a group's role assignment or a role's permissions
+sees its own change in every later check of that request.
+
+The code lives in `sparkth/core/permissions/cache.py`.
+
 ## Permissions and scopes are declared in code
 
 The vocabulary the system draws on — which permission strings and which scope kinds exist —
