@@ -18,13 +18,13 @@ from sparkth.rag.types import DocumentSection
 def get_asset(file_name: str, file_extension: str) -> str | dict[str, Any]:
     """Read a file from sparkth/rag/assets and return its contents.
 
-    Returns a str for .txt files and a dict for .json files.
+    Returns a str for .txt and .md files and a dict for .json files.
     """
     ext = file_extension.lstrip(".")
     path = Path(__file__).parent / "assets" / f"{file_name}.{ext}"
 
     with path.open() as f:
-        if ext == "txt":
+        if ext in ("txt", "md"):
             content = f.read()
         elif ext == "json":
             content = json.load(f)
