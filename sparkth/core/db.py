@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session as SQLAlchemySession
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.config import get_settings
+from sparkth.core.constants import AFTER_COMMIT_HANDLERS_KEY
 
 
 def _get_async_database_url(url: str) -> str:
@@ -27,8 +28,6 @@ def _create_engine(url: str) -> AsyncEngine:
 
 AfterCommitHandler = Callable[[], Awaitable[None]]
 
-_AFTER_COMMIT_HANDLERS_KEY = "after_commit_handlers"
-
 
 class AppSession(AsyncSession):
     """The database session of the app, which awaits its after-commit handlers once it commits.
@@ -44,7 +43,7 @@ class AppSession(AsyncSession):
     async def commit(self) -> None:
         """Commit the transaction, then await each handler in the order it was registered."""
         await super().commit()
-        for handler in self.info.get(_AFTER_COMMIT_HANDLERS_KEY, []):
+        for handler in self.info.get(AFTER_COMMIT_HANDLERS_KEY, []):
             await handler()
 
 
@@ -57,7 +56,7 @@ def add_after_commit_handler(handler: AfterCommitHandler, session: SQLAlchemyAsy
         handler: The async function to await after a commit.
         session: The session to register it on, either the async session or its sync session.
     """
-    handlers: list[AfterCommitHandler] = session.info.setdefault(_AFTER_COMMIT_HANDLERS_KEY, [])
+    handlers: list[AfterCommitHandler] = session.info.setdefault(AFTER_COMMIT_HANDLERS_KEY, [])
     if handler not in handlers:
         handlers.append(handler)
 

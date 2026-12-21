@@ -7,12 +7,10 @@ from redis.exceptions import ConnectionError as RedisConnectionError
 from redis.exceptions import RedisError
 from redis.exceptions import TimeoutError as RedisTimeoutError
 
+from sparkth.core.constants import REDIS_SOCKET_TIMEOUT_SECONDS
 from sparkth.lib.log import get_logger
 
 logger = get_logger(__name__)
-
-# A Redis server that stops answering fails a command after this long, so no caller waits for ever.
-REDIS_SOCKET_TIMEOUT_SECONDS = 0.5
 
 
 class CacheService:
