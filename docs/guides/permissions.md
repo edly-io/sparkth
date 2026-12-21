@@ -24,12 +24,18 @@ resolves exactly this — it is the single authorization check.
 ### Caching
 
 A user's **grants** are the permissions they hold, each with the scopes it is held at. They are kept in a
-**session permission cache**: the grants of one user, stored on one database session, loaded from the database
-once and reused by every later check on that session. A request has one database session, so a request reads a
-user's grants from the database once, however many checks it makes.
+**session permission cache**: each user's grants, kept on one database session. A session reads a user's grants
+from the database once and answers every later permission check on that session from them. The checks are
+`can()`, `batched_can()` and `get_accessible_scope_role_assignments()`.
 
-A request that changes a role assignment, a group membership, a group's role assignment or a role's permissions
-sees its own change in every later check of that request.
+A session that changes a role assignment, a group membership, a group's role assignment or a role's permissions
+reads the database for every permission check after that change, so it sees its own change. This holds when the
+change and the check use the same session.
+
+Each session has its own cache, and one request or tool can open more than one session. A session that has
+loaded a user's grants does not see a change that another session commits. A revoked role assignment keeps
+authorizing on that session until the session ends. A session that loads the grants after the commit sees the
+change.
 
 The code lives in `sparkth/core/permissions/cache.py`.
 
