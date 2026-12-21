@@ -41,7 +41,7 @@ should only make that calculation. No function should ever do both.
 
 #### a. Example of a function following SRP
 ```python
-def get_user_or_None(user_id: str) -> User:
+def get_user_or_none(user_id: str) -> User:
     try:
         user = db.user.get(user_id)
     except DBNotFoundError:
@@ -79,13 +79,13 @@ ONLY use verbs for function names.
 are the guidelines to name a `Getter Function`:
 - ALWAYS prefix the function name with `get_` for a public function and `_get_` for a private function, followed by the 
 name of the value/object (the name should be a noun) it is getting.
-- For functions that return `None` in cases where no value can be returned, suffix their name with `_or_None`.
+- For functions that return `None` in cases where no value can be returned, suffix their name with `_or_none`.
 - For function that raise exceptions in cases where no value can be returned, suffix their name with `_or_raise`.
 - DO NOT use any other prefix such as `fetch_`, `retrieve_`, `find_` etc for `Getter Function`s, only use `get_`.
 - Follwing are examples of GOOD `Getter Function` names:
   - `get_username`
   - `_get_username`
-  - `get_role_or_None`
+  - `get_role_or_none`
   - `get_permission_or_raise`
 - Following are examples of BAD `Getter Function` names:
   - `fetch_username`
