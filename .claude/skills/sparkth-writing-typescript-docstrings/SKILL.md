@@ -30,7 +30,7 @@ constants.
 | `@param`      | ALWAYS                                                | `@param name 1-line description of the param.`               |
 | `@throws`     | The code throws an error the caller should handle     | `@throws Error when <the condition>.`                        |
 | `@example`    | A call is hard to get right from the signature alone  | a fenced code block with one short call                      |
-| `@returns`    | ALWAYS                                                | `@returns 1-line description of what the function returns.`  |
+| `@returns`    | ALWAYS, unless the function returns `void`            | `@returns 1-line description of what the function returns.`  |
 | `@typeParam`  | A generic parameter's role is not clear from its name | `@typeParam T What the type stands for.`                     |
 | `@deprecated` | It must not be used in new code                       | `@deprecated Use the replacement described here.`   |
 
@@ -156,13 +156,28 @@ export const FOO_LIMIT = 50;
 ### a. Examples of Good Doc Comments
 1. Functions whose first line says what comes back, including the empty case:
 ```ts
-/** Whether the plugin is usable: on for the user and on system-wide. */
+/**
+ * Whether the plugin is usable: on for the user and on system-wide.
+ *
+ * @param plugin The plugin's state for the current user.
+ * @returns True when the plugin is on for the user and on system-wide.
+ */
 export function isPluginUsable(plugin: PluginState): boolean {
 
-/** The error for an invalid AI key name, or an empty string when the name is valid. */
+/**
+ * The error for an invalid AI key name, or an empty string when the name is valid.
+ *
+ * @param name The name the user typed for the AI key.
+ * @returns The error message to show, or an empty string when the name is valid.
+ */
 export function validateLLMConfigName(name: string): string {
 
-/** Every item in `slot` with the plugin that set it, ordered by plugin name. */
+/**
+ * Every item in `slot` with the plugin that set it, ordered by plugin name.
+ *
+ * @param slot The slot to read the items from.
+ * @returns A pair of the plugin name and the item for every item, ordered by plugin name.
+ */
 export function slotItems<T>(slot: Slot<T>): [plugin: string, item: T][] {
 ```
 2. A function that acts, with a scenario paragraph and `@throws`:
@@ -172,13 +187,21 @@ export function slotItems<T>(slot: Slot<T>): [plugin: string, item: T][] {
  *
  * A second registration under a taken name is skipped with a warning, so a plugin module
  * that runs again on hot reload changes nothing.
+ *
+ * @param plugin The plugin to add to the registry.
  * @throws Error when the definition lacks a name or `loadComponent`, or its name is not kebab-case
  */
 export function registerPlugin(plugin: PluginDefinition): void {
 ```
 3. A function that calls the API:
 ```ts
-/** Adds an address or a domain (`@example.com`) to the registration whitelist. */
+/**
+ * Adds an address or a domain (`@example.com`) to the registration whitelist.
+ *
+ * @param token The access token of the user making the change.
+ * @param value The email address, or the domain starting with `@`, to allow.
+ * @returns The entry as the server stored it.
+ */
 export async function addWhitelistEntry(token: string, value: string): Promise<WhitelistEntry> {
 ```
 4. Types:
