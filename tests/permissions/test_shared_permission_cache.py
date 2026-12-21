@@ -11,12 +11,12 @@ from sqlalchemy import text
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.db import get_engine
-from sparkth.core.permissions.cache import cache_shared_user_grants
+from sparkth.core.permissions.cache import cache_shared_user_permission_grants
 from sparkth.core.permissions.grants import delete_grants_at_object
 from sparkth.core.permissions.groups import delete_group
 from sparkth.core.permissions.models import RoleAssignment
 from sparkth.core.permissions.roles import delete_role, update_role_permissions
-from sparkth.core.permissions.types import UserGrants
+from sparkth.core.permissions.types import UserPermissionGrants
 from sparkth.lib.cache import get_cache_service
 from sparkth.lib.db import session_scope
 from sparkth.lib.models import User
@@ -37,7 +37,7 @@ from sparkth.lib.testing import (
     add_group_role_assignment,
     add_role_assignment,
     assign_through_group,
-    count_grant_queries,
+    count_permission_grant_queries,
     make_role,
     make_user,
     make_user_with_permissions,
@@ -152,15 +152,15 @@ class RecordingRedis(FakeRedis):
 
 
 class CheckResult(NamedTuple):
-    """The answer of one check and the number of grant queries it ran.
+    """The answer of one check and the number of permission grant queries it ran.
 
     Attributes:
         answer: Whether the check allowed the user.
-        grant_queries: How many grant queries the check ran.
+        permission_grant_queries: How many permission grant queries the check ran.
     """
 
     answer: bool
-    grant_queries: int
+    permission_grant_queries: int
 
 
 @pytest.fixture
@@ -214,7 +214,7 @@ def _get_entry_key(user_id: int | None) -> str:
     Returns:
         The key.
     """
-    return f"permissions:user_grants:{user_id}"
+    return f"permissions:user_permission_grants:{user_id}"
 
 
 async def _get_check_on_new_session(
@@ -228,12 +228,12 @@ async def _get_check_on_new_session(
         scope_path: The scope path to check at, or None for an objectless scope.
 
     Returns:
-        The answer and the number of grant queries the check ran.
+        The answer and the number of permission grant queries the check ran.
     """
     async with session_scope() as session:
         with record_statements() as statements:
             answer = await can(user, GROUP_READ, permission_scope, scope_path, session)
-    return CheckResult(answer, count_grant_queries(statements))
+    return CheckResult(answer, count_permission_grant_queries(statements))
 
 
 async def _revoke_outside_sparkth(user_id: int) -> None:
@@ -248,7 +248,9 @@ async def _revoke_outside_sparkth(user_id: int) -> None:
         )
 
 
-async def test_a_second_session_answers_without_a_grant_query(session: AsyncSession, shared_cache: FakeRedis) -> None:
+async def test_a_second_session_answers_without_a_permission_grant_query(
+    session: AsyncSession, shared_cache: FakeRedis
+) -> None:
     user = await make_user_with_permissions(session, [GROUP_READ.name])
 
     first = await _get_check_on_new_session(user)
@@ -338,7 +340,9 @@ async def test_an_expired_entry_is_not_used(session: AsyncSession, shared_cache:
     assert result == CheckResult(True, 1)
 
 
-async def test_a_user_without_grants_is_answered_from_the_entry(session: AsyncSession, shared_cache: FakeRedis) -> None:
+async def test_a_user_without_permission_grants_is_answered_from_the_entry(
+    session: AsyncSession, shared_cache: FakeRedis
+) -> None:
     user = await make_user(session, "nobody")
     await session.commit()
 
@@ -354,24 +358,25 @@ async def test_a_user_without_grants_is_answered_from_the_entry(session: AsyncSe
     [
         pytest.param(lambda token: "not json", id="not_json"),
         pytest.param(lambda token: "[]", id="not_an_object"),
-        pytest.param(lambda token: json.dumps({"grants": {}}), id="no_token"),
+        pytest.param(lambda token: json.dumps({"permission_grants": {}}), id="no_token"),
         pytest.param(
-            lambda token: json.dumps({"permission_cache_token": token, "grants": 5}), id="grants_not_an_object"
+            lambda token: json.dumps({"permission_cache_token": token, "permission_grants": 5}),
+            id="permission_grants_not_an_object",
         ),
         pytest.param(
-            lambda token: json.dumps({"permission_cache_token": token, "grants": {"a": "global"}}),
+            lambda token: json.dumps({"permission_cache_token": token, "permission_grants": {"a": "global"}}),
             id="pairs_not_a_list",
         ),
         pytest.param(
-            lambda token: json.dumps({"permission_cache_token": token, "grants": {"a": [["global"]]}}),
+            lambda token: json.dumps({"permission_cache_token": token, "permission_grants": {"a": [["global"]]}}),
             id="pair_of_one",
         ),
         pytest.param(
-            lambda token: json.dumps({"permission_cache_token": token, "grants": {"a": [[1, None]]}}),
+            lambda token: json.dumps({"permission_cache_token": token, "permission_grants": {"a": [[1, None]]}}),
             id="scope_not_a_string",
         ),
         pytest.param(
-            lambda token: json.dumps({"permission_cache_token": token, "grants": {"a": [["global", 5]]}}),
+            lambda token: json.dumps({"permission_cache_token": token, "permission_grants": {"a": [["global", 5]]}}),
             id="object_id_not_a_string",
         ),
     ],
@@ -394,7 +399,7 @@ async def test_the_warning_for_an_entry_in_another_form_leaves_out_what_is_store
     user = await make_user_with_permissions(session, [GROUP_READ.name])
     await _get_check_on_new_session(user)
     token = shared_cache.store[TOKEN_KEY]
-    entry = {"permission_cache_token": token, "grants": {GROUP_READ.name: [["course", "course-7", "extra"]]}}
+    entry = {"permission_cache_token": token, "permission_grants": {GROUP_READ.name: [["course", "course-7", "extra"]]}}
     shared_cache.store[_get_entry_key(user.id)] = json.dumps(entry)
 
     with caplog.at_level(logging.WARNING):
@@ -402,7 +407,7 @@ async def test_the_warning_for_an_entry_in_another_form_leaves_out_what_is_store
 
     warning = next(message for message in caplog.messages if "not in the expected form" in message)
     assert f"user {user.id}" in warning
-    assert "grants" in warning
+    assert "permission_grants" in warning
     assert "course-7" not in warning
 
 
@@ -420,7 +425,7 @@ async def test_a_session_reads_the_token_again_for_each_user(session: AsyncSessi
 
 
 @pytest.mark.usefixtures("shared_cache_enabled")
-async def test_a_session_that_wrote_grants_reads_no_entry_and_stores_none(
+async def test_a_session_that_wrote_permission_grants_reads_no_entry_and_stores_none(
     session: AsyncSession, recording_redis: RecordingRedis
 ) -> None:
     user = await make_user(session, "writer")
@@ -478,12 +483,14 @@ async def test_no_entry_is_stored_when_the_ttl_is_zero(
 ) -> None:
     monkeypatch.setattr(get_settings(), "PERMISSION_CACHE_TTL_SECONDS", 0)
 
-    await cache_shared_user_grants(1, UserGrants({}), "0" * 32)
+    await cache_shared_user_permission_grants(1, UserPermissionGrants({}), "0" * 32)
 
     assert recording_redis.calls == []
 
 
-async def test_a_session_stores_no_entry_after_it_wrote_grants(session: AsyncSession, shared_cache: FakeRedis) -> None:
+async def test_a_session_stores_no_entry_after_it_wrote_permission_grants(
+    session: AsyncSession, shared_cache: FakeRedis
+) -> None:
     alice = await make_user_with_permissions(session, [GROUP_READ.name])
     bob = await make_user(session, "bob")
     role = await make_role(session, "reader", [GROUP_READ.name])
@@ -497,7 +504,7 @@ async def test_a_session_stores_no_entry_after_it_wrote_grants(session: AsyncSes
     assert _get_entry_key(bob.id) not in shared_cache.store
 
 
-async def test_a_session_with_an_unflushed_grant_write_reads_the_database(
+async def test_a_session_with_an_unflushed_permission_grant_write_reads_the_database(
     session: AsyncSession, shared_cache: FakeRedis
 ) -> None:
     alice = await make_user_with_permissions(session, [GROUP_READ.name])
@@ -512,7 +519,7 @@ async def test_a_session_with_an_unflushed_grant_write_reads_the_database(
         with record_statements() as statements:
             answer = await can(alice, GROUP_READ, GLOBAL, None, writer)
 
-    assert CheckResult(answer, count_grant_queries(statements)) == CheckResult(True, 1)
+    assert CheckResult(answer, count_permission_grant_queries(statements)) == CheckResult(True, 1)
 
 
 async def test_a_session_stores_no_entry_when_the_lost_token_cannot_be_stored(
@@ -689,7 +696,9 @@ async def test_a_check_follows_a_deleted_group(session: AsyncSession, shared_cac
     assert (before.answer, after.answer) == (True, False)
 
 
-async def test_a_check_follows_the_grants_deleted_at_an_object(session: AsyncSession, shared_cache: FakeRedis) -> None:
+async def test_a_check_follows_the_permission_grants_deleted_at_an_object(
+    session: AsyncSession, shared_cache: FakeRedis
+) -> None:
     user = await make_user_with_permissions(session, [GROUP_READ.name], GROUP.name, "7")
     before = await _get_check_on_new_session(user, GROUP, "group:7")
 
@@ -701,7 +710,9 @@ async def test_a_check_follows_the_grants_deleted_at_an_object(session: AsyncSes
     assert (before.answer, after.answer) == (True, False)
 
 
-async def test_a_commit_that_wrote_grants_replaces_the_token(session: AsyncSession, shared_cache: FakeRedis) -> None:
+async def test_a_commit_that_wrote_permission_grants_replaces_the_token(
+    session: AsyncSession, shared_cache: FakeRedis
+) -> None:
     user = await make_user(session, "alice")
     role = await make_role(session, "reader", [GROUP_READ.name])
     await session.commit()
@@ -732,7 +743,9 @@ async def test_a_rolled_back_change_replaces_no_token_and_stores_no_entry(
     assert shared_cache.store == store_before
 
 
-async def test_a_commit_that_wrote_no_grant_replaces_no_token(session: AsyncSession, shared_cache: FakeRedis) -> None:
+async def test_a_commit_that_wrote_no_permission_grant_replaces_no_token(
+    session: AsyncSession, shared_cache: FakeRedis
+) -> None:
     user = await make_user_with_permissions(session, [GROUP_READ.name])
     await _get_check_on_new_session(user)
     token_before = shared_cache.store[TOKEN_KEY]
@@ -744,7 +757,7 @@ async def test_a_commit_that_wrote_no_grant_replaces_no_token(session: AsyncSess
     assert shared_cache.store[TOKEN_KEY] == token_before
 
 
-async def test_each_commit_of_a_session_that_wrote_grants_replaces_the_token(
+async def test_each_commit_of_a_session_that_wrote_permission_grants_replaces_the_token(
     session: AsyncSession, shared_cache: FakeRedis
 ) -> None:
     user = await make_user(session, "alice")

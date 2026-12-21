@@ -21,11 +21,11 @@ from sqlmodel.sql.expression import Select, SelectOfScalar
 
 from sparkth.core.models.user import User
 from sparkth.core.permissions.cache import (
-    cache_shared_user_grants,
-    cache_user_grants,
-    get_cached_user_grants_or_none,
+    cache_shared_user_permission_grants,
+    cache_user_permission_grants,
+    get_cached_user_permission_grants_or_none,
     get_permission_cache_token_or_none,
-    get_shared_user_grants_or_none,
+    get_shared_user_permission_grants_or_none,
 )
 from sparkth.core.permissions.exceptions import InvalidScopeObjectId
 from sparkth.core.permissions.models import (
@@ -241,12 +241,12 @@ async def _get_user_permission_grants_from_database(user_id: int | None, session
     return UserPermissionGrants({name: frozenset(pairs) for name, pairs in scope_pairs_by_permission.items()})
 
 
-async def _get_user_grants(user_id: int | None, session: AsyncSession) -> UserGrants:
-    """Get every grant a user holds, from the session, the shared permission cache or else the database.
+async def _get_user_permission_grants(user_id: int | None, session: AsyncSession) -> UserPermissionGrants:
+    """Get every permission grant a user holds, from the session, the shared permission cache or else the database.
 
-    Grants found in the shared permission cache or read from the database are cached on the session, and grants read
-    from the database are also stored in the shared permission cache. A session that has written grants, or holds a
-    grant write it has not flushed, reads the database at every call.
+    Permission grants found in the shared permission cache or read from the database are cached on the session, and
+    permission grants read from the database are also stored in the shared permission cache. A session that has
+    written permission grants, or holds a permission grant write it has not flushed, reads the database at every call.
 
     Args:
         user_id: The user whose permission grants are wanted.
@@ -255,15 +255,15 @@ async def _get_user_grants(user_id: int | None, session: AsyncSession) -> UserGr
     Returns:
         The user's permission grants.
     """
-    grants = await get_cached_user_grants_or_none(user_id, session)
-    if grants is not None:
-        return grants
+    permission_grants = await get_cached_user_permission_grants_or_none(user_id, session)
+    if permission_grants is not None:
+        return permission_grants
     token = await get_permission_cache_token_or_none(session)
-    grants = await get_shared_user_grants_or_none(user_id, token)
-    if grants is None:
-        grants = await _get_user_grants_from_database(user_id, session)
-        await cache_shared_user_grants(user_id, grants, token)
-    await cache_user_grants(user_id, grants, session)
+    permission_grants = await get_shared_user_permission_grants_or_none(user_id, token)
+    if permission_grants is None:
+        permission_grants = await _get_user_permission_grants_from_database(user_id, session)
+        await cache_shared_user_permission_grants(user_id, permission_grants, token)
+    await cache_user_permission_grants(user_id, permission_grants, session)
 
     return permission_grants
 
