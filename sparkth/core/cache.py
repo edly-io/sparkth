@@ -11,6 +11,9 @@ from sparkth.lib.log import get_logger
 
 logger = get_logger(__name__)
 
+# A Redis server that stops answering fails a command after this long, so no caller waits for ever.
+REDIS_SOCKET_TIMEOUT_SECONDS = 0.5
+
 
 class CacheService:
     """Async Redis cache of string values, each stored with a TTL; it connects on first use."""
@@ -21,12 +24,18 @@ class CacheService:
         self._redis: aioredis.Redis | None = None
 
     async def connect(self) -> None:
+        """Open the Redis client if it is not open yet.
+
+        The client gives up on a connection or a command after ``REDIS_SOCKET_TIMEOUT_SECONDS``.
+        """
         if self._redis is None:
             try:
                 self._redis = await aioredis.from_url(
                     self.redis_url,
                     encoding="utf-8",
                     decode_responses=True,
+                    socket_timeout=REDIS_SOCKET_TIMEOUT_SECONDS,
+                    socket_connect_timeout=REDIS_SOCKET_TIMEOUT_SECONDS,
                 )
                 logger.info("Connected to Redis successfully")
             except (RedisConnectionError, RedisTimeoutError) as e:
