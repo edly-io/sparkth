@@ -102,29 +102,6 @@ reviewer's comment.
 
 ### Example 1
 
-**Issue:** Move route-helper functions out of completions.py into routes/utils.py, keeping only route definitions.
-
-`app/core_plugins/chat/routes/completions.py`
-
-```diff
-@@ -261,7 +216,156 @@ async def _persist_pre_stream_error(
-         logger.exception("Failed to persist pre-stream error message for conversation %s", request.conversation_id)
- 
- 
--@chat_router.post("/completions", response_model=ChatCompletionResponse)
-+async def _get_or_create_conversation(
-```
-
-**Review:**
-
-> lets move all chat routes related utility functions to a separate `app/core_plugins/chat/routes/utils.py` file.
-> Lets only keep route definitions in the relevant routes file. It would make it more readable and maintainable
->
-> Same for the following `_attach_request_drive_files`, `_persist_incoming_messages`, `_classify_in_scope`,
-> `_resolve_tools` functions
-
-### Example 2
-
 **Issue:** Move the LMS rules system prompt into assets/lms_rules_system_prompt.txt.
 
 `app/core_plugins/chat/lms_credentials.py`
@@ -133,7 +110,7 @@ reviewer's comment.
 
 > This is a system prompt and should be moved to `app/core_plugins/chat/assets/lms_rules_system_prompt.txt`
 
-### Example 3
+### Example 2
 
 **Issue:** Be careful with generic utils modules; name modules more accurately.
 
@@ -151,7 +128,7 @@ reviewer's comment.
 
 > Let's be careful with "utils" modules. Whenever possible, let's name the modules more accurately.
 
-### Example 4
+### Example 3
 
 **Issue:** Move the Slack plugin's tests into the plugin directory.
 
@@ -159,7 +136,7 @@ reviewer's comment.
 
 > Lets move the plugin's tests into the plugin directory as well
 
-### Example 5
+### Example 4
 
 **Issue:** Split monolithic routes.py into a routes package with oauth.py and remaining endpoints in __init__.py.
 
@@ -179,7 +156,7 @@ reviewer's comment.
 >
 > Let me know if this approach feels better
 
-### Example 6
+### Example 5
 
 **Issue:** Env-configurable values go in config.py; non-configurable constants stay in constants.py.
 
@@ -195,7 +172,7 @@ reviewer's comment.
 > yes, anything that is configureable via the env should be moved to `config.py` and stuff thats not configurable can
 > be left here
 
-### Example 7
+### Example 6
 
 **Issue:** Turn hooks.py into a hooks package with routes, models submodules, keeping the same import path.
 
@@ -210,7 +187,7 @@ reviewer's comment.
 >
 > Let me know if you think there is a downside in organizing hooks like this
 
-### Example 8
+### Example 7
 
 **Issue:** Move the remaining app/rag_mcp files into app/rag/mcp since only rag uses them.
 
@@ -228,7 +205,7 @@ reviewer's comment.
 > the `main.py` and `server.py` files are already being removed in this PR which only leaves the `schemas.py` and
 > `tools.py`. These are only being used in the `app/rag` module, so maybe its better if we move these files there
 
-### Example 9
+### Example 8
 
 **Issue:** Rename models.py holding pydantic models to schemas.py for consistency.
 
@@ -244,7 +221,7 @@ reviewer's comment.
 > In other plugins/modules, we are using `schemas.py` for pydantic models and `models.py` for SQLAlchemy models, so
 > `schemas.py` would be a better name for this file.
 
-### Example 10
+### Example 9
 
 **Issue:** Avoid adding to app/models/__init__.py; import the model from its full path instead.
 
@@ -263,7 +240,7 @@ reviewer's comment.
 > A bigger cleanup of `__init__.py` files is out of the scope for this PR, I'm only trying to limit the amount of
 > stuff that we add here.
 
-### Example 11
+### Example 10
 
 **Issue:** Move private constant to constants.py, imported but not re-exported.
 
@@ -291,7 +268,7 @@ reviewer's comment.
 > If this is a private constant to this module, we can put it in `constants.py` import it here just not re-export it
 > via the public library so its never imported outside of this module.
 
-### Example 12
+### Example 11
 
 **Issue:** Put NavItem and gatedNav.ts in a components/NavItem directory; move tests to a separate tests directory.
 
@@ -303,7 +280,7 @@ reviewer's comment.
 > directory and also move the related logic (`gatedNav.ts`) inside the directory.
 > Furthermore, lets move the tests files into a separate tests directory just like we have for the backend
 
-### Example 13
+### Example 12
 
 **Issue:** plugins.md documents generic plugin behaviour; chat-specific attachment info doesn't belong there.
 
@@ -322,7 +299,7 @@ reviewer's comment.
 > The `plugins.md` documents the generic behaviour of plugins, since attachments are a feature related to a specific
 > (`chat`) plugin, this might not be the best place to put this information.
 
-### Example 14
+### Example 13
 
 **Issue:** Import intl-test-utils via the @/tests alias instead of a relative path.
 
@@ -343,7 +320,7 @@ reviewer's comment.
 
 > lets update this import to use `@/tests/intl-test-utils` instead of `../../../intl-test-utils`
 
-### Example 15
+### Example 14
 
 **Issue:** Drive-specific analytics helpers shouldn't live in shared lib/analytics; plugin-specific code belongs with
 its plugin.
@@ -369,7 +346,7 @@ its plugin.
 > In my opinion lib/analytics should only have utils that are needed in other places, not something specific like
 > google drive related functions
 
-### Example 16
+### Example 15
 
 **Issue:** Don't import AuditEvent from core; expose it in sparkth/lib and import from there.
 
@@ -394,7 +371,7 @@ its plugin.
 > lets avoid making imports directly from the core and use the `lib` for it.
 > lets expose this model in `sparkth/lib` and import it from there
 
-### Example 17
+### Example 16
 
 **Issue:** Split the growing reads file into schemas.py, enums.py and types.py, and drop the redundant 'reads' name.
 
@@ -418,7 +395,7 @@ its plugin.
 > The name `reads` was already specific to the `analytics` module, so we can stop using it, the suggested names are
 > already being used throughout the codebase
 
-### Example 18
+### Example 17
 
 **Issue:** Imports private helpers from another module; move them here or make them public and documented.
 
@@ -444,7 +421,7 @@ its plugin.
 > these are private helpers being imported. Which means they are not private. Either move them to this file or make
 > them public and document this properly
 
-### Example 19
+### Example 18
 
 **Issue:** Convert api/v1/analytics.py into a module with routes/ and schemas.py, following v1/permissions, instead of
 a separate analytics_views.py.
@@ -476,7 +453,7 @@ a separate analytics_views.py.
 >
 > please look into the `v1/permissions/` module, this structure is already being followed there
 
-### Example 20
+### Example 19
 
 **Issue:** Analytics nav is page structure; place it in analytics core components/layout and render it from app/.
 

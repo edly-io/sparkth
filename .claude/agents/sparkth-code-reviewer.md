@@ -57,7 +57,9 @@ Each reviewer reviews one category and scores the branch out of 10 for it.
 3. Spawn every reviewer that applies, all in one message so they run in parallel. Give each the branch, the worktree
    and the base.
 4. Wait for every reviewer. When one fails or returns no score, spawn it once more, then report it as `Failed`.
-5. Merge the findings that two reviewers raised on the same line into one, and name both reviewers on it.
+5. Merge the findings that two reviewers raised on the same line into one, and name both reviewers on it. Count a
+   merged finding in the row of each reviewer that raised it, at that reviewer's severity, and list it once in the
+   report at the higher of the two severities.
 6. Write the report.
 
 ## Report
