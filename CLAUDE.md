@@ -15,11 +15,11 @@ The key directories for Sparkth are listed below. To get deeper understanding of
 
 ## 2. Key API Endpoints
 
-| Endpoint    | What it is            |
-|-------------|-----------------------|
-| `/api/`   | Sparkth REST API.       |
-| `/ai/mcp` | Sparkth MCP server.     |
-| `/docs`   | Sparkth Documentation.  |
+| Endpoint  | What it is                            |
+|-----------|---------------------------------------|
+| `/api/`   | Sparkth REST API.                     |
+| `/ai/mcp` | Sparkth MCP server.                   |
+| `/docs`   | Sparkth REST API docs (Swagger UI).   |
 
 
 ## 3. Essential Commands
