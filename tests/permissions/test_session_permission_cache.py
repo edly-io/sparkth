@@ -10,7 +10,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.permissions.cache import cache_user_grants, get_cached_user_grants_or_none
 from sparkth.core.permissions.constants import SESSION_PERMISSION_CACHE_KEY
-from sparkth.core.permissions.engine import _select_user_grants
+from sparkth.core.permissions.engine import _get_user_grants_subquery
 from sparkth.core.permissions.grants import assign_role_to_users, delete_grants_at_object, revoke_role
 from sparkth.core.permissions.groups import delete_group, remove_group_member, revoke_role_from_group
 from sparkth.core.permissions.models import (
@@ -171,7 +171,7 @@ async def test_a_write_to_each_grant_table_drops_the_cached_grants(
 
 
 def test_the_grant_query_reads_only_the_tables_a_write_is_watched_on() -> None:
-    tables = sql_util.find_tables(_select_user_grants(1))
+    tables = sql_util.find_tables(_get_user_grants_subquery(1))
 
     assert {table.name for table in tables} == {model.__tablename__ for model in GRANT_MODELS}
 

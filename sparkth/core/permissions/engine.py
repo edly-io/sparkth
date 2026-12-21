@@ -164,10 +164,21 @@ async def has_role(
     return result.first() is not None
 
 
-def _select_grants_with_permissions(
+def _get_role_assignment_grants_query(
     model: type[RoleAssignment] | type[GroupRoleAssignment], owner: ColumnElement[bool]
 ) -> Select[tuple[str, str, str | None]]:
-    """Select the ``(permission, scope, object id)`` of every active ``model`` row held by ``owner``."""
+    """Get the query of the grants that the active role assignments of one table give.
+
+    Each row of the query is a permission name, a scope name and an object id. There is one row for each permission
+    of a role assignment's role.
+
+    Args:
+        model: The table of role assignments to read, those of users or those of groups.
+        owner: The condition that picks whose role assignments are read.
+
+    Returns:
+        The query.
+    """
     return (
         select(col(RolePermission.permission), col(model.scope), col(model.scope_object_id))
         .join(RolePermission, col(RolePermission.role_id) == col(model.role_id))
@@ -175,11 +186,21 @@ def _select_grants_with_permissions(
     )
 
 
-def _select_user_grants(user_id: int | None) -> Subquery:
-    """Subquery of every ``(permission, scope, object id)`` grant the user holds, through their own active
-    assignments or those of the groups they actively belong to."""
-    own_grants = _select_grants_with_permissions(RoleAssignment, col(RoleAssignment.user_id) == user_id)
-    group_grants = _select_grants_with_permissions(
+def _get_user_grants_subquery(user_id: int | None) -> Subquery:
+    """Get the subquery of every grant a user holds.
+
+    The grants come through the user's own active role assignments and those of the groups the user actively
+    belongs to.
+
+    Args:
+        user_id: The user whose grants are selected.
+
+    Returns:
+        The subquery. Each row is a permission name, a scope name and an object id, and the object id is None at an
+        objectless scope.
+    """
+    own_grants = _get_role_assignment_grants_query(RoleAssignment, col(RoleAssignment.user_id) == user_id)
+    group_grants = _get_role_assignment_grants_query(
         GroupRoleAssignment, col(GroupRoleAssignment.group_id).in_(_active_membership_group_ids(user_id))
     )
     return own_grants.union_all(group_grants).subquery()
@@ -200,7 +221,7 @@ async def _get_user_grants_from_database(user_id: int | None, session: AsyncSess
     """
     # ponytail: the whole set of a user's grants is loaded for each user; narrow it if users come to hold
     # thousands of object role assignments.
-    grants_subquery = _select_user_grants(user_id)
+    grants_subquery = _get_user_grants_subquery(user_id)
     result = await session.exec(
         select(grants_subquery.c.permission, grants_subquery.c.scope, grants_subquery.c.scope_object_id)
     )
