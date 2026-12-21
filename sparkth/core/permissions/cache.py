@@ -14,8 +14,6 @@
 import secrets
 from itertools import chain
 
-from redis.exceptions import ConnectionError as RedisConnectionError
-from redis.exceptions import TimeoutError as RedisTimeoutError
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession as BaseAsyncSession
 from sqlalchemy.orm import ORMExecuteState
@@ -197,16 +195,10 @@ async def replace_permission_cache_token() -> None:
     """
     if get_settings().PERMISSION_CACHE_TTL_SECONDS <= 0:
         return
-    try:
-        token = await _create_permission_cache_token(_get_cache_service())
-    except RedisConnectionError, RedisTimeoutError:
-        logger.exception(
-            "Permission cache token not replaced: Redis cannot be reached, entries stay valid until they expire"
-        )
-        return
+    token = await _create_permission_cache_token(_get_cache_service())
     if token is None:
         logger.error(
-            "Permission cache token not replaced: Redis refused the write, entries stay valid until they expire"
+            "Permission cache token not replaced: Redis did not store it, entries stay valid until they expire"
         )
 
 

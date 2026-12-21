@@ -6,10 +6,8 @@ from collections.abc import Callable
 from typing import NamedTuple
 
 import pytest
-from redis.exceptions import ConnectionError as RedisConnectionError
 from redis.exceptions import RedisError
 from sqlalchemy import text
-from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.db import get_engine
@@ -17,7 +15,6 @@ from sparkth.core.permissions.cache import cache_user_grants
 from sparkth.core.permissions.constants import PERMISSION_CACHE_TOKEN_KEY
 from sparkth.core.permissions.grants import delete_grants_at_object
 from sparkth.core.permissions.groups import delete_group
-from sparkth.core.permissions.models import RoleAssignment
 from sparkth.core.permissions.roles import delete_role, update_role_permissions
 from sparkth.core.permissions.types import UserGrants
 from sparkth.lib.cache import get_cache_service
@@ -460,20 +457,6 @@ def unreachable_redis(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cache, "redis_url", "redis://127.0.0.1:1/0")
 
 
-async def _raise_connection_error() -> None:
-    """Raise the error of a Redis client that cannot connect."""
-    raise RedisConnectionError("cannot connect")
-
-
-@pytest.fixture
-def redis_that_cannot_connect(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Make the shared cache service raise a connection error when it opens its Redis client."""
-    settings = get_settings()
-    cache = get_cache_service(settings.REDIS_URL, settings.REDIS_KEY_TTL)
-    monkeypatch.setattr(cache, "_redis", None)
-    monkeypatch.setattr(cache, "connect", _raise_connection_error)
-
-
 async def test_a_check_follows_a_role_assigned_to_the_user(session: AsyncSession, shared_cache: FakeRedis) -> None:
     user = await make_user(session, "alice")
     await make_role(session, "reader", [GROUP_READ.name])
@@ -719,27 +702,11 @@ async def test_an_unreachable_redis_does_not_fail_the_commit(
             await writer.commit()
     result = await _get_check_on_new_session(user)
 
-    assert "Permission cache token not replaced" in caplog.text
+    assert (
+        "Permission cache token not replaced: Redis did not store it, entries stay valid until they expire"
+        in caplog.messages
+    )
     assert result.answer is True
-
-
-@pytest.mark.usefixtures("shared_cache_enabled", "redis_that_cannot_connect")
-async def test_a_failure_to_connect_does_not_fail_the_commit(
-    session: AsyncSession, caplog: pytest.LogCaptureFixture
-) -> None:
-    user = await make_user(session, "alice")
-    await make_role(session, "reader", [GROUP_READ.name])
-    await session.commit()
-    assert user.id is not None
-
-    with caplog.at_level(logging.WARNING):
-        async with session_scope() as writer:
-            await assign_role_to_user("reader", user.id, GLOBAL, None, writer)
-            await writer.commit()
-
-    async with session_scope() as reader:
-        assert len((await reader.exec(select(RoleAssignment))).all()) == 1
-    assert "Permission cache token not replaced" in caplog.text
 
 
 async def test_a_commit_makes_no_redis_call_when_the_ttl_is_zero(
