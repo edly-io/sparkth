@@ -127,8 +127,9 @@ def get_or_create_foo(name: str) -> Foo:
 NEVER use `Any` as return types for functions. Always use the actual python data type.
 
 #### a. Return Python Objects
-ALWAYS return a class object such as a dataclass object, a pydantic model object etc instead of returning primitive 
-python data types such as a `string`, `dict`, `tuple` etc.
+PREFER returning a class object such as a dataclass object, a pydantic model object etc over returning primitive
+python data types such as a `string`, `dict`, `tuple` etc. A simple function that returns a single value, e.g
+`get_username(...) -> str`, may return a primitive data type.
 
 ##### Example of Good Return Type
 ```python
