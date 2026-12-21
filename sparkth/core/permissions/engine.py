@@ -3,11 +3,11 @@
 A user's roles are their own active assignments plus the assignments of any group they actively
 belong to, both matched against the same scope chain. It answers whether a permission is held
 at one scope object. It gives the role assignments that cover the objects of a scope, held at the scope
-itself or at an ancestor object. It also answers many permission checks at once. The permission checks answer
-from all of a user's grants. The grants are read from the database once for each user on a database session,
-and the later permission checks on that session reuse them. A session that has written grants, or holds a grant
-write it has not flushed, reads the database at every permission check. The write operations (assigning and
-revoking roles) never cascade and live elsewhere.
+itself or at an ancestor object. It also answers many permission checks at once. The permission checks answer from all
+of a user's permission grants. The permission grants are read from the database once for each user on a database
+session, and the later permission checks on that session reuse them. A session that has written permission grants, or
+holds a permission grant write it has not flushed, reads the database at every permission check. The write operations
+(assigning and revoking roles) never cascade and live elsewhere.
 """
 
 from collections.abc import Iterable
@@ -20,11 +20,11 @@ from sqlmodel.sql.expression import Select, SelectOfScalar
 
 from sparkth.core.models.user import User
 from sparkth.core.permissions.cache import (
-    cache_shared_user_grants,
-    cache_user_grants,
-    get_cached_user_grants_or_none,
+    cache_shared_user_permission_grants,
+    cache_user_permission_grants,
+    get_cached_user_permission_grants_or_none,
     get_permission_cache_token_or_none,
-    get_shared_user_grants_or_none,
+    get_shared_user_permission_grants_or_none,
 )
 from sparkth.core.permissions.exceptions import InvalidScopeObjectId
 from sparkth.core.permissions.models import (
@@ -35,7 +35,7 @@ from sparkth.core.permissions.models import (
 )
 from sparkth.core.permissions.scopes import ObjectlessPermissionScope, PermissionScope
 from sparkth.core.permissions.scopes.objects import PermissionScopeObject
-from sparkth.core.permissions.types import UserGrants
+from sparkth.core.permissions.types import UserPermissionGrants
 from sparkth.lib.log import get_logger
 
 if TYPE_CHECKING:
@@ -73,11 +73,11 @@ async def can(
 ) -> bool:
     """Say whether a user holds a permission at a permission scope.
 
-    A grant at the checked object, or at any ancestor object on the path, authorizes. Without a path, only the
-    scope itself and its objectless ancestors do.
+    A permission grant at the checked object, or at any ancestor object on the path, authorizes. Without a path, only
+    the scope itself and its objectless ancestors do.
 
     Args:
-        user: The user whose grants are checked.
+        user: The user whose permission grants are checked.
         permission: The permission to check.
         permission_scope: The scope the check is made at.
         scope_path: The materialized path of the checked object, or ``None`` for a check that names no object.
@@ -90,14 +90,14 @@ async def can(
         ValueError: The last segment of the scope path names a scope other than the one checked.
     """
     scope_chain = permission_scope.scope_chain(scope_path)
-    grants = await _get_user_grants(user.id, session)
-    return not grants.get_scope_pairs(permission.name).isdisjoint(scope_chain)
+    permission_grants = await _get_user_permission_grants(user.id, session)
+    return not permission_grants.get_scope_pairs(permission.name).isdisjoint(scope_chain)
 
 
-def _get_role_assignment_grants_query(
+def _get_role_assignment_permission_grants_query(
     model: type[RoleAssignment] | type[GroupRoleAssignment], owner: ColumnElement[bool]
 ) -> Select[tuple[str, str, str | None]]:
-    """Get the query of the grants that the active role assignments of one table give.
+    """Get the query of the permission grants that the active role assignments of one table give.
 
     Each row of the query is a permission name, a scope name and an object id. There is one row for each permission
     of a role assignment's role.
@@ -116,76 +116,80 @@ def _get_role_assignment_grants_query(
     )
 
 
-def _get_user_grants_subquery(user_id: int | None) -> Subquery:
-    """Get the subquery of every grant a user holds.
+def _get_user_permission_grants_subquery(user_id: int | None) -> Subquery:
+    """Get the subquery of every permission grant a user holds.
 
-    The grants come through the user's own active role assignments and those of the groups the user actively
+    The permission grants come through the user's own active role assignments and those of the groups the user actively
     belongs to.
 
     Args:
-        user_id: The user whose grants are selected.
+        user_id: The user whose permission grants are selected.
 
     Returns:
         The subquery. Each row is a permission name, a scope name and an object id, and the object id is None at an
         objectless scope.
     """
-    own_grants = _get_role_assignment_grants_query(RoleAssignment, col(RoleAssignment.user_id) == user_id)
-    group_grants = _get_role_assignment_grants_query(
+    own_grants = _get_role_assignment_permission_grants_query(RoleAssignment, col(RoleAssignment.user_id) == user_id)
+    group_grants = _get_role_assignment_permission_grants_query(
         GroupRoleAssignment, col(GroupRoleAssignment.group_id).in_(_active_membership_group_ids(user_id))
     )
     return own_grants.union_all(group_grants).subquery()
 
 
-async def _get_user_grants_from_database(user_id: int | None, session: AsyncSession) -> UserGrants:
-    """Read every grant a user holds from the database.
+async def _get_user_permission_grants_from_database(user_id: int | None, session: AsyncSession) -> UserPermissionGrants:
+    """Read every permission grant a user holds from the database.
 
-    The grants come through the user's own active role assignments and those of the groups the user actively
+    The permission grants come through the user's own active role assignments and those of the groups the user actively
     belongs to. This always reads the database.
 
     Args:
-        user_id: The user whose grants are read.
+        user_id: The user whose permission grants are read.
         session: The database session to read through.
 
     Returns:
-        The user's grants, holding no permission when the user holds nothing.
+        The user's permission grants, holding no permission when the user holds nothing.
     """
-    # ponytail: the whole set of a user's grants is loaded for each user; narrow it if users come to hold
+    # ponytail: the whole set of a user's permission grants is loaded for each user; narrow it if users come to hold
     # thousands of object role assignments.
-    grants_subquery = _get_user_grants_subquery(user_id)
+    permission_grants_subquery = _get_user_permission_grants_subquery(user_id)
     result = await session.exec(
-        select(grants_subquery.c.permission, grants_subquery.c.scope, grants_subquery.c.scope_object_id)
+        select(
+            permission_grants_subquery.c.permission,
+            permission_grants_subquery.c.scope,
+            permission_grants_subquery.c.scope_object_id,
+        )
     )
     scope_pairs_by_permission: dict[str, set[tuple[str, str | None]]] = {}
     for permission_name, scope, scope_object_id in result.all():
         scope_pairs_by_permission.setdefault(permission_name, set()).add((scope, scope_object_id))
-    return UserGrants({name: frozenset(pairs) for name, pairs in scope_pairs_by_permission.items()})
+    return UserPermissionGrants({name: frozenset(pairs) for name, pairs in scope_pairs_by_permission.items()})
 
 
-async def _get_user_grants(user_id: int | None, session: AsyncSession) -> UserGrants:
-    """Get every grant a user holds, from the session, the shared permission cache or else the database.
+async def _get_user_permission_grants(user_id: int | None, session: AsyncSession) -> UserPermissionGrants:
+    """Get every permission grant a user holds, from the session, the shared permission cache or else the database.
 
-    Grants found in the shared permission cache or read from the database are cached on the session, and grants read
-    from the database are also stored in the shared permission cache. A session that has written grants, or holds a
-    grant write it has not flushed, reads the database at every call.
+    Permission grants found in the shared permission cache or read from the database are cached on the session, and
+    permission grants read from the database are also stored in the shared permission cache. A session that has
+    written permission grants, or holds a permission grant write it has not flushed, reads the database at every call.
 
     Args:
-        user_id: The user whose grants are wanted.
+        user_id: The user whose permission grants are wanted.
         session: The database session to read and cache through.
 
     Returns:
-        The user's grants.
+        The user's permission grants.
     """
-    grants = await get_cached_user_grants_or_none(user_id, session)
-    if grants is not None:
-        return grants
+    permission_grants = await get_cached_user_permission_grants_or_none(user_id, session)
+    if permission_grants is not None:
+        return permission_grants
     token = await get_permission_cache_token_or_none(session)
-    grants = await get_shared_user_grants_or_none(user_id, token)
-    if grants is None:
-        grants = await _get_user_grants_from_database(user_id, session)
-        await cache_shared_user_grants(user_id, grants, token)
-    await cache_user_grants(user_id, grants, session)
+    permission_grants = await get_shared_user_permission_grants_or_none(user_id, token)
+    if permission_grants is None:
+        permission_grants = await _get_user_permission_grants_from_database(user_id, session)
+        await cache_shared_user_permission_grants(user_id, permission_grants, token)
+    await cache_user_permission_grants(user_id, permission_grants, session)
 
-    return grants
+    return permission_grants
 
 
 def _reduce_accessible_role_assignments(
@@ -253,8 +257,8 @@ async def get_accessible_scope_role_assignments(
         permission is held nowhere. Otherwise the scope objects the role assignments are held at.
     """
     chain = [permission_scope, *permission_scope.get_parents()]
-    grants = await _get_user_grants(user.id, session)
-    return _reduce_accessible_role_assignments(grants.get_scope_pairs(permission.name), chain)
+    permission_grants = await _get_user_permission_grants(user.id, session)
+    return _reduce_accessible_role_assignments(permission_grants.get_scope_pairs(permission.name), chain)
 
 
 def _check_permission_role_assignments(
@@ -308,10 +312,10 @@ async def batched_can(user: User, check_queries: list[PermissionCheckQuery], ses
     """
     if not check_queries:
         return []
-    grants = await _get_user_grants(user.id, session)
+    permission_grants = await _get_user_permission_grants(user.id, session)
     return [
         _check_permission_role_assignments(
-            grants.get_scope_pairs(check_query.permission.name), check_query.scope, check_query.scope_path
+            permission_grants.get_scope_pairs(check_query.permission.name), check_query.scope, check_query.scope_path
         )
         for check_query in check_queries
     ]

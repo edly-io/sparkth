@@ -23,15 +23,15 @@ resolves exactly this — it is the single authorization check.
 
 ### Caching
 
-A user's **grants** are the permissions they hold, each with the scopes it is held at. They are kept in two
-layers. The **session permission cache** keeps each user's grants on one database session. A session reads a
-user's grants once and answers every later permission check on that session from them. The checks are `can()`,
-`batched_can()` and `get_accessible_scope_role_assignments()`.
+A user's **permission grants** are the permissions they hold, each with the scopes it is held at. They are kept in two
+layers. The **session permission cache** keeps each user's permission grants on one database session. A session reads
+a user's permission grants once and answers every later permission check on that session from them. The checks are
+`can()`, `batched_can()` and `get_accessible_scope_role_assignments()`.
 
-The **shared permission cache** keeps each user's grants in Redis, so every request and process can use them. A
-session that has no grants for the user in its own cache asks the shared permission cache before the database.
-After a miss, the session reads the database and fills both caches. What is cached is a user's whole set of
-grants. The answer of one check is never cached.
+The **shared permission cache** keeps each user's permission grants in Redis, so every request and process can use
+them. A session that has no permission grants for the user in its own cache asks the shared permission cache before
+the database. After a miss, the session reads the database and fills both caches. What is cached is a user's whole set
+of permission grants. The answer of one check is never cached.
 
 Every entry of the shared permission cache is stored with the **permission cache token**, a random value kept in
 Redis. An entry counts only while its permission cache token is the current one. Replacing the permission cache
@@ -43,20 +43,20 @@ change and the check use the same session. Each commit of such a session replace
 A change to a group's role assignment or to a role's permissions therefore reaches every member or holder at once.
 
 Each session has its own cache, and one request or tool can open more than one session. A session that has
-loaded a user's grants does not see a change that another session commits. A revoked role assignment keeps
+loaded a user's permission grants does not see a change that another session commits. A revoked role assignment keeps
 authorizing on that session until the session ends.
 
-How soon a change reaches a session that loads the grants afterwards depends on how it was made:
+How soon a change reaches a session that loads the permission grants afterwards depends on how it was made:
 
-| Change                                                   | When access follows                          |
-|----------------------------------------------------------|----------------------------------------------|
-| Made through Sparkth (the API or the CLI)                | On the next session that loads the grants    |
-| Made outside Sparkth (a migration or a direct edit)      | Within `PERMISSION_CACHE_TTL_SECONDS`        |
-| Made through Sparkth while Redis rejects the replacement | Within `PERMISSION_CACHE_TTL_SECONDS`        |
-| Any change, on a session that already loaded the grants  | When that session ends                       |
+| Change                                                             | When access follows                                  |
+|--------------------------------------------------------------------|------------------------------------------------------|
+| Made through Sparkth (the API or the CLI)                          | On the next session that loads the permission grants |
+| Made outside Sparkth (a migration or a direct edit)                | Within `PERMISSION_CACHE_TTL_SECONDS`                |
+| Made through Sparkth while Redis rejects the replacement           | Within `PERMISSION_CACHE_TTL_SECONDS`                |
+| Any change, on a session that already loaded the permission grants | When that session ends                               |
 
-A session that loads the grants between the commit and the replacement of the permission cache token can still
-read the old entry. A migration or a script that writes `role_assignment`, `group_role_assignment`,
+A session that loads the permission grants between the commit and the replacement of the permission cache token can
+still read the old entry. A migration or a script that writes `role_assignment`, `group_role_assignment`,
 `group_membership` or `role_permission` directly does not replace the permission cache token. Only
 `PERMISSION_CACHE_TTL_SECONDS` covers it.
 
@@ -840,7 +840,7 @@ checks, at most `MAX_PERMISSION_CHECKS` (50), each with `permission`, `scope` (r
 `global`) and an optional `scope_object_id`. The response has one result per check, in request
 order. Each result repeats its check and adds `allowed` (`true` or `false`), so the same permission
 can be checked at two scopes. A single check is a list of one, and `batched_can()` answers them all
-from one read of the user's grants (see [Caching](#caching)).
+from one read of the user's permission grants (see [Caching](#caching)).
 
 What a check answers depends on what it names:
 
