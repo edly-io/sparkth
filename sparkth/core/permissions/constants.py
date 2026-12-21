@@ -20,3 +20,16 @@ SESSION_PERMISSION_CACHE_KEY = "session_permission_cache"
 
 # Key in the session's `info` dictionary: True once the session has written grants (the mark).
 GRANTS_WRITTEN_MARK_KEY = "permission_grants_written"
+
+# Key in the session's `info` dictionary: the permission cache token read or stored by the last shared lookup. It is
+# also the name of the token's key in Redis and of the token field of an entry.
+PERMISSION_CACHE_TOKEN_KEY = "permission_cache_token"
+
+# The first part of every Redis key of the permission cache.
+PERMISSION_CACHE_OWNER = "permissions"
+
+# The second part of the Redis key of an entry, followed by the user id.
+USER_GRANTS_KEY = "user_grants"
+
+# The field of an entry that holds the user's grants.
+GRANTS_FIELD = "grants"

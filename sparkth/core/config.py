@@ -118,6 +118,10 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
     REDIS_KEY_TTL: int = 3600
 
+    # How long a user's grants stay in the shared permission cache, so it bounds how long a direct database edit
+    # of the grants goes unseen. 0 turns the shared permission cache off.
+    PERMISSION_CACHE_TTL_SECONDS: int = 60
+
     @field_validator("DEFAULT_LANGUAGE")
     @classmethod
     def _check_supported(cls, v: str) -> str:
