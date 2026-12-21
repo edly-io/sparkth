@@ -1,15 +1,15 @@
 """Tests for database engine configuration."""
 
 import inspect
-from collections.abc import Awaitable, Callable
+from functools import partial
 
 import pytest
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, SessionTransaction
+from sqlalchemy.orm import Session
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.core.db import add_after_commit_handler
+from sparkth.core.db import AfterCommitHandler, add_after_commit_handler
 from sparkth.core.models.user import User
 from sparkth.lib.db import session_scope
 
@@ -36,16 +36,23 @@ def _create_user(username: str = "foo") -> User:
     return User(name="Foo", username=username, email=f"{username}@example.com")
 
 
-def _create_recorder(calls: list[str], label: str = "ran") -> Callable[[], Awaitable[None]]:
-    async def handler() -> None:
-        calls.append(label)
+async def _record_call(calls: list[str], label: str = "ran") -> None:
+    calls.append(label)
 
-    return handler
+
+async def _record_user(found: list[User | None], username: str) -> None:
+    async with session_scope() as other:
+        result = await other.exec(select(User).where(User.username == username))
+        found.append(result.first())
+
+
+def _register_handler(handler: AfterCommitHandler, sync_session: Session, _flush_context: object) -> None:
+    add_after_commit_handler(handler, sync_session)
 
 
 async def test_commit_awaits_a_registered_handler(session: AsyncSession) -> None:
     calls: list[str] = []
-    add_after_commit_handler(_create_recorder(calls), session)
+    add_after_commit_handler(partial(_record_call, calls), session)
 
     await session.commit()
 
@@ -54,13 +61,8 @@ async def test_commit_awaits_a_registered_handler(session: AsyncSession) -> None
 
 async def test_a_handler_runs_after_the_rows_are_committed(session: AsyncSession) -> None:
     found: list[User | None] = []
-
-    async def handler() -> None:
-        async with session_scope() as other:
-            found.append((await other.exec(select(User).where(User.username == "foo"))).first())
-
     session.add(_create_user())
-    add_after_commit_handler(handler, session)
+    add_after_commit_handler(partial(_record_user, found, "foo"), session)
 
     await session.commit()
 
@@ -69,7 +71,7 @@ async def test_a_handler_runs_after_the_rows_are_committed(session: AsyncSession
 
 async def test_each_commit_awaits_the_handler_again(session: AsyncSession) -> None:
     calls: list[str] = []
-    add_after_commit_handler(_create_recorder(calls), session)
+    add_after_commit_handler(partial(_record_call, calls), session)
 
     await session.commit()
     await session.commit()
@@ -79,7 +81,7 @@ async def test_each_commit_awaits_the_handler_again(session: AsyncSession) -> No
 
 async def test_a_rollback_awaits_no_handler(session: AsyncSession) -> None:
     calls: list[str] = []
-    add_after_commit_handler(_create_recorder(calls), session)
+    add_after_commit_handler(partial(_record_call, calls), session)
 
     await session.rollback()
 
@@ -90,7 +92,7 @@ async def test_a_failed_commit_awaits_no_handler(session: AsyncSession) -> None:
     calls: list[str] = []
     session.add(_create_user())
     session.add(_create_user())
-    add_after_commit_handler(_create_recorder(calls), session)
+    add_after_commit_handler(partial(_record_call, calls), session)
 
     with pytest.raises(IntegrityError):
         await session.commit()
@@ -100,7 +102,7 @@ async def test_a_failed_commit_awaits_no_handler(session: AsyncSession) -> None:
 
 async def test_a_handler_registered_twice_runs_once(session: AsyncSession) -> None:
     calls: list[str] = []
-    handler = _create_recorder(calls)
+    handler = partial(_record_call, calls)
     add_after_commit_handler(handler, session)
     add_after_commit_handler(handler, session)
 
@@ -111,8 +113,8 @@ async def test_a_handler_registered_twice_runs_once(session: AsyncSession) -> No
 
 async def test_handlers_run_in_the_order_they_were_registered(session: AsyncSession) -> None:
     calls: list[str] = []
-    add_after_commit_handler(_create_recorder(calls, "first"), session)
-    add_after_commit_handler(_create_recorder(calls, "second"), session)
+    add_after_commit_handler(partial(_record_call, calls, "first"), session)
+    add_after_commit_handler(partial(_record_call, calls, "second"), session)
 
     await session.commit()
 
@@ -123,10 +125,7 @@ async def test_a_handler_registered_from_a_session_listener_is_awaited(session: 
     from sqlalchemy import event
 
     calls: list[str] = []
-    handler = _create_recorder(calls)
-
-    def register_handler(sync_session: Session, _flush_context: SessionTransaction) -> None:
-        add_after_commit_handler(handler, sync_session)
+    register_handler = partial(_register_handler, partial(_record_call, calls))
 
     event.listen(session.sync_session, "after_flush", register_handler)
     try:
