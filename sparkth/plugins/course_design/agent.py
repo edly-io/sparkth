@@ -7,7 +7,7 @@ from sparkth.plugins.compose.lib.hooks import Agent
 COURSE_DESIGN = Agent(
     "course_design",
     title="Course design",
-    description=read_asset(__file__, "course_design_description.txt"),
-    prompt=read_asset(__file__, "course_design_prompt.txt"),
+    description=read_asset(__file__, "course_design_description.md"),
+    prompt=read_asset(__file__, "course_design_prompt.md"),
     status=gettext_noop("Working on your course design…"),
 )
