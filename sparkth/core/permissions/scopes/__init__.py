@@ -122,7 +122,7 @@ class PermissionScope:
     def validate_object_bearing(self) -> None:
         """Raise ``ValueError`` unless this scope is object-bearing.
 
-        An object-bearing scope is, so there is nothing to refuse.
+        This scope is object-bearing, so it never raises.
         """
 
     def validate_listable(self) -> None:

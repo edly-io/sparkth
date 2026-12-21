@@ -288,8 +288,7 @@ class Permission:
             The dependency for the route to declare.
 
         Raises:
-            ValueError: The scope is objectless, so it names no objects to list. Raised when the route is
-                defined.
+            ValueError: The scope is objectless, so it names no objects to list. Raised at route definition.
         """
         scope = at
         scope.validate_listable()
