@@ -160,7 +160,7 @@ export const FOO_LIMIT = 50;
  * Whether the plugin is usable: on for the user and on system-wide.
  *
  * @param plugin The plugin's state for the current user.
- * @returns True when the plugin is on for the user and on system-wide.
+ * @returns `false` when the user turned the plugin off, or an admin turned it off for everyone.
  */
 export function isPluginUsable(plugin: PluginState): boolean {
 
@@ -168,7 +168,7 @@ export function isPluginUsable(plugin: PluginState): boolean {
  * The error for an invalid AI key name, or an empty string when the name is valid.
  *
  * @param name The name the user typed for the AI key.
- * @returns The error message to show, or an empty string when the name is valid.
+ * @returns A message to show under the name field, e.g `Name is required`.
  */
 export function validateLLMConfigName(name: string): string {
 
@@ -176,7 +176,7 @@ export function validateLLMConfigName(name: string): string {
  * Every item in `slot` with the plugin that set it, ordered by plugin name.
  *
  * @param slot The slot to read the items from.
- * @returns A pair of the plugin name and the item for every item, ordered by plugin name.
+ * @returns An empty list when no plugin has set items in the slot.
  */
 export function slotItems<T>(slot: Slot<T>): [plugin: string, item: T][] {
 ```
