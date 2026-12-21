@@ -177,6 +177,19 @@ async def session() -> AsyncGenerator[AsyncSession, None]:
         yield s
 
 
+def _record_statement(statements: list[str], _conn: Any, _cursor: Any, statement: str, *_args: Any) -> None:
+    """Append one SQL statement to the list of recorded statements.
+
+    Args:
+        statements: The list that receives the statement.
+        _conn: The connection that runs the statement. Not used.
+        _cursor: The cursor that runs the statement. Not used.
+        statement: The SQL statement that is about to run.
+        *_args: The remaining arguments of the event. Not used.
+    """
+    statements.append(statement)
+
+
 @contextmanager
 def record_statements(engine: AsyncEngine | None = None) -> Iterator[list[str]]:
     """Record each SQL statement an engine runs while the block is open.
@@ -191,15 +204,12 @@ def record_statements(engine: AsyncEngine | None = None) -> Iterator[list[str]]:
     """
     sync_engine = (get_engine() if engine is None else engine).sync_engine
     statements: list[str] = []
-
-    def record(_conn: Any, _cursor: Any, statement: str, *_args: Any) -> None:
-        statements.append(statement)
-
-    event.listen(sync_engine, "before_cursor_execute", record)
+    listener = functools.partial(_record_statement, statements)
+    event.listen(sync_engine, "before_cursor_execute", listener)
     try:
         yield statements
     finally:
-        event.remove(sync_engine, "before_cursor_execute", record)
+        event.remove(sync_engine, "before_cursor_execute", listener)
 
 
 async def grant_permission_at_scope(
