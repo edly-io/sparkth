@@ -19,7 +19,7 @@ router = APIRouter()
 @router.get(
     "/analytics/documents",
     response_model=list[DriveDocumentsPoint],
-    dependencies=[Depends(ANALYTICS_READ.require_for_object(PLUGIN, GOOGLE_DRIVE_PLUGIN_NAME))],
+    dependencies=[Depends(ANALYTICS_READ.require_for_object(PLUGIN, object_id=GOOGLE_DRIVE_PLUGIN_NAME))],
 )
 @platform_wide
 async def drive_documents(

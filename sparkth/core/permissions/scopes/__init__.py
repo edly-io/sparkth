@@ -112,16 +112,12 @@ class PermissionScope:
     def validate_names_object(self, names_object: bool) -> None:
         """Raise ``ValueError`` unless a route names the object this scope checks at.
 
-        An object-bearing scope needs a route that names its object (a path parameter, a fixed id or a
-        dependency). Called by ``Permission.require`` and ``Permission.require_for_object`` at
-        route-definition/import time so a misconfiguration fails fast at startup rather than as a
-        silent per-request denial.
+        ``Permission.require`` calls it for a route that names no object and ``Permission.require_for_object``
+        for one that does, when the route is defined, so a wrong pairing fails at startup and never as a
+        per-request denial.
         """
         if not names_object:
-            raise ValueError(
-                f"Scope {self.name!r} is object-bearing; name its object with a scope_param in require() "
-                "or use require_for_object()"
-            )
+            raise ValueError(f"Scope {self.name!r} is object-bearing; name its object with require_for_object()")
 
     def validate_listable(self) -> None:
         """Raise ``ValueError`` unless this scope has objects to list.
@@ -149,9 +145,7 @@ class ObjectlessPermissionScope(PermissionScope):
 
     def validate_names_object(self, names_object: bool) -> None:
         if names_object:
-            raise ValueError(
-                f"Scope {self.name!r} is objectless and names no object; use require() without a scope_param"
-            )
+            raise ValueError(f"Scope {self.name!r} is objectless and names no object; use require()")
 
     def validate_listable(self) -> None:
         raise ValueError(f"Scope {self.name!r} is objectless and names no objects to list")

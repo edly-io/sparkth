@@ -55,7 +55,7 @@ def _create_audit_snapshot(drive_file: DriveFile) -> dict[str, str]:
 @router.get(
     "/folders/{folder_id}/files",
     response_model=PaginatedResponse[DriveFileResponse],
-    dependencies=[Depends(DRIVE_READ.require_for_object(USER, get_drive_folder_owner_id))],
+    dependencies=[Depends(DRIVE_READ.require_for_object(USER, dependency=get_drive_folder_owner_id))],
 )
 async def list_files(
     skip: int = Query(0, ge=0, description="Number of items to skip"),
@@ -100,7 +100,7 @@ async def list_files(
 @router.get(
     "/files/{file_id}",
     response_model=DriveFileResponse,
-    dependencies=[Depends(DRIVE_READ.require_for_object(USER, get_drive_file_owner_id))],
+    dependencies=[Depends(DRIVE_READ.require_for_object(USER, dependency=get_drive_file_owner_id))],
 )
 async def get_file(
     drive_file: DriveFile = Depends(get_drive_file),
@@ -129,7 +129,7 @@ async def get_file(
 @router.get(
     "/files/{file_id}/rag-status",
     response_model=FileRagStatusResponse,
-    dependencies=[Depends(DRIVE_READ.require_for_object(USER, get_drive_file_owner_id))],
+    dependencies=[Depends(DRIVE_READ.require_for_object(USER, dependency=get_drive_file_owner_id))],
 )
 async def get_file_rag_status(
     drive_file: DriveFile = Depends(get_drive_file),
@@ -152,7 +152,7 @@ async def get_file_rag_status(
 @router.get(
     "/folders/{folder_id}/rag-status",
     response_model=FolderRagStatusResponse,
-    dependencies=[Depends(DRIVE_READ.require_for_object(USER, get_drive_folder_owner_id))],
+    dependencies=[Depends(DRIVE_READ.require_for_object(USER, dependency=get_drive_folder_owner_id))],
 )
 async def get_folder_rag_status(
     folder: DriveFolder = Depends(get_drive_folder),
@@ -190,7 +190,7 @@ async def get_folder_rag_status(
 
 @router.get(
     "/files/{file_id}/download",
-    dependencies=[Depends(DRIVE_READ.require_for_object(USER, get_drive_file_owner_id))],
+    dependencies=[Depends(DRIVE_READ.require_for_object(USER, dependency=get_drive_file_owner_id))],
 )
 async def download_file(
     drive_file: DriveFile = Depends(get_drive_file),
@@ -229,7 +229,7 @@ async def download_file(
 
 @router.delete(
     "/files/{file_id}",
-    dependencies=[Depends(DRIVE_DELETE.require_for_object(USER, get_drive_file_owner_id))],
+    dependencies=[Depends(DRIVE_DELETE.require_for_object(USER, dependency=get_drive_file_owner_id))],
 )
 async def delete_file(
     drive_file: DriveFile = Depends(get_drive_file),
@@ -253,7 +253,7 @@ async def delete_file(
 @router.get(
     "/browse",
     response_model=DriveBrowseResponse,
-    dependencies=[Depends(DRIVE_READ.require_for_object(USER, get_current_user_id))],
+    dependencies=[Depends(DRIVE_READ.require_for_object(USER, dependency=get_current_user_id))],
 )
 async def browse_drive(
     folder_id: str | None = Query(None, description="Drive folder ID to browse (root if omitted)"),

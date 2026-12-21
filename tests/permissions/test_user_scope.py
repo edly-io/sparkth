@@ -52,7 +52,7 @@ async def test_own_scope_gate_allows_a_grant(session: AsyncSession, gated_client
     a, _ = await _users(session)
     await grant_permission_at_scope(session, cast(int, a.id), P.name, USER, str(a.id))
     await session.commit()
-    dep = P.require_for_object(USER, get_current_user_id)
+    dep = P.require_for_object(USER, dependency=get_current_user_id)
     async with gated_client(dep, a) as client:
         assert (await client.get("/probe")).status_code == 200
 
@@ -61,7 +61,7 @@ async def test_own_scope_gate_refuses_without_a_grant(
     session: AsyncSession, gated_client: Callable[..., AsyncClient]
 ) -> None:
     a, _ = await _users(session)
-    dep = P.require_for_object(USER, get_current_user_id)
+    dep = P.require_for_object(USER, dependency=get_current_user_id)
     async with gated_client(dep, a) as client:
         assert (await client.get("/probe")).status_code == 403
 
@@ -72,7 +72,7 @@ async def test_listed_owner_defaults_to_the_caller(
     a, _ = await _users(session)
     await grant_permission_at_scope(session, cast(int, a.id), P.name, USER, str(a.id))
     await session.commit()
-    dep = P.require_for_object(USER, get_listed_owner_id)
+    dep = P.require_for_object(USER, dependency=get_listed_owner_id)
     async with gated_client(dep, a) as client:
         assert (await client.get("/probe")).status_code == 200
         assert (await client.get(f"/probe?owner_id={a.id}")).status_code == 200
@@ -84,7 +84,7 @@ async def test_listed_owner_needs_a_grant_at_that_user(
     a, b = await _users(session)
     await grant_permission_at_scope(session, cast(int, b.id), P.name, USER, str(b.id))
     await session.commit()
-    dep = P.require_for_object(USER, get_listed_owner_id)
+    dep = P.require_for_object(USER, dependency=get_listed_owner_id)
     async with gated_client(dep, b) as client:
         assert (await client.get(f"/probe?owner_id={a.id}")).status_code == 403
     await grant_permissions(session, b, [P.name], USER.name, str(a.id))

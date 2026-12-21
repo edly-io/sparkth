@@ -17,7 +17,7 @@ from sparkth.plugins.compose.models import Conversation
 from sparkth.plugins.compose.service import ComposeService, get_compose_service
 
 # Gates every authoring route on the caller being allowed to use Compose.
-require_compose_use = PLUGIN_USE.require_for_object(PLUGIN, COMPOSE_PLUGIN_NAME)
+require_compose_use = PLUGIN_USE.require_for_object(PLUGIN, object_id=COMPOSE_PLUGIN_NAME)
 
 
 @dataclass

@@ -120,7 +120,7 @@ async def create_role(payload: RoleCreate, session: AsyncSession = Depends(get_a
 @router.get(
     "/{role_id}",
     response_model=RoleResponse,
-    dependencies=[Depends(ROLE_READ.require(ROLE, "role_id"))],
+    dependencies=[Depends(ROLE_READ.require_for_object(ROLE, path_param="role_id"))],
 )
 async def get_role(role_id: int, session: AsyncSession = Depends(get_async_session)) -> RoleResponse:
     """Fetch a role by id. Returns its RoleResponse, with its permissions and how many people and groups hold it."""
@@ -131,7 +131,7 @@ async def get_role(role_id: int, session: AsyncSession = Depends(get_async_sessi
 @router.patch(
     "/{role_id}",
     response_model=RoleResponse,
-    dependencies=[Depends(ROLE_UPDATE.require(ROLE, "role_id"))],
+    dependencies=[Depends(ROLE_UPDATE.require_for_object(ROLE, path_param="role_id"))],
 )
 async def update_role(
     role_id: int, payload: RoleUpdate, session: AsyncSession = Depends(get_async_session)
@@ -147,7 +147,7 @@ async def update_role(
 @router.delete(
     "/{role_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(ROLE_DELETE.require(ROLE, "role_id"))],
+    dependencies=[Depends(ROLE_DELETE.require_for_object(ROLE, path_param="role_id"))],
 )
 async def delete_role(role_id: int, session: AsyncSession = Depends(get_async_session)) -> None:
     """Delete a role and its assignments. Refused with 409 for a role shipped with Sparkth. Returns 204."""
@@ -157,7 +157,7 @@ async def delete_role(role_id: int, session: AsyncSession = Depends(get_async_se
 @router.put(
     "/{role_id}/permissions",
     response_model=RoleResponse,
-    dependencies=[Depends(ROLE_UPDATE.require(ROLE, "role_id"))],
+    dependencies=[Depends(ROLE_UPDATE.require_for_object(ROLE, path_param="role_id"))],
 )
 async def update_role_permissions(
     role_id: int, payload: RolePermissionsSet, session: AsyncSession = Depends(get_async_session)

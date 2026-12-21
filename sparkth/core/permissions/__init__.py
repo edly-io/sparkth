@@ -18,7 +18,14 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.i18n import gettext_noop
 from sparkth.core.models.user import User
-from sparkth.core.permissions.dependencies import get_scope_path_dependency
+from sparkth.core.permissions.dependencies import (
+    ScopeObjectDependency,
+    ScopePathDependency,
+    get_fixed_id_dependency,
+    get_object_dependency,
+    get_path_param_dependency,
+    resolve_objectless_scope_path,
+)
 from sparkth.core.permissions.engine import can, get_accessible_scope_role_assignments
 from sparkth.core.permissions.enums import PermissionRisk
 from sparkth.core.permissions.exceptions import PermissionNotFound
@@ -31,7 +38,6 @@ from sparkth.core.permissions.scopes import (
     WHITELIST,
     PermissionScope,
 )
-from sparkth.core.permissions.scopes.mixins import ScopeObjectMixin
 from sparkth.core.permissions.scopes.objects import PermissionScopeObject
 from sparkth.lib.audit import record_event_now
 from sparkth.lib.audit.events import AuditOutcome, AuditTarget, PermissionDeniedAuditEvent
@@ -167,79 +173,65 @@ class Permission:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=_("Permission denied"))
 
     def _require_permission(
-        self,
-        permission_scope: PermissionScope,
-        scope_param: str | None,
-        scope_object_id: str | Callable[..., Awaitable[str | int | ScopeObjectMixin | None]] | None,
+        self, scope: PermissionScope, scope_path_dependency: ScopePathDependency
     ) -> Callable[..., Awaitable[User]]:
-        """Build the FastAPI dependency enforcing this permission at ``permission_scope``.
+        """Build the FastAPI dependency that enforces this permission at ``scope``.
 
-        FastAPI cannot inject the scope, ``scope_param`` or ``scope_object_id`` (they are fixed when
-        the route is declared, not per request), so this returns a closure that captures them and
-        declares only the sub-dependencies FastAPI does resolve: the current user, the DB session,
-        then the checked object's scope path. The user comes first, so an unauthenticated request
-        is refused with 401 before any object lookup runs.
+        The check runs at the scope path ``scope_path_dependency`` gives. The sub-dependencies resolve in
+        the order user, session, scope path, so an unauthenticated request is refused with 401 before any
+        object lookup runs. A refusal is recorded as a ``permission.denied`` audit event in its own
+        transaction, then raises 403. The write is fail-closed: if it fails, the request fails instead.
 
-        The dependency returns the authenticated ``User`` on success; a failed permission check
-        raises 403.
+        Args:
+            scope: The scope to check at.
+            scope_path_dependency: The FastAPI dependency that gives the scope path to check.
 
-        Before raising the 403 the refusal is recorded as a ``permission.denied`` audit event
-        in its own transaction, so it survives the request's rollback.
-        The write is fail-closed: if it fails, the error propagates and the request fails
-        instead of returning 403.
+        Returns:
+            A FastAPI dependency that gives the authenticated user when the check passes.
         """
 
         async def dependency(
             current_user: User = Depends(get_current_user),
             session: AsyncSession = Depends(get_async_session),
-            scope_path: str | None = Depends(get_scope_path_dependency(permission_scope, scope_param, scope_object_id)),
+            scope_path: str | None = Depends(scope_path_dependency),
         ) -> User:
-            if not await can(current_user, self, permission_scope, scope_path, session):
-                await self._deny(permission_scope, scope_path)
+            if not await can(current_user, self, scope, scope_path, session):
+                await self._deny(scope, scope_path)
             return current_user
 
         return dependency
 
-    def require(
-        self, permission_scope: PermissionScope, scope_param: str | None = None
-    ) -> Callable[..., Awaitable[User]]:
-        """Return a FastAPI dependency enforcing this permission at a scope.
-
-        The path the check runs at depends on the id in ``scope_param``:
-
-        - An id of a stored object, in a scope that has a table model, is checked at the path stored
-          for the object, so a role assignment at an ancestor object authorizes it.
-        - An id with no stored object is checked at a path of one segment.
-        - Every id of a scope that has no table model, or no ancestor object, is checked at a path of
-          one segment too.
-
-        An objectless scope takes no ``scope_param``; an object-bearing scope needs one. Any other
-        combination is a wiring error and raises ``ValueError`` at definition time. A route whose
-        object does not come from a path parameter uses :meth:`require_for_object`.
+    def require(self, at: PermissionScope) -> Callable[..., Awaitable[User]]:
+        """Return a FastAPI dependency enforcing this permission at an objectless scope.
 
         Args:
-            permission_scope: The scope to check at, as a declared ``PermissionScope`` object
-                (e.g. ``GLOBAL``, ``WHITELIST``, your ``COURSE``). Pass the registered instance,
-                not its name — this keeps scope references object-based, like the RBAC engine
-                functions, so a typo is an import error rather than a silent lookup miss.
-            scope_param: The route path parameter carrying the scope object id, resolved from
-                ``request.path_params`` per request. A ``scope_param`` the route does not provide
-                raises 500 (a wiring error, never a silent 403).
+            at: The objectless scope the permission must be granted at, as a declared ``PermissionScope``
+                object (e.g. ``GLOBAL``, ``WHITELIST``) and not its name, so a typo is an import error
+                rather than a silent lookup miss.
 
         Returns:
             A FastAPI dependency that gives the authenticated user when the check passes.
+
+        Raises:
+            ValueError: The scope is object-bearing; such a route names its object with
+                ``require_for_object``. Raised when the route is defined.
         """
-        permission_scope.validate_names_object(scope_param is not None)
-        return self._require_permission(permission_scope, scope_param, None)
+        scope = at
+        scope.validate_names_object(False)
+        return self._require_permission(scope, resolve_objectless_scope_path)
 
     def require_for_object(
         self,
-        permission_scope: PermissionScope,
-        scope_object_id: str | Callable[..., Awaitable[str | int | ScopeObjectMixin | None]],
+        at: PermissionScope,
+        *,
+        object_id: str | None = None,
+        path_param: str | None = None,
+        dependency: ScopeObjectDependency | None = None,
     ) -> Callable[..., Awaitable[User]]:
-        """Return a FastAPI dependency enforcing this permission at one object of a scope.
+        """Return a FastAPI dependency enforcing this permission at one object of an object-bearing scope.
 
-        The path the check runs at depends on what ``scope_object_id`` gives:
+        The route names the object through exactly one of ``object_id``, ``path_param`` or ``dependency``.
+        The path the check runs at depends on what it names:
 
         - An id of a stored object, in a scope that has a table model, is checked at the path stored
           for the object, so a role assigned at an ancestor object authorizes it too.
@@ -253,20 +245,34 @@ class Permission:
           then raises its own not-found after the check passes.
 
         Args:
-            permission_scope: The object-bearing scope to check at. An objectless scope raises
-                ``ValueError`` at definition time.
-            scope_object_id: A fixed id string, or an async FastAPI dependency returning the id as a
-                ``str`` or ``int``, a ``ScopeObjectMixin`` record, or ``None`` when the object does not exist.
-                The dependency runs after authentication and before the permission check.
+            at: The object-bearing scope the permission must be granted at.
+            object_id: The fixed id every request is checked at.
+            path_param: The name of the route's path parameter that holds the object's id. A name the
+                route does not have fails the request as a wiring error, never as a 403.
+            dependency: An async FastAPI dependency that returns the id, the record or ``None``. It runs
+                after authentication and before the check.
 
         Returns:
             A FastAPI dependency that gives the authenticated user when the check passes.
+
+        Raises:
+            ValueError: The scope is objectless, or none or more than one of ``object_id``, ``path_param``
+                and ``dependency`` is given. Raised when the route is defined.
         """
-        permission_scope.validate_names_object(True)
-        return self._require_permission(permission_scope, None, scope_object_id)
+        scope = at
+        scope.validate_names_object(True)
+        if sum(argument is not None for argument in (object_id, path_param, dependency)) != 1:
+            raise ValueError("Give exactly one of object_id, path_param or dependency")
+        if object_id is not None:
+            scope_path_dependency = get_fixed_id_dependency(scope, object_id)
+        elif path_param is not None:
+            scope_path_dependency = get_path_param_dependency(scope, path_param)
+        elif dependency is not None:
+            scope_path_dependency = get_object_dependency(scope, dependency)
+        return self._require_permission(scope, scope_path_dependency)
 
     def require_for_any_object(
-        self, permission_scope: PermissionScope
+        self, at: PermissionScope
     ) -> Callable[..., Awaitable[set[PermissionScopeObject] | None]]:
         """Return a FastAPI dependency for a route that names no object, such as a list route.
 
@@ -280,7 +286,7 @@ class Permission:
           route never receives an empty set.
 
         Args:
-            permission_scope: The scope whose objects the route lists.
+            at: The scope whose objects the route lists.
 
         Returns:
             The dependency for the route to declare.
@@ -289,17 +295,16 @@ class Permission:
             ValueError: The scope is objectless, so it names no objects to list. Raised when the route is
                 defined.
         """
-        permission_scope.validate_listable()
+        scope = at
+        scope.validate_listable()
 
         async def dependency(
             current_user: User = Depends(get_current_user),
             session: AsyncSession = Depends(get_async_session),
         ) -> set[PermissionScopeObject] | None:
-            role_assignments = await get_accessible_scope_role_assignments(
-                current_user, self, permission_scope, session
-            )
+            role_assignments = await get_accessible_scope_role_assignments(current_user, self, scope, session)
             if role_assignments is not None and not role_assignments:
-                await self._deny(permission_scope, None)
+                await self._deny(scope, None)
             return role_assignments
 
         return dependency
