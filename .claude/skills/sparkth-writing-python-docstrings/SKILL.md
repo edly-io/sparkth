@@ -20,7 +20,7 @@ performs OR different behaviors the function can have based on different scenari
 characters.
 - The next section is for explaining what the function returns, with a maximum of 120 characters.
 - The next section is optional, it is for explaining if a function raises any exceptions. One exception per line, with 
-the line starting with a hyphen (`_`), up to a maximum of 120 characters.
+the line starting with a hyphen (`-`), up to a maximum of 120 characters.
 - A route handling function should never mention the HTTP status code it can return. For errors it should only mention 
 what exceptions can the route handing function can raise.
 
