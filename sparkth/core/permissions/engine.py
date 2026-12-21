@@ -20,7 +20,13 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel.sql.expression import Select, SelectOfScalar
 
 from sparkth.core.models.user import User
-from sparkth.core.permissions.cache import cache_user_grants, get_cached_user_grants_or_none
+from sparkth.core.permissions.cache import (
+    cache_shared_user_grants,
+    cache_user_grants,
+    get_cached_user_grants_or_none,
+    get_permission_cache_token_or_none,
+    get_shared_user_grants_or_none,
+)
 from sparkth.core.permissions.exceptions import InvalidScopeObjectId
 from sparkth.core.permissions.models import (
     GroupMembership,
@@ -232,9 +238,10 @@ async def _get_user_grants_from_database(user_id: int | None, session: AsyncSess
 
 
 async def _get_user_grants(user_id: int | None, session: AsyncSession) -> UserGrants:
-    """Get every grant a user holds, from what the session has cached or else from the database.
+    """Get every grant a user holds, from the session, the shared permission cache or else the database.
 
-    The grants read from the database are cached on the session. A session that has written grants, or holds a
+    Grants found in the shared permission cache or read from the database are cached on the session, and grants read
+    from the database are also stored in the shared permission cache. A session that has written grants, or holds a
     grant write it has not flushed, reads the database at every call.
 
     Args:
@@ -245,9 +252,14 @@ async def _get_user_grants(user_id: int | None, session: AsyncSession) -> UserGr
         The user's grants.
     """
     grants = await get_cached_user_grants_or_none(user_id, session)
+    if grants is not None:
+        return grants
+    token = await get_permission_cache_token_or_none(session)
+    grants = await get_shared_user_grants_or_none(user_id, token)
     if grants is None:
         grants = await _get_user_grants_from_database(user_id, session)
-        await cache_user_grants(user_id, grants, session)
+        await cache_shared_user_grants(user_id, grants, token)
+    await cache_user_grants(user_id, grants, session)
 
     return grants
 
