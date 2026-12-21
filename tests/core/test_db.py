@@ -40,6 +40,11 @@ async def _record_call(calls: list[str], label: str = "ran") -> None:
     calls.append(label)
 
 
+async def _record_call_then_raise(calls: list[str]) -> None:
+    calls.append("failed")
+    raise RuntimeError("handler failed")
+
+
 async def _record_user(found: list[User | None], username: str) -> None:
     async with session_scope() as other:
         result = await other.exec(select(User).where(User.username == username))
@@ -119,6 +124,21 @@ async def test_handlers_run_in_the_order_they_were_registered(session: AsyncSess
     await session.commit()
 
     assert calls == ["first", "second"]
+
+
+async def test_a_handler_that_raises_fails_the_commit_after_the_rows_are_committed(session: AsyncSession) -> None:
+    calls: list[str] = []
+    found: list[User | None] = []
+    session.add(_create_user())
+    add_after_commit_handler(partial(_record_call_then_raise, calls), session)
+    add_after_commit_handler(partial(_record_call, calls, "second"), session)
+
+    with pytest.raises(RuntimeError, match="handler failed"):
+        await session.commit()
+
+    await _record_user(found, "foo")
+    assert found[0] is not None
+    assert calls == ["failed"]
 
 
 async def test_a_handler_registered_from_a_session_listener_is_awaited(session: AsyncSession) -> None:
