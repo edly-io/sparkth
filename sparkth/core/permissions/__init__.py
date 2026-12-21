@@ -200,45 +200,26 @@ class Permission:
 
         return dependency
 
-    def require(
-        self, permission_scope: PermissionScope, scope_param: str | None = None
-    ) -> Callable[..., Awaitable[User]]:
-        """Return a FastAPI dependency enforcing this permission at a scope.
+    def require(self, at: PermissionScope, scope_param: str | None = None) -> Callable[..., Awaitable[User]]:
+        """Build a FastAPI dependency that checks the current user holds this permission at a scope.
 
-        The path the check runs at depends on the id in ``scope_param``:
-
-        - An id of a stored object, in a scope that has a table model, is checked at the path stored
-          for the object, so a role assignment at an ancestor object authorizes it.
+        The path the check runs at depends on the id read from ``scope_param``:
+        - An id of a stored object, in a scope with a table model, is checked at the object's stored path.
         - An id with no stored object is checked at a path of one segment.
-        - Every id of a scope that has no table model, or no ancestor object, is checked at a path of
-          one segment too.
-
-        An objectless scope takes no ``scope_param``; an object-bearing scope needs one. Any other
-        combination is a wiring error and raises ``ValueError`` at definition time. A route whose
-        object does not come from a path parameter uses :meth:`require_for_object`.
+        - An id of a scope with no table model, or with no ancestor object, is checked at a path of one segment.
 
         Args:
-            permission_scope: The scope to check at, as a declared ``PermissionScope`` object
-                (e.g. ``GLOBAL``, ``WHITELIST``, your ``COURSE``). Pass the registered instance,
-                not its name — this keeps scope references object-based, like the RBAC engine
-                functions, so a typo is an import error rather than a silent lookup miss.
-            scope_param: The route path parameter carrying the scope object id, resolved from
-                ``request.path_params`` per request. A ``scope_param`` the route does not provide
-                raises 500 (a wiring error, never a silent 403).
+            at: The scope the permission must be granted at, as a declared scope object such as ``GLOBAL``.
+            scope_param: The route path parameter holding the scope object id, or None for an objectless scope.
 
         Returns:
             A FastAPI dependency that gives the authenticated user when the check passes.
-        """
-        permission_scope.validate_names_object(scope_param is not None)
-        return self._require_permission(permission_scope, scope_param, None)
 
-    def require_globally(self) -> Callable[..., Awaitable[User]]:
-        """Return a FastAPI dependency enforcing this permission at the GLOBAL scope.
-
-        The dependency resolves the current user, checks the permission with no scope object
-        id, returns the authenticated ``User`` on success, and raises 403 otherwise.
+        Raises:
+            ValueError: ``scope_param`` is given for an objectless scope, or missing for an object-bearing one.
         """
-        return self._require_permission(GLOBAL, None, None)
+        at.validate_names_object(scope_param is not None)
+        return self._require_permission(at, scope_param, None)
 
     def require_for_object(
         self,

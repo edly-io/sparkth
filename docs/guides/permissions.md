@@ -552,14 +552,14 @@ await assign_role_to_user("grader", user_id, GLOBAL, None, session)
 await assign_role_to_user("grader", user_id, COURSE, "42", session)
 ```
 
-**Gate an endpoint on a permission** — call `.require_globally()`, `.require(scope, scope_param=None)` or
-`.require_for_object(scope, scope_object_id)` on the permission itself. `scope` is a
+**Gate an endpoint on a permission** — call `.require(at, scope_param=None)` or
+`.require_for_object(scope, scope_object_id)` on the permission itself. `at` and `scope` are a
 declared `PermissionScope` **object** (e.g. `GLOBAL`, `WHITELIST`, your `COURSE`), not its
 name. An objectless scope takes no `scope_param` and cannot use `require_for_object`; an object-bearing
 scope needs a `scope_param` or `require_for_object`. A wrong combination raises `ValueError` at import
 time (a wiring error, never a silent 403).
 
-- `require(scope, scope_param)`: `scope_param` names the path parameter carrying the object id. The path
+- `require(at, scope_param)`: `scope_param` names the path parameter carrying the object id. The path
   the guard checks at depends on the id:
 
     - An id of a stored object, in a scope that has a table model, is checked at the path stored for the
@@ -594,11 +594,11 @@ time (a wiring error, never a silent 403).
 ```python
 from fastapi import Depends
 from sparkth.lib.permissions import COURSE_EDIT, EMAIL_WHITELIST_READ, THING_READ
-from sparkth.lib.permissions.scopes import COURSE, WHITELIST
+from sparkth.lib.permissions.scopes import COURSE, GLOBAL, WHITELIST
 
 
 # Global scope, as a route dependency:
-@router.get("/things", dependencies=[Depends(THING_READ.require_globally())])
+@router.get("/things", dependencies=[Depends(THING_READ.require(GLOBAL))])
 async def list_things(): ...
 
 
@@ -620,7 +620,7 @@ async def edit_course(course_id: int): ...
 `require()` cannot check it at an object-bearing scope. Gate each kind of route as follows:
 
 - **Create** checks at the scope the new object will live in. A root object (a group, a role) lives
-  under `global`, so `require_globally()` is right. A record the caller will own is created at
+  under `global`, so `require(GLOBAL)` is right. A record the caller will own is created at
   the caller's own `user` scope: gate the route with `require_for_object(USER, get_current_user_id)`,
   where `get_current_user_id` returns the caller's id.
 - **List** uses `.require_for_any_object(scope)`. The dependency tells the route where the caller holds the

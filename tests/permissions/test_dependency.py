@@ -86,7 +86,7 @@ async def _seed(session: AsyncSession, username: str, permission: str | None) ->
 
 async def test_dependency_allows_when_granted(session: AsyncSession, gated_client: Callable[..., AsyncClient]) -> None:
     user = await _seed(session, "alice", "assignment.grade")
-    dep = Permission("assignment.grade").require_globally()
+    dep = Permission("assignment.grade").require(GLOBAL)
     async with gated_client(dep, user) as client:
         assert (await client.get("/probe")).status_code == 200
 
@@ -95,7 +95,7 @@ async def test_dependency_denies_without_permission(
     session: AsyncSession, gated_client: Callable[..., AsyncClient]
 ) -> None:
     user = await _seed(session, "bob", None)
-    dep = Permission("assignment.grade").require_globally()
+    dep = Permission("assignment.grade").require(GLOBAL)
     async with gated_client(dep, user) as client:
         assert (await client.get("/probe")).status_code == 403
 
@@ -139,7 +139,7 @@ async def test_dependency_denies_admin_role_without_the_checked_permission(
     session.add(RoleAssignment(user_id=user.id, role_id=role.id, scope=GLOBAL.name, scope_object_id=None))
     await session.flush()
 
-    dep = Permission("assignment.grade").require_globally()
+    dep = Permission("assignment.grade").require(GLOBAL)
     async with gated_client(dep, user) as client:
         assert (await client.get("/probe")).status_code == 403
 
