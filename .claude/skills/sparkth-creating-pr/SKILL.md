@@ -69,7 +69,7 @@ fills the description on GitHub automatically. Fill in every section:
 
 | Section                   | What it holds                                                                      |
 |---------------------------|------------------------------------------------------------------------------------|
-| **Issue link**            | The first line. It links the PR's issue behind a closing keyword.                  |
+| **Issue link**            | The first line. It links the PR's issue behind a closing keyword, or `Part of`.    |
 | **What**                  | One sentence: what changed and why.                                                |
 | **Changes**               | A bullet list of `<type>(<scope>): short description`.                             |
 | **How to Test**           | Numbered, reproducible steps that verify the change.                               |
@@ -82,14 +82,20 @@ fills the description on GitHub automatically. Fill in every section:
 - ALWAYS flag a breaking change or a required migration explicitly in "Notes". NEVER bury it.
 
 ### c. Issue Link
-- The issue link ALWAYS uses a closing keyword: `Closes`, `Fixes` or `Resolves`.
+- The issue link uses a closing keyword: `Closes`, `Fixes` or `Resolves`.
 - GitHub links a PR to an issue only through one of these keywords, and the project board moves an issue with its
   PR only when the two are linked.
-- NEVER use any other wording, such as `Part of` or `Refs`. It leaves the PR unlinked.
-- A PR that covers only part of an issue uses a closing keyword too.
+- In a stack of PRs, ONLY the last PR uses a closing keyword. Every other PR of the stack uses `Part of`, so the
+  issue does not close when the first PR of the stack merges.
+- NEVER use any other wording, such as `Refs`.
 
 ```markdown
 ## Fixes: [Plugin routes return 404 when get_route_prefix is unset](https://github.com/edly-io/sparkth/issues/123)
+```
+
+A PR that is not the last one of its stack:
+```markdown
+## Part of: [Plugin routes return 404 when get_route_prefix is unset](https://github.com/edly-io/sparkth/issues/123)
 ```
 
 ### d. Environment Variables
@@ -122,7 +128,7 @@ Title:
 ```
 Description:
 ```markdown
-## <Closes|Fixes|Resolves>: [<issue title>](<issue url>)
+## <Closes|Fixes|Resolves|Part of>: [<issue title>](<issue url>)
 
 ## What
 One sentence about WHAT CHANGED AND WHY, naming the problem solved.
