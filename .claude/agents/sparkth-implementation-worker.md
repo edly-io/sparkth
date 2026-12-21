@@ -17,9 +17,8 @@ The caller gives:
 
 1. **The task** - One task of the implementation plan, with its files, its test and how to run that test. Or the
    fix plan of a branch, whose tasks you implement in order.
-2. **The branch** - The branch, and the worktree when there is one, to work on.
-
-The caller may also give the absolute path of the implementation plan, for context.
+2. **The plan** - The absolute path of the implementation plan, or of the fix plan, that the task comes from.
+3. **The branch** - The branch, and the worktree when there is one, to work on.
 
 ## Skills
 

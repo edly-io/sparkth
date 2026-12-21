@@ -85,7 +85,8 @@ of the work lives in that worktree. NEVER implement in the main checkout or in a
 Then use the `superpowers:subagent-driven-development` skill to spawn the `sparkth-implementation-worker`
 sub-agents, one for each task of the implementation plan.
 
-- Give each sub-agent its task, the worktree and the branch to work on.
+- Give each sub-agent its task, the absolute path of the approved implementation plan, the worktree and the
+  branch to work on.
 - Run the tasks that do not depend on each other in parallel.
 - You are the primary orchestrator of the execution. Every `sparkth-implementation-worker` sub-agent reports back to
   you.
@@ -105,7 +106,7 @@ When the review is back, act on its findings:
 - Spawn the `sparkth-review-fix-planner` sub-agent for the branch. It decides how every `Blocker` and `Warning`
   finding is fixed and writes a fix plan. Give it the review, the branch and the absolute path to write the fix plan
   at: `ignored/review-fix-plans/<dd-mm-yyyy>-<branch-slug>.md` under the root directory of Sparkth.
-- Spawn one `sparkth-implementation-worker` sub-agent for the branch. Give it the fix plan and the branch. It applies
+- Spawn one `sparkth-implementation-worker` sub-agent for the branch. Give it the absolute path of the fix plan and the branch. It applies
   every task of the fix plan.
 - NEVER spawn one sub-agent per finding, and NEVER give a finding to a `sparkth-implementation-worker` sub-agent
   without a fix plan.
