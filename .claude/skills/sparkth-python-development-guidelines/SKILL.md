@@ -41,13 +41,8 @@ should only make that calculation. No function should ever do both.
 
 #### a. Example of a function following SRP
 ```python
-def get_user_or_None(user_id: str) -> User:
-    try:
-        user = db.user.get(user_id)
-    except DBNotFoundError:
-        user = None
-
-    return user
+async def get_user_or_none(user_id: int, session: AsyncSession) -> User | None:
+    return await session.get(User, user_id)
 ```
 
 #### b. Example of a function violating SRP
@@ -79,13 +74,13 @@ ONLY use verbs for function names.
 are the guidelines to name a `Getter Function`:
 - ALWAYS prefix the function name with `get_` for a public function and `_get_` for a private function, followed by the 
 name of the value/object (the name should be a noun) it is getting.
-- For functions that return `None` in cases where no value can be returned, suffix their name with `_or_None`.
+- For functions that return `None` in cases where no value can be returned, suffix their name with `_or_none`.
 - For function that raise exceptions in cases where no value can be returned, suffix their name with `_or_raise`.
 - DO NOT use any other prefix such as `fetch_`, `retrieve_`, `find_` etc for `Getter Function`s, only use `get_`.
 - Follwing are examples of GOOD `Getter Function` names:
   - `get_username`
   - `_get_username`
-  - `get_role_or_None`
+  - `get_role_or_none`
   - `get_permission_or_raise`
 - Following are examples of BAD `Getter Function` names:
   - `fetch_username`
@@ -132,8 +127,9 @@ def get_or_create_foo(name: str) -> Foo:
 NEVER use `Any` as return types for functions. Always use the actual python data type.
 
 #### a. Return Python Objects
-ALWAYS return a class object such as a dataclass object, a pydantic model object etc instead of returning primitive 
-python data types such as a `string`, `dict`, `tuple` etc.
+PREFER returning a class object such as a dataclass object, a pydantic model object etc over returning primitive
+python data types such as a `string`, `dict`, `tuple` etc. A simple function that returns a single value, e.g
+`get_username(...) -> str`, may return a primitive data type.
 
 ##### Example of Good Return Type
 ```python
@@ -229,34 +225,33 @@ ay utilities related to any other solutions for example permissions, analytics, 
 have their separate modules.
 
 
-### iii. Module Name
-
-
-### iv. File Naming Convention in a module
+### iii. File Naming Convention in a module
 
 Every file should only have one type of content. Following are the filenames to use when creating new files.
 
 | #  | Filename          | Description                                                                                 |
 |----|-------------------|---------------------------------------------------------------------------------------------|
-| 1  | `lib.py`          | File for defining public library.                                                           |
+| 1  | `lib.py`, `lib/`  | Public library. Use a `lib/` package with one file per category when it exports several.    |
 | 2  | `enums.py`        | File for enum classes.                                                                      |
 | 3  | `types.py`        | File for python dataclasses.                                                                |
-| 4  | `utils.py`        | File for utility functions.                                                                 |
-| 5  | `models.py`       | File for SQLAlchemy `SQLModel` sub-classes.                                                 |
-| 6  | `plugin.py`       | File for `SparkthPlugin` sub-classes.                                                       |
-| 7  | `routes.py`       | File for defining API routes.                                                               |
-| 8  | `config.py`       | File for environment config.                                                                |
-| 9  | `audits.py`       | File for defining audit events.                                                             |
-| 10 | `schemas.py`      | File for pydantic `BaseModel` sub-classes.                                                  |
-| 11 | `constants.py`    | File for constant values e.g `BEARER_SCHEME = "bearer"`.                                    |
-| 12 | `analytics.py`    | File for defining analytics events.                                                         |
-| 13 | `exceptions.py`   | File for defning custom exceptions.                                                         |
-| 14 | `permisisons.py`  | File for defining permissions.                                                              |
+| 4  | `models.py`       | File for SQLAlchemy `SQLModel` sub-classes.                                                 |
+| 5  | `plugin.py`       | File for `SparkthPlugin` sub-classes.                                                       |
+| 6  | `routes.py`       | File for defining API routes.                                                               |
+| 7  | `config.py`       | File for environment config.                                                                |
+| 8  | `audit.py`        | File for defining audit events.                                                             |
+| 9  | `schemas.py`      | File for pydantic `BaseModel` sub-classes.                                                  |
+| 10 | `constants.py`    | File for constant values e.g `BEARER_SCHEME = "bearer"`.                                    |
+| 11 | `analytics.py`    | File for defining analytics events.                                                         |
+| 12 | `exceptions.py`   | File for defning custom exceptions.                                                         |
+| 13 | `permissions.py`  | File for defining permissions.                                                              |
 
-### v. File vs Sub-Module
-As mentioned in section `4.iv`, every file should only have one type of content, this means that when a file grows and 
-it needs to have different types of content, it should be converted into a sub-module instead of a file. The same file 
-naming rules apply to the files inside the sub-module.
+### iv. Module Name - File vs Sub-Module
+- A module's name MUST tell what the module does. A developer who reads the name should know what the module does
+  without opening it.
+- ALWAYS start writing code in a file, named as section `4.iii` describes.
+- When the file grows and has to hold different types of code, e.g routes, dataclasses, pydantic classes and SQL models,
+  convert the file into a sub-module with the same name as the file. Move each type of code into its own file inside
+  the sub-module, named as section `4.iii` describes.
 
 
 ## 5. Imports
@@ -276,7 +271,7 @@ The core importing anything from a plugin is STRICTLY PROHIBITED.
 A plugin importing directly form another plugin is STRICTLY PROHIBITED. The only exception where a plugin can import 
 from another plugin is that via the exporting plugin's public library, NEVER from the plugin's other files.
 
-### vi. Core-to-API Imports
+### iv. Core-to-API Imports
 The API importing directly from the core is STRICTLY PROHIBITED. The API (at `sparkth/api/`) should only import core 
 utilities via the public library.
 
