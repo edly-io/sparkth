@@ -20,7 +20,16 @@ _GRANT_MODELS = (RoleAssignment, GroupRoleAssignment, GroupMembership, RolePermi
 
 
 def _has_pending_grant_write(session: BaseSession) -> bool:
-    """Whether the session holds a new, changed or deleted row of a grant table."""
+    """Say whether the session holds a row of a grant table that it has not flushed.
+
+    A new row, a changed row and a deleted row all count.
+
+    Args:
+        session: The database session whose unflushed rows are looked at.
+
+    Returns:
+        True when at least one such row is waiting, else False.
+    """
     return any(isinstance(obj, _GRANT_MODELS) for obj in chain(session.new, session.dirty, session.deleted))
 
 
@@ -63,14 +72,26 @@ async def cache_user_grants(user_id: int | None, grants: UserGrants, session: Ba
 
 @event.listens_for(Session, "before_flush")
 def _mark_session_on_grant_flush(session: BaseSession, _flush_context: object, _instances: object) -> None:
-    """Mark the session when a flush writes a row of a grant table."""
+    """Mark the session when a flush writes a row of a grant table.
+
+    The flush passes the last two parameters, and this code does not read them.
+
+    Args:
+        session: The session being flushed, which gets the mark.
+        _flush_context: The state of the flush.
+        _instances: The objects the flush was limited to.
+    """
     if _has_pending_grant_write(session):
         session.info[GRANTS_WRITTEN_MARK_KEY] = True
 
 
 @event.listens_for(Session, "do_orm_execute")
 def _mark_session_on_grant_statement(orm_execute_state: ORMExecuteState) -> None:
-    """Mark the session when an insert, update or delete statement targets a grant table."""
+    """Mark the session when an insert, update or delete statement targets a grant table.
+
+    Args:
+        orm_execute_state: The statement about to run, and the session that runs it and gets the mark.
+    """
     mapper = orm_execute_state.bind_mapper
     is_write = orm_execute_state.is_insert or orm_execute_state.is_update or orm_execute_state.is_delete
     if is_write and mapper is not None and issubclass(mapper.class_, _GRANT_MODELS):
