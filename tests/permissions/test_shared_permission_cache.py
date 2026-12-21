@@ -388,6 +388,24 @@ async def test_an_entry_in_another_form_is_not_used(
     assert result == CheckResult(True, 1)
 
 
+async def test_the_warning_for_an_entry_in_another_form_leaves_out_what_is_stored(
+    session: AsyncSession, shared_cache: FakeRedis, caplog: pytest.LogCaptureFixture
+) -> None:
+    user = await make_user_with_permissions(session, [GROUP_READ.name])
+    await _get_check_on_new_session(user)
+    token = shared_cache.store[TOKEN_KEY]
+    entry = {"permission_cache_token": token, "grants": {GROUP_READ.name: [["course", "course-7", "extra"]]}}
+    shared_cache.store[_get_entry_key(user.id)] = json.dumps(entry)
+
+    with caplog.at_level(logging.WARNING):
+        await _get_check_on_new_session(user)
+
+    warning = next(message for message in caplog.messages if "not in the expected form" in message)
+    assert f"user {user.id}" in warning
+    assert "grants" in warning
+    assert "course-7" not in warning
+
+
 async def test_a_session_reads_the_token_again_for_each_user(session: AsyncSession, shared_cache: FakeRedis) -> None:
     alice = await make_user_with_permissions(session, [GROUP_READ.name])
     bob = await make_user_with_permissions(session, [GROUP_READ.name])
