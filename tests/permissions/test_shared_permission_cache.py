@@ -37,6 +37,7 @@ from sparkth.lib.testing import (
     add_group_role_assignment,
     add_role_assignment,
     assign_through_group,
+    count_grant_queries,
     make_role,
     make_user,
     make_user_with_permissions,
@@ -44,6 +45,7 @@ from sparkth.lib.testing import (
 )
 
 TOKEN_KEY = "permissions:permission_cache_token"
+"""The Redis key of the permission cache token."""
 
 
 class FailingRedis(FakeRedis):
@@ -62,13 +64,36 @@ class FailingRedis(FakeRedis):
         self.failed_set_keys: list[str] = []
 
     async def get(self, key: str) -> str | None:
-        """Get the value at the key, or raise a Redis error while ``fail_get`` is on."""
+        """Get the value at the key, or raise a Redis error while ``fail_get`` is on.
+
+        Args:
+            key: The key to read.
+
+        Returns:
+            The stored value, or None when the key holds none.
+
+        Raises:
+            RedisError: While ``fail_get`` is on.
+        """
         if self.fail_get:
             raise RedisError("get failed")
         return await super().get(key)
 
     async def set(self, key: str, value: str, ex: int | None = None, nx: bool = False) -> bool | None:
-        """Set the value at the key, or raise a Redis error and note the key when a write to it must fail."""
+        """Set the value at the key, or raise a Redis error and note the key when a write to it must fail.
+
+        Args:
+            key: The key to write.
+            value: The value to store.
+            ex: The seconds the value lives, None for no expiry.
+            nx: Store only when the key holds no value.
+
+        Returns:
+            True when stored, None when ``nx`` is on and the key holds a value.
+
+        Raises:
+            RedisError: For a key in ``failing_set_keys``, after the key is added to ``failed_set_keys``.
+        """
         if key in self.failing_set_keys:
             self.failed_set_keys.append(key)
             raise RedisError("set failed")
@@ -76,30 +101,63 @@ class FailingRedis(FakeRedis):
 
 
 class RecordingRedis(FakeRedis):
-    """An in-memory Redis that records each call it receives, as the name of the call and its key."""
+    """An in-memory Redis that records each call it receives.
+
+    Attributes:
+        calls: Every call received, as the name of the call and its key, in order.
+    """
 
     def __init__(self) -> None:
         super().__init__()
         self.calls: list[tuple[str, str]] = []
 
     async def get(self, key: str) -> str | None:
-        """Record a read of the key and get its value."""
+        """Record a read of the key and get its value.
+
+        Args:
+            key: The key to read.
+
+        Returns:
+            The stored value, or None when the key holds none.
+        """
         self.calls.append(("get", key))
         return await super().get(key)
 
     async def set(self, key: str, value: str, ex: int | None = None, nx: bool = False) -> bool | None:
-        """Record a write to the key and set its value."""
+        """Record a write to the key and set its value.
+
+        Args:
+            key: The key to write.
+            value: The value to store.
+            ex: The seconds the value lives, None for no expiry.
+            nx: Store only when the key holds no value.
+
+        Returns:
+            True when stored, None when ``nx`` is on and the key holds a value.
+        """
         self.calls.append(("set", key))
         return await super().set(key, value, ex, nx)
 
     async def delete(self, key: str) -> int:
-        """Record a delete of the key and remove its value."""
+        """Record a delete of the key and remove its value.
+
+        Args:
+            key: The key to remove.
+
+        Returns:
+            1 when a value was removed, else 0.
+        """
         self.calls.append(("delete", key))
         return await super().delete(key)
 
 
 class CheckResult(NamedTuple):
-    """The answer of one check and the number of grant queries it ran."""
+    """The answer of one check and the number of grant queries it ran.
+
+    Attributes:
+        answer: Whether the check allowed the user.
+        grant_queries: How many grant queries the check ran.
+    """
 
     answer: bool
     grant_queries: int
@@ -113,13 +171,21 @@ def shared_cache_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def shared_cache(fake_redis: FakeRedis, shared_cache_enabled: None) -> FakeRedis:
-    """Route the shared permission cache to an in-memory Redis."""
+    """Route the shared permission cache to an in-memory Redis.
+
+    Returns:
+        The in-memory Redis the shared permission cache uses.
+    """
     return fake_redis
 
 
 @pytest.fixture
 def failing_redis(monkeypatch: pytest.MonkeyPatch) -> FailingRedis:
-    """Route the shared cache service to an in-memory Redis that fails nothing yet."""
+    """Route the shared cache service to an in-memory Redis that fails nothing yet.
+
+    Returns:
+        The in-memory Redis, with no failure set.
+    """
     settings = get_settings()
     redis = FailingRedis()
     monkeypatch.setattr(get_cache_service(settings.REDIS_URL, settings.REDIS_KEY_TTL), "_redis", redis)
@@ -128,7 +194,11 @@ def failing_redis(monkeypatch: pytest.MonkeyPatch) -> FailingRedis:
 
 @pytest.fixture
 def recording_redis(monkeypatch: pytest.MonkeyPatch) -> RecordingRedis:
-    """Route the shared cache service to an in-memory Redis that records its calls."""
+    """Route the shared cache service to an in-memory Redis that records its calls.
+
+    Returns:
+        The in-memory Redis, with no call recorded.
+    """
     settings = get_settings()
     redis = RecordingRedis()
     monkeypatch.setattr(get_cache_service(settings.REDIS_URL, settings.REDIS_KEY_TTL), "_redis", redis)
@@ -147,20 +217,6 @@ def _get_entry_key(user_id: int | None) -> str:
     return f"permissions:user_grants:{user_id}"
 
 
-def _get_grant_query_count(statements: list[str]) -> int:
-    """Count the grant queries among the recorded statements.
-
-    Args:
-        statements: The recorded SQL statements.
-
-    Returns:
-        The number of grant queries.
-    """
-    return len(
-        [statement for statement in statements if statement.startswith("SELECT") and "role_permission" in statement]
-    )
-
-
 async def _get_check_on_new_session(
     user: User, permission_scope: PermissionScope = GLOBAL, scope_path: str | None = None
 ) -> CheckResult:
@@ -177,7 +233,7 @@ async def _get_check_on_new_session(
     async with session_scope() as session:
         with record_statements() as statements:
             answer = await can(user, GROUP_READ, permission_scope, scope_path, session)
-    return CheckResult(answer, _get_grant_query_count(statements))
+    return CheckResult(answer, count_grant_queries(statements))
 
 
 async def _revoke_outside_sparkth(user_id: int) -> None:
