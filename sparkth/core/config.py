@@ -4,6 +4,7 @@ from typing import NamedTuple
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from redis.asyncio.connection import parse_url
 
 # Env files every BaseSettings class in the app and plugins must read, in order:
 # `.env` holds dev defaults; `.env.local` (git-ignored) holds sensitive creds and
@@ -125,6 +126,24 @@ class Settings(BaseSettings):
             supported = ", ".join(sorted(SUPPORTED_LANGUAGES))
             raise ValueError(f"DEFAULT_LANGUAGE must be one of: {supported}")
         return v
+
+    @field_validator("REDIS_URL")
+    @classmethod
+    def _check_redis_url(cls, redis_url: str) -> str:
+        """Reject a Redis URL that no Redis client can be opened from.
+
+        Args:
+            redis_url: The configured Redis URL.
+
+        Returns:
+            The URL, unchanged.
+
+        Raises:
+            ValueError: The URL has no ``redis://``, ``rediss://`` or ``unix://`` scheme, its port is not a
+                number, or one of its connection options has a value of the wrong type.
+        """
+        parse_url(redis_url)
+        return redis_url
 
 
 @lru_cache
