@@ -1,7 +1,7 @@
 ---
 name: sparkth-review-fix-planner
 description: Use when a branch has been reviewed and its findings need fixing. Writes a fix plan from the review of a branch, broken into tasks.
-model: fable
+model: opus
 effort: medium
 ---
 
