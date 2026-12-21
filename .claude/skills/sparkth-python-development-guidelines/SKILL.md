@@ -225,10 +225,7 @@ ay utilities related to any other solutions for example permissions, analytics, 
 have their separate modules.
 
 
-### iii. Module Name
-
-
-### iv. File Naming Convention in a module
+### iii. File Naming Convention in a module
 
 Every file should only have one type of content. Following are the filenames to use when creating new files.
 
@@ -248,10 +245,13 @@ Every file should only have one type of content. Following are the filenames to 
 | 12 | `exceptions.py`   | File for defning custom exceptions.                                                         |
 | 13 | `permissions.py`  | File for defining permissions.                                                              |
 
-### v. File vs Sub-Module
-As mentioned in section `4.iv`, every file should only have one type of content, this means that when a file grows and 
-it needs to have different types of content, it should be converted into a sub-module instead of a file. The same file 
-naming rules apply to the files inside the sub-module.
+### iv. Module Name - File vs Sub-Module
+- A module's name MUST tell what the module does. A developer who reads the name should know what the module does
+  without opening it.
+- ALWAYS start writing code in a file, named as section `4.iii` describes.
+- When the file grows and has to hold different types of code, e.g routes, dataclasses, pydantic classes and SQL models,
+  convert the file into a sub-module with the same name as the file. Move each type of code into its own file inside
+  the sub-module, named as section `4.iii` describes.
 
 
 ## 5. Imports
