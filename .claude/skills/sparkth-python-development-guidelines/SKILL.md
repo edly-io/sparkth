@@ -241,12 +241,12 @@ Every file should only have one type of content. Following are the filenames to 
 | 6  | `plugin.py`       | File for `SparkthPlugin` sub-classes.                                                       |
 | 7  | `routes.py`       | File for defining API routes.                                                               |
 | 8  | `config.py`       | File for environment config.                                                                |
-| 9  | `audits.py`       | File for defining audit events.                                                             |
+| 9  | `audit.py`        | File for defining audit events.                                                             |
 | 10 | `schemas.py`      | File for pydantic `BaseModel` sub-classes.                                                  |
 | 11 | `constants.py`    | File for constant values e.g `BEARER_SCHEME = "bearer"`.                                    |
 | 12 | `analytics.py`    | File for defining analytics events.                                                         |
 | 13 | `exceptions.py`   | File for defning custom exceptions.                                                         |
-| 14 | `permisisons.py`  | File for defining permissions.                                                              |
+| 14 | `permissions.py`  | File for defining permissions.                                                              |
 
 ### v. File vs Sub-Module
 As mentioned in section `4.iv`, every file should only have one type of content, this means that when a file grows and 
