@@ -55,7 +55,7 @@ async def test_create_stores_encrypted_key() -> None:
         user_id=1,
         name="My Key",
         provider="anthropic",
-        model="claude-sonnet-4-20250514",
+        model="claude-sonnet-5-5",
         api_key="sk-real",
     )
 
@@ -87,7 +87,7 @@ async def test_create_duplicate_name_via_pre_check_raises() -> None:
             user_id=1,
             name="My Key",
             provider="anthropic",
-            model="claude-sonnet-4-20250514",
+            model="claude-sonnet-5-5",
             api_key="sk-real",
         )
 
@@ -112,7 +112,7 @@ async def test_create_duplicate_name_integrity_fallback_raises() -> None:
             user_id=1,
             name="My Key",
             provider="anthropic",
-            model="claude-sonnet-4-20250514",
+            model="claude-sonnet-5-5",
             api_key="sk-real",
         )
 
@@ -261,7 +261,7 @@ async def test_update_invalid_model_raises_validation_error() -> None:
     )
     session = _make_session(config)
     with pytest.raises(LLMConfigValidationError, match="not available for provider 'openai'"):
-        await service.update(session=session, user_id=1, config_id=5, model="claude-sonnet-4-20250514")
+        await service.update(session=session, user_id=1, config_id=5, model="claude-sonnet-5-5")
 
 
 @pytest.mark.asyncio
