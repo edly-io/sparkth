@@ -105,5 +105,4 @@ async def list_conversation_attachment(
 ```
 
 ### ii. Using Permissions in FastMCP tools
-TODO: Document how to gate a FastMCP tool with a permission. Tracked in
-[SPARKTH-121](https://projects.arbisoft.com/arbisoft/projects/a4b4edb1-5e44-48b7-ad08-a7f2daf14b75/issues/fb73bfde-93d8-4cc5-a10d-4f37d7a70c24).
+TODO: Document how to gate a FastMCP tool with a permission.
