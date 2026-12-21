@@ -41,13 +41,8 @@ should only make that calculation. No function should ever do both.
 
 #### a. Example of a function following SRP
 ```python
-def get_user_or_none(user_id: str) -> User:
-    try:
-        user = db.user.get(user_id)
-    except DBNotFoundError:
-        user = None
-
-    return user
+async def get_user_or_none(user_id: int, session: AsyncSession) -> User | None:
+    return await session.get(User, user_id)
 ```
 
 #### b. Example of a function violating SRP
