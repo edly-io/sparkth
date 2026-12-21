@@ -57,11 +57,6 @@ def _count_user_selects(statements: list[str]) -> int:
     return sum(1 for s in statements if _USER_SELECT.match(" ".join(s.split()).lower()))
 
 
-def _count_switch_reads(statements: list[str]) -> int:
-    """Count the reads of the plugin switches, the one query joining user_plugin_preferences onto plugins."""
-    return sum(1 for s in statements if "left outer join user_plugin_preferences" in " ".join(s.split()).lower())
-
-
 def _request(app: FastAPI, method: str, path: str) -> Request:
     return Request(
         {
@@ -455,7 +450,12 @@ class TestCallerIsResolvedOnce:
                 headers=_auth_headers(user.username),
             )
 
-        assert _count_switch_reads(statements) == 1
+        # The plugin switches are read by the one query joining user_plugin_preferences onto plugins.
+        switch_reads = sum(
+            1 for s in statements if "left outer join user_plugin_preferences" in " ".join(s.split()).lower()
+        )
+
+        assert switch_reads == 1
 
     async def test_an_ungated_route_still_reads_the_user(self, client: AsyncClient, session: AsyncSession) -> None:
         """A core route never reaches the gate, so nothing has been loaded for the
