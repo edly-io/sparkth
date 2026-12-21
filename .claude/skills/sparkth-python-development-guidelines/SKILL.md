@@ -24,7 +24,7 @@ in code that runs outside a request.
 ## 2. How to write Functions
 
 ### i. General Guidelines
-- A function that performs one operation, should NEVER have more than 50-60 lines of function body. If the function body
+- A function that performs one operation should have at most 50-60 lines of function body. If the function body
  exceeds this limit, it is an indicator that it should be broken down into multiple functions.
 - ALWAYS design and implement the function for maximum RE-USABILITY.
 - NEVER create a function for an operation that already exisits.
