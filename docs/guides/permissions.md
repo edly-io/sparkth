@@ -622,8 +622,8 @@ async def list_whitelist(): ...
 async def edit_course(course_id: int): ...
 ```
 
-**Gate a route that names no object** — a list or create route has no object to put in the path, so
-`require_for_object()` cannot check it at an object-bearing scope. Gate each kind of route as follows:
+**Gate a route that names no object** — a list or create route has no object of its own in its path, so it
+cannot name one directly. Gate each kind of route as follows:
 
 - **Create** checks at the scope the new object will live in. A root object (a group, a role) lives
   under `global`, so the route gates with `require(GLOBAL)`. A record the caller will own is created at
