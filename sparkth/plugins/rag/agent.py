@@ -25,7 +25,7 @@ RAG = Agent(
         "is not one of them, and needs no step from this agent. Never use it when the conversation lists no "
         "documents, or for chit-chat, confirmations, phrasing tweaks or anything unrelated to the documents."
     ),
-    prompt=read_asset(__file__, "rag_prompt.txt"),
+    prompt=read_asset(__file__, "rag_prompt.md"),
     status=gettext_noop("Searching your documents…"),
     tools=(Tool(get_document_metadata), Tool(get_document_structure), Tool(search_section_by_keyword)),
     structured_reply=AgentStructuredReply(SectionSelection),
