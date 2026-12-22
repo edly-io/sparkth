@@ -44,13 +44,14 @@ The caller may also give the absolute path of the implementation plan, for conte
 
 1. Read the task. Read the `CLAUDE.md` of each directory it touches and the code it changes, together with its
    callers.
-2. Write the failing test first and run it, as the `sparkth-tdd` skill describes. Skip this step for a task of a
-   fix plan that says the behaviour is unchanged.
-3. Write the code that makes the test pass.
-4. Run the tests of the task and the checks for the files you changed (lint, format, types). Read the `Makefile` for
+2. Write the failing test first, as the `sparkth-tdd` skill describes.
+3. Run the test and check that it fails.
+   - Skip steps 2 and 3 for a task of a fix plan that says the behaviour is unchanged.
+4. Write the code that makes the test pass.
+5. Run the tests of the task and the checks for the files you changed (lint, format, types). Read the `Makefile` for
    the commands. NEVER run the full test suite.
-5. Read your own diff. Remove everything the task did not ask for.
-6. Commit the task on the branch, with a message as the `sparkth-creating-pr` skill describes. Stage only the
+6. Read your own diff. Remove everything the task did not ask for.
+7. Commit the task on the branch, with a message as the `sparkth-creating-pr` skill describes. Stage only the
    files of the task.
 
 ## Done When
