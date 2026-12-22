@@ -51,9 +51,9 @@ Spec Doc for $0 on $1: /absolute/path/to/file
 
 When the user approves the spec doc, add it to ticket $0 on $1:
 
+- Add the spec doc to the ticket only after the user has approved it. Only the approved version goes on the ticket.
 - When $1 allows attachments on a ticket, attach the spec doc file to the ticket.
 - When $1 does not allow attachments, post the full spec doc as a comment on the ticket.
-- NEVER add the spec doc to the ticket before the user approves it. Only the approved version goes on the ticket.
 
 ## 5. Write the Implementation Plan
 Spawn the `sparkth-plan-writer` sub-agent. Ask it for a full implementation plan based on the approved spec doc.
