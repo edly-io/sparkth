@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
@@ -7,6 +7,7 @@ import { ScopePicker } from "@/core/permissions/components/ui/ScopePicker";
 import { getObjectsByScope } from "@/core/permissions/scopes";
 import type { GroupResponse, RoleResponse, Scope, ScopeObject } from "@/core/permissions/types";
 import type { ScopeName } from "@/lib/permissions/names";
+import { PLUGIN_PERMISSION_SCOPES } from "@/lib/permissions/slots";
 
 vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token" }) }));
 const listUsers = vi.hoisted(() => vi.fn());
@@ -65,6 +66,10 @@ function Picker({
 }
 
 describe("ScopePicker", () => {
+  afterEach(() => {
+    PLUGIN_PERMISSION_SCOPES.clear();
+  });
+
   beforeEach(() => {
     listUsers.mockReset();
   });
@@ -141,6 +146,79 @@ describe("ScopePicker", () => {
 
     expect(onChange).toHaveBeenLastCalledWith({ name: "conversation", object: null });
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+  });
+
+  it("chooses an object of a plugin's scope, picked from its owner's", async () => {
+    listUsers.mockResolvedValue([
+      { id: 17, name: "Sara Ahmed", username: "sara", email: "sara@example.com" },
+    ]);
+    const listObjects = vi.fn().mockResolvedValue([{ id: "abc", name: "Week 1 quiz" }]);
+    PLUGIN_PERMISSION_SCOPES.set("compose", [
+      {
+        name: "conversation",
+        useObjectLabel: () => "Which conversation",
+        parent: "user",
+        listObjects,
+      },
+    ]);
+    const onChange = vi.fn();
+    renderWithIntl(<Picker scopes={["global", "conversation"]} onChange={onChange} />);
+
+    await userEvent.click(screen.getByRole("radio", { name: "Conversation" }));
+    await userEvent.type(screen.getByRole("combobox", { name: "Which user" }), "sa");
+    await userEvent.click(await screen.findByRole("option", { name: /Sara Ahmed/ }));
+    await userEvent.click(await screen.findByRole("combobox", { name: "Which conversation" }));
+    await userEvent.click(screen.getByRole("option", { name: "Week 1 quiz" }));
+
+    expect(listObjects).toHaveBeenCalledWith("test-token", "17");
+    expect(onChange).toHaveBeenLastCalledWith({
+      name: "conversation",
+      object: { id: "abc", name: "Week 1 quiz" },
+      parent: { id: "17", name: "Sara Ahmed" },
+    });
+  });
+
+  it("shows the owner and object of a plugin's scope chosen earlier", async () => {
+    const listObjects = vi.fn().mockResolvedValue([{ id: "abc", name: "Week 1 quiz" }]);
+    PLUGIN_PERMISSION_SCOPES.set("compose", [
+      {
+        name: "conversation",
+        useObjectLabel: () => "Which conversation",
+        parent: "user",
+        listObjects,
+      },
+    ]);
+    const chosen: Scope = {
+      name: "conversation",
+      object: { id: "abc", name: "Week 1 quiz" },
+      parent: { id: "17", name: "Sara Ahmed" },
+    };
+
+    renderWithIntl(
+      <ScopePicker scopes={["conversation"]} objects={{}} value={chosen} onChange={vi.fn()} />,
+    );
+
+    expect(screen.getByRole("combobox", { name: "Which user" })).toHaveValue("Sara Ahmed");
+    expect(await screen.findByRole("combobox", { name: "Which conversation" })).toHaveValue(
+      "Week 1 quiz",
+    );
+  });
+
+  it("describes a plugin's scope with what the plugin registered", () => {
+    PLUGIN_PERMISSION_SCOPES.set("compose", [
+      {
+        name: "conversation",
+        useObjectLabel: () => "Which conversation",
+        parent: "user",
+        description: () => "Only a single conversation.",
+        listObjects: vi.fn(),
+      },
+    ]);
+    renderWithIntl(<Picker scopes={["conversation"]} />);
+
+    expect(screen.getByRole("radio").closest("label")).toHaveTextContent(
+      "ConversationOnly a single conversation.",
+    );
   });
 
   it("asks which group for one group, and chooses the group picked", async () => {

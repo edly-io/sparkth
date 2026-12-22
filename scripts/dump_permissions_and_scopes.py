@@ -1,7 +1,8 @@
 """Write the frontend permission and scope name files from the backend permission and scope registries.
 
 Core gets one file listing its permission and scope names and the scopes that name no object. Each plugin that has a
-frontend directory gets one that adds its own names to the shared plugin interfaces.
+frontend directory gets one that lists its scopes and their parents, and adds its own names to the shared plugin
+interfaces.
 """
 
 import argparse
@@ -113,15 +114,43 @@ def render_plugin_interface(interface: str, plugin: str, names: Iterable[str]) -
     return f"  interface {interface} {{\n    {plugin}:\n" + render_union_members(names, "      ") + "  }\n"
 
 
-def render_plugin_file(plugin: str, permission_names: Iterable[str], scope_names: Iterable[str]) -> str:
-    """Render the file that lists a plugin's scope names and adds its names to the shared plugin interfaces.
+def render_scope_parents(scope_names: Iterable[str], scope_parent_names: Mapping[str, str]) -> str:
+    """Render the parent of each scope that sits under a scope naming an object, as a TypeScript object.
 
-    The scope list and an interface the plugin has no names for are left out.
+    Args:
+        scope_names: The scope names to look up.
+        scope_parent_names: The parent's name of each scope that sits under a scope naming an object.
+
+    Returns:
+        The object's declaration, or an empty string when none of the scopes has such a parent.
+    """
+    parents = "".join(
+        f'  {name}: "{scope_parent_names[name]}",\n' for name in sorted(scope_names) if name in scope_parent_names
+    )
+    if not parents:
+        return ""
+
+    return (
+        "\n"
+        + "/** The scope whose object is picked first, for each scope that sits under one naming an object. */\n"
+        + "export const PERMISSION_SCOPE_PARENTS = {\n"
+        + parents
+        + "} as const;\n"
+    )
+
+
+def render_plugin_file(
+    plugin: str, permission_names: Iterable[str], scope_names: Iterable[str], scope_parent_names: Mapping[str, str]
+) -> str:
+    """Render the file that lists a plugin's scopes and adds its names to the shared plugin interfaces.
+
+    The scope list, the parents and an interface the plugin has no names for are left out.
 
     Args:
         plugin: The plugin's directory name, used as the interface key.
         permission_names: The permission names the plugin registers.
         scope_names: The scope names the plugin registers.
+        scope_parent_names: The parent's name of each scope that sits under a scope naming an object.
 
     Returns:
         The file's text.
@@ -137,6 +166,7 @@ def render_plugin_file(plugin: str, permission_names: Iterable[str], scope_names
             + "export const PERMISSION_SCOPES = [\n"
             + render_array_members(scope_names)
             + "] as const;\n"
+            + render_scope_parents(scope_names, scope_parent_names)
         )
     return (
         HEADER
@@ -155,6 +185,7 @@ def get_permission_and_scope_files(
     core_objectless_scope_names: Iterable[str],
     plugin_permission_names: dict[str, list[str]],
     plugin_scope_names: dict[str, list[str]],
+    scope_parent_names: Mapping[str, str],
     frontend_root: Path,
 ) -> dict[Path, str]:
     """Get the text of every permission and scope name file, keyed by its path under the frontend root.
@@ -167,6 +198,7 @@ def get_permission_and_scope_files(
         core_objectless_scope_names: The scope names core registers that name no object.
         plugin_permission_names: The permission names each plugin registers, keyed by the plugin's directory name.
         plugin_scope_names: The scope names each plugin registers, keyed by the plugin's directory name.
+        scope_parent_names: The parent's name of each scope that sits under a scope naming an object.
         frontend_root: The frontend directory, used to tell which plugins have a frontend.
 
     Returns:
@@ -176,7 +208,10 @@ def get_permission_and_scope_files(
     for plugin in plugin_permission_names.keys() | plugin_scope_names.keys():
         if (frontend_root / "plugins" / plugin).is_dir():
             files[Path(PLUGIN_FILE.format(plugin=plugin))] = render_plugin_file(
-                plugin, plugin_permission_names.get(plugin, []), plugin_scope_names.get(plugin, [])
+                plugin,
+                plugin_permission_names.get(plugin, []),
+                plugin_scope_names.get(plugin, []),
+                scope_parent_names,
             )
 
     return files
@@ -285,6 +320,22 @@ def get_plugin_permission_or_scope_names(
     return plugin_permission_or_scope_names
 
 
+def get_scope_parent_names(scopes: Iterable[PermissionScope]) -> dict[str, str]:
+    """Get the parent's name of each scope that sits under a scope naming an object.
+
+    Args:
+        scopes: The scopes to look through.
+
+    Returns:
+        The parent's name keyed by the scope's name. A root, and a scope whose parent names no object, are left out.
+    """
+    return {
+        scope.name: scope.parent.name
+        for scope in scopes
+        if scope.parent is not None and not isinstance(scope.parent, ObjectlessPermissionScope)
+    }
+
+
 def get_core_permission_or_scope_names(
     registered_names: Set[str], plugin_permission_or_scope_names: dict[str, list[str]]
 ) -> list[str]:
@@ -345,6 +396,7 @@ def main() -> None:
         core_objectless_scope_names,
         plugin_permission_names,
         plugin_scope_names,
+        get_scope_parent_names(PERMISSION_SCOPES.iter_values()),
         args.frontend_root,
     )
     if not args.check:

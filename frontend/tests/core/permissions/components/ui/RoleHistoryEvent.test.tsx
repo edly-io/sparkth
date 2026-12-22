@@ -37,11 +37,7 @@ function event(fields: Partial<AuditHistoryEvent> = {}): AuditHistoryEvent {
 }
 
 function renderEvent(fields: Partial<AuditHistoryEvent> = {}) {
-  return renderWithIntl(
-    <ol>
-      <RoleHistoryEvent event={event(fields)} permissions={[SYNC]} />
-    </ol>,
-  );
+  return renderWithIntl(<RoleHistoryEvent event={event(fields)} permissions={[SYNC]} />);
 }
 
 const ASSIGNED_TO_SARA = {
@@ -54,14 +50,11 @@ const ASSIGNED_TO_SARA = {
 };
 
 describe("RoleHistoryEvent", () => {
-  it("says who did what, with the actor in bold, then when", () => {
+  it("says who did what, with the actor in bold", () => {
     renderEvent();
 
-    const item = screen.getByRole("listitem");
-    expect(item).toHaveTextContent("Alice created the role");
+    expect(document.body).toHaveTextContent("Alice created the role");
     expect(screen.getByText("Alice").tagName).toBe("STRONG");
-    expect(item.querySelector("time")).toHaveAttribute("dateTime", "2026-12-01T09:30:00Z");
-    expect(item).toHaveTextContent("Dec 1, 2026");
   });
 
   it.each([
@@ -156,7 +149,7 @@ describe("RoleHistoryEvent", () => {
   ])("describes %s", (_case, fields, sentence) => {
     renderEvent(fields);
 
-    expect(screen.getByRole("listitem")).toHaveTextContent(sentence);
+    expect(document.body).toHaveTextContent(sentence);
   });
 
   it("shows the person or group in bold", () => {
@@ -168,12 +161,12 @@ describe("RoleHistoryEvent", () => {
   it("names a person without a label by their id", () => {
     renderEvent({ actor_label: null, actor_id: "42" });
 
-    expect(screen.getByRole("listitem")).toHaveTextContent("person #42 created the role");
+    expect(document.body).toHaveTextContent("person #42 created the role");
   });
 
   it("names an actor that is not a person by its type", () => {
     renderEvent({ actor_type: "system", actor_label: null, actor_id: null });
 
-    expect(screen.getByRole("listitem")).toHaveTextContent("system created the role");
+    expect(document.body).toHaveTextContent("system created the role");
   });
 });

@@ -1,5 +1,5 @@
 import { Dispatch, SetStateAction, useCallback, useEffect, useRef, useState } from "react";
-import { ApiRequestError, isNotFoundError } from "@/lib/api/errors";
+import { isForbiddenError, isNotFoundError } from "@/lib/api/errors";
 import {
   getConversation,
   getConversationAttachments,
@@ -59,8 +59,7 @@ const WELCOME_MESSAGE: ChatMessage = {
 
 // Compose refuses someone else's chat with a 403: to the author, that chat does not exist either.
 function getLoadError(error: unknown): ConversationLoadError {
-  const refused = error instanceof ApiRequestError && error.status === 403;
-  return isNotFoundError(error) || refused ? "notFound" : "failed";
+  return isNotFoundError(error) || isForbiddenError(error) ? "notFound" : "failed";
 }
 
 interface UseConversationResult {

@@ -23,14 +23,15 @@ from sparkth.lib.rag import (
     SectionSelection,
 )
 from sparkth.lib.testing import AddTranslation, ScriptedChatModel
-from sparkth.plugins.compose.analytics import AnalyticsAttribution, StopPoint
+from sparkth.plugins.compose.analytics import StopPoint
+from sparkth.plugins.compose.analytics.types import AnalyticsAttribution
 from sparkth.plugins.compose.constants import SSE_HEARTBEAT
 from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.context.documents import ContextSection, DocumentContext
 from sparkth.plugins.compose.context.files import FileContext, FileUsage
 from sparkth.plugins.compose.detached import join_live_tasks
 from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep
-from sparkth.plugins.compose.planner.types import PlanSnapshot
+from sparkth.plugins.compose.planner.types import AgentProposedCall, PlanSnapshot
 from sparkth.plugins.compose.routes.utils.live_turns import claim_conversation, release_conversation, request_stop
 from sparkth.plugins.compose.routes.utils.stream_processor import ComposeStreamProcessor
 from sparkth.plugins.compose.tests.conftest import OTHER_AGENT, STUB_AGENT
@@ -88,6 +89,13 @@ def _no_argument_tool(name: str, handler: partial[Any]) -> Tool:
     run.__name__ = name
     run.__doc__ = f"The {name} tool."
     return Tool(run)
+
+
+PROPOSING = {
+    "type": "step_status_updated",
+    "outcome": "in_progress",
+    "agent_proposed_call": AgentProposedCall("delete_page", {"page_url": "intro"}),
+}
 
 
 def _make_processor(
@@ -486,6 +494,28 @@ class TestAPlannedTurn:
         assert _stored_replies(processor)[-1]["metadata"]["agent_in_progress"] == STUB_AGENT.name
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("stopped", [False, True], ids=["ended", "stopped"])
+    async def test_the_reply_keeps_the_call_its_agent_proposed(
+        self, stopped: bool, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        async def proposing(*args: Any, **planner: Any) -> AsyncGenerator[dict[str, Any], None]:
+            yield routed(STUB_AGENT.name)
+            yield {"type": "token", "content": "I would delete it."}
+            yield {**PROPOSING, "agent": STUB_AGENT.name}
+            if stopped:
+                request_stop("turn-2", 1)
+            yield {"type": "token", "content": "Shall I make this change?"}
+
+        monkeypatch.setattr(STREAM_TURN, proposing)
+        processor = _make_processor(turn_id="turn-2", user_id=1)
+
+        async for _ in processor.stream():
+            pass
+
+        metadata = _stored_replies(processor)[-1]["metadata"]
+        assert metadata["agent_proposed_call"] == {"name": "delete_page", "args": {"page_url": "intro"}}
+
+    @pytest.mark.asyncio
     async def test_the_reply_keeps_no_agent_once_its_step_finished(self, monkeypatch: pytest.MonkeyPatch) -> None:
         events: list[dict[str, Any]] = [
             routed(STUB_AGENT.name),
@@ -831,7 +861,7 @@ class TestADocumentSelection:
     ) -> None:
         monkeypatch.setattr(STREAM_TURN, SELECTING_TURN)
         processor = _make_processor()
-        processor.analytics = AnalyticsAttribution(provider="openai", actor_id="1")
+        processor.analytics = AnalyticsAttribution("conv-1", "openai", "gpt-4o", "1")
         module = "sparkth.plugins.compose.routes.utils.stream_processor"
 
         with patch(f"{module}.emit_turn_served"), patch(f"{module}.emit_rag_search_completed") as emit_search:
@@ -1069,7 +1099,7 @@ class TestStopHonoured:
 
 
 class TestStopPoint:
-    """``StreamedCompletion.stopped_at`` names the phase a stop landed in."""
+    """The served turn's ``stopped_at`` names the phase a stop landed in."""
 
     @pytest.mark.asyncio
     async def test_a_stop_before_the_turn_runs_is_before_the_model(self) -> None:

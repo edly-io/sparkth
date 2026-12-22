@@ -31,6 +31,7 @@ from sparkth.plugins.compose.analytics import (
     executed_tools_from,
     record_turn_failed,
 )
+from sparkth.plugins.compose.analytics.types import ServedTurn
 from sparkth.plugins.compose.constants import LLM_PROVIDER_API_ERRORS
 from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.context.files import FileContext
@@ -50,8 +51,14 @@ from sparkth.plugins.compose.llm import complete_turn
 from sparkth.plugins.compose.models import Conversation, Message
 from sparkth.plugins.compose.permissions import CONVERSATION_WRITE
 from sparkth.plugins.compose.planner import ExistingPlan, PlannerSetup
+from sparkth.plugins.compose.planner.types import NonStreamedReply
 from sparkth.plugins.compose.routes.dependencies import TurnDependencies
-from sparkth.plugins.compose.routes.utils import get_agent_in_progress_or_none, get_saved_value_or_none
+from sparkth.plugins.compose.routes.utils import (
+    get_agent_in_progress_or_none,
+    get_approval_answer_or_none,
+    get_approved_call_or_none,
+    get_saved_value_or_none,
+)
 from sparkth.plugins.compose.routes.utils.live_turns import (
     claim_conversation,
     release_conversation,
@@ -400,10 +407,10 @@ async def _list_attached_documents(turn: _Turn) -> list[Document]:
     return attached_documents
 
 
-async def _build_planner_setup(
+async def _create_planner_setup(
     turn: _Turn, agents: list[Agent], conversation_messages: list[Message], file_context: FileContext
 ) -> PlannerSetup:
-    """Build the planner's inputs for the turn.
+    """Create the planner's inputs for the turn.
 
     The document sections saved with the latest reply are fetched again, so only the sections of a document
     the turn may still read are in the context.
@@ -416,8 +423,15 @@ async def _build_planner_setup(
         file_context: The conversation's uploaded files, pruned to their token cap.
 
     Returns:
-        The agents, the model the planner runs on, the plan to carry on, if any, the turn's context, and the
-        agent working on a step in progress, if any.
+        The planner's inputs.
+
+        - ``agents``: The agents.
+        - ``planner_llm``: The model the planner runs on.
+        - ``existing_plan``: The plan to carry on, if any.
+        - ``context``: The turn's context.
+        - ``agent_in_progress``: The agent working on a step in progress, if any.
+        - ``approved_call``: The call of that agent the author approved, if any.
+        - ``approval_answer``: How the author's message answered the question about a proposed call, if any.
     """
     # The planner picks who answers. The small model is quicker and cheaper; the reply's model follows the
     # planner's rules more closely.
@@ -435,7 +449,23 @@ async def _build_planner_setup(
         await context.documents.add_selected_sections(SectionSelection(documents=saved_documents))
     existing_plan = get_saved_value_or_none(conversation_messages, "plan", TypeAdapter(ExistingPlan))
     agent_in_progress = get_agent_in_progress_or_none(conversation_messages, agents)
-    return PlannerSetup(agents, planner_llm, existing_plan, context, agent_in_progress)
+    author_message = turn.request.messages[-1].content
+    # Only the agent that proposed the call can run it, so the call cannot be approved once that agent is gone.
+    is_approval_possible = agent_in_progress is not None and isinstance(author_message, str)
+    approved_call = (
+        get_approved_call_or_none(conversation_messages, cast(str, author_message)) if is_approval_possible else None
+    )
+    # A message that is not plain text is neither the Confirm nor the Cancel choice.
+    answer_text = author_message if isinstance(author_message, str) else ""
+    return PlannerSetup(
+        agents,
+        planner_llm,
+        existing_plan,
+        context,
+        agent_in_progress,
+        approved_call,
+        get_approval_answer_or_none(conversation_messages, answer_text, approved_call),
+    )
 
 
 def _build_stream_processor(
@@ -489,7 +519,7 @@ async def _complete_reply(
     Returns:
         The whole reply.
     """
-    response = await complete_turn(
+    reply = await complete_turn(
         messages,
         provider,
         turn.dependencies.config.max_tool_executions,
@@ -498,70 +528,65 @@ async def _complete_reply(
 
     pruned_file_usages = planner_setup.context.files.pruned_file_usages
     if pruned_file_usages:
-        response["metadata"]["pruned_file_usages"] = [asdict(usage) for usage in pruned_file_usages]
+        reply.metadata["pruned_file_usages"] = [asdict(usage) for usage in pruned_file_usages]
     context_documents = planner_setup.context.documents.get_context_documents()
     if context_documents:
-        response["metadata"]["context_documents"] = [document.model_dump() for document in context_documents]
-    tokens_used = response["metadata"].get("usage_metadata", {}).get("total_tokens")
-    tool_calls = response.get("tool_calls")
+        reply.metadata["context_documents"] = [document.model_dump() for document in context_documents]
+    tokens_used = reply.metadata.get("usage_metadata", {}).get("total_tokens")
 
     assistant_message = await turn.dependencies.service.add_message(
         session=turn.dependencies.session,
         conversation_id=turn.conversation_id,
         role="assistant",
-        content=response["content"],
+        content=reply.content,
         tokens_used=tokens_used,
-        metadata=response.get("metadata"),
+        metadata=reply.metadata,
     )
-    routed_to_agent_in_progress = planner_setup.agent_in_progress is not None
-    _schedule_turn_served_analytics(
-        turn.turn_analytics, response, routed_to_agent_in_progress, assistant_message.created_at
-    )
+    _schedule_turn_served_analytics(turn.turn_analytics, reply, planner_setup, assistant_message.created_at)
 
     return ConversationTurnResponse(
         message=ChatMessage(
             role="assistant",
-            content=response["content"],
+            content=reply.content,
         ),
         conversation_id=turn.conversation.uuid,
         model=turn.model,
         provider=turn.provider_name,
         tokens_used=tokens_used,
-        tool_calls=tool_calls,
-        metadata=response.get("metadata", {}),
+        tool_calls=None,
+        metadata=reply.metadata,
     )
 
 
 def _schedule_turn_served_analytics(
     turn_analytics: ComposeTurnAnalytics,
-    response: dict[str, Any],
-    routed_to_agent_in_progress: bool,
+    reply: NonStreamedReply,
+    planner_setup: PlannerSetup,
     occurred_at: datetime,
 ) -> None:
     """Queue the analytics of a reply that was not streamed.
 
     Args:
         turn_analytics: Queues the turn's analytics events.
-        response: What the turn returned.
-        routed_to_agent_in_progress: Whether the message went straight to the agent working on a step in progress.
+        reply: What the turn returned.
+        planner_setup: What the turn's planner and agents were built from.
         occurred_at: When the reply was stored.
     """
-    # Executions live under metadata: response["tool_calls"] is always None, so reading
-    # it would count zero forever.
-    response_metadata = response.get("metadata") or {}
-    executions = response_metadata.get("tool_executions") or []
     turn_analytics.schedule_turn_served(
-        rag_used=bool(response.get("section_selections")),
-        streamed=False,
-        executed_tools=executed_tools_from(executions),
-        occurred_at=occurred_at,
-        routing=response["routing"],
-        agents=response_metadata.get("agents") or [],
-        routed_to_agent_in_progress=routed_to_agent_in_progress,
-        returned_to_planner=response.get("was_returned_to_planner", False),
+        ServedTurn(
+            executed_tools=executed_tools_from(list(reply.tool_executions)),
+            occurred_at=occurred_at,
+            rag_used=bool(reply.section_selections),
+            routing=reply.routing,
+            agents=reply.agents,
+            routed_to_agent_in_progress=planner_setup.agent_in_progress is not None,
+            returned_to_planner=reply.returned_to_planner,
+            call_proposed="agent_proposed_call" in reply.metadata,
+            approval_answer=planner_setup.approval_answer,
+        )
     )
     # Nothing records when a step's search returned; the reply's is the nearest moment.
-    for section_selection in response.get("section_selections") or []:
+    for section_selection in reply.section_selections:
         # A selection that names no document searched nothing.
         if not section_selection.documents:
             continue
@@ -714,7 +739,7 @@ async def run_turn(
             temperature=request.temperature,
         )
         messages = assemble_provider_messages(request, conversation_messages, attached_documents)
-        planner_setup = await _build_planner_setup(turn, agents, conversation_messages, file_context)
+        planner_setup = await _create_planner_setup(turn, agents, conversation_messages, file_context)
 
         if request.stream:
             processor = _build_stream_processor(turn, provider, messages, planner_setup)

@@ -3,6 +3,14 @@
 from enum import StrEnum
 
 
+class ApprovalAnswer(StrEnum):
+    """How the author's message answered the question about a proposed call."""
+
+    APPROVED = "approved"
+    CANCELLED = "cancelled"
+    OTHER = "other"
+
+
 class PlannerModel(StrEnum):
     """Which model the planner runs on."""
 

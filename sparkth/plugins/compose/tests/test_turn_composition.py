@@ -32,7 +32,8 @@ from sparkth.plugins.compose.constants import ATTACHED_DOCUMENTS_HEADING, REFUSA
 from sparkth.plugins.compose.enums import PlannerModel
 from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.models import Conversation, ConversationAttachment
-from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep, TurnRouting, render_planner_prompt
+from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep, render_planner_prompt
+from sparkth.plugins.compose.planner.types import AgentProposedCall, NonStreamedReply, TurnRouting
 from sparkth.plugins.compose.prompt import render_system_prompt
 from sparkth.plugins.compose.tests.helpers import (
     CANVAS_CONFIG,
@@ -81,7 +82,7 @@ def _provider() -> MagicMock:
 
 def _turn_answer() -> AsyncMock:
     """Stands in for running a turn, which a mocked provider cannot do."""
-    return AsyncMock(return_value={"content": "On it.", "metadata": {}, "routing": TurnRouting()})
+    return AsyncMock(return_value=NonStreamedReply("On it.", {}, TurnRouting(), (), (), (), False))
 
 
 def _planner_prompt(get_provider: MagicMock) -> str:
@@ -99,10 +100,11 @@ async def _turn(
     config_id: int,
     conversation_uuid: str | None = None,
     stream: bool = False,
+    content: str = "Build it",
 ) -> Any:
     body: dict[str, Any] = {
         "llm_config_id": config_id,
-        "messages": [{"role": "user", "content": "Build it"}],
+        "messages": [{"role": "user", "content": content}],
         "stream": stream,
     }
     url = build_conversation_turn_url(conversation_uuid) if conversation_uuid else START_CONVERSATION_URL
@@ -165,7 +167,10 @@ class TestTheAttachedDocuments:
         ):
             await _turn(client, config_id, conversation_uuid)
 
-        listing = f"{ATTACHED_DOCUMENTS_HEADING}\n- {documents[0].id}: Biology.pdf\n- {documents[1].id}: Draft.pdf"
+        listing = (
+            f"<conversation_context>\n{ATTACHED_DOCUMENTS_HEADING}\n"
+            f"- {documents[0].id}: Biology.pdf\n- {documents[1].id}: Draft.pdf\n</conversation_context>"
+        )
         assert {"role": "user", "content": listing} in turn.await_args_list[-1].args[0]
 
     async def test_the_turn_binds_only_the_attached_documents_as_readable(
@@ -208,7 +213,7 @@ class TestAnUnfinishedPlan:
         plan = ExistingPlan(
             (PlannedStep(stub_agent.name, "Write the lesson"), PlannedStep("other", "Write an activity")), 1
         )
-        reply = {"content": "Who are your learners?", "metadata": {"plan": asdict(plan)}, "routing": TurnRouting()}
+        reply = NonStreamedReply("Who are your learners?", {"plan": asdict(plan)}, TurnRouting(), (), (), (), False)
 
         with (
             patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_provider()),
@@ -227,7 +232,7 @@ class TestAStepInProgress:
         config_id = await _seed_llm_config(session, current_user.id or 1)
         conversation_uuid = await _seed_conversation(session, current_user.id or 1)
         metadata = {"agent_in_progress": stub_agent.name}
-        reply = {"content": "Who are your learners?", "metadata": metadata, "routing": TurnRouting()}
+        reply = NonStreamedReply("Who are your learners?", metadata, TurnRouting(), (), (), (), False)
 
         with (
             patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_provider()),
@@ -238,6 +243,30 @@ class TestAStepInProgress:
 
         given = [call.kwargs["planner_setup"].agent_in_progress for call in turn.await_args_list]
         assert given == [None, stub_agent.name]
+
+    @pytest.mark.parametrize("agent_is_left", [True, False], ids=["agent_in_progress", "agent_gone"])
+    async def test_confirm_approves_the_saved_call_only_for_an_agent_still_in_progress(
+        self, agent_is_left: bool, client: AsyncClient, current_user: User, session: AsyncSession, stub_agent: Agent
+    ) -> None:
+        config_id = await _seed_llm_config(session, current_user.id or 1)
+        conversation_uuid = await _seed_conversation(session, current_user.id or 1)
+        proposed = {"name": "delete_page", "args": {"page_url": "intro"}}
+        metadata = {
+            "agent_in_progress": stub_agent.name if agent_is_left else "an agent the author no longer has",
+            "agent_proposed_call": proposed,
+        }
+        reply = NonStreamedReply("Shall I make this change?", metadata, TurnRouting(), (), (), (), False)
+
+        with (
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_provider()),
+            patch("sparkth.plugins.compose.routes.utils.turn.complete_turn", new=AsyncMock(return_value=reply)) as turn,
+        ):
+            await _turn(client, config_id, conversation_uuid)
+            await _turn(client, config_id, conversation_uuid, content="Confirm")
+            await _turn(client, config_id, conversation_uuid, content="Go on")
+
+        approved = AgentProposedCall("delete_page", {"page_url": "intro"}) if agent_is_left else None
+        assert [call.kwargs["planner_setup"].approved_call for call in turn.await_args_list] == [None, approved, None]
 
 
 class TestOneAssistantPerTurn:
