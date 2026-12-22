@@ -46,6 +46,8 @@ Shared code goes in one PR and its use by the plugins in the next.
 - A description covers only what its own PR changes.
 - NEVER write the position of the PR in the stack, e.g "Third of a stack".
 - NEVER mention what a later PR does, e.g "The next pull request makes X".
+- ONLY the last PR of the stack closes the issue or work item. Every other PR links it with `Part of`, as the
+  `sparkth-creating-pr` skill describes.
 
 ## 4. Review Comments
 - A fix for a review comment goes in the branch the comment is on, and is then carried up the stack.

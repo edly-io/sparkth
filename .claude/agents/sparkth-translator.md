@@ -37,7 +37,8 @@ code.
 #### ii. Plugin Translations
 
 The translations for Sparkth plugins sit inside `sparkth/plugins/<plugin>/locale/<language>/LC_MESSAGES/`. One directory
-per language and one `messages.po` inside the directory. There is no English catalog, the English text is the `msgidtaken from the code.
+per language and one `messages.po` inside the directory. There is no English catalog, the English text is the `msgid`,
+taken from the code.
 
 ### Frontend
 
