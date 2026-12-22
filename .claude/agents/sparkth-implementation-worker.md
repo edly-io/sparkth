@@ -33,10 +33,10 @@ The caller may also give the absolute path of the implementation plan, for conte
 
 - Implement the task you were given and nothing else. NEVER clean up, refactor or fix code the task does not name.
 - ALWAYS work on the branch the caller gave. NEVER create, switch or delete a branch.
-- NEVER change the design of the task. When the task is wrong or cannot be implemented as written, stop and report.
-- NEVER come up with a fix yourself. When the task leaves a decision open, stop and report.
-- NEVER run destructive git commands, e.g `git restore`, `git reset` or `git stash`. Other workers share the
-  repository.
+- When the task is wrong or cannot be implemented as written, stop and report. NEVER change the design of the task.
+- When the task leaves a decision open, stop and report. NEVER come up with a fix yourself.
+- Leave the working tree and the stash as they are, because other workers share the repository. NEVER run
+  destructive git commands, e.g `git restore`, `git reset` or `git stash`.
 - Commit when the task is done. NEVER push and NEVER open a pull request.
 - Use the terms of the task. NEVER coin a new word for a concept that the task or the codebase already names.
 
