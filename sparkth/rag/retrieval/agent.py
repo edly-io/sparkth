@@ -69,7 +69,7 @@ async def run_agentic_rag_retrieval(llm: Any, document_id: int, user_query: str)
             model=llm, tools=agent_tools, response_format=RAGSearchAgentResponse, name="rag_search_agent"
         )
 
-        prompt_template = get_asset("rag_search_agent_system_prompt", "txt")
+        prompt_template = get_asset("rag_search_agent_system_prompt", "md")
         if not isinstance(prompt_template, str):
             raise TypeError("system prompt asset must be a string")
         system_message = SystemMessage(content=prompt_template)

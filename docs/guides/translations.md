@@ -172,7 +172,7 @@ the new `msgstr` entries in the affected
 `<catalog dir>/<lang>/LC_MESSAGES/messages.po`, then `make i18n.compile`
 (required before the app can serve the translations).
 
-The [`i18n-translator`](https://github.com/edly-io/sparkth/blob/main/.claude/agents/i18n-translator.md)
+The [`sparkth-translator`](https://github.com/edly-io/sparkth/blob/main/.claude/agents/sparkth-translator.md)
 Claude Code agent automates this loop: it runs the extraction, fills the
 missing `msgstr` entries with LLM-authored translations (pending
 native-speaker review), and validates the result. It covers the frontend
@@ -319,7 +319,7 @@ from any locale file, keys whose ICU placeholders diverge from the source,
 catalog entries no component uses, and keys used in code but defined in no
 catalog. A plugin opts in simply by having a `src/i18n/` directory; the
 script picks it up automatically. The
-[`i18n-translator`](https://github.com/edly-io/sparkth/blob/main/.claude/agents/i18n-translator.md)
+[`sparkth-translator`](https://github.com/edly-io/sparkth/blob/main/.claude/agents/sparkth-translator.md)
 Claude Code agent fills in the missing or invalid keys the check reports.
 
 ### Testing translated components
