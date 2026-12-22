@@ -25,7 +25,8 @@ The caller gives:
 
 1. **The task** - One task of the implementation plan, with its files, its test and how to run that test. Or the
    fix plan of a branch, whose tasks you implement in order.
-2. **The plan** - The absolute path of the implementation plan, or of the fix plan, that the task comes from.
+2. **The plan** - The absolute path of the implementation plan, or of the fix plan, that the task comes from. Read it
+   for context, to see how the task fits with the others. NEVER implement a task of the plan that you were not given.
 3. **The branch** - The branch, and the worktree when there is one, to work on.
 
 ## Scope
