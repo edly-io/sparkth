@@ -8,9 +8,10 @@ from langchain_core.language_models import BaseChatModel
 from langgraph.graph.state import CompiledStateGraph
 
 from sparkth.lib.audit.events import AuditModelInfo
+from sparkth.lib.rag import SectionSelection
 from sparkth.plugins.compose.constants import MAX_PLAN_STEPS
 from sparkth.plugins.compose.context import Context
-from sparkth.plugins.compose.enums import StepOutcome
+from sparkth.plugins.compose.enums import ApprovalAnswer, StepOutcome
 from sparkth.plugins.compose.lib.hooks import Agent
 
 
@@ -31,16 +32,31 @@ class TurnRouting:
 
 
 @dataclass(frozen=True)
+class AgentProposedCall:
+    """A tool call an agent made that waits for the author's approval.
+
+    Attributes:
+        name: The tool's name.
+        args: The call's arguments.
+    """
+
+    name: str
+    args: dict[str, Any]
+
+
+@dataclass(frozen=True)
 class StepResult:
     """What a step returned.
 
     Attributes:
         reply: The agent's whole reply, which later steps read.
         outcome: How the step stands.
+        agent_proposed_call: The call that waits for the author's approval, or None.
     """
 
     reply: str
     outcome: StepOutcome
+    agent_proposed_call: AgentProposedCall | None = None
 
 
 @dataclass(frozen=True)
@@ -80,6 +96,29 @@ class PlanSnapshot:
 
 
 @dataclass(frozen=True)
+class NonStreamedReply:
+    """What one non-streamed turn returned.
+
+    Attributes:
+        content: The reply's text.
+        metadata: What is saved with the reply.
+        routing: Which agent gave the latest answer, if any, and whether the message was refused.
+        agents: The agents that worked on the turn, in order.
+        tool_executions: The tool calls made in the turn.
+        section_selections: The document sections the agents picked.
+        returned_to_planner: Whether an agent returned the author's message to the planner.
+    """
+
+    content: str
+    metadata: dict[str, Any]
+    routing: TurnRouting
+    agents: Sequence[str]
+    tool_executions: Sequence[dict[str, Any]]
+    section_selections: Sequence[SectionSelection]
+    returned_to_planner: bool
+
+
+@dataclass(frozen=True)
 class PlannerSetup:
     """What one turn's planner and agents are built from.
 
@@ -89,6 +128,8 @@ class PlannerSetup:
         existing_plan: The plan saved with the latest reply, for this turn to carry on, or None.
         context: What the turn's model calls read besides the conversation.
         agent_in_progress: The agent working on a step in progress, or None.
+        approved_call: The call of the agent in progress that the author approved, or None.
+        approval_answer: How the author's message answered the question about a proposed call, or None.
     """
 
     agents: Sequence[Agent]
@@ -96,3 +137,5 @@ class PlannerSetup:
     existing_plan: ExistingPlan | None
     context: Context = field(default_factory=Context)
     agent_in_progress: str | None = None
+    approved_call: AgentProposedCall | None = None
+    approval_answer: ApprovalAnswer | None = None

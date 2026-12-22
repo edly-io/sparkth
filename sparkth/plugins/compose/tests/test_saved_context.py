@@ -13,7 +13,8 @@ from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.lib.models import User
 from sparkth.lib.rag import DocumentChunk, DocumentChunkLink, DocumentSections, SectionRef, SectionSelection
 from sparkth.plugins.compose.models import Message
-from sparkth.plugins.compose.planner import PlannerSetup, TurnRouting
+from sparkth.plugins.compose.planner import PlannerSetup
+from sparkth.plugins.compose.planner.types import NonStreamedReply, TurnRouting
 from sparkth.plugins.compose.routes.utils import get_saved_value_or_none
 from sparkth.plugins.compose.tests.helpers import (
     build_conversation_turn_url,
@@ -91,7 +92,7 @@ def test_a_saved_context_that_cant_be_read_has_none(stored: object) -> None:
     assert get_saved_value_or_none(messages, "context_documents", CONTEXT_DOCUMENTS) is None
 
 
-async def _add_the_nucleus_section(*args: object, planner_setup: PlannerSetup) -> dict[str, object]:
+async def _add_the_nucleus_section(*args: object, planner_setup: PlannerSetup) -> NonStreamedReply:
     """Stand in for a turn whose document step selected the Nucleus section.
 
     Args:
@@ -102,7 +103,7 @@ async def _add_the_nucleus_section(*args: object, planner_setup: PlannerSetup) -
         The turn's reply.
     """
     await planner_setup.context.documents.add_selected_sections(SELECTION)
-    return {"content": "Here is the summary.", "metadata": {}, "routing": TurnRouting()}
+    return NonStreamedReply("Here is the summary.", {}, TurnRouting(), (), (), (), False)
 
 
 async def test_sections_a_reply_drew_on_are_in_the_context_of_the_next_message(
@@ -119,7 +120,7 @@ async def test_sections_a_reply_drew_on_are_in_the_context_of_the_next_message(
     )
     session.add(DocumentChunkLink(document_id=10, chunk_id=1))
     await session.commit()
-    reply = {"content": "Here is the quiz.", "metadata": {}, "routing": TurnRouting()}
+    reply = NonStreamedReply("Here is the quiz.", {}, TurnRouting(), (), (), (), False)
     turn = AsyncMock()
 
     with (

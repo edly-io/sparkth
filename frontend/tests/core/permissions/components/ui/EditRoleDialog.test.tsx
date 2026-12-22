@@ -7,8 +7,12 @@ import { EditRoleDialog } from "@/core/permissions/components/ui/EditRoleDialog"
 
 const ROLE = { name: "Grader", description: "Marks submissions." };
 
-function renderDialog(onSave = vi.fn().mockResolvedValue(undefined), onClose = vi.fn()) {
-  renderWithIntl(<EditRoleDialog open role={ROLE} onSave={onSave} onClose={onClose} />);
+function renderDialog(
+  onSave = vi.fn().mockResolvedValue(undefined),
+  onClose = vi.fn(),
+  role = ROLE,
+) {
+  renderWithIntl(<EditRoleDialog open role={role} onSave={onSave} onClose={onClose} />);
   return { onSave, onClose };
 }
 
@@ -29,6 +33,18 @@ describe("EditRoleDialog", () => {
     expect(save).toBeDisabled();
     await userEvent.type(screen.getByLabelText("Name"), "Reviewer");
     expect(save).toBeEnabled();
+  });
+
+  it("counts a name stored with spaces around it as unchanged", () => {
+    renderDialog(undefined, undefined, { name: " Grader ", description: " Marks submissions. " });
+
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  it("names no description for the dialog, having none", () => {
+    renderDialog();
+
+    expect(screen.getByRole("dialog")).not.toHaveAttribute("aria-describedby");
   });
 
   it("saves only what changed, trimmed, then closes", async () => {

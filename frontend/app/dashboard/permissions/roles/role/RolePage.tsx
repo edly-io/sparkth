@@ -9,7 +9,7 @@ import { useRoleEditor } from "@/app/dashboard/permissions/roles/role/hooks";
 import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
 import { Button } from "@/core/components/ui/Button";
-import { Spinner } from "@/core/components/ui/Spinner";
+import { PageSpinner, SectionSpinner } from "@/core/components/ui/Spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/Tabs";
 import { createRole, deleteRole } from "@/core/permissions/client";
 import { PermissionsBreadcrumb } from "@/core/permissions/components/layout/PermissionsBreadcrumb";
@@ -18,7 +18,8 @@ import { DeleteRoleDialog } from "@/core/permissions/components/ui/DeleteRoleDia
 import { EditRoleDialog } from "@/core/permissions/components/ui/EditRoleDialog";
 import { RiskChips } from "@/core/permissions/components/ui/RiskChips";
 import { RoleAssignees } from "@/core/permissions/components/ui/RoleAssignees";
-import { RoleHistory } from "@/core/permissions/components/ui/RoleHistory";
+import { AuditHistory } from "@/core/permissions/components/ui/AuditHistory";
+import { RoleHistoryEvent } from "@/core/permissions/components/ui/RoleHistoryEvent";
 import { AutomaticRoleBadge, RoleTypeBadge } from "@/core/permissions/components/ui/RoleBadges";
 import { RolePermissionList } from "@/core/permissions/components/ui/RolePermissionList";
 import { usePermissionList, useRoleAccess } from "@/core/permissions/hooks";
@@ -32,15 +33,24 @@ import { usePermissionCheck } from "@/lib/permissions/hooks";
 const TABS = ["permissions", "assignees", "history"] as const;
 
 /**
- * One role's page, for the role named by `?id=`, with three tabs: permissions, assignees and history.
- * The history tab shows only on a custom role, to someone who can read the audit log.
+ * One role's page, for the role named by `?id=`. It starts afresh when the address names another
+ * role, so nothing left open carries over.
  */
 export default function RolePage() {
+  const roleId = useIdParam("id");
+  return <RoleDetails key={roleId} roleId={roleId} />;
+}
+
+/**
+ * One role's heading and actions, then its permissions, its assignees and its history on tabs. The
+ * history tab shows only on a custom role, to someone who can read the audit log. What the
+ * signed-in user may do decides the actions and edits it offers.
+ */
+function RoleDetails({ roleId }: { roleId: number | null }) {
   const t = useTranslations("permissions.roles.detail");
   const tPermissions = useTranslations("permissions");
   const { token } = useAuth();
   const router = useRouter();
-  const roleId = useIdParam("id");
   const { state, changed, setChecked, saveChecked, saveDetails } = useRoleEditor(roleId);
   const [editing, setEditing] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
@@ -55,9 +65,6 @@ export default function RolePage() {
     usePermissionCheck(roleId === null ? null : token, "audit.read", { scope: "global" }) ===
     "allowed";
 
-  // Another role opens on its permissions, whichever tab the last one was left on.
-  useEffect(() => setTab("permissions"), [roleId]);
-
   useEffect(() => loadPermissionList(), [loadPermissionList]);
 
   switch (state.status) {
@@ -66,11 +73,7 @@ export default function RolePage() {
     case "failed":
       return <Alert severity="error">{t("loadFailed")}</Alert>;
     case "loading":
-      return (
-        <div className="flex justify-center py-24">
-          <Spinner />
-        </div>
-      );
+      return <PageSpinner />;
   }
 
   const { role, checked, saveStatus } = state;
@@ -186,13 +189,7 @@ export default function RolePage() {
         </TabsContent>
         <TabsContent value="permissions">
           {permissionList.status === "loading" && (
-            <div
-              role="status"
-              aria-label={t("permissionsLoading")}
-              className="flex justify-center py-8"
-            >
-              <Spinner size="md" />
-            </div>
+            <SectionSpinner label={t("permissionsLoading")} />
           )}
           {permissionList.status === "failed" && (
             <Alert severity="error">{t("permissionsFailed")}</Alert>
@@ -231,9 +228,17 @@ export default function RolePage() {
         </TabsContent>
         {showHistory && (
           <TabsContent value="history">
-            <RoleHistory
-              roleId={role.id}
-              permissions={permissionList.status === "loaded" ? permissionList.permissions : []}
+            <AuditHistory
+              targetType="role"
+              targetId={String(role.id)}
+              label={t("history.label")}
+              empty={t("history.empty")}
+              renderMessage={(event) => (
+                <RoleHistoryEvent
+                  event={event}
+                  permissions={permissionList.status === "loaded" ? permissionList.permissions : []}
+                />
+              )}
             />
           </TabsContent>
         )}

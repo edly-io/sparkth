@@ -26,10 +26,14 @@ class Tool:
     that consumes the hook (the FastMCP server and Compose's agents)
     records the tool call without instrumenting each consumer. Wrapping
     preserves the handler's name, docstring, and generated input schema.
+
+    ``approval_required`` marks a tool whose calls should wait for a person's approval. The MCP server
+    runs a marked tool like any other.
     """
 
     handler: Callable[..., Any]
     category: str | None = None
+    approval_required: bool = False
 
     def __post_init__(self) -> None:
         self.handler = audited_tool(self.handler)
