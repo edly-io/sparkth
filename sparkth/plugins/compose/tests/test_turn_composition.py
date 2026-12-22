@@ -167,7 +167,10 @@ class TestTheAttachedDocuments:
         ):
             await _turn(client, config_id, conversation_uuid)
 
-        listing = f"{ATTACHED_DOCUMENTS_HEADING}\n- {documents[0].id}: Biology.pdf\n- {documents[1].id}: Draft.pdf"
+        listing = (
+            f"<conversation_context>\n{ATTACHED_DOCUMENTS_HEADING}\n"
+            f"- {documents[0].id}: Biology.pdf\n- {documents[1].id}: Draft.pdf\n</conversation_context>"
+        )
         assert {"role": "user", "content": listing} in turn.await_args_list[-1].args[0]
 
     async def test_the_turn_binds_only_the_attached_documents_as_readable(

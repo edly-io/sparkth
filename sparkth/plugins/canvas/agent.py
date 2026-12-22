@@ -14,7 +14,7 @@ CANVAS_AGENT = Agent(
         "and deletes their modules, module items, pages, quizzes and quiz questions. It can't change "
         "or delete a course itself."
     ),
-    prompt=read_asset(__file__, "prompt.txt"),
+    prompt=read_asset(__file__, "prompt.md"),
     status=gettext_noop("Working on Canvas…"),
     tools=tuple(CANVAS_TOOLS),
 )
