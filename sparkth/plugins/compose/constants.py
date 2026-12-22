@@ -24,11 +24,11 @@ UPLOADED_FILES_TTL_SECONDS = 24 * 60 * 60
 # An SSE comment line: clients ignore it, and it keeps an idle stream from looking dead to a proxy.
 SSE_HEARTBEAT = ": keepalive\n\n"
 
-SYSTEM_PROMPT_SKELETON = read_asset(__file__, "system_prompt_skeleton.txt")
-PLANNER_PROMPT = read_asset(__file__, "planner/prompt.txt")
-PLANNER_EXISTING_PLAN = read_asset(__file__, "planner/load_existing_plan.txt")
+SYSTEM_PROMPT_SKELETON = read_asset(__file__, "system_prompt_skeleton.md")
+PLANNER_PROMPT = read_asset(__file__, "planner/prompt.md")
+PLANNER_EXISTING_PLAN = read_asset(__file__, "planner/load_existing_plan.md")
 # What an agent is asked when it carries out a step of a plan: which step it is, and its request.
-PLANNER_STEP_REQUEST = read_asset(__file__, "planner/plan_step_request.txt")
+PLANNER_STEP_REQUEST = read_asset(__file__, "planner/plan_step_request.md")
 # What an agent without a structured reply is asked outside a plan: how to end the request, and the request.
 PLANNER_DIRECT_REQUEST = read_asset(__file__, "planner/direct_request.md")
 

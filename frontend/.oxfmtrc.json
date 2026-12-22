@@ -1,5 +1,6 @@
 {
   "ignorePatterns": [
+    "CLAUDE.md",
     "lib/api/generated.ts",
     "core/permissions/permissions.ts",
     "plugins/*/src/permissions.ts"

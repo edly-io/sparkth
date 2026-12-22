@@ -81,7 +81,7 @@ async def _fake_stream() -> AsyncGenerator[str, None]:
 def _other_supported_language_names(excluding_tag: str) -> set[str]:
     """Names of every supported language other than ``excluding_tag``.
 
-    Backs a negative control for the fallback test: the template's OUTPUT LANGUAGE
+    Backs a negative control for the fallback test: the template's output language
     section also carries the unconditional literal "...not a literal translation of
     English phrasing", so asserting only that the expected language's name is present
     cannot tell the true default apart from some other valid tag landing here by

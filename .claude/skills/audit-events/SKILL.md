@@ -1,6 +1,6 @@
 ---
 name: audit-events
-description: Use when adding, changing or removing a Sparkth audit event: recording an authentication, credential, account, permission, plugin-config, corpus or AI action in the audit trail, filling a gap where a security-relevant action leaves no record, changing an existing audit event's snapshot, target, outcome or transaction, or touching sparkth/lib/audit. Also when deciding whether something belongs in audit or analytics.
+description: Use when adding, changing or removing a Sparkth audit event. Also when deciding whether something belongs in audit or analytics.
 ---
 
 # Audit Events
