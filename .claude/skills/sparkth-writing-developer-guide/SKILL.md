@@ -40,7 +40,9 @@ which file to open.
 - For a made-up code examples, name things `Foo` and `Bar`.
 - NEVER write history, e.g "previously", "now", "refactored", and ticket or PR numbers.
 - NEVER refer to a previous implementation.
-- NEVER refer to a past or current PR, a past commit, external documentation or a migration file.
+- NEVER refer to a ticket, a PR or its description, a commit, a migration file, or a document the team wrote for
+  research or brainstorming.
+- A link to the public documentation of a library, a tool or a standard is fine, e.g `next-intl` or an RFC.
 - Keep every line under 120 characters. Wrap prose across lines and never break inside inline code. Tables,
   URLs and code blocks are exempt.
 
