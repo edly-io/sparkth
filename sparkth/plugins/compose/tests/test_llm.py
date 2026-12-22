@@ -27,11 +27,14 @@ from sparkth.lib.testing import AddTranslation, ScriptedChatModel
 from sparkth.plugins.compose.constants import (
     MAX_REJECTED_PLANNER_CALLS,
     MAX_STEPS_PER_TURN,
+    PLAN_WAITING_NOTICE,
     REFUSAL_MESSAGE,
+    REPORT_STEP_OUTCOME_CALLBACK_NAME,
     SECTIONS_ADDED_HEADING,
     STEP_NOT_FINISHED_NOTICE,
     STEP_RESULT_HEADING,
 )
+from sparkth.plugins.compose.enums import StepOutcome
 from sparkth.plugins.compose.lib.constants import DROP_PLAN_TOOL_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.plugins.compose.lib.hooks import AgentStructuredReply
 from sparkth.plugins.compose.llm import complete_turn, stream_turn
@@ -1004,6 +1007,27 @@ async def test_a_turn_about_something_else_leaves_the_existing_plan_waiting(monk
     response = await complete_turn(TURN, provider, 50, planner_setup=turn)
 
     assert response.metadata["plan"] == asdict(existing_plan)
+
+
+@pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
+@pytest.mark.parametrize("outcome", [StepOutcome.FINISHED, StepOutcome.FAILED])
+async def test_a_turn_about_something_else_ends_by_telling_the_author_the_existing_plan_waits(
+    outcome: StepOutcome, stream: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    report = {"name": REPORT_STEP_OUTCOME_CALLBACK_NAME, "args": {"outcome": outcome}, "id": "callback"}
+    answer = AIMessage("Here is what I found.", tool_calls=[report])
+    provider = _provider(ScriptedChatModel(messages=iter([answer])), monkeypatch)
+    existing_plan = ExistingPlan(WRITE_THEN_BUILD, current_step=1)
+    turn = _planned_turn(_calling(OTHER_AGENT.name, {"request": "List the courses"}), existing_plan=existing_plan)
+
+    if stream:
+        events = stream_turn(TURN, provider, 50, planner_setup=turn)
+        shown = "".join([event["content"] async for event in events if event["type"] == "token"])
+    else:
+        shown = (await complete_turn(TURN, provider, 50, planner_setup=turn)).content
+
+    waiting = PLAN_WAITING_NOTICE.format(number=2, total=2, task="Build it")
+    assert shown == f"Here is what I found.\n\n{waiting}"
 
 
 async def test_a_turn_whose_planner_drops_the_existing_plan_saves_none(monkeypatch: pytest.MonkeyPatch) -> None:

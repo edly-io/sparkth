@@ -28,6 +28,7 @@ from sparkth.plugins.compose.planner.middleware import (
     enforce_rejected_call_limit,
     enforce_step_limit,
     first_hand_off_only,
+    notify_author_of_waiting_plan,
     record_denied_agent_calls,
     route_to_agent_in_progress,
     wait_for_author_while_step_in_progress,
@@ -128,6 +129,8 @@ def build_planner(
         enforce_plan(existing_plan),
         append_context(context),
     ]
+    if existing_plan is not None:
+        middleware.append(notify_author_of_waiting_plan(existing_plan))
     if agent_in_progress in agent_names:
         middleware.insert(0, route_to_agent_in_progress(agent_in_progress, existing_plan))
     return create_agent(
