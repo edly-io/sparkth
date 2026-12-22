@@ -11,6 +11,7 @@ from pydantic import NonNegativeInt
 
 from sparkth.lib.analytics import AnalyticsEventSchema
 from sparkth.lib.audit import ToolFailureKind
+from sparkth.plugins.compose.enums import ApprovalAnswer
 
 
 class ComposeConversationStarted(AnalyticsEventSchema):
@@ -83,6 +84,21 @@ class ComposeTurnServedV2(ComposeTurnServed):
 
     routed_to_agent_in_progress: bool = False
     returned_to_planner: bool = False
+
+
+class ComposeTurnServedV3(ComposeTurnServedV2):
+    """``compose.turn_served`` with the turn's part in the approval of a proposed call.
+
+    Attributes:
+        call_proposed: Whether the turn ended on a question about a proposed call.
+        approval_answer: How the author's message answered the question of the turn before. None when no call
+            was waiting.
+    """
+
+    version = 3
+
+    call_proposed: bool = False
+    approval_answer: ApprovalAnswer | None = None
 
 
 class ToolOutcome(StrEnum):

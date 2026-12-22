@@ -1,0 +1,29 @@
+import { describe, it, expect } from "vitest";
+import { screen } from "@testing-library/react";
+import { renderWithIntl } from "@/tests/intl";
+import { GroupHeader } from "@/core/permissions/components/ui/GroupHeader";
+import type { GroupResponse } from "@/core/permissions/types";
+
+const staff: GroupResponse = {
+  id: 1,
+  name: "CS staff",
+  description: "Computer science instructors.",
+  member_count: 12,
+  role_count: 1,
+};
+
+describe("GroupHeader", () => {
+  it("names the group in a heading, with its description", () => {
+    renderWithIntl(<GroupHeader group={staff} />);
+
+    expect(screen.getByRole("heading", { level: 1, name: "CS staff" })).toBeInTheDocument();
+    expect(screen.getByText("Computer science instructors.")).toBeInTheDocument();
+  });
+
+  it("shows only the name when the group has no description", () => {
+    renderWithIntl(<GroupHeader group={{ ...staff, description: null }} />);
+
+    const heading = screen.getByRole("heading", { level: 1, name: "CS staff" });
+    expect(heading.parentElement).toHaveTextContent(/^CS staff$/);
+  });
+});

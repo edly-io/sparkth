@@ -3,6 +3,8 @@
 Schemas live in :mod:`~sparkth.plugins.compose.analytics.events`, the emission helpers and
 scheduling surfaces in :mod:`~sparkth.plugins.compose.analytics.utils`. Both are re-exported
 here, which is what every call site imports from.
+The records the events are emitted from live in :mod:`~sparkth.plugins.compose.analytics.types` and are
+imported from there.
 """
 
 from sparkth.plugins.compose.analytics.events import (
@@ -19,6 +21,7 @@ from sparkth.plugins.compose.analytics.events import (
     ComposeTurnFailed,
     ComposeTurnServed,
     ComposeTurnServedV2,
+    ComposeTurnServedV3,
     ScopeVerdict,
     SearchResult,
     StopPoint,
@@ -26,10 +29,8 @@ from sparkth.plugins.compose.analytics.events import (
     TurnFailureCause,
 )
 from sparkth.plugins.compose.analytics.utils import (
-    AnalyticsAttribution,
     ComposeAttachmentAnalytics,
     ComposeTurnAnalytics,
-    ExecutedTool,
     as_utc,
     emit_documents_detached,
     emit_rag_search_completed,
@@ -40,7 +41,6 @@ from sparkth.plugins.compose.analytics.utils import (
 )
 
 __all__ = [
-    "AnalyticsAttribution",
     "ComposeAttachmentAnalytics",
     "ComposeAttachmentUnusable",
     "ComposeConversationStarted",
@@ -56,7 +56,7 @@ __all__ = [
     "ComposeTurnFailed",
     "ComposeTurnServed",
     "ComposeTurnServedV2",
-    "ExecutedTool",
+    "ComposeTurnServedV3",
     "ScopeVerdict",
     "SearchResult",
     "StopPoint",

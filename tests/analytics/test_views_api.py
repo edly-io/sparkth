@@ -9,7 +9,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.models.user import User
 from sparkth.lib.analytics import ViewConfig, create_view
-from sparkth.lib.testing import grant_global_permission
+from sparkth.lib.permissions.scopes import USER
+from sparkth.lib.testing import grant_global_permission, grant_permission_at_scope
 
 URL = "/api/v1/analytics/views"
 CONFIG = {
@@ -123,6 +124,17 @@ async def test_views_forbidden_without_user_read(
     client: AsyncClient, session: AsyncSession, current_user: User
 ) -> None:
     await _users(session, user_read=False)
+
+    assert (await client.get(URL)).status_code == 403
+    assert (await client.post(URL, json={"name": "Logins", "config": CONFIG})).status_code == 403
+
+
+async def test_views_refuse_user_read_on_one_user(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    """Saved views belong to Explore, so ``user.read`` on one user is not enough."""
+    await _users(session, user_read=False)
+    await grant_permission_at_scope(session, 1, "user.read", USER, "2")
 
     assert (await client.get(URL)).status_code == 403
     assert (await client.post(URL, json={"name": "Logins", "config": CONFIG})).status_code == 403

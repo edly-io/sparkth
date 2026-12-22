@@ -16,7 +16,7 @@ from sparkth.plugins.compose.constants import (
     MAX_UPLOADED_FILE_TEXT_CHARS,
     UPLOADED_FILES_TTL_SECONDS,
 )
-from sparkth.plugins.compose.planner import TurnRouting
+from sparkth.plugins.compose.planner.types import NonStreamedReply, TurnRouting
 from sparkth.plugins.compose.schemas import UploadedFile
 from sparkth.plugins.compose.tests.helpers import (
     build_conversation_turn_url,
@@ -33,7 +33,7 @@ async def _complete_turn(
     client: AsyncClient, config_id: int, conversation_uuid: str, text: str, files: Sequence[Mapping[str, object]]
 ) -> tuple[list[dict[str, object]], list[UploadedFile]]:
     """Send one turn and return the messages the turn was given, then the files in its context."""
-    reply = {"content": "Here is the outline.", "metadata": {}, "routing": TurnRouting()}
+    reply = NonStreamedReply("Here is the outline.", {}, TurnRouting(), (), (), (), False)
     with (
         patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=MagicMock()),
         patch("sparkth.plugins.compose.routes.utils.turn.complete_turn", new=AsyncMock(return_value=reply)) as turn,

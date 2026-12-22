@@ -26,10 +26,11 @@ export function StepActions({
   cancelHref,
 }: StepActionsProps) {
   const t = useTranslations("permissions.assign");
+  const tForm = useTranslations("permissions.form");
   return (
     <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-border pt-5">
       <Button asChild variant="ghost" size="sm" className="border border-border">
-        <Link href={cancelHref}>{t("cancel")}</Link>
+        <Link href={cancelHref}>{tForm("cancel")}</Link>
       </Button>
       {onBack && (
         <Button variant="ghost" size="sm" onClick={onBack}>

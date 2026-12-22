@@ -4,15 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
+import { Avatar } from "@/core/components/ui/Avatar";
 import { Button } from "@/core/components/ui/Button";
 import type { AssigneeRoles } from "@/core/permissions/assignees";
-import { AssigneeAvatar } from "@/core/permissions/components/ui/AssigneeAvatar";
 import { Badge } from "@/core/permissions/components/ui/Badge";
 import { AutomaticRoleBadge } from "@/core/permissions/components/ui/RoleBadges";
 import { useScopeLabel } from "@/core/permissions/hooks";
 import { getRolePath } from "@/core/permissions/paths";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
-import { getStoredScope } from "@/core/permissions/scopes";
+import { getPluginScope, getStoredScope } from "@/core/permissions/scopes";
 import type { RoleAssignmentResponse } from "@/core/permissions/types";
 
 /**
@@ -29,6 +29,7 @@ function AssigneeRows({
   onRevoke?: (assignment: RoleAssignmentResponse) => void;
 }) {
   const t = useTranslations("permissions.people");
+  const tList = useTranslations("permissions.list");
   const format = useFormatter();
   const getScopeLabel = useScopeLabel();
   const [isOpen, setIsOpen] = useState(false);
@@ -65,7 +66,7 @@ function AssigneeRows({
         </td>
         <th scope="row" className="px-4 py-3 font-normal">
           <div className="flex items-center gap-3">
-            <AssigneeAvatar name={assignee.name} isGroup={false} />
+            <Avatar name={assignee.name} />
             <div className="min-w-0 break-words">
               <p className="font-semibold text-foreground">{assignee.name}</p>
               <p className="text-xs text-muted-foreground">@{assignee.username}</p>
@@ -100,7 +101,7 @@ function AssigneeRows({
             {t("how")}
           </th>
           <th scope="col" className="px-4 py-2 font-medium">
-            {t("since")}
+            {tList("since")}
           </th>
           {onRevoke && (
             <th scope="col" className="px-4 py-2">
@@ -126,9 +127,12 @@ function AssigneeRows({
             </th>
             <td className="px-4 py-2.5">
               <p className="font-medium text-foreground">{getScopeLabel(assignment.scope)}</p>
-              <code className="break-all text-xs text-muted-foreground">
-                {getStoredScope(assignment.scope, assignment.scope_object_id)}
-              </code>
+              {/* A plugin scope's object id, such as a conversation's, means nothing to a reader. */}
+              {getPluginScope(assignment.scope) === null && (
+                <code className="break-all text-xs text-muted-foreground">
+                  {getStoredScope(assignment.scope, assignment.scope_object_id)}
+                </code>
+              )}
             </td>
             <td className="px-4 py-2.5">
               {assignment.source === "user" && (

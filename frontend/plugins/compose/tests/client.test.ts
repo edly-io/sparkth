@@ -208,7 +208,7 @@ describe("listConversations", () => {
     const spy = mockFetch({ conversations });
     const controller = new AbortController();
 
-    const result = await listConversations(TOKEN, controller.signal);
+    const result = await listConversations(TOKEN, { signal: controller.signal });
 
     const request = sentRequest(spy);
     expect(new URL(request.url).pathname).toBe("/api/v1/compose/conversations");
@@ -220,6 +220,14 @@ describe("listConversations", () => {
     mockFetch({});
 
     await expect(listConversations(TOKEN)).resolves.toEqual([]);
+  });
+
+  it("asks for one owner's conversations when given an owner", async () => {
+    const spy = mockFetch({ conversations: [] });
+
+    await listConversations(TOKEN, { ownerId: 7 });
+
+    expect(new URL(sentRequest(spy).url).searchParams.get("owner_id")).toBe("7");
   });
 
   it("throws with the status code on non-ok response", async () => {
