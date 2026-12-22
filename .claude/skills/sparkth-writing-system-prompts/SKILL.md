@@ -197,11 +197,13 @@ When their message carries on with it, give every call the number of the step it
 ```
 Better:
 ```markdown
-In an earlier message the author was shown the plan below.
+In an earlier message the author was shown the plan, written in the "Plan" section.
 
 ## When the author continues the plan
 
 Give each call its step number.
+
+## Plan
 
 <plan>
 {steps}
