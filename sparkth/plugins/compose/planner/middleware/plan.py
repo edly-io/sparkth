@@ -17,6 +17,7 @@ from sparkth.plugins.compose.constants import (
     REJECT_SECOND_PLAN,
     REJECT_STEP_AFTER_PLAN,
     REJECT_STEP_NOT_NEXT,
+    REJECT_STEP_WHILE_PLAN_WAITS,
 )
 from sparkth.plugins.compose.enums import StepOutcome, TurnEventType
 from sparkth.plugins.compose.lib.constants import REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
@@ -64,9 +65,20 @@ def _get_first_step_number(messages: list[AnyMessage], pending_number: int | Non
 
 
 def get_plan(messages: list[AnyMessage], existing_plan: ExistingPlan | None, pending_number: int | None) -> Plan | None:
-    """The plan the turn follows, if any: the one it showed, or ``existing_plan``, a plan from an
-    earlier message, when its first step carries that on. ``pending_number`` is the step number of
-    the call being checked."""
+    """Get the plan the turn follows.
+
+    - A turn that showed a plan follows that plan.
+    - A turn whose first step names a step of ``existing_plan`` follows ``existing_plan``.
+    - A turn in which an agent returned the author's message to the planner follows no existing plan.
+
+    Args:
+        messages: The planner's conversation so far.
+        existing_plan: A plan from an earlier message that isn't finished, or None.
+        pending_number: The step number of the call being checked, or None when the call gives none.
+
+    Returns:
+        The plan, or None when the turn follows none.
+    """
     step_results = get_step_results(messages)
 
     # No step runs before the turn's own plan is shown, so its next step is the count of steps run plus one.
@@ -78,6 +90,10 @@ def get_plan(messages: list[AnyMessage], existing_plan: ExistingPlan | None, pen
     # names none leaves the plan aside for the whole turn.
     first = _get_first_step_number(messages, pending_number)
     if existing_plan is None or first is None:
+        return None
+
+    # The existing plan waits as the message returned by an agent is about something else
+    if any(get_outcome_or_none(result) is StepOutcome.RETURNED_TO_PLANNER for result in step_results):
         return None
 
     # Once carried on, its steps run in order from the first one the turn ran.
@@ -126,6 +142,8 @@ def enforce_plan(existing_plan: ExistingPlan | None) -> AgentMiddleware[Any, Any
     - A turn shows at most one plan, before its first step.
     - A turn continues the existing plan when its first step names one of that plan's steps. A first
       step that names none leaves the existing plan aside for the whole turn.
+    - After an agent returned the author's message, an existing plan the turn was carrying on waits.
+    - While that plan waits, a call that names a step is rejected for the rest of the turn.
     - With a plan, every hand-off names the step it carries out. The steps run in order, each by the
       agent the plan gave it to.
     - An agent carrying out a step of a plan is told which step it is and its task, and to do only that step.
@@ -153,16 +171,20 @@ def enforce_plan(existing_plan: ExistingPlan | None) -> AgentMiddleware[Any, Any
             return await handler(request)
 
         # The agent has said the message is not its work.
-        if any(
-            result.name == tool_name and get_outcome_or_none(result) is StepOutcome.RETURNED_TO_PLANNER
-            for result in step_results
-        ):
+        returned_by = {
+            result.name for result in step_results if get_outcome_or_none(result) is StepOutcome.RETURNED_TO_PLANNER
+        }
+        if tool_name in returned_by:
             return _rejected_call(request, REJECT_AGENT_RETURNED_MESSAGE)
 
-        # Without a plan every call runs.
+        # Without a plan every call runs, but for a step of the existing plan that the turn was carrying
+        # on when an agent returned the message.
         step_number = get_step_number(call)
         plan = get_plan(messages, existing_plan, step_number)
         if plan is None:
+            was_carried_on = existing_plan is not None and _get_first_step_number(messages, None) is not None
+            if returned_by and was_carried_on and step_number is not None:
+                return _rejected_call(request, REJECT_STEP_WHILE_PLAN_WAITS)
             return await handler(request)
 
         # With a plan, the call must name a step that may run next, and the plan must have given that

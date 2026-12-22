@@ -869,9 +869,12 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   run once its agent reported it finished: a step in progress, one that failed and one its agent
   returned to the planner have not. A later message carries the plan on from the step it is at: the one after it
   when it has run, and that step itself when it hasn't. When a step's agent returns the message to the
-  planner, the planner may go on to the step after it. A message that doesn't carry the plan on, such as one
-  about something else or a question about why a step could not be done, leaves it as it was, for a
-  later message to carry on. The plan ends only when the author asks to stop it, which the planner
+  planner, the plan waits for the rest of that turn. The planner may hand the message to another agent
+  outside the plan, and a call that names a step is rejected. A message that doesn't carry the plan on,
+  e.g. one about something else or a question about why a step could not be done, leaves it as it was,
+  for a later message to carry on. When an agent worked on such a message, the reply ends with a note
+  Compose writes, not the planner, that says which step the plan waits at. The note is left out while
+  that agent waits for the author. The plan ends only when the author asks to stop it, which the planner
   does with its `drop_plan` tool. No message
   carries the plan on while a step left is for an agent that is no longer enabled. A message that
   reaches its limit as the planner asks for the plan's next step ends with a note Compose writes,
