@@ -61,7 +61,7 @@ class TestTheAttachedDocuments:
         assert [m["content"] for m in messages] == [
             "hello",
             "hi",
-            f"{ATTACHED_DOCUMENTS_HEADING}\n- 1: a.pdf\n- 2: b.pdf",
+            f"<conversation_context>\n{ATTACHED_DOCUMENTS_HEADING}\n- 1: a.pdf\n- 2: b.pdf\n</conversation_context>",
             "summarise them",
         ]
 

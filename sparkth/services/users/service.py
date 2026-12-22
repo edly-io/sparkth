@@ -17,13 +17,25 @@ async def get_usernames(session: AsyncSession, user_ids: Collection[int]) -> dic
     return {user_id: username for user_id, username in rows if user_id is not None}
 
 
-async def list_users(identifier: str | None, session: AsyncSession, *, limit: int, offset: int) -> list[User]:
+async def list_users(
+    identifier: str | None, user_ids: set[int] | None, session: AsyncSession, *, limit: int, offset: int
+) -> list[User]:
     """Return a page of active users ordered by username.
 
-    ``identifier`` keeps the users whose name, username or email contains it, ignoring case and
-    treating ``%`` and ``_`` as plain characters.
+    Args:
+        identifier: Text a user's name, username or email must contain, ignoring case, with ``%`` and
+            ``_`` as plain characters. ``None`` or empty leaves this filter off.
+        user_ids: The users to keep, or ``None`` to keep every user.
+        session: The database session to read through.
+        limit: The most users to return.
+        offset: How many users to skip.
+
+    Returns:
+        The users on the page, empty when none match.
     """
     query = select(User).where(col(User.is_deleted).is_(False))
+    if user_ids is not None:
+        query = query.where(col(User.id).in_(user_ids))
     if identifier:
         query = query.where(
             or_(

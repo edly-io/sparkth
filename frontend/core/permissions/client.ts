@@ -1,7 +1,10 @@
 import { api, bearer, call, type paths } from "@/lib/api";
 import type {
+  GroupCreate,
+  GroupMemberResponse,
   GroupResponse,
   GroupRoleAssignmentResponse,
+  GroupUpdate,
   PermissionResponse,
   RoleAssignmentListResponse,
   RoleCreate,
@@ -32,6 +35,116 @@ export async function getRole(token: string, roleId: number): Promise<RoleRespon
 export async function listGroups(token: string): Promise<GroupResponse[]> {
   return call<GroupResponse[]>(() =>
     api.GET("/api/v1/permissions/groups", { headers: bearer(token) }),
+  );
+}
+
+/** Creates a group with no members or roles, and returns it. */
+export async function createGroup(token: string, group: GroupCreate): Promise<GroupResponse> {
+  return call<GroupResponse>(() =>
+    api.POST("/api/v1/permissions/groups", { body: group, headers: bearer(token) }),
+  );
+}
+
+/** One group, with how many members and roles it has. */
+export async function getGroup(token: string, groupId: number): Promise<GroupResponse> {
+  return call<GroupResponse>(() =>
+    api.GET("/api/v1/permissions/groups/{group_id}", {
+      params: { path: { group_id: groupId } },
+      headers: bearer(token),
+    }),
+  );
+}
+
+/** The page of a group's members to load: how many, and how many to skip. */
+export type GroupMemberPageQuery = NonNullable<
+  paths["/api/v1/permissions/groups/{group_id}/members"]["get"]["parameters"]["query"]
+>;
+
+/** One page of a group's members, oldest first. */
+export async function listGroupMembers(
+  token: string,
+  groupId: number,
+  page: GroupMemberPageQuery,
+): Promise<GroupMemberResponse[]> {
+  return call<GroupMemberResponse[]>(() =>
+    api.GET("/api/v1/permissions/groups/{group_id}/members", {
+      params: { path: { group_id: groupId }, query: page },
+      headers: bearer(token),
+    }),
+  );
+}
+
+/** The part of a group's roles one page asks for. */
+export type GroupRolePageQuery = NonNullable<
+  paths["/api/v1/permissions/groups/{group_id}/roles"]["get"]["parameters"]["query"]
+>;
+
+/** One page of the roles a group holds, oldest first. */
+export async function listGroupRoles(
+  token: string,
+  groupId: number,
+  page: GroupRolePageQuery,
+): Promise<GroupRoleAssignmentResponse[]> {
+  return call<GroupRoleAssignmentResponse[]>(() =>
+    api.GET("/api/v1/permissions/groups/{group_id}/roles", {
+      params: { path: { group_id: groupId }, query: page },
+      headers: bearer(token),
+    }),
+  );
+}
+
+/** Adds users to a group and returns their memberships. Someone already a member stays as they are. */
+export async function addGroupMembers(
+  token: string,
+  groupId: number,
+  userIds: number[],
+): Promise<GroupMemberResponse[]> {
+  return call<GroupMemberResponse[]>(() =>
+    api.POST("/api/v1/permissions/groups/{group_id}/members", {
+      params: { path: { group_id: groupId } },
+      body: { user_ids: userIds },
+      headers: bearer(token),
+    }),
+  );
+}
+
+/** Removes a user from a group. Does nothing to someone who isn't a member. */
+export async function removeGroupMember(
+  token: string,
+  groupId: number,
+  userId: number,
+): Promise<void> {
+  await call(() =>
+    api.DELETE("/api/v1/permissions/groups/{group_id}/members", {
+      params: { path: { group_id: groupId } },
+      body: { user_ids: [userId] },
+      headers: bearer(token),
+    }),
+  );
+}
+
+/** Changes a group's name, its description or both; a field left out of `details` stays as it is. */
+export async function updateGroup(
+  token: string,
+  groupId: number,
+  details: GroupUpdate,
+): Promise<GroupResponse> {
+  return call<GroupResponse>(() =>
+    api.PATCH("/api/v1/permissions/groups/{group_id}", {
+      params: { path: { group_id: groupId } },
+      body: details,
+      headers: bearer(token),
+    }),
+  );
+}
+
+/** Deletes a group, taking its roles away from its members. */
+export async function deleteGroup(token: string, groupId: number): Promise<void> {
+  await call(() =>
+    api.DELETE("/api/v1/permissions/groups/{group_id}", {
+      params: { path: { group_id: groupId } },
+      headers: bearer(token),
+    }),
   );
 }
 

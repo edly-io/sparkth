@@ -1,6 +1,9 @@
 import type {
   ASSIGNMENT_STEPS,
   ASSIGNEE_TYPES,
+  GROUP_HISTORY_MESSAGES,
+  GROUP_TABS,
+  HISTORY_UPDATE_MESSAGES,
   ROLE_HISTORY_MESSAGES,
 } from "@/core/permissions/constants";
 import type { UserSummary } from "@/core/users/client";
@@ -9,6 +12,9 @@ import type { ScopeName } from "@/lib/permissions/names";
 
 export type RoleResponse = Schema<"RoleResponse">;
 export type GroupResponse = Schema<"GroupResponse">;
+export type GroupCreate = Schema<"GroupCreate">;
+export type GroupUpdate = Schema<"GroupUpdate">;
+export type GroupMemberResponse = Schema<"GroupMemberResponse">;
 export type RoleCreate = Schema<"RoleCreate">;
 export type RoleUpdate = Schema<"RoleUpdate">;
 export type PermissionResponse = Schema<"PermissionResponse">;
@@ -34,6 +40,8 @@ export interface Scope {
   /** Which scope, such as `global` or `group`. */
   name: ScopeName;
   object: ScopeObject | null;
+  /** The object picked first for a plugin's scope that has a parent, such as a conversation's owner. */
+  parent?: ScopeObject;
 }
 
 /** A user selected in a picker, by the id and name it needs. */
@@ -47,3 +55,15 @@ export type AssignmentStep = (typeof ASSIGNMENT_STEPS)[number];
 
 /** The catalog key of a message in a role's history. */
 export type RoleHistoryMessage = (typeof ROLE_HISTORY_MESSAGES)[number];
+
+/** The catalog key of a message in a group's history. */
+export type GroupHistoryMessage = (typeof GROUP_HISTORY_MESSAGES)[number];
+
+/** How a change to a name or description reads in a history, and the names it fills in. */
+export interface HistoryUpdateMessage {
+  key: (typeof HISTORY_UPDATE_MESSAGES)[number];
+  values?: { from: string; to: string };
+}
+
+/** One of the group page's tabs. */
+export type GroupTab = (typeof GROUP_TABS)[number];
