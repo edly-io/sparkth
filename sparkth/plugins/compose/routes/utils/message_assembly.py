@@ -10,15 +10,17 @@ from collections.abc import Sequence
 from typing import Any
 
 from sparkth.lib.documents import Document
-from sparkth.plugins.compose.constants import ATTACHED_DOCUMENTS_HEADING
+from sparkth.plugins.compose.constants import ATTACHED_DOCUMENTS_HEADING, CONVERSATION_CONTEXT_TAG
 from sparkth.plugins.compose.models import Message
 from sparkth.plugins.compose.schemas import ConversationTurnRequest
 
 
 def _build_attached_documents_turn(documents: Sequence[Document]) -> dict[str, Any]:
-    """One turn listing ``documents`` by id and name, for the planner and its agents to name them by."""
+    """One turn listing ``documents`` by id and name inside the context tags, for the planner and its agents to name
+    them by."""
     listed = "\n".join(f"- {document.id}: {document.name}" for document in documents)
-    return {"role": "user", "content": f"{ATTACHED_DOCUMENTS_HEADING}\n{listed}"}
+    content = f"<{CONVERSATION_CONTEXT_TAG}>\n{ATTACHED_DOCUMENTS_HEADING}\n{listed}\n</{CONVERSATION_CONTEXT_TAG}>"
+    return {"role": "user", "content": content}
 
 
 def assemble_provider_messages(

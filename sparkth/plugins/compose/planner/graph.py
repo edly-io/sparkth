@@ -22,6 +22,7 @@ from sparkth.plugins.compose.lib.enums import OptionsFence
 from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.planner.middleware import (
     append_context,
+    ask_for_approval,
     end_turn_after_failed_step,
     enforce_plan,
     enforce_rejected_call_limit,
@@ -116,6 +117,7 @@ def build_planner(
     # After-model hooks run in reverse order: a reply is trimmed to one call, then checked against each
     # limit. The before-model hooks run each time before the planner is asked.
     middleware: list[AgentMiddleware[Any, Any, Any]] = [
+        ask_for_approval,
         wait_for_author_while_step_in_progress,
         end_turn_after_failed_step,
         enforce_step_limit(existing_plan),

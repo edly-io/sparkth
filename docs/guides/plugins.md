@@ -491,6 +491,8 @@ A tool is a plugin method registered with the `MCP_TOOLS` hook via a `Tool`
 (`sparkth/lib/mcp/hooks.py`). The tool's **name** is the method name, its **description**
 is the method's docstring, and its input schema is auto-generated from the signature.
 Register each tool in `__init__`; pass an optional `category` to group it.
+Pass `approval_required=True` for a tool whose calls should wait for a person's approval, such as one
+that deletes content. The MCP server runs a marked tool like any other.
 
 ```python
 class MyAppPlugin(SparkthPlugin):
@@ -702,9 +704,9 @@ An `Agent` has seven fields:
 - `title` is the heading the agent appears under, both in the system prompt and in the planner's
   list.
 - `description` is the text the planner reads to decide whether a message is this agent's.
-- `prompt` is plain text inserted into the system prompt as written, so a brace in it needs no
-  escaping. Keep it in the plugin's `assets/` and load it with `read_asset(__file__, "<name>.txt")`
-  from `sparkth.lib.assets`.
+- `prompt` is inserted into the system prompt as written, so a brace in it needs no escaping. Keep it in the plugin's
+  `assets/` as `<name>.md`, written as the `sparkth-writing-system-prompts` skill describes, and load it with
+  `read_asset(__file__, "<name>.md")` from `sparkth.lib.assets`.
 - `status` is the short line the author reads while the agent works, such as "Building your
   activity…". Mark it with `gettext_noop` and translate it in the plugin's catalogs; Compose shows
   it in the author's language.
@@ -795,6 +797,8 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
 - **Agent.** The agent runs on the user's model, with Compose's skeleton wrapped around its
   `prompt`. The skeleton owns the date, the assistant's identity, the output language, and the
   refusal, injection, returning-to-the-planner and offering-choices rules, so a prompt must not repeat them.
+  The skeleton also tells every agent how a call that requires approval goes, and the description of
+  such a tool says that its calls require approval, so a prompt does not explain approval either.
   A prompt holds
   the agent's workflow, plus any language or guardrail rules specific to it. A prompt that shows a
   block of choices as an example takes the block's tag from `OptionsFence` in
@@ -843,6 +847,20 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   no longer one of the author's agents, the planner is asked first, as usual. Outside a plan a step
   never reports an outcome, so a message runs one step unless its agent returns the message to the
   planner.
+  A call an agent makes to a tool that requires approval is not run. The agent's run ends at that call,
+  so an agent proposes one change at a time. A step whose agent proposed a call is in progress. A report
+  of finished or failed made in the same reply does not count, because the change has not been made yet.
+  When another call of the same reply failed, the step has failed and nothing is proposed, because the
+  agent's run has ended and it could not tell the author of the failure.
+  The turn then ends on a question the code writes after the agent's reply. The question shows the
+  proposed call in a fenced block tagged `proposed-call` and the tool's name, with the arguments in full
+  as JSON, and offers the choices Confirm and Cancel. The chat shows the block collapsed under the tool's
+  name. The proposed call is saved with the reply as `agent_proposed_call`.
+  When the author's next message is the Confirm choice, the saved call is approved. It runs with the
+  saved arguments, as an ordinary tool call of the agent in progress, before its model is asked. The
+  agent then sees the call's result and can propose its next change. Any other message approves
+  nothing, and so does Confirm once that agent is no longer one of the author's agents. A step whose
+  approved call failed stays in progress.
   The plan isn't part of the reply's text: the author's browser gets it as data, its tasks and the
   step it is at, when the plan is made and as each step starts and runs, and shows it above the
   reply. Each reply that showed the plan keeps it as it stood when the reply ended.

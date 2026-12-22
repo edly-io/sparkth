@@ -9,7 +9,21 @@ import type { AuditHistoryEvent, AuditHistoryPage } from "@/core/audit/types";
 vi.mock("@/core/auth/hooks", () => ({ useAuth: () => ({ token: "test-token", user: null }) }));
 const fetchAuditHistory = vi.hoisted(() => vi.fn());
 vi.mock("@/core/audit/client", () => ({ fetchAuditHistory }));
-import { HISTORY_PAGE_SIZE, RoleHistory } from "@/core/permissions/components/ui/RoleHistory";
+import { HISTORY_PAGE_SIZE, AuditHistory } from "@/core/permissions/components/ui/AuditHistory";
+import { RoleHistoryEvent } from "@/core/permissions/components/ui/RoleHistoryEvent";
+
+/** The history of the role `roleId`, as the role page shows it. */
+function RoleTimeline({ roleId }: { roleId: number }) {
+  return (
+    <AuditHistory
+      targetType="role"
+      targetId={String(roleId)}
+      label="Role history"
+      empty="No changes recorded for this role yet."
+      renderMessage={(event) => <RoleHistoryEvent event={event} permissions={[]} />}
+    />
+  );
+}
 
 function event(id: number, category: string, action: string): AuditHistoryEvent {
   return {
@@ -45,7 +59,7 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
-describe("RoleHistory", () => {
+describe("AuditHistory", () => {
   it("lists the role's history in the order the server sends it, most recent first", async () => {
     fetchAuditHistory.mockResolvedValue({
       items: [
@@ -55,7 +69,7 @@ describe("RoleHistory", () => {
       ],
       next_before_id: null,
     });
-    renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+    renderWithIntl(<RoleTimeline roleId={7} />);
 
     const rows = within(await screen.findByRole("list", { name: "Role history" })).getAllByRole(
       "listitem",
@@ -74,23 +88,38 @@ describe("RoleHistory", () => {
     );
   });
 
+  it("says when each event happened, under what happened", async () => {
+    fetchAuditHistory.mockResolvedValue({
+      items: [event(1, "role", "created")],
+      next_before_id: null,
+    });
+    renderWithIntl(<RoleTimeline roleId={7} />);
+
+    const row = within(await screen.findByRole("list", { name: "Role history" })).getByRole(
+      "listitem",
+    );
+    expect(row).toHaveTextContent("Alice created the role");
+    expect(row.querySelector("time")).toHaveAttribute("dateTime", "2026-12-01T09:30:00Z");
+    expect(row).toHaveTextContent("Dec 1, 2026");
+  });
+
   it("says so when nothing has been recorded", async () => {
     fetchAuditHistory.mockResolvedValue({ items: [], next_before_id: null });
-    renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+    renderWithIntl(<RoleTimeline roleId={7} />);
 
     expect(await screen.findByText("No changes recorded for this role yet.")).toBeInTheDocument();
   });
 
   it("shows a spinner while the history loads", () => {
     fetchAuditHistory.mockReturnValue(new Promise(() => {}));
-    renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+    renderWithIntl(<RoleTimeline roleId={7} />);
 
     expect(screen.getByRole("status", { name: "Loading the history…" })).toBeInTheDocument();
   });
 
   it("says so when the history can't be loaded", async () => {
     fetchAuditHistory.mockRejectedValue(new Error("network down"));
-    renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+    renderWithIntl(<RoleTimeline roleId={7} />);
 
     expect(
       await screen.findByText("Couldn't load the history. Try again later."),
@@ -102,10 +131,10 @@ describe("RoleHistory", () => {
     fetchAuditHistory
       .mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
       .mockResolvedValueOnce({ items: [], next_before_id: null });
-    const { rerender } = renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+    const { rerender } = renderWithIntl(<RoleTimeline roleId={7} />);
     rerender(
       <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>
-        <RoleHistory roleId={8} permissions={[]} />
+        <RoleTimeline roleId={8} />
       </NextIntlClientProvider>,
     );
     expect(await screen.findByText("No changes recorded for this role yet.")).toBeInTheDocument();
@@ -121,7 +150,7 @@ describe("RoleHistory", () => {
     fetchAuditHistory
       .mockResolvedValueOnce(MORE_THAN_A_PAGE)
       .mockResolvedValueOnce({ items: [event(1, "role", "created")], next_before_id: null });
-    renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+    renderWithIntl(<RoleTimeline roleId={7} />);
 
     await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
 
@@ -148,11 +177,11 @@ describe("RoleHistory", () => {
       .mockResolvedValueOnce(MORE_THAN_A_PAGE)
       .mockReturnValueOnce(new Promise((resolve) => (answerMore = resolve)))
       .mockResolvedValueOnce({ items: [event(9, "role", "created")], next_before_id: null });
-    const { rerender } = renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+    const { rerender } = renderWithIntl(<RoleTimeline roleId={7} />);
     await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
     rerender(
       <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>
-        <RoleHistory roleId={8} permissions={[]} />
+        <RoleTimeline roleId={8} />
       </NextIntlClientProvider>,
     );
     await screen.findByText(/created the role/);
@@ -172,7 +201,7 @@ describe("RoleHistory", () => {
     fetchAuditHistory
       .mockResolvedValueOnce(MORE_THAN_A_PAGE)
       .mockReturnValueOnce(new Promise(() => {}));
-    renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+    renderWithIntl(<RoleTimeline roleId={7} />);
     const more = await screen.findByRole("button", { name: "Show more" });
 
     await userEvent.click(more);
@@ -191,12 +220,12 @@ describe("RoleHistory", () => {
       .mockResolvedValueOnce({ items: [], next_before_id: null })
       .mockResolvedValueOnce(firstPage)
       .mockResolvedValueOnce(nextPage);
-    const { rerender } = renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+    const { rerender } = renderWithIntl(<RoleTimeline roleId={7} />);
     await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
     for (const roleId of [8, 7]) {
       rerender(
         <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>
-          <RoleHistory roleId={roleId} permissions={[]} />
+          <RoleTimeline roleId={roleId} />
         </NextIntlClientProvider>,
       );
       await screen.findAllByText(
@@ -214,7 +243,7 @@ describe("RoleHistory", () => {
       items: [event(1, "role", "created")],
       next_before_id: null,
     });
-    renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+    renderWithIntl(<RoleTimeline roleId={7} />);
 
     await screen.findByRole("list", { name: "Role history" });
     expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
@@ -224,7 +253,7 @@ describe("RoleHistory", () => {
     fetchAuditHistory
       .mockResolvedValueOnce(MORE_THAN_A_PAGE)
       .mockRejectedValueOnce(new Error("network down"));
-    renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+    renderWithIntl(<RoleTimeline roleId={7} />);
 
     await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
 
@@ -238,7 +267,7 @@ describe("RoleHistory", () => {
       .mockResolvedValueOnce(MORE_THAN_A_PAGE)
       .mockRejectedValueOnce(new Error("network down"))
       .mockResolvedValueOnce({ items: [event(1, "role", "created")], next_before_id: null });
-    renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+    renderWithIntl(<RoleTimeline roleId={7} />);
     await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
     await screen.findByRole("alert");
 
@@ -275,7 +304,7 @@ describe("RoleHistory", () => {
         items: [event(3, "role", "updated")],
         next_before_id: null,
       });
-      renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+      renderWithIntl(<RoleTimeline roleId={7} />);
       await screen.findByRole("list", { name: "Role history" });
 
       await userEvent.type(
@@ -297,7 +326,7 @@ describe("RoleHistory", () => {
 
     it("keeps the period when showing more", async () => {
       fetchAuditHistory.mockResolvedValue(MORE_THAN_A_PAGE);
-      renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+      renderWithIntl(<RoleTimeline roleId={7} />);
       await userEvent.type(
         await screen.findByRole("combobox", { name: "Filter history" }),
         "from:2026-12-01 to:2026-12-15",
@@ -327,7 +356,7 @@ describe("RoleHistory", () => {
 
     it("announces that the period holds no changes", async () => {
       fetchAuditHistory.mockResolvedValue({ items: [], next_before_id: null });
-      renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+      renderWithIntl(<RoleTimeline roleId={7} />);
 
       await userEvent.type(
         await screen.findByRole("combobox", { name: "Filter history" }),
@@ -344,7 +373,7 @@ describe("RoleHistory", () => {
         items: [event(3, "role", "updated")],
         next_before_id: null,
       });
-      renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+      renderWithIntl(<RoleTimeline roleId={7} />);
       await screen.findByRole("list", { name: "Role history" });
 
       await userEvent.type(screen.getByRole("combobox", { name: "Filter history" }), "from:soon");
@@ -364,7 +393,7 @@ describe("RoleHistory", () => {
           new Promise<AuditHistoryPage>((resolve) => (resolveDecember = resolve)),
         )
         .mockResolvedValueOnce({ items: [event(1, "role", "created")], next_before_id: null });
-      renderWithIntl(<RoleHistory roleId={7} permissions={[]} />);
+      renderWithIntl(<RoleTimeline roleId={7} />);
       const bar = await screen.findByRole("combobox", { name: "Filter history" });
       await userEvent.type(bar, "from:2026-12-01");
       await waitFor(() => expect(fetchAuditHistory).toHaveBeenCalledTimes(2));

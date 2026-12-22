@@ -41,14 +41,11 @@
       "empty": "Aún no se ha dado ningún rol a nadie.",
       "noMatches": "No se encontraron asignaciones.",
       "showing": "Mostrando {shown, number} de {total, number}",
-      "more": "Mostrar más",
-      "moreFailed": "No se pudieron cargar más. Inténtalo de nuevo.",
       "caption": "Quién tiene acceso",
       "assignee": "Asignado a",
       "role": "Rol",
       "where": "Dónde se aplica",
       "how": "Cómo lo obtuvo",
-      "since": "Desde",
       "roles": "Roles",
       "actions": "Acciones",
       "revoke": {
@@ -98,8 +95,6 @@
         "compare": "Comparar permisos"
       },
       "form": {
-        "name": "Nombre",
-        "description": "Descripción",
         "nameTaken": "Ya existe un rol con este nombre."
       },
       "compare": {
@@ -187,11 +182,9 @@
           "peopleFailed": "No se pudieron cargar las personas con este rol. Inténtalo más tarde.",
           "moreGroups": "Mostrar más grupos",
           "morePeople": "Mostrar más personas",
-          "moreFailed": "No se pudo cargar más. Inténtalo de nuevo.",
           "columns": {
             "assignee": "Asignado a",
             "where": "Dónde se aplica",
-            "since": "Desde",
             "actions": "Acciones"
           },
           "where": {
@@ -219,12 +212,7 @@
         },
         "history": {
           "label": "Historial del rol",
-          "loading": "Cargando el historial…",
-          "failed": "No se pudo cargar el historial. Inténtalo de nuevo más tarde.",
           "empty": "Todavía no hay cambios registrados para este rol.",
-          "more": "Mostrar más",
-          "loadingMore": "Cargando",
-          "moreFailed": "No se pudo cargar más. Inténtalo de nuevo.",
           "events": {
             "created": "<strong>{actor}</strong> creó el rol",
             "updated": "<strong>{actor}</strong> actualizó el rol",
@@ -237,30 +225,155 @@
             "revoked": "<strong>{actor}</strong> revocó el rol a <strong>{name}</strong>",
             "other": "<strong>{actor}</strong> hizo otro cambio"
           },
-          "unknownPerson": "persona n.º {id}",
-          "deletedGroup": "un grupo eliminado",
-          "filter": {
-            "label": "Filtrar el historial",
-            "placeholder": "Filtrar por fecha, p. ej. from:2026-12-01 to:2026-12-15",
-            "clear": "Borrar filtro",
-            "suggestions": "Sugerencias de filtro",
-            "from": "Desde una fecha, como AAAA-MM-DD",
-            "to": "Hasta una fecha, como AAAA-MM-DD",
-            "invalid": "Introduce fechas válidas como AAAA-MM-DD. La fecha de inicio debe ser anterior o igual a la fecha de fin.",
-            "noMatches": "No hay cambios en este periodo."
-          }
+          "deletedGroup": "un grupo eliminado"
         }
-      },
+      }
+    },
+    "form": {
+      "name": "Nombre",
+      "description": "Descripción",
       "cancel": "Cancelar"
+    },
+    "list": {
+      "more": "Mostrar más",
+      "moreFailed": "No se pudieron cargar más. Inténtalo de nuevo.",
+      "since": "Desde"
+    },
+    "history": {
+      "loading": "Cargando el historial…",
+      "failed": "No se pudo cargar el historial. Inténtalo de nuevo más tarde.",
+      "more": "Mostrar más",
+      "loadingMore": "Cargando",
+      "moreFailed": "No se pudo cargar más. Inténtalo de nuevo.",
+      "filter": {
+        "label": "Filtrar el historial",
+        "placeholder": "Filtrar por fecha, p. ej. from:2026-12-01 to:2026-12-15",
+        "clear": "Borrar filtro",
+        "suggestions": "Sugerencias de filtro",
+        "from": "Desde una fecha, como AAAA-MM-DD",
+        "to": "Hasta una fecha, como AAAA-MM-DD",
+        "invalid": "Introduce fechas válidas como AAAA-MM-DD. La fecha de inicio debe ser anterior o igual a la fecha de fin.",
+        "noMatches": "No hay cambios en este periodo."
+      },
+      "unknownPerson": "persona n.º {id}"
     },
     "groups": {
       "label": "Grupos",
       "empty": "Aún no hay grupos.",
-      "loadFailed": "No se pudieron cargar los grupos. Inténtalo más tarde."
+      "loadFailed": "No se pudieron cargar los grupos. Inténtalo más tarde.",
+      "counts": "{members, plural, one {# miembro} other {# miembros}} · {roles, plural, one {# rol} other {# roles}}",
+      "detail": {
+        "notFound": "Este grupo no existe.",
+        "loadFailed": "No se pudo cargar el grupo. Inténtalo de nuevo más tarde.",
+        "tabs": {
+          "label": "Secciones del grupo",
+          "members": "Miembros ({count, number})",
+          "roles": "Roles ({count, number})",
+          "history": "Historial"
+        },
+        "history": {
+          "label": "Historial del grupo",
+          "empty": "Aún no hay cambios registrados para este grupo.",
+          "events": {
+            "created": "<strong>{actor}</strong> creó el grupo",
+            "updated": "<strong>{actor}</strong> actualizó el grupo",
+            "renamed": "<strong>{actor}</strong> cambió el nombre del grupo de «{from}» a «{to}»",
+            "described": "<strong>{actor}</strong> cambió la descripción del grupo",
+            "renamedAndDescribed": "<strong>{actor}</strong> cambió el nombre del grupo de «{from}» a «{to}» y cambió su descripción",
+            "memberAdded": "<strong>{actor}</strong> añadió un miembro",
+            "memberRemoved": "<strong>{actor}</strong> quitó un miembro",
+            "roleAssigned": "<strong>{actor}</strong> asignó el rol «{role}» al grupo",
+            "roleRevoked": "<strong>{actor}</strong> revocó el rol «{role}» al grupo",
+            "other": "<strong>{actor}</strong> hizo otro cambio"
+          }
+        }
+      },
+      "members": {
+        "label": "Miembros",
+        "intro": "Los miembros reciben todos los roles de este grupo y los pierden en cuanto se les quita del grupo.",
+        "empty": "Este grupo aún no tiene miembros.",
+        "loading": "Cargando los miembros…",
+        "loadFailed": "No se pudieron cargar los miembros. Inténtalo más tarde.",
+        "showing": "Mostrando {shown, number} de {total, plural, one {# miembro} other {# miembros}}",
+        "columns": {
+          "member": "Miembro",
+          "actions": "Acciones"
+        },
+        "add": {
+          "button": "Añadir miembros",
+          "title": "Añadir miembros a {group}",
+          "intro": "Reciben todos los roles de este grupo.",
+          "noMatches": "Ningún usuario coincide con «{search}». Un usuario necesita una cuenta de Sparkth para unirse a un grupo.",
+          "submit": "Añadir",
+          "pending": "Añadiendo",
+          "failed": "No se pudieron añadir los miembros. Inténtalo de nuevo.",
+          "forbidden": "No puedes añadir miembros a este grupo.",
+          "notFound": "El grupo o un usuario que elegiste ya no existe."
+        },
+        "remove": {
+          "button": "Quitar",
+          "label": "Quitar a {name} del grupo {group}",
+          "title": "¿Quitar a {name} del grupo {group}?",
+          "description": "{name} perderá los roles que le da este grupo. Tiene efecto de inmediato.",
+          "ownAccess": "Esta es tu propia membresía. Puede que pierdas los roles que te permiten gestionar este grupo.",
+          "confirm": "Quitar",
+          "pending": "Quitando",
+          "failed": "No se pudo quitar al miembro. Inténtalo de nuevo."
+        }
+      },
+      "roles": {
+        "label": "Roles",
+        "intro": "Todos los miembros de este grupo tienen estos roles, en el lugar indicado.",
+        "empty": "Este grupo aún no tiene roles.",
+        "loading": "Cargando los roles…",
+        "loadFailed": "No se pudieron cargar los roles. Inténtalo más tarde.",
+        "showing": "Mostrando {shown, number} de {total, plural, one {# rol} other {# roles}}",
+        "columns": {
+          "role": "Rol",
+          "where": "Dónde se aplica",
+          "actions": "Acciones"
+        },
+        "revoke": {
+          "button": "Revocar",
+          "label": "Revocar {role} ({where}) del grupo {group}",
+          "title": "¿Revocar {role} del grupo {group}?",
+          "description": "Los miembros de {group} dejarán de tener este rol en: {where}. El cambio es inmediato.",
+          "confirm": "Revocar",
+          "pending": "Revocando",
+          "failed": "No se pudo revocar el rol. Inténtalo de nuevo."
+        }
+      },
+      "intro": "Todas las personas de un grupo reciben los roles del grupo. Abre un grupo para gestionar sus miembros y roles.",
+      "create": {
+        "button": "Crear grupo",
+        "title": "Crear grupo",
+        "intro": "Ponle un nombre que describa a quienes lo forman.",
+        "submit": "Crear",
+        "failed": "No se pudo crear el grupo. Inténtalo de nuevo."
+      },
+      "edit": {
+        "button": "Editar",
+        "title": "Editar grupo",
+        "save": "Guardar",
+        "failed": "No se pudo guardar el grupo. Inténtalo de nuevo."
+      },
+      "delete": {
+        "button": "Eliminar",
+        "title": "¿Eliminar {name}?",
+        "holders": "Este grupo tiene {members, plural, one {# miembro} other {# miembros}} y {roles, plural, one {# rol} other {# roles}}. Sus miembros perderán los roles que les da. No se puede deshacer.",
+        "nobody": "{members, plural, =0 {{roles, plural, =0 {Este grupo no tiene miembros ni roles.} one {Este grupo no tiene miembros y tiene # rol.} other {Este grupo no tiene miembros y tiene # roles.}}} one {Este grupo tiene # miembro y ningún rol.} other {Este grupo tiene # miembros y ningún rol.}} No se puede deshacer.",
+        "confirm": "Eliminar",
+        "pending": "Eliminando",
+        "failed": "No se pudo eliminar el grupo. Inténtalo de nuevo."
+      },
+      "form": {
+        "nameTaken": "Ya existe un grupo con este nombre."
+      }
     },
     "assign": {
       "title": "Asignar rol",
       "submit": "Asignar rol",
+      "button": "Asignar rol",
       "subtitle": "Elige quién recibe acceso, qué rol recibe y dónde se aplica.",
       "loading": "Cargando la página…",
       "loadFailed": "No se pudo cargar la página. Inténtalo más tarde.",
@@ -324,11 +437,20 @@
           "which": "Qué usuario",
           "hint": "Escribe al menos {min, number} letras y elige un usuario.",
           "noMatches": "Ningún usuario coincide con «{search}»."
+        },
+        "objects": {
+          "placeholder": "Buscar por nombre",
+          "listLabel": "Coincidencias",
+          "showAll": "Mostrar todo",
+          "noMatches": "Nada coincide con «{search}».",
+          "none": "No hay nada que elegir aquí.",
+          "loading": "Cargando la lista",
+          "loadFailed": "No se pudo cargar la lista. Puede que no tengas acceso a ella. Si lo tienes, inténtalo más tarde.",
+          "untitled": "Sin título"
         }
       },
       "next": "Siguiente",
       "back": "Atrás",
-      "cancel": "Cancelar",
       "errors": {
         "alreadyAssigned": "Un usuario o grupo seleccionado ya tiene este rol en este ámbito, así que no se asignó nada. Vuelve al primer paso y quítalo.",
         "notAllowedAtScope": "Un permiso de este rol no se puede dar en el ámbito que elegiste. Elige otro ámbito.",
@@ -340,7 +462,8 @@
         "title": "{role} asignado a {assignees} {scope, select, global {en toda la plataforma} whitelist {para la lista blanca de registro} plugin {en el plugin {scopeObject}} group {en el grupo {scopeObject}} role {para el rol {scopeObject}} user {en los registros de {scopeObject}} other {en {scopeObject}}}.",
         "note": "Funciona de inmediato y queda registrado en el registro de auditoría.",
         "back": "Volver a Personas y acceso",
-        "backToRole": "Volver a {role}"
+        "backToRole": "Volver a {role}",
+        "backToGroup": "Volver a {group}"
       },
       "users": {
         "label": "Buscar usuarios",
@@ -351,7 +474,7 @@
         "searching": "Buscando…",
         "searchFailed": "No se pudo buscar usuarios. Inténtalo de nuevo.",
         "noMatches": "Ningún usuario coincide con «{search}». Un usuario necesita una cuenta de Sparkth para recibir un rol.",
-        "limitReached": "Has añadido {max, number} usuarios, el máximo para una asignación.",
+        "limitReached": "Has añadido {max, number} usuarios, el máximo que puedes añadir a la vez.",
         "selectedLabel": "Usuarios elegidos"
       },
       "plugins": {

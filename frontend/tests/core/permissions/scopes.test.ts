@@ -1,6 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import {
   getObjectsByScope,
+  getPluginScope,
   getRoleScopes,
   getStoredScope,
   isObjectlessScope,
@@ -8,6 +9,18 @@ import {
 } from "@/core/permissions/scopes";
 import type { GroupResponse, PermissionResponse, RoleResponse } from "@/core/permissions/types";
 import type { PluginState } from "@/core/plugins/types";
+import { PLUGIN_PERMISSION_SCOPES, type PluginPermissionScope } from "@/lib/permissions/slots";
+
+const CONVERSATION: PluginPermissionScope = {
+  name: "conversation",
+  useObjectLabel: () => "Which conversation",
+  parent: "user",
+  listObjects: vi.fn(),
+};
+
+afterEach(() => {
+  PLUGIN_PERMISSION_SCOPES.clear();
+});
 
 describe("getStoredScope", () => {
   it("is the scope kind alone when the scope names no object", () => {
@@ -69,7 +82,7 @@ describe("getRoleScopes", () => {
   const SEE_ROLE = permission("role.read", ["global", "role"]);
   const EDIT_GROUPS = permission("group.update", ["global", "group"]);
 
-  it("gives every scope one of the role's permissions can be granted at, in alphabetical order", () => {
+  it("gives every scope one of the role's permissions can be granted at, in the order core declares them", () => {
     const permissions = [SEE_GROUPS, SEE_ROLE, EDIT_GROUPS];
 
     expect(getRoleScopes(role(["group.read", "group.update"]), permissions)).toEqual([
@@ -85,6 +98,32 @@ describe("getRoleScopes", () => {
 
   it("gives no scope for a role that holds no permissions", () => {
     expect(getRoleScopes(role([]), [SEE_ROLE, SEE_GROUPS])).toEqual([]);
+  });
+
+  it("gives a plugin's scope only once the plugin registered it, after core's scopes", () => {
+    const readChats = permission("compose.conversation.read", ["conversation", "user", "global"]);
+
+    expect(getRoleScopes(role([readChats.name]), [readChats])).toEqual(["global", "user"]);
+
+    PLUGIN_PERMISSION_SCOPES.set("compose", [CONVERSATION]);
+    expect(getRoleScopes(role([readChats.name]), [readChats])).toEqual([
+      "global",
+      "user",
+      "conversation",
+    ]);
+  });
+});
+
+describe("getPluginScope", () => {
+  it("is the scope a plugin registered under that name", () => {
+    PLUGIN_PERMISSION_SCOPES.set("compose", [CONVERSATION]);
+
+    expect(getPluginScope("conversation")).toBe(CONVERSATION);
+  });
+
+  it("is null for a core scope, and for a plugin scope no plugin registered", () => {
+    expect(getPluginScope("group")).toBeNull();
+    expect(getPluginScope("conversation")).toBeNull();
   });
 });
 
