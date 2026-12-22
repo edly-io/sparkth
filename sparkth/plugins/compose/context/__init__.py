@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 
-from sparkth.plugins.compose.constants import CONTEXT_HEADING
+from sparkth.plugins.compose.constants import CONTEXT_HEADING, CONVERSATION_CONTEXT_TAG
 from sparkth.plugins.compose.context.documents import DocumentContext
 from sparkth.plugins.compose.context.files import FileContext
 from sparkth.plugins.compose.context.source import ContextSource
@@ -21,11 +21,13 @@ class Context:
     documents: DocumentContext = field(default_factory=DocumentContext)
 
     def format(self) -> str:
-        """Format every kind of context under one heading.
+        """Format every kind of context under one heading, inside the context tags.
 
         Returns:
-            The heading and each kind's text, or an empty string when every kind is empty.
+            The tags around the heading and each kind's text, or an empty string when every kind is empty.
         """
         sources: list[ContextSource] = [self.files, self.documents]
         text = "\n\n".join(filter(None, (source.format() for source in sources)))
-        return f"{CONTEXT_HEADING}\n{text}" if text else ""
+        if not text:
+            return ""
+        return f"<{CONVERSATION_CONTEXT_TAG}>\n{CONTEXT_HEADING}\n{text}\n</{CONVERSATION_CONTEXT_TAG}>"

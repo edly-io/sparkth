@@ -1,6 +1,8 @@
+from dataclasses import replace
 from datetime import datetime
 
-from sparkth.plugins.compose.constants import REFUSAL_MESSAGE
+from sparkth.lib.mcp.hooks import Tool
+from sparkth.plugins.compose.constants import CALL_APPROVAL_REQUIRED_DESCRIPTION, REFUSAL_MESSAGE
 from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.prompt import render_system_prompt
 from sparkth.plugins.compose.tests.conftest import STUB_AGENT
@@ -40,6 +42,25 @@ class TestRenderSystemPrompt:
         prompt = render_system_prompt(STUB_AGENT)
 
         assert "capabilit" not in prompt.lower()
+
+
+class TestTheSectionOnCallsThatRequireApproval:
+    def test_every_agent_is_told_how_a_call_that_requires_approval_goes(self) -> None:
+        prompt = render_system_prompt(STUB_AGENT)
+
+        section = prompt[prompt.index("CALLS THAT REQUIRE APPROVAL") : prompt.index("OFFERING CHOICES")]
+        assert CALL_APPROVAL_REQUIRED_DESCRIPTION in section
+
+    def test_the_section_is_the_same_whatever_tools_an_agent_has(self) -> None:
+        prompt = render_system_prompt(replace(STUB_AGENT, tools=()))
+        section = prompt[prompt.index("CALLS THAT REQUIRE APPROVAL") : prompt.index("OFFERING CHOICES")]
+
+        assert section in render_system_prompt(replace(STUB_AGENT, tools=(Tool(delete_page, approval_required=True),)))
+
+
+async def delete_page(page_url: str) -> str:
+    """Delete a page."""
+    return "Deleted."
 
 
 class TestWhatTheAuthorIsNeverShown:

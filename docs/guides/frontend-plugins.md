@@ -507,7 +507,9 @@ The plugin's `src/permissions.ts` holds those names. It is generated, so never e
 directory under `frontend/plugins/`. The file adds one entry, named after the plugin's directory, to the
 `PluginPermissions` interface in `lib/permissions/names.ts`. When the plugin declares a scope, the file lists
 the plugin's scopes as `PERMISSION_SCOPES` and adds an entry to the `PluginScopes` interface, which feeds the
-`ScopeName` type. A plugin scope must name an object: the command stops with an error for one that names none.
+`ScopeName` type. `PERMISSION_SCOPE_PARENTS` gives the parent of each scope that sits under a scope naming an
+object, such as `user`. A plugin scope must name an object: the command stops with an error for one that names
+none.
 
 ```ts
 // plugins/exampleplugin/src/permissions.ts
@@ -517,6 +519,11 @@ the plugin's scopes as `PERMISSION_SCOPES` and adds an entry to the `PluginScope
 export const PERMISSION_SCOPES = [
   "example_course",
 ] as const;
+
+/** The scope whose object is picked first, for each scope that sits under one naming an object. */
+export const PERMISSION_SCOPE_PARENTS = {
+  example_course: "user",
+} as const;
 
 declare module "@/lib/permissions/names" {
   interface PluginPermissions {
@@ -533,6 +540,51 @@ declare module "@/lib/permissions/names" {
 
 Removing the plugin's directory removes its names with it. `make test.frontend.api` fails while the file is out of
 date.
+
+A plugin that declares a scope must also register it in the `PLUGIN_PERMISSION_SCOPES` slot. Do this in
+`src/slots/scopes.ts`, and import that file from `src/index.ts`. Each entry has:
+
+- `name`: the scope's name.
+- `description` (optional): a component that says what the scope covers, using text from the plugin's
+  own catalog.
+- `useObjectLabel`: a hook that returns the label of the field that picks one of the scope's objects, such as
+  "Which course", from the plugin's own catalog.
+- `parent`: the scope whose object is picked first, taken from `PERMISSION_SCOPE_PARENTS`. Leave it out for
+  a scope under `global`, which has no entry there.
+- `listObjects`: a function that returns the objects to pick from, as `{ id, name }`. With a parent, it takes
+  the picked parent's id and returns only that parent's objects. Without one, it takes only the token.
+
+```ts
+// plugins/exampleplugin/src/slots/scopes.ts
+import { useTranslations } from "next-intl";
+
+import { PLUGIN_PERMISSION_SCOPES } from "@/lib/permissions/slots";
+import type { ScopeObject } from "@/lib/permissions/types";
+import { listCoursesOfOwner } from "@/plugins/exampleplugin/src/client";
+import { EXAMPLEPLUGIN_PLUGIN_NAME } from "@/plugins/exampleplugin/src/constants";
+import { PERMISSION_SCOPE_PARENTS } from "@/plugins/exampleplugin/src/permissions";
+
+async function listCourseObjects(token: string, ownerId: string): Promise<ScopeObject[]> {
+  const courses = await listCoursesOfOwner(token, Number(ownerId));
+  return courses.map(({ id, title }) => ({ id, name: title }));
+}
+
+function useCourseLabel(): string {
+  const t = useTranslations("exampleplugin");
+  return t("scopes.example_course.which");
+}
+
+PLUGIN_PERMISSION_SCOPES.set(EXAMPLEPLUGIN_PLUGIN_NAME, [
+  {
+    name: "example_course",
+    useObjectLabel: useCourseLabel,
+    parent: PERMISSION_SCOPE_PARENTS.example_course,
+    listObjects: listCourseObjects,
+  },
+]);
+```
+
+The frontend tests fail while a scope in a plugin's `PERMISSION_SCOPES` is not registered in the slot.
 
 A plugin gates a control on what the signed-in user may do with the hooks from `@/lib/permissions/hooks`.
 `usePermissionCheck` asks about one permission and returns one of `"checking"`, `"allowed"` or

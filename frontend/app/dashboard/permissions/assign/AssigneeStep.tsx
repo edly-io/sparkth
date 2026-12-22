@@ -59,7 +59,7 @@ export function AssigneeStep({
           label={t("users.label")}
           hint={t("users.hint", { min: MIN_SEARCH_QUERY_LENGTH, max: MAX_ASSIGNEES })}
           getNoMatches={(search) => t("users.noMatches", { search })}
-          multiple
+          max={MAX_ASSIGNEES}
           selected={users}
           onChange={onUsersChange}
         />

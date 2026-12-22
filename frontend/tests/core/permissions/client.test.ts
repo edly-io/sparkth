@@ -1,20 +1,28 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 import {
+  addGroupMembers,
+  listGroupRoles,
   assignRoleToGroups,
   assignRoleToUsers,
+  createGroup,
   createRole,
+  deleteGroup,
   deleteRole,
+  getGroup,
   getRole,
+  listGroupMembers,
   listGroups,
   listPermissions,
   listRoleAssignments,
   listRoleGroupAssignments,
   listRoles,
   listRoleUserAssignments,
+  removeGroupMember,
   revokeGroupRoleAssignment,
   revokeUserRoleAssignment,
   setRolePermissions,
+  updateGroup,
   updateRoleDetails,
 } from "@/core/permissions/client";
 
@@ -90,6 +98,37 @@ describe("listGroups", () => {
     expect(new URL(request.url).pathname).toBe("/api/v1/permissions/groups");
     expect(request.headers.get("authorization")).toBe("Bearer test-token");
     expect(result).toEqual(groups);
+  });
+});
+
+describe("createGroup", () => {
+  it("POSTs the name and description to /api/v1/permissions/groups and returns the new group", async () => {
+    const created = { id: 7, name: "CS staff", description: null, member_count: 0, role_count: 0 };
+    const spy = mockFetch(created, 201);
+
+    const result = await createGroup("test-token", { name: "CS staff", description: null });
+
+    const request = sentRequest(spy);
+    expect(request.method).toBe("POST");
+    expect(new URL(request.url).pathname).toBe("/api/v1/permissions/groups");
+    expect(await request.json()).toEqual({ name: "CS staff", description: null });
+    expect(request.headers.get("authorization")).toBe("Bearer test-token");
+    expect(result).toEqual(created);
+  });
+});
+
+describe("getGroup", () => {
+  it("GETs /api/v1/permissions/groups/{id} and returns the group", async () => {
+    const group = { id: 7, name: "CS staff", description: null, member_count: 3, role_count: 1 };
+    const spy = mockFetch(group);
+
+    const result = await getGroup("test-token", 7);
+
+    const request = sentRequest(spy);
+    expect(request.method).toBe("GET");
+    expect(new URL(request.url).pathname).toBe("/api/v1/permissions/groups/7");
+    expect(request.headers.get("authorization")).toBe("Bearer test-token");
+    expect(result).toEqual(group);
   });
 });
 
@@ -190,6 +229,112 @@ describe("deleteRole", () => {
     const request = sentRequest(spy);
     expect(request.method).toBe("DELETE");
     expect(new URL(request.url).pathname).toBe("/api/v1/permissions/roles/5");
+    expect(request.headers.get("authorization")).toBe("Bearer test-token");
+  });
+});
+
+describe("listGroupMembers", () => {
+  it("GETs the asked page of the group's members and returns them", async () => {
+    const members = [{ user_id: 3, name: "Sara Ahmed", username: "sara", added_at: "2026-10-20" }];
+    const spy = mockFetch(members);
+
+    const result = await listGroupMembers("test-token", 7, { limit: 20, offset: 40 });
+
+    const request = sentRequest(spy);
+    const url = new URL(request.url);
+    expect(request.method).toBe("GET");
+    expect(url.pathname).toBe("/api/v1/permissions/groups/7/members");
+    expect(url.searchParams.get("limit")).toBe("20");
+    expect(url.searchParams.get("offset")).toBe("40");
+    expect(request.headers.get("authorization")).toBe("Bearer test-token");
+    expect(result).toEqual(members);
+  });
+});
+
+describe("listGroupRoles", () => {
+  it("GETs one page of /api/v1/permissions/groups/{id}/roles and returns it", async () => {
+    const roles = [
+      {
+        id: 1,
+        group_id: 7,
+        group_name: "Reviewers",
+        role_id: 3,
+        role_name: "course_editor",
+        scope: "global",
+        scope_object_id: null,
+        assigned_at: "2026-12-17T09:00:00Z",
+      },
+    ];
+    const spy = mockFetch(roles);
+
+    const result = await listGroupRoles("test-token", 7, { limit: 51, offset: 50 });
+
+    const url = new URL(sentRequest(spy).url);
+    expect(url.pathname).toBe("/api/v1/permissions/groups/7/roles");
+    expect(url.searchParams.get("limit")).toBe("51");
+    expect(url.searchParams.get("offset")).toBe("50");
+    expect(sentRequest(spy).headers.get("authorization")).toBe("Bearer test-token");
+    expect(result).toEqual(roles);
+  });
+});
+
+describe("addGroupMembers", () => {
+  it("POSTs the users to /api/v1/permissions/groups/{id}/members and returns their memberships", async () => {
+    const added = [
+      { user_id: 3, name: "Sara Ahmed", username: "sara", added_at: "2026-12-17T09:00:00Z" },
+    ];
+    const spy = mockFetch(added, 201);
+
+    const result = await addGroupMembers("test-token", 7, [3, 4]);
+
+    const request = sentRequest(spy);
+    expect(request.method).toBe("POST");
+    expect(new URL(request.url).pathname).toBe("/api/v1/permissions/groups/7/members");
+    expect(await request.json()).toEqual({ user_ids: [3, 4] });
+    expect(request.headers.get("authorization")).toBe("Bearer test-token");
+    expect(result).toEqual(added);
+  });
+});
+
+describe("removeGroupMember", () => {
+  it("DELETEs the user from /api/v1/permissions/groups/{id}/members", async () => {
+    const spy = mockFetch(null, 204);
+
+    await removeGroupMember("test-token", 7, 3);
+
+    const request = sentRequest(spy);
+    expect(request.method).toBe("DELETE");
+    expect(new URL(request.url).pathname).toBe("/api/v1/permissions/groups/7/members");
+    expect(await request.json()).toEqual({ user_ids: [3] });
+    expect(request.headers.get("authorization")).toBe("Bearer test-token");
+  });
+});
+
+describe("updateGroup", () => {
+  it("PATCHes the changed details to /api/v1/permissions/groups/{id} and returns the group", async () => {
+    const updated = { id: 7, name: "Reviewers", description: null, member_count: 2, role_count: 1 };
+    const spy = mockFetch(updated);
+
+    const result = await updateGroup("test-token", 7, { name: "Reviewers" });
+
+    const request = sentRequest(spy);
+    expect(request.method).toBe("PATCH");
+    expect(new URL(request.url).pathname).toBe("/api/v1/permissions/groups/7");
+    expect(await request.json()).toEqual({ name: "Reviewers" });
+    expect(request.headers.get("authorization")).toBe("Bearer test-token");
+    expect(result).toEqual(updated);
+  });
+});
+
+describe("deleteGroup", () => {
+  it("DELETEs /api/v1/permissions/groups/{id}", async () => {
+    const spy = mockFetch(null, 204);
+
+    await deleteGroup("test-token", 7);
+
+    const request = sentRequest(spy);
+    expect(request.method).toBe("DELETE");
+    expect(new URL(request.url).pathname).toBe("/api/v1/permissions/groups/7");
     expect(request.headers.get("authorization")).toBe("Bearer test-token");
   });
 });

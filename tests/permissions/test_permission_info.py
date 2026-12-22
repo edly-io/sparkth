@@ -140,6 +140,7 @@ SCOPES = {
     "analytics.read": PLUGIN,
     "plugin.use": PLUGIN,
     "plugin.manage": PLUGIN,
+    "user.read": USER,
     "llm.config.create": USER,
     "llm.config.read": USER,
     "llm.config.update": USER,

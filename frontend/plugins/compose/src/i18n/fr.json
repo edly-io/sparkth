@@ -48,6 +48,12 @@
     "uploadSkippedDuplicates": "{count, plural, one {Fichier déjà joint.} other {Fichiers déjà joints.}}",
     "uploadFailed": "Impossible d'envoyer « {name} » : {reason}",
     "attachFailed": "Impossible de joindre « {name} ». Veuillez réessayer.",
-    "detachFailed": "Impossible de retirer « {name} ». Veuillez réessayer."
+    "detachFailed": "Impossible de retirer « {name} ». Veuillez réessayer.",
+    "scopes": {
+      "conversation": {
+        "description": "Une conversation de chat dans Compose.",
+        "which": "Quelle conversation"
+      }
+    }
   }
 }
