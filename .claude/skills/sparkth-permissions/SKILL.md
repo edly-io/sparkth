@@ -71,10 +71,24 @@ some example scenarios where you should take explicit handoff from the developer
 A FastAPI route that needs a permission only as a gate declares it in the `dependencies=[...]` argument of the route 
 decorator.  Do not add an unused parameter to the handler for the check.
 
+Pick the gate that fits the route:
+
+| The route checks at                     | Gate                                    |
+|-----------------------------------------|-----------------------------------------|
+| An objectless scope, e.g. `GLOBAL`      | `X.require(SCOPE)`                      |
+| One object of an object-bearing scope   | `X.require_for_object(SCOPE, ...)`      |
+| No single object, e.g. a list route     | `X.require_for_any_object(SCOPE)`       |
+
+`require_for_object` takes exactly one keyword, which says how the route names the object:
+
+- `object_id`: a fixed id, the same on every request.
+- `path_param`: the name of the route's path parameter that holds the id.
+- `dependency`: an async dependency that returns the id, the record or `None`.
+
 Following are a few examples of gating FastAPI routes with Sparkth permissions:
-1. Read route
+1. Route at an objectless scope
 ```python
-@router.get("/foos", dependencies=[Depends(FOO_READ.require(FOO))])
+@router.get("/foos", dependencies=[Depends(FOO_READ.require(GLOBAL))])
 ```
 2. List routes
 ```python
@@ -89,7 +103,7 @@ async def list_groups(
 @router.delete(
     "/{role_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(ROLE_DELETE.require(ROLE, "role_id"))],
+    dependencies=[Depends(ROLE_DELETE.require_for_object(ROLE, path_param="role_id"))],
 )
 ```
 4. Get route
@@ -97,7 +111,7 @@ async def list_groups(
 @router.get(
     "/conversations/{conversation_id}/attachments",
     response_model=list[AttachedDocumentResponse],
-    dependencies=[Depends(CONVERSATION_READ.require_for_object(CONVERSATION, get_conversation))],
+    dependencies=[Depends(CONVERSATION_READ.require_for_object(CONVERSATION, dependency=get_conversation))],
 )
 async def list_conversation_attachment(
     conversation: Conversation = Depends(get_conversation), ...
