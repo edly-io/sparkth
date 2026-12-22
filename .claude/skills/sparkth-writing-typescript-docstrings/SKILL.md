@@ -14,7 +14,7 @@ constants.
 - A comment says three things, in this order, and nothing else:
   1. **What it is for** - ALWAYS in the first line.
   2. **What comes out** - What a function or hook gives back, or what a component shows, and what happens when there is 
-     nothing to give or show. Add it when the first line does not already say it.
+     nothing to give or show.
   3. **What it does** - It fetches, saves, navigates, writes to storage or throws. Add it only when it does one of these.
 - Never write a type in a comment. TypeScript already carries, only add 1-line descriptions.
 - Use the word the UI uses. If the button says Revoke, the comment says revoke, nothing else.
