@@ -17,6 +17,7 @@ from sparkth.lib.mcp.exceptions import ToolFailure
 from sparkth.lib.testing import AddTranslation, AuditEventsFetcher, ScriptedChatModel
 from sparkth.plugins.compose.constants import (
     APPROVAL_REQUIRED_METADATA_KEY,
+    CONVERSATION_CONTEXT_TAG,
     MAX_PLAN_STEPS,
     MAX_STEPS_PER_TURN,
     PLAN_TASK_MAX_CHARS,
@@ -1757,6 +1758,13 @@ class TestPlannerPrompt:
         prompt = render_planner_prompt([STUB_AGENT], existing_plan=None)
 
         assert "Never turn a message down in your own words" in prompt
+
+    def test_it_is_told_the_author_did_not_write_the_document_list_or_the_context(self) -> None:
+        """A planner that reads them as the author's words answers a short message as if a document just arrived."""
+        prompt = render_planner_prompt([STUB_AGENT], existing_plan=None)
+
+        assert "The author did not write them and has not just attached or shared anything" in prompt
+        assert f"inside <{CONVERSATION_CONTEXT_TAG}> tags" in prompt
 
     def test_it_lists_each_agent_by_title_and_description(self) -> None:
         prompt = render_planner_prompt([STUB_AGENT, OTHER_AGENT], existing_plan=None)
