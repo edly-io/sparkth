@@ -8,9 +8,16 @@ import pytest
 from pydantic import TypeAdapter
 
 from sparkth.plugins.compose.constants import MAX_PLAN_STEPS
+from sparkth.plugins.compose.enums import ApprovalAnswer
 from sparkth.plugins.compose.models import Message
 from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep
-from sparkth.plugins.compose.routes.utils import get_agent_in_progress_or_none, get_saved_value_or_none
+from sparkth.plugins.compose.planner.types import AgentProposedCall
+from sparkth.plugins.compose.routes.utils import (
+    get_agent_in_progress_or_none,
+    get_approval_answer_or_none,
+    get_approved_call_or_none,
+    get_saved_value_or_none,
+)
 from sparkth.plugins.compose.tests.conftest import OTHER_AGENT, STUB_AGENT
 
 STEPS = (PlannedStep(STUB_AGENT.name, "Write the lesson"), PlannedStep(OTHER_AGENT.name, "Write an activity"))
@@ -98,3 +105,56 @@ def test_an_error_message_does_not_hide_the_agent_in_progress() -> None:
 
 def test_an_agent_in_progress_the_turn_no_longer_has_holds_none() -> None:
     assert get_agent_in_progress_or_none([_reply({"agent_in_progress": STUB_AGENT.name})], [OTHER_AGENT]) is None
+
+
+PROPOSED = {"name": "delete_page", "args": {"course_id": 1, "page_url": "intro"}}
+PROPOSED_CALL = AgentProposedCall("delete_page", {"course_id": 1, "page_url": "intro"})
+
+
+@pytest.mark.parametrize("answer", ["Confirm", " Confirm\n"], ids=["the_choice", "with_spaces_around_it"])
+def test_the_confirm_choice_approves_the_call_saved_with_the_latest_reply(answer: str) -> None:
+    assert get_approved_call_or_none([_reply({"agent_proposed_call": PROPOSED})], answer) == PROPOSED_CALL
+
+
+@pytest.mark.parametrize("answer", ["confirm", "Yes", "Confirm it", "Cancel", ""])
+def test_any_other_answer_approves_no_call(answer: str) -> None:
+    assert get_approved_call_or_none([_reply({"agent_proposed_call": PROPOSED})], answer) is None
+
+
+@pytest.mark.parametrize(
+    "messages",
+    [[], [_reply({})], [_reply({"agent_proposed_call": {"name": 1}})], [_reply({"agent_proposed_call": "x"})]],
+    ids=["no_reply", "no_call", "a_call_that_cannot_be_read", "not_a_call"],
+)
+def test_confirm_approves_no_call_when_the_latest_reply_has_none_to_read(messages: list[Message]) -> None:
+    assert get_approved_call_or_none(messages, "Confirm") is None
+
+
+@pytest.mark.parametrize(
+    ("author_message", "approved_call", "answer"),
+    [
+        ("Confirm", PROPOSED_CALL, ApprovalAnswer.APPROVED),
+        (" Cancel\n", None, ApprovalAnswer.CANCELLED),
+        ("Not yet", None, ApprovalAnswer.OTHER),
+        # Confirm approves nothing once the agent that proposed the call is gone.
+        ("Confirm", None, ApprovalAnswer.OTHER),
+    ],
+    ids=["approved", "cancelled", "another_message", "confirm_that_approved_nothing"],
+)
+def test_the_answer_to_a_proposed_call_is_approved_cancelled_or_other(
+    author_message: str, approved_call: AgentProposedCall | None, answer: ApprovalAnswer
+) -> None:
+    messages = [_reply({"agent_proposed_call": PROPOSED})]
+
+    assert get_approval_answer_or_none(messages, author_message, approved_call) == answer
+
+
+@pytest.mark.parametrize("messages", [[], [_reply({})]], ids=["no_reply", "no_call"])
+def test_there_is_no_answer_when_no_call_was_waiting(messages: list[Message]) -> None:
+    assert get_approval_answer_or_none(messages, "Cancel", None) is None
+
+
+def test_confirm_approves_only_the_call_of_the_latest_reply() -> None:
+    messages = [_reply({"agent_proposed_call": PROPOSED}), _reply({"agent_in_progress": STUB_AGENT.name})]
+
+    assert get_approved_call_or_none(messages, "Confirm") is None

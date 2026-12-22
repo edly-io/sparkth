@@ -19,7 +19,7 @@ import {
   type ExploreResult,
   type Measure,
 } from "@/core/analytics";
-import { ApiRequestError } from "@/lib/api";
+import { isForbiddenError } from "@/lib/api/errors";
 import { useAuth } from "@/core/auth/hooks";
 import { usePermissionCheck } from "@/lib/permissions/hooks";
 import { Alert } from "@/core/components/ui/Alert";
@@ -71,7 +71,7 @@ export default function ExplorePage() {
       .catch((err: unknown) => {
         console.error("Analytics event catalog failed to load:", err);
         if (active) {
-          setCatalog(err instanceof ApiRequestError && err.status === 403 ? "forbidden" : "error");
+          setCatalog(isForbiddenError(err) ? "forbidden" : "error");
         }
       });
     return () => {

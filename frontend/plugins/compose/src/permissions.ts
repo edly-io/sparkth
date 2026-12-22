@@ -5,6 +5,11 @@ export const PERMISSION_SCOPES = [
   "conversation",
 ] as const;
 
+/** The scope whose object is picked first, for each scope that sits under one naming an object. */
+export const PERMISSION_SCOPE_PARENTS = {
+  conversation: "user",
+} as const;
+
 declare module "@/lib/permissions/names" {
   interface PluginPermissions {
     compose:

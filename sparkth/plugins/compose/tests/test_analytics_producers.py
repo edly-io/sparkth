@@ -38,7 +38,7 @@ from sparkth.lib.testing import FakeRedis, ScriptedChatModel
 from sparkth.plugins.compose.detached import join_live_tasks
 from sparkth.plugins.compose.lib.constants import REFUSAL_TOOL_NAME
 from sparkth.plugins.compose.models import Conversation, Message
-from sparkth.plugins.compose.planner import TurnRouting
+from sparkth.plugins.compose.planner.types import NonStreamedReply, TurnRouting
 from sparkth.plugins.compose.routes.utils.live_turns import request_stop
 from sparkth.plugins.compose.tests.conftest import STUB_AGENT, registered_agent
 from sparkth.plugins.compose.tests.helpers import (
@@ -446,6 +446,58 @@ async def test_a_served_turn_records_a_message_sent_straight_to_the_agent_in_pro
     assert [event["returned_to_planner"] for event in served] == [False, False]
 
 
+async def _delete_page(page_url: str) -> str:
+    """Delete a page."""
+    return "Deleted."
+
+
+@pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
+@pytest.mark.parametrize(
+    ("author_message", "approval_answer"), [("Confirm", "approved"), ("Cancel", "cancelled"), ("Not yet", "other")]
+)
+async def test_a_served_turn_records_a_proposed_call_and_the_answer_to_it(
+    author_message: str,
+    approval_answer: str,
+    stream: bool,
+    client: AsyncClient,
+    current_user: User,
+    session: AsyncSession,
+    analytics_session: SQLAlchemyAsyncSession,
+) -> None:
+    config_id = await _seed_llm_config(session, current_user.id or 1)
+    conversation_uuid = await _seed_conversation(session, current_user.id or 1, config_id)
+    provider = _non_streaming_provider()
+    deletion = {"name": "_delete_page", "args": {"page_url": "intro"}, "id": "delete"}
+    provider.create_llm.return_value = ScriptedChatModel(
+        messages=iter([AIMessage("I'll delete the page.", tool_calls=[deletion]), AIMessage("Understood.")]),
+        disable_streaming=True,
+    )
+    agent = replace(STUB_AGENT, tools=(Tool(_delete_page, approval_required=True),))
+
+    with (
+        registered_agent("stub", agent),
+        patch(
+            "sparkth.plugins.compose.routes.utils.turn.get_provider",
+            side_effect=planning(provider, hand_off(STUB_AGENT)),
+        ),
+    ):
+        for message in ("Delete the intro page", author_message):
+            response = await client.post(
+                build_conversation_turn_url(conversation_uuid),
+                json={
+                    "llm_config_id": config_id,
+                    "messages": [{"role": "user", "content": message}],
+                    "stream": stream,
+                },
+            )
+            await response.aread()
+            await join_live_tasks()
+
+    served = await _events(analytics_session, "compose.turn_served")
+    assert [event["call_proposed"] for event in served] == [True, False]
+    assert [event["approval_answer"] for event in served] == [None, approval_answer]
+
+
 @pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
 @pytest.mark.usefixtures("stub_agent")
 async def test_a_served_turn_records_a_message_returned_to_the_planner(
@@ -535,29 +587,30 @@ async def test_non_streaming_tool_executions_emit_tool_invoked(
     session: AsyncSession,
     analytics_session: SQLAlchemyAsyncSession,
 ) -> None:
-    """The non-streaming path reads metadata["tool_executions"], keyed "tool"."""
+    """The non-streaming path's tool executions are keyed "tool"."""
     config_id = await _seed_llm_config(session, current_user.id or 1)
 
     turn = AsyncMock(
-        return_value={
-            "content": "Created the course run and an xblock.",
-            "routing": TurnRouting(),
-            "metadata": {
-                "num_executions": 2,
-                "tool_executions": [
-                    {
-                        "tool": "openedx_create_course_run",
-                        "tool_input": {"title": "Data Privacy"},
-                        "output": "course-v1:X+Y+Z",
-                    },
-                    {
-                        "tool": "openedx_create_xblock",
-                        "tool_input": {"category": "html"},
-                        "output": "block-v1:...",
-                    },
-                ],
-            },
-        }
+        return_value=NonStreamedReply(
+            "Created the course run and an xblock.",
+            metadata={},
+            routing=TurnRouting(),
+            agents=(),
+            tool_executions=[
+                {
+                    "tool": "openedx_create_course_run",
+                    "tool_input": {"title": "Data Privacy"},
+                    "output": "course-v1:X+Y+Z",
+                },
+                {
+                    "tool": "openedx_create_xblock",
+                    "tool_input": {"category": "html"},
+                    "output": "block-v1:...",
+                },
+            ],
+            section_selections=(),
+            returned_to_planner=False,
+        )
     )
 
     with (
@@ -599,16 +652,19 @@ async def test_each_non_streamed_section_selection_that_names_a_document_emits_a
     config_id = await _seed_llm_config(session, current_user.id or 1)
     cells = DocumentSections(document_id=7, sections=[SectionRef(chapter="Cells"), SectionRef(chapter="DNA")])
     turn = AsyncMock(
-        return_value={
-            "content": "Here is the lesson.",
-            "routing": TurnRouting(),
-            "section_selections": [
+        return_value=NonStreamedReply(
+            "Here is the lesson.",
+            metadata={},
+            routing=TurnRouting(),
+            agents=(),
+            tool_executions=(),
+            section_selections=[
                 SectionSelection(documents=[cells]),
                 SectionSelection(documents=[DocumentSections(document_id=8, sections=[])]),
                 SectionSelection(unavailable="No document is attached."),
             ],
-            "metadata": {},
-        }
+            returned_to_planner=False,
+        )
     )
 
     with (
@@ -836,7 +892,7 @@ async def test_a_turn_stopped_mid_stream_records_where_it_stopped(
         for row in (await analytics_session.execute(sa_select(raw_events))).mappings().all()
         if row["event_type"] == "compose.turn_served"
     ]
-    assert [row["event_version"] for row in rows] == [2]
+    assert [row["event_version"] for row in rows] == [3]
     assert rows[0]["payload"]["stopped_at"] == "streaming"
 
 

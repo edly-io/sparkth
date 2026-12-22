@@ -39,3 +39,8 @@ export class ApiRequestError extends Error {
 export function isNotFoundError(error: unknown): boolean {
   return error instanceof ApiRequestError && (error.status === 404 || error.status === 422);
 }
+
+/** Whether the API refused the request because the signed-in user may not make it: a 403. */
+export function isForbiddenError(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.status === 403;
+}

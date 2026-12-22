@@ -41,14 +41,11 @@
       "empty": "No roles have been given to anyone yet.",
       "noMatches": "No matching assignments found.",
       "showing": "Showing {shown, number} of {total, number}",
-      "more": "Show more",
-      "moreFailed": "Couldn't load more. Try again.",
       "caption": "Who has access",
       "assignee": "Assignee",
       "role": "Role",
       "where": "Where it applies",
       "how": "How they got it",
-      "since": "Since",
       "roles": "Roles",
       "actions": "Actions",
       "revoke": {
@@ -98,8 +95,6 @@
         "compare": "Compare permissions"
       },
       "form": {
-        "name": "Name",
-        "description": "Description",
         "nameTaken": "A role with this name already exists."
       },
       "compare": {
@@ -187,11 +182,9 @@
           "peopleFailed": "Couldn't load the people with this role. Try again later.",
           "moreGroups": "Show more groups",
           "morePeople": "Show more people",
-          "moreFailed": "Couldn't load more. Try again.",
           "columns": {
             "assignee": "Assignee",
             "where": "Where it applies",
-            "since": "Since",
             "actions": "Actions"
           },
           "where": {
@@ -219,12 +212,7 @@
         },
         "history": {
           "label": "Role history",
-          "loading": "Loading the history…",
-          "failed": "Couldn't load the history. Try again later.",
           "empty": "No changes recorded for this role yet.",
-          "more": "Show more",
-          "loadingMore": "Loading",
-          "moreFailed": "Couldn't load more. Try again.",
           "events": {
             "created": "<strong>{actor}</strong> created the role",
             "updated": "<strong>{actor}</strong> updated the role",
@@ -237,30 +225,155 @@
             "revoked": "<strong>{actor}</strong> revoked the role from <strong>{name}</strong>",
             "other": "<strong>{actor}</strong> made another change"
           },
-          "unknownPerson": "person #{id}",
-          "deletedGroup": "a deleted group",
-          "filter": {
-            "label": "Filter history",
-            "placeholder": "Filter by date, e.g. from:2026-12-01 to:2026-12-15",
-            "clear": "Clear filter",
-            "suggestions": "Filter suggestions",
-            "from": "On or after a date, as YYYY-MM-DD",
-            "to": "On or before a date, as YYYY-MM-DD",
-            "invalid": "Enter valid dates as YYYY-MM-DD. The start date must be on or before the end date.",
-            "noMatches": "No changes in this period."
-          }
+          "deletedGroup": "a deleted group"
         }
-      },
+      }
+    },
+    "form": {
+      "name": "Name",
+      "description": "Description",
       "cancel": "Cancel"
+    },
+    "list": {
+      "more": "Show more",
+      "moreFailed": "Couldn't load more. Try again.",
+      "since": "Since"
+    },
+    "history": {
+      "loading": "Loading the history…",
+      "failed": "Couldn't load the history. Try again later.",
+      "more": "Show more",
+      "loadingMore": "Loading",
+      "moreFailed": "Couldn't load more. Try again.",
+      "filter": {
+        "label": "Filter history",
+        "placeholder": "Filter by date, e.g. from:2026-12-01 to:2026-12-15",
+        "clear": "Clear filter",
+        "suggestions": "Filter suggestions",
+        "from": "On or after a date, as YYYY-MM-DD",
+        "to": "On or before a date, as YYYY-MM-DD",
+        "invalid": "Enter valid dates as YYYY-MM-DD. The start date must be on or before the end date.",
+        "noMatches": "No changes in this period."
+      },
+      "unknownPerson": "person #{id}"
     },
     "groups": {
       "label": "Groups",
       "empty": "No groups yet.",
-      "loadFailed": "Couldn't load the groups. Try again later."
+      "loadFailed": "Couldn't load the groups. Try again later.",
+      "counts": "{members, plural, one {# member} other {# members}} · {roles, plural, one {# role} other {# roles}}",
+      "detail": {
+        "notFound": "This group doesn't exist.",
+        "loadFailed": "Couldn't load the group. Try again later.",
+        "tabs": {
+          "label": "Group sections",
+          "members": "Members ({count, number})",
+          "roles": "Roles ({count, number})",
+          "history": "History"
+        },
+        "history": {
+          "label": "Group history",
+          "empty": "No changes recorded for this group yet.",
+          "events": {
+            "created": "<strong>{actor}</strong> created the group",
+            "updated": "<strong>{actor}</strong> updated the group",
+            "renamed": "<strong>{actor}</strong> renamed the group from “{from}” to “{to}”",
+            "described": "<strong>{actor}</strong> changed the group's description",
+            "renamedAndDescribed": "<strong>{actor}</strong> renamed the group from “{from}” to “{to}” and changed its description",
+            "memberAdded": "<strong>{actor}</strong> added a member",
+            "memberRemoved": "<strong>{actor}</strong> removed a member",
+            "roleAssigned": "<strong>{actor}</strong> assigned the “{role}” role to the group",
+            "roleRevoked": "<strong>{actor}</strong> revoked the “{role}” role from the group",
+            "other": "<strong>{actor}</strong> made another change"
+          }
+        }
+      },
+      "members": {
+        "label": "Members",
+        "intro": "Members get every role this group has, and lose them as soon as they are removed from the group.",
+        "empty": "This group has no members yet.",
+        "loading": "Loading the members…",
+        "loadFailed": "Couldn't load the members. Try again later.",
+        "showing": "Showing {shown, number} of {total, plural, one {# member} other {# members}}",
+        "columns": {
+          "member": "Member",
+          "actions": "Actions"
+        },
+        "add": {
+          "button": "Add members",
+          "title": "Add members to {group}",
+          "intro": "They get every role this group has.",
+          "noMatches": "No user matches “{search}”. Users need a Sparkth account before they can join a group.",
+          "submit": "Add",
+          "pending": "Adding",
+          "failed": "Couldn't add the members. Try again.",
+          "forbidden": "You can't add members to this group.",
+          "notFound": "The group or a user you picked no longer exists."
+        },
+        "remove": {
+          "button": "Remove",
+          "label": "Remove {name} from {group}",
+          "title": "Remove {name} from {group}?",
+          "description": "{name} will lose the roles this group gives them. This takes effect right away.",
+          "ownAccess": "This is your own membership. You may lose the roles that let you manage this group.",
+          "confirm": "Remove",
+          "pending": "Removing",
+          "failed": "Couldn't remove the member. Try again."
+        }
+      },
+      "roles": {
+        "label": "Roles",
+        "intro": "Every member of this group has these roles, in the place shown.",
+        "empty": "This group has no roles yet.",
+        "loading": "Loading the roles…",
+        "loadFailed": "Couldn't load the roles. Try again later.",
+        "showing": "Showing {shown, number} of {total, plural, one {# role} other {# roles}}",
+        "columns": {
+          "role": "Role",
+          "where": "Where it applies",
+          "actions": "Actions"
+        },
+        "revoke": {
+          "button": "Revoke",
+          "label": "Revoke {role} ({where}) from {group}",
+          "title": "Revoke {role} from {group}?",
+          "description": "Members of {group} will no longer have this role at: {where}. This takes effect right away.",
+          "confirm": "Revoke",
+          "pending": "Revoking",
+          "failed": "Couldn't revoke the role. Try again."
+        }
+      },
+      "intro": "Everyone in a group gets the roles the group has. Open a group to manage its members and roles.",
+      "create": {
+        "button": "Create group",
+        "title": "Create group",
+        "intro": "Name it after the people in it.",
+        "submit": "Create",
+        "failed": "Couldn't create the group. Try again."
+      },
+      "edit": {
+        "button": "Edit",
+        "title": "Edit group",
+        "save": "Save",
+        "failed": "Couldn't save the group. Try again."
+      },
+      "delete": {
+        "button": "Delete",
+        "title": "Delete {name}?",
+        "holders": "This group has {members, plural, one {# member} other {# members}} and {roles, plural, one {# role} other {# roles}}. Its members will lose the roles it gives them. This can't be undone.",
+        "nobody": "{members, plural, =0 {{roles, plural, =0 {This group has no members or roles.} one {This group has no members and # role.} other {This group has no members and # roles.}}} one {This group has # member and no roles.} other {This group has # members and no roles.}} This can't be undone.",
+        "confirm": "Delete",
+        "pending": "Deleting",
+        "failed": "Couldn't delete the group. Try again."
+      },
+      "form": {
+        "nameTaken": "A group with this name already exists."
+      }
     },
     "assign": {
       "title": "Assign role",
       "submit": "Assign role",
+      "button": "Assign role",
       "subtitle": "Choose who gets access, which role they get, and where it applies.",
       "loading": "Loading the page…",
       "loadFailed": "Couldn't load the page. Try again later.",
@@ -324,11 +437,20 @@
           "which": "Which user",
           "hint": "Type at least {min, number} letters, then pick one user.",
           "noMatches": "No user matches “{search}”."
+        },
+        "objects": {
+          "placeholder": "Search by name",
+          "listLabel": "Matches",
+          "showAll": "Show all",
+          "noMatches": "Nothing matches “{search}”.",
+          "none": "There is nothing to pick here.",
+          "loading": "Loading the list",
+          "loadFailed": "Couldn't load the list. You may not have access to it. Otherwise, try again later.",
+          "untitled": "Untitled"
         }
       },
       "next": "Next",
       "back": "Back",
-      "cancel": "Cancel",
       "errors": {
         "alreadyAssigned": "A user or group you selected already has this role at this scope, so nothing was assigned. Return to the first step and remove them.",
         "notAllowedAtScope": "A permission in this role can't be given at the scope you chose. Choose a different scope.",
@@ -340,7 +462,8 @@
         "title": "{role} assigned to {assignees} {scope, select, global {across the whole platform} whitelist {for the registration whitelist} plugin {in the {scopeObject} plugin} group {in the {scopeObject} group} role {for the {scopeObject} role} user {in {scopeObject}'s records} other {in {scopeObject}}}.",
         "note": "It works right away and is recorded in the audit log.",
         "back": "Back to People & access",
-        "backToRole": "Back to {role}"
+        "backToRole": "Back to {role}",
+        "backToGroup": "Back to {group}"
       },
       "users": {
         "label": "Find users",
@@ -351,7 +474,7 @@
         "searching": "Searching…",
         "searchFailed": "Couldn't search users. Try again.",
         "noMatches": "No user matches “{search}”. Users need a Sparkth account before they can get a role.",
-        "limitReached": "You've added {max, number} users, the most one assignment can take.",
+        "limitReached": "You've added {max, number} users, the most you can add at once.",
         "selectedLabel": "Selected users"
       },
       "plugins": {

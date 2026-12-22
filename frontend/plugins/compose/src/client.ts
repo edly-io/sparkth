@@ -143,13 +143,15 @@ export async function getLastMessage(
   }
 }
 
+/** Lists conversations, the newest first: the signed-in user's own, or those of `ownerId` when given. */
 export async function listConversations(
   token: string | null,
-  signal?: AbortSignal,
+  { ownerId, signal }: { ownerId?: number; signal?: AbortSignal } = {},
 ): Promise<ConversationSummary[]> {
   try {
     const { data } = await api.GET("/api/v1/compose/conversations", {
       headers: authHeader(token),
+      params: { query: { owner_id: ownerId } },
       signal,
     });
     return data?.conversations ?? [];
