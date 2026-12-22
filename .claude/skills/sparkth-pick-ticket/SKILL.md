@@ -77,10 +77,10 @@ Implementation Plan for $0 on $1: /absolute/path/to/file
 Before any implementation starts, create a new git worktree named exactly as the ticket being picked. Every branch
 of the work lives in that worktree. NEVER implement in the main checkout or in another worktree.
 
-- Prefix the name of every branch of the work with the ticket number: `$0/<short-description>`. For ticket
-  `SPARKTH-23`, the worktree is named `SPARKTH-23` and its branches are named `SPARKTH-23/*`.
-- Git cannot hold a branch named `$0` beside the `$0/*` branches. When the worktree is created on a branch named
-  `$0`, rename that branch to the first branch of the work.
+- Name every branch of the work `<author>/$0/<short-description>`. For ticket `SPARKTH-23`, the worktree is named
+  `SPARKTH-23` and its branches are named `<author>/SPARKTH-23/*`.
+- `<author>` is the prefix of the user's existing branches. When the user has none, ask for it.
+- When the worktree is created on a branch named `$0`, rename that branch to the first branch of the work.
 
 Then use the `superpowers:subagent-driven-development` skill to spawn the `sparkth-implementation-worker`
 sub-agents, one for each task of the implementation plan.
