@@ -51,9 +51,9 @@ Spec Doc for $0 on $1: /absolute/path/to/file
 
 When the user approves the spec doc, add it to ticket $0 on $1:
 
+- Add the spec doc to the ticket only after the user has approved it. Only the approved version goes on the ticket.
 - When $1 allows attachments on a ticket, attach the spec doc file to the ticket.
 - When $1 does not allow attachments, post the full spec doc as a comment on the ticket.
-- NEVER add the spec doc to the ticket before the user approves it. Only the approved version goes on the ticket.
 
 ## 5. Write the Implementation Plan
 Spawn the `sparkth-plan-writer` sub-agent. Ask it for a full implementation plan based on the approved spec doc.
@@ -87,7 +87,11 @@ sub-agents, one for each task of the implementation plan.
 
 - Give each sub-agent its task, the absolute path of the approved implementation plan, the worktree and the
   branch to work on.
-- Run the tasks that do not depend on each other in parallel.
+- You create and check out every branch of the work, in the order of the stack. A sub-agent NEVER does.
+- Use ONLY the one worktree of the ticket. NEVER create another worktree to run tasks in parallel.
+- Run tasks in parallel only when they are on the same branch, do not depend on each other and do not change the
+  same files.
+- Wait for every running sub-agent to report back before you check out another branch.
 - You are the primary orchestrator of the execution. Every `sparkth-implementation-worker` sub-agent reports back to
   you.
 - You are the primary advisor. When a sub-agent is blocked or unsure, you decide.
@@ -114,8 +118,8 @@ When the review is back, act on its findings:
 - Review the branch again after the fixes. Stop after three reviews of the same branch and tell the user what is
   still open.
 - NEVER fix a `Suggestion` or a `Nit` finding on your own. List them for the user to decide.
-- Review the branches from the bottom of the stack to the top. Start reviewing a branch as soon as it is complete,
-  without waiting for the branches above it.
+- Review the branches from the bottom of the stack to the top. Check out the branch before its review starts, and
+  finish its review and fixes before you check out the next branch.
 
 When a branch has no `Blocker` and no `Warning` finding left, give the user its scores in one table:
 
