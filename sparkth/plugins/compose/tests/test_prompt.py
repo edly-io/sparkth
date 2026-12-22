@@ -35,7 +35,7 @@ class TestRenderSystemPrompt:
             assert placeholder not in prompt
 
     def test_the_agents_section_comes_under_its_work(self) -> None:
-        assert f"YOUR WORK\n\n## {STUB_AGENT.title}\n{STUB_AGENT.prompt}" in render_system_prompt(STUB_AGENT)
+        assert f"<work>\n## {STUB_AGENT.title}\n{STUB_AGENT.prompt}\n</work>" in render_system_prompt(STUB_AGENT)
 
     def test_an_agent_is_not_told_to_choose_between_kinds_of_work(self) -> None:
         """The planner picks the agent and splits a request across agents; an agent holds only its own work."""
@@ -48,12 +48,12 @@ class TestTheSectionOnCallsThatRequireApproval:
     def test_every_agent_is_told_how_a_call_that_requires_approval_goes(self) -> None:
         prompt = render_system_prompt(STUB_AGENT)
 
-        section = prompt[prompt.index("CALLS THAT REQUIRE APPROVAL") : prompt.index("OFFERING CHOICES")]
+        section = prompt[prompt.index("# Calls that require approval") : prompt.index("# Offering choices")]
         assert CALL_APPROVAL_REQUIRED_DESCRIPTION in section
 
     def test_the_section_is_the_same_whatever_tools_an_agent_has(self) -> None:
         prompt = render_system_prompt(replace(STUB_AGENT, tools=()))
-        section = prompt[prompt.index("CALLS THAT REQUIRE APPROVAL") : prompt.index("OFFERING CHOICES")]
+        section = prompt[prompt.index("# Calls that require approval") : prompt.index("# Offering choices")]
 
         assert section in render_system_prompt(replace(STUB_AGENT, tools=(Tool(delete_page, approval_required=True),)))
 

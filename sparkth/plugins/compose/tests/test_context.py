@@ -85,10 +85,12 @@ def test_a_file_in_a_dense_script_is_cut_by_tokens() -> None:
     assert 0 < count_tokens(files.files[0].text) <= 20
 
 
-def test_the_context_is_the_files_text_under_the_heading() -> None:
+def test_the_context_is_the_files_text_under_the_heading_inside_the_context_tags() -> None:
     context = Context(FileContext([NOTES]))
 
-    assert context.format() == f"{CONTEXT_HEADING}\n[File: notes.txt]\n\nCells divide."
+    assert context.format() == (
+        f"<conversation_context>\n{CONTEXT_HEADING}\n[File: notes.txt]\n\nCells divide.\n</conversation_context>"
+    )
 
 
 def test_the_context_lists_the_document_sections_after_the_files() -> None:
@@ -98,8 +100,8 @@ def test_the_context_lists_the_document_sections_after_the_files() -> None:
     context = Context(FileContext([NOTES]), documents)
 
     assert context.format() == (
-        f"{CONTEXT_HEADING}\n[File: notes.txt]\n\nCells divide.\n\n"
-        "[Document: Biology.pdf, section: Cells / Nucleus]\n\nThe nucleus holds the DNA."
+        f"<conversation_context>\n{CONTEXT_HEADING}\n[File: notes.txt]\n\nCells divide.\n\n"
+        "[Document: Biology.pdf, section: Cells / Nucleus]\n\nThe nucleus holds the DNA.\n</conversation_context>"
     )
 
 
