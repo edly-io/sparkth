@@ -25,6 +25,7 @@ NEVER write implementation code before a corresponding failing test exists.
 ## ii. What a Test Checks
 Test behaviour, not types.
 
+- NEVER write a test based on a regex to check functionality or behaviour.
 - NEVER assert `issubclass(...)`, `isinstance(X, type)` or `callable(X)` on a symbol. `mypy --strict` already checks
   it, and the test breaks when a class moves.
 - Keep `isinstance` on a value the code produced, when its runtime type is the behaviour under test.

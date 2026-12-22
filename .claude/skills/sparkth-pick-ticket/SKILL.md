@@ -77,10 +77,16 @@ Implementation Plan for $0 on $1: /absolute/path/to/file
 Before any implementation starts, create a new git worktree named exactly as the ticket being picked. Every branch
 of the work lives in that worktree. NEVER implement in the main checkout or in another worktree.
 
+- Name every branch of the work `<author>/$0/<short-description>`. For ticket `SPARKTH-23`, the worktree is named
+  `SPARKTH-23` and its branches are named `<author>/SPARKTH-23/*`.
+- `<author>` is the prefix of the user's existing branches. When the user has none, ask for it.
+- When the worktree is created on a branch named `$0`, rename that branch to the first branch of the work.
+
 Then use the `superpowers:subagent-driven-development` skill to spawn the `sparkth-implementation-worker`
 sub-agents, one for each task of the implementation plan.
 
-- Give each sub-agent its task, the worktree and the branch to work on.
+- Give each sub-agent its task, the absolute path of the approved implementation plan, the worktree and the
+  branch to work on.
 - You create and check out every branch of the work, in the order of the stack. A sub-agent NEVER does.
 - Use ONLY the one worktree of the ticket. NEVER create another worktree to run tasks in parallel.
 - Run tasks in parallel only when they are on the same branch, do not depend on each other and do not change the
@@ -104,7 +110,7 @@ When the review is back, act on its findings:
 - Spawn the `sparkth-review-fix-planner` sub-agent for the branch. It decides how every `Blocker` and `Warning`
   finding is fixed and writes a fix plan. Give it the review, the branch and the absolute path to write the fix plan
   at: `ignored/review-fix-plans/<dd-mm-yyyy>-<branch-slug>.md` under the root directory of Sparkth.
-- Spawn one `sparkth-implementation-worker` sub-agent for the branch. Give it the fix plan and the branch. It applies
+- Spawn one `sparkth-implementation-worker` sub-agent for the branch. Give it the absolute path of the fix plan and the branch. It applies
   every task of the fix plan.
 - NEVER spawn one sub-agent per finding, and NEVER give a finding to a `sparkth-implementation-worker` sub-agent
   without a fix plan.
