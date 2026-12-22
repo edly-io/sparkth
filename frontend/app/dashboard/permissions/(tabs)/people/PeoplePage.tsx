@@ -21,10 +21,11 @@ import {
 } from "@/core/permissions/assignmentFilter";
 import { listRoleAssignments, revokeUserRoleAssignment } from "@/core/permissions/client";
 import { ASSIGNMENTS_PAGE_SIZE } from "@/core/permissions/constants";
-import { PERMISSION_SCOPES } from "@/core/permissions/permissions";
 import { AssigneeRolesTable } from "@/core/permissions/components/ui/AssigneeRolesTable";
+import { ListFooter } from "@/core/permissions/components/ui/ListTable";
 import { usePagedList, useScopeLabel, type PageRequest } from "@/core/permissions/hooks";
 import { ASSIGN_ROLE_PATH } from "@/core/permissions/paths";
+import { getOfferedScopes } from "@/core/permissions/scopes";
 import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
 import type { RoleAssignmentResponse } from "@/core/permissions/types";
@@ -52,6 +53,7 @@ export default function PeoplePage() {
   // The query the list shows: the typed one, once the viewer has stopped typing.
   const appliedQuery = useDebouncedValue(query, SEARCH_DELAY_MS);
   const { roles, failed: rolesFailed } = useRoleOptions();
+  const getScopeLabel = useScopeLabel();
   // How many roles the viewer has revoked here; each one loads the list again.
   const [revokeCount, setRevokeCount] = useState(0);
   // How many people the list on show found, once it has loaded.
@@ -73,9 +75,9 @@ export default function PeoplePage() {
     {
       key: SCOPE_FILTER_KEY,
       description: t("filter.where"),
-      values: PERMISSION_SCOPES.map((scope) => ({
+      values: getOfferedScopes().map((scope) => ({
         value: scope,
-        description: t(`scopes.${scope}`),
+        description: getScopeLabel(scope),
       })),
     },
   ];
@@ -155,7 +157,7 @@ function AssigneeList({
   onRevoked: () => void;
 }) {
   const t = useTranslations("permissions.people");
-  const tRoles = useTranslations("permissions.roles");
+  const tForm = useTranslations("permissions.form");
   const getScopeLabel = useScopeLabel();
   const { token, user } = useAuth();
   const [{ search, roleIds, scopes }] = useState(initialFilters);
@@ -213,22 +215,11 @@ function AssigneeList({
             focusedAssigneeId={focusedAssigneeId}
             onRevoke={canRevoke ? setRevoking : undefined}
           />
-          {list.more === "failed" && <Alert severity="error">{t("moreFailed")}</Alert>}
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-sm text-muted-foreground">
-              {t("showing", { shown: list.entries.length, total: total ?? 0 })}
-            </p>
-            {list.hasNextPage && (
-              <Button
-                variant="outline"
-                size="sm"
-                loading={list.more === "loading"}
-                onClick={async () => setFocusedAssigneeId((await loadMore())?.id)}
-              >
-                {t("more")}
-              </Button>
-            )}
-          </div>
+          <ListFooter
+            summary={t("showing", { shown: list.entries.length, total: total ?? 0 })}
+            list={list}
+            onShowMore={async () => setFocusedAssigneeId((await loadMore())?.id)}
+          />
           {revoking && (
             <ConfirmDialog
               title={t("revoke.title", {
@@ -251,7 +242,7 @@ function AssigneeList({
               }
               confirmLabel={t("revoke.button")}
               pendingLabel={t("revoke.pending")}
-              cancelLabel={tRoles("cancel")}
+              cancelLabel={tForm("cancel")}
               errorMessage={t("revoke.failed")}
               onConfirm={() => confirmRevoke(revoking)}
               onClose={() => setRevoking(null)}

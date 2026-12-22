@@ -73,7 +73,7 @@ async def _first_execution(
         planner_setup=handing_off_to(replace(STUB_AGENT, tools=(Tool(handler),))),
     )
 
-    execution: dict[str, Any] = response["metadata"]["tool_executions"][0]
+    execution: dict[str, Any] = response.metadata["tool_executions"][0]
     return execution
 
 
@@ -185,7 +185,7 @@ async def _reply_of_a_turn_whose_tool_fails(monkeypatch: pytest.MonkeyPatch) -> 
         planner_setup=handing_off_to(replace(STUB_AGENT, tools=(Tool(rejecting_tool),))),
     )
 
-    reply: str = response["content"]
+    reply: str = response.content
     return reply
 
 

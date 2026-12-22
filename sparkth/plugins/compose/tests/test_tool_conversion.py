@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from sparkth.lib.audit.callbacks import AUDIT_AT_HANDLER_TAG
 from sparkth.lib.mcp.hooks import Tool
+from sparkth.plugins.compose.constants import APPROVAL_REQUIRED_METADATA_KEY, CALL_APPROVAL_REQUIRED_DESCRIPTION
 from sparkth.plugins.compose.tools import (
     build_args_schema_from_handler,
     convert_args_to_handler_types,
@@ -272,3 +273,16 @@ class TestConvertMcpToLangchainTool:
         assert payload.auth.access_token == "tok"
         assert payload.org == "TestOrg"
         assert "created" in result
+
+    @pytest.mark.parametrize("approval_required", [False, True], ids=["unmarked", "marked"])
+    def test_converted_tool_carries_whether_it_requires_approval(self, approval_required: bool) -> None:
+        lc_tool = convert_mcp_to_langchain_tool(Tool(_handler_plain_types, approval_required=approval_required))
+
+        assert lc_tool.metadata == {APPROVAL_REQUIRED_METADATA_KEY: approval_required}
+
+    def test_the_description_of_a_tool_that_requires_approval_says_so(self) -> None:
+        unmarked = convert_mcp_to_langchain_tool(Tool(_handler_plain_types))
+        marked = convert_mcp_to_langchain_tool(Tool(_handler_plain_types, approval_required=True))
+
+        assert CALL_APPROVAL_REQUIRED_DESCRIPTION not in unmarked.description
+        assert marked.description == f"{unmarked.description}\n\n{CALL_APPROVAL_REQUIRED_DESCRIPTION}"

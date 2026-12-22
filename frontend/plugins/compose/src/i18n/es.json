@@ -48,6 +48,12 @@
     "uploadSkippedDuplicates": "{count, plural, one {El archivo ya está adjunto.} other {Los archivos ya están adjuntos.}}",
     "uploadFailed": "No se pudo subir \"{name}\": {reason}",
     "attachFailed": "No se pudo adjuntar \"{name}\". Inténtalo de nuevo.",
-    "detachFailed": "No se pudo quitar \"{name}\". Inténtalo de nuevo."
+    "detachFailed": "No se pudo quitar \"{name}\". Inténtalo de nuevo.",
+    "scopes": {
+      "conversation": {
+        "description": "Una conversación de chat en Compose.",
+        "which": "Qué conversación"
+      }
+    }
   }
 }

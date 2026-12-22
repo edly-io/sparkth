@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithIntl } from "@/tests/intl";
@@ -21,6 +21,7 @@ const { listRoleAssignments, listRoles, revokeUserRoleAssignment } = client;
 
 import PeoplePage from "@/app/dashboard/permissions/(tabs)/people/PeoplePage";
 import { ASSIGNMENTS_PAGE_SIZE } from "@/core/permissions/constants";
+import { PLUGIN_PERMISSION_SCOPES } from "@/lib/permissions/slots";
 
 const SARA_AS_ADMIN: RoleAssignmentResponse = {
   id: 1,
@@ -53,6 +54,10 @@ async function enterFilter(text: string) {
 }
 
 describe("PeoplePage", () => {
+  afterEach(() => {
+    PLUGIN_PERMISSION_SCOPES.clear();
+  });
+
   beforeEach(() => {
     listRoleAssignments.mockReset();
     listRoles.mockReset().mockResolvedValue([]);
@@ -309,6 +314,26 @@ describe("PeoplePage", () => {
     await userEvent.clear(filterBar);
     await userEvent.type(filterBar, "where:");
     expect(screen.getByRole("option", { name: "where:pluginPlugin" })).toBeInTheDocument();
+  });
+
+  it("suggests a scope a plugin registered as a place to filter by", async () => {
+    PLUGIN_PERMISSION_SCOPES.set("compose", [
+      {
+        name: "conversation",
+        useObjectLabel: () => "Which conversation",
+        parent: "user",
+        listObjects: vi.fn(),
+      },
+    ]);
+    listRoleAssignments.mockResolvedValue({ assignments: [SARA_AS_ADMIN], total: 1 });
+    renderWithIntl(<PeoplePage />);
+    await screen.findByRole("table", { name: "Who has access" });
+
+    await userEvent.type(screen.getByRole("combobox", { name: "Filter people" }), "where:");
+
+    expect(
+      screen.getByRole("option", { name: "where:conversationConversation" }),
+    ).toBeInTheDocument();
   });
 
   it("still lists when the roles cannot be loaded, and says it cannot filter by role", async () => {

@@ -4,7 +4,7 @@ from typing import Any
 
 from sparkth.lib.rag import SectionSelection
 from sparkth.plugins.compose.enums import StepOutcome, TurnEventType
-from sparkth.plugins.compose.planner.types import ExistingPlan, PlanSnapshot, TurnRouting
+from sparkth.plugins.compose.planner.types import AgentProposedCall, ExistingPlan, PlanSnapshot, TurnRouting
 
 
 class TurnActivity:
@@ -21,7 +21,8 @@ class TurnActivity:
         agents: The agents that worked on this turn, in order.
         section_selections: The document sections the agents picked.
         agent_in_progress: The agent working on a step in progress, or None.
-        was_returned_to_planner: Whether an agent returned the author's message to the planner.
+        agent_proposed_call: The call of the latest step that waits for the author's approval, or None.
+        returned_to_planner: Whether an agent returned the author's message to the planner.
     """
 
     def __init__(self, existing_plan: ExistingPlan | None, agent_in_progress: str | None = None) -> None:
@@ -36,7 +37,8 @@ class TurnActivity:
         self.section_selections: list[SectionSelection] = []
         # Updated only on a step status update. If the turn stops mid-step, the same agent stays in progress.
         self.agent_in_progress = agent_in_progress
-        self.was_returned_to_planner = False
+        self.agent_proposed_call: AgentProposedCall | None = None
+        self.returned_to_planner = False
 
     def record(self, event: dict[str, Any]) -> None:
         """Update the activity from one event of the turn.
@@ -64,7 +66,8 @@ class TurnActivity:
             case TurnEventType.STEP_STATUS_UPDATED:
                 in_progress = event["outcome"] == StepOutcome.IN_PROGRESS
                 self.agent_in_progress = event["agent"] if in_progress else None
-                self.was_returned_to_planner |= event["outcome"] == StepOutcome.RETURNED_TO_PLANNER
+                self.agent_proposed_call = event.get("agent_proposed_call")
+                self.returned_to_planner |= event["outcome"] == StepOutcome.RETURNED_TO_PLANNER
             case TurnEventType.STRUCTURED_REPLY if isinstance(event["reply"], SectionSelection):
                 self.section_selections.append(event["reply"])
 

@@ -5,6 +5,7 @@ import { Card } from "@/lib/components/ui/Card";
 import { ChatMessage, PlanSnapshot, StreamStatusPhase } from "@/plugins/compose/src/types";
 import { RESTORED_STREAM_ID } from "@/plugins/compose/src/hooks/useChatStream";
 import { OptionsPrompt } from "@/plugins/compose/src/components/ui/messages/OptionsPrompt";
+import { ReplyCodeBlock } from "@/plugins/compose/src/components/ui/messages/ReplyCodeBlock";
 import {
   answeredOptions,
   splitOptionsBlock,
@@ -73,6 +74,8 @@ function PlanList({ plan, isTyping }: { plan: PlanSnapshot; isTyping?: boolean }
     </div>
   );
 }
+
+const REPLY_COMPONENTS = { pre: ReplyCodeBlock };
 
 interface AssistantMessageProps {
   message: ChatMessage;
@@ -268,12 +271,16 @@ export function AssistantMessage({
                   className="w-2 h-2 rounded-full bg-neutral-400 dark:bg-neutral-500 animate-pulse flex-shrink-0 mt-1.5"
                 />
                 <div className="prose prose-neutral dark:prose-invert max-w-none">
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{body}</ReactMarkdown>
+                  <ReactMarkdown remarkPlugins={[remarkGfm]} components={REPLY_COMPONENTS}>
+                    {body}
+                  </ReactMarkdown>
                 </div>
               </div>
             ) : (
               <div className="prose prose-neutral dark:prose-invert max-w-none">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>{body}</ReactMarkdown>
+                <ReactMarkdown remarkPlugins={[remarkGfm]} components={REPLY_COMPONENTS}>
+                  {body}
+                </ReactMarkdown>
               </div>
             )}
 

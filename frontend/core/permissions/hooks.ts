@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import { listPermissions } from "@/core/permissions/client";
 import { PERMISSION_SCOPES } from "@/core/permissions/permissions";
 import { ASSIGNEE_READ_CHECKS } from "@/core/permissions/section";
-import type { PermissionResponse } from "@/core/permissions/types";
+import type { PermissionResponse, ScopeObject } from "@/core/permissions/types";
 import type { PermissionCheckQuery } from "@/lib/permissions/client";
 import { usePermissionChecks } from "@/lib/permissions/hooks";
+import type { PluginPermissionScope } from "@/lib/permissions/slots";
+import { ApiRequestError, isForbiddenError, isNotFoundError } from "@/lib/api/errors";
 
 /**
  * What the signed-in user may do with roles, and with the role `roleId` when one is named.
@@ -53,6 +55,57 @@ export function useRoleAccess(
     // The Assign role page also needs to read the users and groups it is given to.
     canAssign: assignAllowed && assigneeReads.every(Boolean),
   };
+}
+
+/** Where the list of a plugin scope's objects stands: not asked for yet, in flight, failed, or loaded. */
+export type ScopeObjectListState =
+  | { status: "idle" | "loading" | "failed" }
+  | { status: "loaded"; objects: ScopeObject[] };
+
+/** The request for `pluginScope`'s objects, or null while the scope's parent is not picked yet. */
+function requestScopeObjects(
+  pluginScope: PluginPermissionScope,
+  parentId: string | undefined,
+  token: string,
+): Promise<ScopeObject[]> | null {
+  if (pluginScope.parent === undefined) return pluginScope.listObjects(token);
+  return parentId === undefined ? null : pluginScope.listObjects(token, parentId);
+}
+
+/**
+ * The objects of `pluginScope` to pick from: those of the parent `parentId`, or all of them when the
+ * scope has no parent. Idle until there is a token and, for a scope with a parent, a parent.
+ */
+export function useScopeObjectList(
+  pluginScope: PluginPermissionScope,
+  parentId: string | undefined,
+  token: string | null,
+): ScopeObjectListState {
+  const [list, setList] = useState<ScopeObjectListState>({ status: "idle" });
+
+  useEffect(() => {
+    const request = token ? requestScopeObjects(pluginScope, parentId, token) : null;
+    if (request === null) {
+      setList({ status: "idle" });
+      return;
+    }
+    // An answer for an earlier parent is dropped.
+    let active = true;
+    setList({ status: "loading" });
+    request
+      .then((objects) => {
+        if (active) setList({ status: "loaded", objects });
+      })
+      .catch((error: unknown) => {
+        console.error(`Loading the ${pluginScope.name} objects failed:`, error);
+        if (active) setList({ status: "failed" });
+      });
+    return () => {
+      active = false;
+    };
+  }, [pluginScope, parentId, token]);
+
+  return list;
 }
 
 /** Where the full permission list stands: not asked for yet, in flight, failed, or loaded. */
@@ -104,12 +157,13 @@ export type PagedListState<T> =
  * A list loaded `pageSize` entries at a time: the first page once there is a token, the next on
  * `loadMore`, which resolves to the first entry it added, or null when it added none. `load` gets
  * the page to ask for and the entries already shown. `remove` takes one entry off the list. Loads
- * again from the start when `load` changes, so pass a stable function.
+ * again from the start when `load` or `reloadKey` changes, so pass a stable function.
  */
 export function usePagedList<T>(
   token: string | null,
   load: (token: string, page: PageRequest, shown: T[]) => Promise<T[]>,
   pageSize: number,
+  reloadKey?: number,
 ): {
   list: PagedListState<T>;
   loadMore: () => Promise<T | null>;
@@ -146,7 +200,7 @@ export function usePagedList<T>(
     return () => {
       active = false;
     };
-  }, [token, loadPage]);
+  }, [token, loadPage, reloadKey]);
 
   const loadMore = async () => {
     if (list.status !== "loaded" || !token) throw new Error("The list is not loaded");
@@ -201,4 +255,126 @@ export function useOptionFilter<T>(
     getText(option).toLocaleLowerCase().includes(searchText),
   );
   return { search, setSearch, matching };
+}
+
+/**
+ * Submits a form that names a role or a group. `handleSubmit(save)` runs `save` instead of submitting
+ * the page; a taken name shows `nameTaken` as `nameError`, and any other failure sets `failed`.
+ * `submitting` stays true once `save` succeeds, so the form can't be sent again while it closes.
+ */
+export function useFormSubmit(nameTaken: string): {
+  submitting: boolean;
+  nameError: string | undefined;
+  failed: boolean;
+  handleSubmit: (save: () => Promise<void>) => (event: FormEvent) => Promise<void>;
+} {
+  const [submitting, setSubmitting] = useState(false);
+  const [nameError, setNameError] = useState<string>();
+  const [failed, setFailed] = useState(false);
+
+  const handleSubmit = (save: () => Promise<void>) => async (event: FormEvent) => {
+    event.preventDefault();
+    setSubmitting(true);
+    setNameError(undefined);
+    setFailed(false);
+    try {
+      await save();
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.status === 409) {
+        setNameError(nameTaken);
+      } else {
+        console.error("Saving the form failed:", error);
+        setFailed(true);
+      }
+      // Only a failure ends the submit: after a save the form closes, and must not be sent twice.
+      setSubmitting(false);
+    }
+  };
+
+  return { submitting, nameError, failed, handleSubmit };
+}
+
+/** Where loading one item stands: "missing" when there is no such item to show. */
+export type LoadByIdState<T> =
+  | { status: "loading" | "missing" | "failed" }
+  | { status: "loaded"; value: T };
+
+/**
+ * Loads the item `id` with `load` and the signed-in user's `token`, again whenever any of them
+ * changes. The item is missing when `id` is null, when it does not exist and when the user may not
+ * read it; any other failure is logged under `label`, the item's name in the log, and reported as
+ * failed. `update` changes whichever item is loaded when it runs, so after a save check it is still
+ * the one saved.
+ * Pass a `load` that stays the same between renders, such as a client function.
+ */
+export function useLoadById<T>(
+  token: string | null,
+  id: number | null,
+  load: (token: string, id: number) => Promise<T>,
+  label: string,
+): { state: LoadByIdState<T>; update: (next: (value: T) => T) => void } {
+  const [state, setState] = useState<LoadByIdState<T>>({ status: "loading" });
+
+  useEffect(() => {
+    if (id === null) {
+      setState({ status: "missing" });
+      return;
+    }
+    setState({ status: "loading" });
+    if (!token) return;
+    let active = true;
+    load(token, id)
+      .then((value) => {
+        if (active) setState({ status: "loaded", value });
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        if (isNotFoundError(error) || isForbiddenError(error)) {
+          setState({ status: "missing" });
+          return;
+        }
+        console.error(`Loading ${label} ${id} failed:`, error);
+        setState({ status: "failed" });
+      });
+    return () => {
+      active = false;
+    };
+  }, [token, id, load, label]);
+
+  const update = useCallback(
+    (next: (value: T) => T) =>
+      setState((current) =>
+        current.status === "loaded" ? { status: "loaded", value: next(current.value) } : current,
+      ),
+    [],
+  );
+
+  return { state, update };
+}
+
+/**
+ * Moves focus to a row or other element by its key, such as the row beside one just removed. Does
+ * nothing when no element has that key.
+ */
+export function useFocusByKey(): {
+  getRef: (key: string) => (element: HTMLElement | null) => void;
+  focus: (key: string) => void;
+} {
+  const elements = useRef(new Map<string, HTMLElement>());
+  const [focusKey, setFocusKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (focusKey === null) return;
+    elements.current.get(focusKey)?.focus();
+    setFocusKey(null);
+  }, [focusKey]);
+
+  const getRef = useCallback(
+    (key: string) => (element: HTMLElement | null) => {
+      if (element) elements.current.set(key, element);
+      else elements.current.delete(key);
+    },
+    [],
+  );
+  return { getRef, focus: setFocusKey };
 }
