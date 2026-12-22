@@ -73,28 +73,31 @@ decorator.  Do not add an unused parameter to the handler for the check.
 
 Pick the gate that fits the route:
 
-| The route checks at                     | Gate                                    |
-|-----------------------------------------|-----------------------------------------|
-| An objectless scope, e.g. `GLOBAL`      | `X.require(SCOPE)`                      |
-| One object of an object-bearing scope   | `X.require_for_object(SCOPE, ...)`      |
-| No single object, e.g. a list route     | `X.require_for_any_object(SCOPE)`       |
+| The route                                                          | Gate                                      |
+|--------------------------------------------------------------------|-------------------------------------------|
+| Checks at an objectless scope, e.g. `GLOBAL`                       | `FOO_READ.require(SCOPE)`                 |
+| Checks at one object of an object-bearing scope                    | `FOO_READ.require_for_object(SCOPE, ...)` |
+| Names no object, e.g. a list of every foo the caller may read      | `FOO_READ.require_for_any_object(SCOPE)`  |
+
+A list of one owner's records checks at that owner:
+`FOO_READ.require_for_object(USER, dependency=get_listed_owner_id)`.
 
 `require_for_object` takes exactly one keyword, which says how the route names the object:
 
 - `object_id`: a fixed id, the same on every request.
 - `path_param`: the name of the route's path parameter that holds the id.
-- `dependency`: an async dependency that returns the id, the record or `None`.
+- `dependency`: an async dependency that returns the id, the record, or `None` when the object does not exist.
 
 Following are a few examples of gating FastAPI routes with Sparkth permissions:
-1. Route at an objectless scope
+1. Create route
 ```python
-@router.get("/foos", dependencies=[Depends(FOO_READ.require(GLOBAL))])
+@router.post("/foos", dependencies=[Depends(FOO_CREATE.require(GLOBAL))])
 ```
 2. List routes
 ```python
 @router.get("", response_model=list[GroupResponse])
 async def list_groups(
-    accessible_ids: set[str] | None = Depends(GROUP_READ.require_for_any_object(GROUP)),
+    accessible_scope_objects: set[PermissionScopeObject] | None = Depends(GROUP_READ.require_for_any_object(GROUP)),
     session: AsyncSession = Depends(get_async_session),
 ) -> list[GroupResponse]:
 ```
