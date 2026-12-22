@@ -17,6 +17,7 @@ from sparkth.lib.mcp.exceptions import ToolFailure
 from sparkth.lib.testing import AddTranslation, AuditEventsFetcher, ScriptedChatModel
 from sparkth.plugins.compose.constants import (
     APPROVAL_REQUIRED_METADATA_KEY,
+    CONVERSATION_CONTEXT_TAG,
     MAX_PLAN_STEPS,
     MAX_STEPS_PER_TURN,
     PLAN_TASK_MAX_CHARS,
@@ -1149,7 +1150,7 @@ class TestAPlanFromAnEarlierMessage:
         await _run(planner_model, _agent_graph(STUB_AGENT, stub_model), existing_plan=WRITE_THEN_BUILD)
 
         assert stub_model.seen[0][-1].text == "Write the lesson"
-        assert "EXISTING PLAN" not in planner_model.seen[0][0].text
+        assert "# Existing plan" not in planner_model.seen[0][0].text
 
     async def test_each_step_is_reported_when_it_starts_and_when_it_has_run(self) -> None:
         planner_model = _planner_model(
@@ -1422,7 +1423,7 @@ class TestAPlanFromAnEarlierMessage:
         assert f"2. Build the activity ({OTHER_AGENT.name}): next" in prompt
 
     def test_the_planner_is_shown_no_plan_without_an_existing_plan(self) -> None:
-        assert "EXISTING PLAN" not in render_planner_prompt([STUB_AGENT], existing_plan=None)
+        assert "# Existing plan" not in render_planner_prompt([STUB_AGENT], existing_plan=None)
 
 
 class TestAStepInProgress:
@@ -1758,6 +1759,13 @@ class TestPlannerPrompt:
 
         assert "Never turn a message down in your own words" in prompt
 
+    def test_it_is_told_the_author_did_not_write_the_document_list_or_the_context(self) -> None:
+        """A planner that reads them as the author's words answers a short message as if a document just arrived."""
+        prompt = render_planner_prompt([STUB_AGENT], existing_plan=None)
+
+        assert "The author did not write them and has not just attached or shared anything" in prompt
+        assert f"inside <{CONVERSATION_CONTEXT_TAG}> tags" in prompt
+
     def test_it_lists_each_agent_by_title_and_description(self) -> None:
         prompt = render_planner_prompt([STUB_AGENT, OTHER_AGENT], existing_plan=None)
 
@@ -1766,7 +1774,7 @@ class TestPlannerPrompt:
 
     def test_it_offers_choices_exactly_as_the_agents_do(self) -> None:
         """The client parses the options block, so the planner and the agents must ask for it alike."""
-        section = render_system_prompt(STUB_AGENT).split("OFFERING CHOICES")[1].split("YOUR WORK")[0].strip()
+        section = render_system_prompt(STUB_AGENT).split("# Offering choices")[1].split("# Your work")[0].strip()
 
         assert section in render_planner_prompt([STUB_AGENT], existing_plan=None)
 

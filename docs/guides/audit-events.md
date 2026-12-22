@@ -239,5 +239,5 @@ narrows the listing itself.
 ## Migrations
 
 New event types are rows in the existing `audit_events` table. **No migration.** A new column on
-the table is a schema change and follows the `database-migrations` skill; decide first whether it belongs inside the seal (`canonical_bytes`) or must stay erasable
+the table is a schema change and follows the `sparkth-database-migrations` skill; decide first whether it belongs inside the seal (`canonical_bytes`) or must stay erasable
 outside it.

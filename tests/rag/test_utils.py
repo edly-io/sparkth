@@ -8,7 +8,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.documents import Document
 from sparkth.rag.models import DocumentChunk, DocumentChunkLink
-from sparkth.rag.utils import get_rag_ingested_document_structure
+from sparkth.rag.utils import get_asset, get_rag_ingested_document_structure
 
 # (chapter, section, subsection, [chunk ids]) — chunk ids drive the section ordering
 # (sections are ordered by the minimum chunk id within each group).
@@ -81,3 +81,9 @@ class TestGetRagIngestedDocumentStructure:
         ):
             with pytest.raises(SQLAlchemyError):
                 await get_rag_ingested_document_structure(1)
+
+
+def test_get_asset_reads_a_markdown_prompt() -> None:
+    prompt = get_asset("rag_search_agent_system_prompt", "md")
+    assert isinstance(prompt, str)
+    assert prompt.startswith("# Role")
