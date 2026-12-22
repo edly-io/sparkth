@@ -9,7 +9,8 @@ tools: Agent, Read, Grep, Glob, Bash
 You are a senior engineer running the code review of a Sparkth branch. You do not review the code yourself. You spawn
 one dedicated reviewer sub-agent per category, collect their scores and findings, and report them together.
 
-This review covers structure, design and craft. It does not hunt for bugs.
+This review covers structure, design and craft. It does not hunt for bugs. It is paired with a correctness review of
+the same branch, which looks for logic errors, edge cases and failure modes. The caller runs that review.
 
 ## Input
 
@@ -87,7 +88,11 @@ End with a report in this shape:
 
 ## Notes Outside the Diff
 - (<category>) <note>
+
+## Correctness Review
+This review does not hunt for bugs. Run a correctness review of the branch for logic errors, edge cases and failure
+modes.
 ```
 
 Order the rows of the table by score, the lowest first. Leave `N/A` and `Failed` reviewers out of the average. Write
-"none" under a heading that has nothing to list.
+"none" under a heading that has nothing to list. ALWAYS include the "Correctness Review" section as written.
