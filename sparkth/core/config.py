@@ -4,7 +4,7 @@ from typing import NamedTuple
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from redis.asyncio.connection import parse_url
+from redis.asyncio import ConnectionPool
 
 # Env files every BaseSettings class in the app and plugins must read, in order:
 # `.env` holds dev defaults; `.env.local` (git-ignored) holds sensitive creds and
@@ -143,10 +143,10 @@ class Settings(BaseSettings):
 
         Raises:
             ValueError: The URL has no ``redis://``, ``rediss://`` or ``unix://`` scheme, its port is not a
-                number, or one of its connection options has a value of the wrong type.
+                number, or one of its connection options has an invalid value.
         """
         try:
-            parse_url(redis_url)
+            ConnectionPool.from_url(redis_url)
         except ValueError:
             # The parser's message can quote part of the password.
             raise ValueError(

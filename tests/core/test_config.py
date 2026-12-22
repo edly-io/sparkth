@@ -36,8 +36,9 @@ def test_a_well_formed_redis_url_is_accepted(redis_url: str) -> None:
         "",
         "redis://localhost:notaport/0",
         "redis://localhost:6379/0?socket_timeout=soon",
+        "redis://localhost:6379/0?max_connections=-1",
     ],
-    ids=["no_scheme", "wrong_scheme", "empty", "port_not_a_number", "option_of_the_wrong_type"],
+    ids=["no_scheme", "wrong_scheme", "empty", "port_not_a_number", "option_of_the_wrong_type", "option_out_of_range"],
 )
 def test_a_malformed_redis_url_is_rejected_at_startup(redis_url: str) -> None:
     with pytest.raises(ValidationError, match="REDIS_URL"):
