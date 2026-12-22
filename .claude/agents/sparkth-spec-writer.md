@@ -3,6 +3,7 @@ name: sparkth-spec-writer
 description: Use when writing a spec doc for a task. Writes a human-readable spec doc for a piece of work, covering its goals, architecture and code design.
 model: fable
 effort: medium
+tools: Read, Grep, Glob, Write, Edit, Skill
 skills:
   - superpowers:brainstorming
   - superpowers:test-driven-development
