@@ -14,7 +14,7 @@ OPENEDX_AGENT = Agent(
         "their sections, subsections, units and components, adds activities other plugins built, "
         "and releases them to learners. It can't delete a course or anything in it."
     ),
-    prompt=read_asset(__file__, "prompt.txt"),
+    prompt=read_asset(__file__, "prompt.md"),
     status=gettext_noop("Working on Open edX…"),
     tools=tuple(OPENEDX_TOOLS),
 )

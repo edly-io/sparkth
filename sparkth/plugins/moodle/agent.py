@@ -13,7 +13,7 @@ MOODLE_AGENT = Agent(
         "Creates and lists courses on the author's Moodle: courses and their sections, pages and "
         "quizzes. It can't retrieve, change or delete what a course holds."
     ),
-    prompt=read_asset(__file__, "prompt.txt"),
+    prompt=read_asset(__file__, "prompt.md"),
     status=gettext_noop("Working on Moodle…"),
     tools=tuple(MOODLE_TOOLS),
 )

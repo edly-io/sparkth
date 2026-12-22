@@ -30,7 +30,11 @@ into an error.
 
 Compose fetches the text of the selected sections and adds it to the conversation's context, which the planner and
 every agent read with each model call for the rest of the turn. A section already in the context is not fetched
-again. The planner reads a short summary as the step's result. The summary lists each selected section's document
+again. The context and the list of attached documents reach a model inside `<conversation_context>` tags, and
+the planner's prompt says the author did not write what the tags hold. Without the tags, a short message such as
+"thanks" reads as if the author had just attached a document.
+
+The planner reads a short summary as the step's result. The summary lists each selected section's document
 and headings, or says that no new section was added. The sections are pruned to `COMPOSE_CONTEXT_TOKEN_CAP` tokens,
 oldest first. Uploaded files have their own cap of the same size.
 
