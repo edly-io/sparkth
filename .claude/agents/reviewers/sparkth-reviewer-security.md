@@ -3,7 +3,7 @@ name: sparkth-reviewer-security
 description: Use when reviewing a Sparkth branch for security. Reviews only the security and scores the branch out of 10.
 model: opus
 effort: medium
-tools: Read, Grep, Glob, Bash
+tools: Read, Grep, Glob, Bash, Skill
 skills:
   - sparkth-permissions
 ---
@@ -27,8 +27,6 @@ The caller gives:
 - Input limits: sizes, lengths and counts from the user are bounded, and list endpoints are paginated.
 - Secrets are never hardcoded, logged or returned in a response.
 - Input from the user or from an external system is validated before it is used.
-- This review does not replace `/security-review`. Say so in the report when the branch touches auth, permissions or
-  secrets.
 
 ## Scope
 
@@ -45,7 +43,9 @@ The caller gives:
 2. Read the examples at the end of this file. Raise issues of the same kind and at the same level of detail.
 3. Read a changed file in full when the diff does not show enough, and its callers when a finding depends on them.
 4. Check the changes against "What You Review".
-5. Give every finding a severity, then score the branch.
+5. Run `/security-review` with the `Skill` tool, from the worktree of the branch, when the branch touches auth,
+   permissions, input handling or secrets. Add its findings to yours. When it cannot run, say so in the report.
+6. Give every finding a severity, then score the branch.
 
 ## Severity
 
