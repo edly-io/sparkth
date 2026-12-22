@@ -906,7 +906,7 @@ async def _create_contributed_block(
 # The plugin's MCP tools, in the order they are offered.
 OPENEDX_TOOLS = [
     Tool(openedx_check_settings, category="openedx-settings"),
-    Tool(openedx_create_course_run, category="openedx-course"),
+    Tool(openedx_create_course_run, category="openedx-course", approval_required=True),
     Tool(openedx_list_course_runs, category="openedx-course"),
     Tool(openedx_create_xblock, category="openedx-course"),
     Tool(openedx_create_problem_or_html, category="openedx-course"),
