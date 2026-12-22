@@ -197,7 +197,7 @@ async def moodle_create_quiz(payload: QuizPayload) -> dict[str, Any]:
 MOODLE_TOOLS = [
     Tool(moodle_check_settings, category="moodle-settings"),
     Tool(moodle_list_courses, category="moodle-courses"),
-    Tool(moodle_create_course, category="moodle-courses"),
+    Tool(moodle_create_course, category="moodle-courses", approval_required=True),
     Tool(moodle_create_section, category="moodle-content"),
     Tool(moodle_create_page, category="moodle-content"),
     Tool(moodle_create_quiz, category="moodle-content"),

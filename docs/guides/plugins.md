@@ -492,7 +492,7 @@ A tool is a plugin method registered with the `MCP_TOOLS` hook via a `Tool`
 is the method's docstring, and its input schema is auto-generated from the signature.
 Register each tool in `__init__`; pass an optional `category` to group it.
 Pass `approval_required=True` for a tool whose calls should wait for a person's approval, such as one
-that deletes content. The MCP server runs a marked tool like any other.
+that creates a course or deletes content. The MCP server runs a marked tool like any other.
 
 ```python
 class MyAppPlugin(SparkthPlugin):
@@ -884,7 +884,8 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   2. **On failure.** The plan stays at that step as it is not finished, and the next message that
      carries the plan on runs it again.
   3. **After a tool call fails in a step.** The author doesn't see what the agent writes while it
-     tries again. The rest of the agent's reply shows one whole message at a time.
+     tries again. The rest of the agent's reply shows one whole message at a time, and that includes
+     the closing message in which the agent reports how the step ended.
   4. **An agent's question or choices.** These are what the author reads, and their
      answer continues that work. The step is in progress, so the turn stops there.
   5. **How a turn's replies are stored.** All of a turn's replies are stored as one reply, which

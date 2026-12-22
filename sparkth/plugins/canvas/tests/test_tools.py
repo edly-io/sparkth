@@ -87,8 +87,9 @@ def test_no_canvas_tool_takes_a_credential() -> None:
     assert not names & {"auth", "api_url", "api_token", "api_key"}
 
 
-def test_only_the_tools_that_delete_from_canvas_require_approval() -> None:
+def test_only_the_tools_that_create_a_course_or_delete_from_canvas_require_approval() -> None:
     approval_required = {tool.name for tool in CANVAS_TOOLS if tool.approval_required}
+    deleting = {tool.name for tool in CANVAS_TOOLS if tool.name.startswith("canvas_delete_")}
 
-    assert approval_required == {tool.name for tool in CANVAS_TOOLS if tool.name.startswith("canvas_delete_")}
-    assert len(approval_required) == 5
+    assert approval_required == deleting | {"canvas_create_course"}
+    assert len(deleting) == 5
