@@ -4,6 +4,7 @@ from typing import NamedTuple
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from redis.asyncio import ConnectionPool
 
 # Env files every BaseSettings class in the app and plugins must read, in order:
 # `.env` holds dev defaults; `.env.local` (git-ignored) holds sensitive creds and
@@ -57,7 +58,10 @@ def is_supported_language(tag: str) -> bool:
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=ENV_FILES, env_file_encoding="utf-8", extra="ignore")
+    # hide_input_in_errors keeps passwords and keys out of the startup log when a value is rejected.
+    model_config = SettingsConfigDict(
+        env_file=ENV_FILES, env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True
+    )
     DATABASE_URL: str
     ANALYTICS_DATABASE_URL: str
     SECRET_KEY: str
@@ -129,6 +133,31 @@ class Settings(BaseSettings):
             supported = ", ".join(sorted(SUPPORTED_LANGUAGES))
             raise ValueError(f"DEFAULT_LANGUAGE must be one of: {supported}")
         return v
+
+    @field_validator("REDIS_URL")
+    @classmethod
+    def _check_redis_url(cls, redis_url: str) -> str:
+        """Reject a Redis URL that no Redis client can be opened from.
+
+        Args:
+            redis_url: The configured Redis URL.
+
+        Returns:
+            The URL, unchanged.
+
+        Raises:
+            ValueError: The URL has no ``redis://``, ``rediss://`` or ``unix://`` scheme, its port is not a
+                number, or one of its connection options has an invalid value.
+        """
+        try:
+            ConnectionPool.from_url(redis_url)
+        except ValueError:
+            # The parser's message can quote part of the password.
+            raise ValueError(
+                "REDIS_URL is not a valid Redis URL. Check its scheme, port and options, and percent-encode "
+                "special characters in the password."
+            ) from None
+        return redis_url
 
 
 @lru_cache
