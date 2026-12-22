@@ -2,6 +2,8 @@
 
 Authored with LLM (Claude) assistance."""
 
+import traceback
+
 import pytest
 from pydantic import ValidationError
 
@@ -47,3 +49,27 @@ def test_a_malformed_redis_url_is_rejected_at_startup(redis_url: str) -> None:
             ENCRYPTION_KEY="test-key",
             REDIS_URL=redis_url,
         )
+
+
+@pytest.mark.parametrize(
+    "redis_url",
+    [
+        "http://:hunter@localhost:6379/0",
+        "redis://:hunter@localhost:notaport/0",
+        "redis://:hunter/2@localhost:6379/0",
+        "redis://:hunter#2@localhost:6379/0",
+    ],
+    ids=["wrong_scheme", "port_not_a_number", "slash_in_password", "hash_in_password"],
+)
+def test_a_rejected_redis_url_does_not_print_its_password(redis_url: str) -> None:
+    with pytest.raises(ValidationError) as exc_info:
+        Settings(
+            _env_file=None,
+            DATABASE_URL="sqlite+aiosqlite:///:memory:",
+            ANALYTICS_DATABASE_URL="sqlite+aiosqlite:///:memory:",
+            SECRET_KEY="test-secret",
+            ENCRYPTION_KEY="test-key",
+            REDIS_URL=redis_url,
+        )
+
+    assert "hunter" not in "".join(traceback.format_exception(exc_info.value))

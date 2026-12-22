@@ -58,7 +58,10 @@ def is_supported_language(tag: str) -> bool:
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=ENV_FILES, env_file_encoding="utf-8", extra="ignore")
+    # hide_input_in_errors keeps passwords and keys out of the startup log when a value is rejected.
+    model_config = SettingsConfigDict(
+        env_file=ENV_FILES, env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True
+    )
     DATABASE_URL: str
     ANALYTICS_DATABASE_URL: str
     SECRET_KEY: str
@@ -142,7 +145,14 @@ class Settings(BaseSettings):
             ValueError: The URL has no ``redis://``, ``rediss://`` or ``unix://`` scheme, its port is not a
                 number, or one of its connection options has a value of the wrong type.
         """
-        parse_url(redis_url)
+        try:
+            parse_url(redis_url)
+        except ValueError:
+            # The parser's message can quote part of the password.
+            raise ValueError(
+                "REDIS_URL is not a valid Redis URL. Check its scheme, port and options, and percent-encode "
+                "special characters in the password."
+            ) from None
         return redis_url
 
 
