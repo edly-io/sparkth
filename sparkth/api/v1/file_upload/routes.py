@@ -38,7 +38,7 @@ async def parse_pdf(content: bytes) -> str:
 @router.post(
     "/upload",
     response_model=UploadResponse,
-    dependencies=[Depends(FILE_UPLOAD.require_for_object(USER, get_current_user_id))],
+    dependencies=[Depends(FILE_UPLOAD.require_for_object(USER, dependency=get_current_user_id))],
 )
 async def upload_text(file: UploadFile = File(...)) -> UploadResponse:
     if file.content_type not in ALLOWED_TYPES:

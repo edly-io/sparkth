@@ -40,7 +40,7 @@ async def test_global_grant_reaches_every_plugin(session: AsyncSession) -> None:
 async def test_fixed_plugin_gate(session: AsyncSession, gated_client: Callable[..., AsyncClient]) -> None:
     a = await make_user(session, "alice")
     await session.commit()
-    dep = PLUGIN_USE.require_for_object(PLUGIN, "slack")
+    dep = PLUGIN_USE.require_for_object(PLUGIN, object_id="slack")
     async with gated_client(dep, a) as client:
         assert (await client.get("/probe")).status_code == 403
     await grant_permission_at_scope(session, cast(int, a.id), PLUGIN_USE.name, PLUGIN, "slack")

@@ -97,7 +97,7 @@ async def create_group(payload: GroupCreate, session: AsyncSession = Depends(get
 @router.get(
     "/{group_id}",
     response_model=GroupResponse,
-    dependencies=[Depends(GROUP_READ.require(GROUP, "group_id"))],
+    dependencies=[Depends(GROUP_READ.require_for_object(GROUP, path_param="group_id"))],
 )
 async def get_group(group_id: int, session: AsyncSession = Depends(get_async_session)) -> GroupResponse:
     """Fetch a group by id. Returns the details of the group."""
@@ -110,7 +110,7 @@ async def get_group(group_id: int, session: AsyncSession = Depends(get_async_ses
 @router.patch(
     "/{group_id}",
     response_model=GroupResponse,
-    dependencies=[Depends(GROUP_UPDATE.require(GROUP, "group_id"))],
+    dependencies=[Depends(GROUP_UPDATE.require_for_object(GROUP, path_param="group_id"))],
 )
 async def update_group(
     group_id: int, payload: GroupUpdate, session: AsyncSession = Depends(get_async_session)
@@ -125,7 +125,7 @@ async def update_group(
 @router.delete(
     "/{group_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(GROUP_DELETE.require(GROUP, "group_id"))],
+    dependencies=[Depends(GROUP_DELETE.require_for_object(GROUP, path_param="group_id"))],
 )
 async def delete_group(group_id: int, session: AsyncSession = Depends(get_async_session)) -> None:
     """Delete a group with its memberships, role assignments and scoped grants. Returns 204 No Content."""
@@ -135,7 +135,7 @@ async def delete_group(group_id: int, session: AsyncSession = Depends(get_async_
 @router.get(
     "/{group_id}/members",
     response_model=list[GroupMemberResponse],
-    dependencies=[Depends(GROUP_READ.require(GROUP, "group_id"))],
+    dependencies=[Depends(GROUP_READ.require_for_object(GROUP, path_param="group_id"))],
 )
 async def list_group_members(
     group_id: int,
@@ -155,7 +155,7 @@ async def list_group_members(
     "/{group_id}/members",
     response_model=list[GroupMemberResponse],
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(GROUP_MEMBER_ADD.require(GROUP, "group_id"))],
+    dependencies=[Depends(GROUP_MEMBER_ADD.require_for_object(GROUP, path_param="group_id"))],
 )
 async def add_group_members(
     group_id: int, payload: GroupMembersChange, session: AsyncSession = Depends(get_async_session)
@@ -178,7 +178,7 @@ async def add_group_members(
 @router.delete(
     "/{group_id}/members",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(GROUP_MEMBER_REMOVE.require(GROUP, "group_id"))],
+    dependencies=[Depends(GROUP_MEMBER_REMOVE.require_for_object(GROUP, path_param="group_id"))],
 )
 async def remove_group_members(
     group_id: int, payload: GroupMembersChange, session: AsyncSession = Depends(get_async_session)
@@ -197,7 +197,7 @@ async def remove_group_members(
 @router.get(
     "/{group_id}/roles",
     response_model=list[GroupRoleAssignmentResponse],
-    dependencies=[Depends(GROUP_READ.require(GROUP, "group_id"))],
+    dependencies=[Depends(GROUP_READ.require_for_object(GROUP, path_param="group_id"))],
 )
 async def list_group_roles(
     group_id: int,

@@ -236,7 +236,7 @@ from sparkth.lib.routes import register_router
 from sparkth.lib.plugins import SparkthPlugin
 
 # Create router outside the class; every route on it requires `plugin.use` for this plugin
-router = APIRouter(dependencies=[Depends(PLUGIN_USE.require_for_object(PLUGIN, "my-app"))])
+router = APIRouter(dependencies=[Depends(PLUGIN_USE.require_for_object(PLUGIN, object_id="my-app"))])
 
 MYAPP_PROCESS = Permission.create(
     "myapp.process",
@@ -289,7 +289,7 @@ rows from `raw_events`, so `dims` must match the aggregate's definition. To also
 value per group, pass `sums` (output column → payload key); on PostgreSQL the aggregate needs a
 column of that output name summing the key. Take the range as
 `Annotated[RangeQuery, Query()]`, gate the route with
-`Depends(ANALYTICS_READ.require_for_object(PLUGIN, "<plugin-name>"))` (`ANALYTICS_READ` from
+`Depends(ANALYTICS_READ.require_for_object(PLUGIN, object_id="<plugin-name>"))` (`ANALYTICS_READ` from
 `sparkth.lib.permissions`, `PLUGIN` from `sparkth.lib.permissions.scopes`; a `global` grant also passes) and read on
 `get_analytics_session` (`sparkth.lib.db`). The aggregate's DDL still goes in the analytics
 migration lineage (`sparkth/migrations/analytics/`). The compose plugin's `analytics/reads.py` is a
@@ -310,7 +310,7 @@ the plugin instance's declared name. The router above is reachable at
 ### Gating plugin routes on `plugin.use`
 
 A plugin gates its own routes: build the dependency once with
-`PLUGIN_USE.require_for_object(PLUGIN, "<plugin-name>")` (`PLUGIN_USE` from `sparkth.lib.permissions`,
+`PLUGIN_USE.require_for_object(PLUGIN, object_id="<plugin-name>")` (`PLUGIN_USE` from `sparkth.lib.permissions`,
 `PLUGIN` from `sparkth.lib.permissions.scopes`) and pass it as `dependencies=[Depends(...)]` on the
 router, or on each route that needs it. A caller without `plugin.use` for the plugin (a `global` grant
 also passes) is answered `403` before the handler runs.
@@ -939,7 +939,7 @@ from sparkth.lib.routes import register_router
 from sparkth.lib.plugins import SparkthPlugin
 
 # Router: every route requires `plugin.use` for this plugin
-router = APIRouter(dependencies=[Depends(PLUGIN_USE.require_for_object(PLUGIN, "weather"))])
+router = APIRouter(dependencies=[Depends(PLUGIN_USE.require_for_object(PLUGIN, object_id="weather"))])
 
 
 @router.get("/{city}")

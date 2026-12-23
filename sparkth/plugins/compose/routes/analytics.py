@@ -19,7 +19,7 @@ router = APIRouter()
 @router.get(
     "/analytics/activity",
     response_model=list[ComposeActivityPoint],
-    dependencies=[Depends(ANALYTICS_READ.require_for_object(PLUGIN, COMPOSE_PLUGIN_NAME))],
+    dependencies=[Depends(ANALYTICS_READ.require_for_object(PLUGIN, object_id=COMPOSE_PLUGIN_NAME))],
 )
 @platform_wide
 async def compose_activity(

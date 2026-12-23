@@ -552,15 +552,17 @@ await assign_role_to_user("grader", user_id, GLOBAL, None, session)
 await assign_role_to_user("grader", user_id, COURSE, "42", session)
 ```
 
-**Gate an endpoint on a permission** — call `.require(scope, scope_param=None)` or
-`.require_for_object(scope, scope_object_id)` on the permission itself. `scope` is a
-declared `PermissionScope` **object** (e.g. `GLOBAL`, `WHITELIST`, your `COURSE`), not its
-name. An objectless scope takes no `scope_param` and cannot use `require_for_object`; an object-bearing
-scope needs a `scope_param` or `require_for_object`. A wrong combination raises `ValueError` at import
-time (a wiring error, never a silent 403).
+**Gate an endpoint on a permission** — call the gate that fits the route on the permission itself:
+`.require(at)` for an objectless scope, `.require_for_object(at, ...)` for one object of an object-bearing
+scope, and `.require_for_any_object(at)` for a route that names no object. `at` is the declared
+`PermissionScope` **object** the permission must be granted at (e.g. `GLOBAL`, `WHITELIST`, your `COURSE`),
+not its name.
 
-- `require(scope, scope_param)`: `scope_param` names the path parameter carrying the object id. The path
-  the guard checks at depends on the id:
+The route names its object through exactly one keyword of `require_for_object`:
+
+- `object_id`: a fixed id string.
+- `path_param`: the name of the route's path parameter that holds the id. The path the guard checks at
+  depends on the id:
 
     - An id of a stored object, in a scope that has a table model, is checked at the path stored for the
       object, so a role assignment at an ancestor object authorizes the route.
@@ -570,14 +572,18 @@ time (a wiring error, never a silent 403).
     - Every id of a scope with no ancestor object, such as `role` or `group`, is checked at the one-segment
       path too. Its records have no parent path, so the guard runs no lookup query either.
 
-- `require_for_object(scope, scope_object_id)`: `scope_object_id` is a fixed id string, or an async
-  FastAPI dependency returning the id as a `str` or `int`, or the loaded `ScopeObjectMixin` record:
+- `dependency`: an async FastAPI dependency returning the id as a `str` or `int`, the loaded
+  `ScopeObjectMixin` record, or `None`:
 
-    - An id is handled as in `require()`.
+    - An id is handled as under `path_param`, and so is a fixed `object_id`.
     - A record is checked at its own `path`, so a role assignment at an ancestor object authorizes it. The
       guard runs no lookup query for a record, so return the record when the route already loaded it.
 
-  A record is checked at its own scope, so to
+A wrong combination raises `ValueError` at import time (a wiring error, never a silent 403):
+`require` on an object-bearing scope, `require_for_object` on an objectless scope, and `require_for_object`
+with none or more than one keyword.
+
+  A record returned by a `dependency` is checked at its own scope, so to
   authorize at an owner's scope the dependency returns the owner's record or id, not the
   child record. The dependency returns `None` for a missing record. `None` is checked at the scope
   itself, so a caller who holds the permission only at objects gets 403 (and a denial audit row)
@@ -602,28 +608,28 @@ from sparkth.lib.permissions.scopes import COURSE, GLOBAL, WHITELIST
 async def list_things(): ...
 
 
-# Objectless scope — WHITELIST is a singleton, so no scope_param:
+# Objectless scope — WHITELIST is a singleton, so it names no object:
 @router.get("/whitelist", dependencies=[Depends(EMAIL_WHITELIST_READ.require(WHITELIST))])
 async def list_whitelist(): ...
 
 
-# Object-bearing scope — pass the PermissionScope object and the path parameter carrying
-# the object id (read from the URL on each request):
+# Object-bearing scope — pass the PermissionScope object and the name of the path parameter
+# carrying the object id (read from the URL on each request):
 @router.patch(
     "/courses/{course_id}",
-    dependencies=[Depends(COURSE_EDIT.require(COURSE, "course_id"))],
+    dependencies=[Depends(COURSE_EDIT.require_for_object(COURSE, path_param="course_id"))],
 )
 async def edit_course(course_id: int): ...
 ```
 
-**Gate a route that names no object** — a list or create route has no object to put in the path, so
-`require()` cannot check it at an object-bearing scope. Gate each kind of route as follows:
+**Gate a route that names no object** — a list or create route has no object of its own in its path, so it
+cannot name one directly. Gate each kind of route as follows:
 
 - **Create** checks at the scope the new object will live in. A root object (a group, a role) lives
   under `global`, so the route gates with `require(GLOBAL)`. A record the caller will own is created at
-  the caller's own `user` scope: gate the route with `require_for_object(USER, get_current_user_id)`,
+  the caller's own `user` scope: gate the route with `require_for_object(USER, dependency=get_current_user_id)`,
   where `get_current_user_id` returns the caller's id.
-- **List** uses `.require_for_any_object(scope)`. The dependency tells the route where the caller holds the
+- **List** uses `.require_for_any_object(at)`. The dependency tells the route where the caller holds the
   permission, as `PermissionScopeObject` values. Each has the `permission_scope` and `scope_object_id` a role
   assignment is held at. It gives `None` when a role assignment at an objectless ancestor (`global`) covers
   every object. A role assignment whose object id contains a `/` names no object, so it is left out. A caller
@@ -643,7 +649,7 @@ async def edit_course(course_id: int): ...
     calls `get_accessible_scope_role_assignments(user, permission, scope, session)` in its own dependency.
     `None` means every object, an empty set means none, and no audit row is written.
   - A list of one user's records takes an optional `owner_id` query parameter and gates with
-    `require_for_object(USER, get_listed_owner_id)`. It returns `owner_id`, or the caller's id when
+    `require_for_object(USER, dependency=get_listed_owner_id)`. It returns `owner_id`, or the caller's id when
     absent, so listing another user's records needs the permission at that user's scope or at `global`.
     An `owner_id` that names no user is not looked up: a holder gets an empty list, a non-holder 403.
 
@@ -733,11 +739,11 @@ An id may not contain `/`, since it would add path segments; building the path r
 `parent_scope_path` as `None`. **Moving an object means rewriting the `parent_scope_path`** of it
 and of everything beneath it: nothing derives it later.
 
-Then gate routes with `require_for_object`, with a fixed string or a dependency returning the record:
+Then gate routes with `require_for_object`, with a fixed `object_id` or a `dependency` returning the record:
 
 ```python
 # Fixed id: a plugin's routes check the grant held at plugin:grader.
-@router.get("/status", dependencies=[Depends(PLUGIN_USE.require_for_object(PLUGIN, "grader"))])
+@router.get("/status", dependencies=[Depends(PLUGIN_USE.require_for_object(PLUGIN, object_id="grader"))])
 async def status(): ...
 
 
@@ -746,7 +752,10 @@ async def load_course(course_id: int, session: AsyncSession = Depends(get_async_
 
 
 # The record's path includes its org, so a grant at the org authorizes the edit.
-@router.patch("/courses/{course_id}", dependencies=[Depends(COURSE_EDIT.require_for_object(COURSE, load_course))])
+@router.patch(
+    "/courses/{course_id}",
+    dependencies=[Depends(COURSE_EDIT.require_for_object(COURSE, dependency=load_course))],
+)
 async def edit_course(course_id: int): ...
 ```
 

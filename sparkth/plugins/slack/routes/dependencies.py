@@ -10,7 +10,7 @@ from sparkth.plugins.slack.permissions import WORKSPACE_CONNECT
 
 # Gates every Slack route a signed-in user calls, bar the OAuth callback and the events webhook, on the caller
 # being allowed to use Slack.
-require_slack_use = PLUGIN_USE.require_for_object(PLUGIN, SLACK_PLUGIN_NAME)
+require_slack_use = PLUGIN_USE.require_for_object(PLUGIN, object_id=SLACK_PLUGIN_NAME)
 
 # Gates connecting and disconnecting the instance's Slack workspace.
-require_workspace_connect = WORKSPACE_CONNECT.require_for_object(PLUGIN, SLACK_PLUGIN_NAME)
+require_workspace_connect = WORKSPACE_CONNECT.require_for_object(PLUGIN, object_id=SLACK_PLUGIN_NAME)

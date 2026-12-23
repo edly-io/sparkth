@@ -40,7 +40,7 @@ _FOLDER_MIME_TYPE: str = GoogleDriveClient.FOLDER_MIME_TYPE
 @router.get(
     "/folders",
     response_model=PaginatedResponse[DriveFolderResponse],
-    dependencies=[Depends(DRIVE_READ.require_for_object(USER, get_listed_owner_id))],
+    dependencies=[Depends(DRIVE_READ.require_for_object(USER, dependency=get_listed_owner_id))],
 )
 async def list_folders(
     skip: int = Query(0, ge=0, description="Number of items to skip"),
@@ -98,7 +98,7 @@ async def list_folders(
 @router.post(
     "/folders/sync",
     response_model=DriveFolderResponse,
-    dependencies=[Depends(DRIVE_SYNC.require_for_object(USER, get_current_user_id))],
+    dependencies=[Depends(DRIVE_SYNC.require_for_object(USER, dependency=get_current_user_id))],
 )
 async def sync_folder(
     request: SyncFolderRequest,
@@ -153,7 +153,7 @@ async def sync_folder(
 @router.post(
     "/folders/{folder_id}/refresh",
     response_model=SyncStatusResponse,
-    dependencies=[Depends(DRIVE_SYNC.require_for_object(USER, get_drive_folder_owner_id))],
+    dependencies=[Depends(DRIVE_SYNC.require_for_object(USER, dependency=get_drive_folder_owner_id))],
 )
 async def refresh_folder(
     background_tasks: BackgroundTasks,

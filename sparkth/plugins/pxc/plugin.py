@@ -48,7 +48,7 @@ pxc_router = APIRouter()
 # The learner routes carry a launch token instead, so they need no plugin.use.
 pxc_router.include_router(learner_router)
 pxc_router.include_router(
-    activity_router, dependencies=[Depends(PLUGIN_USE.require_for_object(PLUGIN, PXC_PLUGIN_NAME))]
+    activity_router, dependencies=[Depends(PLUGIN_USE.require_for_object(PLUGIN, object_id=PXC_PLUGIN_NAME))]
 )
 
 
