@@ -400,6 +400,6 @@ The frontend checks permissions only to hide what a user cannot use. The backend
 ## Read next
 
 - [Permissions reference](../reference/permissions.md): the classes and functions in detail.
-- [User management](user-management.md): the commands that assign and revoke roles.
+- [User management](user-management.md): how to create users and reset passwords.
 - [Frontend plugin development](frontend-plugins.md#permissions-optional): permissions in a plugin's frontend.
 - [Audit events](audit-events.md): the audit log, and how to read the history of a role or a group.
