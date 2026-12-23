@@ -36,6 +36,7 @@ from sparkth.core.permissions.scopes import (
     ROLE,
     USER,
     WHITELIST,
+    ObjectlessPermissionScope,
     PermissionScope,
 )
 from sparkth.core.permissions.scopes.objects import PermissionScopeObject
@@ -214,7 +215,8 @@ class Permission:
             ValueError: The scope is object-bearing. Raised at route definition.
         """
         scope = at
-        scope.validate_objectless()
+        if not isinstance(scope, ObjectlessPermissionScope):
+            raise ValueError(f"Scope {scope.name!r} is object-bearing; name its object with require_for_object()")
         return self._require_permission(scope, get_objectless_scope_path)
 
     def require_for_object(
@@ -256,7 +258,8 @@ class Permission:
             ValueError: The scope is objectless, or the object is not named exactly once. Raised at route definition.
         """
         scope = at
-        scope.validate_object_bearing()
+        if isinstance(scope, ObjectlessPermissionScope):
+            raise ValueError(f"Scope {scope.name!r} is objectless and names no object; use require()")
         if sum(argument is not None for argument in (object_id, path_param, dependency)) != 1:
             raise ValueError("Give exactly one of object_id, path_param or dependency")
         if object_id is not None:
@@ -291,7 +294,8 @@ class Permission:
             ValueError: The scope is objectless, so it names no objects to list. Raised at route definition.
         """
         scope = at
-        scope.validate_listable()
+        if isinstance(scope, ObjectlessPermissionScope):
+            raise ValueError(f"Scope {scope.name!r} is objectless and names no objects to list")
 
         async def dependency(
             current_user: User = Depends(get_current_user),
