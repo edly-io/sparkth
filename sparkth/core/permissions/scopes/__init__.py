@@ -109,28 +109,6 @@ class PermissionScope:
             logger.warning("Object-bearing scope %r requires an object id", self.name)
             raise InvalidScopeObjectId(self.name, scope_object_id)
 
-    def validate_objectless(self) -> None:
-        """Raise ``ValueError`` unless this scope is objectless.
-
-        An object-bearing scope is not objectless, so it always raises.
-
-        Raises:
-            ValueError: The scope is object-bearing.
-        """
-        raise ValueError(f"Scope {self.name!r} is object-bearing; name its object with require_for_object()")
-
-    def validate_object_bearing(self) -> None:
-        """Raise ``ValueError`` unless this scope is object-bearing.
-
-        This scope is object-bearing, so it never raises.
-        """
-
-    def validate_listable(self) -> None:
-        """Raise ``ValueError`` unless this scope has objects to list.
-
-        An object-bearing scope has objects, so there is nothing to refuse.
-        """
-
     def _cascade_pairs(self) -> list[tuple[str, str | None]]:
         """This scope's contribution to a descendant's :meth:`scope_chain` when it is an ancestor.
 
@@ -148,15 +126,6 @@ class ObjectlessPermissionScope(PermissionScope):
         if scope_object_id is not None:
             logger.warning("Objectless scope %r was given object id %r", self.name, scope_object_id)
             raise InvalidScopeObjectId(self.name, scope_object_id)
-
-    def validate_objectless(self) -> None:
-        pass
-
-    def validate_object_bearing(self) -> None:
-        raise ValueError(f"Scope {self.name!r} is objectless and names no object; use require()")
-
-    def validate_listable(self) -> None:
-        raise ValueError(f"Scope {self.name!r} is objectless and names no objects to list")
 
     def _cascade_pairs(self) -> list[tuple[str, str | None]]:
         # A singleton names no object, so it cascades to every descendant with a NULL id.

@@ -90,13 +90,6 @@ class TestPermissionScope:
         with pytest.raises(InvalidScopeObjectId):
             PermissionScope("s").validate_object_id(None)
 
-    def test_validate_object_bearing_accepts_an_object_bearing_scope(self) -> None:
-        PermissionScope("s").validate_object_bearing()  # no raise
-
-    def test_validate_objectless_rejects_an_object_bearing_scope(self) -> None:
-        with pytest.raises(ValueError, match="is object-bearing"):
-            PermissionScope("s").validate_objectless()
-
 
 class TestObjectlessPermissionScope:
     def test_validate_object_id_accepts_none(self) -> None:
@@ -105,13 +98,6 @@ class TestObjectlessPermissionScope:
     def test_validate_object_id_rejects_object_id(self) -> None:
         with pytest.raises(InvalidScopeObjectId):
             ObjectlessPermissionScope("s").validate_object_id("42")
-
-    def test_validate_objectless_accepts_an_objectless_scope(self) -> None:
-        ObjectlessPermissionScope("s").validate_objectless()  # no raise
-
-    def test_validate_object_bearing_rejects_an_objectless_scope(self) -> None:
-        with pytest.raises(ValueError, match="is objectless"):
-            ObjectlessPermissionScope("s").validate_object_bearing()
 
 
 class TestScopeChain:
