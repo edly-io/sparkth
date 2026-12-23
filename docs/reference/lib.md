@@ -40,6 +40,14 @@ The plugin authoring surface and the permissions API have their own pages:
 
 ::: sparkth.lib.auth
 
+## Access tokens
+
+::: sparkth.lib.security
+
+## User accounts
+
+::: sparkth.lib.users
+
 ## RAG
 
 ::: sparkth.lib.rag

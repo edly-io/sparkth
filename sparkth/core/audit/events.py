@@ -170,10 +170,11 @@ class PermissionDeniedAuditEvent(BaseAuditEvent):
 @AUDIT_EVENTS.register
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RegisteredAuditEvent(MutationAuditEvent):
-    """An account was created: password registration, Google sign-up, or the CLI.
+    """An account was created: password registration, Google sign-up, an Open edX author's first
+    Studio session, or the CLI.
 
     ``target`` is the new user and ``change.new`` carries only the ``method``
-    (``password``, ``google`` or ``cli``). A self-registration has the new
+    (``password``, ``google``, ``openedx`` or ``cli``). A self-registration has the new
     user as actor too, with the username on the actor label, which a GDPR
     erasure can blank; a sealed payload never carries the actor's own
     identity. An account created by ``users create-user`` has the CLI system

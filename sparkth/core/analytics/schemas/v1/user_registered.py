@@ -1,7 +1,8 @@
 """Analytics event schema: ``user.registered`` (v1).
 
-Emitted from a background task when an account is created: password registration and a
-first Google sign-in. Linking Google to an existing account emits nothing. The user is
+Emitted from a background task when an account is created: password registration, a first
+Google sign-in and an Open edX author's first Studio session. Linking Google or an Open edX
+account to an existing account emits nothing. The user is
 identified by the row's ``actor_id`` and ``occurred_at`` is the account's ``created_at``.
 """
 

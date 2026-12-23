@@ -429,6 +429,62 @@ per-route `try/except`. A mapping on a base exception also catches its subclasse
 third argument adds response headers, such as the CORS headers a cross-origin caller needs to
 read the error.
 
+## Calling plugin routes from another origin (Optional)
+
+Sparkth's own frontend is same-origin, so most plugins need nothing here. A plugin whose browser
+client is served from another origin, such as a frontend embedded in an LMS, contributes the
+origins it trusts. Sparkth then answers cross-origin requests from those origins. A request from
+any other origin reaches the route untouched, so a route that sets its own cross-origin headers
+keeps working:
+
+```python
+from sparkth.lib.cors import CORS_ORIGIN_SOURCES
+
+
+async def get_my_origins() -> set[str]:
+    """Return the origins the plugin's browser client is served from."""
+    return {"https://apps.example.com"}
+
+
+class MyPlugin(SparkthPlugin):
+    def __init__(self) -> None:
+        super().__init__("my-plugin")
+        CORS_ORIGIN_SOURCES.add_item(self, get_my_origins)
+```
+
+The source is asked on a cross-origin request and its answer is reused for a minute. Call
+`invalidate_allowed_origins()` from `sparkth.lib.cors` after changing what it returns. That
+reaches the running process only, so other workers pick the change up within the minute.
+Credentials are off: send the Sparkth token in the `Authorization` header.
+
+## Command-line commands (Optional)
+
+A plugin contributes a [Typer](https://typer.tiangolo.com/) command group, and its commands run
+under the plugin's name:
+
+```python
+import typer
+
+from sparkth.lib.cli import PLUGIN_CLI_APPS
+
+app = typer.Typer(help="My plugin commands")
+
+
+@app.command("do-something")
+def do_something() -> None:
+    """Do something an operator needs."""
+
+
+class MyPlugin(SparkthPlugin):
+    def __init__(self) -> None:
+        super().__init__("my-plugin")
+        PLUGIN_CLI_APPS.add_item(self, app)
+```
+
+```bash
+make cli -- my-plugin do-something
+```
+
 ## Translations (Optional)
 
 User-facing strings are marked with `_()` / `lazy_gettext()` from `sparkth.lib.i18n`. A

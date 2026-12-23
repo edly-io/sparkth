@@ -749,6 +749,8 @@ async def run_turn(
                 # SSE sentinel — so the holder keeps it referenced until it finishes.
                 processor.stream(),
                 media_type="text/event-stream",
+                # A buffering reverse proxy would hold the events back until the reply ends.
+                headers={"X-Accel-Buffering": "no"},
             )
         return await _complete_reply(turn, provider, messages, planner_setup)
 

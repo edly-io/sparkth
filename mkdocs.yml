@@ -68,6 +68,7 @@ nav:
           - Backend plugin development: guides/plugins.md
           - Frontend plugin development: guides/frontend-plugins.md
           - Compose document retrieval: guides/compose-retrieval.md
+          - Open edX Studio sessions: guides/openedx-studio.md
           - Analytics events: guides/analytics-events.md
           - Audit events: guides/audit-events.md
           - Permissions: guides/permissions.md

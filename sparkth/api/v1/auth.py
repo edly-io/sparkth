@@ -61,6 +61,7 @@ from sparkth.services.email_verification import (
     TokenInvalidError,
     send_verification_email,
 )
+from sparkth.services.users.registration import create_passwordless_user
 from sparkth.services.whitelist import WhitelistService
 
 settings = get_settings()
@@ -326,30 +327,9 @@ async def google_callback(
                 if not await WhitelistService.is_email_allowed(session, email):
                     return RedirectResponse(url="/login?error=email_not_whitelisted", status_code=302)
 
-                # Create new user with username from email prefix
-                base_username = email.split("@")[0][:20]
-                username = base_username
-
-                # Check if username exists, add random suffix if needed
-                result = await session.exec(select(User).where(User.username == username))
-                if result.one_or_none():
-                    import secrets
-
-                    suffix = secrets.token_hex(3)  # 6 char hex string
-                    username = f"{base_username[:13]}{suffix}"
-
-                user = User(
-                    name=name[:30],  # Limit name to field max length
-                    username=username[:20],  # Limit username to field max length
-                    email=email,
-                    google_id=google_id,
-                    hashed_password=None,
-                    email_verified=True,
-                    email_verified_at=utc_now(),
-                )
+                user = await create_passwordless_user(name, email.split("@")[0], email, session)
+                user.google_id = google_id
                 session.add(user)
-                await session.flush()
-                await assign_default_roles(cast(int, user.id), session)
                 await record_event(session, _registered_event(user, method="google"))
                 await session.commit()
                 await session.refresh(user)

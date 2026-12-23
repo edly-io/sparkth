@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sparkth 0.1.11\n"
 "Report-Msgid-Bugs-To: https://github.com/edly-io/sparkth/issues\n"
-"POT-Creation-Date: 2026-11-30 12:31+0500\n"
+"POT-Creation-Date: 2026-12-15 01:23+0500\n"
 "PO-Revision-Date: 2026-08-14 07:25+0500\n"
 "Last-Translator: Hamza Shafique <hamza.shafique1@arbisoft.com>\n"
 "Language: es\n"
@@ -18,18 +18,69 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
 
-#: sparkth/plugins/openedx/plugin.py:38
+# Machine-generated translation (LLM), not yet reviewed by a native speaker.
+#: sparkth/plugins/openedx/agent.py:18
+msgid "Working on Open edX…"
+msgstr "Trabajando en Open edX…"
+
+#: sparkth/plugins/openedx/plugin.py:73
 msgid "Open edX"
 msgstr "Open edX"
 
-#: sparkth/plugins/openedx/plugin.py:39
+#: sparkth/plugins/openedx/plugin.py:74
 msgid "Open edX integration with tools for courses, sections, and units"
 msgstr ""
 "Integración con Open edX con herramientas para cursos, secciones y "
 "unidades"
 
-# Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/openedx/plugin.py:83
-msgid "Working on Open edX…"
-msgstr "Trabajando en Open edX…"
+#: sparkth/plugins/openedx/routes.py:30
+msgid "Studio sessions are switched off"
+msgstr "Las sesiones de Studio están desactivadas"
+
+#: sparkth/plugins/openedx/sites.py:108
+msgid "Unknown Open edX site"
+msgstr "Sitio de Open edX desconocido"
+
+#: sparkth/plugins/openedx/studio/access.py:93
+#: sparkth/plugins/openedx/studio/session.py:82
+msgid "You need edit access to this course"
+msgstr "Necesitas permiso de edición en este curso"
+
+#: sparkth/plugins/openedx/studio/access.py:95
+#: sparkth/plugins/openedx/studio/access.py:98
+#: sparkth/plugins/openedx/studio/access.py:103
+#: sparkth/plugins/openedx/studio/access.py:107
+#: sparkth/plugins/openedx/studio/session.py:80
+msgid "Studio could not confirm your access to this course"
+msgstr "Studio no pudo confirmar tu acceso a este curso"
+
+#: sparkth/plugins/openedx/studio/accounts.py:60
+msgid "Your email address is too long for a Sparkth account"
+msgstr "Tu dirección de correo es demasiado larga para una cuenta de Sparkth"
+
+#: sparkth/plugins/openedx/studio/accounts.py:63
+#: sparkth/plugins/openedx/studio/session.py:108
+msgid "A Sparkth account already uses your email address"
+msgstr "Una cuenta de Sparkth ya usa tu dirección de correo"
+
+#: sparkth/plugins/openedx/studio/session.py:84
+msgid "Compose is switched off for this course"
+msgstr "Compose está desactivado para este curso"
+
+#: sparkth/plugins/openedx/studio/session.py:123
+msgid "Compose is not available right now. Try again in a moment."
+msgstr "Compose no está disponible en este momento. Inténtalo de nuevo en un momento."
+
+#: sparkth/plugins/openedx/studio/session.py:153
+msgid "The Studio token is about to expire"
+msgstr "El token de Studio está a punto de caducar"
+
+#: sparkth/plugins/openedx/studio/session.py:155
+msgid "Verify your email on your Open edX site before using Compose"
+msgstr "Verifica tu correo en tu sitio de Open edX antes de usar Compose"
+
+#: sparkth/plugins/openedx/studio/tokens.py:93
+#: sparkth/plugins/openedx/studio/tokens.py:100
+msgid "The Studio token is not valid for this site"
+msgstr "El token de Studio no es válido para este sitio"
 
