@@ -70,7 +70,7 @@ def _register_handler(
     add_handler(handler, sync_session)
 
 
-async def test_commit_awaits_a_registered_handler(session: AsyncSession) -> None:
+async def test_commit_awaits_a_registered_after_commit_handler(session: AsyncSession) -> None:
     calls: list[str] = []
     add_after_commit_handler(partial(_record_call, calls), session)
 
@@ -79,7 +79,7 @@ async def test_commit_awaits_a_registered_handler(session: AsyncSession) -> None
     assert calls == ["ran"]
 
 
-async def test_a_handler_runs_after_the_rows_are_committed(session: AsyncSession) -> None:
+async def test_an_after_commit_handler_runs_after_the_rows_are_committed(session: AsyncSession) -> None:
     calls: list[str] = []
     record_committed = partial(_record_committed, calls)
     add_after_commit_handler(partial(_record_call, calls), session)
@@ -94,7 +94,7 @@ async def test_a_handler_runs_after_the_rows_are_committed(session: AsyncSession
     assert calls == ["committed", "ran"]
 
 
-async def test_each_commit_awaits_the_handler_again(session: AsyncSession) -> None:
+async def test_each_commit_awaits_the_after_commit_handler_again(session: AsyncSession) -> None:
     calls: list[str] = []
     add_after_commit_handler(partial(_record_call, calls), session)
 
@@ -104,7 +104,7 @@ async def test_each_commit_awaits_the_handler_again(session: AsyncSession) -> No
     assert calls == ["ran", "ran"]
 
 
-async def test_a_rollback_awaits_no_handler(session: AsyncSession) -> None:
+async def test_a_rollback_awaits_no_after_commit_handler(session: AsyncSession) -> None:
     calls: list[str] = []
     add_after_commit_handler(partial(_record_call, calls), session)
 
@@ -113,7 +113,7 @@ async def test_a_rollback_awaits_no_handler(session: AsyncSession) -> None:
     assert calls == []
 
 
-async def test_a_failed_commit_awaits_no_handler(session: AsyncSession) -> None:
+async def test_a_flush_that_raises_awaits_no_after_commit_handler(session: AsyncSession) -> None:
     calls: list[str] = []
     session.add(_create_user())
     session.add(_create_user())
@@ -141,7 +141,7 @@ async def test_a_commit_that_raises_after_the_flush_awaits_no_after_commit_handl
     assert calls == ["before"]
 
 
-async def test_a_handler_registered_twice_runs_once(session: AsyncSession) -> None:
+async def test_an_after_commit_handler_registered_twice_runs_once(session: AsyncSession) -> None:
     calls: list[str] = []
     handler = partial(_record_call, calls)
     add_after_commit_handler(handler, session)
@@ -152,7 +152,7 @@ async def test_a_handler_registered_twice_runs_once(session: AsyncSession) -> No
     assert calls == ["ran"]
 
 
-async def test_handlers_run_in_the_order_they_were_registered(session: AsyncSession) -> None:
+async def test_after_commit_handlers_run_in_the_order_they_were_registered(session: AsyncSession) -> None:
     calls: list[str] = []
     add_after_commit_handler(partial(_record_call, calls, "first"), session)
     add_after_commit_handler(partial(_record_call, calls, "second"), session)
@@ -162,7 +162,9 @@ async def test_handlers_run_in_the_order_they_were_registered(session: AsyncSess
     assert calls == ["first", "second"]
 
 
-async def test_a_handler_that_raises_fails_the_commit_after_the_rows_are_committed(session: AsyncSession) -> None:
+async def test_an_after_commit_handler_that_raises_fails_the_commit_after_the_rows_are_committed(
+    session: AsyncSession,
+) -> None:
     calls: list[str] = []
     found: list[User | None] = []
     session.add(_create_user())
@@ -178,7 +180,7 @@ async def test_a_handler_that_raises_fails_the_commit_after_the_rows_are_committ
     assert calls == ["failed"]
 
 
-async def test_a_handler_registered_from_a_session_listener_is_awaited(session: AsyncSession) -> None:
+async def test_an_after_commit_handler_registered_from_a_session_listener_is_awaited(session: AsyncSession) -> None:
     calls: list[str] = []
     register_handler = partial(_register_handler, add_after_commit_handler, partial(_record_call, calls))
 
