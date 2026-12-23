@@ -176,19 +176,20 @@ class Permission:
     def _require_permission(
         self, scope: PermissionScope, scope_path_dependency: ScopePathDependency
     ) -> Callable[..., Awaitable[User]]:
-        """Build the FastAPI dependency that enforces this permission at ``scope``.
+        """Create the FastAPI dependency that enforces this permission at a scope path.
 
-        The check runs at the scope path ``scope_path_dependency`` gives. The sub-dependencies resolve in
-        the order user, session, scope path, so an unauthenticated request is refused with 401 before any
-        object lookup runs. A refusal is recorded as a ``permission.denied`` audit event in its own
-        transaction, then raises 403. The write is fail-closed: if it fails, the request fails instead.
+        The user is authenticated first, so an unauthenticated request is refused before any object is looked up.
+
+        - The user holds the permission: the dependency returns the user.
+        - The user does not hold it: the refusal is recorded in its own transaction, then answered with 403.
+        - The refusal cannot be recorded: the error propagates, so the request fails instead of answering 403.
 
         Args:
             scope: The scope to check at.
-            scope_path_dependency: The FastAPI dependency that gives the scope path to check.
+            scope_path_dependency: The FastAPI dependency that returns the scope path to check at.
 
         Returns:
-            A FastAPI dependency that gives the authenticated user when the check passes.
+            A FastAPI dependency that returns the authenticated user when the check passes.
         """
 
         async def dependency(
@@ -203,16 +204,16 @@ class Permission:
         return dependency
 
     def require(self, at: PermissionScope) -> Callable[..., Awaitable[User]]:
-        """Return a FastAPI dependency enforcing this permission at an objectless scope.
+        """Create the FastAPI dependency that enforces this permission at an objectless scope.
 
         Args:
-            at: The declared objectless scope object the permission must be granted at, e.g. ``GLOBAL``.
+            at: The objectless scope the permission must be granted at, e.g. the global scope.
 
         Returns:
-            A FastAPI dependency that gives the authenticated user when the check passes.
+            A FastAPI dependency that returns the authenticated user when the check passes.
 
         Raises:
-            ValueError: The scope is object-bearing. Raised at route definition.
+            ValueError: The scope is object-bearing.
         """
         scope = at
         if not isinstance(scope, ObjectlessPermissionScope):
@@ -227,35 +228,27 @@ class Permission:
         path_param: str | None = None,
         dependency: ScopeObjectDependency | None = None,
     ) -> Callable[..., Awaitable[User]]:
-        """Return a FastAPI dependency enforcing this permission at one object of an object-bearing scope.
+        """Create the FastAPI dependency that enforces this permission at one object of an object-bearing scope.
 
-        The route names the object through exactly one of ``object_id``, ``path_param`` or ``dependency``.
-        A ``path_param`` the route does not have fails the request as a wiring error, never as a 403, and
-        a ``dependency`` runs after authentication, before the check. The path the check runs at depends on
-        what it names:
+        Exactly one of ``object_id``, ``path_param`` and ``dependency`` names the object. What it gives decides the
+        scope path the check runs at:
 
-        - An id of a stored object, in a scope that has a table model, is checked at the path stored
-          for the object, so a role assigned at an ancestor object authorizes it too.
-        - An id with no stored object is checked at a path of one segment.
-        - Every id of a scope that has no table model, or no ancestor object, is checked at a path of
-          one segment too.
-        - A record is checked at its own ``path``, with no lookup, so a role assigned at an
-          ancestor object authorizes it too.
-        - ``None`` is checked at the scope itself, so a caller holding the permission only at objects
-          is refused with 403 and cannot tell a missing object from one they may not access. The route
-          then raises its own not-found after the check passes.
+        - The id of a stored object: its stored path, so a role assigned at an ancestor object counts too.
+        - An id with no stored object, or of a scope with no table model: a path of that one object.
+        - A record: the record's own path, with no lookup, so a role assigned at an ancestor object counts too.
+        - ``None``, for a missing object: the scope itself, so a role assigned only at objects is refused with 403.
 
         Args:
             at: The object-bearing scope the permission must be granted at.
             object_id: The fixed id every request is checked at.
-            path_param: The name of the route's path parameter that holds the object's id.
-            dependency: An async FastAPI dependency that returns the id, the record or ``None``.
+            path_param: The name of the path parameter that holds the id. A request without it fails with an error.
+            dependency: An async FastAPI dependency that returns the id, the record or ``None``, after authentication.
 
         Returns:
-            A FastAPI dependency that gives the authenticated user when the check passes.
+            A FastAPI dependency that returns the authenticated user when the check passes.
 
         Raises:
-            ValueError: The scope is objectless, or the object is not named exactly once. Raised at route definition.
+            ValueError: The scope is objectless, or the object is not named by exactly one argument.
         """
         scope = at
         if isinstance(scope, ObjectlessPermissionScope):
@@ -273,25 +266,20 @@ class Permission:
     def require_for_any_object(
         self, at: PermissionScope
     ) -> Callable[..., Awaitable[set[PermissionScopeObject] | None]]:
-        """Return a FastAPI dependency for a route that names no object, such as a list route.
+        """Create the FastAPI dependency that finds which objects of a scope the user holds this permission at.
 
-        The dependency tells the route where the caller holds this permission, and the route narrows its
-        own query with it. What the dependency gives depends on where the permission is held:
-
-        - At an objectless ancestor scope: ``None``, because every object is covered.
-        - At objects of the scope, or at ancestor objects: the scope objects the role assignments are held
-          at.
-        - Nowhere: the caller is refused with 403, and a ``permission.denied`` audit event is recorded. The
-          route never receives an empty set.
+        - Held at an objectless ancestor scope: the dependency returns ``None``, because every object is covered.
+        - Held at objects of the scope, or at ancestor objects: it returns the objects the roles are assigned at.
+        - Held nowhere: the refusal is recorded, then answered with 403. The returned set is never empty.
 
         Args:
-            at: The scope whose objects the route lists.
+            at: The object-bearing scope whose objects are looked up.
 
         Returns:
-            The dependency for the route to declare.
+            A FastAPI dependency that returns those scope objects, or ``None`` when every object is covered.
 
         Raises:
-            ValueError: The scope is objectless, so it names no objects to list. Raised at route definition.
+            ValueError: The scope is objectless, so it has no objects.
         """
         scope = at
         if isinstance(scope, ObjectlessPermissionScope):
