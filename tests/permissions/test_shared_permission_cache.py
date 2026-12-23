@@ -476,7 +476,7 @@ async def test_a_failing_store_falls_back_to_the_database(
     assert _get_entry_key(user.id) not in failing_redis.store
 
 
-async def test_no_redis_call_is_made_when_the_ttl_is_zero(
+async def test_a_check_makes_no_redis_call_when_the_ttl_is_zero(
     session: AsyncSession, recording_redis: RecordingRedis
 ) -> None:
     user = await make_user_with_permissions(session, [GROUP_READ.name])
@@ -802,6 +802,7 @@ async def test_a_failing_token_replacement_does_not_fail_the_commit(
         await assign_role_to_user("reader", user.id, GLOBAL, None, writer)
         await writer.commit()
 
+    assert TOKEN_KEY in failing_redis.failed_set_keys
     assert failing_redis.store[TOKEN_KEY] == "0" * 32
     assert (await _get_check_on_new_session(user)).answer is True
 
