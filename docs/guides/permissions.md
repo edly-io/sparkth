@@ -77,8 +77,8 @@ A Redis failure is a miss: the check reads the database. A check is never allowe
 `PERMISSION_CACHE_TTL_SECONDS` is how long an entry lives in Redis. It is set in `.env`; see the
 [configuration reference](../reference/configuration.md). Setting it to `0` stops the process from reading and
 storing entries, so its checks use the session permission cache and the database only. A process with `0` still
-replaces the permission cache token when it changes permission grants, so a change made by a CLI run with the shared
-permission cache off is seen by a web app with it on.
+replaces the permission cache token, so a change made by a CLI run with the shared permission cache off is seen by a
+web app with it on.
 
 The code lives in `sparkth/core/permissions/cache.py`.
 
