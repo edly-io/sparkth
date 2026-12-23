@@ -51,15 +51,19 @@ authorizing on that session until the session ends.
 
 How soon a change reaches a session that loads the permission grants afterwards depends on how it was made:
 
-| Change                                                                                             | When access follows                                  |
-|----------------------------------------------------------------------------------------------------|------------------------------------------------------|
-| Made through Sparkth (the API or the CLI)                                                          | On the next session that loads the permission grants |
-| Made outside Sparkth (a migration or a direct edit)                                                | Within `PERMISSION_CACHE_TTL_SECONDS`                |
-| Made through Sparkth while Redis rejects the write-in-progress value and every replacement attempt | Within `PERMISSION_CACHE_TTL_SECONDS`                |
-| Any change, on a session that already loaded the permission grants                                 | When that session ends                               |
+| Change                                                                                             | When access follows                                                                                                                         |
+|----------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------|
+| Made through Sparkth (the API or the CLI)                                                          | On the next session that loads the permission grants                                                                                        |
+| Made by a migration                                                                                | On the next session that loads the permission grants after the `migrate` command has upgraded the app database, or after the next app start |
+| Made by a direct edit of the database                                                              | Within `PERMISSION_CACHE_TTL_SECONDS`                                                                                                       |
+| Made through Sparkth while Redis rejects the write-in-progress value and every replacement attempt | Within `PERMISSION_CACHE_TTL_SECONDS`                                                                                                       |
+| Any change, on a session that already loaded the permission grants                                 | When that session ends                                                                                                                      |
 
-A migration or a script that writes `role_assignment`, `group_role_assignment`, `group_membership` or
-`role_permission` directly does not replace the permission cache token. Only `PERMISSION_CACHE_TTL_SECONDS` covers it.
+The `migrate` command replaces the permission cache token after it upgrades the app database, the one that holds the
+authorization tables. Every app start replaces it too, which also covers a migration run with Alembic directly and a
+permission renamed in code. A script or a hand edit that writes `role_assignment`, `group_role_assignment`,
+`group_membership` or `role_permission` directly does not replace the permission cache token. Only
+`PERMISSION_CACHE_TTL_SECONDS` covers it.
 
 In a rare case, an entry with the old permission grants stays usable after a change made through Sparkth, until it
 expires after at most `PERMISSION_CACHE_TTL_SECONDS`. Several faults must coincide for one commit: the
@@ -510,10 +514,9 @@ it. Settle these before declaring one:
   [Scopes](#scopes-where-not-what)).
 - **Who holds it after deploy?** Nobody, unless a data migration grants it to a seeded role
   (see *Add a role and its permissions* below). Granting it to `admin` that way gives it to
-  every current admin within the delay that [Caching](#caching) gives for a change made outside
-  Sparkth. Left ungranted, an operator grants
-  it at runtime through the role-management API, to a role they created: a built-in role's
-  permissions change only by migration.
+  every current admin after the delay that [Caching](#caching) gives for a migration. Left ungranted, an operator
+  grants it at runtime through the role-management API, to a role they created: a built-in role's permissions change
+  only by migration.
 - **Does the UI check it?** The frontend checks a permission with `usePermissionCheck` (or
   `usePermissionChecks` for several), from `frontend/lib/permissions/hooks.ts`, which
   accept only a `PermissionName`, defined in `frontend/lib/permissions/names.ts`. The names are

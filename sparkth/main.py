@@ -16,6 +16,7 @@ from sparkth.core.i18n.middleware import LocaleMiddleware
 from sparkth.core.plugins.service import get_plugin_service
 from sparkth.core.routes.hooks import PLUGIN_ROUTERS
 from sparkth.lib.log import configure_logging, get_logger
+from sparkth.lib.permissions import replace_permission_cache_token
 from sparkth.lib.plugins import PluginAccessMiddleware, get_plugin_loader
 from sparkth.mcp.server import mcp, register_plugin_tools
 
@@ -71,9 +72,20 @@ def mount_frontend(application: FastAPI) -> None:
 
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+    """Run the app's startup and shutdown steps, with both the MCP and plugin lifespans.
+
+    The permission cache token is replaced before the app serves requests.
+    - Entries stored before a migration or a change of the permissions in code are not used.
+    - A Redis that refuses the new token does not stop the app.
+
+    Args:
+        application: The app being started.
+
+    Returns:
+        A context manager that the app serves requests inside.
     """
-    Application lifespan that executes both MCP and plugin lifespans.
-    """
+    await replace_permission_cache_token()
+
     async with mcp_app.lifespan(application):
         async with plugin_lifespan():
             logger.info("Registering MCP tools from plugins...")

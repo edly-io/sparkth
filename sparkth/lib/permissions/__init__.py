@@ -52,6 +52,7 @@ from sparkth.core.permissions import (
     Permission,
     get_permission,
 )
+from sparkth.core.permissions.cache import replace_permission_cache_token
 from sparkth.core.permissions.constants import PLUGIN_USER_ROLE, SPARKTH_USER_ROLE
 from sparkth.core.permissions.dependencies import get_listed_owner_id, object_id_str_to_int
 from sparkth.core.permissions.engine import (
@@ -96,6 +97,7 @@ __all__ = [
     "get_permission_scope_objects",
     "get_scope_object_ids",
     "remove_group_member",
+    "replace_permission_cache_token",
     "revoke_role",
     "revoke_role_from_group",
     "Permission",
