@@ -7,8 +7,8 @@
   in Redis. A missing token is replaced by a new one, which matches no stored entry.
 - A session that has written permission grants carries the mark and is answered by the database only, with no Redis
   call.
-- A session that has written permission grants replaces the permission cache token after each of its commits, which
-  turns every entry into a miss.
+- A session that has written permission grants replaces the permission cache token after each of its commits,
+  whatever the TTL setting is, which turns every entry into a miss.
 - The mark is never cleared, not by a savepoint rollback, a rollback or a commit.
 - Redis that fails to answer or to store leaves the answer to the database.
 """
@@ -28,6 +28,7 @@ from sparkth.core.config import get_settings
 from sparkth.core.db import add_after_commit_handler
 from sparkth.core.permissions.constants import (
     PERMISSION_CACHE_TOKEN_CACHE_KEY,
+    PERMISSION_CACHE_TOKEN_REPLACE_ATTEMPTS,
     PERMISSION_GRANTS_WRITTEN_MARK_KEY,
     SESSION_PERMISSION_CACHE_KEY,
     USER_PERMISSION_GRANTS_CACHE_PREFIX,
@@ -190,23 +191,25 @@ async def cache_shared_user_permission_grants(
     )
 
 
-async def replace_permission_cache_token() -> None:
+async def replace_permission_cache_token() -> bool:
     """Store a new permission cache token in Redis, which turns every entry into a miss.
 
-    - Nothing happens when the TTL setting is 0 or less.
-    - A Redis that refuses the write or cannot be reached is logged and nothing is raised. Entries stay valid until
-      they expire.
+    - The token is replaced whatever the TTL setting is.
+    - A write that Redis refuses is tried again at once, up to a fixed number of attempts.
+    - A Redis that refuses every attempt is logged once and nothing is raised. Entries stay valid until they expire.
 
     A user's permission grants are read from the database again once every entry is a miss.
+
+    Returns:
+        True when Redis stored a new token, False when it refused every attempt.
     """
     settings = get_settings()
-    if settings.PERMISSION_CACHE_TTL_SECONDS <= 0:
-        return
-    token = await _create_permission_cache_token(get_cache_service(settings.REDIS_URL, settings.REDIS_KEY_TTL))
-    if token is None:
-        logger.error(
-            "Permission cache token not replaced: Redis did not store it, entries stay valid until they expire"
-        )
+    cache = get_cache_service(settings.REDIS_URL, settings.REDIS_KEY_TTL)
+    for _ in range(PERMISSION_CACHE_TOKEN_REPLACE_ATTEMPTS):
+        if await _create_permission_cache_token(cache) is not None:
+            return True
+    logger.error("Permission cache token not replaced: Redis did not store it, entries stay valid until they expire")
+    return False
 
 
 async def get_cached_user_permission_grants_or_none(

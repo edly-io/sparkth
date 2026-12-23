@@ -334,3 +334,16 @@ async def test_revoke_role_has_replaced_the_permission_cache_token_when_it_retur
     await roles._revoke_role("alice", "admin", "global", None)
 
     assert fake_redis.store[token_key] != "0" * 32
+
+
+async def test_revoke_role_replaces_the_permission_cache_token_when_the_cache_is_switched_off(
+    cli_session: AsyncSession, fake_redis: FakeRedis
+) -> None:
+    await _seed_user_and_role(cli_session)
+    await roles._assign_role("alice", "admin", "global", None)
+    token_key = "permissions:permission_cache_token"
+    fake_redis.store[token_key] = "0" * 32
+
+    await roles._revoke_role("alice", "admin", "global", None)
+
+    assert fake_redis.store[token_key] != "0" * 32

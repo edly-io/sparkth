@@ -52,7 +52,7 @@ How soon a change reaches a session that loads the permission grants afterwards 
 |--------------------------------------------------------------------|------------------------------------------------------|
 | Made through Sparkth (the API or the CLI)                          | On the next session that loads the permission grants |
 | Made outside Sparkth (a migration or a direct edit)                | Within `PERMISSION_CACHE_TTL_SECONDS`                |
-| Made through Sparkth while Redis rejects the replacement           | Within `PERMISSION_CACHE_TTL_SECONDS`                |
+| Made through Sparkth while Redis rejects every one of a few replacement attempts | Within `PERMISSION_CACHE_TTL_SECONDS` |
 | Any change, on a session that already loaded the permission grants | When that session ends                               |
 
 A session that loads the permission grants between the commit and the replacement of the permission cache token can
@@ -63,8 +63,10 @@ still read the old entry. A migration or a script that writes `role_assignment`,
 A Redis failure is a miss: the check reads the database. A check is never allowed or refused because Redis failed.
 
 `PERMISSION_CACHE_TTL_SECONDS` is how long an entry lives in Redis. It is set in `.env`; see the
-[configuration reference](../reference/configuration.md). Setting it to `0` turns the shared permission cache off.
-Checks then use the session permission cache and the database only.
+[configuration reference](../reference/configuration.md). Setting it to `0` stops the process from reading and
+storing entries, so its checks use the session permission cache and the database only. A process with `0` still
+replaces the permission cache token when it changes permission grants, so a change made by a CLI run with the shared
+permission cache off is seen by a web app with it on.
 
 The code lives in `sparkth/core/permissions/cache.py`.
 
