@@ -1,39 +1,86 @@
 # Test coverage
 
-This guide covers how to measure the test coverage of the backend and frontend unit suites, and records a
-baseline.
+Test coverage shows which lines of code run during the tests. This page explains how to measure it for the backend and
+the frontend, and how to read the result.
 
-## Measuring coverage
+## Terminology
 
-Run both suites with coverage:
+| Term                | Meaning                                                                                |
+|---------------------|----------------------------------------------------------------------------------------|
+| **Line coverage**   | The share of lines that ran during the tests. If 80 of 100 lines ran, it is 80%.       |
+| **Missed line**     | A line that no test ran, such as an error case that nobody tested.                     |
+| **Coverage report** | The list of files with the coverage and the missed lines of each one.                  |
+| **Marker**          | A label on a test that needs something extra to run, such as `pg` for a real database. |
+
+A covered line is a line that ran, not a line that is correct. Use the report to find code that has no tests.
+
+## Measure coverage
+
+Add `with-coverage=1` to a test command:
+
+| To measure                   | Run                                         |
+|------------------------------|---------------------------------------------|
+| The backend and the frontend | `make test with-coverage=1`                 |
+| The backend                  | `make test.backend.pytest with-coverage=1`  |
+| The frontend                 | `make test.frontend.vitest with-coverage=1` |
+
+`make test` also runs the linters and the type checks. The other two commands run only the tests, so they are faster.
+
+### Measure one part
+
+Add the path of the tests to run. A frontend path starts inside `frontend/`:
 
 ```bash
-make test with-coverage=1
+make test.backend.pytest tests/cli with-coverage=1
+make test.frontend.vitest tests/lib/auth with-coverage=1
 ```
 
-Or one side at a time:
+The report still lists every file, so read only the rows of the code you are working on. The total is low, because it
+counts all the code that you did not test.
 
-```bash
-make test.backend.pytest with-coverage=1   # pytest-cov, line coverage of sparkth/, combined across workers
-make test.frontend.vitest with-coverage=1  # Vitest with the v8 provider
+## Read the report
+
+The backend report looks like this:
+
+```text
+Name                         Stmts   Miss  Cover   Missing
+----------------------------------------------------------
+sparkth/cli/groups.py           83      3    96%   43, 134-139
+sparkth/cli/user_lookup.py      14      0   100%
 ```
 
-Both accept a path in `ARGS` to measure part of the suite, e.g.
-`make test.backend.pytest ARGS=sparkth/plugins/slack with-coverage=1`.
+In this example, no test runs line 43 or lines 134 to 139 of `groups.py`. The frontend report shows the same under
+`% Lines` and `Uncovered Line #s`.
 
-What each side measures:
+To see the missed lines marked in the code, open the report in a browser:
 
-- **Backend**: every module under `sparkth/`, except tests and Alembic migrations (`[tool.coverage.run]` in
-  `pyproject.toml`). The terminal report lists the missed lines for each file. Add `--cov-report=html` to
-  `ARGS` for a browsable report in `htmlcov/`.
-- **Frontend**: every `.ts`/`.tsx` file under `app/`, `core/`, `lib/` and `plugins/`, loaded by a test or not,
-  so an untested file counts as uncovered. Test helpers and the generated API types are excluded (`coverage`
-  in `frontend/vitest.config.ts`). The HTML report lands in `frontend/coverage/`.
+| Side     | How to create it                                                    | Open                           |
+|----------|---------------------------------------------------------------------|--------------------------------|
+| Backend  | `make test.backend.pytest with-coverage=1 ARGS="--cov-report=html"` | `htmlcov/index.html`           |
+| Frontend | Created on every run with coverage                                  | `frontend/coverage/index.html` |
 
-### The `pg` and `wasm` lanes
+## What is measured
 
-A plain `pytest` skips the tests marked `pg` (TimescaleDB) and `wasm` (PXC sandbox), so the code they exercise
-reads as less covered than it is. To include them, append their runs to the same coverage data:
+| Side     | Measured                                                            | Left out                                        |
+|----------|---------------------------------------------------------------------|-------------------------------------------------|
+| Backend  | Every file in `sparkth/`                                            | Tests and migrations                            |
+| Frontend | Every file in `app/`, `core/`, `lib/` and `plugins/` of `frontend/` | Tests, test helpers and the generated API types |
+
+A file that no test loads counts as 0%. The one exception is a frontend file that the tool cannot read: the run prints
+`Excluding it from coverage` with its name, and does not count it.
+
+The end-to-end tests (`make test.e2e`) and the Open edX XBlock tests (`make test.pxc.xblock`) are not measured.
+
+### Include the tests that need extra setup
+
+A normal backend run skips two groups of tests, so the code they test looks less covered than it is:
+
+| Marker | What the tests need                         |
+|--------|---------------------------------------------|
+| `pg`   | A real TimescaleDB database, for analytics. |
+| `wasm` | The built PXC sample activity.              |
+
+To count them too, run each group and add its result to the same report:
 
 ```bash
 uv run pytest --cov
@@ -41,25 +88,13 @@ make test.backend.analytics ARGS="--cov --cov-append"
 make test.backend.wasm ARGS="--cov --cov-append --cov-report=term-missing"
 ```
 
-The Playwright E2E suite (`make test.e2e`) and the `sparkth-pxc-xblock` distribution
-(`make test.pxc.xblock`) are not measured.
+The last command prints the report for all three. The `make` commands start the database and build the activity for
+you.
 
-## In CI
+## Where the settings live
 
-The `frontend` and `backend` CI jobs run their suites with coverage and write the total line coverage to the
-run's summary page. The backend total excludes the `pg` and `wasm` lanes. No job fails on a coverage
-threshold.
-
-Each pull request also records its branch's totals in the Test Coverage section of its description.
-
-## Baseline
-
-Measured on 2026-11-20 against `main`, with line coverage. The backend run excludes the `pg` and `wasm` lanes.
-
-| Suite | Lines covered |
-|---|---|
-| Backend | 95% (12,803 / 13,544) |
-| Frontend | 71% (2,663 / 3,760) |
-
-For the current totals, see the summary page of the latest CI run on `main`, or the Test Coverage section of a
-recent pull request.
+| Path                        | What it holds                                                                    |
+|-----------------------------|----------------------------------------------------------------------------------|
+| `pyproject.toml`            | What the backend measures, under `[tool.coverage.run]`, and the list of markers. |
+| `frontend/vitest.config.ts` | What the frontend measures, under `coverage`.                                    |
+| `Makefile`                  | The test commands.                                                               |
