@@ -85,8 +85,9 @@ holding a role (`role.read`), `POST` with `{"user_ids": [7, 9], "scope": "global
 (`role.revoke`), each request all or nothing. The role permissions are checked at that role, so a grant can be
 delegated for a single role.
 
-See the [permissions guide](permissions.md) for scopes, for the group routes and for limiting a user to some
-plugins.
+To limit a user to some plugins, revoke `plugin_user` from them and assign it again at the `plugin` scope of each
+plugin they may use. See the [permissions guide](permissions.md) for the scopes, the built-in roles, and how to
+create roles and manage groups.
 
 ## Reset a password
 
