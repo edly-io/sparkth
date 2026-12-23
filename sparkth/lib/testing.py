@@ -46,6 +46,7 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import Runnable
 from langchain_core.tools import BaseTool
+from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy import create_engine, event
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
@@ -718,3 +719,14 @@ def fake_redis(monkeypatch: pytest.MonkeyPatch) -> FakeRedis:
     fake = FakeRedis()
     monkeypatch.setattr(get_cache_service(settings.REDIS_URL, settings.REDIS_KEY_TTL), "_redis", fake)
     return fake
+
+
+@pytest.fixture
+def refuse_redis_writes(fake_redis: FakeRedis, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make the in-memory Redis refuse every value it is asked to store.
+
+    Args:
+        fake_redis: The in-memory Redis that refuses the values.
+        monkeypatch: The patcher that restores the write after the test.
+    """
+    monkeypatch.setattr(fake_redis, "set", AsyncMock(side_effect=RedisConnectionError("Connection refused")))

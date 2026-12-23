@@ -3,11 +3,9 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import FastAPI
-from redis.exceptions import ConnectionError as RedisConnectionError
 
 from sparkth import main
 from sparkth.lib.testing import FakeRedis
@@ -39,11 +37,8 @@ async def test_entering_the_lifespan_replaces_the_permission_cache_token(fake_re
     assert token_while_serving != "0" * 32
 
 
-@pytest.mark.usefixtures("stubbed_startup")
-async def test_the_lifespan_starts_when_redis_refuses_the_token(
-    fake_redis: FakeRedis, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(fake_redis, "set", AsyncMock(side_effect=RedisConnectionError("Connection refused")))
+@pytest.mark.usefixtures("stubbed_startup", "refuse_redis_writes")
+async def test_the_lifespan_starts_when_redis_refuses_the_token() -> None:
     started: list[bool] = []
 
     async with main.lifespan(FastAPI()):

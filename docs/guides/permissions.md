@@ -57,13 +57,15 @@ How soon a change reaches a session that loads the permission grants afterwards 
 | Made by a migration                                                                                | On the next session that loads the permission grants after the `migrate` command has upgraded the app database, or after the next app start |
 | Made by a direct edit of the database                                                              | Within `PERMISSION_CACHE_TTL_SECONDS`                                                                                                       |
 | Made through Sparkth while Redis rejects the write-in-progress value and every replacement attempt | Within `PERMISSION_CACHE_TTL_SECONDS`                                                                                                       |
+| Made by a migration while Redis rejects every replacement attempt                                  | Within `PERMISSION_CACHE_TTL_SECONDS`, or once a later replacement of the permission cache token succeeds, whichever comes first            |
 | Any change, on a session that already loaded the permission grants                                 | When that session ends                                                                                                                      |
 
 The `migrate` command replaces the permission cache token after it upgrades the app database, the one that holds the
 authorization tables. Every app start replaces it too, which also covers a migration run with Alembic directly and a
-permission renamed in code. A script or a hand edit that writes `role_assignment`, `group_role_assignment`,
-`group_membership` or `role_permission` directly does not replace the permission cache token. Only
-`PERMISSION_CACHE_TTL_SECONDS` covers it.
+permission renamed in code. A Redis that rejects the permission cache token stops neither the migration nor the app
+start, and the `migrate` command prints a warning. A script or a hand edit that writes `role_assignment`,
+`group_role_assignment`, `group_membership` or `role_permission` directly does not replace the permission cache
+token. Only `PERMISSION_CACHE_TTL_SECONDS` covers it.
 
 In a rare case, an entry with the old permission grants stays usable after a change made through Sparkth, until it
 expires after at most `PERMISSION_CACHE_TTL_SECONDS`. Several faults must coincide for one commit: the

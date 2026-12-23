@@ -7,12 +7,10 @@ dialect-specific DDL.
 """
 
 from pathlib import Path
-from unittest.mock import AsyncMock
 
 import pytest
 from alembic import command
 from alembic.config import Config
-from redis.exceptions import ConnectionError as RedisConnectionError
 
 from sparkth.cli import migrate
 from sparkth.lib.testing import FakeRedis
@@ -78,11 +76,11 @@ def test_migrate_replaces_the_permission_cache_token_between_the_two_upgrades(
     assert tokens_at_upgrade[1] != "0" * 32
 
 
+@pytest.mark.usefixtures("refuse_redis_writes")
 def test_migrate_succeeds_and_warns_when_redis_refuses_the_token(
-    monkeypatch: pytest.MonkeyPatch, fake_redis: FakeRedis, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     calls: list[str] = []
-    monkeypatch.setattr(fake_redis, "set", AsyncMock(side_effect=RedisConnectionError("Connection refused")))
     monkeypatch.setattr(command, "upgrade", lambda config, revision: calls.append("upgrade"))
     monkeypatch.setattr(migrate, "backfill_continuous_aggregates", _backfill_nothing)
 
