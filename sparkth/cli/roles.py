@@ -6,7 +6,7 @@ from sparkth.cli.audit_context import cli_audit_context
 from sparkth.cli.scope_lookup import resolve_scope, validate_scope_object
 from sparkth.cli.user_lookup import resolve_user
 from sparkth.lib.db import session_scope
-from sparkth.lib.permissions import assign_role_to_user, revoke_role
+from sparkth.lib.permissions import assign_role_to_user, replace_permission_cache_token, revoke_role
 from sparkth.lib.permissions.exceptions import (
     InvalidScopeObjectId,
     PermissionNotGrantableAtScope,
@@ -108,3 +108,16 @@ async def _revoke_role(identifier: str, role: str, scope: str, scope_object_id: 
                     f"{user.username} holds no '{role}' assignment at {where}; nothing revoked.",
                     fg=typer.colors.YELLOW,
                 )
+
+
+@app.command("replace-permission-cache-token")
+def replace_permission_cache_token_command() -> None:
+    """Replace the permission cache token, so every session reads permission grants from the database again.
+
+    For use after a direct database edit of the permission grant tables. Exits non-zero when Redis did not
+    store the token.
+    """
+    if not asyncio.run(replace_permission_cache_token()):
+        typer.secho("Permission cache token not replaced: Redis did not store it.", fg=typer.colors.RED)
+        raise typer.Exit(code=1)
+    typer.secho("Replaced the permission cache token.", fg=typer.colors.GREEN)

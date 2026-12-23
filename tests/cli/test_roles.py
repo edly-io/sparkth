@@ -347,3 +347,26 @@ async def test_revoke_role_replaces_the_permission_cache_token_when_the_cache_is
     await roles._revoke_role("alice", "admin", "global", None)
 
     assert fake_redis.store[token_key] != "0" * 32
+
+
+def test_replace_permission_cache_token_command_replaces_the_token(
+    fake_redis: FakeRedis, capsys: pytest.CaptureFixture[str]
+) -> None:
+    token_key = "permissions:permission_cache_token"
+    fake_redis.store[token_key] = "0" * 32
+
+    roles.replace_permission_cache_token_command()
+
+    assert fake_redis.store[token_key] != "0" * 32
+    assert "Replaced the permission cache token." in capsys.readouterr().out
+
+
+@pytest.mark.usefixtures("refuse_redis_writes")
+def test_replace_permission_cache_token_command_exits_non_zero_when_redis_refuses(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(typer.Exit) as exit_info:
+        roles.replace_permission_cache_token_command()
+
+    assert exit_info.value.exit_code == 1
+    assert "Permission cache token not replaced: Redis did not store it." in capsys.readouterr().out

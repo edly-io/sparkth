@@ -55,7 +55,7 @@ How soon a change reaches a session that loads the permission grants afterwards 
 |----------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------|
 | Made through Sparkth (the API or the CLI)                                                          | On the next session that loads the permission grants                                                                                        |
 | Made by a migration                                                                                | On the next session that loads the permission grants after the `migrate` command has upgraded the app database, or after the next app start |
-| Made by a direct edit of the database                                                              | Within `PERMISSION_CACHE_TTL_SECONDS`                                                                                                       |
+| Made by a direct edit of the database                                                              | Once `roles replace-permission-cache-token` runs, or within `PERMISSION_CACHE_TTL_SECONDS`, whichever comes first                           |
 | Made through Sparkth while Redis rejects the write-in-progress value and every replacement attempt | Within `PERMISSION_CACHE_TTL_SECONDS`                                                                                                       |
 | Made by a migration while Redis rejects every replacement attempt                                  | Within `PERMISSION_CACHE_TTL_SECONDS`, or once a later replacement of the permission cache token succeeds, whichever comes first            |
 | Any change, on a session that already loaded the permission grants                                 | When that session ends                                                                                                                      |
@@ -63,8 +63,17 @@ How soon a change reaches a session that loads the permission grants afterwards 
 The `migrate` command replaces the permission cache token after it upgrades the app database, the one that holds the
 authorization tables. Every app start replaces it too, which also covers a migration run with Alembic directly. A
 Redis that rejects the permission cache token stops neither the migration nor the app start, and the `migrate` command
-prints a warning. A script or a hand edit that writes `role_assignment`, `group_role_assignment`, `group_membership` or
-`role_permission` directly does not replace the permission cache token. Only `PERMISSION_CACHE_TTL_SECONDS` covers it.
+prints a warning.
+
+A direct edit of `role_assignment`, `group_role_assignment`, `group_membership` or `role_permission`, by hand or by a
+script, does not replace the permission cache token by itself. To make the edit take effect at once, run this command
+after the edit is committed:
+
+```bash
+make cli -- roles replace-permission-cache-token
+```
+
+The command changes no data. It exits with a non-zero code when Redis did not store the permission cache token.
 
 In a rare case, an entry with the old permission grants stays usable after a change made through Sparkth, until it
 expires after at most `PERMISSION_CACHE_TTL_SECONDS`. Several faults must coincide for one commit: the
@@ -77,8 +86,8 @@ A Redis failure is a miss: the check reads the database. A check is never allowe
 `PERMISSION_CACHE_TTL_SECONDS` is how long an entry lives in Redis. It is set in `.env`; see the
 [configuration reference](../reference/configuration.md). Setting it to `0` stops the process from reading and
 storing entries, so its checks use the session permission cache and the database only. A process with `0` still
-replaces the permission cache token when it changes permission grants, so a change made by a CLI run with the shared
-permission cache off is seen by a web app with it on.
+replaces the permission cache token, so a change made by a CLI run with the shared permission cache off is seen by a
+web app with it on.
 
 The code lives in `sparkth/core/permissions/cache.py`.
 
