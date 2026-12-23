@@ -1,254 +1,261 @@
 # User management
 
-Users are created and managed from the command line. This is the primary path when
-frontend registration is disabled (see [`REGISTRATION_ENABLED`](../reference/configuration.md#registration_enabled)).
-Users can also be listed, and their roles assigned and revoked, through the API (see
-[Assign and revoke roles](#assign-and-revoke-roles)).
+User management covers the accounts people sign in with: how they are created, how a password is reset and which roles
+a new user gets. This page explains the terms, and how to manage users with the REST API and the CLI.
 
-Both commands below are audited: creating a user records `auth.registered` and resetting a
-password records `auth.password_reset`, each attributed to the CLI (a `system` actor with
-source `cli`) and written in the same transaction as the change. Neither record carries the
-password or its hash. Changes to the registration allowlist are audited
-too, as `whitelist.entry_added` and `whitelist.entry_removed`.
+## Terminology
 
-Signed-in users can also change their own password with `POST /api/v1/user/me/password`, which
-needs their current password. Every attempt records `auth.password_changed`: a success, a wrong
-current password (`failure`), or an account that signs in with Google only (`denied`).
+| Term                   | Meaning                                                                                        |
+|------------------------|------------------------------------------------------------------------------------------------|
+| **User**               | A person's account in Sparkth, with a name, a username, an email and a preferred language.     |
+| **Sign-up**            | A person creating their own account, with a password or with Google.                           |
+| **Whitelist**          | The list of emails and domains that may sign up, such as `jane@example.com` or `@example.com`. |
+| **Email verification** | Proof that a user owns their email. A user cannot sign in with a password without it.          |
+| **Access token**       | The string a signed-in user sends with every API request to say who they are.                  |
+| **Default role**       | A role every new user gets. The two are `sparkth_user` and `plugin_user`.                      |
+| **System account**     | An account no person owns, such as `pxc_lms`, which stands for a connected LMS.                |
 
-Users who forgot their password reset it themselves from the sign-in page. `POST
-/api/v1/auth/password-reset` emails a single-use link (valid for
-`PASSWORD_RESET_TOKEN_TTL_MINUTES`) to an account that has a password; it always answers
-`202`, so it never reveals whether an email is registered, and allows one request per email
-per `PASSWORD_RESET_COOLDOWN_SECONDS`. A request for a known account records
-`auth.password_reset_requested`: a sent link (`success`), or an account that signs in with
-Google only (`denied`). `POST /api/v1/auth/password-reset/confirm` redeems the link, sets
-the new password and marks the email verified, recording `auth.password_reset` with the
-`email` method. An unknown, used or expired link records an anonymous `failure`. Neither
-record carries the link's token or the password.
+## How a user is created
 
-## Built-in accounts
+There are three ways to create a user:
 
-Sparkth ships an account that no person owns: `pxc_lms`, which stands for the connected LMS and holds the
-`pxc_lms_user` role at `global` and no other role. It has no password and an address under `.invalid`, so it
-cannot sign in, and no password-reset link is ever sent for it. Never set a password on it from the command
-line: that would let anyone who knows the password sign in with the LMS's permissions. Do not delete or rename
-it.
+| Way                       | Who does it                     | Needs a whitelist entry | Email verified                        |
+|---------------------------|---------------------------------|-------------------------|---------------------------------------|
+| Sign-up with a password   | The person, on the sign-up page | Yes                     | After they open the link sent to them |
+| Sign-up with Google       | The person, on the sign-in page | Yes                     | Yes                                   |
+| The `create-user` command | An operator, on the server      | No                      | Only with `--email-verified`          |
 
-## Create a user
+- The whitelist starts empty, so nobody can sign up until an entry is added.
+- `REGISTRATION_ENABLED=false` switches off sign-up with a password only. The whitelist still decides who can sign up
+  with Google.
+- Signing in with Google as an existing user's email links Google to that user. It does not create a second one.
+
+Every new user gets both default roles, so they can use every plugin and work with their own records.
+[Roles](permissions.md#roles) explains what each role allows.
+
+## Manage users with the REST API
+
+These are the main calls. The full list of routes, with their parameters and responses, is in the
+[REST API docs](https://sparkth.edly.space/docs).
+
+| To do this                       | Call                                  | Who can call it                     |
+|----------------------------------|---------------------------------------|-------------------------------------|
+| Sign up                          | `POST /api/v1/auth/register`          | Anyone on the whitelist             |
+| Sign in                          | `POST /api/v1/auth/login`             | Any verified user with a password   |
+| Email a password reset link      | `POST /api/v1/auth/password-reset`    | Anyone                              |
+| Read your own account            | `GET /api/v1/user/me`                 | Any signed-in user                  |
+| Change your own name or language | `PATCH /api/v1/user/me`               | Any signed-in user                  |
+| Change your own password         | `POST /api/v1/user/me/password`       | Any signed-in user with a password  |
+| List or search users             | `GET /api/v1/users`                   | Holders of `user.read`              |
+| Read one user                    | `GET /api/v1/users/{user_id}`         | Holders of `user.read`              |
+| List the whitelist               | `GET /api/v1/whitelist/`              | Holders of `email.whitelist.read`   |
+| Add to the whitelist             | `POST /api/v1/whitelist/`             | Holders of `email.whitelist.create` |
+| Remove from the whitelist        | `DELETE /api/v1/whitelist/{entry_id}` | Holders of `email.whitelist.delete` |
+
+The examples below run against a local server.
+
+### Sign in
 
 ```bash
-make create-user -- --username john --email john@example.com --name John
-# Using short flags
-make create-user -- -u john -e john@example.com -n John
+curl -X POST http://localhost:7727/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username": "jane", "password": "<password>"}'
 ```
 
-If a password is not provided via flag, you'll be prompted to enter it securely.
+The response holds an `access_token`. The next examples use it as `$TOKEN`.
 
-Create an administrator in two steps: create the user, then grant them the global `admin`
-role. Run `make migrations` before the second step so the role is seeded. See the
-[permissions guide](permissions.md) for what the `admin` role grants.
+### Let people sign up
+
+Add one email, or a whole domain by starting it with `@`:
 
 ```bash
-make create-user -- --username jane --email jane@example.com --name Jane
+curl -X POST http://localhost:7727/api/v1/whitelist/ \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"value": "@example.com"}'
+```
+
+Removing an entry stops new sign-ups only. Users who already signed up keep their account.
+
+### Find a user
+
+Search by a part of the name, username or email. The response holds the user's `id`, which the role and group calls
+need:
+
+```bash
+curl "http://localhost:7727/api/v1/users?identifier=jane" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+## Manage users with the CLI
+
+The CLI creates users and resets passwords. It works when sign-up is switched off, and it is how you create the first
+admin on a new server.
+
+### Create a user
+
+```bash
+make create-user -- --username john --email john@example.com --name John --email-verified
+```
+
+| Option             | Required | What it is                                                                                           |
+|--------------------|----------|------------------------------------------------------------------------------------------------------|
+| `--username`, `-u` | Yes      | The name the user signs in with.                                                                     |
+| `--email`, `-e`    | Yes      | The user's email address.                                                                            |
+| `--name`, `-n`     | No       | The name shown in Sparkth. The username is used without it.                                          |
+| `--password`, `-p` | No       | The password. The command asks for it when it is left out, which keeps it out of your shell history. |
+| `--email-verified` | No       | Marks the email as verified.                                                                         |
+
+!!! warning "Without `--email-verified`, the user cannot sign in yet"
+    The command sends no verification email. The user has to ask for one from the sign-in page first, which needs a
+    working email server.
+
+`make` splits a value at its spaces. To give a full name, run the command without `make`:
+
+```bash
+uv run python -m sparkth.cli.main users create-user --username john --email john@example.com --name "John Doe"
+```
+
+### Create an admin
+
+Create the user, then give them the `admin` role. Run `make migrations` first on a new server, because it creates the
+built-in roles:
+
+```bash
+make create-user -- --username jane --email jane@example.com --email-verified
 make cli -- roles assign-role jane admin
 ```
 
-Provide the password directly:
+### Reset a password
 
-```bash
-make create-user -- -u john -e john@example.com -n John --password "SecurePass123"
-```
-
-Options:
-
-- `--username, -u`: Username (required)
-- `--email, -e`: Email address (required)
-- `--name, -n`: Full name (optional, defaults to the username)
-- `--password, -p`: Password (optional, will prompt if not provided)
-- `--email-verified`: mark the user's email as already verified (optional, default: false)
-
-## Assign and revoke roles
-
-Assign a role with `roles assign-role` and take it away with `roles revoke-role`. Both look the user up by
-username or email and take the same arguments and `--scope` / `--scope-object-id` options:
-
-```bash
-make cli -- roles assign-role jane admin
-make cli -- roles revoke-role jane admin
-```
-
-The same can be done through the API. `GET /api/v1/users` lists users and `GET /api/v1/users/{user_id}` reads
-one; both need `user.read`, checked at each user, so a caller who holds it for some users lists and reads
-only those. Under `/api/v1/permissions/roles/{role_id}/assignments/users`, `GET` lists the users
-holding a role (`role.read`), `POST` with `{"user_ids": [7, 9], "scope": "global"}` gives it to up to 100 users
-(`role.assign`) and `DELETE` with `{"assignment_ids": [3, 4]}` takes it away by up to 100 assignments
-(`role.revoke`), each request all or nothing. The role permissions are checked at that role, so a grant can be
-delegated for a single role.
-
-To limit a user to some plugins, revoke `plugin_user` from them and assign it again at the `plugin` scope of each
-plugin they may use. See the [permissions guide](permissions.md) for the scopes, the built-in roles, and how to
-create roles and manage groups.
-
-## Reset a password
-
-The user is given as a positional username **or** email:
+Name the user by username or email. The command asks for the new password:
 
 ```bash
 make reset-password -- john
-# Provide the password directly
-make reset-password -- john --new-password "NewSecurePass123"
-make reset-password -- john -p "NewSecurePass123"
 ```
 
-Options:
+Users can also do this themselves, with the link for a forgotten password on the sign-in page.
 
-- `identifier`: Username or email of the user (required, positional)
-- `--new-password, -p`: New password (optional, will prompt if not provided)
+!!! warning "Never set a password on `pxc_lms`"
+    This system account has no password, so nobody can sign in as it. With one, anybody who knows the password could
+    sign in with the permissions of the LMS. Do not rename or delete it either.
+
+## Limit a user to some plugins
+
+Every new user can use every plugin, because they get `plugin_user` at `global`. To limit a user, take that role away
+and give it back for each plugin they may use. This leaves John with Compose only:
+
+```bash
+make cli -- roles revoke-role john plugin_user
+make cli -- roles assign-role john plugin_user --scope plugin --scope-object-id compose
+```
+
+The [permissions guide](permissions.md#manage-roles-and-groups-with-the-cli) covers every other way to manage roles
+and groups.
+
+## Get the current user in a route
+
+A route that needs a signed-in user depends on `get_current_user`. A request without a valid access token is refused
+before the route runs:
+
+```python
+from fastapi import APIRouter, Depends
+
+from sparkth.lib.auth import get_current_user
+from sparkth.lib.models import User
+
+router = APIRouter()
+
+
+@router.get("/foos/mine")
+async def list_my_foos(current_user: User = Depends(get_current_user)) -> list[str]:
+    return [f"A foo of {current_user.username}"]
+```
+
+This only checks that the user is signed in. To check what they may do,
+[gate the route with a permission](permissions.md#gate-an-api-route).
 
 ## Preferred language
 
-Each user has a preferred language recorded on their profile: a
-[BCP 47](https://datatracker.ietf.org/doc/html/rfc5646) tag, readable and settable
-through the API. It selects the language of Sparkth's own interface text — labels,
-buttons, and fixed backend messages — from the languages the platform ships
-translations for.
-
-### The language of AI-generated text
-
-Chat replies, generated course content, and conversation titles are **not** governed by
-this setting. The assistant writes in the language of the user's most recent message and
-switches when the user switches, so no configuration is needed and any language the
-model handles is available.
-
-The [translations guide](translations.md) explains how the two languages are resolved and
-why they are independent.
-
-- **Chat replies** follow the language the user is writing in.
-- **Generated course content** — titles, descriptions, lesson text, assessment questions,
-  answer options and feedback — follows the same language.
-- **Conversation titles** follow the language of the message the conversation opened with.
-
-A user writing in one language may ask for the course itself in another; the assistant
-honours that request for the course content and keeps replying in the language the user
-is writing in.
-
-A source document keeps its own language. Uploading an English PDF while writing in
-Spanish produces a Spanish course generated from English source: the source is read as
-written, and only the output follows the conversation.
-
-Quality varies by language. Sparkth places no restriction on which languages it will
-generate in, which means output in a language nobody on the team has reviewed is
-possible; large language models are measurably stronger in widely spoken languages than
-in low-resource ones.
-
-Internal prompts are deliberately excluded — the agent that searches the attached documents
-reasons in English, the language current models are strongest in, while handling input in any
-language. Nothing it produces is shown to a user.
-
-The **Slack assistant** is a separate case: it answers questions from Slack members, who
-are not signed-in Sparkth users, and its prompts carry no language directive at all.
-
-### The language of fixed backend text
-
-API error messages and other fixed backend strings follow the interface language rather
-than the conversation, because no model is involved in producing them.
-
-The out-of-scope refusal can reach a user through either path, and which one handles a
-given request decides which language rule applies. When the assistant model itself
-judges a request out of scope, the refusal is chat-generated text like any other reply,
-so it follows the language of the conversation. A faster check can also end the request
-before the assistant model is ever invoked; a classification step may run there, but it
-only decides whether the request is in scope for the assistant — the backend writes
-the refusal sentence itself rather than a model, so that refusal follows the interface
-language instead. The refusal reads the same on either path — only the language it arrives in
-depends on which path caught the request.
-
-### Language and the MCP server
-
-The MCP server authenticates no user, so `get_course_generation_prompt_tool` has no
-conversation to read a language from. It accepts an optional `language` tag instead,
-which the calling agent supplies. Any BCP 47 tag is accepted, not only the languages the
-interface ships in; an omitted tag, or a value that is not a valid language tag, uses
-`DEFAULT_LANGUAGE`. A bad value never fails a generation run.
-
-The tag is the *course's* language and says nothing about the language the agent's own
-user speaks — an English speaker may commission a Spanish course, and the agent should
-keep asking its clarifying questions in the language of its own conversation.
-
-### Course metadata on a publishing target
-
-A course published to Open edX is tagged with the language the assistant generated it
-in: the course-creation tool asks the model for a BCP 47 language tag and applies it to
-the course's Open edX language setting once the run exists. Canvas courses are not
-tagged — its course `locale` is read-only over the REST API and can only be set through
-the Canvas UI, so the content is in the right language while the metadata is absent.
+Each user can have a preferred language. It sets the language of the text the backend writes, such as error messages. A
+user who never chose one has `null` as their `language`.
 
 ### Supported languages
 
-| Tag | Language |
-|---|---|
-| `en` | English |
-| `es` | Español (Spanish) |
-| `fr` | Français (French) |
+| Language | Name in the language | Code |
+|----------|----------------------|------|
+| English  | English              | `en` |
+| Spanish  | Español              | `es` |
+| French   | Français             | `fr` |
 
-The list is deliberately short. A language is added only once a full interface
-translation for it exists and has been reviewed.
-Inclusion is not a claim that the model is equally strong in every listed language:
-measured accuracy drops noticeably in less-represented ones.
-Matching against the list is an exact, case-sensitive comparison: `en-US` and `EN`
-are both rejected as unsupported, not normalised to `en`.
-
-Fetch the current list — and the platform default — from the API. This endpoint needs no
-token, so the sign-in and password-reset pages can render in the right language before
-anyone has one:
+The code has to match exactly, so `en-US` and `EN` are refused. To get this list and the default language from the API,
+which needs no access token:
 
 ```bash
 curl http://localhost:7727/api/v1/languages
 ```
 
-```json
-{
-  "languages": [
-    {"code": "en", "name": "English", "native_name": "English"},
-    {"code": "es", "name": "Spanish", "native_name": "Español"},
-    {"code": "fr", "name": "French", "native_name": "Français"}
-  ],
-  "default": "en"
-}
-```
+The list is `SUPPORTED_LANGUAGES` in `sparkth/core/config.py`. To add a language, follow the
+[translations guide](translations.md#adding-a-language).
 
-### Reading and setting a user's language
+### Set a preferred language
 
-`GET /api/v1/user/me` returns `language` as stored: `null` means the user has never
-chosen one, which is different from having chosen English. The platform-wide
-fallback value is `DEFAULT_LANGUAGE`, configurable and also readable as `default` in
-the `GET /api/v1/languages` response (see the
-[configuration reference](../reference/configuration.md#default_language)).
-
-Set it with:
+Users set their own language. This switches the signed-in user to Spanish:
 
 ```bash
 curl -X PATCH http://localhost:7727/api/v1/user/me \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"language": "es"}'
 ```
 
-An unsupported tag is rejected with a `422`.
+Send `{"language": null}` to clear the choice.
 
-Clear a previously chosen language — so the platform default applies again —
-by sending an explicit `null` rather than omitting the field:
+### Which language is used
 
-```bash
-curl -X PATCH http://localhost:7727/api/v1/user/me \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"language": null}'
-```
+The backend uses the first of these that is a supported language:
 
-The new value is stored immediately and returned by subsequent reads.
+1. The user's preferred language.
+2. The language in the request's `Accept-Language` header.
+3. `DEFAULT_LANGUAGE`, which is [set for the whole server](../reference/configuration.md#default_language).
 
-If a language is later removed from the supported list, a stored tag that is no
-longer in the list stops being a valid choice: the value stays in the column, but
-it no longer passes the allowlist check, so PATCH rejects it with a `422` if the
-user tries to set it again.
+The preferred language does not change two things:
+
+- **The labels and buttons of the web app.** The web app reads its language from the `NEXT_LOCALE` cookie, and has no
+  language picker that sets it. Without the cookie, it is in English.
+- **The language the AI writes in.** Chat replies and course content follow the language the user writes in, and can be
+  in a language that is not in the table. The [translations guide](translations.md#two-languages-resolved-separately)
+  explains this.
+
+## Where the code lives
+
+| Path                                            | What it holds                                                                                     |
+|-------------------------------------------------|---------------------------------------------------------------------------------------------------|
+| `sparkth/core/models/user.py`                   | The database model of a user.                                                                     |
+| `sparkth/lib/auth.py`                           | The public library for finding out who sent a request.                                            |
+| `sparkth/api/v1/auth.py`                        | The routes for sign-up, sign-in, email verification and password reset.                           |
+| `sparkth/api/v1/user/`                          | The routes a user calls on their own account.                                                     |
+| `sparkth/api/v1/users/`                         | The routes for listing and reading other users.                                                   |
+| `sparkth/api/v1/whitelist/`                     | The routes for the whitelist.                                                                     |
+| `sparkth/services/`                             | The logic behind those routes, in `account/`, `users/`, `whitelist/` and `email_verification.py`. |
+| `sparkth/cli/users.py`                          | The `create-user` and `reset-password` commands.                                                  |
+| `frontend/core/auth/`                           | The sign-in state and forms of the web app.                                                       |
+| `frontend/app/login/`, `frontend/app/register/` | The sign-in and sign-up pages.                                                                    |
+
+## Where to add code
+
+| To add                           | Put it in                                                                                    |
+|----------------------------------|----------------------------------------------------------------------------------------------|
+| A field on the user              | `sparkth/core/models/user.py`, with a new migration in `sparkth/migrations/app/versions/`    |
+| A route for a user's own account | `sparkth/api/v1/user/routes.py`, with its tests in `tests/api/v1/`                           |
+| A route for managing other users | `sparkth/api/v1/users/routes.py`, gated with a permission, with its tests in `tests/api/v1/` |
+| Logic that a route needs         | `sparkth/services/`, with its tests in `tests/services/`                                     |
+| A user command                   | `sparkth/cli/users.py`, with its tests in `tests/cli/`                                       |
+
+A new way to create a user must also give the user the default roles, with `assign_default_roles()` from
+`sparkth.lib.permissions`. Without them the user can sign in but do almost nothing.
+
+## Read next
+
+- [Permissions](permissions.md): scopes, roles and groups, and how to assign them.
+- [Configuration](../reference/configuration.md#registration_enabled): the setting that switches sign-up off.
+- [Audit events](audit-events.md): how sign-ins, new users and password changes are recorded.
+- [Signing up and signing in](../user-guide/account.md): the same steps from the user's side.
