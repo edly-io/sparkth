@@ -75,7 +75,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     """Run the app's startup and shutdown steps, with both the MCP and plugin lifespans.
 
     The permission cache token is replaced before the app serves requests.
-    - Entries stored before a migration or a change of the permissions in code are not used.
+    - Entries stored before a migration are not used once Redis stores the new permission cache token.
     - A Redis that refuses the new token does not stop the app.
 
     Args:
