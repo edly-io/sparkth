@@ -1,7 +1,7 @@
 # Plugin authoring
 
 The classes and hooks a plugin author uses. See the [plugin development
-guide](../guides/plugins.md) for the how-to; this page is the generated reference.
+guide](../guides/backend-plugins.md) for the how-to; this page is the generated reference.
 
 ## Plugin framework
 

@@ -7,7 +7,7 @@ which seam can safely emit it.
 
 The mechanics — declaring an `AnalyticsEventSchema`, namespacing `event_type` under the plugin,
 `register_event_schema`, `emit_event` — are in the
-[plugin development guide](plugins.md). Read those for *how*; this guide
+[plugin development guide](backend-plugins.md). Read those for *how*; this guide
 is *what, where and whether*.
 
 An event type is a permanent public contract. Once rows exist, dashboards and saved queries

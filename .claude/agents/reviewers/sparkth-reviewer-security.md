@@ -174,7 +174,7 @@ build_activity.
 
 **Issue:** Documented behaviour lets disabled plugins' tools be called when requested; they should be left out.
 
-`docs/guides/plugins.md`
+`docs/guides/backend-plugins.md`
 
 ```diff
 +order. Chat contributes its own, course design. A plugin that is switched off contributes no

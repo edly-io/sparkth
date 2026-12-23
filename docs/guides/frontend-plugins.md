@@ -3,8 +3,8 @@
 A frontend plugin adds a page, a settings row or other pieces to the Sparkth web app. This page explains the terms and
 shows how to build one, step by step, with a made-up plugin called `foo`.
 
-The [backend plugin development guide](plugins.md) covers the other half of a plugin. Except where a path starts with
-`sparkth/` or `frontend/`, every path on this page is inside `frontend/`.
+The [backend plugin development guide](backend-plugins.md) covers the other half of a plugin. Except where a path
+starts with `sparkth/` or `frontend/`, every path on this page is inside `frontend/`.
 
 ## Terminology
 
@@ -127,7 +127,7 @@ PLUGINS.set(foo.name, foo);
 | `loadMessages`  | Optional. Loads the plugin's [translations](#translations-optional). |
 
 The title, description, icon and sidebar link of the plugin are not in the frontend. The backend plugin declares them,
-as the [backend guide](plugins.md#frontend-metadata) shows.
+as the [backend guide](backend-plugins.md#frontend-metadata) shows.
 
 ### Add the icons
 
@@ -586,18 +586,18 @@ export default function FooConfigModal(props: ConfigModalProps) {
 
 ## Troubleshooting
 
-| Problem                                       | What to check                                                                                          |
-|-----------------------------------------------|--------------------------------------------------------------------------------------------------------|
-| The plugin does not show up                   | The entry point is `src/index.ts`, and it adds the definition to `PLUGINS`.                            |
-| The plugin still does not show up             | You restarted the development server after you added the folder.                                       |
-| The page is blank                             | `loadComponent` has the right path, and the page is a default export.                                  |
-| The page is not found                         | The address uses the plugin's name, and the name is the same in the backend and the frontend.          |
-| There is no sidebar link                      | The [backend plugin declares it](plugins.md#frontend-metadata), and the user has the plugin turned on. |
-| There is no icon                              | The name in `PLUGIN_ICONS` is the name that the backend plugin declares.                               |
-| An icon, a settings row or a scope is missing | `src/index.ts` imports the file from `src/slots/`.                                                     |
+| Problem                                       | What to check                                                                                                  |
+|-----------------------------------------------|----------------------------------------------------------------------------------------------------------------|
+| The plugin does not show up                   | The entry point is `src/index.ts`, and it adds the definition to `PLUGINS`.                                    |
+| The plugin still does not show up             | You restarted the development server after you added the folder.                                               |
+| The page is blank                             | `loadComponent` has the right path, and the page is a default export.                                          |
+| The page is not found                         | The address uses the plugin's name, and the name is the same in the backend and the frontend.                  |
+| There is no sidebar link                      | The [backend plugin declares it](backend-plugins.md#frontend-metadata), and the user has the plugin turned on. |
+| There is no icon                              | The name in `PLUGIN_ICONS` is the name that the backend plugin declares.                                       |
+| An icon, a settings row or a scope is missing | `src/index.ts` imports the file from `src/slots/`.                                                             |
 
 ## Read next
 
-- [Backend plugin development](plugins.md): the other half of a plugin.
+- [Backend plugin development](backend-plugins.md): the other half of a plugin.
 - [Translations](translations.md#translate-frontend-text): how to write text that can be translated.
 - [Permissions](permissions.md): how to declare and check permissions.
