@@ -135,7 +135,7 @@ object (`scope_object_id = NULL`). This pairing is enforced in application code 
 calls the scope's `validate_object_id`, raising `InvalidScopeObjectId` on a mismatch), not a
 database `CHECK` constraint.
 
-`can()` and `has_role()` cascade a grant **parent → child**. A grant at an
+`can()` cascades a grant **parent → child**. A grant at an
 `ObjectlessPermissionScope` ancestor (`global`, `whitelist`) satisfies a check at any of its
 descendants. A grant at an ancestor that names an object (one `org`) also applies to the objects
 beneath it (its `course`s), by way of the checked object's **scope path**: the
@@ -363,9 +363,9 @@ joins or leaves the set) is a membership edit, not a grant edit.
   ("teachers belong to departments, which belong to universities") is a *scope*-hierarchy
   concern, answered by where in the scope tree a group's grant is placed, not by nesting
   groups.
-- `can()` / `has_role()` resolve group grants through the **same scope chain** as direct
+- `can()` resolves group grants through the **same scope chain** as direct
   assignments — a group grant at `global` cascades to descendant scopes exactly like a
-  direct one, and `has_role` counts a role granted through a group as held, like a direct
+  direct one, and a role held through a group counts for `can()` like a direct role
   assignment.
 - Membership and group-role assignments are **soft-deleted**: removing a member (or revoking
   a group's role) drops the inherited access, after the delay in [Caching](#caching), while keeping the

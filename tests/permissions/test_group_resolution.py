@@ -1,9 +1,10 @@
-"""Engine tests: can()/has_role() resolving grants made to groups the user belongs to.
+"""Tests for permission checks that resolve grants made to groups the user belongs to.
+
 Authored with LLM (Claude) assistance."""
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.lib.permissions import EMAIL_WHITELIST_READ, Permission, can, has_role
+from sparkth.lib.permissions import EMAIL_WHITELIST_READ, Permission, can
 from sparkth.lib.permissions.scopes import GLOBAL, WHITELIST, PermissionScope
 from sparkth.lib.testing import assign_through_group, make_role, make_user
 
@@ -53,21 +54,6 @@ async def test_soft_deleted_group_assignment_drops_the_grant(session: AsyncSessi
     assignment.soft_delete()
     await session.flush()
     assert await can(user, Permission("assignment.grade"), GLOBAL, None, session) is False
-
-
-async def test_has_role_true_via_group_grant(session: AsyncSession) -> None:
-    # A role granted through a group counts as held, like a direct assignment.
-    user = await make_user(session, "alice")
-    role = await make_role(session, "admin", [])
-    await assign_through_group(session, user, role, GLOBAL.name, None)
-    assert await has_role(user, "admin", GLOBAL, None, session) is True
-
-
-async def test_has_role_via_group_is_scope_specific(session: AsyncSession) -> None:
-    user = await make_user(session, "alice")
-    role = await make_role(session, "grader", [])
-    await assign_through_group(session, user, role, "course", "1")
-    assert await has_role(user, "grader", GLOBAL, None, session) is False
 
 
 async def test_group_assignment_cascades_through_scope_path(session: AsyncSession) -> None:
