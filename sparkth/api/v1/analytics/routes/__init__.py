@@ -11,8 +11,8 @@ HTTP emission endpoint.)
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlmodel.ext.asyncio.session import AsyncSession as AppSession
+from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.api.v1.analytics.routes import views
 from sparkth.lib.analytics import (
@@ -41,7 +41,7 @@ router = APIRouter()
 )
 async def logins(
     query: Annotated[RangeQuery, Query()],
-    session: AsyncSession = Depends(get_analytics_session),
+    session: SQLAlchemyAsyncSession = Depends(get_analytics_session),
 ) -> list[LoginsPoint]:
     """Return login counts per bucket and sign-in method, oldest first.
 
@@ -60,7 +60,7 @@ async def logins(
 )
 async def summary(
     query: Annotated[RangeQuery, Query()],
-    session: AsyncSession = Depends(get_analytics_session),
+    session: SQLAlchemyAsyncSession = Depends(get_analytics_session),
 ) -> list[SummaryCount]:
     """Return every headline figure for the range and for the equal-length range before it.
 
@@ -90,8 +90,8 @@ async def events() -> list[EventCatalogEntry]:
 )
 async def query_events(
     query: Annotated[ExploreQuery, Query()],
-    session: AsyncSession = Depends(get_analytics_session),
-    app_session: AppSession = Depends(get_async_session),
+    session: SQLAlchemyAsyncSession = Depends(get_analytics_session),
+    app_session: AsyncSession = Depends(get_async_session),
 ) -> ExploreResult:
     """Measure one event type's raw events per bucket, filtered and grouped by payload fields.
 

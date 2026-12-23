@@ -7,6 +7,7 @@ from redis.exceptions import ConnectionError as RedisConnectionError
 from redis.exceptions import RedisError
 from redis.exceptions import TimeoutError as RedisTimeoutError
 
+from sparkth.core.constants import REDIS_SOCKET_TIMEOUT_SECONDS
 from sparkth.lib.log import get_logger
 
 logger = get_logger(__name__)
@@ -21,12 +22,18 @@ class CacheService:
         self._redis: aioredis.Redis | None = None
 
     async def connect(self) -> None:
+        """Open the Redis client if it is not open yet.
+
+        The client gives up on a connection or a command after ``REDIS_SOCKET_TIMEOUT_SECONDS``.
+        """
         if self._redis is None:
             try:
                 self._redis = await aioredis.from_url(
                     self.redis_url,
                     encoding="utf-8",
                     decode_responses=True,
+                    socket_timeout=REDIS_SOCKET_TIMEOUT_SECONDS,
+                    socket_connect_timeout=REDIS_SOCKET_TIMEOUT_SECONDS,
                 )
                 logger.info("Connected to Redis successfully")
             except (RedisConnectionError, RedisTimeoutError) as e:
