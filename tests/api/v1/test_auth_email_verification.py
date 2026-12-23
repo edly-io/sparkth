@@ -222,7 +222,7 @@ class TestVerifyEmailEndpoint:
 
 class TestResendEndpoint:
     @pytest.fixture(autouse=True)
-    def fake_redis(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def rate_limit_redis(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Replace the rate-limit Redis with an in-memory shim."""
         from collections.abc import AsyncIterator
         from contextlib import asynccontextmanager

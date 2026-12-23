@@ -25,7 +25,7 @@ os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///:memory:")
 os.environ.setdefault("ANALYTICS_DATABASE_URL", "sqlite+aiosqlite:///:memory:")
 os.environ.setdefault("SECRET_KEY", "test-secret-key")
 os.environ.setdefault("ENCRYPTION_KEY", "QL9oJuLxl0gKCbJpQgkzrdlsZUmvIVR3Cp0gSPcVLvQ=")
-# The suite never reaches a real Redis, so the shared permission cache is off unless a test turns it on.
+# The shared permission cache is off by default, so a check reads no entry unless a test turns the cache on.
 os.environ.setdefault("PERMISSION_CACHE_TTL_SECONDS", "0")
 
 from collections.abc import AsyncGenerator, Awaitable, Callable, Generator, Iterator, Sequence
@@ -702,9 +702,18 @@ class ScriptedChatModel(GenericFakeChatModel):
         return cast(Runnable[LanguageModelInput, AIMessage], self)
 
 
-@pytest.fixture
+@pytest.fixture(autouse=True)
 def fake_redis(monkeypatch: pytest.MonkeyPatch) -> FakeRedis:
-    """Route the shared ``CacheService`` to an in-memory ``FakeRedis`` for this test."""
+    """Route the shared cache service to an in-memory Redis, for every test.
+
+    A test that installs its own Redis afterwards wins.
+
+    Args:
+        monkeypatch: The patcher that restores the previous client after the test.
+
+    Returns:
+        The in-memory Redis the shared cache service reads and writes.
+    """
     settings = get_settings()
     fake = FakeRedis()
     monkeypatch.setattr(get_cache_service(settings.REDIS_URL, settings.REDIS_KEY_TTL), "_redis", fake)
