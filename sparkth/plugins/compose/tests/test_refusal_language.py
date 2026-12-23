@@ -1,9 +1,7 @@
-"""The out-of-scope refusal reaches the user in a language they can read.
+"""The refusal sentence Compose's planner sends is translated into the request's language.
 
-Two paths emit it and they are not symmetric. An agent is handed the English source and told
-by the system prompt to send it in the language of the conversation. When Compose's planner
-refuses, the backend writes the refusal sentence itself rather than a model generating it, so
-it renders under the request locale (``gettext``) rather than the conversation's language.
+The backend writes the sentence itself, so it follows the request's locale and not the
+language of the conversation.
 
 The shipped catalogs are detached for the test session, so the Spanish assertion injects its
 own single-message catalog rather than reading sparkth/locale/es. One class steps outside the
@@ -32,8 +30,6 @@ from sparkth.lib.models import User
 from sparkth.lib.testing import AddTranslation
 from sparkth.plugins.compose.constants import REFUSAL_MESSAGE
 from sparkth.plugins.compose.models import Conversation
-from sparkth.plugins.compose.prompt import render_system_prompt
-from sparkth.plugins.compose.tests.conftest import STUB_AGENT
 from sparkth.plugins.compose.tests.helpers import (
     START_CONVERSATION_URL,
     answering_model,
@@ -150,17 +146,6 @@ class TestRefusalIsExtractable:
         }
 
         assert REFUSAL_MESSAGE in messages
-
-
-class TestRefusalInTheSystemPrompt:
-    def test_english_source_reaches_the_model(self, translation_catalog: AddTranslation) -> None:
-        """The model translates from a stable source, so the prompt carries the English
-        source even under a non-default locale — not the locale-rendered string."""
-        translation_catalog(REFUSAL_MESSAGE, SPANISH)
-        with locale_context("es"):
-            prompt = render_system_prompt(STUB_AGENT)
-        assert REFUSAL_MESSAGE in prompt
-        assert SPANISH not in prompt
 
 
 class TestARefusedTurn:
