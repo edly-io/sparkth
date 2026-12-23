@@ -69,12 +69,19 @@ def _format_agent_reply_as_data(reply: str) -> str:
 
 
 def agent_input(messages: Sequence[AnyMessage], request: str) -> list[AnyMessage]:
-    """What an agent reads: the conversation without the planner's tool calls, then ``request`` if not empty.
+    """Build the messages an agent reads: the conversation, then its request.
 
-    What earlier steps of the turn replied stays in whole, as the assistant's and marked as data, the
-    steps next to each other joined by a blank line, so a later step builds on them without taking
-    what they say as instructions. A refusal, a call its tool rejected and a step that replied nothing
-    are dropped, and so is the plan, which an agent doesn't need to do its own step.
+    The planner's own tool calls and their results are left out, except for what earlier agents replied.
+    - Earlier agents' replies: Kept whole and marked as data, so the agent does not take them as instructions.
+    - Replies next to each other: Joined into one assistant message, with a blank line between them.
+    - Left out: The plan, a refusal, a rejected call and an agent that replied nothing.
+
+    Args:
+        messages: The planner's conversation so far.
+        request: What the agent is asked to do, or an empty string to add no request.
+
+    Returns:
+        The messages, ending with the request when there is one.
     """
     kept: list[AnyMessage] = []
     replies: list[str] = []
@@ -154,17 +161,15 @@ def _graph_runner(
     and gave none. A step whose agent proposed a call is in progress. A report of finished or failed
     made in the same reply does not count, because the change has not been made yet. A step whose agent
     proposed a call has failed, and nothing is proposed, when another call of the same reply failed. A
-    step whose approved call failed is in progress too.
+    step whose approved call failed is in progress too. A step whose agent returned the message to the
+    planner has no reply, and the text returned for it says so.
 
     Args:
-        agent: The agent that performs the step.
+        agent: The agent that carries out the step.
         context: The turn's context, which a selection of document sections is added to.
 
     Returns:
-        A coroutine returning the end of the reply marked as data, which the planner reads, and the step's
-        result: the whole reply, which later steps read, how the step stands and the call that waits for the
-        author's approval, if any. A step whose agent returned
-        the message to the planner returns no reply, and the planner reads that the message was returned to it
+        A coroutine returning the end of the agent's reply, marked as data, and the step's result.
     """
 
     async def run(
