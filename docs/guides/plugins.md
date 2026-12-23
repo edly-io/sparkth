@@ -442,11 +442,11 @@ from sparkth.lib.i18n import LOCALE_DIRS
 LOCALE_DIRS.add_item(Path(__file__).parent / "locale")
 ```
 
-For an in-tree plugin, create the `locale/` directory and the `i18n.*` Make targets pick
-it up automatically (`make i18n.extract` writes its `messages.pot`, `make i18n.init -- <lang>`
-creates its per-language catalogs, and so on); the containment is enforced by
-`tests/core/i18n/test_catalog_containment.py`. See the
-[translations guide](translations.md).
+For an in-tree plugin, create the `locale/` directory and `make i18n.extract`, `make i18n.update` and
+`make i18n.compile` pick it up automatically. The containment is enforced by
+`tests/core/i18n/test_catalog_containment.py`. Do not create its catalogs with `make i18n.init`, which
+empties the catalogs of every other plugin. The [translations guide](translations.md#translate-a-plugin)
+has the commands to use instead.
 
 ## Register in core/config.py
 ```python
