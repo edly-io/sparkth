@@ -8,26 +8,24 @@ from the bearer token, and the access lookup itself.
 
 import re
 from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
-from typing import Any, cast
+from typing import cast
 
 import pytest
 from fastapi import FastAPI, Request
 from fastapi.routing import RouteContext, iter_route_contexts
 from httpx import AsyncClient
-from sqlalchemy import event, inspect
+from sqlalchemy import inspect
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
 from sqlmodel.ext.asyncio.session import AsyncSession
 from starlette.routing import BaseRoute
 
-from sparkth.core.db import get_engine
 from sparkth.core.models.plugin import Plugin, UserPluginPreference
 from sparkth.core.models.user import User
 from sparkth.core.plugins.middleware import PluginAccessMiddleware
 from sparkth.core.routes import get_route_plugin_name
 from sparkth.core.security import create_access_token
-from sparkth.lib.testing import grant_global_permission
+from sparkth.lib.testing import grant_global_permission, record_statements
 from sparkth.main import assemble_app
 
 COMPOSE_CONVERSATIONS_PATH = "/api/v1/compose/conversations"
@@ -54,39 +52,9 @@ class _CountingFlattener:
 _USER_SELECT = re.compile(r'^select\b.*\bfrom\s+"?user"?(\s|$)')
 
 
-class _UserSelectCounter:
-    """Counts the SELECTs issued against the user table on the shared engine."""
-
-    def __init__(self) -> None:
-        self.count = 0
-
-    def __call__(self, conn: Any, cursor: Any, statement: str, *args: Any) -> None:
-        if _USER_SELECT.match(" ".join(statement.split()).lower()):
-            self.count += 1
-
-
-class _SwitchReadCounter:
-    """Counts the reads of the plugin switches, the one query joining user_plugin_preferences onto plugins."""
-
-    def __init__(self) -> None:
-        self.count = 0
-
-    def __call__(self, conn: Any, cursor: Any, statement: str, *args: Any) -> None:
-        if "left outer join user_plugin_preferences" in " ".join(statement.split()).lower():
-            self.count += 1
-
-
-@contextmanager
-def _counting(
-    counter: _UserSelectCounter | _SwitchReadCounter,
-) -> Iterator[_UserSelectCounter | _SwitchReadCounter]:
-    """Count the statements ``counter`` recognises for the duration of the block."""
-    engine = get_engine().sync_engine
-    event.listen(engine, "before_cursor_execute", counter)
-    try:
-        yield counter
-    finally:
-        event.remove(engine, "before_cursor_execute", counter)
+def _count_user_selects(statements: list[str]) -> int:
+    """Count the SELECTs issued against the user table."""
+    return sum(1 for s in statements if _USER_SELECT.match(" ".join(s.split()).lower()))
 
 
 def _request(app: FastAPI, method: str, path: str) -> Request:
@@ -459,14 +427,14 @@ class TestCallerIsResolvedOnce:
         plugin = await _seed_plugin(session, "compose", True)
         await _seed_preference(session, user, plugin, True)
 
-        with _counting(_UserSelectCounter()) as counter:
+        with record_statements() as statements:
             await client.post(
                 COMPOSE_CONVERSATIONS_PATH,
                 json={"messages": []},
                 headers=_auth_headers(user.username),
             )
 
-        assert counter.count == 1
+        assert _count_user_selects(statements) == 1
 
     async def test_a_gated_route_reads_the_plugin_switches_once(
         self, client: AsyncClient, session: AsyncSession
@@ -475,25 +443,30 @@ class TestCallerIsResolvedOnce:
         plugin = await _seed_plugin(session, "compose", True)
         await _seed_preference(session, user, plugin, True)
 
-        with _counting(_SwitchReadCounter()) as counter:
+        with record_statements() as statements:
             await client.post(
                 COMPOSE_CONVERSATIONS_PATH,
                 json={"messages": []},
                 headers=_auth_headers(user.username),
             )
 
-        assert counter.count == 1
+        # The plugin switches are read by the one query joining user_plugin_preferences onto plugins.
+        switch_reads = sum(
+            1 for s in statements if "left outer join user_plugin_preferences" in " ".join(s.split()).lower()
+        )
+
+        assert switch_reads == 1
 
     async def test_an_ungated_route_still_reads_the_user(self, client: AsyncClient, session: AsyncSession) -> None:
         """A core route never reaches the gate, so nothing has been loaded for the
         dependency to reuse and it must still resolve the caller itself."""
         user = await _seed_user(session, "core-route-user")
 
-        with _counting(_UserSelectCounter()) as counter:
+        with record_statements() as statements:
             response = await client.get("/api/v1/user/me", headers=_auth_headers(user.username))
 
         assert response.status_code == 200
-        assert counter.count == 1
+        assert _count_user_selects(statements) == 1
 
     def test_the_user_model_carries_no_relationships(self) -> None:
         """What makes handing the loaded user to the route safe: the gate's session has

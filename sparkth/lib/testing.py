@@ -26,8 +26,8 @@ os.environ.setdefault("ANALYTICS_DATABASE_URL", "sqlite+aiosqlite:///:memory:")
 os.environ.setdefault("SECRET_KEY", "test-secret-key")
 os.environ.setdefault("ENCRYPTION_KEY", "QL9oJuLxl0gKCbJpQgkzrdlsZUmvIVR3Cp0gSPcVLvQ=")
 
-from collections.abc import AsyncGenerator, Awaitable, Callable, Generator, Sequence
-from contextlib import asynccontextmanager
+from collections.abc import AsyncGenerator, Awaitable, Callable, Generator, Iterator, Sequence
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Any, Protocol, cast
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -44,7 +44,8 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import Runnable
 from langchain_core.tools import BaseTool
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
+from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
 from sqlalchemy.pool import StaticPool
 from sqlmodel import SQLModel, col, select
@@ -174,6 +175,41 @@ async def session() -> AsyncGenerator[AsyncSession, None]:
     """
     async with db.session_scope() as s:
         yield s
+
+
+def _record_statement(statements: list[str], _conn: Any, _cursor: Any, statement: str, *_args: Any) -> None:
+    """Append one SQL statement to the list of recorded statements.
+
+    Args:
+        statements: The list that receives the statement.
+        _conn: The connection that runs the statement. Not used.
+        _cursor: The cursor that runs the statement. Not used.
+        statement: The SQL statement that is about to run.
+        *_args: The remaining arguments of the event. Not used.
+    """
+    statements.append(statement)
+
+
+@contextmanager
+def record_statements(engine: AsyncEngine | None = None) -> Iterator[list[str]]:
+    """Record each SQL statement an engine runs while the block is open.
+
+    The listener is removed when the block exits.
+
+    Args:
+        engine: The engine to record. ``None`` records the app engine.
+
+    Yields:
+        The list that receives each statement, in the order the engine runs them.
+    """
+    sync_engine = (get_engine() if engine is None else engine).sync_engine
+    statements: list[str] = []
+    listener = functools.partial(_record_statement, statements)
+    event.listen(sync_engine, "before_cursor_execute", listener)
+    try:
+        yield statements
+    finally:
+        event.remove(sync_engine, "before_cursor_execute", listener)
 
 
 async def grant_permission_at_scope(
