@@ -1,20 +1,43 @@
-"""The session permission cache: a user's permission grants, remembered for the life of one database session.
+"""The permission cache: a user's permission grants, kept for one database session and shared through Redis.
 
-- A session that has written permission grants carries the mark and is answered by the database only.
+- The session permission cache remembers the permission grants of each user for the life of one database session.
+- The shared permission cache keeps an entry of each user's permission grants in Redis, for every session of every
+  process.
+- An entry holds the permission cache token it was stored under and is used only while that token is still the one
+  in Redis. A missing token is replaced by a new one, which matches no stored entry.
+- A session that has written permission grants carries the mark and is answered by the database only, with no Redis
+  call.
+- A session that has written permission grants replaces the permission cache token after each of its commits, which
+  turns every entry into a miss.
 - The mark is never cleared, not by a savepoint rollback, a rollback or a commit.
+- Redis that fails to answer or to store leaves the answer to the database.
 """
 
+import secrets
 from itertools import chain
 
+from pydantic import ValidationError
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession as BaseAsyncSession
 from sqlalchemy.orm import ORMExecuteState
 from sqlalchemy.orm import Session as BaseSession
 from sqlmodel import Session
 
-from sparkth.core.permissions.constants import PERMISSION_GRANTS_WRITTEN_MARK_KEY, SESSION_PERMISSION_CACHE_KEY
+from sparkth.core.cache import CacheService, get_cache_service
+from sparkth.core.config import get_settings
+from sparkth.core.db import add_after_commit_handler
+from sparkth.core.permissions.constants import (
+    PERMISSION_CACHE_TOKEN_CACHE_KEY,
+    PERMISSION_GRANTS_WRITTEN_MARK_KEY,
+    SESSION_PERMISSION_CACHE_KEY,
+    USER_PERMISSION_GRANTS_CACHE_PREFIX,
+)
 from sparkth.core.permissions.models import GroupMembership, GroupRoleAssignment, RoleAssignment, RolePermission
+from sparkth.core.permissions.schemas import PermissionCacheEntry
 from sparkth.core.permissions.types import UserPermissionGrants
+from sparkth.lib.log import get_logger
+
+logger = get_logger(__name__)
 
 _PERMISSION_GRANT_MODELS = (RoleAssignment, GroupRoleAssignment, GroupMembership, RolePermission)
 
@@ -31,6 +54,159 @@ def _has_pending_permission_grant_write(session: BaseSession) -> bool:
         True when at least one such row is waiting, else False.
     """
     return any(isinstance(obj, _PERMISSION_GRANT_MODELS) for obj in chain(session.new, session.dirty, session.deleted))
+
+
+async def _create_permission_cache_token(cache: CacheService) -> str | None:
+    """Store a new random permission cache token in Redis.
+
+    Args:
+        cache: The Redis cache to store the token in.
+
+    Returns:
+        The new token, or None when Redis refused to store it.
+    """
+    token = secrets.token_hex(16)
+    if not await cache.set(PERMISSION_CACHE_TOKEN_CACHE_KEY, token):
+        return None
+    return token
+
+
+async def _get_or_create_permission_cache_token_or_none(cache: CacheService) -> str | None:
+    """Get the permission cache token from Redis, creating one when it is missing.
+
+    Args:
+        cache: The Redis cache to read the token from and to store a new one in.
+
+    Returns:
+        The token, or None when it was missing and Redis did not store a new one.
+    """
+    token = await cache.get(PERMISSION_CACHE_TOKEN_CACHE_KEY)
+    if token is None:
+        token = await _create_permission_cache_token(cache)
+
+    return token
+
+
+def _get_permission_grants_from_entry_or_none(
+    entry: object, token: str, user_id: int | None
+) -> UserPermissionGrants | None:
+    """Get a user's permission grants from the value stored under their entry key.
+
+    Args:
+        entry: The value read from Redis, None when there is none.
+        token: The permission cache token the entry must carry.
+        user_id: The user the entry belongs to, named in the log.
+
+    Returns:
+        The user's permission grants, or None when there is no entry, it is not in the expected form, or it carries
+        another token.
+    """
+    if entry is None:
+        return None
+    try:
+        stored = PermissionCacheEntry.model_validate(entry)
+    except ValidationError as exc:
+        # The stored values stay out of the log: they hold the permission cache token.
+        errors = exc.errors(include_url=False, include_input=False)
+        logger.warning("Shared permission cache entry of user %s is not in the expected form: %s", user_id, errors)
+        return None
+    if stored.permission_cache_token != token:
+        return None
+    return UserPermissionGrants(stored.permission_grants)
+
+
+async def get_permission_cache_token_or_none(session: BaseAsyncSession) -> str | None:
+    """Get the permission cache token a session uses the shared permission cache with.
+
+    - The token is read from Redis at every call. A missing token is created, and a new token matches no entry.
+    - There is no token when the TTL setting is 0 or less, when the session carries the mark or holds an unflushed
+      permission grant write, or when Redis has no token and does not store a new one.
+
+    Args:
+        session: The database session that wants to use the shared permission cache.
+
+    Returns:
+        The token, or None when the session does not use the shared permission cache.
+    """
+    settings = get_settings()
+    sync_session = session.sync_session
+    if (
+        settings.PERMISSION_CACHE_TTL_SECONDS <= 0
+        or sync_session.info.get(PERMISSION_GRANTS_WRITTEN_MARK_KEY)
+        or _has_pending_permission_grant_write(sync_session)
+    ):
+        return None
+    return await _get_or_create_permission_cache_token_or_none(
+        get_cache_service(settings.REDIS_URL, settings.REDIS_KEY_TTL)
+    )
+
+
+async def get_shared_user_permission_grants_or_none(
+    user_id: int | None, permission_cache_token: str | None
+) -> UserPermissionGrants | None:
+    """Get a user's permission grants from the shared permission cache.
+
+    Args:
+        user_id: The user whose permission grants are wanted.
+        permission_cache_token: The token the user's entry must carry, None when the shared permission cache is not
+            in use.
+
+    Returns:
+        The user's permission grants, or None when there is no token or the user has no entry in the expected form
+        under it.
+    """
+    if permission_cache_token is None:
+        return None
+    settings = get_settings()
+    cache = get_cache_service(settings.REDIS_URL, settings.REDIS_KEY_TTL)
+    entry = await cache.get_json(cache.make_key(USER_PERMISSION_GRANTS_CACHE_PREFIX, str(user_id)))
+    return _get_permission_grants_from_entry_or_none(entry, permission_cache_token, user_id)
+
+
+async def cache_shared_user_permission_grants(
+    user_id: int | None, permission_grants: UserPermissionGrants, permission_cache_token: str | None
+) -> None:
+    """Store a user's permission grants in the shared permission cache under a permission cache token.
+
+    Nothing is stored when there is no token or when the TTL setting is 0 or less.
+
+    Args:
+        user_id: The user the permission grants belong to.
+        permission_grants: The user's permission grants.
+        permission_cache_token: The token read before the permission grants were read from the database, None when the
+            shared permission cache is not in use.
+    """
+    settings = get_settings()
+    if permission_cache_token is None or settings.PERMISSION_CACHE_TTL_SECONDS <= 0:
+        return
+    cache = get_cache_service(settings.REDIS_URL, settings.REDIS_KEY_TTL)
+    entry = PermissionCacheEntry(
+        permission_cache_token=permission_cache_token, permission_grants=permission_grants.scope_pairs_by_permission
+    )
+    await cache.set_json(
+        cache.make_key(USER_PERMISSION_GRANTS_CACHE_PREFIX, str(user_id)),
+        entry.model_dump(mode="json"),
+        settings.PERMISSION_CACHE_TTL_SECONDS,
+    )
+
+
+async def replace_permission_cache_token() -> None:
+    """Store a new permission cache token in Redis, which turns every entry into a miss.
+
+    - Nothing happens when the TTL setting is 0 or less.
+    - A Redis that refuses the write or cannot be reached is logged and nothing is raised. Entries stay valid until
+      they expire.
+
+    A user's permission grants are read from the database again once every entry is a miss.
+    """
+    settings = get_settings()
+    if settings.PERMISSION_CACHE_TTL_SECONDS <= 0:
+        return
+    token = await _create_permission_cache_token(get_cache_service(settings.REDIS_URL, settings.REDIS_KEY_TTL))
+    if token is None:
+        logger.error(
+            "Permission cache token not replaced: Redis did not store it, entries stay valid until they expire"
+        )
 
 
 async def get_cached_user_permission_grants_or_none(
@@ -76,7 +252,7 @@ async def cache_user_permission_grants(
 
 @event.listens_for(Session, "before_flush")
 def _mark_session_on_permission_grant_flush(session: BaseSession, _flush_context: object, _instances: object) -> None:
-    """Mark the session when a flush writes a row of a permission grant table.
+    """Mark the session when a flush writes a row of a permission grant table, and replace the token after its commits.
 
     The flush passes the last two parameters, and this code does not read them.
 
@@ -87,11 +263,12 @@ def _mark_session_on_permission_grant_flush(session: BaseSession, _flush_context
     """
     if _has_pending_permission_grant_write(session):
         session.info[PERMISSION_GRANTS_WRITTEN_MARK_KEY] = True
+        add_after_commit_handler(replace_permission_cache_token, session)
 
 
 @event.listens_for(Session, "do_orm_execute")
 def _mark_session_on_permission_grant_statement(orm_execute_state: ORMExecuteState) -> None:
-    """Mark the session when an insert, update or delete statement targets a permission grant table.
+    """Mark the session when a statement writes a permission grant table, and replace the token after its commits.
 
     Args:
         orm_execute_state: The statement about to run, and the session that runs it and gets the mark.
@@ -100,3 +277,4 @@ def _mark_session_on_permission_grant_statement(orm_execute_state: ORMExecuteSta
     is_write = orm_execute_state.is_insert or orm_execute_state.is_update or orm_execute_state.is_delete
     if is_write and mapper is not None and issubclass(mapper.class_, _PERMISSION_GRANT_MODELS):
         orm_execute_state.session.info[PERMISSION_GRANTS_WRITTEN_MARK_KEY] = True
+        add_after_commit_handler(replace_permission_cache_token, orm_execute_state.session)

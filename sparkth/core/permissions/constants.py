@@ -20,3 +20,9 @@ SESSION_PERMISSION_CACHE_KEY = "session_permission_cache"
 
 # Key in the session's `info` dictionary: True once the session has written permission grants (the mark).
 PERMISSION_GRANTS_WRITTEN_MARK_KEY = "permission_grants_written"
+
+PERMISSION_CACHE_TOKEN_CACHE_KEY = "permissions:permission_cache_token"
+"""The Redis key the permission cache token is stored under."""
+
+USER_PERMISSION_GRANTS_CACHE_PREFIX = "permissions:user_permission_grants"
+"""The start of the Redis key of a user's entry: this prefix, a colon and the user id."""
