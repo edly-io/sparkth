@@ -5,6 +5,7 @@ from collections.abc import Callable
 from functools import partial
 
 import pytest
+from sqlalchemy import event
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlmodel import select
@@ -56,6 +57,10 @@ def _record_committed(calls: list[str], _sync_session: Session) -> None:
     calls.append("committed")
 
 
+def _raise_commit_error(_sync_session: Session) -> None:
+    raise RuntimeError("commit failed")
+
+
 def _register_handler(
     add_handler: Callable[[CommitHandler, Session], None],
     handler: CommitHandler,
@@ -75,13 +80,18 @@ async def test_commit_awaits_a_registered_handler(session: AsyncSession) -> None
 
 
 async def test_a_handler_runs_after_the_rows_are_committed(session: AsyncSession) -> None:
-    found: list[User | None] = []
-    session.add(_create_user())
-    add_after_commit_handler(partial(_record_user, found, "foo"), session)
+    calls: list[str] = []
+    record_committed = partial(_record_committed, calls)
+    add_after_commit_handler(partial(_record_call, calls), session)
 
-    await session.commit()
+    event.listen(session.sync_session, "after_commit", record_committed)
+    try:
+        session.add(_create_user())
+        await session.commit()
+    finally:
+        event.remove(session.sync_session, "after_commit", record_committed)
 
-    assert found[0] is not None
+    assert calls == ["committed", "ran"]
 
 
 async def test_each_commit_awaits_the_handler_again(session: AsyncSession) -> None:
@@ -115,6 +125,22 @@ async def test_a_failed_commit_awaits_no_handler(session: AsyncSession) -> None:
     assert calls == []
 
 
+async def test_a_commit_that_raises_after_the_flush_awaits_no_after_commit_handler(session: AsyncSession) -> None:
+    calls: list[str] = []
+    session.add(_create_user())
+    add_before_commit_handler(partial(_record_call, calls, "before"), session)
+    add_after_commit_handler(partial(_record_call, calls, "after"), session)
+
+    event.listen(session.sync_session, "before_commit", _raise_commit_error)
+    try:
+        with pytest.raises(RuntimeError, match="commit failed"):
+            await session.commit()
+    finally:
+        event.remove(session.sync_session, "before_commit", _raise_commit_error)
+
+    assert calls == ["before"]
+
+
 async def test_a_handler_registered_twice_runs_once(session: AsyncSession) -> None:
     calls: list[str] = []
     handler = partial(_record_call, calls)
@@ -146,14 +172,13 @@ async def test_a_handler_that_raises_fails_the_commit_after_the_rows_are_committ
     with pytest.raises(RuntimeError, match="handler failed"):
         await session.commit()
 
+    await session.rollback()
     await _record_user(found, "foo")
     assert found[0] is not None
     assert calls == ["failed"]
 
 
 async def test_a_handler_registered_from_a_session_listener_is_awaited(session: AsyncSession) -> None:
-    from sqlalchemy import event
-
     calls: list[str] = []
     register_handler = partial(_register_handler, add_after_commit_handler, partial(_record_call, calls))
 
@@ -177,8 +202,6 @@ async def test_a_session_without_handlers_commits(session: AsyncSession) -> None
 
 
 async def test_a_before_commit_handler_runs_before_the_rows_are_committed(session: AsyncSession) -> None:
-    from sqlalchemy import event
-
     calls: list[str] = []
     record_committed = partial(_record_committed, calls)
     add_before_commit_handler(partial(_record_call, calls), session)
@@ -244,8 +267,6 @@ async def test_a_before_commit_handler_that_raises_fails_the_commit_and_commits_
 async def test_a_before_commit_handler_registered_during_the_commits_own_flush_is_awaited(
     session: AsyncSession,
 ) -> None:
-    from sqlalchemy import event
-
     calls: list[str] = []
     register_handler = partial(_register_handler, add_before_commit_handler, partial(_record_call, calls))
 

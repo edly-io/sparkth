@@ -80,9 +80,9 @@ def _add_commit_handler(
 def add_before_commit_handler(handler: CommitHandler, session: SQLAlchemyAsyncSession | SQLAlchemySession) -> None:
     """Register a handler that the session awaits before each of its commits, once the flush is done.
 
-    Registering a handler the session already holds does nothing. The handler must not raise: it handles and logs
-    its own errors. When it raises, the commit raises that error with nothing committed, and the handlers after it
-    are not awaited.
+    Registering a handler the session already holds as a before-commit handler does nothing. The handler must not
+    raise: it handles and logs its own errors. When it raises, the commit raises that error with nothing committed,
+    and the handlers after it are not awaited.
 
     Args:
         handler: The async function to await before a commit, which handles and logs its own errors.
@@ -94,9 +94,9 @@ def add_before_commit_handler(handler: CommitHandler, session: SQLAlchemyAsyncSe
 def add_after_commit_handler(handler: CommitHandler, session: SQLAlchemyAsyncSession | SQLAlchemySession) -> None:
     """Register a handler that the session awaits after each of its commits.
 
-    Registering a handler the session already holds does nothing. The handler must not raise: it handles and logs
-    its own errors. When it raises, the commit raises that error after the data is committed, and the handlers
-    registered after it are not awaited.
+    Registering a handler the session already holds as an after-commit handler does nothing. The handler must not
+    raise: it handles and logs its own errors. When it raises, the commit raises that error after the data is
+    committed, and the handlers registered after it are not awaited.
 
     Args:
         handler: The async function to await after a commit, which handles and logs its own errors.
