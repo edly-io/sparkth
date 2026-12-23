@@ -39,11 +39,11 @@ token turns every entry into a miss at once.
 
 A session that changes a role assignment, a group membership, a group's role assignment or a role's permissions
 reads the database for every permission check after that change, so it sees its own change. This holds when the
-change and the check use the same session. Before each commit, such a session stores the **write-in-progress value**
-in place of the permission cache token for a few seconds. While the write-in-progress value is there, every other
-session that loads a user's permission grants reads the database and stores no entry. Each commit of such a session
-replaces the permission cache token. A change to a group's role assignment or to a role's permissions therefore reaches
-every member or holder at once.
+change and the check use the same session. While such a session commits, Redis holds the **write-in-progress value** in
+place of the permission cache token for a few seconds, and other sessions that load permission grants read the database
+and store no entry. Each commit replaces the permission cache token, so a change to a group's role assignment or to a
+role's permissions reaches every member or holder at once. A process that stops right after its commit does not leave
+old entries usable, apart from the rare case described below the table.
 
 Each session has its own cache, and one request or tool can open more than one session. A session that has
 loaded a user's permission grants does not see a change that another session commits. A revoked role assignment keeps
@@ -51,24 +51,21 @@ authorizing on that session until the session ends.
 
 How soon a change reaches a session that loads the permission grants afterwards depends on how it was made:
 
-| Change                                                                                                    | When access follows                                  |
-|-----------------------------------------------------------------------------------------------------------|------------------------------------------------------|
-| Made through Sparkth (the API or the CLI)                                                                 | On the next session that loads the permission grants |
-| Made outside Sparkth (a migration or a direct edit)                                                       | Within `PERMISSION_CACHE_TTL_SECONDS`                |
-| Made through Sparkth while Redis rejects the write-in-progress value and every replacement attempt        | Within `PERMISSION_CACHE_TTL_SECONDS`                |
-| Made through Sparkth while Redis stores the write-in-progress value but rejects every replacement attempt | When that value expires, a few seconds later         |
-| Any change, on a session that already loaded the permission grants                                        | When that session ends                               |
+| Change                                                                                             | When access follows                                  |
+|----------------------------------------------------------------------------------------------------|------------------------------------------------------|
+| Made through Sparkth (the API or the CLI)                                                          | On the next session that loads the permission grants |
+| Made outside Sparkth (a migration or a direct edit)                                                | Within `PERMISSION_CACHE_TTL_SECONDS`                |
+| Made through Sparkth while Redis rejects the write-in-progress value and every replacement attempt | Within `PERMISSION_CACHE_TTL_SECONDS`                |
+| Any change, on a session that already loaded the permission grants                                 | When that session ends                               |
 
-A session that loads the permission grants between the commit and the replacement of the permission cache token reads
-the database. When a writer stops after its commit and before the replacement, the write-in-progress value expires.
-The next session that loads the permission grants then creates a new permission cache token, and every old entry is
-a miss. A migration or a script that writes `role_assignment`, `group_role_assignment`, `group_membership` or
+A migration or a script that writes `role_assignment`, `group_role_assignment`, `group_membership` or
 `role_permission` directly does not replace the permission cache token. Only `PERMISSION_CACHE_TTL_SECONDS` covers it.
 
-When a change is made through Sparkth and Redis does not reject the replacement, an old entry stays usable until it
-expires only when three things happen for one commit. First, the write-in-progress value is lost before the commit
-completes: Redis refuses it, the commit outlasts it, or another writer or a reader overwrites it. Second, a reader
-stores an entry with permission grants it read before the commit. Third, the writer stops before its replacement.
+In a rare case, an entry with the old permission grants stays usable after a change made through Sparkth, until it
+expires after at most `PERMISSION_CACHE_TTL_SECONDS`. Several faults must coincide for one commit: the
+write-in-progress value is lost before the commit completes, an entry stored under the permission cache token then in
+Redis holds the permission grants from before the change, and that permission cache token is not replaced, because the
+process stops or Redis rejects every attempt.
 
 A Redis failure is a miss: the check reads the database. A check is never allowed or refused because Redis failed.
 

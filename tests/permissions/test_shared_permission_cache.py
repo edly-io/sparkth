@@ -2,7 +2,8 @@
 
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from functools import partial
 from typing import NamedTuple
 
@@ -16,8 +17,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.core.db import get_engine
 from sparkth.core.permissions.cache import (
     cache_shared_user_permission_grants,
+    create_permission_cache_write_in_progress_value,
     replace_permission_cache_token,
-    store_permission_cache_write_in_progress,
 )
 from sparkth.core.permissions.constants import PERMISSION_CACHE_TOKEN_REPLACE_ATTEMPTS
 from sparkth.core.permissions.grants import delete_grants_at_object
@@ -279,6 +280,29 @@ def _record_token_key(recorded: list[tuple[str, int | None]], redis: FakeRedis, 
         _session: The session that commits, which this code does not read.
     """
     recorded.append((redis.store[TOKEN_KEY], redis.ttls[TOKEN_KEY]))
+
+
+@contextmanager
+def _record_token_key_at_each_commit(session: AsyncSession, redis: FakeRedis) -> Iterator[list[tuple[str, int | None]]]:
+    """Record what the key of the permission cache token holds, with its TTL, at each commit of a session.
+
+    - Commits are recorded while the block is open. The listener is removed when the block exits.
+    - The record is made once the rows are committed and before the after-commit handlers run.
+
+    Args:
+        session: The session whose commits are recorded.
+        redis: The in-memory Redis to read.
+
+    Yields:
+        The list that receives one value and its TTL per commit, in order.
+    """
+    recorded: list[tuple[str, int | None]] = []
+    listener = partial(_record_token_key, recorded, redis)
+    event.listen(session.sync_session, "after_commit", listener)
+    try:
+        yield recorded
+    finally:
+        event.remove(session.sync_session, "after_commit", listener)
 
 
 async def test_a_second_session_answers_without_a_permission_grant_query(
@@ -898,17 +922,12 @@ async def test_a_marked_commit_stores_the_write_in_progress_value_before_each_co
     user = await make_user(session, "alice")
     role = await make_role(session, "reader", [GROUP_READ.name])
     await session.commit()
-    recorded: list[tuple[str, int | None]] = []
-    record_token_key = partial(_record_token_key, recorded, shared_cache)
 
     async with session_scope() as writer:
-        event.listen(writer.sync_session, "after_commit", record_token_key)
-        try:
+        with _record_token_key_at_each_commit(writer, shared_cache) as recorded:
             await add_role_assignment(writer, user, role, GLOBAL.name, None)
             await writer.commit()
             await writer.commit()
-        finally:
-            event.remove(writer.sync_session, "after_commit", record_token_key)
 
     assert recorded == [(WRITE_IN_PROGRESS, 5), (WRITE_IN_PROGRESS, 5)]
     assert shared_cache.store[TOKEN_KEY] != WRITE_IN_PROGRESS
@@ -918,16 +937,11 @@ async def test_a_statement_that_writes_permission_grants_stores_the_write_in_pro
     session: AsyncSession, shared_cache: FakeRedis
 ) -> None:
     user = await make_user_with_permissions(session, [GROUP_READ.name])
-    recorded: list[tuple[str, int | None]] = []
-    record_token_key = partial(_record_token_key, recorded, shared_cache)
 
     async with session_scope() as writer:
-        event.listen(writer.sync_session, "after_commit", record_token_key)
-        try:
+        with _record_token_key_at_each_commit(writer, shared_cache) as recorded:
             await writer.exec(delete(RoleAssignment).where(col(RoleAssignment.user_id) == user.id))
             await writer.commit()
-        finally:
-            event.remove(writer.sync_session, "after_commit", record_token_key)
 
     assert recorded == [(WRITE_IN_PROGRESS, 5)]
     assert shared_cache.store[TOKEN_KEY] != WRITE_IN_PROGRESS
@@ -957,7 +971,8 @@ async def test_a_revoked_user_is_refused_after_a_writer_that_stopped_before_the_
     await _get_check_on_new_session(user)
     first_token = shared_cache.store[TOKEN_KEY]
     assert user.id is not None
-    await store_permission_cache_write_in_progress()
+    await create_permission_cache_write_in_progress_value()
+    assert (shared_cache.store[TOKEN_KEY], shared_cache.ttls[TOKEN_KEY]) == (WRITE_IN_PROGRESS, 5)
     await _revoke_outside_sparkth(user.id)
     # The in-memory Redis expires nothing, so the test removes the expired value itself.
     del shared_cache.store[TOKEN_KEY]
