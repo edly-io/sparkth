@@ -10,7 +10,7 @@ from sparkth.llm.providers import get_models_for_provider, get_supported_provide
 class LLMConfigCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     provider: str = Field(..., examples=["anthropic"])
-    model: str = Field(..., examples=["claude-sonnet-4-20250514"])
+    model: str = Field(..., examples=["claude-sonnet-5-5"])
     api_key: str = Field(..., min_length=1, max_length=500)
 
     @field_validator("provider")

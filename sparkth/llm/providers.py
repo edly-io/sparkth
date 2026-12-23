@@ -100,6 +100,28 @@ class OpenAIProvider(BaseChatProvider):
         )
 
 
+# Claude models that still take a sampling temperature. Opus 4.7 and every later model reject it
+# with a 400, so a model not listed here gets none.
+_ANTHROPIC_TEMPERATURE_MODEL_PREFIXES = (
+    "claude-3",
+    "claude-opus-4-0",
+    "claude-opus-4-1",
+    "claude-opus-4-2025",
+    "claude-opus-4-5",
+    "claude-opus-4-6",
+    "claude-sonnet-4-0",
+    "claude-sonnet-4-2025",
+    "claude-sonnet-4-5",
+    "claude-sonnet-4-6",
+    "claude-haiku-4-5",
+)
+
+
+def anthropic_model_accepts_temperature(model: str) -> bool:
+    """Whether the Anthropic API accepts a ``temperature`` for ``model``."""
+    return model.startswith(_ANTHROPIC_TEMPERATURE_MODEL_PREFIXES)
+
+
 class AnthropicProvider(BaseChatProvider):
     provider_name: ClassVar[str] = "anthropic"
 
@@ -107,7 +129,7 @@ class AnthropicProvider(BaseChatProvider):
         return ChatAnthropic(  # type: ignore[call-arg]
             api_key=self.api_key,
             model=self.model,
-            temperature=self.temperature,
+            temperature=self.temperature if anthropic_model_accepts_temperature(self.model) else None,
             streaming=streaming,
             max_retries=self.max_retries,
         )
@@ -133,7 +155,7 @@ PROVIDER_REGISTRY: dict[str, type[BaseChatProvider]] = {
 }
 
 DEFAULT_PROVIDER = "anthropic"
-DEFAULT_MODEL = "claude-sonnet-4-20250514"
+DEFAULT_MODEL = "claude-sonnet-5-5"
 
 PROVIDER_MODELS: dict[str, list[str]] = {
     "openai": [
@@ -144,10 +166,13 @@ PROVIDER_MODELS: dict[str, list[str]] = {
         "o3-mini",
     ],
     "anthropic": [
-        "claude-opus-4-5",
-        "claude-sonnet-4-5",
+        "claude-sonnet-5-5",
+        "claude-opus-5-5",
+        "claude-haiku-5-5",
+        "claude-fable-5-2",
+        "claude-sonnet-4-6",
+        "claude-opus-4-8",
         "claude-haiku-4-5",
-        "claude-sonnet-4-20250514",
     ],
     "google": [
         "gemini-2.0-flash",
@@ -159,7 +184,7 @@ PROVIDER_MODELS: dict[str, list[str]] = {
 # Smallest capable model per provider, for quick calls such as classifying or routing a message.
 SMALL_MODELS: dict[str, str] = {
     "openai": "gpt-4o-mini",
-    "anthropic": "claude-haiku-4-5",
+    "anthropic": "claude-haiku-5-5",
     "google": "gemini-2.0-flash",
 }
 

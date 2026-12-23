@@ -13,8 +13,11 @@ import httpx
 import openai
 import pytest
 from google.api_core import exceptions as google_exceptions
+from langchain_core.messages import HumanMessage
 
 from sparkth.llm.providers import (
+    DEFAULT_MODEL,
+    DEFAULT_PROVIDER,
     PROVIDER_MODELS,
     PROVIDER_REGISTRY,
     AnthropicProvider,
@@ -136,8 +139,8 @@ class TestComposeUserConfig:
     def test_llm_model_override_can_be_set(self) -> None:
         from sparkth.plugins.compose.config import ComposeUserConfig
 
-        cfg = ComposeUserConfig(llm_config_id=1, llm_model_override="claude-opus-4-5")
-        assert cfg.llm_model_override == "claude-opus-4-5"
+        cfg = ComposeUserConfig(llm_config_id=1, llm_model_override="claude-opus-5-5")
+        assert cfg.llm_model_override == "claude-opus-5-5"
 
     def test_missing_llm_config_id_raises_validation_error(self) -> None:
         from pydantic import ValidationError
@@ -351,7 +354,7 @@ class TestMaxRetriesForwarding:
         assert llm.max_retries == 5
 
     def test_max_retries_forwarded_to_anthropic_llm(self) -> None:
-        provider = get_provider("anthropic", api_key="test-key", model="claude-sonnet-4-20250514", max_retries=3)
+        provider = get_provider("anthropic", api_key="test-key", model="claude-sonnet-5-5", max_retries=3)
         llm = provider._create_llm()
         assert llm.max_retries == 3
 
@@ -371,3 +374,34 @@ def test_every_provider_has_a_small_model_it_offers() -> None:
     """The planner and classifiers run on it, so it must be a model the provider lists."""
     for provider in PROVIDER_REGISTRY:
         assert small_model_for(provider) in PROVIDER_MODELS[provider]
+
+
+def test_default_model_is_one_the_default_provider_offers() -> None:
+    assert DEFAULT_MODEL in PROVIDER_MODELS[DEFAULT_PROVIDER]
+
+
+@pytest.mark.parametrize("model", ["claude-sonnet-4-5", "claude-sonnet-4-20250514", "claude-opus-4-5"])
+def test_anthropic_catalog_offers_no_retired_or_deprecated_model(model: str) -> None:
+    """Anthropic retired or deprecated these; a key created on one fails on its first request."""
+    assert model not in get_models_for_provider("anthropic")
+
+
+@pytest.mark.parametrize(
+    "model", ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5", "claude-fable-5-2", "claude-opus-4-8"]
+)
+def test_anthropic_omits_temperature_for_models_that_reject_it(model: str) -> None:
+    """These models answer a request carrying ``temperature`` with a 400."""
+    llm = get_provider("anthropic", api_key="test-key", model=model, temperature=0.3).create_llm()
+
+    payload = llm._get_request_payload([HumanMessage(content="hi")])
+
+    assert "temperature" not in payload
+
+
+@pytest.mark.parametrize("model", ["claude-sonnet-4-6", "claude-haiku-4-5", "claude-haiku-4-5-20251001"])
+def test_anthropic_sends_temperature_for_models_that_take_it(model: str) -> None:
+    llm = get_provider("anthropic", api_key="test-key", model=model, temperature=0.3).create_llm()
+
+    payload = llm._get_request_payload([HumanMessage(content="hi")])
+
+    assert payload["temperature"] == 0.3

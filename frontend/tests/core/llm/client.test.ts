@@ -21,7 +21,7 @@ const CONFIG = {
   id: 7,
   name: "Work key",
   provider: "anthropic",
-  model: "claude-sonnet-4-20250514",
+  model: "claude-sonnet-5-5",
   masked_key: "sk-...abcd",
   is_active: true,
   created_at: "2026-01-01T00:00:00Z",
@@ -62,7 +62,7 @@ describe("createLLMConfig", () => {
     const payload = {
       name: "Work key",
       provider: "anthropic",
-      model: "claude-sonnet-4-20250514",
+      model: "claude-sonnet-5-5",
       api_key: "sk-ant-xxx",
     };
 

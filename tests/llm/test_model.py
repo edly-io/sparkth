@@ -8,7 +8,7 @@ def test_llm_config_defaults() -> None:
         user_id=1,
         name="My Claude Key",
         provider="anthropic",
-        model="claude-sonnet-4-20250514",
+        model="claude-sonnet-5-5",
         encrypted_key="enc",
         masked_key="sk-...abcd",
     )

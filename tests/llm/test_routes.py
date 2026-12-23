@@ -31,7 +31,7 @@ _LLM_ENDPOINTS = [
     ("DELETE", "/api/v1/llm/configs/1"),
 ]
 
-_CREATE_BODY = {"name": "My Key", "provider": "anthropic", "model": "claude-sonnet-4-20250514", "api_key": "sk-key"}
+_CREATE_BODY = {"name": "My Key", "provider": "anthropic", "model": "claude-sonnet-5-5", "api_key": "sk-key"}
 
 # (method, path suffix, body, permission, success status) per by-id route.
 _BY_ID_ROUTES = [
@@ -58,7 +58,7 @@ async def _seed(session: AsyncSession, user_id: int, name: str = "Key", **fields
         user_id=user_id,
         name=name,
         provider="anthropic",
-        model="claude-sonnet-4-20250514",
+        model="claude-sonnet-5-5",
         encrypted_key="enc",
         masked_key="sk-...abcd",
         **fields,

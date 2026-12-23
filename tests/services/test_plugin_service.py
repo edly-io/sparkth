@@ -33,7 +33,7 @@ async def test_update_preference_config_strips_legacy_fields() -> None:
     """Merging new config onto legacy stored config must not fail with extra_forbidden."""
     legacy_config = {
         "provider": "anthropic",
-        "model": "claude-sonnet-4-20250514",
+        "model": "claude-sonnet-5-5",
         "provider_api_key_ref": "some-ref",
         "llm_config_name": None,
         "llm_provider": None,

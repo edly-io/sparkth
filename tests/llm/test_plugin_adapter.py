@@ -93,7 +93,7 @@ async def test_postprocess_string_config_id_resolves() -> None:
         user_id=1,
         name="My Claude",
         provider="anthropic",
-        model="claude-sonnet-4-20250514",
+        model="claude-sonnet-5-5",
         encrypted_key="enc",
         masked_key="sk-...abcd",
     )
@@ -132,7 +132,7 @@ async def test_postprocess_resolves_config_name_and_provider() -> None:
         user_id=1,
         name="My Claude",
         provider="anthropic",
-        model="claude-sonnet-4-20250514",
+        model="claude-sonnet-5-5",
         encrypted_key="enc",
         masked_key="sk-...abcd",
     )
@@ -147,7 +147,7 @@ async def test_postprocess_resolves_config_name_and_provider() -> None:
     assert result["llm_config_id"] == 5
     assert result["llm_config_name"] == "My Claude"
     assert result["llm_provider"] == "anthropic"
-    assert result["llm_model"] == "claude-sonnet-4-20250514"
+    assert result["llm_model"] == "claude-sonnet-5-5"
 
 
 @pytest.mark.asyncio
@@ -233,7 +233,7 @@ async def test_preprocess_invalid_model_override_raises() -> None:
         await adapter.preprocess_config(
             session=session,
             user_id=1,
-            incoming_config={"llm_config_id": 5, "llm_model_override": "claude-sonnet-4-5"},
+            incoming_config={"llm_config_id": 5, "llm_model_override": "claude-sonnet-4-6"},
         )
 
 

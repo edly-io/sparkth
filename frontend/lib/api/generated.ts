@@ -2996,7 +2996,7 @@ export interface components {
             api_key: string;
             /**
              * Model
-             * @example claude-sonnet-4-20250514
+             * @example claude-sonnet-5-5
              */
             model: string;
             /** Name */
