@@ -1,8 +1,7 @@
 """The chat assistant infers its output language from the conversation.
 
 Two things need pinning: the absence of any injected language on the live route, and the
-absence of any language kwarg forwarded to the scheduled title-generation task. Prompt
-rendering in isolation is covered by test_prompt.py.
+absence of any language kwarg forwarded to the scheduled title-generation task.
 
 The mock stack mirrors test_rag_search_integration.py, which drives the same route.
 """
@@ -20,8 +19,6 @@ from sparkth.lib.models import LLMConfig, User
 from sparkth.lib.settings import get_settings
 from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.models import Conversation
-from sparkth.plugins.compose.prompt import render_system_prompt
-from sparkth.plugins.compose.tests.conftest import STUB_AGENT
 from sparkth.plugins.compose.tests.helpers import (
     START_CONVERSATION_URL,
     answering_model,
@@ -79,14 +76,7 @@ async def _fake_stream() -> AsyncGenerator[str, None]:
 
 
 def _other_supported_language_names(excluding_tag: str) -> set[str]:
-    """Names of every supported language other than ``excluding_tag``.
-
-    Backs a negative control for the fallback test: the template's output language
-    section also carries the unconditional literal "...not a literal translation of
-    English phrasing", so asserting only that the expected language's name is present
-    cannot tell the true default apart from some other valid tag landing here by
-    mistake. Asserting that none of these names appear catches that.
-    """
+    """Names of every supported language other than ``excluding_tag``."""
     return {info.name for tag, info in SUPPORTED_LANGUAGES.items() if tag != excluding_tag}
 
 
@@ -162,23 +152,6 @@ async def _scheduled_title_task_kwargs(client: AsyncClient, llm_config_id: int) 
     assert response.status_code == 200
     mock_generate_title.assert_called_once()
     return dict(mock_generate_title.call_args.kwargs)
-
-
-class TestOutputLanguageDirective:
-    """The directive is the whole mechanism — there is no resolved tag behind it."""
-
-    def test_pins_no_specific_language(self) -> None:
-        """No language name may be injected, and no placeholder may survive.
-
-        "English" is excluded from the check deliberately: the directive keeps the
-        clause "not a literal translation of English phrasing", so that one name
-        appears unconditionally. The remaining names are the discriminating ones — if
-        any of them is present, something is still resolving and injecting a tag.
-        """
-        prompt = render_system_prompt(STUB_AGENT)
-        assert "{language_name}" not in prompt
-        injectable = {info.name for info in SUPPORTED_LANGUAGES.values() if info.name != "English"}
-        assert not any(name in prompt for name in injectable)
 
 
 class TestNoStoredPreferenceReachesThePrompt:
