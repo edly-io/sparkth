@@ -3,7 +3,7 @@ name: sparkth-writing-system-prompts
 description: Use when writing or changing a system prompt file for an agent.
 ---
 
-# Writing Prompts
+# Writing prompts
 
 A prompt is any instruction given to a model. This guide explains how to write prompts so they stay
 consistent and easy to read.
@@ -61,12 +61,40 @@ Use the sections below in this order. If a prompt does not need a section, leave
 
 ## iv. Writing clearly
 
+### a. Instructions
+
+- Start with the command, then the condition, such as "Offer choices when you need to ask the author a question".
 - Tell the model what to do. Add what not to do only next to it.
-- Name each heading after what it holds, such as `# Plans` or `### Publishing`.
+- Add the reason if the reason isn't obvious.
+- Use a numbered list only when the order matters.
+- When several situations call for the same action, write the action once, then list the situations.
+- Give each instruction one home, across every prompt the same model reads. Point to another section by its name, such
+  as "as described in Planning the work".
+- Name each section that holds inserted data in the text, such as "It is written in the "Request" section."
+- Write an example as the author's message and the action to take.
 - Don't use capitals or labels such as "CRITICAL" or "MUST" for emphasis.
-- Start each bullet with the instruction. Add the reason if the reason isn't obvious.
-- Call the model "you" and the course author "the author".
-- Use one term for one thing in every prompt consistently, such as "author", "step" and "agent".
+
+### b. Headings
+
+- Name each heading after what it holds, such as `# Planning the work` instead of `# Plans`.
+- Open the Rules section with "The following rules always apply."
+- Start a group of rules with "How to" or "What to", such as `## What to keep private`.
+- Start a case with "When", such as `## When the author continues the plan`.
+- Use sentence case. A proper noun keeps its capital.
+
+### c. Words
+
+- Call the model "you" and the course author "the author", never "the user".
+- Use one term for one thing in every prompt:
+  - "message" for what the author sends
+  - "request" for the work the author asks for
+  - "reply" for what an agent or the planner writes back
+  - "step" for one part of a plan, and "task" for its one-line description
+  - "carry out" for doing a step or a request
+- Name the person or the thing when a pronoun could mean more than one. Write "the author's message", not "their
+  message".
+- Don't join two clauses with a colon or a semicolon. Write two sentences. A colon can introduce a list, a value or an
+  example.
 
 ## v. Examples
 
@@ -83,8 +111,16 @@ Use this structure when the prompt will be sent as a complete system prompt.
 
 # Rules
 
+The following rules always apply.
+
+## How to <do something>
+
 - <A rule that always applies.>
 - <A rule that always applies, with its reason if the reason is not obvious.>
+
+## What to keep private
+
+- <What never goes in a reply.>
 
 # How to answer
 
@@ -143,7 +179,7 @@ Use a fragment when you want to add instructions to an already existing prompt.
 ```markdown
 # <What the fragment adds>
 
-<One sentence on what the inserted data below is.>
+<One sentence on what the inserted data is, which names the "Plan" section that holds it.>
 
 ## When <a situation>
 
@@ -152,6 +188,8 @@ Use a fragment when you want to add instructions to an already existing prompt.
 ## When <another situation>
 
 <What to do.>
+
+## Plan
 
 <plan>
 {steps}
@@ -233,4 +271,5 @@ Change only the layout, so the model's behaviour remains the same.
   whitespace and the final newline.
 - The tests of the prompt's package pass.
 - Docs that name the file use the new name.
-- Tests that assert on an old capital-letter label, such as `"EXISTING PLAN"`, check the new heading instead.
+- No test checks the wording of a prompt.
+- The "Offering choices" section is the same in Compose's `system_prompt_skeleton.md` and `planner/prompt.md`.
