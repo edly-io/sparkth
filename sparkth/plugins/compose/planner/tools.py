@@ -151,8 +151,8 @@ def _graph_runner(
     The coroutine reports the agent as answering the turn before the graph runs, so a turn stopped
     mid-reply still records who was answering it. The graph runs only once the reader of the stream
     asks for the next event, so a reader that stops there keeps the step from ever starting. Outside a
-    plan, an agent without a structured reply is told how to end the request along with it. A
-    structured response is reported as a ``structured_reply`` event. One that selects sections of the
+    plan, an agent without a structured reply is told how to carry out the request and report its
+    outcome. A structured response is reported as a ``structured_reply`` event. One that selects sections of the
     attached documents adds them to ``context`` and replies with their summary, and any other replies
     nothing, as does a graph that gives none. How the step stands once the graph has run is reported as
     a ``step_status_updated`` event, with the call that waits for the author's approval when there is
@@ -185,8 +185,8 @@ def _graph_runner(
             }
         )
         await go.wait()
-        # Outside a plan, an agent with callbacks is told how to end the request, so a finished one doesn't stay
-        # in progress.
+        # Outside a plan, an agent with callbacks is told how to report the outcome, so a finished request
+        # doesn't stay in progress.
         if step is None and agent.spec.structured_reply is None:
             request = PLANNER_DIRECT_REQUEST.format(request=request)
         result = await agent.graph.ainvoke(
