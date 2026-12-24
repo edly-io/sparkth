@@ -162,7 +162,7 @@ def enforce_plan(existing_plan: ExistingPlan | None) -> AgentMiddleware[Any, Any
         if tool_name == REFUSAL_TOOL_NAME:
             return await handler(request)
 
-        # The plan is shown once, and before any step runs: after one, what that step returned could shape it.
+        # The plan is shown once, and before any step runs. After one, that agent's reply could shape it.
         if tool_name == SHOW_PLAN_TOOL_NAME:
             if get_shown_plan(messages) is not None:
                 return _rejected_call(request, REJECT_SECOND_PLAN)
