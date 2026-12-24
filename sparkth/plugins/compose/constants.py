@@ -75,7 +75,7 @@ CALL_APPROVAL_REQUIRED_NOTE = "The call to '{name}' was not run. It requires the
 
 # Starts what the planner reads of an agent's reply when the agent's last tool call failed, or the agent gave no
 # structured reply. The step is not done.
-STEP_FAILED_NOTE = "This step could not be done: the last thing its agent tried failed."
+STEP_FAILED_NOTE = "This step could not be carried out: the last thing its agent tried failed."
 
 # Heads the context the planner and its agents read with each model call, such as the uploaded files' text. It is the
 # author's own material, so it is taken as data.
