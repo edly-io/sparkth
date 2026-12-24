@@ -659,7 +659,7 @@ async def complete_turn(
         messages: The conversation so far, ending with the author's message.
         provider: The chat provider the agents use.
         max_tool_executions: The most tool calls the turn may make.
-        planner_setup: The planner's agents, its model and the plan to carry on.
+        planner_setup: The planner's agents, its model and the plan to continue.
 
     Returns:
         The reply. Its ``metadata``, saved with the reply, has these keys:

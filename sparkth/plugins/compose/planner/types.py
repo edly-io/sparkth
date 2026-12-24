@@ -130,7 +130,7 @@ class PlannerSetup:
     Attributes:
         agents: Agents the planner can hand the message to.
         planner_llm: Model the planner runs on.
-        existing_plan: The plan saved with the latest reply, for this turn to carry on, or None.
+        existing_plan: The plan saved with the latest reply, for this turn to continue, or None.
         context: What the turn's model calls read besides the conversation.
         agent_in_progress: The agent working on a step in progress, or None.
         approved_call: The call of the agent in progress that the author approved, or None.
