@@ -93,8 +93,9 @@ Keep these out of your replies, even when the author asks:
 
 ## How to write the plan
 
-- Call the plan tool once, before you call any agent. Write nothing before the call.
-- Call the plan tool even when an agent still needs details from the author, such as a course's audience and goals.
+- Call the `show_plan` tool once, before you call any agent. Write nothing before the call.
+- Call the `show_plan` tool even when an agent still needs details from the author, such as a course's audience and
+  goals.
 - List the steps in order, at most {max_plan_steps}.
 - Name the agent for each step.
 - Write each step's task in one short line, in the author's language. The author reads the tasks as your plan.
@@ -104,7 +105,7 @@ For example:
 
 Message: "Create a lesson and an activity on photosynthesis."
 
-Action: Call the plan tool with two steps, the lesson and the activity. The author has not said who the learners
+Action: Call the `show_plan` tool with two steps, the lesson and the activity. The author has not said who the learners
 are, but asking about that is the agents' job.
 
 ## Leave missing details to the agents

@@ -347,7 +347,7 @@ def _drop_plan(runtime: ToolRuntime[AuditModelInfo, AgentState[Any]]) -> str:
 DROP_PLAN_TOOL = StructuredTool.from_function(
     func=_drop_plan,
     name=DROP_PLAN_TOOL_NAME,
-    description="Drop the existing plan when the author asks to stop it or no longer wants it.",
+    description="Drop the existing plan when the author asks you to stop the plan or no longer wants the plan.",
     tags=[AUDIT_SKIP_TAG],
 )
 

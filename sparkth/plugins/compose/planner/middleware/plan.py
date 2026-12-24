@@ -51,10 +51,14 @@ def get_outcome_or_none(result: ToolMessage) -> StepOutcome | None:
 
 
 def _get_first_step_number(messages: list[AnyMessage], pending_number: int | None) -> int | None:
-    """The step number the turn's first step names: that of the first step that ran, or
-    ``pending_number``, that of the call being checked, when none has run yet.
+    """Get the step number that the turn's first step names.
 
-    It decides whether the turn carries on the existing plan.
+    Args:
+        messages: The planner's conversation so far.
+        pending_number: The step number of the call being checked, or None.
+
+    Returns:
+        The number that the first step that ran names, or ``pending_number`` when no step has run yet.
     """
     step_results = get_step_results(messages)
     if not step_results:
@@ -86,7 +90,7 @@ def get_plan(messages: list[AnyMessage], existing_plan: ExistingPlan | None, pen
     if shown is not None:
         return Plan(shown, (len(step_results) + 1,))
 
-    # The existing plan is carried on only when the turn's first step names a step. A first step that
+    # The existing plan is continued only when the turn's first step names a step. A first step that
     # names none leaves the plan aside for the whole turn.
     first = _get_first_step_number(messages, pending_number)
     if existing_plan is None or first is None:
@@ -96,7 +100,7 @@ def get_plan(messages: list[AnyMessage], existing_plan: ExistingPlan | None, pen
     if any(get_outcome_or_none(result) is StepOutcome.RETURNED_TO_PLANNER for result in step_results):
         return None
 
-    # Once carried on, its steps run in order from the first one the turn ran.
+    # Once continued, its steps run in order from the first one the turn ran.
     if step_results:
         return Plan(existing_plan.steps, (first + len(step_results),))
 
@@ -142,7 +146,7 @@ def enforce_plan(existing_plan: ExistingPlan | None) -> AgentMiddleware[Any, Any
     - A turn shows at most one plan, before its first step.
     - A turn continues the existing plan when its first step names one of that plan's steps. A first
       step that names none leaves the existing plan aside for the whole turn.
-    - After an agent returned the author's message, an existing plan the turn was carrying on waits.
+    - After an agent returned the author's message, an existing plan the turn was continuing waits.
     - While that plan waits, a call that names a step is rejected for the rest of the turn.
     - With a plan, every hand-off names the step it carries out. The steps run in order, each by the
       agent the plan gave it to.
@@ -177,13 +181,13 @@ def enforce_plan(existing_plan: ExistingPlan | None) -> AgentMiddleware[Any, Any
         if tool_name in returned_by:
             return _rejected_call(request, REJECT_AGENT_RETURNED_MESSAGE)
 
-        # Without a plan every call runs, but for a step of the existing plan that the turn was carrying
-        # on when an agent returned the message.
+        # Without a plan every call runs, but for a step of the existing plan that the turn was continuing
+        # when an agent returned the message.
         step_number = get_step_number(call)
         plan = get_plan(messages, existing_plan, step_number)
         if plan is None:
-            was_carried_on = existing_plan is not None and _get_first_step_number(messages, None) is not None
-            if returned_by and was_carried_on and step_number is not None:
+            continued_plan = existing_plan is not None and _get_first_step_number(messages, None) is not None
+            if returned_by and continued_plan and step_number is not None:
                 return _rejected_call(request, REJECT_STEP_WHILE_PLAN_WAITS)
             return await handler(request)
 
@@ -195,7 +199,7 @@ def enforce_plan(existing_plan: ExistingPlan | None) -> AgentMiddleware[Any, Any
         if reason is not None:
             return _rejected_call(request, reason)
 
-        # An agent is told which step of the plan it is doing, so it leaves the other steps to their agents.
+        # An agent is told which step of the plan it is carrying out, so it leaves the other steps to their agents.
         framed = PLANNER_STEP_REQUEST.format(
             number=step_number,
             total=len(plan.steps),
