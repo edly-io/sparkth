@@ -146,7 +146,7 @@ def enforce_plan(existing_plan: ExistingPlan | None) -> AgentMiddleware[Any, Any
     - While that plan waits, a call that names a step is rejected for the rest of the turn.
     - With a plan, every hand-off names the step it carries out. The steps run in order, each by the
       agent the plan gave it to.
-    - An agent carrying out a step of a plan is told which step it is and its task, and to do only that step.
+    - An agent carrying out a step of a plan is told which step it is and its task, and to carry out only that step.
     - Each step of a plan is reported on the stream when it starts, and again once it has finished.
     - An agent that returned the author's message to the planner is not handed it again, with or without a plan.
     """

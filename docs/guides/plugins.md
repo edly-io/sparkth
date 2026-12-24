@@ -810,8 +810,8 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   Compose adds two callbacks to every agent without a structured reply, so a plugin doesn't register them or
   mention them in its prompt:
   - `report_step_outcome` is how an agent ends the work it was given, a step of a plan or a request
-    outside one. The agent calls `report_step_outcome` with `finished` when the work is delivered, or
-    with `failed` when it can't be done. The call goes in the agent's closing reply to the author. An
+    outside one. The agent calls `report_step_outcome` with `finished` when it has carried out the work, or
+    with `failed` when it can't carry out the work. The call goes in the agent's closing reply to the author. An
     agent that is still waiting for the author's answer doesn't call `report_step_outcome`, and the
     work stays in progress, so the author's next message goes straight to the agent.
   - `return_message_to_planner` is for a message that has nothing to do with the agent's work. The
@@ -836,7 +836,7 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   fixed limit of steps a message, without asking between them. A plan may hold
   more steps than a message runs. The plan comes before the first step, and from then on every call
   names the step of the plan it carries out and is rejected if it doesn't fit; each step runs once,
-  in order, and none is skipped. An agent carrying out a step is told which step it is and to perform
+  in order, and none is skipped. An agent carrying out a step is told which step it is and to carry out
   only that one, asking the author first what it needs to know as it would on its own, so it leaves
   the plan's other steps to their agents. The planner is asked again only once a step is finished,
   or its agent returned the message to the planner. Until then the step is in progress and stays

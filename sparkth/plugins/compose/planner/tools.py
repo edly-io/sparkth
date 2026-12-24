@@ -197,7 +197,7 @@ def _graph_runner(
         outcome = get_step_outcome(messages, agent.spec.structured_reply is not None)
         tool_results = _get_tool_results(messages)
         # When the agent's last tool call failed, the step has failed. This holds even if the agent reported
-        # the step finished, because the work could not be done.
+        # the step finished, because the work could not be carried out.
         tool_failed = bool(tool_results) and TOOL_FAILURE_METADATA_KEY in tool_results[-1].response_metadata
         agent_proposed_call = _get_agent_proposed_call_or_none(messages)
         # A run that ends on a proposed call ends on the results of the calls of that reply.
@@ -287,10 +287,10 @@ def _get_plan_schema(agents: Sequence[str]) -> type[BaseModel]:
     step names one of ``agents`` and gives its task in one short line."""
     step_model = create_model(
         "PlanStep",
-        # A Literal of the turn's names, so the model reads who may do a step in the tool's schema.
+        # A Literal of the turn's names, so the model reads who may carry out a step in the tool's schema.
         agent=(
             cast(Any, Literal)[tuple(agents)],
-            Field(description="Who does the step: the name of an agent."),
+            Field(description="Who carries out the step: the name of an agent."),
         ),
         task=(
             str,
@@ -316,7 +316,7 @@ def _show_plan(steps: list[_StepOfAPlan]) -> tuple[str, list[PlannedStep]]:
 
 def show_plan_tool(agents: Sequence[str]) -> BaseTool:
     """The planner's tool for showing the author its plan. ``agents`` are the names of those who may
-    do a step. A plan that breaks the rules is rejected."""
+    carry out a step. A plan that breaks the rules is rejected."""
     return StructuredTool.from_function(
         func=_show_plan,
         name=SHOW_PLAN_TOOL_NAME,

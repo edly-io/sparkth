@@ -20,8 +20,8 @@ STEP_CALLBACKS: Final[tuple[BaseTool, ...]] = (
         func=lambda outcome: outcome,
         name=REPORT_STEP_OUTCOME_CALLBACK_NAME,
         description=(
-            "Report how the work you were given ended: finished once it is delivered, "
-            "failed when it can't be done. Call it in the same reply as your closing message to the author."
+            "Report how the work you were given ended: finished when you have carried it out, "
+            "failed when you can't carry it out. Call it in the same reply as your closing message to the author."
         ),
         # A lambda carries no type hints, so the outcomes an agent may report are given here.
         args_schema=create_model("StepOutcomeReport", outcome=(Literal[StepOutcome.FINISHED, StepOutcome.FAILED], ...)),
