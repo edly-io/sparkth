@@ -52,7 +52,7 @@ def first_hand_off_only(state: AgentState[Any], runtime: Runtime[AuditModelInfo]
 
 def _build_paused_plan_message(steps: Sequence[PlannedStep], done: int) -> str:
     """What the author reads when a turn stops at its limit with steps of its plan left: the first
-    ``done`` tasks as done, the rest as left, and the choice to carry on or stop."""
+    ``done`` tasks as done, the rest as left, and the choice to continue or stop."""
     tasks = [f"{number}. {step.task}" for number, step in enumerate(steps, start=1)]
     choices = [f"```{OptionsFence.SINGLE}", gettext("Continue"), gettext("Stop here"), "```"]
     return "\n\n".join(
@@ -288,7 +288,7 @@ def _get_waiting_step_number_or_none(messages: list[AnyMessage], existing_plan: 
     if dropped or not results or get_plan(messages, existing_plan, None) is not None:
         return None
 
-    # A turn carried the plan on when its first step named a step. Each of its calls that names a step
+    # A turn continued the plan when its first step named a step. Each of its calls that names a step
     # is then a step of the plan, and any other call is work outside the plan.
     calls = {call["id"]: call for message in messages if isinstance(message, AIMessage) for call in message.tool_calls}
     numbers = [get_step_number(calls[result.tool_call_id]) for result in results]

@@ -867,16 +867,16 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
 - **Unfinished plans.** A plan a turn leaves unfinished, because an agent asked the author something
   or the turn was stopped or failed, is kept with the reply until its last step has run. A step has
   run once its agent reported it finished: a step in progress, one that failed and one its agent
-  returned to the planner have not. A later message carries the plan on from the step it is at: the one after it
+  returned to the planner have not. A later message continues the plan from the step it is at: the one after it
   when it has run, and that step itself when it hasn't. When a step's agent returns the message to the
   planner, the plan waits for the rest of that turn. The planner may hand the message to another agent
-  outside the plan, and a call that names a step is rejected. A message that doesn't carry the plan on,
-  e.g. one about something else or a question about why a step could not be done, leaves it as it was,
-  for a later message to carry on. When an agent worked on such a message, the reply ends with a note
+  outside the plan, and a call that names a step is rejected. A message that doesn't continue the plan,
+  e.g. one about something else or a question about why a step could not be carried out, leaves it as it was,
+  for a later message to continue. When an agent worked on such a message, the reply ends with a note
   Compose writes, not the planner, that says which step the plan waits at. The note is left out while
-  that agent waits for the author. The plan ends only when the author asks to stop it, which the planner
-  does with its `drop_plan` tool. No message
-  carries the plan on while a step left is for an agent that is no longer enabled. A message that
+  that agent waits for the author. The plan ends when the author asks to stop it, which the planner
+  does with its `drop_plan` tool, or when the planner makes a new plan, which replaces it. No message
+  continues the plan while a step left is for an agent that is no longer enabled. A message that
   reaches its limit as the planner asks for the plan's next step ends with a note Compose writes,
   not the planner: the tasks done, the tasks left, and the choices to continue or to stop here. The
   plan then waits at that step.
@@ -885,7 +885,7 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   1. **A step whose agent's last tool call failed, whatever the agent reported, or whose agent
      reported it failed.** The step has failed. The turn ends after the agent's reply.
   2. **On failure.** The plan stays at that step as it is not finished, and the next message that
-     carries the plan on runs it again.
+     continues the plan runs it again.
   3. **After a tool call fails in a step.** The author doesn't see what the agent writes while it
      tries again. The rest of the agent's reply shows one whole message at a time, and that includes
      the closing message in which the agent reports how the step ended.
