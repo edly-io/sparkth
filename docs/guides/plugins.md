@@ -844,9 +844,9 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   author's next message carries the step on. When a reply ends with a step in progress, the name of
   that step's agent is saved with the reply, whether or not there is a plan. The author's next message
   then goes straight to that agent, and the planner is asked only after the step ends. If that agent is
-  no longer one of the author's agents, the planner is asked first, as usual. Outside a plan a step
-  never reports an outcome, so a message runs one step unless its agent returns the message to the
-  planner.
+  no longer one of the author's agents, the planner is asked first, as usual. Outside a plan, an
+  agent reports the outcome of its request in the same way, and the planner is asked again only once the
+  request is finished, or its agent returned the message to the planner.
   A call an agent makes to a tool that requires approval is not run. The agent's run ends at that call,
   so an agent proposes one change at a time. A step whose agent proposed a call is in progress. A report
   of finished or failed made in the same reply does not count, because the change has not been made yet.
