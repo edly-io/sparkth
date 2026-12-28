@@ -71,6 +71,9 @@ A file that no test loads counts as 0%. The one exception is a frontend file tha
 
 The end-to-end tests (`make test.e2e`) and the Open edX XBlock tests (`make test.pxc.xblock`) are not measured.
 
+Browser scripts outside `frontend/`, such as `sparkth/plugins/pxc/static/sparkth-pxc.js`, are not measured either. The
+frontend tests run them, but the report does not list them.
+
 ### Include the tests that need extra setup
 
 A normal backend run skips two groups of tests, so the code they test looks less covered than it is:
