@@ -110,7 +110,7 @@ async def test_permission_grants_are_not_shared_with_another_session() -> None:
         assert get_cached_user_permission_grants_or_none(1, second) is None
 
 
-async def test_a_changed_role_assignment_drops_the_cached_permission_grants(
+async def test_a_changed_role_assignment_bypasses_the_cached_permission_grants(
     session: AsyncSession, stored_user: User, stored_role: Role
 ) -> None:
     await add_role_assignment(session, stored_user, stored_role, GLOBAL.name, None)
@@ -125,7 +125,7 @@ async def test_a_changed_role_assignment_drops_the_cached_permission_grants(
         assert get_cached_user_permission_grants_or_none(1, other) is None
 
 
-async def test_a_bulk_insert_drops_the_cached_permission_grants(stored_user: User, stored_role: Role) -> None:
+async def test_a_bulk_insert_bypasses_the_cached_permission_grants(stored_user: User, stored_role: Role) -> None:
     async with session_scope() as other:
         cache_user_permission_grants(1, PERMISSION_GRANTS, other)
 
@@ -144,7 +144,7 @@ async def test_a_bulk_update_bypasses_the_cached_permission_grants() -> None:
         assert get_cached_user_permission_grants_or_none(1, session) is None
 
 
-async def test_a_bulk_delete_drops_the_cached_permission_grants(stored_role: Role) -> None:
+async def test_a_bulk_delete_bypasses_the_cached_permission_grants(stored_role: Role) -> None:
     async with session_scope() as other:
         cache_user_permission_grants(1, PERMISSION_GRANTS, other)
 
@@ -184,7 +184,7 @@ def _create_permission_grant_row(
 
 
 @pytest.mark.parametrize("model", _PERMISSION_GRANT_MODELS)
-async def test_a_write_to_each_permission_grant_table_drops_the_cached_permission_grants(
+async def test_a_write_to_each_permission_grant_table_bypasses_the_cached_permission_grants(
     session: AsyncSession, stored_user: User, stored_role: Role, model: type[PermissionGrantRow]
 ) -> None:
     group = Group(name="staff")
@@ -255,7 +255,9 @@ async def test_a_read_keeps_the_cached_permission_grants() -> None:
         assert get_cached_user_permission_grants_or_none(1, session) == PERMISSION_GRANTS
 
 
-async def test_an_unflushed_orm_write_drops_the_cached_permission_grants(stored_user: User, stored_role: Role) -> None:
+async def test_an_unflushed_orm_write_bypasses_the_cached_permission_grants(
+    stored_user: User, stored_role: Role
+) -> None:
     async with session_scope() as other:
         cache_user_permission_grants(1, PERMISSION_GRANTS, other)
 
@@ -267,7 +269,7 @@ async def test_an_unflushed_orm_write_drops_the_cached_permission_grants(stored_
         assert get_cached_user_permission_grants_or_none(1, other) is None
 
 
-async def test_an_unflushed_change_of_a_role_assignment_drops_the_cached_permission_grants(
+async def test_an_unflushed_change_of_a_role_assignment_bypasses_the_cached_permission_grants(
     session: AsyncSession, stored_user: User, stored_role: Role
 ) -> None:
     await add_role_assignment(session, stored_user, stored_role, GLOBAL.name, None)
@@ -281,7 +283,7 @@ async def test_an_unflushed_change_of_a_role_assignment_drops_the_cached_permiss
         assert get_cached_user_permission_grants_or_none(1, other) is None
 
 
-async def test_an_unflushed_delete_of_a_role_assignment_drops_the_cached_permission_grants(
+async def test_an_unflushed_delete_of_a_role_assignment_bypasses_the_cached_permission_grants(
     session: AsyncSession, stored_user: User, stored_role: Role
 ) -> None:
     await add_role_assignment(session, stored_user, stored_role, GLOBAL.name, None)
