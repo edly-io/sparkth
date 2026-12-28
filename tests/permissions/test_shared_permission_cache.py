@@ -50,22 +50,22 @@ TOKEN_KEY = "permissions:permission_cache_token"
 
 
 class FailingRedis(FakeRedis):
-    """An in-memory Redis that raises a Redis error on a read while ``fail_get`` is on, and on a write to a failing key.
+    """An in-memory Redis that raises a Redis error on a read or a write of a failing key.
 
     Attributes:
-        fail_get: Whether every read raises.
+        failing_get_keys: The keys a read of raises.
         failing_set_keys: The keys a write to raises.
         failed_set_keys: The keys a write to raised for, in order.
     """
 
     def __init__(self) -> None:
         super().__init__()
-        self.fail_get = False
+        self.failing_get_keys: set[str] = set()
         self.failing_set_keys: set[str] = set()
         self.failed_set_keys: list[str] = []
 
     async def get(self, key: str) -> str | None:
-        """Get the value at the key, or raise a Redis error while ``fail_get`` is on.
+        """Get the value at the key, or raise a Redis error when a read of it must fail.
 
         Args:
             key: The key to read.
@@ -74,9 +74,9 @@ class FailingRedis(FakeRedis):
             The stored value, or None when the key holds none.
 
         Raises:
-            RedisError: While ``fail_get`` is on.
+            RedisError: For a key in ``failing_get_keys``.
         """
-        if self.fail_get:
+        if key in self.failing_get_keys:
             raise RedisError("get failed")
         return await super().get(key)
 
@@ -470,11 +470,12 @@ async def test_a_session_that_wrote_permission_grants_reads_no_entry_and_stores_
     assert recording_redis.calls == []
 
 
-async def test_a_failing_read_falls_back_to_the_database(
+async def test_a_failing_entry_read_falls_back_to_the_database(
     session: AsyncSession, shared_cache_enabled: None, failing_redis: FailingRedis
 ) -> None:
     user = await make_user_with_permissions(session, [GROUP_READ.name])
-    failing_redis.fail_get = True
+    await _get_check_on_new_session(user)
+    failing_redis.failing_get_keys = {_get_entry_key(user.id)}
 
     result = await _get_check_on_new_session(user)
 
@@ -487,10 +488,10 @@ async def test_a_failing_token_read_keeps_the_token_and_the_entries(
     user = await make_user_with_permissions(session, [GROUP_READ.name])
     await _get_check_on_new_session(user)
     token = failing_redis.store[TOKEN_KEY]
-    failing_redis.fail_get = True
+    failing_redis.failing_get_keys = {TOKEN_KEY}
 
     during_the_failure = await _get_check_on_new_session(user)
-    failing_redis.fail_get = False
+    failing_redis.failing_get_keys = set()
     after_the_failure = await _get_check_on_new_session(user)
 
     assert during_the_failure == CheckResult(True, 1)
@@ -504,7 +505,7 @@ async def test_a_check_stores_no_entry_when_the_token_read_fails(
     alice = await make_user_with_permissions(session, [GROUP_READ.name])
     bob = await make_user_with_permissions(session, [GROUP_READ.name])
     await _get_check_on_new_session(alice)
-    failing_redis.fail_get = True
+    failing_redis.failing_get_keys = {TOKEN_KEY}
 
     result = await _get_check_on_new_session(bob)
 
