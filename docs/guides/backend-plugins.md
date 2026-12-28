@@ -24,14 +24,14 @@ sparkth/plugins/foo/
   __init__.py
   plugin.py         # the plugin class
   constants.py      # the plugin's constants
-  config.py         # the plugin's evironment settings
+  config.py         # each user's settings for the plugin, and any environment variables it reads
   routes.py         # the plugin's API routes
   permissions.py    # the plugin's permissions
   tools.py          # the plugin's tools
-  agent.py          # the plugin's agent to be added to Compose' team of agents
+  agent.py          # the plugin's agent to be added to Compose's team of agents
   models.py         # the plugin's database tables
   exceptions.py     # the plugin's exceptions
-  assets/           # the plugin's assests such as prompts etc
+  assets/           # the plugin's assets such as prompts etc
   locale/           # the plugin's translations
   lib/              # what other plugins may import
   tests/            # the plugin's tests
@@ -41,8 +41,8 @@ Two rules apply to every file:
 
 - The public API for sparkth's core is `sparkth.lib`. Never import directly from a core module such as `sparkth.core`, 
   `sparkth.llm`, `sparkth.rag` etc.
-- The public API for a plugin is its `lib/`, such as `sparkth.plugins.compose.lib`. Never import directly from the 
-  plugin.
+- The public API for a plugin is its `lib/`, such as `sparkth.plugins.compose.lib`. Never import any other
+  file of another plugin. A plugin can import its own files directly.
 
 ## Create a plugin
 
