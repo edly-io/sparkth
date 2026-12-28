@@ -702,6 +702,12 @@ class ScriptedChatModel(GenericFakeChatModel):
 
 
 @pytest.fixture
+def shared_cache_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Turn the shared permission cache on, with a TTL of 60 seconds."""
+    monkeypatch.setattr(get_settings(), "PERMISSION_CACHE_TTL_SECONDS", 60)
+
+
+@pytest.fixture
 def fake_redis(monkeypatch: pytest.MonkeyPatch) -> FakeRedis:
     """Route the shared ``CacheService`` to an in-memory ``FakeRedis`` for this test."""
     settings = get_settings()

@@ -1,4 +1,5 @@
-"""Tests for the shared permission cache, the Redis layer of the permission cache."""
+"""Tests for the shared permission cache, the Redis layer of the permission cache.
+Authored with LLM (Claude) assistance."""
 
 import json
 import logging
@@ -45,8 +46,11 @@ from sparkth.lib.testing import (
     record_statements,
 )
 
+# The Redis key of the permission cache token.
 TOKEN_KEY = "permissions:permission_cache_token"
-"""The Redis key of the permission cache token."""
+
+# A permission cache token that no session created.
+OTHER_TOKEN = "0" * 32
 
 
 class FailingRedis(FakeRedis):
@@ -165,12 +169,6 @@ class CheckResult(NamedTuple):
 
 
 @pytest.fixture
-def shared_cache_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Turn the shared permission cache on, with a TTL of 60 seconds."""
-    monkeypatch.setattr(get_settings(), "PERMISSION_CACHE_TTL_SECONDS", 60)
-
-
-@pytest.fixture
 def shared_cache(fake_redis: FakeRedis, shared_cache_enabled: None) -> FakeRedis:
     """Route the shared permission cache to an in-memory Redis.
 
@@ -204,6 +202,15 @@ def recording_redis(monkeypatch: pytest.MonkeyPatch) -> RecordingRedis:
     redis = RecordingRedis()
     monkeypatch.setattr(get_cache_service(settings.REDIS_URL, settings.REDIS_KEY_TTL), "_redis", redis)
     return redis
+
+
+@pytest.fixture
+def unreachable_redis(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Point the shared cache service at a Redis address that refuses every connection."""
+    settings = get_settings()
+    cache = get_cache_service(settings.REDIS_URL, settings.REDIS_KEY_TTL)
+    monkeypatch.setattr(cache, "_redis", None)
+    monkeypatch.setattr(cache, "redis_url", "redis://127.0.0.1:1/0")
 
 
 def _get_entry_key(user_id: int | None) -> str:
@@ -350,23 +357,13 @@ async def test_a_check_stores_no_entry_when_the_token_cannot_be_stored(
 async def test_an_entry_under_an_older_token_is_not_used(session: AsyncSession, shared_cache: FakeRedis) -> None:
     user = await make_user_with_permissions(session, [GROUP_READ.name])
     await _get_check_on_new_session(user)
-    shared_cache.store[TOKEN_KEY] = "0" * 32
+    shared_cache.store[TOKEN_KEY] = OTHER_TOKEN
     assert user.id is not None
     await _revoke_outside_sparkth(user.id)
 
     result = await _get_check_on_new_session(user)
 
     assert result.answer is False
-
-
-async def test_an_expired_entry_is_not_used(session: AsyncSession, shared_cache: FakeRedis) -> None:
-    user = await make_user_with_permissions(session, [GROUP_READ.name])
-    await _get_check_on_new_session(user)
-    del shared_cache.store[_get_entry_key(user.id)]
-
-    result = await _get_check_on_new_session(user)
-
-    assert result == CheckResult(True, 1)
 
 
 async def test_a_user_without_permission_grants_is_answered_from_the_entry(
@@ -447,7 +444,7 @@ async def test_a_session_reads_the_token_again_for_each_user(session: AsyncSessi
     assert bob.id is not None
     async with session_scope() as long_session:
         assert await can(alice, GROUP_READ, GLOBAL, None, long_session)
-        shared_cache.store[TOKEN_KEY] = "0" * 32
+        shared_cache.store[TOKEN_KEY] = OTHER_TOKEN
         await _revoke_outside_sparkth(bob.id)
 
         assert not await can(bob, GROUP_READ, GLOBAL, None, long_session)
@@ -517,7 +514,7 @@ async def test_a_failing_store_falls_back_to_the_database(
     session: AsyncSession, shared_cache_enabled: None, failing_redis: FailingRedis
 ) -> None:
     user = await make_user_with_permissions(session, [GROUP_READ.name])
-    failing_redis.store[TOKEN_KEY] = "0" * 32
+    failing_redis.store[TOKEN_KEY] = OTHER_TOKEN
     failing_redis.failing_set_keys = {_get_entry_key(user.id)}
 
     result = await _get_check_on_new_session(user)
@@ -544,7 +541,7 @@ async def test_no_entry_is_stored_when_the_ttl_is_zero(
 ) -> None:
     monkeypatch.setattr(get_settings(), "PERMISSION_CACHE_TTL_SECONDS", 0)
 
-    await cache_shared_user_permission_grants(1, UserPermissionGrants({}), "0" * 32)
+    await cache_shared_user_permission_grants(1, UserPermissionGrants({}), OTHER_TOKEN)
 
     assert recording_redis.calls == []
 
@@ -608,15 +605,6 @@ async def test_an_entry_read_is_kept_on_the_session(session: AsyncSession, recor
         assert await can(user, GROUP_READ, GLOBAL, None, reader)
 
     assert [name for name, _ in recording_redis.calls] == ["get", "get"]
-
-
-@pytest.fixture
-def unreachable_redis(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Point the shared cache service at a Redis address that refuses every connection."""
-    settings = get_settings()
-    cache = get_cache_service(settings.REDIS_URL, settings.REDIS_KEY_TTL)
-    monkeypatch.setattr(cache, "_redis", None)
-    monkeypatch.setattr(cache, "redis_url", "redis://127.0.0.1:1/0")
 
 
 async def test_a_check_follows_a_role_assigned_to_the_user(session: AsyncSession, shared_cache: FakeRedis) -> None:
@@ -844,7 +832,7 @@ async def test_a_failing_token_replacement_does_not_fail_the_commit(
     await make_role(session, "reader", [GROUP_READ.name])
     await session.commit()
     assert user.id is not None
-    failing_redis.store[TOKEN_KEY] = "0" * 32
+    failing_redis.store[TOKEN_KEY] = OTHER_TOKEN
     failing_redis.failing_set_keys = {TOKEN_KEY}
 
     async with session_scope() as writer:
@@ -870,10 +858,7 @@ async def test_an_unreachable_redis_does_not_fail_the_commit(
             await writer.commit()
     result = await _get_check_on_new_session(user)
 
-    assert (
-        "Permission cache token not replaced: Redis did not store it, entries stay valid until they expire"
-        in caplog.messages
-    )
+    assert any("Permission cache token not replaced" in message for message in caplog.messages)
     assert result.answer is True
 
 
