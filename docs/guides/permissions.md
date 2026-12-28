@@ -64,11 +64,16 @@ still read the old entry. A migration or a script that writes `role_assignment`,
 `group_membership` or `role_permission` directly does not replace the permission cache token. Only
 `PERMISSION_CACHE_TTL_SECONDS` covers it.
 
-A Redis failure is a miss: the check reads the database. A check is never allowed or refused because Redis failed.
-A failed read leaves the permission cache token in place, so the entries stored under it stay valid.
+A failed read from Redis is a miss: the check reads the database. It leaves the permission cache token in place, so
+the entries stored under it stay valid. When Redis refuses the new permission cache token after a commit, the old
+entries keep answering for at most `PERMISSION_CACHE_TTL_SECONDS`. During that time a revoked user can still be allowed.
+
+The shared permission cache decides access: whoever can write to Redis can store an entry that gives a user any
+permission. The permission cache token shows that an entry is current, not who wrote it. A production Redis must
+therefore require authentication.
 
 `PERMISSION_CACHE_TTL_SECONDS` is how long an entry lives in Redis. It is set in `.env`; see the
-[configuration reference](../reference/configuration.md). Setting it to `0` turns the shared permission cache off.
+[configuration guide](configuration.md). Setting it to `0` turns the shared permission cache off.
 Checks then use the session permission cache and the database only.
 
 The code lives in `sparkth/core/permissions/cache.py`.
