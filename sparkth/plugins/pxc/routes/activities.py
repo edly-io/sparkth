@@ -53,7 +53,7 @@ async def get_activity_owner_id(activity: PxcActivity = Depends(get_activity_rec
 
 @router.get(
     "/activities",
-    dependencies=[Depends(PXC_ACTIVITY_READ.require_for_object(USER, get_listed_owner_id))],
+    dependencies=[Depends(PXC_ACTIVITY_READ.require_for_object(USER, dependency=get_listed_owner_id))],
 )
 async def list_activities(
     owner_id: int = Depends(get_listed_owner_id), session: AsyncSession = Depends(get_async_session)
@@ -113,7 +113,7 @@ async def launch_activity(
 @router.delete(
     "/activities/{activity_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(PXC_ACTIVITY_DELETE.require_for_object(USER, get_activity_owner_id))],
+    dependencies=[Depends(PXC_ACTIVITY_DELETE.require_for_object(USER, dependency=get_activity_owner_id))],
 )
 async def remove_activity(
     activity_id: UUID,
