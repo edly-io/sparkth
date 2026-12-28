@@ -53,12 +53,12 @@ class AppSession(AsyncSession):
 def add_after_commit_handler(handler: AfterCommitHandler, session: SQLAlchemyAsyncSession | SQLAlchemySession) -> None:
     """Add a handler that the session awaits after each of its commits.
 
-    Adding a handler the session already holds does nothing.
+    Adding a handler the session already holds does nothing. A session other than the app's own, or the sync session
+    of one, keeps the handler and never awaits it.
 
     Args:
         handler: The async function to await after a commit. It must not raise.
-        session: The app's own session, or the sync session of one. Any other session keeps the handler and never
-            awaits it.
+        session: The app's own session, or the sync session of one.
     """
     handlers: list[AfterCommitHandler] = session.info.setdefault(AFTER_COMMIT_HANDLERS_KEY, [])
     if handler not in handlers:
