@@ -238,7 +238,7 @@ from sparkth.lib.permissions import PLUGIN_USE
 from sparkth.lib.permissions.scopes import PLUGIN
 from sparkth.plugins.foo.constants import FOO_PLUGIN_NAME
 
-router = APIRouter(dependencies=[Depends(PLUGIN_USE.require_for_object(PLUGIN, FOO_PLUGIN_NAME))])
+router = APIRouter(dependencies=[Depends(PLUGIN_USE.require_for_object(PLUGIN, object_id=FOO_PLUGIN_NAME))])
 
 
 @router.get("/hello")
