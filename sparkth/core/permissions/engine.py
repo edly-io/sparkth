@@ -1,13 +1,8 @@
-"""The read-side permission engine: resolves which grants satisfy a check.
+"""The read-side permission engine: resolves which permission grants satisfy a check.
 
-A user's roles are their own active assignments plus the assignments of any group they actively
-belong to, both matched against the same scope chain. It answers whether a permission is held
-at one scope object. It gives the role assignments that cover the objects of a scope, held at the scope
-itself or at an ancestor object. It also answers many permission checks at once. The permission checks answer from all
-of a user's permission grants. The permission grants are read from the database once for each user on a database
-session, and the later permission checks on that session reuse them. A session that has written permission grants, or
-holds a permission grant write it has not flushed, reads the database at every permission check. The write operations
-(assigning and revoking roles) never cascade and live elsewhere.
+A user's permission grants come from their own active role assignments and those of the groups they belong to.
+- A user's permission grants are read once for each database session, and later permission checks reuse them.
+- A session that has written permission grants, flushed or not, reads the database at every permission check.
 """
 
 from collections.abc import Iterable
@@ -99,15 +94,14 @@ def _get_role_assignment_permission_grants_query(
 ) -> Select[tuple[str, str, str | None]]:
     """Get the query of the permission grants that the active role assignments of one table give.
 
-    Each row of the query is a permission name, a scope name and an object id. There is one row for each permission
-    of a role assignment's role.
+    Each row of the query is a permission name, a scope name and an object id.
 
     Args:
         model: The table of role assignments to read, those of users or those of groups.
         owner: The condition that picks whose role assignments are read.
 
     Returns:
-        The query.
+        The query, with one row for each permission of each active role assignment.
     """
     return (
         select(col(RolePermission.permission), col(model.scope), col(model.scope_object_id))
@@ -121,19 +115,21 @@ def _get_user_permission_grants_subquery(user_id: int | None) -> Subquery:
 
     The permission grants come through the user's own active role assignments and those of the groups the user actively
     belongs to.
+    Each row is a permission name, a scope name and an object id. The object id is None at an objectless scope.
 
     Args:
         user_id: The user whose permission grants are selected.
 
     Returns:
-        The subquery. Each row is a permission name, a scope name and an object id, and the object id is None at an
-        objectless scope.
+        The subquery, with one row for each permission of each active role assignment.
     """
-    own_grants = _get_role_assignment_permission_grants_query(RoleAssignment, col(RoleAssignment.user_id) == user_id)
-    group_grants = _get_role_assignment_permission_grants_query(
+    own_permission_grants = _get_role_assignment_permission_grants_query(
+        RoleAssignment, col(RoleAssignment.user_id) == user_id
+    )
+    group_permission_grants = _get_role_assignment_permission_grants_query(
         GroupRoleAssignment, col(GroupRoleAssignment.group_id).in_(_active_membership_group_ids(user_id))
     )
-    return own_grants.union_all(group_grants).subquery()
+    return own_permission_grants.union_all(group_permission_grants).subquery()
 
 
 async def _get_user_permission_grants_from_database(user_id: int | None, session: AsyncSession) -> UserPermissionGrants:
@@ -179,7 +175,7 @@ async def _get_user_permission_grants(user_id: int | None, session: AsyncSession
     Returns:
         The user's permission grants.
     """
-    permission_grants = await get_cached_user_permission_grants_or_none(user_id, session)
+    permission_grants = get_cached_user_permission_grants_or_none(user_id, session)
     if permission_grants is not None:
         return permission_grants
     token = await get_permission_cache_token_or_none(session)
@@ -187,7 +183,7 @@ async def _get_user_permission_grants(user_id: int | None, session: AsyncSession
     if permission_grants is None:
         permission_grants = await _get_user_permission_grants_from_database(user_id, session)
         await cache_shared_user_permission_grants(user_id, permission_grants, token)
-    await cache_user_permission_grants(user_id, permission_grants, session)
+    cache_user_permission_grants(user_id, permission_grants, session)
 
     return permission_grants
 

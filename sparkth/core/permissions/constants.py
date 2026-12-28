@@ -21,17 +21,17 @@ SESSION_PERMISSION_CACHE_KEY = "session_permission_cache"
 # Key in the session's `info` dictionary: True once the session has written permission grants (the mark).
 PERMISSION_GRANTS_WRITTEN_MARK_KEY = "permission_grants_written"
 
+# The Redis key the permission cache token is stored under.
 PERMISSION_CACHE_TOKEN_CACHE_KEY = "permissions:permission_cache_token"
-"""The Redis key the permission cache token is stored under."""
 
+# The start of the Redis key of a user's entry: this prefix, a colon and the user id.
 USER_PERMISSION_GRANTS_CACHE_PREFIX = "permissions:user_permission_grants"
-"""The start of the Redis key of a user's entry: this prefix, a colon and the user id."""
 
+# How many times a new permission cache token is written to Redis before the replacement is given up.
 PERMISSION_CACHE_TOKEN_REPLACE_ATTEMPTS = 3
-"""How many times a new permission cache token is written to Redis before the replacement is given up."""
 
+# The value stored at the key of the token while a permission grant write commits. No token can equal it.
 PERMISSION_CACHE_WRITE_IN_PROGRESS_VALUE = "write-in-progress"
-"""The value stored at the key of the token while a permission grant write commits. No token can equal it."""
 
+# How many seconds the write-in-progress value lives in Redis when nothing overwrites it.
 PERMISSION_CACHE_WRITE_IN_PROGRESS_TTL_SECONDS = 5
-"""How many seconds the write-in-progress value lives in Redis when nothing overwrites it."""

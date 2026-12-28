@@ -20,6 +20,7 @@ from sparkth.lib.testing import (
     AuditEventsFetcher,
     add_role_assignment,
     assign_through_group,
+    count_permission_grant_queries,
     grant_permissions,
     login_as,
     make_role,
@@ -380,11 +381,8 @@ async def test_list_roles_does_not_n_plus_1_on_permissions(client: AsyncClient, 
         response = await client.get("/api/v1/permissions/roles")
 
     assert response.status_code == 200
-    role_permission_selects = [
-        s for s in statements if s.lstrip().lower().startswith("select") and "role_permission" in s.lower()
-    ]
     # One permission-gate check (can()) + one batched grants query — not one grants query per role.
-    assert len(role_permission_selects) <= 2, role_permission_selects
+    assert count_permission_grant_queries(statements) <= 2
 
 
 def test_build_role_response_without_id_raises() -> None:

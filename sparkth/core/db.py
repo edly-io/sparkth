@@ -33,15 +33,15 @@ class AppSession(AsyncSession):
     """The database session of the app, which awaits its before-commit and after-commit handlers when it commits.
 
     A commit flushes, awaits the before-commit handlers, commits, then awaits the after-commit handlers.
-    - Each list of handlers is awaited in the order of registration.
+    - Each list of handlers is awaited in the order the handlers were added.
     - A flush that raises awaits no handler and the exception propagates.
     - A commit that raises after the flush awaits no after-commit handler and the exception propagates.
     - A rollback awaits no handler.
-    - Handlers stay registered, so every later commit awaits them again.
+    - The session keeps its handlers, so every later commit awaits them again.
     - A handler must not raise: it handles and logs its own errors.
     - A before-commit handler that raises makes the commit raise that error, with nothing committed.
     - An after-commit handler that raises makes the commit raise that error, although the data is already committed.
-    - The handlers after the one that raised are not awaited for that commit.
+    - The handlers added after the one that raised are not awaited for that commit.
 
     A commit made by leaving an ``async with session.begin():`` block does not pass through ``commit()``, so it
     awaits no handler.
@@ -50,7 +50,7 @@ class AppSession(AsyncSession):
     async def commit(self) -> None:
         """Flush, await each before-commit handler, commit the transaction, then await each after-commit handler.
 
-        Each list of handlers is awaited in the order of registration. A flush that raises awaits no handler.
+        Each list of handlers is awaited in the order the handlers were added.
         """
         await self.flush()
         for handler in self.info.get(BEFORE_COMMIT_HANDLERS_KEY, []):
@@ -63,14 +63,14 @@ class AppSession(AsyncSession):
 def _add_commit_handler(
     handler: CommitHandler, handlers_key: str, session: SQLAlchemyAsyncSession | SQLAlchemySession
 ) -> None:
-    """Register a handler in one of the session's lists of commit handlers.
+    """Add a handler to one of the session's lists of commit handlers.
 
-    Registering a handler the list already holds does nothing.
+    Adding a handler the list already holds does nothing.
 
     Args:
         handler: The async function to add to the list.
         handlers_key: The key of the list in the session's ``info``.
-        session: The session to register it on, either the async session or its sync session.
+        session: The app's own session, or the sync session of one.
     """
     handlers: list[CommitHandler] = session.info.setdefault(handlers_key, [])
     if handler not in handlers:
@@ -78,29 +78,27 @@ def _add_commit_handler(
 
 
 def add_before_commit_handler(handler: CommitHandler, session: SQLAlchemyAsyncSession | SQLAlchemySession) -> None:
-    """Register a handler that the session awaits before each of its commits, once the flush is done.
+    """Add a handler that the session awaits before each of its commits, once the flush is done.
 
-    Registering a handler the session already holds as a before-commit handler does nothing. The handler must not
-    raise: it handles and logs its own errors. When it raises, the commit raises that error with nothing committed,
-    and the handlers after it are not awaited.
+    Adding a handler the session already holds as a before-commit handler does nothing. A session that is not the
+    app's own keeps the handler and never awaits it.
 
     Args:
-        handler: The async function to await before a commit, which handles and logs its own errors.
-        session: The session to register it on, either the async session or its sync session.
+        handler: The async function to await before a commit. It must not raise.
+        session: The app's own session, or the sync session of one.
     """
     _add_commit_handler(handler, BEFORE_COMMIT_HANDLERS_KEY, session)
 
 
 def add_after_commit_handler(handler: CommitHandler, session: SQLAlchemyAsyncSession | SQLAlchemySession) -> None:
-    """Register a handler that the session awaits after each of its commits.
+    """Add a handler that the session awaits after each of its commits.
 
-    Registering a handler the session already holds as an after-commit handler does nothing. The handler must not
-    raise: it handles and logs its own errors. When it raises, the commit raises that error after the data is
-    committed, and the handlers registered after it are not awaited.
+    Adding a handler the session already holds as an after-commit handler does nothing. A session that is not the
+    app's own keeps the handler and never awaits it.
 
     Args:
-        handler: The async function to await after a commit, which handles and logs its own errors.
-        session: The session to register it on, either the async session or its sync session.
+        handler: The async function to await after a commit. It must not raise.
+        session: The app's own session, or the sync session of one.
     """
     _add_commit_handler(handler, AFTER_COMMIT_HANDLERS_KEY, session)
 
@@ -112,11 +110,7 @@ _engine: AsyncEngine | None = None
 
 
 def get_engine() -> AsyncEngine:
-    """Return the process-wide async engine, building it on first use.
-
-    All database access reaches the engine through this function, by way of the public session API, and not through
-    a module-level constant. The engine is resolved when the function is called, so the test suite can put in its
-    own engine for each test.
+    """Return the process-wide async engine of the app database, building it on first use.
 
     Returns:
         The process-wide async engine.
@@ -131,15 +125,8 @@ def get_engine() -> AsyncEngine:
 async def open_session(expire_on_commit: bool = False) -> AsyncGenerator[AppSession, None]:
     """Open the app's database session on the shared, process-wide engine.
 
-    Use it as an ``async with`` context: the session is closed when the block exits. A commit flushes,
-    awaits the session's before-commit handlers, commits, then awaits its after-commit handlers.
-
-    This is the single low-level session provider underneath the public session API. Application code and plugins
-    take their session from that API, both outside a request and through the request dependency, and do not call
-    this function directly.
-
-    It is a separate function because the test suite replaces it. The public session API looks it up each time it
-    is called, so one replacement reaches every caller, including a caller that imported the public helper by value.
+    A commit of the session flushes, awaits its before-commit handlers, commits, then awaits its after-commit
+    handlers. The session is closed when the ``async with`` block exits.
 
     Args:
         expire_on_commit: Whether the session expires its loaded objects after a commit. Defaults to False.
