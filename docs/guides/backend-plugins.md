@@ -10,7 +10,7 @@ the browser.
 
 | Term               | Meaning                                                                                                      |
 |--------------------|--------------------------------------------------------------------------------------------------------------|
-| **Plugin**         | A plugable feature that can be turned on and off. It has a backend part, and often a frontend part.          |
+| **Plugin**         | A pluggable feature that can be turned on and off. It has a backend part, and often a frontend part.         |
 | **Core**           | The part of Sparkth that belongs to no plugin, in `sparkth/core/`.                                           |
 | **Public library** | The code that plugins may import: `sparkth/lib/` for core, and `sparkth/plugins/<plugin>/lib/` for a plugin. |
 | **Hook**           | A place where core or a plugin lets other plugins add something, such as a tool for the AI to call.          |
@@ -594,8 +594,8 @@ reads them all with `FOO_TEMPLATES.iter_items()`, which returns each item with t
 
 ## Compose agents
 
-Compose is the AI assitant of Sparkth. If the plugin being developed should be acessible by this AI assistant, it needs 
-to define a agent for itself and add it to compose's team of agents. A plugin has at most one agent:
+Compose is the AI assistant of Sparkth. If the plugin being developed should be accessible by this AI assistant, it
+needs to define an agent for itself and add it to Compose's team of agents. A plugin has at most one agent:
 
 ```python
 # sparkth/plugins/foo/agent.py
