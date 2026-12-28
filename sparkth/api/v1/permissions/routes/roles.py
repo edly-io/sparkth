@@ -33,7 +33,7 @@ from sparkth.lib.permissions import (
     get_scope_object_ids,
     object_id_str_to_int,
 )
-from sparkth.lib.permissions.scopes import ROLE, PermissionScopeObject
+from sparkth.lib.permissions.scopes import GLOBAL, ROLE, PermissionScopeObject
 
 router = APIRouter()
 
@@ -99,7 +99,7 @@ async def list_roles(
     "",
     response_model=RoleResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(ROLE_CREATE.require_globally()), Depends(ROLE_UPDATE.require_globally())],
+    dependencies=[Depends(ROLE_CREATE.require(GLOBAL)), Depends(ROLE_UPDATE.require(GLOBAL))],
 )
 async def create_role(payload: RoleCreate, session: AsyncSession = Depends(get_async_session)) -> RoleResponse:
     """Create a role, granting it its permissions in the same transaction.

@@ -232,14 +232,6 @@ class Permission:
         permission_scope.validate_names_object(scope_param is not None)
         return self._require_permission(permission_scope, scope_param, None)
 
-    def require_globally(self) -> Callable[..., Awaitable[User]]:
-        """Return a FastAPI dependency enforcing this permission at the GLOBAL scope.
-
-        The dependency resolves the current user, checks the permission with no scope object
-        id, returns the authenticated ``User`` on success, and raises 403 otherwise.
-        """
-        return self._require_permission(GLOBAL, None, None)
-
     def require_for_object(
         self,
         permission_scope: PermissionScope,

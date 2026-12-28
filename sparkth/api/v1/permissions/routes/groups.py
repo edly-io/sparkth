@@ -37,7 +37,7 @@ from sparkth.lib.permissions import (
     get_scope_object_ids,
     object_id_str_to_int,
 )
-from sparkth.lib.permissions.scopes import GROUP, PermissionScopeObject
+from sparkth.lib.permissions.scopes import GLOBAL, GROUP, PermissionScopeObject
 from sparkth.services.users.service import get_user
 
 router = APIRouter()
@@ -86,7 +86,7 @@ async def list_groups(
     "",
     response_model=GroupResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(GROUP_CREATE.require_globally())],
+    dependencies=[Depends(GROUP_CREATE.require(GLOBAL))],
 )
 async def create_group(payload: GroupCreate, session: AsyncSession = Depends(get_async_session)) -> GroupResponse:
     """Create a group. Returns the details of the created group."""
