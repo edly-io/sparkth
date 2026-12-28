@@ -21,6 +21,7 @@ from sparkth.plugins.compose.constants import (
     MAX_PLAN_STEPS,
     MAX_STEPS_PER_TURN,
     PLAN_TASK_MAX_CHARS,
+    PLAN_WAITING_NOTICE,
     PLANNER_DIRECT_REQUEST,
     PLANNER_STEP_REQUEST,
     PROPOSED_CALL_FENCE,
@@ -32,6 +33,7 @@ from sparkth.plugins.compose.constants import (
     REJECT_SECOND_PLAN,
     REJECT_STEP_AFTER_PLAN,
     REJECT_STEP_NOT_NEXT,
+    REJECT_STEP_WHILE_PLAN_WAITS,
     REPORT_STEP_OUTCOME_CALLBACK_NAME,
     STEP_FAILED_NOTE,
     STEP_RESULT_HEADING,
@@ -1248,22 +1250,142 @@ class TestAPlanFromAnEarlierMessage:
         result = next(m for m in messages if isinstance(m, ToolMessage))
         assert result.artifact == StepResult("That is all I could do.", StepOutcome.FAILED)
 
-    async def test_the_step_after_one_its_agent_returned_to_the_planner_may_run(self) -> None:
-        """The agent let go of its step, so the planner decides what runs next."""
+    async def test_none_of_its_steps_runs_after_an_agent_returned_the_message_to_the_planner(self) -> None:
+        """The message is about something else, so the plan waits for the whole turn."""
         planner_model = _planner_model(
             AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write the lesson", step=1)]),
             AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "Build the activity", "call_2", step=2)]),
+            AIMessage("That isn't something I can help with."),
         )
         stub_model = ScriptedChatModel(messages=iter([returned_to_planner_step()]))
-        other_model = RecordingChatModel(messages=iter([finished_step("Here is the activity.")]))
+        other_model = RecordingChatModel(messages=iter([]))
         reported: list[dict[str, Any]] = []
 
-        await _run(
+        messages = await _run(
             planner_model, *_both_agents(stub_model, other_model), existing_plan=WRITE_THEN_BUILD, reported=reported
         )
 
-        assert len(other_model.seen) == 1
-        assert _plan_steps(reported) == [(1, False), (2, False), (2, True)]
+        assert _rejected(messages, OTHER_AGENT.name) == [REJECT_STEP_WHILE_PLAN_WAITS]
+        assert other_model.seen == []
+        assert _plan_steps(reported) == [(1, False)]
+
+    @pytest.mark.parametrize("agent_in_progress", [STUB_AGENT.name, None], ids=["step_in_progress", "no_step"])
+    async def test_the_author_is_told_it_waits_after_another_agent_answered_a_message_about_something_else(
+        self, agent_in_progress: str | None
+    ) -> None:
+        """The plan stays at its step, whether or not that step's agent returned the message first."""
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "List the courses", "call_2")]), AIMessage("")
+        )
+        stub_model = ScriptedChatModel(messages=iter([returned_to_planner_step()]))
+        other_model = ScriptedChatModel(messages=iter([finished_step("Here are the courses.")]))
+        reported: list[dict[str, Any]] = []
+
+        messages = await _run(
+            planner_model,
+            *_both_agents(stub_model, other_model),
+            existing_plan=WRITE_THEN_BUILD,
+            reported=reported,
+            agent_in_progress=agent_in_progress,
+        )
+
+        assert _step_results(messages)[-1] == _step("Here are the courses.")
+        assert messages[-1].text == PLAN_WAITING_NOTICE.format(number=1, total=2, task="Write the lesson")
+        assert _plan_steps(reported) == ([(1, False)] if agent_in_progress else [])
+
+    async def test_the_author_is_told_the_step_it_waits_at_after_one_of_its_steps_ran_in_the_turn(self) -> None:
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write the lesson", step=1)]),
+            AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "Build the activity", "call_2", step=2)]),
+            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "List the courses", "call_3")]),
+            AIMessage(""),
+        )
+        stub_model = ScriptedChatModel(
+            messages=iter([finished_step("Here is the lesson."), finished_step("Here are the courses.")])
+        )
+        other_model = ScriptedChatModel(messages=iter([returned_to_planner_step()]))
+
+        messages = await _run(planner_model, *_both_agents(stub_model, other_model), existing_plan=WRITE_THEN_BUILD)
+
+        assert messages[-1].text == PLAN_WAITING_NOTICE.format(number=2, total=2, task="Build the activity")
+
+    @pytest.mark.parametrize(
+        ("planner_replies", "stub_reply", "other_reply"),
+        [
+            ([AIMessage("You're welcome!")], AIMessage(""), AIMessage("")),
+            (
+                [AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "List the courses")])],
+                AIMessage(""),
+                AIMessage(CHOICES),
+            ),
+            (
+                [
+                    AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Name the course")]),
+                    AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "List the courses", "call_2")]),
+                ],
+                finished_step("Call it Biscuit."),
+                AIMessage(CHOICES),
+            ),
+            (
+                [
+                    AIMessage("", tool_calls=[{"name": DROP_PLAN_TOOL_NAME, "args": {}, "id": "drop"}]),
+                    AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "List the courses")]),
+                    AIMessage(""),
+                ],
+                AIMessage(""),
+                finished_step("Here are the courses."),
+            ),
+            (
+                [
+                    AIMessage("", tool_calls=[_plan((STUB_AGENT.name, "Name it"), (OTHER_AGENT.name, "List them"))]),
+                    AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Name it", step=1)]),
+                    AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "List them", "call_2", step=2)]),
+                    AIMessage(""),
+                ],
+                finished_step("Call it Biscuit."),
+                finished_step("Here are the courses."),
+            ),
+            (
+                [
+                    AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write the lesson", step=1)]),
+                    AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "Build the activity", "call_2", step=2)]),
+                    AIMessage("I can't help with that."),
+                ],
+                finished_step("Here is the lesson."),
+                returned_to_planner_step(),
+            ),
+        ],
+        ids=[
+            "no_agent_worked",
+            "the_agent_waits_for_the_author",
+            "a_later_agent_waits_for_the_author",
+            "the_plan_was_dropped",
+            "the_turn_showed_a_plan",
+            "only_its_own_step_ran",
+        ],
+    )
+    async def test_the_author_is_not_told_it_waits(
+        self, planner_replies: list[AIMessage], stub_reply: AIMessage, other_reply: AIMessage
+    ) -> None:
+        stub_model = ScriptedChatModel(messages=iter([stub_reply]))
+        other_model = ScriptedChatModel(messages=iter([other_reply]))
+
+        messages = await _run(
+            _planner_model(*planner_replies), *_both_agents(stub_model, other_model), existing_plan=WRITE_THEN_BUILD
+        )
+
+        notice_start = PLAN_WAITING_NOTICE.partition("{")[0]
+        assert not [message.text for message in messages if message.text.startswith(notice_start)]
+
+    async def test_the_author_is_not_told_it_waits_when_the_turn_carried_it_on(self) -> None:
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write the lesson", step=1)]), AIMessage("")
+        )
+        stub_model = ScriptedChatModel(messages=iter([finished_step("Here is the lesson.")]))
+
+        messages = await _run(planner_model, *_both_agents(stub_model), existing_plan=WRITE_THEN_BUILD)
+
+        assert messages[-1].text == ""
 
     @pytest.mark.parametrize("step", [None, 1], ids=["outside_a_plan", "in_a_plan"])
     async def test_a_call_to_the_agent_that_returned_the_message_is_rejected(self, step: int | None) -> None:
