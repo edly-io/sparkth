@@ -1,16 +1,14 @@
 """The permission cache: a user's permission grants, kept for one database session and shared through Redis.
 
-- The session permission cache remembers the permission grants of each user for the life of one database session.
-- The shared permission cache keeps an entry of each user's permission grants in Redis, for every session of every
-  process.
-- An entry holds the permission cache token it was stored under and is used only while that token is still the one
-  in Redis. A missing token is replaced by a new one, which matches no stored entry.
-- A session that writes permission grants is marked, and a marked session is answered by the database only, with
-  no Redis call.
-- A session that has written permission grants replaces the permission cache token after each of its commits, which
-  turns every entry into a miss.
+- The session permission cache keeps each user's permission grants for one database session.
+- The shared permission cache keeps one entry per user in Redis, for every session of every process.
+- An entry holds the permission cache token it was stored under, and is used only while Redis still holds that token.
+- A missing token is replaced by a new one, which matches no stored entry.
+- A session that writes permission grants is marked: it reads the database only, and its checks make no Redis call.
+- A session that has written permission grants replaces the token after each of its commits, so every entry misses.
 - The mark is never cleared, not by a savepoint rollback, a rollback or a commit.
-- Redis that fails to answer or to store leaves the answer to the database.
+- A failed read from Redis, or an entry in another form or under another token, leaves the answer to the database.
+- When Redis refuses a new token after a commit, the old entries stay valid until they expire.
 
 Authored with LLM (Claude) assistance.
 """
@@ -91,8 +89,7 @@ def _get_permission_grants_from_entry_or_none(
         user_id: The user the entry belongs to, named in the log.
 
     Returns:
-        The user's permission grants, or None when there is no entry, it is not in the expected form, or it carries
-        another token.
+        The permission grants, or None when the entry is missing, not in the expected form, or under another token.
     """
     if raw_entry is None:
         return None
@@ -112,8 +109,10 @@ async def get_permission_cache_token_or_none(session: AsyncSession) -> str | Non
     """Get the permission cache token a session uses the shared permission cache with.
 
     - The token is read from Redis at every call. A missing token is created, and a new token matches no entry.
-    - There is no token when the TTL setting is 0 or less, when the session carries the mark or holds an unflushed
-      permission grant write, when the read from Redis fails, or when Redis has no token and does not store a new one.
+    - There is no token when the TTL setting is 0 or less.
+    - There is no token when the session carries the mark.
+    - There is no token when the session holds an unflushed permission grant write.
+    - There is no token when the read gives none and no new one is stored. A token Redis still holds stays in place.
 
     Args:
         session: The database session that wants to use the shared permission cache.
@@ -141,12 +140,10 @@ async def get_shared_user_permission_grants_or_none(
 
     Args:
         user_id: The user whose permission grants are wanted.
-        permission_cache_token: The token the user's entry must carry, None when the shared permission cache is not
-            in use.
+        permission_cache_token: The token the entry must carry, or None when the shared permission cache is not in use.
 
     Returns:
-        The user's permission grants, or None when there is no token or the user has no entry in the expected form
-        under it.
+        The permission grants, or None when there is no token or no valid entry under it.
     """
     if permission_cache_token is None:
         return None
@@ -166,8 +163,7 @@ async def cache_shared_user_permission_grants(
     Args:
         user_id: The user the permission grants belong to.
         permission_grants: The user's permission grants.
-        permission_cache_token: The token read before the permission grants were read from the database, None when the
-            shared permission cache is not in use.
+        permission_cache_token: The token read before the database read, or None for no shared permission cache.
     """
     settings = get_settings()
     if permission_cache_token is None or settings.PERMISSION_CACHE_TTL_SECONDS <= 0:
@@ -187,10 +183,8 @@ async def replace_permission_cache_token() -> None:
     """Store a new permission cache token in Redis, which turns every entry into a miss.
 
     - Nothing happens when the TTL setting is 0 or less.
-    - A Redis that refuses the write or cannot be reached is logged and nothing is raised. Entries stay valid until
-      they expire.
-
-    A user's permission grants are read from the database again once every entry is a miss.
+    - A write that Redis refuses, or a Redis that cannot be reached, is logged and nothing is raised.
+    - The entries then stay valid until they expire.
     """
     settings = get_settings()
     if settings.PERMISSION_CACHE_TTL_SECONDS <= 0:
