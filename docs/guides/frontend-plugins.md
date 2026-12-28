@@ -321,7 +321,7 @@ automatically and checks it against the plugin's own `src/`, and
 `frontend/tests/core/i18n/messages.test.ts` enforces the namespace containment.
 In component tests, pass the plugin catalog to the intl helper from `@/lib/testing/intl`:
 `renderWithIntl(<ExamplePlugin />, exampleEn)`. See the
-[translations guide](translations.md#plugin-catalogs) for the full picture.
+[translations guide](translations.md#translate-a-plugin) for the full picture.
 
 ## Import Rules
 
