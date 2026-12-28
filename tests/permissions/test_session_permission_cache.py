@@ -514,9 +514,3 @@ async def test_a_second_session_sees_a_change_the_first_committed(session: Async
 
     async with session_scope() as new_reader:
         assert await can(user, GROUP_READ, GLOBAL, None, new_reader)
-
-
-async def test_can_at_an_object_bearing_scope_without_a_path(session: AsyncSession) -> None:
-    user = await make_user_with_permissions(session, [GROUP_READ.name], GROUP.name, "7")
-    async with session_scope() as reader:
-        assert not await can(user, GROUP_READ, GROUP, None, reader)

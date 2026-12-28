@@ -418,6 +418,11 @@ async def test_can_at_a_single_segment_path_ignores_object_bearing_grants_on_anc
     assert await can(user, Permission("quiz.grade"), QUIZ, "quiz:777", session) is False
 
 
+async def test_can_denies_at_an_object_bearing_scope_without_a_path(session: AsyncSession) -> None:
+    user = await grant_at(session, "alice", "quiz.grade", "quiz", "777")
+    assert await can(user, Permission("quiz.grade"), QUIZ, None, session) is False
+
+
 async def test_can_still_cascades_global_grant_with_path(session: AsyncSession) -> None:
     user = await grant_at(session, "alice", "quiz.grade", "global", None)
     assert await can(user, Permission("quiz.grade"), QUIZ, QUIZ_PATH, session) is True
