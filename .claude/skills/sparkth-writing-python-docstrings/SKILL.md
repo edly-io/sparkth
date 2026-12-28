@@ -1,6 +1,6 @@
 ---
 name: sparkth-writing-python-docstrings
-description: Use when writing doc-string in python code. This is a complete guide for writing doc-strings for functions, classes and modules in python.
+description: Use when writing doc-string in python code. This is a complete guide for writing doc-strings for functions, classes and modules in python, and the comment above a constant.
 ---
 
 # Doc-Strings
@@ -8,7 +8,8 @@ A docstring should only say what the function/class/module does. It should not h
 its callers such as who calls it, where it is used or what a caller does with the result.
 
 ## i. Structure of Doc-String
-Following are the structures for writing doc-strings for functions, classes and modules.
+Following are the structures for writing doc-strings for functions, classes and modules, and the comment above a
+constant.
 
 ### a. Function Doc-String
 - The first line should a clear and easy to understand line about WHAT THE FUNCTION DOES, up to a maximum of 120 
@@ -90,6 +91,20 @@ Following is a skeleton of how a class doc-string should look like:
 - Scenario B: Happens when situation B happens (max 120 chars).
 ...
 """
+```
+
+### d. Constant Comment
+A constant has no doc-string. It is described by a comment.
+
+- Write one `#` comment line directly above the constant, about WHAT THE CONSTANT HOLDS, up to a maximum of 120
+  characters.
+- NEVER write a string below the constant to describe it.
+- The rules in section ii also apply to this comment.
+
+Following is a skeleton of a constant comment:
+```python
+# Clear and easy to understand line about WHAT THE CONSTANT HOLDS (max 120 chars).
+CONSTANT_NAME = "value"
 ```
 
 ## ii. Rules for Every Doc-String
@@ -176,6 +191,12 @@ Reads return only active assignments.
 """
 ```
 
+7. A constant:
+```python
+# Joins the segments of a scope path, root first (org:5/course:123).
+SCOPE_PATH_SEPARATOR = "/"
+```
+
 ### b. Examples of Bad Doc-strings
 1. Machine-sounding sentences, and missing sections:
 ```python
@@ -207,4 +228,9 @@ def get_active_role_names(session: AsyncSession, user_id: int) -> list[str]:
     Returns:
         A list of strings.
     """
+```
+4. A constant described by a string below it, instead of a comment above it:
+```python
+SCOPE_PATH_SEPARATOR = "/"
+"""Joins the segments of a scope path, root first (org:5/course:123)."""
 ```
