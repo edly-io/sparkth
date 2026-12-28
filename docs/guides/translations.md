@@ -50,7 +50,7 @@ GREETING = lazy_gettext("Hello!")
 LABEL = gettext_noop("Create foos")
 
 
-def build_foo_messages(name: str) -> list[str]:
+def create_foo_messages(name: str) -> list[str]:
     return [
         _("Foo not found: {name}").format(name=name),
         str(GREETING),
