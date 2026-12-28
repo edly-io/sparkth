@@ -278,6 +278,11 @@ from another plugin is that via the exporting plugin's public library, NEVER fro
 The API importing directly from the core is STRICTLY PROHIBITED. The API (at `sparkth/api/`) should only import core 
 utilities via the public library.
 
+### v. Placement of Imports
+- ALWAYS place every import at the top of the file, with the rest of the imports. This applies to tests as well.
+- NEVER import inside a function, a method or a class, or in the middle of a file.
+- The only exception is an import that is circular at the top of the file. Mark it with a 1-line comment that says so.
+
 
 ## 6. Exports
 
