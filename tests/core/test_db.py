@@ -4,6 +4,7 @@ import inspect
 from functools import partial
 
 import pytest
+from sqlalchemy import event
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlmodel import select
@@ -142,8 +143,6 @@ async def test_a_handler_that_raises_fails_the_commit_after_the_rows_are_committ
 
 
 async def test_a_handler_registered_from_a_session_listener_is_awaited(session: AsyncSession) -> None:
-    from sqlalchemy import event
-
     calls: list[str] = []
     register_handler = partial(_register_handler, partial(_record_call, calls))
 
