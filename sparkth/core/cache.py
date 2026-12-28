@@ -7,6 +7,7 @@ from redis.exceptions import ConnectionError as RedisConnectionError
 from redis.exceptions import RedisError
 from redis.exceptions import TimeoutError as RedisTimeoutError
 
+from sparkth.core.constants import REDIS_SOCKET_TIMEOUT_SECONDS
 from sparkth.lib.log import get_logger
 
 logger = get_logger(__name__)
@@ -21,12 +22,18 @@ class CacheService:
         self._redis: aioredis.Redis | None = None
 
     async def connect(self) -> None:
+        """Open the Redis client if it is not open yet.
+
+        The client gives up on a connection or a command after ``REDIS_SOCKET_TIMEOUT_SECONDS``.
+        """
         if self._redis is None:
             try:
                 self._redis = await aioredis.from_url(
                     self.redis_url,
                     encoding="utf-8",
                     decode_responses=True,
+                    socket_timeout=REDIS_SOCKET_TIMEOUT_SECONDS,
+                    socket_connect_timeout=REDIS_SOCKET_TIMEOUT_SECONDS,
                 )
                 logger.info("Connected to Redis successfully")
             except (RedisConnectionError, RedisTimeoutError) as e:
@@ -39,18 +46,37 @@ class CacheService:
             self._redis = None
             logger.info("Disconnected from Redis")
 
-    async def get(self, key: str) -> str | None:
-        """Return the value stored at ``key``, or ``None`` when it is missing.
+    async def _get_client_or_raise(self) -> aioredis.Redis:
+        """Get the Redis client, opening it first when it is not open yet.
 
-        A Redis error is logged and swallowed, and ``None`` is returned.
+        Returns:
+            The open Redis client.
+
+        Raises:
+            RuntimeError: No client is open after connecting.
         """
         await self.connect()
 
         if self._redis is None:
             raise RuntimeError("Failed to establish Redis connection")
 
+        return self._redis
+
+    async def get(self, key: str) -> str | None:
+        """Get the value stored at a key.
+
+        A Redis error is logged and swallowed.
+
+        Args:
+            key: The key to read.
+
+        Returns:
+            The value, or None when the key is missing or Redis failed.
+        """
+        client = await self._get_client_or_raise()
+
         try:
-            value: bytes | str | None = await self._redis.get(key)
+            value: bytes | str | None = await client.get(key)
             # The client is created with decode_responses=True, so values come back as str.
             if isinstance(value, bytes):
                 return value.decode("utf-8")
@@ -59,34 +85,47 @@ class CacheService:
             logger.warning(f"Cache get failed for key '{key}': {e}")
             return None
 
-    async def set(self, key: str, value: str, ttl: int | None = None) -> bool:
-        """Store ``value`` at ``key`` for ``ttl`` seconds and return ``True``.
+    async def set(self, key: str, value: str, ttl: int | None = None, *, only_if_missing: bool = False) -> bool:
+        """Store a value at a key for a limited time.
 
-        A ``ttl`` of ``None`` or ``0`` falls back to the default TTL. A Redis error is logged and
-        swallowed, and ``False`` is returned.
+        - A key that already holds a value keeps it when ``only_if_missing`` is set.
+        - A Redis error is logged and swallowed.
+
+        Args:
+            key: The key to store the value at.
+            value: The value to store.
+            ttl: The seconds to keep the value. None or 0 falls back to the default TTL.
+            only_if_missing: Whether to store the value only when the key holds none. Defaults to False.
+
+        Returns:
+            True when the value was stored, False when the key kept its value or Redis failed.
         """
-        if not self._redis:
-            await self.connect()
+        client = await self._get_client_or_raise()
 
         ttl = ttl or self.default_ttl
 
         try:
-            await self._redis.set(key, value, ex=ttl)  # type: ignore
-            return True
+            stored = await client.set(key, value, ex=ttl, nx=only_if_missing)
+            return bool(stored)
         except RedisError as e:
             logger.warning(f"Cache set failed for key '{key}': {e}")
             return False
 
     async def delete(self, key: str) -> bool:
-        """Remove ``key`` and return ``True`` if a value was removed, ``False`` if none was stored.
+        """Remove a key and its value.
 
-        A Redis error is logged and swallowed, and ``False`` is returned.
+        A Redis error is logged and swallowed.
+
+        Args:
+            key: The key to remove.
+
+        Returns:
+            True when a value was removed, False when the key held none or Redis failed.
         """
-        if not self._redis:
-            await self.connect()
+        client = await self._get_client_or_raise()
 
         try:
-            result = await self._redis.delete(key)  # type: ignore
+            result = await client.delete(key)
             res: bool = result > 0
             return res
         except RedisError as e:
@@ -94,11 +133,20 @@ class CacheService:
             return False
 
     async def exists(self, key: str) -> bool:
-        if not self._redis:
-            await self.connect()
+        """Check whether a key holds a value.
+
+        A Redis error is logged and swallowed.
+
+        Args:
+            key: The key to check.
+
+        Returns:
+            True when it does, False when it does not or Redis failed.
+        """
+        client = await self._get_client_or_raise()
 
         try:
-            result = await self._redis.exists(key)  # type: ignore
+            result = await client.exists(key)
             res: bool = result > 0
             return res
         except RedisError as e:

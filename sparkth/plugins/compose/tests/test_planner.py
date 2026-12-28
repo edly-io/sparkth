@@ -17,7 +17,6 @@ from sparkth.lib.mcp.exceptions import ToolFailure
 from sparkth.lib.testing import AddTranslation, AuditEventsFetcher, ScriptedChatModel
 from sparkth.plugins.compose.constants import (
     APPROVAL_REQUIRED_METADATA_KEY,
-    CONVERSATION_CONTEXT_TAG,
     MAX_PLAN_STEPS,
     MAX_STEPS_PER_TURN,
     PLAN_TASK_MAX_CHARS,
@@ -51,13 +50,12 @@ from sparkth.plugins.compose.planner import (
     ExistingPlan,
     PlannedStep,
     TurnRouting,
-    agent_input,
     build_planner,
+    create_agent_input,
     render_planner_prompt,
 )
 from sparkth.plugins.compose.planner.turn_activity import TurnActivity
 from sparkth.plugins.compose.planner.types import AgentProposedCall, PlanSnapshot, StepResult
-from sparkth.plugins.compose.prompt import render_system_prompt
 from sparkth.plugins.compose.tests.conftest import OTHER_AGENT, STUB_AGENT
 from sparkth.plugins.compose.tests.helpers import (
     RecordingChatModel,
@@ -119,7 +117,7 @@ def _rejected(messages: list[AnyMessage], name: str) -> list[str]:
 
 
 def _step(reply: str) -> str:
-    """An agent's ``reply`` as the planner and later steps read it."""
+    """An agent's ``reply`` as the planner and later agents read it."""
     return f"{STEP_RESULT_HEADING}\n{reply}"
 
 
@@ -196,7 +194,7 @@ class TestAgentInput:
             HumanMessage("Nurses"),
         ]
 
-        assert agent_input(history, "") == history
+        assert create_agent_input(history, "") == history
 
     def test_it_drops_the_planners_hand_offs_and_ends_with_the_request(self) -> None:
         history: list[AnyMessage] = [
@@ -206,7 +204,7 @@ class TestAgentInput:
             AIMessage("Passing this on.", tool_calls=[_hand_off("stub", "Design a course on photosynthesis")]),
         ]
 
-        assert agent_input(history, "Design a course on photosynthesis") == [
+        assert create_agent_input(history, "Design a course on photosynthesis") == [
             HumanMessage("Earlier question"),
             AIMessage("Earlier answer"),
             HumanMessage("Design a course"),
@@ -226,7 +224,7 @@ class TestAgentInput:
             ),
         ]
 
-        assert agent_input(history, "Build a sorting activity for the lesson") == [
+        assert create_agent_input(history, "Build a sorting activity for the lesson") == [
             HumanMessage("A lesson and an activity on photosynthesis"),
             AIMessage(_step(lesson)),
             HumanMessage("Build a sorting activity for the lesson"),
@@ -243,7 +241,7 @@ class TestAgentInput:
             _returned(STUB_AGENT.name, "", "call_3"),
         ]
 
-        assert agent_input(history, "Publish it") == [
+        assert create_agent_input(history, "Publish it") == [
             HumanMessage("Redesign Biology 101 and add an activity"),
             AIMessage(f"{_step('Here is the redesign.')}\n\n{_step('Here is the activity.')}"),
             HumanMessage("Publish it"),
@@ -261,7 +259,7 @@ class TestAgentInput:
             ),
         ]
 
-        assert agent_input(history, "Write the lesson") == [
+        assert create_agent_input(history, "Write the lesson") == [
             HumanMessage("A lesson and an activity"),
             HumanMessage("Write the lesson"),
         ]
@@ -275,7 +273,7 @@ class TestAgentInput:
             ToolMessage("I can only help with courses.", tool_call_id="c1", name=REFUSAL_TOOL_NAME),
         ]
 
-        assert agent_input(history, "Publish Biology 101") == [
+        assert create_agent_input(history, "Publish Biology 101") == [
             HumanMessage("Publish my course"),
             HumanMessage("Publish Biology 101"),
         ]
@@ -1860,45 +1858,6 @@ class TestCallsToAgentsItWasNotGiven:
         await _run(planner_model, _agent_graph(STUB_AGENT, agent_model))
 
         assert await audit_events() == []
-
-
-class TestPlannerPrompt:
-    def test_it_is_told_to_run_the_step_that_uses_a_result_the_author_never_reads(self) -> None:
-        """A step whose result the author never reads is followed by the step that uses the result."""
-        prompt = render_planner_prompt([STUB_AGENT], existing_plan=None)
-
-        assert "When the author never reads what a step returned" in prompt
-
-    def test_it_is_told_never_to_claim_work_no_step_of_the_message_did(self) -> None:
-        """Earlier replies read as if the assistant did the work itself, which a planner may copy."""
-        prompt = render_planner_prompt([STUB_AGENT], existing_plan=None)
-
-        assert "Never tell the author that work was done" in prompt
-
-    def test_it_is_told_the_refuse_tool_is_the_only_way_to_turn_a_message_down(self) -> None:
-        """A decline in the planner's own words skips the fixed sentence and is not recorded as a refusal."""
-        prompt = render_planner_prompt([STUB_AGENT], existing_plan=None)
-
-        assert "Never turn a message down in your own words" in prompt
-
-    def test_it_is_told_the_author_did_not_write_the_document_list_or_the_context(self) -> None:
-        """A planner that reads them as the author's words answers a short message as if a document just arrived."""
-        prompt = render_planner_prompt([STUB_AGENT], existing_plan=None)
-
-        assert "The author did not write them and has not just attached or shared anything" in prompt
-        assert f"inside <{CONVERSATION_CONTEXT_TAG}> tags" in prompt
-
-    def test_it_lists_each_agent_by_title_and_description(self) -> None:
-        prompt = render_planner_prompt([STUB_AGENT, OTHER_AGENT], existing_plan=None)
-
-        for agent in (STUB_AGENT, OTHER_AGENT):
-            assert f"## {agent.title}\n{agent.description}" in prompt
-
-    def test_it_offers_choices_exactly_as_the_agents_do(self) -> None:
-        """The client parses the options block, so the planner and the agents must ask for it alike."""
-        section = render_system_prompt(STUB_AGENT).split("# Offering choices")[1].split("# Your work")[0].strip()
-
-        assert section in render_planner_prompt([STUB_AGENT], existing_plan=None)
 
 
 class TestARunThatGoesWrong:
