@@ -12,6 +12,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.db import get_engine
 from sparkth.core.permissions.cache import cache_shared_user_permission_grants
+from sparkth.core.permissions.engine import _get_user_permission_grants_from_database
 from sparkth.core.permissions.grants import delete_grants_at_object
 from sparkth.core.permissions.groups import delete_group
 from sparkth.core.permissions.models import RoleAssignment
@@ -248,6 +249,24 @@ async def _revoke_outside_sparkth(user_id: int) -> None:
         )
 
 
+async def _get_permission_grants_then_revoke(user_id: int | None, session: AsyncSession) -> UserPermissionGrants:
+    """Read a user's permission grants from the database, then revoke their reader role in another session.
+
+    Args:
+        user_id: The user whose permission grants are read and whose role is revoked.
+        session: The database session to read through.
+
+    Returns:
+        The permission grants the user held before the revoke.
+    """
+    permission_grants = await _get_user_permission_grants_from_database(user_id, session)
+    assert user_id is not None
+    async with session_scope() as writer:
+        await revoke_role(user_id, "reader", GLOBAL, None, writer)
+        await writer.commit()
+    return permission_grants
+
+
 async def test_a_second_session_answers_without_a_permission_grant_query(
     session: AsyncSession, shared_cache: FakeRedis
 ) -> None:
@@ -269,14 +288,24 @@ async def test_the_entry_is_stored_with_the_configured_ttl(session: AsyncSession
 
 
 async def test_the_entry_carries_the_token_read_before_the_database(
-    session: AsyncSession, shared_cache: FakeRedis
+    session: AsyncSession, shared_cache: FakeRedis, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    user = await make_user_with_permissions(session, [GROUP_READ.name])
+    user = await make_user(session, "alice")
+    role = await make_role(session, "reader", [GROUP_READ.name])
+    await add_role_assignment(session, user, role, GLOBAL.name, None)
+    await session.commit()
 
-    await _get_check_on_new_session(user)
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            "sparkth.core.permissions.engine._get_user_permission_grants_from_database",
+            _get_permission_grants_then_revoke,
+        )
+        during_the_revoke = await _get_check_on_new_session(user)
+    after_the_revoke = await _get_check_on_new_session(user)
 
-    entry = json.loads(shared_cache.store[_get_entry_key(user.id)])
-    assert entry["permission_cache_token"] == shared_cache.store[TOKEN_KEY]
+    assert during_the_revoke.answer is True
+    assert _get_entry_key(user.id) in shared_cache.store
+    assert after_the_revoke == CheckResult(False, 1)
 
 
 async def test_a_check_without_a_token_stores_one_and_answers_from_the_database(
