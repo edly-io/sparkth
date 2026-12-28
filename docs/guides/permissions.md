@@ -20,23 +20,34 @@ scopes, permissions and roles that ship with Sparkth, how to add your own, and h
 A scope answers "where?". A role assigned at a scope also applies to everything inside that scope, so a role assigned
 at `global` applies everywhere.
 
-| Scope          | Parent   | What a role assigned here applies to                              |
-|----------------|----------|-------------------------------------------------------------------|
-| `global`       | None     | All of Sparkth.                                                   |
-| `whitelist`    | `global` | The list of emails and domains that may sign up.                  |
-| `role`         | `global` | One role, such as letting a user edit only that role.             |
-| `group`        | `global` | One group, such as letting a user manage only that group.         |
-| `user`         | `global` | One user's own records, such as their AI keys and files.          |
-| `plugin`       | `global` | One plugin, such as letting a user use only Compose.              |
-| `conversation` | `user`   | One Compose conversation. The Compose plugin declares this scope. |
+| Scope          | Type            | Parent   | What a role assigned here applies to                              |
+|----------------|-----------------|----------|-------------------------------------------------------------------|
+| `global`       | Without objects | None     | All of Sparkth.                                                   |
+| `whitelist`    | Without objects | `global` | The list of emails and domains that may sign up.                  |
+| `role`         | With objects    | `global` | One role, such as letting a user edit only that role.             |
+| `group`        | With objects    | `global` | One group, such as letting a user manage only that group.         |
+| `user`         | With objects    | `global` | One user's own records, such as their AI keys and files.          |
+| `plugin`       | With objects    | `global` | One plugin, such as letting a user use only Compose.              |
+| `conversation` | With objects    | `user`   | One Compose conversation. The Compose plugin declares this scope. |
 
-There are two kinds of scopes:
+### The two types of scopes
 
-- **A scope with objects**, such as `group`, there can be multiple groups. A role assignment names one of them by its
-  id, such as group `7`. For `plugin`, the id is the plugin's name, such as `compose`.
-- **A scope without objects** covers one thing only, so a role assignment gives no id. `global` and `whitelist` are
-  the only two. `global` means the entire platform so naturally it has no id, and there is only one `whitelist` so the
-  same concept applies.
+Every scope is one of two types. The type decides whether a role assignment has to name an object:
+
+|                                        | Scope with objects                                | Scope without objects           |
+|----------------------------------------|---------------------------------------------------|---------------------------------|
+| **What it covers**                     | One object out of many, such as one group         | One thing that exists only once |
+| **Scopes of this type**                | `role`, `group`, `user`, `plugin`, `conversation` | `global`, `whitelist`           |
+| **Does a role assignment need an id?** | Yes, the id of the object                         | No                              |
+| **Example**                            | `group`, id `7`: only group 7                     | `global`: all of Sparkth        |
+| **Class to declare it**                | `PermissionScope`                                 | `ObjectlessPermissionScope`     |
+
+- **With objects:** there are many groups, so the role assignment has to say which one. The id is usually a number. For
+  `plugin`, it is the plugin's name, such as `compose`.
+- **Without objects:** there is only one Sparkth and only one whitelist, so there is nothing to choose and no id to
+  give.
+
+### The same role at different scopes
 
 The same role gives different access at different scopes. For example, take a role that holds `group.update`:
 
@@ -85,7 +96,8 @@ example.
 
 ### Declare a scope
 
-Give the scope a name and a parent. Use `PermissionScope` for a scope with objects:
+Give the scope a name and a parent, and pick the class for its [type](#the-two-types-of-scopes). Use `PermissionScope`
+for a scope with objects:
 
 ```python
 from sparkth.lib.permissions.scopes import GLOBAL, PermissionScope
