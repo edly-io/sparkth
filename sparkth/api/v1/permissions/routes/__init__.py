@@ -34,7 +34,7 @@ from sparkth.lib.permissions import (
     get_permission_scope_objects,
 )
 from sparkth.lib.permissions.hooks import PERMISSIONS
-from sparkth.lib.permissions.scopes import PermissionScope
+from sparkth.lib.permissions.scopes import GLOBAL, PermissionScope
 
 router = APIRouter()
 
@@ -55,7 +55,7 @@ def _build_permission_response(permission: Permission) -> PermissionResponse:
 @router.get(
     "",
     response_model=list[PermissionResponse],
-    dependencies=[Depends(PERMISSION_READ.require_globally())],
+    dependencies=[Depends(PERMISSION_READ.require(GLOBAL))],
 )
 async def list_permissions() -> list[PermissionResponse]:
     """List the permissions a role can hold, each with its label, description, category, risks, the
