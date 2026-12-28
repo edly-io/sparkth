@@ -131,11 +131,18 @@ and then marks the document as ready:
 
 ```python
 # sparkth/plugins/foo/service.py
+import zlib
+from zipfile import BadZipFile
+
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.documents import DocumentStatus, create_document, update_document_status
+from sparkth.lib.i18n import _
 from sparkth.lib.rag import ScannedPDFError, UnsupportedFileTypeError, ingest_document
 from sparkth.plugins.foo.constants import FOO_PLUGIN_NAME
+
+# What the libraries that read PDF and DOCX files raise for a damaged file.
+DAMAGED_FILE_ERRORS = (AttributeError, BadZipFile, KeyError, RuntimeError, SyntaxError, ValueError, zlib.error)
 
 
 async def add_document(session: AsyncSession, user_id: int, filename: str, content: bytes) -> None:
@@ -146,6 +153,8 @@ async def add_document(session: AsyncSession, user_id: int, filename: str, conte
         await ingest_document(filename, content, document.id)
     except (UnsupportedFileTypeError, ScannedPDFError) as error:
         await update_document_status(session, document.id, DocumentStatus.FAILED, str(error))
+    except DAMAGED_FILE_ERRORS:
+        await update_document_status(session, document.id, DocumentStatus.FAILED, _("This file is damaged"))
     else:
         await update_document_status(session, document.id, DocumentStatus.READY)
     await session.commit()
@@ -153,6 +162,7 @@ async def add_document(session: AsyncSession, user_id: int, filename: str, conte
 
 - The file needs one of the [allowed extensions](#allowed-file-extensions).
 - A scanned PDF has no text to read, so `ingest_document` raises `ScannedPDFError`.
+- A damaged file raises an error of the library that reads it. Catch these too, or the document stays queued forever.
 - Ingestion can take long. Run it in a background task, not while the user waits for the response.
 
 To let users pick these documents in the chat, add a
