@@ -8,15 +8,15 @@ starts with `sparkth/` or `frontend/`, every path on this page is inside `fronte
 
 ## Terminology
 
-| Term                  | Meaning                                                                                       |
-|-----------------------|-----------------------------------------------------------------------------------------------|
-| **Frontend plugin**   | The part of a plugin that runs in the browser, such as the Compose chat page.                 |
-| **Backend plugin**    | The part of a plugin that runs on the server. Both parts have the same name.                  |
-| **Core**              | The part of the web app that belongs to no plugin, such as the sidebar and the settings page. |
-| **Entry point**       | The file that the app loads for a plugin, `src/index.ts`.                                     |
-| **Plugin definition** | The object that tells core the plugin's name and how to load its page.                        |
-| **Slot**              | Extension points for the core or a plugin.                                                    |
-| **Public library**    | The files that others may import: `lib/` for core, and `plugins/<plugin>/lib/` for a plugin.  |
+| Term                  | Meaning                                                                                              |
+|-----------------------|------------------------------------------------------------------------------------------------------|
+| **Frontend plugin**   | The part of a plugin that runs in the browser, such as the Compose chat page.                        |
+| **Backend plugin**    | The part of a plugin that runs on the server. Both parts have the same name.                         |
+| **Core**              | The part of the web app that belongs to no plugin, such as the sidebar and the settings page.        |
+| **Entry point**       | The file that the app loads for a plugin, `src/index.ts`.                                            |
+| **Plugin definition** | The object that tells core the plugin's name and how to load its page.                               |
+| **Slot**              | A place where core or a plugin lets other plugins add something, such as a row on the settings page. |
+| **Public library**    | The files that others may import: `lib/` for core, and `plugins/<plugin>/lib/` for a plugin.         |
 
 ## Plugin Directory
 
@@ -493,7 +493,9 @@ export function NewFooButton() {
 ### Offer the plugin's scopes
 
 If the backend plugin declares a scope, add it to the `PLUGIN_PERMISSION_SCOPES` slot. The permissions pages can then
-offer it when somebody assigns a role. A test fails while a scope is missing from the slot:
+offer it when somebody assigns a role. A test fails while a scope is missing from the slot.
+
+A plugin's scope must have objects. `make frontend.build.api` stops with an error for a plugin scope without objects.
 
 ```ts
 // plugins/foo/src/slots/scopes.ts
