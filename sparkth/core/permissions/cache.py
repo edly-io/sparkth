@@ -5,12 +5,14 @@
   process.
 - An entry holds the permission cache token it was stored under and is used only while that token is still the one
   in Redis. A missing token is replaced by a new one, which matches no stored entry.
-- A session that has written permission grants carries the mark and is answered by the database only, with no Redis
-  call.
+- A session that writes permission grants is marked, and a marked session is answered by the database only, with
+  no Redis call.
 - A session that has written permission grants replaces the permission cache token after each of its commits, which
   turns every entry into a miss.
 - The mark is never cleared, not by a savepoint rollback, a rollback or a commit.
 - Redis that fails to answer or to store leaves the answer to the database.
+
+Authored with LLM (Claude) assistance.
 """
 
 import secrets
@@ -18,10 +20,10 @@ from itertools import chain
 
 from pydantic import ValidationError
 from sqlalchemy import event
-from sqlalchemy.ext.asyncio import AsyncSession as BaseAsyncSession
 from sqlalchemy.orm import ORMExecuteState
 from sqlalchemy.orm import Session as BaseSession
 from sqlmodel import Session
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.cache import CacheService, get_cache_service
 from sparkth.core.config import get_settings
@@ -39,7 +41,8 @@ from sparkth.lib.log import get_logger
 
 logger = get_logger(__name__)
 
-_PERMISSION_GRANT_MODELS = (RoleAssignment, GroupRoleAssignment, GroupMembership, RolePermission)
+# The models of the tables that a user's permission grants are read from. A write to one of them marks the session.
+PERMISSION_GRANT_MODELS = (RoleAssignment, GroupRoleAssignment, GroupMembership, RolePermission)
 
 
 def _has_pending_permission_grant_write(session: BaseSession) -> bool:
@@ -53,7 +56,7 @@ def _has_pending_permission_grant_write(session: BaseSession) -> bool:
     Returns:
         True when at least one such row is waiting, else False.
     """
-    return any(isinstance(obj, _PERMISSION_GRANT_MODELS) for obj in chain(session.new, session.dirty, session.deleted))
+    return any(isinstance(obj, PERMISSION_GRANT_MODELS) for obj in chain(session.new, session.dirty, session.deleted))
 
 
 async def _create_permission_cache_token(cache: CacheService, *, only_if_missing: bool = False) -> str | None:
@@ -119,7 +122,7 @@ def _get_permission_grants_from_entry_or_none(
     return UserPermissionGrants(stored.permission_grants)
 
 
-async def get_permission_cache_token_or_none(session: BaseAsyncSession) -> str | None:
+async def get_permission_cache_token_or_none(session: AsyncSession) -> str | None:
     """Get the permission cache token a session uses the shared permission cache with.
 
     - The token is read from Redis at every call. A missing token is created, and a new token matches no entry.
@@ -214,7 +217,7 @@ async def replace_permission_cache_token() -> None:
 
 
 def get_cached_user_permission_grants_or_none(
-    user_id: int | None, session: BaseAsyncSession
+    user_id: int | None, session: AsyncSession
 ) -> UserPermissionGrants | None:
     """Get the permission grants cached for a user on a session.
 
@@ -238,7 +241,7 @@ def get_cached_user_permission_grants_or_none(
 
 
 def cache_user_permission_grants(
-    user_id: int | None, permission_grants: UserPermissionGrants, session: BaseAsyncSession
+    user_id: int | None, permission_grants: UserPermissionGrants, session: AsyncSession
 ) -> None:
     """Cache a user's permission grants on a session.
 
@@ -274,11 +277,13 @@ def _mark_session_on_permission_grant_flush(session: BaseSession, _flush_context
 def _mark_session_on_permission_grant_statement(orm_execute_state: ORMExecuteState) -> None:
     """Mark the session when a statement writes a permission grant table, and replace the token after its commits.
 
+    A statement on a table object, or in raw SQL text, does not mark the session.
+
     Args:
         orm_execute_state: The statement about to run, and the session that runs it and gets the mark.
     """
     mapper = orm_execute_state.bind_mapper
     is_write = orm_execute_state.is_insert or orm_execute_state.is_update or orm_execute_state.is_delete
-    if is_write and mapper is not None and issubclass(mapper.class_, _PERMISSION_GRANT_MODELS):
+    if is_write and mapper is not None and issubclass(mapper.class_, PERMISSION_GRANT_MODELS):
         orm_execute_state.session.info[PERMISSION_GRANTS_WRITTEN_MARK_KEY] = True
         add_after_commit_handler(replace_permission_cache_token, orm_execute_state.session)

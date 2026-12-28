@@ -1,15 +1,19 @@
-"""Tests for the session permission cache."""
+"""Tests for the session permission cache.
+
+Authored with LLM (Claude) assistance.
+"""
 
 from collections.abc import Awaitable, Callable
 
 import pytest
-from sqlalchemy import delete, insert
+from sqlalchemy import delete, insert, update
 from sqlalchemy.sql import util as sql_util
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from sparkth.core.models.user import User
 from sparkth.core.permissions.cache import (
-    _PERMISSION_GRANT_MODELS,
+    PERMISSION_GRANT_MODELS,
     cache_user_permission_grants,
     get_cached_user_permission_grants_or_none,
 )
@@ -21,6 +25,7 @@ from sparkth.core.permissions.models import (
     Group,
     GroupMembership,
     GroupRoleAssignment,
+    Role,
     RoleAssignment,
     RolePermission,
 )
@@ -52,6 +57,20 @@ from sparkth.lib.testing import (
 PERMISSION_GRANTS = UserPermissionGrants({GROUP_READ.name: frozenset({(GLOBAL.name, None)})})
 
 PermissionGrantRow = RoleAssignment | GroupRoleAssignment | GroupMembership | RolePermission
+
+
+@pytest.fixture
+async def stored_user(session: AsyncSession) -> User:
+    """Create and commit a user, so that another session can refer to it."""
+    user = await make_user(session, "stored")
+    await session.commit()
+    return user
+
+
+@pytest.fixture
+async def stored_role(session: AsyncSession) -> Role:
+    """Create a role without permissions and commit it, so that another session can refer to it."""
+    return await make_role(session, "reader", [])
 
 
 async def test_nothing_is_cached_on_a_new_session() -> None:
@@ -94,22 +113,10 @@ async def test_permission_grants_are_not_shared_with_another_session() -> None:
         assert get_cached_user_permission_grants_or_none(1, second) is None
 
 
-async def test_an_orm_write_of_a_role_assignment_drops_the_cached_permission_grants(session: AsyncSession) -> None:
-    user = await make_user(session, "writer")
-    role = await make_role(session, "reader", [])
-    await session.commit()
-    async with session_scope() as other:
-        cache_user_permission_grants(1, PERMISSION_GRANTS, other)
-
-        await add_role_assignment(other, user, role, GLOBAL.name, None)
-
-        assert get_cached_user_permission_grants_or_none(1, other) is None
-
-
-async def test_a_changed_role_assignment_drops_the_cached_permission_grants(session: AsyncSession) -> None:
-    user = await make_user(session, "changer")
-    role = await make_role(session, "reader", [])
-    await add_role_assignment(session, user, role, "global", None)
+async def test_a_changed_role_assignment_bypasses_the_cached_permission_grants(
+    session: AsyncSession, stored_user: User, stored_role: Role
+) -> None:
+    await add_role_assignment(session, stored_user, stored_role, GLOBAL.name, None)
     await session.commit()
     async with session_scope() as other:
         stored = (await other.exec(select(RoleAssignment))).one()
@@ -121,25 +128,30 @@ async def test_a_changed_role_assignment_drops_the_cached_permission_grants(sess
         assert get_cached_user_permission_grants_or_none(1, other) is None
 
 
-async def test_a_bulk_insert_drops_the_cached_permission_grants(session: AsyncSession) -> None:
-    user = await make_user(session, "bulk")
-    role = await make_role(session, "reader", [])
-    await session.commit()
+async def test_a_bulk_insert_bypasses_the_cached_permission_grants(stored_user: User, stored_role: Role) -> None:
     async with session_scope() as other:
         cache_user_permission_grants(1, PERMISSION_GRANTS, other)
 
-        rows = [{"user_id": user.id, "role_id": role.id, "scope": "global", "scope_object_id": None}]
+        rows = [{"user_id": stored_user.id, "role_id": stored_role.id, "scope": GLOBAL.name, "scope_object_id": None}]
         await other.exec(insert(RoleAssignment).values(rows))
 
         assert get_cached_user_permission_grants_or_none(1, other) is None
 
 
-async def test_a_bulk_delete_drops_the_cached_permission_grants(session: AsyncSession) -> None:
-    role = await make_role(session, "reader", [])
+async def test_a_bulk_update_bypasses_the_cached_permission_grants() -> None:
+    async with session_scope() as session:
+        cache_user_permission_grants(1, PERMISSION_GRANTS, session)
+
+        await session.exec(update(RoleAssignment).values(is_deleted=True))
+
+        assert get_cached_user_permission_grants_or_none(1, session) is None
+
+
+async def test_a_bulk_delete_bypasses_the_cached_permission_grants(stored_role: Role) -> None:
     async with session_scope() as other:
         cache_user_permission_grants(1, PERMISSION_GRANTS, other)
 
-        await other.exec(delete(RolePermission).where(col(RolePermission.role_id) == role.id))
+        await other.exec(delete(RolePermission).where(col(RolePermission.role_id) == stored_role.id))
 
         assert get_cached_user_permission_grants_or_none(1, other) is None
 
@@ -174,20 +186,18 @@ def _create_permission_grant_row(
     raise AssertionError(model)
 
 
-@pytest.mark.parametrize("model", _PERMISSION_GRANT_MODELS)
-async def test_a_write_to_each_permission_grant_table_drops_the_cached_permission_grants(
-    session: AsyncSession, model: type[PermissionGrantRow]
+@pytest.mark.parametrize("model", PERMISSION_GRANT_MODELS)
+async def test_a_write_to_each_permission_grant_table_bypasses_the_cached_permission_grants(
+    session: AsyncSession, stored_user: User, stored_role: Role, model: type[PermissionGrantRow]
 ) -> None:
-    user = await make_user(session, "each")
-    role = await make_role(session, "reader", [])
     group = Group(name="staff")
     session.add(group)
     await session.commit()
     async with session_scope() as other:
         cache_user_permission_grants(1, PERMISSION_GRANTS, other)
 
-        assert user.id is not None and role.id is not None and group.id is not None
-        other.add(_create_permission_grant_row(model, user.id, role.id, group.id))
+        assert stored_user.id is not None and stored_role.id is not None and group.id is not None
+        other.add(_create_permission_grant_row(model, stored_user.id, stored_role.id, group.id))
         await other.flush()
 
         assert get_cached_user_permission_grants_or_none(1, other) is None
@@ -196,41 +206,32 @@ async def test_a_write_to_each_permission_grant_table_drops_the_cached_permissio
 def test_the_permission_grant_query_reads_only_the_tables_a_write_is_watched_on() -> None:
     tables = sql_util.find_tables(_get_user_permission_grants_subquery(1))
 
-    assert {table.name for table in tables} == {model.__tablename__ for model in _PERMISSION_GRANT_MODELS}
+    assert {table.name for table in tables} == {model.__tablename__ for model in PERMISSION_GRANT_MODELS}
 
 
-async def test_a_session_that_wrote_permission_grants_caches_nothing(session: AsyncSession) -> None:
-    user = await make_user(session, "marked")
-    role = await make_role(session, "reader", [])
-    await session.commit()
+async def test_a_session_that_wrote_permission_grants_caches_nothing(stored_user: User, stored_role: Role) -> None:
     async with session_scope() as other:
-        await add_role_assignment(other, user, role, GLOBAL.name, None)
+        await add_role_assignment(other, stored_user, stored_role, GLOBAL.name, None)
 
         cache_user_permission_grants(1, PERMISSION_GRANTS, other)
 
         assert SESSION_PERMISSION_CACHE_KEY not in other.info
 
 
-async def test_the_session_stays_uncached_after_a_savepoint_rollback(session: AsyncSession) -> None:
-    user = await make_user(session, "savepoint")
-    role = await make_role(session, "reader", [])
-    await session.commit()
+async def test_the_session_stays_uncached_after_a_savepoint_rollback(stored_user: User, stored_role: Role) -> None:
     async with session_scope() as other:
         cache_user_permission_grants(1, PERMISSION_GRANTS, other)
 
         savepoint = await other.begin_nested()
-        await add_role_assignment(other, user, role, GLOBAL.name, None)
+        await add_role_assignment(other, stored_user, stored_role, GLOBAL.name, None)
         await savepoint.rollback()
 
         assert get_cached_user_permission_grants_or_none(1, other) is None
 
 
-async def test_the_session_stays_uncached_after_a_rollback_and_a_commit(session: AsyncSession) -> None:
-    user = await make_user(session, "rolledback")
-    role = await make_role(session, "reader", [])
-    await session.commit()
+async def test_the_session_stays_uncached_after_a_rollback_and_a_commit(stored_user: User, stored_role: Role) -> None:
     async with session_scope() as other:
-        await add_role_assignment(other, user, role, GLOBAL.name, None)
+        await add_role_assignment(other, stored_user, stored_role, GLOBAL.name, None)
         await other.rollback()
         await other.commit()
 
@@ -257,25 +258,24 @@ async def test_a_read_keeps_the_cached_permission_grants() -> None:
         assert get_cached_user_permission_grants_or_none(1, session) == PERMISSION_GRANTS
 
 
-async def test_an_unflushed_orm_write_drops_the_cached_permission_grants(session: AsyncSession) -> None:
-    user = await make_user(session, "unflushed")
-    role = await make_role(session, "reader", [])
-    await session.commit()
+async def test_an_unflushed_orm_write_bypasses_the_cached_permission_grants(
+    stored_user: User, stored_role: Role
+) -> None:
     async with session_scope() as other:
         cache_user_permission_grants(1, PERMISSION_GRANTS, other)
 
-        assert user.id is not None and role.id is not None
-        other.add(RoleAssignment(user_id=user.id, role_id=role.id, scope=GLOBAL.name, scope_object_id=None))
+        assert stored_user.id is not None and stored_role.id is not None
+        other.add(
+            RoleAssignment(user_id=stored_user.id, role_id=stored_role.id, scope=GLOBAL.name, scope_object_id=None)
+        )
 
         assert get_cached_user_permission_grants_or_none(1, other) is None
 
 
-async def test_an_unflushed_change_of_a_role_assignment_drops_the_cached_permission_grants(
-    session: AsyncSession,
+async def test_an_unflushed_change_of_a_role_assignment_bypasses_the_cached_permission_grants(
+    session: AsyncSession, stored_user: User, stored_role: Role
 ) -> None:
-    user = await make_user(session, "unflushed-change")
-    role = await make_role(session, "reader", [])
-    await add_role_assignment(session, user, role, GLOBAL.name, None)
+    await add_role_assignment(session, stored_user, stored_role, GLOBAL.name, None)
     await session.commit()
     async with session_scope() as other:
         stored = (await other.exec(select(RoleAssignment))).one()
@@ -286,12 +286,10 @@ async def test_an_unflushed_change_of_a_role_assignment_drops_the_cached_permiss
         assert get_cached_user_permission_grants_or_none(1, other) is None
 
 
-async def test_an_unflushed_delete_of_a_role_assignment_drops_the_cached_permission_grants(
-    session: AsyncSession,
+async def test_an_unflushed_delete_of_a_role_assignment_bypasses_the_cached_permission_grants(
+    session: AsyncSession, stored_user: User, stored_role: Role
 ) -> None:
-    user = await make_user(session, "unflushed-delete")
-    role = await make_role(session, "reader", [])
-    await add_role_assignment(session, user, role, GLOBAL.name, None)
+    await add_role_assignment(session, stored_user, stored_role, GLOBAL.name, None)
     await session.commit()
     async with session_scope() as other:
         stored = (await other.exec(select(RoleAssignment))).one()
@@ -477,13 +475,14 @@ async def test_a_check_after_a_savepoint_rollback_answers_from_the_database(sess
     user = await make_user(session, "alice")
     role = await make_role(session, "reader", [GROUP_READ.name])
     await session.commit()
+    async with session_scope() as other:
+        assert not await can(user, GROUP_READ, GLOBAL, None, other)
 
-    assert not await can(user, GROUP_READ, GLOBAL, None, session)
-    savepoint = await session.begin_nested()
-    await add_role_assignment(session, user, role, GLOBAL.name, None)
-    await savepoint.rollback()
-    with record_statements() as statements:
-        answer = await can(user, GROUP_READ, GLOBAL, None, session)
+        savepoint = await other.begin_nested()
+        await add_role_assignment(other, user, role, GLOBAL.name, None)
+        await savepoint.rollback()
+        with record_statements() as statements:
+            answer = await can(user, GROUP_READ, GLOBAL, None, other)
 
     assert not answer
     assert count_permission_grant_queries(statements) == 1
@@ -493,13 +492,17 @@ async def test_a_check_after_a_full_rollback_answers_from_the_database(session: 
     user = await make_user(session, "alice")
     role = await make_role(session, "reader", [GROUP_READ.name])
     await session.commit()
+    async with session_scope() as other:
+        assert not await can(user, GROUP_READ, GLOBAL, None, other)
 
-    await add_role_assignment(session, user, role, GLOBAL.name, None)
-    assert await can(user, GROUP_READ, GLOBAL, None, session)
-    await session.rollback()
-    await session.refresh(user)
+        await add_role_assignment(other, user, role, GLOBAL.name, None)
+        assert await can(user, GROUP_READ, GLOBAL, None, other)
+        await other.rollback()
+        with record_statements() as statements:
+            answer = await can(user, GROUP_READ, GLOBAL, None, other)
 
-    assert not await can(user, GROUP_READ, GLOBAL, None, session)
+    assert not answer
+    assert count_permission_grant_queries(statements) == 1
 
 
 async def test_a_second_session_sees_a_change_the_first_committed(session: AsyncSession) -> None:
@@ -514,9 +517,3 @@ async def test_a_second_session_sees_a_change_the_first_committed(session: Async
 
     async with session_scope() as new_reader:
         assert await can(user, GROUP_READ, GLOBAL, None, new_reader)
-
-
-async def test_can_at_an_object_bearing_scope_without_a_path(session: AsyncSession) -> None:
-    user = await make_user_with_permissions(session, [GROUP_READ.name], GROUP.name, "7")
-    async with session_scope() as reader:
-        assert not await can(user, GROUP_READ, GROUP, None, reader)

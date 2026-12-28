@@ -5,7 +5,8 @@ from collections.abc import AsyncGenerator
 
 import pytest
 
-from sparkth.core.cache import CacheService
+from sparkth.core.cache import CacheService, get_cache_service
+from sparkth.core.config import get_settings
 from sparkth.lib.testing import FakeRedis
 
 
@@ -28,11 +29,10 @@ async def silent_redis_cache() -> AsyncGenerator[CacheService, None]:
 
 
 @pytest.fixture
-def fake_redis_cache(monkeypatch: pytest.MonkeyPatch) -> CacheService:
-    """Return a cache service that stores its values in an in-memory Redis."""
-    cache = CacheService("redis://localhost:6379")
-    monkeypatch.setattr(cache, "_redis", FakeRedis())
-    return cache
+def fake_redis_cache(fake_redis: FakeRedis) -> CacheService:
+    """Return the shared cache service, which stores its values in an in-memory Redis."""
+    settings = get_settings()
+    return get_cache_service(settings.REDIS_URL, settings.REDIS_KEY_TTL)
 
 
 async def test_get_gives_the_missing_key_answer_when_redis_stops_answering(silent_redis_cache: CacheService) -> None:

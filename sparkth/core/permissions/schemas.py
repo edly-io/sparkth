@@ -1,5 +1,7 @@
 """Pydantic models of the permissions package."""
 
+from collections.abc import Mapping
+
 from pydantic import BaseModel
 
 
@@ -13,4 +15,4 @@ class PermissionCacheEntry(BaseModel):
     """
 
     permission_cache_token: str
-    permission_grants: dict[str, frozenset[tuple[str, str | None]]]
+    permission_grants: Mapping[str, frozenset[tuple[str, str | None]]]
