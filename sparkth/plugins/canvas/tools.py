@@ -249,7 +249,7 @@ CANVAS_TOOLS = [
     Tool(canvas_check_settings, category="canvas-settings"),
     Tool(canvas_get_courses, category="canvas-courses"),
     Tool(canvas_get_course, category="canvas-courses"),
-    Tool(canvas_create_course, category="canvas-courses"),
+    Tool(canvas_create_course, category="canvas-courses", approval_required=True),
     Tool(canvas_list_modules, category="canvas-modules"),
     Tool(canvas_get_module, category="canvas-modules"),
     Tool(canvas_create_module, category="canvas-modules"),

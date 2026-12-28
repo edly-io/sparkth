@@ -156,26 +156,6 @@ reviewer's comment.
 
 ### Example 3
 
-**Issue:** Add RequireGlobalPermission so callers need not import the GLOBAL object.
-
-`app/api/v1/whitelist.py`
-
-```diff
-@@ -14,7 +20,7 @@
- @router.get(
-     "/",
-     response_model=list[WhitelistedEmailResponse],
--    dependencies=[Depends(RequirePermission("email.whitelist.read", "global"))],
-+    dependencies=[Depends(RequirePermission(EMAIL_WHITELIST_READ, GLOBAL))],
-```
-
-**Review:**
-
-> I think this tells us that we need a `RequireGlobalPermission` function. That way we would not have to import the
-> GLOBAL object.
-
-### Example 4
-
 **Issue:** get methods customarily take a default= argument.
 
 `app/lib/hooks.py`
@@ -193,7 +173,7 @@ reviewer's comment.
 
 > nit: In `get` methods it's customary to add a `default=` argument.
 
-### Example 5
+### Example 4
 
 **Issue:** AuditEvent constructor with 38 arguments is too complex; move assembly into constructor with properties.
 
@@ -220,7 +200,7 @@ reviewer's comment.
 > this code all part of the class constructor? Some of the class attributes could then be converted to properties to
 > make sure that the values are always up-to-date and consistent with the attributes.
 
-### Example 6
+### Example 5
 
 **Issue:** Invalid tool arguments should be ToolFailureKind.VALIDATION, not UNKNOWN, which is misleading.
 

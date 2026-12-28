@@ -236,7 +236,7 @@ from sparkth.lib.routes import register_router
 from sparkth.lib.plugins import SparkthPlugin
 
 # Create router outside the class; every route on it requires `plugin.use` for this plugin
-router = APIRouter(dependencies=[Depends(PLUGIN_USE.require_for_object(PLUGIN, "my-app"))])
+router = APIRouter(dependencies=[Depends(PLUGIN_USE.require_for_object(PLUGIN, object_id="my-app"))])
 
 MYAPP_PROCESS = Permission.create(
     "myapp.process",
@@ -289,7 +289,7 @@ rows from `raw_events`, so `dims` must match the aggregate's definition. To also
 value per group, pass `sums` (output column → payload key); on PostgreSQL the aggregate needs a
 column of that output name summing the key. Take the range as
 `Annotated[RangeQuery, Query()]`, gate the route with
-`Depends(ANALYTICS_READ.require_for_object(PLUGIN, "<plugin-name>"))` (`ANALYTICS_READ` from
+`Depends(ANALYTICS_READ.require_for_object(PLUGIN, object_id="<plugin-name>"))` (`ANALYTICS_READ` from
 `sparkth.lib.permissions`, `PLUGIN` from `sparkth.lib.permissions.scopes`; a `global` grant also passes) and read on
 `get_analytics_session` (`sparkth.lib.db`). The aggregate's DDL still goes in the analytics
 migration lineage (`sparkth/migrations/analytics/`). The compose plugin's `analytics/reads.py` is a
@@ -310,7 +310,7 @@ the plugin instance's declared name. The router above is reachable at
 ### Gating plugin routes on `plugin.use`
 
 A plugin gates its own routes: build the dependency once with
-`PLUGIN_USE.require_for_object(PLUGIN, "<plugin-name>")` (`PLUGIN_USE` from `sparkth.lib.permissions`,
+`PLUGIN_USE.require_for_object(PLUGIN, object_id="<plugin-name>")` (`PLUGIN_USE` from `sparkth.lib.permissions`,
 `PLUGIN` from `sparkth.lib.permissions.scopes`) and pass it as `dependencies=[Depends(...)]` on the
 router, or on each route that needs it. A caller without `plugin.use` for the plugin (a `global` grant
 also passes) is answered `403` before the handler runs.
@@ -492,7 +492,7 @@ A tool is a plugin method registered with the `MCP_TOOLS` hook via a `Tool`
 is the method's docstring, and its input schema is auto-generated from the signature.
 Register each tool in `__init__`; pass an optional `category` to group it.
 Pass `approval_required=True` for a tool whose calls should wait for a person's approval, such as one
-that deletes content. The MCP server runs a marked tool like any other.
+that creates a course or deletes content. The MCP server runs a marked tool like any other.
 
 ```python
 class MyAppPlugin(SparkthPlugin):
@@ -869,9 +869,12 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   run once its agent reported it finished: a step in progress, one that failed and one its agent
   returned to the planner have not. A later message carries the plan on from the step it is at: the one after it
   when it has run, and that step itself when it hasn't. When a step's agent returns the message to the
-  planner, the planner may go on to the step after it. A message that doesn't carry the plan on, such as one
-  about something else or a question about why a step could not be done, leaves it as it was, for a
-  later message to carry on. The plan ends only when the author asks to stop it, which the planner
+  planner, the plan waits for the rest of that turn. The planner may hand the message to another agent
+  outside the plan, and a call that names a step is rejected. A message that doesn't carry the plan on,
+  e.g. one about something else or a question about why a step could not be done, leaves it as it was,
+  for a later message to carry on. When an agent worked on such a message, the reply ends with a note
+  Compose writes, not the planner, that says which step the plan waits at. The note is left out while
+  that agent waits for the author. The plan ends only when the author asks to stop it, which the planner
   does with its `drop_plan` tool. No message
   carries the plan on while a step left is for an agent that is no longer enabled. A message that
   reaches its limit as the planner asks for the plan's next step ends with a note Compose writes,
@@ -884,7 +887,8 @@ does not hold `plugin.use` at (a `global` grant covers every plugin).
   2. **On failure.** The plan stays at that step as it is not finished, and the next message that
      carries the plan on runs it again.
   3. **After a tool call fails in a step.** The author doesn't see what the agent writes while it
-     tries again. The rest of the agent's reply shows one whole message at a time.
+     tries again. The rest of the agent's reply shows one whole message at a time, and that includes
+     the closing message in which the agent reports how the step ended.
   4. **An agent's question or choices.** These are what the author reads, and their
      answer continues that work. The step is in progress, so the turn stops there.
   5. **How a turn's replies are stored.** All of a turn's replies are stored as one reply, which
@@ -938,7 +942,7 @@ from sparkth.lib.routes import register_router
 from sparkth.lib.plugins import SparkthPlugin
 
 # Router: every route requires `plugin.use` for this plugin
-router = APIRouter(dependencies=[Depends(PLUGIN_USE.require_for_object(PLUGIN, "weather"))])
+router = APIRouter(dependencies=[Depends(PLUGIN_USE.require_for_object(PLUGIN, object_id="weather"))])
 
 
 @router.get("/{city}")

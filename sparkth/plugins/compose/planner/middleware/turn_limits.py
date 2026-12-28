@@ -1,13 +1,21 @@
 """Middleware that trims a planner reply or ends the turn early: one call per reply, a limit on steps,
 a limit on rejected calls, and no step while one is in progress or after one that failed. A step that
-proposed a call ends the turn on a question to the author. Also the
-middleware that sends the author's message straight to the agent working on a step in progress."""
+proposed a call ends the turn on a question to the author. A turn about something else ends by
+telling the author that the existing plan waits. Also the middleware that sends the author's message
+straight to the agent working on a step in progress."""
 
 import json
 from collections.abc import Sequence
 from typing import Any
 
-from langchain.agents.middleware import AgentMiddleware, AgentState, after_model, before_agent, before_model
+from langchain.agents.middleware import (
+    AgentMiddleware,
+    AgentState,
+    after_agent,
+    after_model,
+    before_agent,
+    before_model,
+)
 from langchain_core.messages import AIMessage, AnyMessage, ToolMessage
 from langgraph.runtime import Runtime
 
@@ -17,11 +25,13 @@ from sparkth.lib.log import get_logger
 from sparkth.plugins.compose.constants import (
     MAX_REJECTED_PLANNER_CALLS,
     MAX_STEPS_PER_TURN,
+    PLAN_WAITING_NOTICE,
     PROPOSED_CALL_FENCE,
     STEP_NOT_FINISHED_NOTICE,
     STOPPED_EARLY_NOTICE,
 )
 from sparkth.plugins.compose.enums import StepOutcome, TurnEventType
+from sparkth.plugins.compose.lib.constants import DROP_PLAN_TOOL_NAME
 from sparkth.plugins.compose.lib.enums import OptionsFence
 from sparkth.plugins.compose.planner.middleware.messages import get_step_number, get_step_results, with_calls
 from sparkth.plugins.compose.planner.middleware.plan import get_outcome_or_none, get_plan, get_rejection_reason
@@ -255,3 +265,75 @@ def end_turn_after_failed_step(state: AgentState[Any], runtime: Runtime[AuditMod
     if just_ran[0].artifact.reply:
         return {"jump_to": "end"}
     return {"jump_to": "end", "messages": [AIMessage(content=gettext(STEP_NOT_FINISHED_NOTICE))]}
+
+
+def _get_waiting_step_number_or_none(messages: list[AnyMessage], existing_plan: ExistingPlan) -> int | None:
+    """Get the number of the step ``existing_plan`` waits at, for a turn that ends by notifying the author.
+
+    - The author is notified only when an agent worked outside the plan and the last agent isn't waiting for them.
+    - A turn that still follows a plan when it ends, or that dropped ``existing_plan``, notifies nobody.
+
+    Args:
+        messages: The planner's conversation at the end of the turn.
+        existing_plan: The existing plan.
+
+    Returns:
+        The step's number, or None when the author isn't notified.
+    """
+    dropped = any(
+        isinstance(message, ToolMessage) and message.name == DROP_PLAN_TOOL_NAME and message.status != "error"
+        for message in messages
+    )
+    results = get_step_results(messages)
+    if dropped or not results or get_plan(messages, existing_plan, None) is not None:
+        return None
+
+    # A turn carried the plan on when its first step named a step. Each of its calls that names a step
+    # is then a step of the plan, and any other call is work outside the plan.
+    calls = {call["id"]: call for message in messages if isinstance(message, AIMessage) for call in message.tool_calls}
+    numbers = [get_step_number(calls[result.tool_call_id]) for result in results]
+    outcomes = [get_outcome_or_none(result) for result in results]
+    in_plan = [numbers[0] is not None and number is not None for number in numbers]
+    worked_outside = any(
+        outcome in (StepOutcome.FINISHED, StepOutcome.FAILED) and not of_plan
+        for outcome, of_plan in zip(outcomes, in_plan, strict=True)
+    )
+    if not worked_outside or outcomes[-1] is StepOutcome.IN_PROGRESS:
+        return None
+
+    # The plan waits
+    # - at its current step, when that step has not run
+    # - at the next step, when the current step has run
+    # and one step further for each of its steps that finished in this turn.
+    waiting_at = existing_plan.current_step + 1 if existing_plan.has_current_step_run else existing_plan.current_step
+    finished = [outcome is StepOutcome.FINISHED and of_plan for outcome, of_plan in zip(outcomes, in_plan, strict=True)]
+    return waiting_at + sum(finished)
+
+
+def notify_author_of_waiting_plan(existing_plan: ExistingPlan) -> AgentMiddleware[Any, Any, Any]:
+    """Build middleware that ends a turn about something else by notifying the author ``existing_plan`` waits.
+
+    - The author is notified only when an agent worked outside the plan and the last agent isn't waiting for them.
+    - A turn that still follows a plan when it ends, or that dropped ``existing_plan``, adds nothing.
+
+    Args:
+        existing_plan: The existing plan.
+
+    Returns:
+        The middleware.
+    """
+
+    @after_agent(name="notify_author_of_waiting_plan")
+    def notify_author_of_waiting_plan(
+        state: AgentState[Any], runtime: Runtime[AuditModelInfo]
+    ) -> dict[str, Any] | None:
+        number = _get_waiting_step_number_or_none(state["messages"], existing_plan)
+        if number is None:
+            return None
+        logger.info("The existing plan waits at step %d; the author is notified", number)
+        notice = gettext(PLAN_WAITING_NOTICE).format(
+            number=number, total=len(existing_plan.steps), task=existing_plan.steps[number - 1].task
+        )
+        return {"messages": [AIMessage(content=notice)]}
+
+    return notify_author_of_waiting_plan

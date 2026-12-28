@@ -123,6 +123,12 @@ REJECT_STEP_NOT_NEXT = "Not done: step {step} of the plan is not next. Steps run
 # What the planner reads when it asks for another step after the plan's last one has run.
 REJECT_STEP_AFTER_PLAN = "Not done: every step of the plan has run. Tell the author what was done."
 
+# What the planner reads when it names a step of an existing plan that waits, after an agent returned the message.
+REJECT_STEP_WHILE_PLAN_WAITS = (
+    "Not done: the author's message is about something else, so the plan waits for now. "
+    "Hand the message to another agent without a step number, answer it yourself, or refuse it."
+)
+
 # Returned when the planner hands a message to the agent that has just returned it.
 REJECT_AGENT_RETURNED_MESSAGE = (
     "Not done: this agent already returned the author's message to you, so it can't be given the message again. "
@@ -150,6 +156,11 @@ REFUSAL_MESSAGE: str = gettext_noop(
 # The reply shown when a turn is stopped early, at any of its limits.
 STOPPED_EARLY_NOTICE: str = gettext_noop(
     "I've done as much as I can in one go. Send another message and I'll carry on from here."
+)
+
+# What the author reads after an agent answered a message about something else while a plan waits.
+PLAN_WAITING_NOTICE: str = gettext_noop(
+    'Your plan is still waiting at step {number} of {total}, "{task}". Tell me when you want to carry on.'
 )
 
 # The reply shown when a step failed and its agent wrote nothing to the author.
