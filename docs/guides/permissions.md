@@ -42,6 +42,10 @@ reads the database for every permission check after that change, so it sees its 
 change and the check use the same session. Each commit of such a session replaces the permission cache token.
 A change to a group's role assignment or to a role's permissions therefore reaches every member or holder at once.
 
+Write the tables behind these changes through their models, with the session or with a statement on the model. A
+statement on the table object, or raw SQL text, is not noticed, so a session that has loaded the permission grants
+keeps answering from the old ones.
+
 Each session has its own cache, and one request or tool can open more than one session. A session that has
 loaded a user's permission grants does not see a change that another session commits. A revoked role assignment keeps
 authorizing on that session until the session ends.
@@ -60,10 +64,17 @@ still read the old entry. A migration or a script that writes `role_assignment`,
 `group_membership` or `role_permission` directly does not replace the permission cache token. Only
 `PERMISSION_CACHE_TTL_SECONDS` covers it.
 
-A Redis failure is a miss: the check reads the database. A check is never allowed or refused because Redis failed.
+A failed read from Redis is a miss: the check reads the database. It leaves the permission cache token in place, so
+the entries stored under it stay valid. When Redis refuses the new permission cache token after a commit, the old
+entries keep answering for at most `PERMISSION_CACHE_TTL_SECONDS`. During that time a revoked user can still be
+allowed.
+
+The shared permission cache decides access: whoever can write to Redis can store an entry that gives a user any
+permission. The permission cache token shows that an entry is current, not who wrote it. A production Redis must
+therefore require authentication.
 
 `PERMISSION_CACHE_TTL_SECONDS` is how long an entry lives in Redis. It is set in `.env`; see the
-[configuration reference](../reference/configuration.md). Setting it to `0` turns the shared permission cache off.
+[configuration guide](configuration.md). Setting it to `0` turns the shared permission cache off.
 Checks then use the session permission cache and the database only.
 
 The code lives in `sparkth/core/permissions/cache.py`.
@@ -199,7 +210,7 @@ permission declares one scope and is allowed at its parents.
 | `user` | `user.read`, `llm.config.{create,read,update,delete}`, `file.upload`, `googledrive.{read,sync,delete}`, `pxc.activity.{read,update,delete,place,play,edit}` | `user`, `global` |
 | `conversation` | `compose.conversation.{read,write}` | `conversation`, `user`, `global` |
 
-Roles and their permission grants are managed at runtime through the role-management REST API
+Roles and their permissions are managed at runtime through the role-management REST API
 under `/api/v1/permissions` (gated by `role.*` / `permission.read`). See the REST API docs
 (`/docs`) for the endpoints. Permissions and scope kinds themselves are **not** editable
 there — they are declared in code. A role can be created with its permissions in one request, as
@@ -840,7 +851,7 @@ checks, at most `MAX_PERMISSION_CHECKS` (50), each with `permission`, `scope` (r
 `global`) and an optional `scope_object_id`. The response has one result per check, in request
 order. Each result repeats its check and adds `allowed` (`true` or `false`), so the same permission
 can be checked at two scopes. A single check is a list of one, and `batched_can()` answers them all
-from one read of the user's permission grants (see [Caching](#caching)).
+from the user's permission grants (see [Caching](#caching)).
 
 What a check answers depends on what it names:
 
