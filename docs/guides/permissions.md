@@ -66,7 +66,8 @@ still read the old entry. A migration or a script that writes `role_assignment`,
 
 A failed read from Redis is a miss: the check reads the database. It leaves the permission cache token in place, so
 the entries stored under it stay valid. When Redis refuses the new permission cache token after a commit, the old
-entries keep answering for at most `PERMISSION_CACHE_TTL_SECONDS`. During that time a revoked user can still be allowed.
+entries keep answering for at most `PERMISSION_CACHE_TTL_SECONDS`. During that time a revoked user can still be
+allowed.
 
 The shared permission cache decides access: whoever can write to Redis can store an entry that gives a user any
 permission. The permission cache token shows that an entry is current, not who wrote it. A production Redis must

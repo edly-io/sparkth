@@ -163,7 +163,7 @@ async def cache_shared_user_permission_grants(
     Args:
         user_id: The user the permission grants belong to.
         permission_grants: The user's permission grants.
-        permission_cache_token: The token read before the database read, or None for no shared permission cache.
+        permission_cache_token: The token read before the database read, or None when there is none.
     """
     settings = get_settings()
     if permission_cache_token is None or settings.PERMISSION_CACHE_TTL_SECONDS <= 0:
