@@ -79,6 +79,13 @@ Pick the gate that fits the route:
 | Checks at one object of an object-bearing scope                    | `FOO_READ.require_for_object(SCOPE, ...)` |
 | Names no object, e.g. a list of every foo the caller may read      | `FOO_READ.require_for_any_object(SCOPE)`  |
 
+Each gate is meant for one use case:
+
+- `require`: the scope is objectless, so there is no object to name.
+- `require_for_object`: the scope is object-bearing, and the route knows which object to check.
+- `require_for_any_object`: the scope is object-bearing, and the route does not know which object to check. It gives
+  the route the objects the user holds the permission at, and the route filters its query with them.
+
 A list of one owner's records checks at that owner:
 `FOO_READ.require_for_object(USER, dependency=get_listed_owner_id)`.
 
