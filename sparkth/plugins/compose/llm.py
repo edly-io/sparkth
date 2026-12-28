@@ -353,10 +353,11 @@ class _TurnText:
     An agent's text shows as it is written, with a blank line between messages. Once a tool call of
     a step has failed, the text of each of that step's agent messages is held until the message
     ends, and shows only when the message calls no tool: what an agent writes before trying again
-    never shows. The planner's text is held until the turn ends and shows only when no agent wrote
-    last: when no step ran or the last agent wrote nothing. So an agent's reply, a question or choices
-    included, is the last thing the author reads, and the planner never repeats it. Held text of a
-    planner message that calls a tool never shows.
+    never shows. A callback is not a tool, so an agent's closing message shows. The planner's text
+    is held until the turn ends and shows only when no agent wrote last: when no step ran or the
+    last agent wrote nothing. So an agent's reply, a question or choices included, is the last thing
+    the author reads, and the planner never repeats it. Held text of a planner message that calls a
+    tool never shows.
     """
 
     def __init__(self) -> None:
@@ -384,9 +385,12 @@ class _TurnText:
 
     def agent_message_ended(self, message: AIMessage) -> list[str]:
         """The held text of an agent's ``message`` to show now that it has ended: all of it, or none when
-        the message calls a tool."""
+        the message calls a tool. A callback is not a tool, so the text of a message that only says how
+        its step stands shows."""
         held, self._held_agent_text = self._held_agent_text, []
-        return [] if message.tool_calls else self._show_agent_text(message.id, held)
+        callbacks = (REPORT_STEP_OUTCOME_CALLBACK_NAME, RETURN_MESSAGE_TO_PLANNER_CALLBACK_NAME)
+        calls_a_tool = any(call["name"] not in callbacks for call in message.tool_calls)
+        return [] if calls_a_tool else self._show_agent_text(message.id, held)
 
     def _show_agent_text(self, message_id: str | None, texts: list[str]) -> list[str]:
         """``texts`` of an agent's message to show, noting whether the agent wrote."""

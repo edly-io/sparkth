@@ -20,6 +20,7 @@ from sparkth.lib.db import get_async_session
 from sparkth.lib.exceptions.handlers import register_exception_handler
 from sparkth.lib.models import User, utc_now
 from sparkth.lib.permissions import AUDIT_READ
+from sparkth.lib.permissions.scopes import GLOBAL
 from sparkth.services import audit as audit_service
 from sparkth.services.audit import (
     AuditEventExportQuery,
@@ -34,7 +35,7 @@ from sparkth.services.audit.service import get_audit_history
 
 register_exception_handler(AuditEventNotFound, status.HTTP_404_NOT_FOUND)
 
-router = APIRouter(dependencies=[Depends(AUDIT_READ.require_globally())])
+router = APIRouter(dependencies=[Depends(AUDIT_READ.require(GLOBAL))])
 
 _MEDIA_TYPES = {ExportFormat.CSV: "text/csv", ExportFormat.JSONL: "application/x-ndjson"}
 

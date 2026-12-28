@@ -27,7 +27,7 @@ router = APIRouter()
 @router.get(
     "/conversations/{conversation_id}/attachments",
     response_model=list[AttachedDocumentResponse],
-    dependencies=[Depends(CONVERSATION_READ.require_for_object(CONVERSATION, get_conversation))],
+    dependencies=[Depends(CONVERSATION_READ.require_for_object(CONVERSATION, dependency=get_conversation))],
 )
 async def list_conversation_attachments(
     conversation: Conversation = Depends(get_conversation),
@@ -53,7 +53,7 @@ async def list_conversation_attachments(
 @router.get(
     "/conversations/{conversation_id}/uploaded-files",
     response_model=list[UploadedFileResponse],
-    dependencies=[Depends(CONVERSATION_READ.require_for_object(CONVERSATION, get_conversation))],
+    dependencies=[Depends(CONVERSATION_READ.require_for_object(CONVERSATION, dependency=get_conversation))],
 )
 async def list_conversation_uploaded_files(
     conversation: Conversation = Depends(get_conversation),
@@ -65,7 +65,7 @@ async def list_conversation_uploaded_files(
 @router.delete(
     "/conversations/{conversation_id}/uploaded-files/{file_name}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(CONVERSATION_WRITE.require_for_object(CONVERSATION, get_conversation))],
+    dependencies=[Depends(CONVERSATION_WRITE.require_for_object(CONVERSATION, dependency=get_conversation))],
 )
 async def remove_conversation_uploaded_file(
     file_name: str,
@@ -78,7 +78,7 @@ async def remove_conversation_uploaded_file(
     "/conversations/{conversation_id}/attachments",
     status_code=status.HTTP_201_CREATED,
     response_model=ConversationAttachmentResponse,
-    dependencies=[Depends(CONVERSATION_WRITE.require_for_object(USER, get_conversation_owner_id))],
+    dependencies=[Depends(CONVERSATION_WRITE.require_for_object(USER, dependency=get_conversation_owner_id))],
 )
 async def attach_document_to_conversation(
     body: ConversationAttachmentCreate,
@@ -113,7 +113,7 @@ async def attach_document_to_conversation(
 @router.delete(
     "/conversations/{conversation_id}/attachments/{document_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(CONVERSATION_WRITE.require_for_object(CONVERSATION, get_conversation))],
+    dependencies=[Depends(CONVERSATION_WRITE.require_for_object(CONVERSATION, dependency=get_conversation))],
 )
 async def detach_document_from_conversation(
     document_id: int,

@@ -71,16 +71,50 @@ some example scenarios where you should take explicit handoff from the developer
 A FastAPI route that needs a permission only as a gate declares it in the `dependencies=[...]` argument of the route 
 decorator.  Do not add an unused parameter to the handler for the check.
 
+Pick the gate that fits the route:
+
+| The route                                                                    | Gate                                      |
+|------------------------------------------------------------------------------|-------------------------------------------|
+| Checks at an objectless scope, e.g. `GLOBAL`                                 | `FOO_READ.require(SCOPE)`                 |
+| Checks at one object of an object-bearing scope                              | `FOO_READ.require_for_object(SCOPE, ...)` |
+| Lists objects of an object-bearing scope, e.g. every foo the caller may read | `FOO_READ.require_for_any_object(SCOPE)`  |
+
+Each gate is meant for one use case:
+
+- `require`: the scope is objectless, so there is no object to name.
+- `require_for_object`: the scope is object-bearing, and the route knows which object to check.
+- `require_for_any_object`: the scope is object-bearing, and the route lists its objects, so there is no single object
+  to check. It gives the route the objects the user holds the permission at, and the route filters its query with
+  them.
+
+A list of one owner's records checks at that owner:
+`FOO_READ.require_for_object(USER, dependency=get_listed_owner_id)`.
+
+`require_for_object` takes exactly one keyword, which says how the route names the object:
+
+- `object_id`: a fixed id, the same on every request.
+- `path_param`: the name of the route's path parameter that holds the id.
+- `dependency`: an async dependency that returns the id, the record, or `None` when the object does not exist.
+
 Following are a few examples of gating FastAPI routes with Sparkth permissions:
-1. Read route
+1. Create routes
+
+A record with no owner, e.g. a group or a role, is created at `GLOBAL`:
 ```python
-@router.get("/foos", dependencies=[Depends(FOO_READ.require(FOO))])
+@router.post("/foos", dependencies=[Depends(FOO_CREATE.require(GLOBAL))])
+```
+A record the caller will own is created at the caller's own `USER` scope:
+```python
+@router.post(
+    "/foos",
+    dependencies=[Depends(FOO_CREATE.require_for_object(USER, dependency=get_current_user_id))],
+)
 ```
 2. List routes
 ```python
 @router.get("", response_model=list[GroupResponse])
 async def list_groups(
-    accessible_ids: set[str] | None = Depends(GROUP_READ.require_for_any_object(GROUP)),
+    accessible_scope_objects: set[PermissionScopeObject] | None = Depends(GROUP_READ.require_for_any_object(GROUP)),
     session: AsyncSession = Depends(get_async_session),
 ) -> list[GroupResponse]:
 ```
@@ -89,7 +123,7 @@ async def list_groups(
 @router.delete(
     "/{role_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(ROLE_DELETE.require(ROLE, "role_id"))],
+    dependencies=[Depends(ROLE_DELETE.require_for_object(ROLE, path_param="role_id"))],
 )
 ```
 4. Get route
@@ -97,7 +131,7 @@ async def list_groups(
 @router.get(
     "/conversations/{conversation_id}/attachments",
     response_model=list[AttachedDocumentResponse],
-    dependencies=[Depends(CONVERSATION_READ.require_for_object(CONVERSATION, get_conversation))],
+    dependencies=[Depends(CONVERSATION_READ.require_for_object(CONVERSATION, dependency=get_conversation))],
 )
 async def list_conversation_attachment(
     conversation: Conversation = Depends(get_conversation), ...
