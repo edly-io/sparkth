@@ -1,7 +1,9 @@
 """The session permission cache: a user's permission grants, remembered for the life of one database session.
 
-- A session that has written permission grants carries the mark and is answered by the database only.
+- A session that writes permission grants is marked, and a marked session is answered by the database only.
 - The mark is never cleared, not by a savepoint rollback, a rollback or a commit.
+
+Authored with LLM (Claude) assistance.
 """
 
 from itertools import chain
@@ -93,6 +95,8 @@ def _mark_session_on_permission_grant_flush(session: BaseSession, _flush_context
 @event.listens_for(Session, "do_orm_execute")
 def _mark_session_on_permission_grant_statement(orm_execute_state: ORMExecuteState) -> None:
     """Mark the session when an insert, update or delete statement targets a permission grant table.
+
+    A statement on a table object, or in raw SQL text, does not mark the session.
 
     Args:
         orm_execute_state: The statement about to run, and the session that runs it and gets the mark.

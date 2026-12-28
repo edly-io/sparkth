@@ -1,4 +1,7 @@
-"""Tests for the session permission cache."""
+"""Tests for the session permission cache.
+
+Authored with LLM (Claude) assistance.
+"""
 
 from collections.abc import Awaitable, Callable
 
