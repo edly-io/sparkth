@@ -209,7 +209,7 @@ async def replace_permission_cache_token() -> None:
         )
 
 
-async def get_cached_user_permission_grants_or_none(
+def get_cached_user_permission_grants_or_none(
     user_id: int | None, session: BaseAsyncSession
 ) -> UserPermissionGrants | None:
     """Get the permission grants cached for a user on a session.
@@ -233,7 +233,7 @@ async def get_cached_user_permission_grants_or_none(
     return cached.get(user_id)
 
 
-async def cache_user_permission_grants(
+def cache_user_permission_grants(
     user_id: int | None, permission_grants: UserPermissionGrants, session: BaseAsyncSession
 ) -> None:
     """Cache a user's permission grants on a session.
