@@ -911,7 +911,7 @@ OPENEDX_TOOLS = [
     Tool(openedx_create_xblock, category="openedx-course"),
     Tool(openedx_create_problem_or_html, category="openedx-course"),
     Tool(openedx_update_xblock, category="openedx-course"),
-    Tool(openedx_publish_content, category="openedx-course"),
+    Tool(openedx_publish_content, category="openedx-course", approval_required=True),
     Tool(openedx_get_course_tree_raw, category="openedx-course-tree"),
     Tool(openedx_get_block_contentstore, category="openedx-content-store"),
     Tool(openedx_add_plugin_content, category="openedx-content"),
