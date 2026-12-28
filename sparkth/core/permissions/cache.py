@@ -33,7 +33,7 @@ def _has_pending_permission_grant_write(session: BaseSession) -> bool:
     return any(isinstance(obj, _PERMISSION_GRANT_MODELS) for obj in chain(session.new, session.dirty, session.deleted))
 
 
-async def get_cached_user_permission_grants_or_none(
+def get_cached_user_permission_grants_or_none(
     user_id: int | None, session: BaseAsyncSession
 ) -> UserPermissionGrants | None:
     """Get the permission grants cached for a user on a session.
@@ -57,7 +57,7 @@ async def get_cached_user_permission_grants_or_none(
     return cached.get(user_id)
 
 
-async def cache_user_permission_grants(
+def cache_user_permission_grants(
     user_id: int | None, permission_grants: UserPermissionGrants, session: BaseAsyncSession
 ) -> None:
     """Cache a user's permission grants on a session.

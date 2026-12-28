@@ -248,10 +248,10 @@ async def _get_user_permission_grants(user_id: int | None, session: AsyncSession
     Returns:
         The user's permission grants.
     """
-    permission_grants = await get_cached_user_permission_grants_or_none(user_id, session)
+    permission_grants = get_cached_user_permission_grants_or_none(user_id, session)
     if permission_grants is None:
         permission_grants = await _get_user_permission_grants_from_database(user_id, session)
-        await cache_user_permission_grants(user_id, permission_grants, session)
+        cache_user_permission_grants(user_id, permission_grants, session)
 
     return permission_grants
 
