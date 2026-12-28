@@ -155,8 +155,8 @@ catalogs of core.
 | Backend  | `sparkth/plugins/<plugin>/locale/`    | The plugin adds the folder to the `LOCALE_DIRS` hook  |
 | Frontend | `frontend/plugins/<plugin>/src/i18n/` | The plugin's definition has a `loadMessages` function |
 
-The [backend](plugins.md#translations-optional) and [frontend](frontend-plugins.md#translations-optional) plugin guides
-show the code for each.
+The [backend](backend-plugins.md#translations-optional) and
+[frontend](frontend-plugins.md#translations-optional) plugin guides show the code for each.
 
 To create the backend catalogs of a new plugin, here one called `foo`, run:
 
