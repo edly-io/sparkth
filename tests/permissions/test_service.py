@@ -1,7 +1,4 @@
 import pytest
-from sqlalchemy import event
-from sqlalchemy.engine import Connection
-from sqlalchemy.engine.interfaces import DBAPICursor, ExecutionContext
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -27,11 +24,10 @@ from sparkth.lib.permissions import (
     can,
     get_permission,
     get_permission_scope,
-    has_role,
     revoke_role,
 )
 from sparkth.lib.permissions.scopes import GLOBAL, GROUP, PLUGIN, WHITELIST, PermissionScope
-from sparkth.lib.testing import make_role, make_user
+from sparkth.lib.testing import make_role, make_user, record_statements
 
 
 def test_global_scope_name() -> None:
@@ -121,8 +117,9 @@ async def test_assign_role_to_users_gives_the_role_to_each_user_in_order(session
     assignments = await grants_module.assign_role_to_users("grader", [bob.id, alice.id], GLOBAL, None, session)
 
     assert [assignment.user_id for assignment in assignments] == [bob.id, alice.id]
-    assert await has_role(alice, "grader", GLOBAL, None, session)
-    assert await has_role(bob, "grader", GLOBAL, None, session)
+    await session.commit()
+    assigned_user_ids = {assignment.user_id for assignment in (await session.exec(select(RoleAssignment))).all()}
+    assert assigned_user_ids == {alice.id, bob.id}
 
 
 async def test_assign_role_to_users_reads_the_role_permissions_once_for_all_the_users(
@@ -237,29 +234,13 @@ async def test_assign_role_unknown_role_raises(session: AsyncSession) -> None:
 async def test_assign_role_to_users_stores_every_new_assignment_in_one_insert(session: AsyncSession) -> None:
     users = [await make_user(session, name) for name in ("alice", "bob", "carol")]
     await make_role(session, "grader", [])
-    inserts = []
 
-    def note_insert(
-        connection: Connection,
-        cursor: DBAPICursor,
-        statement: str,
-        parameters: object,
-        context: ExecutionContext,
-        executemany: bool,
-    ) -> None:
-        if statement.startswith("INSERT INTO role_assignment"):
-            inserts.append(statement)
-
-    bind = session.sync_session.get_bind()
-    event.listen(bind, "before_cursor_execute", note_insert)
-    try:
+    with record_statements() as statements:
         await grants_module.assign_role_to_users(
             "grader", [user.id for user in users if user.id], GLOBAL, None, session
         )
-    finally:
-        event.remove(bind, "before_cursor_execute", note_insert)
 
-    assert len(inserts) == 1
+    assert len([s for s in statements if s.startswith("INSERT INTO role_assignment")]) == 1
     assert len((await session.exec(select(RoleAssignment))).all()) == 3
 
 
@@ -327,39 +308,6 @@ async def test_revoke_role_noop_when_no_assignment(session: AsyncSession) -> Non
     assert user.id is not None
     await make_role(session, "grader", ["assignment.grade"])
     await revoke_role(user.id, "grader", GLOBAL, None, session)
-
-
-async def test_has_role_false_without_assignment(session: AsyncSession) -> None:
-    user = await make_user(session, "alice")
-    await make_role(session, "admin", [])
-    assert await has_role(user, "admin", GLOBAL, None, session) is False
-
-
-async def test_has_role_true_when_assigned(session: AsyncSession) -> None:
-    user = await make_user(session, "alice")
-    assert user.id is not None
-    await make_role(session, "admin", [])
-    await assign_role_to_user("admin", user.id, GLOBAL, None, session)
-    assert await has_role(user, "admin", GLOBAL, None, session) is True
-
-
-async def test_has_role_is_scope_specific(session: AsyncSession) -> None:
-    user = await make_user(session, "alice")
-    assert user.id is not None
-    await make_role(session, "grader", [])
-    await assign_role_to_user("grader", user.id, PermissionScope("course"), "1", session)
-    # The same role at a different scope must not satisfy the global check.
-    assert await has_role(user, "grader", GLOBAL, None, session) is False
-    assert await has_role(user, "grader", PermissionScope("course"), "course:1", session) is True
-
-
-async def test_has_role_false_after_revoke(session: AsyncSession) -> None:
-    user = await make_user(session, "alice")
-    assert user.id is not None
-    await make_role(session, "admin", [])
-    await assign_role_to_user("admin", user.id, GLOBAL, None, session)
-    await revoke_role(user.id, "admin", GLOBAL, None, session)
-    assert await has_role(user, "admin", GLOBAL, None, session) is False
 
 
 async def test_can_cascades_from_global_to_whitelist(session: AsyncSession) -> None:
@@ -437,15 +385,14 @@ async def test_can_at_a_single_segment_path_ignores_object_bearing_grants_on_anc
     assert await can(user, Permission("quiz.grade"), QUIZ, "quiz:777", session) is False
 
 
+async def test_can_denies_at_an_object_bearing_scope_without_a_path(session: AsyncSession) -> None:
+    user = await grant_at(session, "alice", "quiz.grade", "quiz", "777")
+    assert await can(user, Permission("quiz.grade"), QUIZ, None, session) is False
+
+
 async def test_can_still_cascades_global_grant_with_path(session: AsyncSession) -> None:
     user = await grant_at(session, "alice", "quiz.grade", "global", None)
     assert await can(user, Permission("quiz.grade"), QUIZ, QUIZ_PATH, session) is True
-
-
-async def test_has_role_cascades_from_ancestor_object_through_scope_path(session: AsyncSession) -> None:
-    user = await grant_at(session, "alice", "quiz.grade", "org", "5")
-    assert await has_role(user, "role-alice", QUIZ, QUIZ_PATH, session) is True
-    assert await has_role(user, "role-alice", QUIZ, "quiz:777", session) is False
 
 
 def test_facade_exposes_public_surface() -> None:
@@ -458,7 +405,6 @@ def test_facade_exposes_public_surface() -> None:
     assert facade.can is can
     assert facade.assign_role_to_user is assign_role_to_user
     assert facade.revoke_role is revoke_role
-    assert facade.has_role is has_role
     assert facade.get_permission is get_permission
     assert facade.get_permission_scope is get_permission_scope
     # Permission exception classes are re-exported from the sparkth.lib.permissions.exceptions
