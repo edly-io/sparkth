@@ -199,11 +199,13 @@ def _get_user_permission_grants_subquery(user_id: int | None) -> Subquery:
         The subquery. Each row is a permission name, a scope name and an object id, and the object id is None at an
         objectless scope.
     """
-    own_grants = _get_role_assignment_permission_grants_query(RoleAssignment, col(RoleAssignment.user_id) == user_id)
-    group_grants = _get_role_assignment_permission_grants_query(
+    own_permission_grants = _get_role_assignment_permission_grants_query(
+        RoleAssignment, col(RoleAssignment.user_id) == user_id
+    )
+    group_permission_grants = _get_role_assignment_permission_grants_query(
         GroupRoleAssignment, col(GroupRoleAssignment.group_id).in_(_active_membership_group_ids(user_id))
     )
-    return own_grants.union_all(group_grants).subquery()
+    return own_permission_grants.union_all(group_permission_grants).subquery()
 
 
 async def _get_user_permission_grants_from_database(user_id: int | None, session: AsyncSession) -> UserPermissionGrants:
