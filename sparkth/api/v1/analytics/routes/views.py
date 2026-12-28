@@ -12,11 +12,12 @@ from sparkth.lib.analytics import create_view, delete_view, get_view, list_views
 from sparkth.lib.db import get_async_session
 from sparkth.lib.models import AnalyticsView, User
 from sparkth.lib.permissions import ANALYTICS_READ, USER_READ
+from sparkth.lib.permissions.scopes import GLOBAL
 
 Session = Annotated[AsyncSession, Depends(get_async_session)]
-Reader = Annotated[User, Depends(ANALYTICS_READ.require_globally())]
+Reader = Annotated[User, Depends(ANALYTICS_READ.require(GLOBAL))]
 
-router = APIRouter(dependencies=[Depends(USER_READ.require_globally())])
+router = APIRouter(dependencies=[Depends(USER_READ.require(GLOBAL))])
 
 
 def _view_response(view: AnalyticsView) -> AnalyticsViewOut:

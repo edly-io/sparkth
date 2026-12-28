@@ -12,7 +12,6 @@ from sparkth.core.models.user import User
 from sparkth.core.permissions.models import Role, RoleAssignment
 from sparkth.lib.permissions import PLUGIN_USE, PLUGIN_USER_ROLE, can
 from sparkth.lib.permissions.scopes import GLOBAL, PLUGIN, PermissionScopeObject
-from sparkth.lib.settings import get_settings
 from sparkth.lib.testing import AuditEventsFetcher, FakeRedis, add_role_assignment, make_role
 
 
@@ -322,18 +321,19 @@ async def test_revoke_global_plugin_user_leaves_only_the_plugin_level_grant(cli_
     assert await can(user, PLUGIN_USE, PLUGIN, slack, cli_session) is False
 
 
+@pytest.mark.usefixtures("shared_cache_enabled")
 async def test_revoke_role_has_replaced_the_permission_cache_token_when_it_returns(
-    cli_session: AsyncSession, fake_redis: FakeRedis, monkeypatch: pytest.MonkeyPatch
+    cli_session: AsyncSession, fake_redis: FakeRedis
 ) -> None:
-    monkeypatch.setattr(get_settings(), "PERMISSION_CACHE_TTL_SECONDS", 60)
     await _seed_user_and_role(cli_session)
     await roles._assign_role("alice", "admin", "global", None)
     token_key = "permissions:permission_cache_token"
-    fake_redis.store[token_key] = "0" * 32
+    old_token = "0" * 32
+    fake_redis.store[token_key] = old_token
 
     await roles._revoke_role("alice", "admin", "global", None)
 
-    assert fake_redis.store[token_key] != "0" * 32
+    assert fake_redis.store[token_key] != old_token
 
 
 async def test_revoke_role_replaces_the_permission_cache_token_when_the_cache_is_switched_off(
@@ -342,22 +342,24 @@ async def test_revoke_role_replaces_the_permission_cache_token_when_the_cache_is
     await _seed_user_and_role(cli_session)
     await roles._assign_role("alice", "admin", "global", None)
     token_key = "permissions:permission_cache_token"
-    fake_redis.store[token_key] = "0" * 32
+    old_token = "0" * 32
+    fake_redis.store[token_key] = old_token
 
     await roles._revoke_role("alice", "admin", "global", None)
 
-    assert fake_redis.store[token_key] != "0" * 32
+    assert fake_redis.store[token_key] != old_token
 
 
 def test_replace_permission_cache_token_command_replaces_the_token(
     fake_redis: FakeRedis, capsys: pytest.CaptureFixture[str]
 ) -> None:
     token_key = "permissions:permission_cache_token"
-    fake_redis.store[token_key] = "0" * 32
+    old_token = "0" * 32
+    fake_redis.store[token_key] = old_token
 
     roles.replace_permission_cache_token_command()
 
-    assert fake_redis.store[token_key] != "0" * 32
+    assert fake_redis.store[token_key] != old_token
     assert "Replaced the permission cache token." in capsys.readouterr().out
 
 

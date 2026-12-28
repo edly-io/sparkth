@@ -58,7 +58,7 @@ def _resolve_grant_scope(scope: str, scope_object_id: str | None) -> PermissionS
 @router.get(
     "/{role_id}/assignments/users",
     response_model=list[UserRoleAssignmentResponse],
-    dependencies=[Depends(ROLE_READ.require(ROLE, "role_id"))],
+    dependencies=[Depends(ROLE_READ.require_for_object(ROLE, path_param="role_id"))],
 )
 async def list_user_role_assignments(
     role_id: int,
@@ -76,7 +76,7 @@ async def list_user_role_assignments(
     "/{role_id}/assignments/users",
     response_model=list[UserRoleAssignmentResponse],
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(ROLE_ASSIGN.require(ROLE, "role_id"))],
+    dependencies=[Depends(ROLE_ASSIGN.require_for_object(ROLE, path_param="role_id"))],
 )
 async def assign_role_to_users(
     role_id: int, payload: UserRoleAssignmentsCreate, session: AsyncSession = Depends(get_async_session)
@@ -107,7 +107,7 @@ async def assign_role_to_users(
 @router.delete(
     "/{role_id}/assignments/users",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(ROLE_REVOKE.require(ROLE, "role_id"))],
+    dependencies=[Depends(ROLE_REVOKE.require_for_object(ROLE, path_param="role_id"))],
 )
 async def revoke_user_role_assignments(
     role_id: int, payload: RoleAssignmentsRevoke, session: AsyncSession = Depends(get_async_session)
@@ -132,7 +132,7 @@ async def revoke_user_role_assignments(
 @router.get(
     "/{role_id}/assignments/groups",
     response_model=list[GroupRoleAssignmentResponse],
-    dependencies=[Depends(ROLE_READ.require(ROLE, "role_id"))],
+    dependencies=[Depends(ROLE_READ.require_for_object(ROLE, path_param="role_id"))],
 )
 async def list_group_role_assignments(
     role_id: int,
@@ -150,7 +150,7 @@ async def list_group_role_assignments(
     "/{role_id}/assignments/groups",
     response_model=list[GroupRoleAssignmentResponse],
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(ROLE_ASSIGN.require(ROLE, "role_id"))],
+    dependencies=[Depends(ROLE_ASSIGN.require_for_object(ROLE, path_param="role_id"))],
 )
 async def assign_role_to_groups(
     role_id: int, payload: GroupRoleAssignmentsCreate, session: AsyncSession = Depends(get_async_session)
@@ -181,7 +181,7 @@ async def assign_role_to_groups(
 @router.delete(
     "/{role_id}/assignments/groups",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(ROLE_REVOKE.require(ROLE, "role_id"))],
+    dependencies=[Depends(ROLE_REVOKE.require_for_object(ROLE, path_param="role_id"))],
 )
 async def revoke_group_role_assignments(
     role_id: int, payload: RoleAssignmentsRevoke, session: AsyncSession = Depends(get_async_session)

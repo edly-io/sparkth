@@ -19,6 +19,7 @@ from sparkth.lib.audit.events import (
 )
 from sparkth.lib.db import session_scope
 from sparkth.lib.permissions import assign_default_roles
+from sparkth.lib.plugins import get_plugin_loader
 
 app = typer.Typer(help="User management commands")
 
@@ -50,6 +51,8 @@ async def _create_user(
     email_verified: bool,
 ) -> None:
     """Create a user, recording ``auth.registered`` (method ``cli``) in the same transaction."""
+    # Load plugins first: the default roles hold plugin-declared permissions, which must be registered.
+    get_plugin_loader()
     with cli_audit_context():
         await _create_user_in_session(username, email, password, name, email_verified)
 

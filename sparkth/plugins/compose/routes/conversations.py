@@ -71,7 +71,7 @@ def _message_response(msg: Message) -> MessageResponse:
 @router.get(
     "",
     response_model=ConversationListResponse,
-    dependencies=[Depends(CONVERSATION_READ.require_for_object(USER, get_listed_owner_id))],
+    dependencies=[Depends(CONVERSATION_READ.require_for_object(USER, dependency=get_listed_owner_id))],
 )
 async def list_conversations(
     limit: int = Query(default=50, ge=1, le=200),
@@ -121,7 +121,7 @@ async def list_conversations(
 @router.get(
     "/{conversation_id}",
     response_model=ConversationDetailResponse,
-    dependencies=[Depends(CONVERSATION_READ.require_for_object(CONVERSATION, get_conversation_record))],
+    dependencies=[Depends(CONVERSATION_READ.require_for_object(CONVERSATION, dependency=get_conversation_record))],
 )
 async def get_conversation(
     limit: int = Query(50, ge=1, le=100),
@@ -157,7 +157,7 @@ async def get_conversation(
 @router.get(
     "/{conversation_id}/last-message",
     response_model=MessageResponse | None,
-    dependencies=[Depends(CONVERSATION_READ.require_for_object(CONVERSATION, get_conversation_record))],
+    dependencies=[Depends(CONVERSATION_READ.require_for_object(CONVERSATION, dependency=get_conversation_record))],
 )
 async def get_last_conversation_message(
     conversation: Conversation = Depends(get_conversation_record),
@@ -178,7 +178,7 @@ async def get_last_conversation_message(
     "",
     response_model=None,
     responses=TURN_RESPONSES,
-    dependencies=[Depends(CONVERSATION_WRITE.require_for_object(USER, get_current_user_id))],
+    dependencies=[Depends(CONVERSATION_WRITE.require_for_object(USER, dependency=get_current_user_id))],
 )
 async def start_conversation(
     request: ConversationTurnRequest,
@@ -195,7 +195,7 @@ async def start_conversation(
     "/{conversation_id}/turns",
     response_model=None,
     responses=TURN_RESPONSES,
-    dependencies=[Depends(CONVERSATION_WRITE.require_for_object(CONVERSATION, get_conversation_record))],
+    dependencies=[Depends(CONVERSATION_WRITE.require_for_object(CONVERSATION, dependency=get_conversation_record))],
 )
 async def continue_conversation(
     request: ConversationTurnRequest,

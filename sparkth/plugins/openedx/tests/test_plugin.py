@@ -43,7 +43,8 @@ def test_its_agent_is_offered_once_after_a_second_construction() -> None:
     assert [agent.name for agent in enabled_agents(set(), None)].count("openedx") == 1
 
 
-def test_only_the_tools_that_delete_from_openedx_require_approval() -> None:
+def test_only_the_tools_that_create_a_course_or_delete_from_openedx_require_approval() -> None:
     approval_required = {tool.name for tool in OPENEDX_TOOLS if tool.approval_required}
+    deleting = {tool.name for tool in OPENEDX_TOOLS if tool.name.startswith("openedx_delete_")}
 
-    assert approval_required == {tool.name for tool in OPENEDX_TOOLS if tool.name.startswith("openedx_delete_")}
+    assert approval_required == deleting | {"openedx_create_course_run"}
