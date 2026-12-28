@@ -68,8 +68,9 @@ Use the sections below in this order. If a prompt does not need a section, leave
 - Add the reason if the reason isn't obvious.
 - Use a numbered list only when the order matters.
 - When several situations call for the same action, write the action once, then list the situations.
-- Give each instruction one home, across every prompt the same model reads. Copy an instruction only into the prompts of
-  separate models, because each model reads only its own prompt.
+- Give each instruction one home, across every prompt.
+- Save a section that several prompts share in its own file, and insert the section into each prompt through a
+  placeholder in its own XML tag. Compose's `offering_choices.md` is an example.
 - Point to another section by its name in quotes, such as "as described in the "Planning the work" section".
 - Don't limit a prompt that every agent reads, or the planner's prompt, to one kind of work, such as courses. Only an
   agent's own prompt describes its work.
@@ -278,4 +279,3 @@ Change only the layout, so the model's behaviour remains the same.
 - The tests of the prompt's package pass.
 - Docs that name the file use the new name.
 - No test checks the wording of a prompt.
-- The "Offering choices" section is the same in Compose's `system_prompt_skeleton.md` and `planner/prompt.md`.

@@ -2,10 +2,10 @@ from datetime import datetime
 
 from sparkth.plugins.compose.constants import (
     CALL_APPROVAL_REQUIRED_DESCRIPTION,
+    OFFERING_CHOICES,
     REFUSAL_MESSAGE,
     SYSTEM_PROMPT_SKELETON,
 )
-from sparkth.plugins.compose.lib.enums import OptionsFence
 from sparkth.plugins.compose.lib.hooks import Agent
 
 
@@ -28,6 +28,5 @@ def render_system_prompt(agent: Agent) -> str:
         refusal_message=REFUSAL_MESSAGE,
         call_approval_required_description=CALL_APPROVAL_REQUIRED_DESCRIPTION,
         work=f"## {agent.title}\n{agent.prompt}",
-        options_tag=OptionsFence.MULTIPLE,
-        single_options_tag=OptionsFence.SINGLE,
+        offering_choices=OFFERING_CHOICES,
     )
