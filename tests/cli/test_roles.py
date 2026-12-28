@@ -12,7 +12,7 @@ from sparkth.core.models.user import User
 from sparkth.core.permissions.models import Role, RoleAssignment
 from sparkth.lib.permissions import PLUGIN_USE, PLUGIN_USER_ROLE, can
 from sparkth.lib.permissions.scopes import GLOBAL, PLUGIN, PermissionScopeObject
-from sparkth.lib.testing import AuditEventsFetcher, add_role_assignment, make_role
+from sparkth.lib.testing import AuditEventsFetcher, FakeRedis, add_role_assignment, make_role
 
 
 @pytest.fixture
@@ -319,3 +319,18 @@ async def test_revoke_global_plugin_user_leaves_only_the_plugin_level_grant(cli_
     slack = PermissionScopeObject(PLUGIN, "slack").path
     assert await can(user, PLUGIN_USE, PLUGIN, compose, cli_session) is True
     assert await can(user, PLUGIN_USE, PLUGIN, slack, cli_session) is False
+
+
+@pytest.mark.usefixtures("shared_cache_enabled")
+async def test_revoke_role_has_replaced_the_permission_cache_token_when_it_returns(
+    cli_session: AsyncSession, fake_redis: FakeRedis
+) -> None:
+    await _seed_user_and_role(cli_session)
+    await roles._assign_role("alice", "admin", "global", None)
+    token_key = "permissions:permission_cache_token"
+    old_token = "0" * 32
+    fake_redis.store[token_key] = old_token
+
+    await roles._revoke_role("alice", "admin", "global", None)
+
+    assert fake_redis.store[token_key] != old_token
