@@ -253,12 +253,12 @@ can only be assigned at `global`.
 To gate a route, add the permission to its dependencies. A user without the permission gets a 403. Choose the call by
 what the route acts on:
 
-| The route acts on                 | Call                                  | Example                                        |
-|-----------------------------------|---------------------------------------|------------------------------------------------|
-| No object, such as a create route | `require(<scope>)`                    | `FOO_CREATE.require(GLOBAL)`                   |
-| One object named in the URL       | `require(<scope>, "<path param>")`    | `FOO_DELETE.require(FOO, "foo_id")`            |
-| One fixed object                  | `require_for_object(<scope>, "<id>")` | `PLUGIN_USE.require_for_object(PLUGIN, "foo")` |
-| A list of objects                 | `require_for_any_object(<scope>)`     | `GROUP_READ.require_for_any_object(GROUP)`     |
+| The route acts on                 | Call                                               | Example                                                   |
+|-----------------------------------|----------------------------------------------------|-----------------------------------------------------------|
+| No object, such as a create route | `require(<scope>)`                                 | `FOO_CREATE.require(GLOBAL)`                              |
+| One object named in the URL       | `require_for_object(<scope>, path_param="<name>")` | `FOO_DELETE.require_for_object(FOO, path_param="foo_id")` |
+| One fixed object                  | `require_for_object(<scope>, object_id="<id>")`    | `PLUGIN_USE.require_for_object(PLUGIN, object_id="foo")`  |
+| A list of objects                 | `require_for_any_object(<scope>)`                  | `GROUP_READ.require_for_any_object(GROUP)`                |
 
 With the permissions declared above in `sparkth/plugins/foo/permissions.py`, the routes look like this:
 
@@ -275,7 +275,7 @@ router = APIRouter()
 async def create_foo() -> None: ...
 
 
-@router.delete("/foos/{foo_id}", dependencies=[Depends(FOO_DELETE.require(FOO, "foo_id"))])
+@router.delete("/foos/{foo_id}", dependencies=[Depends(FOO_DELETE.require_for_object(FOO, path_param="foo_id"))])
 async def delete_foo(foo_id: int) -> None: ...
 ```
 

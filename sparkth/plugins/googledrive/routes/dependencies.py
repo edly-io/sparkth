@@ -25,7 +25,7 @@ __all__ = [
 logger = get_logger(__name__)
 
 # Gates every Drive route, bar the OAuth callback and the analytics read, on the caller being allowed to use Drive.
-require_drive_use = PLUGIN_USE.require_for_object(PLUGIN, GOOGLE_DRIVE_PLUGIN_NAME)
+require_drive_use = PLUGIN_USE.require_for_object(PLUGIN, object_id=GOOGLE_DRIVE_PLUGIN_NAME)
 
 
 async def get_drive_folder(folder_id: int, session: AsyncSession = Depends(get_async_session)) -> DriveFolder:
