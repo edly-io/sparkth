@@ -77,7 +77,7 @@ def _to_response(config: LLMConfig) -> LLMConfigResponse:
     "/configs",
     response_model=LLMConfigResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(LLM_CONFIG_CREATE.require_for_object(USER, get_current_user_id))],
+    dependencies=[Depends(LLM_CONFIG_CREATE.require_for_object(USER, dependency=get_current_user_id))],
 )
 async def create_llm_config(
     body: LLMConfigCreate,
@@ -104,7 +104,7 @@ async def create_llm_config(
 @router.get(
     "/configs",
     response_model=LLMConfigListResponse,
-    dependencies=[Depends(LLM_CONFIG_READ.require_for_object(USER, get_listed_owner_id))],
+    dependencies=[Depends(LLM_CONFIG_READ.require_for_object(USER, dependency=get_listed_owner_id))],
 )
 async def list_llm_configs(
     include_inactive: bool = Query(default=False),
@@ -122,7 +122,7 @@ async def list_llm_configs(
 @router.patch(
     "/configs/{config_id}",
     response_model=LLMConfigResponse,
-    dependencies=[Depends(LLM_CONFIG_UPDATE.require_for_object(USER, get_llm_config_owner_id))],
+    dependencies=[Depends(LLM_CONFIG_UPDATE.require_for_object(USER, dependency=get_llm_config_owner_id))],
 )
 async def update_llm_config(
     config_id: int,
@@ -160,7 +160,7 @@ async def update_llm_config(
 @router.put(
     "/configs/{config_id}/key",
     response_model=LLMConfigResponse,
-    dependencies=[Depends(LLM_CONFIG_UPDATE.require_for_object(USER, get_llm_config_owner_id))],
+    dependencies=[Depends(LLM_CONFIG_UPDATE.require_for_object(USER, dependency=get_llm_config_owner_id))],
 )
 async def rotate_llm_config_key(
     config_id: int,
@@ -186,7 +186,7 @@ async def rotate_llm_config_key(
 @router.patch(
     "/configs/{config_id}/active",
     response_model=LLMConfigResponse,
-    dependencies=[Depends(LLM_CONFIG_UPDATE.require_for_object(USER, get_llm_config_owner_id))],
+    dependencies=[Depends(LLM_CONFIG_UPDATE.require_for_object(USER, dependency=get_llm_config_owner_id))],
 )
 async def set_llm_config_active(
     config_id: int,
@@ -212,7 +212,7 @@ async def set_llm_config_active(
 @router.delete(
     "/configs/{config_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(LLM_CONFIG_DELETE.require_for_object(USER, get_llm_config_owner_id))],
+    dependencies=[Depends(LLM_CONFIG_DELETE.require_for_object(USER, dependency=get_llm_config_owner_id))],
 )
 async def delete_llm_config(
     config_id: int,

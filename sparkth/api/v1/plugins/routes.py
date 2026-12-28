@@ -219,7 +219,7 @@ async def update_plugin(
 @router.patch(
     "/{plugin_name}/system",
     response_model=PluginSystemEnabledResponse,
-    dependencies=[Depends(PLUGIN_MANAGE.require(PLUGIN, "plugin_name"))],
+    dependencies=[Depends(PLUGIN_MANAGE.require_for_object(PLUGIN, path_param="plugin_name"))],
 )
 async def update_plugin_system_enabled(
     plugin_name: str,
