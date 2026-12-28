@@ -13,7 +13,7 @@ the browser.
 | **Plugin**         | A plugable feature that can be turned on and off. It has a backend part, and often a frontend part.          |
 | **Core**           | The part of Sparkth that belongs to no plugin, in `sparkth/core/`.                                           |
 | **Public library** | The code that plugins may import: `sparkth/lib/` for core, and `sparkth/plugins/<plugin>/lib/` for a plugin. |
-| **Hook**           | Extension points for the core or a plugin.                                                                   |
+| **Hook**           | A place where core or a plugin lets other plugins add something, such as a tool for the AI to call.          |
 
 ## Plugin Directory
 
