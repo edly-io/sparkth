@@ -21,6 +21,28 @@ rows include the permission — either through an active `role_assignment` of th
 through an active `group_role_assignment` of a group they actively belong to. `can()`
 resolves exactly this — it is the single authorization check.
 
+### Caching
+
+A user's **permission grants** are the permissions they hold, each with the scopes it is held at. The
+**session permission cache** keeps each user's permission grants on one database session. A session reads a user's
+permission grants from the database once and answers every later permission check on that session from them. The
+checks are `can()`, `batched_can()` and `get_accessible_scope_role_assignments()`.
+
+A session that changes a role assignment, a group membership, a group's role assignment or a role's permissions
+reads the database for every permission check after that change, so it sees its own change. This holds when the
+change and the check use the same session.
+
+Write the tables behind these changes through their models, with the session or with a statement on the model. A
+statement on the table object, or raw SQL text, is not noticed, so a session that has loaded the permission grants
+keeps answering from the old ones.
+
+Each session has its own cache, and one request or tool can open more than one session. A session that has
+loaded a user's permission grants does not see a change that another session commits. A revoked role assignment keeps
+authorizing on that session until the session ends. A session that loads the permission grants after the commit sees the
+change.
+
+The code lives in `sparkth/core/permissions/cache.py`.
+
 ## Permissions and scopes are declared in code
 
 The vocabulary the system draws on — which permission strings and which scope kinds exist —
@@ -152,7 +174,7 @@ permission declares one scope and is allowed at its parents.
 | `user` | `user.read`, `llm.config.{create,read,update,delete}`, `file.upload`, `googledrive.{read,sync,delete}`, `pxc.activity.{read,update,delete,place,play,edit}` | `user`, `global` |
 | `conversation` | `compose.conversation.{read,write}` | `conversation`, `user`, `global` |
 
-Roles and their permission grants are managed at runtime through the role-management REST API
+Roles and their permissions are managed at runtime through the role-management REST API
 under `/api/v1/permissions` (gated by `role.*` / `permission.read`). See the REST API docs
 (`/docs`) for the endpoints. Permissions and scope kinds themselves are **not** editable
 there — they are declared in code. A role can be created with its permissions in one request, as
@@ -321,8 +343,8 @@ joins or leaves the set) is a membership edit, not a grant edit.
   direct one, and `has_role` counts a role granted through a group as held, like a direct
   assignment.
 - Membership and group-role assignments are **soft-deleted**: removing a member (or revoking
-  a group's role) drops the inherited access immediately while keeping the history row for
-  auditing.
+  a group's role) drops the inherited access, after the delay in [Caching](#caching), while keeping the
+  history row for auditing.
   Deleting the group itself hard-deletes those history rows along with the group.
 - Membership rows carry a **`source`** column (`"manual"` today); rule-driven membership can
   later own its `"rule"` rows without touching manually managed ones.
@@ -798,7 +820,7 @@ checks, at most `MAX_PERMISSION_CHECKS` (50), each with `permission`, `scope` (r
 `global`) and an optional `scope_object_id`. The response has one result per check, in request
 order. Each result repeats its check and adds `allowed` (`true` or `false`), so the same permission
 can be checked at two scopes. A single check is a list of one, and `batched_can()` answers them all
-from one read of the user's grants.
+from the user's permission grants (see [Caching](#caching)).
 
 What a check answers depends on what it names:
 

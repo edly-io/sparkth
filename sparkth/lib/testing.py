@@ -70,6 +70,7 @@ from sparkth.core.permissions.models import (
     GroupRoleAssignment,
     Role,
     RoleAssignment,
+    RolePermission,
 )
 from sparkth.core.permissions.roles import create_role
 from sparkth.core.permissions.scopes import GLOBAL, PLUGIN, USER, PermissionScope
@@ -210,6 +211,20 @@ def record_statements(engine: AsyncEngine | None = None) -> Iterator[list[str]]:
         yield statements
     finally:
         event.remove(sync_engine, "before_cursor_execute", listener)
+
+
+def count_permission_grant_queries(statements: list[str]) -> int:
+    """Count the queries that read permission grants among recorded SQL statements.
+
+    A query reads permission grants when it is a ``SELECT`` that reads the role-permission table.
+
+    Args:
+        statements: The SQL statements a block recorded, in order.
+
+    Returns:
+        How many of them read permission grants.
+    """
+    return sum(statement.startswith("SELECT") and RolePermission.__tablename__ in statement for statement in statements)
 
 
 async def grant_permission_at_scope(
