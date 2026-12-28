@@ -98,7 +98,7 @@ class UnreachableRedis:
     async def get(self, key: str) -> str | None:
         raise RedisConnectionError("down")
 
-    async def set(self, key: str, value: str, ex: int | None = None) -> bool:
+    async def set(self, key: str, value: str, ex: int | None = None, nx: bool = False) -> bool:
         raise RedisConnectionError("down")
 
     async def delete(self, key: str) -> int:
