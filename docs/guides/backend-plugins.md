@@ -41,8 +41,8 @@ Two rules apply to every file:
 
 - The public API for sparkth's core is `sparkth.lib`. Never import directly from a core module such as `sparkth.core`, 
   `sparkth.llm`, `sparkth.rag` etc.
-- The public API for a plugin is its `lib/`, such as `sparkth.plugins.compose.lib`. Never import directly from the 
-  plugin.
+- The public API for a plugin is its `lib/`, such as `sparkth.plugins.compose.lib`. Never import any other
+  file of another plugin. A plugin can import its own files directly.
 
 ## Create a plugin
 
