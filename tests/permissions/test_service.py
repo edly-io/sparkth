@@ -1,7 +1,4 @@
 import pytest
-from sqlalchemy import event
-from sqlalchemy.engine import Connection
-from sqlalchemy.engine.interfaces import DBAPICursor, ExecutionContext
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -31,7 +28,7 @@ from sparkth.lib.permissions import (
     revoke_role,
 )
 from sparkth.lib.permissions.scopes import GLOBAL, GROUP, PLUGIN, WHITELIST, PermissionScope
-from sparkth.lib.testing import make_role, make_user
+from sparkth.lib.testing import make_role, make_user, record_statements
 
 
 def test_global_scope_name() -> None:
@@ -237,29 +234,13 @@ async def test_assign_role_unknown_role_raises(session: AsyncSession) -> None:
 async def test_assign_role_to_users_stores_every_new_assignment_in_one_insert(session: AsyncSession) -> None:
     users = [await make_user(session, name) for name in ("alice", "bob", "carol")]
     await make_role(session, "grader", [])
-    inserts = []
 
-    def note_insert(
-        connection: Connection,
-        cursor: DBAPICursor,
-        statement: str,
-        parameters: object,
-        context: ExecutionContext,
-        executemany: bool,
-    ) -> None:
-        if statement.startswith("INSERT INTO role_assignment"):
-            inserts.append(statement)
-
-    bind = session.sync_session.get_bind()
-    event.listen(bind, "before_cursor_execute", note_insert)
-    try:
+    with record_statements() as statements:
         await grants_module.assign_role_to_users(
             "grader", [user.id for user in users if user.id], GLOBAL, None, session
         )
-    finally:
-        event.remove(bind, "before_cursor_execute", note_insert)
 
-    assert len(inserts) == 1
+    assert len([s for s in statements if s.startswith("INSERT INTO role_assignment")]) == 1
     assert len((await session.exec(select(RoleAssignment))).all()) == 3
 
 

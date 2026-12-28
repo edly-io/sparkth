@@ -6,9 +6,6 @@ from functools import partial
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import event
-from sqlalchemy.engine import Connection
-from sqlalchemy.engine.interfaces import DBAPICursor, ExecutionContext
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -30,7 +27,7 @@ from sparkth.core.permissions.models import (
 )
 from sparkth.lib.permissions import Permission, can
 from sparkth.lib.permissions.scopes import GLOBAL, GROUP, ROLE
-from sparkth.lib.testing import make_role, make_user
+from sparkth.lib.testing import make_role, make_user, record_statements
 
 
 async def test_group_round_trips(session: AsyncSession) -> None:
@@ -313,27 +310,11 @@ async def test_assign_role_to_groups_stores_every_new_assignment_in_one_insert(s
         if (group := await groups.create_group(name, None, session)).id
     ]
     await make_role(session, "grader", [])
-    inserts = []
 
-    def note_insert(
-        connection: Connection,
-        cursor: DBAPICursor,
-        statement: str,
-        parameters: object,
-        context: ExecutionContext,
-        executemany: bool,
-    ) -> None:
-        if statement.startswith("INSERT INTO group_role_assignment"):
-            inserts.append(statement)
-
-    bind = session.sync_session.get_bind()
-    event.listen(bind, "before_cursor_execute", note_insert)
-    try:
+    with record_statements() as statements:
         await groups.assign_role_to_groups("grader", group_ids, GLOBAL, None, session)
-    finally:
-        event.remove(bind, "before_cursor_execute", note_insert)
 
-    assert len(inserts) == 1
+    assert len([s for s in statements if s.startswith("INSERT INTO group_role_assignment")]) == 1
     assert len((await session.exec(select(GroupRoleAssignment))).all()) == 3
 
 
