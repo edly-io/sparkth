@@ -1,5 +1,6 @@
 """Value objects of the permissions package."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import NamedTuple
@@ -75,3 +76,27 @@ class RoleGrantsByUserPage:
 
     grants: list[UserRoleGrant | GroupRoleGrant]
     total: int
+
+
+@dataclass(frozen=True)
+class UserPermissionGrants:
+    """Every permission a user holds, each with the scopes it is held at.
+
+    The object id of a pair is None at a scope without objects.
+
+    Attributes:
+        scope_pairs_by_permission: The pairs of scope name and object id for each permission name.
+    """
+
+    scope_pairs_by_permission: Mapping[str, frozenset[tuple[str, str | None]]]
+
+    def get_scope_pairs(self, permission_name: str) -> frozenset[tuple[str, str | None]]:
+        """Get the pairs of scope name and object id at which a permission is held.
+
+        Args:
+            permission_name: The name of the permission.
+
+        Returns:
+            The pairs of scope name and object id, empty when the permission is held nowhere.
+        """
+        return self.scope_pairs_by_permission.get(permission_name, frozenset())

@@ -381,12 +381,32 @@ make cli -- groups revoke-role-from-group cs-staff compose-analyst --scope plugi
 
 The CLI skips the permission checks of the REST API. Use it to give the first `admin` role on a new server.
 
+## Caching
+
+Sparkth keeps the permissions of each user in Redis, so that a check does not have to read the database every time. How
+soon a change takes effect depends on how it was made:
+
+| Change                                                                       | Takes effect                                         |
+|------------------------------------------------------------------------------|------------------------------------------------------|
+| Made with the web app, the REST API or the CLI                               | From the next request                                |
+| Made directly in the database, such as by a migration or a raw SQL statement | Within `PERMISSION_CACHE_TTL_SECONDS`, 60 by default |
+| Made while Redis is not working                                              | Within `PERMISSION_CACHE_TTL_SECONDS`                |
+
+- A request that is already running can keep the old permissions until it ends.
+- To change roles or groups in your own code, use the functions in `sparkth.lib.permissions` or the database models,
+  never raw SQL. Sparkth does not notice raw SQL, so users keep their old permissions for a while.
+- Set `PERMISSION_CACHE_TTL_SECONDS=0` to turn the cache in Redis off.
+
+!!! warning "Protect Redis with a password in production"
+    Anyone who can write to Redis can give any user any permission.
+
 ## Where the code lives
 
 | Path                                      | What it holds                                                        |
 |-------------------------------------------|----------------------------------------------------------------------|
 | `sparkth/lib/permissions/`                | The public library. Plugins import permissions only from here.       |
 | `sparkth/core/permissions/`               | The core permissions, and the code that checks, assigns and revokes. |
+| `sparkth/core/permissions/cache.py`       | The permission cache.                                                |
 | `sparkth/core/permissions/scopes/`        | The core scopes.                                                     |
 | `sparkth/plugins/<plugin>/permissions.py` | The permissions and scopes of one plugin.                            |
 | `sparkth/api/v1/permissions/`             | The REST API for roles, groups and role assignments.                 |
