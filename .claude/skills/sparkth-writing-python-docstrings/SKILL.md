@@ -8,7 +8,8 @@ A docstring should only say what the function/class/module does. It should not h
 its callers such as who calls it, where it is used or what a caller does with the result.
 
 ## i. Structure of Doc-String
-Following are the structures for writing doc-strings for functions, classes and modules.
+Following are the structures for writing doc-strings for functions, classes and modules, and the comment above a
+constant.
 
 ### a. Function Doc-String
 - The first line should a clear and easy to understand line about WHAT THE FUNCTION DOES, up to a maximum of 120 
@@ -98,8 +99,9 @@ A constant has no doc-string. It is described by a comment.
 - Write one `#` comment line directly above the constant, about WHAT THE CONSTANT HOLDS, up to a maximum of 120
   characters.
 - NEVER write a string below the constant to describe it.
+- The rules in section ii also apply to this comment.
 
-Following is a skeleton of how a constant comment should look like:
+Following is a skeleton of a constant comment:
 ```python
 # Clear and easy to understand line about WHAT THE CONSTANT HOLDS (max 120 chars).
 CONSTANT_NAME = "value"

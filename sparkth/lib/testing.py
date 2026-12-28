@@ -72,6 +72,7 @@ from sparkth.core.permissions.models import (
     GroupRoleAssignment,
     Role,
     RoleAssignment,
+    RolePermission,
 )
 from sparkth.core.permissions.roles import create_role
 from sparkth.core.permissions.scopes import GLOBAL, PLUGIN, USER, PermissionScope
@@ -225,9 +226,7 @@ def count_permission_grant_queries(statements: list[str]) -> int:
     Returns:
         How many of them read permission grants.
     """
-    return len(
-        [statement for statement in statements if statement.startswith("SELECT") and "role_permission" in statement]
-    )
+    return sum(statement.startswith("SELECT") and RolePermission.__tablename__ in statement for statement in statements)
 
 
 async def grant_permission_at_scope(
@@ -700,6 +699,12 @@ class ScriptedChatModel(GenericFakeChatModel):
         self, tools: Sequence[dict[str, Any] | type | Callable[..., Any] | BaseTool], **kwargs: Any
     ) -> Runnable[LanguageModelInput, AIMessage]:
         return cast(Runnable[LanguageModelInput, AIMessage], self)
+
+
+@pytest.fixture
+def shared_cache_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Turn the shared permission cache on, with a TTL of 60 seconds."""
+    monkeypatch.setattr(get_settings(), "PERMISSION_CACHE_TTL_SECONDS", 60)
 
 
 @pytest.fixture
