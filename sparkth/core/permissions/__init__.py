@@ -173,7 +173,7 @@ class Permission:
         await self.record_denial(permission_scope, scope_path)
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=_("Permission denied"))
 
-    def _require_permission(
+    def _create_permission_dependency(
         self, scope: PermissionScope, scope_path_dependency: ScopePathDependency
     ) -> Callable[..., Awaitable[User]]:
         """Create the FastAPI dependency that enforces this permission at a scope path.
@@ -218,7 +218,7 @@ class Permission:
         scope = at
         if not isinstance(scope, ObjectlessPermissionScope):
             raise ValueError(f"Scope {scope.name!r} is object-bearing; name its object with require_for_object()")
-        return self._require_permission(scope, get_objectless_scope_path)
+        return self._create_permission_dependency(scope, get_objectless_scope_path)
 
     def require_for_object(
         self,
@@ -261,7 +261,7 @@ class Permission:
             scope_path_dependency = create_path_param_dependency(scope, path_param)
         elif dependency is not None:
             scope_path_dependency = create_object_dependency(scope, dependency)
-        return self._require_permission(scope, scope_path_dependency)
+        return self._create_permission_dependency(scope, scope_path_dependency)
 
     def require_for_any_object(
         self, at: PermissionScope
