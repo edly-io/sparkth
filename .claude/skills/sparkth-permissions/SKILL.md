@@ -89,9 +89,18 @@ A list of one owner's records checks at that owner:
 - `dependency`: an async dependency that returns the id, the record, or `None` when the object does not exist.
 
 Following are a few examples of gating FastAPI routes with Sparkth permissions:
-1. Create route
+1. Create routes
+
+A record with no owner, e.g. a group or a role, is created at `GLOBAL`:
 ```python
 @router.post("/foos", dependencies=[Depends(FOO_CREATE.require(GLOBAL))])
+```
+A record the caller will own is created at the caller's own `USER` scope:
+```python
+@router.post(
+    "/foos",
+    dependencies=[Depends(FOO_CREATE.require_for_object(USER, dependency=get_current_user_id))],
+)
 ```
 2. List routes
 ```python
