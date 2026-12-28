@@ -24,7 +24,7 @@ sparkth/plugins/foo/
   __init__.py
   plugin.py         # the plugin class
   constants.py      # the plugin's constants
-  config.py         # the plugin's environment settings
+  config.py         # each user's settings for the plugin, and any environment variables it reads
   routes.py         # the plugin's API routes
   permissions.py    # the plugin's permissions
   tools.py          # the plugin's tools
