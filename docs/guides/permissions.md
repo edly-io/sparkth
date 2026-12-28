@@ -30,22 +30,28 @@ at `global` applies everywhere.
 | `plugin`       | With objects    | `global` | One plugin, such as letting a user use only Compose.              |
 | `conversation` | With objects    | `user`   | One Compose conversation. The Compose plugin declares this scope. |
 
-### The two types of scopes
+### Types of Scopes
+
+#### Objectless Scopes
+
+Scopes that do not have multiple objects or rows in the codebase and database respectively. For example there is only
+one whitelist for the entire platform, not multiple. Hence the `whitelist` is an objectless scope.
+
+#### Object-Bearing Scopes
+
+Scopes that do have multiple objects or rows in the codebase and database respectively. For example courses. There will
+be multiple courses with different IDs, each ID is an object of the course scope.
+
+#### Comparison
 
 Every scope is one of two types. The type decides whether a role assignment has to name an object:
 
-|                                        | Scope with objects                                | Scope without objects           |
-|----------------------------------------|---------------------------------------------------|---------------------------------|
-| **What it covers**                     | One object out of many, such as one group         | One thing that exists only once |
-| **Scopes of this type**                | `role`, `group`, `user`, `plugin`, `conversation` | `global`, `whitelist`           |
-| **Does a role assignment need an id?** | Yes, the id of the object                         | No                              |
-| **Example**                            | `group`, id `7`: only group 7                     | `global`: all of Sparkth        |
-| **Class to declare it**                | `PermissionScope`                                 | `ObjectlessPermissionScope`     |
-
-- **With objects:** there are many groups, so the role assignment has to say which one. The id is usually a number. For
-  `plugin`, it is the plugin's name, such as `compose`.
-- **Without objects:** there is only one Sparkth and only one whitelist, so there is nothing to choose and no id to
-  give.
+|                                        | Scope with objects                        | Scope without objects           |
+|----------------------------------------|-------------------------------------------|---------------------------------|
+| **What it covers**                     | One object out of many, such as one group | One thing that exists only once |
+| **Does a role assignment need an id?** | Yes, the id of the object                 | No                              |
+| **Example**                            | `group`, id `7`: only group 7             | `global`: all of Sparkth        |
+| **Class to declare it**                | `PermissionScope`                         | `ObjectlessPermissionScope`     |
 
 ### The same role at different scopes
 
@@ -96,7 +102,7 @@ example.
 
 ### Declare a scope
 
-Give the scope a name and a parent, and pick the class for its [type](#the-two-types-of-scopes). Use `PermissionScope`
+Give the scope a name and a parent, and pick the class for its [type](#types-of-scopes). Use `PermissionScope`
 for a scope with objects:
 
 ```python
@@ -247,12 +253,12 @@ can only be assigned at `global`.
 To gate a route, add the permission to its dependencies. A user without the permission gets a 403. Choose the call by
 what the route acts on:
 
-| The route acts on                 | Call                                  | Example                                        |
-|-----------------------------------|---------------------------------------|------------------------------------------------|
-| No object, such as a create route | `require(<scope>)`                    | `FOO_CREATE.require(GLOBAL)`                   |
-| One object named in the URL       | `require(<scope>, "<path param>")`    | `FOO_DELETE.require(FOO, "foo_id")`            |
-| One fixed object                  | `require_for_object(<scope>, "<id>")` | `PLUGIN_USE.require_for_object(PLUGIN, "foo")` |
-| A list of objects                 | `require_for_any_object(<scope>)`     | `GROUP_READ.require_for_any_object(GROUP)`     |
+| The route acts on                 | Call                                               | Example                                                   |
+|-----------------------------------|----------------------------------------------------|-----------------------------------------------------------|
+| No object, such as a create route | `require(<scope>)`                                 | `FOO_CREATE.require(GLOBAL)`                              |
+| One object named in the URL       | `require_for_object(<scope>, path_param="<name>")` | `FOO_DELETE.require_for_object(FOO, path_param="foo_id")` |
+| One fixed object                  | `require_for_object(<scope>, object_id="<id>")`    | `PLUGIN_USE.require_for_object(PLUGIN, object_id="foo")`  |
+| A list of objects                 | `require_for_any_object(<scope>)`                  | `GROUP_READ.require_for_any_object(GROUP)`                |
 
 With the permissions declared above in `sparkth/plugins/foo/permissions.py`, the routes look like this:
 
@@ -269,7 +275,7 @@ router = APIRouter()
 async def create_foo() -> None: ...
 
 
-@router.delete("/foos/{foo_id}", dependencies=[Depends(FOO_DELETE.require(FOO, "foo_id"))])
+@router.delete("/foos/{foo_id}", dependencies=[Depends(FOO_DELETE.require_for_object(FOO, path_param="foo_id"))])
 async def delete_foo(foo_id: int) -> None: ...
 ```
 

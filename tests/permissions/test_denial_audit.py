@@ -138,7 +138,7 @@ async def test_missing_object_is_denied_and_recorded(
 ) -> None:
     user = await _user(session, "notfound-fay")
 
-    async with gated_client(Permission("quiz.read").require_for_object(quiz_scope, missing_quiz)) as client:
+    async with gated_client(Permission("quiz.read").require_for_object(quiz_scope, dependency=missing_quiz)) as client:
         response = await client.get("/probe", headers=_auth(user))
 
     assert response.status_code == 403
@@ -155,7 +155,7 @@ async def test_missing_object_passes_the_gate_for_a_global_holder(
 ) -> None:
     user = await _user(session, "notfound-gus", "quiz.read")
 
-    async with gated_client(Permission("quiz.read").require_for_object(quiz_scope, missing_quiz)) as client:
+    async with gated_client(Permission("quiz.read").require_for_object(quiz_scope, dependency=missing_quiz)) as client:
         response = await client.get("/probe", headers=_auth(user))
 
     assert response.status_code == 200
@@ -171,7 +171,9 @@ async def test_unauthenticated_request_is_401_before_the_object_id_dependency(
         ran.append(True)
         return "7"
 
-    async with gated_client(Permission("quiz.read").require_for_object(quiz_scope, recording_quiz_id)) as client:
+    async with gated_client(
+        Permission("quiz.read").require_for_object(quiz_scope, dependency=recording_quiz_id)
+    ) as client:
         response = await client.get("/probe")
 
     assert response.status_code == 401
@@ -186,7 +188,7 @@ async def test_denial_names_the_object_id_the_check_ran_at(
 ) -> None:
     user = await _user(session, "denied-gus")
 
-    async with gated_client(Permission("quiz.read").require_for_object(quiz_scope, quiz_id)) as client:
+    async with gated_client(Permission("quiz.read").require_for_object(quiz_scope, dependency=quiz_id)) as client:
         response = await client.get("/probe", headers=_auth(user))
 
     assert response.status_code == 403
