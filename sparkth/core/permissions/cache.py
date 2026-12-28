@@ -7,10 +7,10 @@
 from itertools import chain
 
 from sqlalchemy import event
-from sqlalchemy.ext.asyncio import AsyncSession as BaseAsyncSession
 from sqlalchemy.orm import ORMExecuteState
 from sqlalchemy.orm import Session as BaseSession
 from sqlmodel import Session
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.permissions.constants import PERMISSION_GRANTS_WRITTEN_MARK_KEY, SESSION_PERMISSION_CACHE_KEY
 from sparkth.core.permissions.models import GroupMembership, GroupRoleAssignment, RoleAssignment, RolePermission
@@ -34,7 +34,7 @@ def _has_pending_permission_grant_write(session: BaseSession) -> bool:
 
 
 def get_cached_user_permission_grants_or_none(
-    user_id: int | None, session: BaseAsyncSession
+    user_id: int | None, session: AsyncSession
 ) -> UserPermissionGrants | None:
     """Get the permission grants cached for a user on a session.
 
@@ -58,7 +58,7 @@ def get_cached_user_permission_grants_or_none(
 
 
 def cache_user_permission_grants(
-    user_id: int | None, permission_grants: UserPermissionGrants, session: BaseAsyncSession
+    user_id: int | None, permission_grants: UserPermissionGrants, session: AsyncSession
 ) -> None:
     """Cache a user's permission grants on a session.
 
