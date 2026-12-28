@@ -1,6 +1,6 @@
 ---
 name: sparkth-writing-python-docstrings
-description: Use when writing doc-string in python code. This is a complete guide for writing doc-strings for functions, classes and modules in python.
+description: Use when writing doc-string in python code. This is a complete guide for writing doc-strings for functions, classes and modules in python, and the comment above a constant.
 ---
 
 # Doc-Strings
@@ -92,6 +92,19 @@ Following is a skeleton of how a class doc-string should look like:
 """
 ```
 
+### d. Constant Comment
+A constant has no doc-string. It is described by a comment.
+
+- Write one `#` comment line directly above the constant, about WHAT THE CONSTANT HOLDS, up to a maximum of 120
+  characters.
+- NEVER write a string below the constant to describe it.
+
+Following is a skeleton of how a constant comment should look like:
+```python
+# Clear and easy to understand line about WHAT THE CONSTANT HOLDS (max 120 chars).
+CONSTANT_NAME = "value"
+```
+
 ## ii. Rules for Every Doc-String
 - NEVER name other modules, functions or classes in a doc-string, so it cannot go stale when they change. A
   doc-string may name the exceptions its own code raises.
@@ -176,6 +189,12 @@ Reads return only active assignments.
 """
 ```
 
+7. A constant:
+```python
+# Joins the segments of a scope path, root first (org:5/course:123).
+SCOPE_PATH_SEPARATOR = "/"
+```
+
 ### b. Examples of Bad Doc-strings
 1. Machine-sounding sentences, and missing sections:
 ```python
@@ -207,4 +226,9 @@ def get_active_role_names(session: AsyncSession, user_id: int) -> list[str]:
     Returns:
         A list of strings.
     """
+```
+4. A constant described by a string below it, instead of a comment above it:
+```python
+SCOPE_PATH_SEPARATOR = "/"
+"""Joins the segments of a scope path, root first (org:5/course:123)."""
 ```
