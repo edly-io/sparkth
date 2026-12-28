@@ -3,7 +3,7 @@
 from collections.abc import Awaitable, Callable
 
 import pytest
-from sqlalchemy import delete, insert
+from sqlalchemy import delete, insert, update
 from sqlalchemy.sql import util as sql_util
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -132,6 +132,15 @@ async def test_a_bulk_insert_drops_the_cached_permission_grants(session: AsyncSe
         await other.exec(insert(RoleAssignment).values(rows))
 
         assert get_cached_user_permission_grants_or_none(1, other) is None
+
+
+async def test_a_bulk_update_bypasses_the_cached_permission_grants() -> None:
+    async with session_scope() as session:
+        cache_user_permission_grants(1, PERMISSION_GRANTS, session)
+
+        await session.exec(update(RoleAssignment).values(is_deleted=True))
+
+        assert get_cached_user_permission_grants_or_none(1, session) is None
 
 
 async def test_a_bulk_delete_drops_the_cached_permission_grants(session: AsyncSession) -> None:
