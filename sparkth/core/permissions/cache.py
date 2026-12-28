@@ -56,17 +56,18 @@ def _has_pending_permission_grant_write(session: BaseSession) -> bool:
     return any(isinstance(obj, _PERMISSION_GRANT_MODELS) for obj in chain(session.new, session.dirty, session.deleted))
 
 
-async def _create_permission_cache_token(cache: CacheService) -> str | None:
+async def _create_permission_cache_token(cache: CacheService, *, only_if_missing: bool = False) -> str | None:
     """Store a new random permission cache token in Redis.
 
     Args:
         cache: The Redis cache to store the token in.
+        only_if_missing: Whether a token that Redis already holds is kept instead of replaced.
 
     Returns:
-        The new token, or None when Redis refused to store it.
+        The new token, or None when Redis did not store it.
     """
     token = secrets.token_hex(16)
-    if not await cache.set(PERMISSION_CACHE_TOKEN_CACHE_KEY, token):
+    if not await cache.set(PERMISSION_CACHE_TOKEN_CACHE_KEY, token, only_if_missing=only_if_missing):
         return None
     return token
 
@@ -74,15 +75,18 @@ async def _create_permission_cache_token(cache: CacheService) -> str | None:
 async def _get_or_create_permission_cache_token_or_none(cache: CacheService) -> str | None:
     """Get the permission cache token from Redis, creating one when it is missing.
 
+    A token is created only when Redis holds none. A read that fails while Redis holds a token gives no token and
+    leaves that token in place, so the entries stored under it stay valid.
+
     Args:
         cache: The Redis cache to read the token from and to store a new one in.
 
     Returns:
-        The token, or None when it was missing and Redis did not store a new one.
+        The token, or None when the read gave none and Redis did not store a new one.
     """
     token = await cache.get(PERMISSION_CACHE_TOKEN_CACHE_KEY)
     if token is None:
-        token = await _create_permission_cache_token(cache)
+        token = await _create_permission_cache_token(cache, only_if_missing=True)
 
     return token
 
@@ -120,7 +124,7 @@ async def get_permission_cache_token_or_none(session: BaseAsyncSession) -> str |
 
     - The token is read from Redis at every call. A missing token is created, and a new token matches no entry.
     - There is no token when the TTL setting is 0 or less, when the session carries the mark or holds an unflushed
-      permission grant write, or when Redis has no token and does not store a new one.
+      permission grant write, when the read from Redis fails, or when Redis has no token and does not store a new one.
 
     Args:
         session: The database session that wants to use the shared permission cache.

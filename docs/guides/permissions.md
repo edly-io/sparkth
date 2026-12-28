@@ -61,6 +61,7 @@ still read the old entry. A migration or a script that writes `role_assignment`,
 `PERMISSION_CACHE_TTL_SECONDS` covers it.
 
 A Redis failure is a miss: the check reads the database. A check is never allowed or refused because Redis failed.
+A failed read leaves the permission cache token in place, so the entries stored under it stay valid.
 
 `PERMISSION_CACHE_TTL_SECONDS` is how long an entry lives in Redis. It is set in `.env`; see the
 [configuration reference](../reference/configuration.md). Setting it to `0` turns the shared permission cache off.

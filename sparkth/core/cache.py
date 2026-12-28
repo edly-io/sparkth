@@ -66,11 +66,12 @@ class CacheService:
             logger.warning(f"Cache get failed for key '{key}': {e}")
             return None
 
-    async def set(self, key: str, value: str, ttl: int | None = None) -> bool:
+    async def set(self, key: str, value: str, ttl: int | None = None, *, only_if_missing: bool = False) -> bool:
         """Store ``value`` at ``key`` for ``ttl`` seconds and return ``True``.
 
-        A ``ttl`` of ``None`` or ``0`` falls back to the default TTL. A Redis error is logged and
-        swallowed, and ``False`` is returned.
+        - A ``ttl`` of ``None`` or ``0`` falls back to the default TTL.
+        - With ``only_if_missing``, a key that already holds a value keeps it, and ``False`` is returned.
+        - A Redis error is logged and swallowed, and ``False`` is returned.
         """
         if not self._redis:
             await self.connect()
@@ -78,8 +79,8 @@ class CacheService:
         ttl = ttl or self.default_ttl
 
         try:
-            await self._redis.set(key, value, ex=ttl)  # type: ignore
-            return True
+            stored = await self._redis.set(key, value, ex=ttl, nx=only_if_missing)  # type: ignore
+            return bool(stored)
         except RedisError as e:
             logger.warning(f"Cache set failed for key '{key}': {e}")
             return False
