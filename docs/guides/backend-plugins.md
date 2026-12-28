@@ -24,14 +24,14 @@ sparkth/plugins/foo/
   __init__.py
   plugin.py         # the plugin class
   constants.py      # the plugin's constants
-  config.py         # the plugin's evironment settings
+  config.py         # the plugin's environment settings
   routes.py         # the plugin's API routes
   permissions.py    # the plugin's permissions
   tools.py          # the plugin's tools
-  agent.py          # the plugin's agent to be added to Compose' team of agents
+  agent.py          # the plugin's agent to be added to Compose's team of agents
   models.py         # the plugin's database tables
   exceptions.py     # the plugin's exceptions
-  assets/           # the plugin's assests such as prompts etc
+  assets/           # the plugin's assets such as prompts etc
   locale/           # the plugin's translations
   lib/              # what other plugins may import
   tests/            # the plugin's tests
