@@ -46,10 +46,10 @@ class AgentProposedCall:
 
 @dataclass(frozen=True)
 class StepResult:
-    """What a step returned.
+    """What an agent replied in a step, and how the step stands.
 
     Attributes:
-        reply: The agent's whole reply, which later steps read.
+        reply: The agent's whole reply, or a summary of the sections it selected. Empty when it gave none.
         outcome: How the step stands.
         agent_proposed_call: The call that waits for the author's approval, or None.
     """
@@ -61,7 +61,12 @@ class StepResult:
 
 @dataclass(frozen=True)
 class PlannedStep:
-    """One step of the planner's plan: the agent that does it, and the task the author reads."""
+    """One step of the plan.
+
+    Attributes:
+        agent: The name of the agent that carries out the step.
+        task: The step's task, as the author reads it.
+    """
 
     agent: str
     task: str
