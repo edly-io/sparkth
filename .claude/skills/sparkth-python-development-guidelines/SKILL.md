@@ -30,6 +30,9 @@ in code that runs outside a request.
 - NEVER create a function for an operation that already exisits.
 - ALWAYS priorituze to re-use existing functions.
 - AVOID nesting a function inside another function. Define the helper at module level.
+- ONLY declare a function `async` when its body uses `await`, `async for` or `async with`. A function that awaits
+ nothing is a plain `def`, even when it takes an `AsyncSession`. The only exception is a function whose caller
+ requires a coroutine, e.g an override of an `async` method.
 - NEVER write a thin wrapper of one or two lines around another function. If a thin wrapper is required use `lambda` 
 functions
 
