@@ -10,7 +10,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.models.user import User
 from sparkth.core.permissions.cache import (
-    _PERMISSION_GRANT_MODELS,
+    PERMISSION_GRANT_MODELS,
     cache_user_permission_grants,
     get_cached_user_permission_grants_or_none,
 )
@@ -183,7 +183,7 @@ def _create_permission_grant_row(
     raise AssertionError(model)
 
 
-@pytest.mark.parametrize("model", _PERMISSION_GRANT_MODELS)
+@pytest.mark.parametrize("model", PERMISSION_GRANT_MODELS)
 async def test_a_write_to_each_permission_grant_table_bypasses_the_cached_permission_grants(
     session: AsyncSession, stored_user: User, stored_role: Role, model: type[PermissionGrantRow]
 ) -> None:
@@ -203,7 +203,7 @@ async def test_a_write_to_each_permission_grant_table_bypasses_the_cached_permis
 def test_the_permission_grant_query_reads_only_the_tables_a_write_is_watched_on() -> None:
     tables = sql_util.find_tables(_get_user_permission_grants_subquery(1))
 
-    assert {table.name for table in tables} == {model.__tablename__ for model in _PERMISSION_GRANT_MODELS}
+    assert {table.name for table in tables} == {model.__tablename__ for model in PERMISSION_GRANT_MODELS}
 
 
 async def test_a_session_that_wrote_permission_grants_caches_nothing(stored_user: User, stored_role: Role) -> None:

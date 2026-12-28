@@ -16,7 +16,8 @@ from sparkth.core.permissions.constants import PERMISSION_GRANTS_WRITTEN_MARK_KE
 from sparkth.core.permissions.models import GroupMembership, GroupRoleAssignment, RoleAssignment, RolePermission
 from sparkth.core.permissions.types import UserPermissionGrants
 
-_PERMISSION_GRANT_MODELS = (RoleAssignment, GroupRoleAssignment, GroupMembership, RolePermission)
+# The models of the tables that a user's permission grants are read from. A write to one of them marks the session.
+PERMISSION_GRANT_MODELS = (RoleAssignment, GroupRoleAssignment, GroupMembership, RolePermission)
 
 
 def _has_pending_permission_grant_write(session: BaseSession) -> bool:
@@ -30,7 +31,7 @@ def _has_pending_permission_grant_write(session: BaseSession) -> bool:
     Returns:
         True when at least one such row is waiting, else False.
     """
-    return any(isinstance(obj, _PERMISSION_GRANT_MODELS) for obj in chain(session.new, session.dirty, session.deleted))
+    return any(isinstance(obj, PERMISSION_GRANT_MODELS) for obj in chain(session.new, session.dirty, session.deleted))
 
 
 def get_cached_user_permission_grants_or_none(
@@ -98,5 +99,5 @@ def _mark_session_on_permission_grant_statement(orm_execute_state: ORMExecuteSta
     """
     mapper = orm_execute_state.bind_mapper
     is_write = orm_execute_state.is_insert or orm_execute_state.is_update or orm_execute_state.is_delete
-    if is_write and mapper is not None and issubclass(mapper.class_, _PERMISSION_GRANT_MODELS):
+    if is_write and mapper is not None and issubclass(mapper.class_, PERMISSION_GRANT_MODELS):
         orm_execute_state.session.info[PERMISSION_GRANTS_WRITTEN_MARK_KEY] = True
