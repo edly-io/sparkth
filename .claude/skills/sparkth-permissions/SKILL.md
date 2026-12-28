@@ -73,18 +73,19 @@ decorator.  Do not add an unused parameter to the handler for the check.
 
 Pick the gate that fits the route:
 
-| The route                                                          | Gate                                      |
-|--------------------------------------------------------------------|-------------------------------------------|
-| Checks at an objectless scope, e.g. `GLOBAL`                       | `FOO_READ.require(SCOPE)`                 |
-| Checks at one object of an object-bearing scope                    | `FOO_READ.require_for_object(SCOPE, ...)` |
-| Names no object, e.g. a list of every foo the caller may read      | `FOO_READ.require_for_any_object(SCOPE)`  |
+| The route                                                                    | Gate                                      |
+|------------------------------------------------------------------------------|-------------------------------------------|
+| Checks at an objectless scope, e.g. `GLOBAL`                                 | `FOO_READ.require(SCOPE)`                 |
+| Checks at one object of an object-bearing scope                              | `FOO_READ.require_for_object(SCOPE, ...)` |
+| Lists objects of an object-bearing scope, e.g. every foo the caller may read | `FOO_READ.require_for_any_object(SCOPE)`  |
 
 Each gate is meant for one use case:
 
 - `require`: the scope is objectless, so there is no object to name.
 - `require_for_object`: the scope is object-bearing, and the route knows which object to check.
-- `require_for_any_object`: the scope is object-bearing, and the route does not know which object to check. It gives
-  the route the objects the user holds the permission at, and the route filters its query with them.
+- `require_for_any_object`: the scope is object-bearing, and the route lists its objects, so there is no single object
+  to check. It gives the route the objects the user holds the permission at, and the route filters its query with
+  them.
 
 A list of one owner's records checks at that owner:
 `FOO_READ.require_for_object(USER, dependency=get_listed_owner_id)`.
