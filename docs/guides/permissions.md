@@ -111,7 +111,8 @@ from sparkth.lib.permissions.scopes import GLOBAL, PermissionScope
 FOO = PermissionScope.create("foo", parent=GLOBAL)
 ```
 
-Use `ObjectlessPermissionScope`, from the same module, for a scope without objects.
+Use `ObjectlessPermissionScope`, from the same module, for a scope without objects. Only core can declare one. A
+plugin's scope must have objects.
 
 ## Permissions
 
