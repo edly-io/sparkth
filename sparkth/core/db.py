@@ -34,32 +34,31 @@ class AppSession(AsyncSession):
 
     - A commit that raises awaits no handler and the exception propagates.
     - A rollback awaits no handler.
-    - Handlers stay registered, so every later commit awaits them again.
+    - The session keeps its handlers, so every later commit awaits them again.
     - A handler must not raise: it handles and logs its own errors.
     - A handler that raises makes the commit raise that error, although the data is already committed.
-    - The handlers registered after the one that raised are not awaited for that commit.
+    - The handlers added after the one that raised are not awaited for that commit.
 
     A commit made by leaving an ``async with session.begin():`` block does not pass through ``commit()``, so it
     awaits no handler.
     """
 
     async def commit(self) -> None:
-        """Commit the transaction, then await each handler in the order it was registered."""
+        """Commit the transaction, then await the handlers in the order they were added."""
         await super().commit()
         for handler in self.info.get(AFTER_COMMIT_HANDLERS_KEY, []):
             await handler()
 
 
 def add_after_commit_handler(handler: AfterCommitHandler, session: SQLAlchemyAsyncSession | SQLAlchemySession) -> None:
-    """Register a handler that the session awaits after each of its commits.
+    """Add a handler that the session awaits after each of its commits.
 
-    Registering a handler the session already holds does nothing. The handler must not raise: it handles and logs
-    its own errors. When it raises, the commit raises that error after the data is committed, and the handlers
-    registered after it are not awaited.
+    Adding a handler the session already holds does nothing.
 
     Args:
-        handler: The async function to await after a commit, which handles and logs its own errors.
-        session: The session to register it on, either the async session or its sync session.
+        handler: The async function to await after a commit. It must not raise.
+        session: The app's own session, or the sync session of one. Any other session keeps the handler and never
+            awaits it.
     """
     handlers: list[AfterCommitHandler] = session.info.setdefault(AFTER_COMMIT_HANDLERS_KEY, [])
     if handler not in handlers:
@@ -73,11 +72,7 @@ _engine: AsyncEngine | None = None
 
 
 def get_engine() -> AsyncEngine:
-    """Return the process-wide async engine, building it on first use.
-
-    All database access reaches the engine through this function, by way of the public session API, and not through
-    a module-level constant. The engine is resolved when the function is called, so the test suite can put in its
-    own engine for each test.
+    """Return the process-wide async engine of the app database, building it on first use.
 
     Returns:
         The process-wide async engine.
@@ -92,15 +87,7 @@ def get_engine() -> AsyncEngine:
 async def open_session(expire_on_commit: bool = False) -> AsyncGenerator[AppSession, None]:
     """Open the app's database session on the shared, process-wide engine.
 
-    Use it as an ``async with`` context: the session is closed when the block exits. The session awaits its
-    after-commit handlers once it commits.
-
-    This is the single low-level session provider underneath the public session API. Application code and plugins
-    take their session from that API, both outside a request and through the request dependency, and do not call
-    this function directly.
-
-    It is a separate function because the test suite replaces it. The public session API looks it up each time it
-    is called, so one replacement reaches every caller, including a caller that imported the public helper by value.
+    The session awaits its after-commit handlers once it commits, and is closed when the ``async with`` block exits.
 
     Args:
         expire_on_commit: Whether the session expires its loaded objects after a commit. Defaults to False.
