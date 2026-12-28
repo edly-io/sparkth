@@ -39,8 +39,8 @@ one whitelist for the entire platform, not multiple. Hence the `whitelist` is an
 
 #### Object-Bearing Scopes
 
-Scopes that do have multiple objects or rows in the codebase and database respectively. For example courses. There will
-be multiple courses with different IDs, each ID is an object of the course scope.
+Scopes that do have multiple objects or rows in the codebase and database respectively. For example, there will be
+multiple courses with different IDs, and each course is an object of the course scope.
 
 #### Comparison
 
@@ -253,12 +253,16 @@ can only be assigned at `global`.
 To gate a route, add the permission to its dependencies. A user without the permission gets a 403. Choose the call by
 what the route acts on:
 
-| The route acts on                 | Call                                               | Example                                                   |
-|-----------------------------------|----------------------------------------------------|-----------------------------------------------------------|
-| No object, such as a create route | `require(<scope>)`                                 | `FOO_CREATE.require(GLOBAL)`                              |
-| One object named in the URL       | `require_for_object(<scope>, path_param="<name>")` | `FOO_DELETE.require_for_object(FOO, path_param="foo_id")` |
-| One fixed object                  | `require_for_object(<scope>, object_id="<id>")`    | `PLUGIN_USE.require_for_object(PLUGIN, object_id="foo")`  |
-| A list of objects                 | `require_for_any_object(<scope>)`                  | `GROUP_READ.require_for_any_object(GROUP)`                |
+| The route acts on                                              | Call                                                 | Example                                                                |
+|----------------------------------------------------------------|------------------------------------------------------|------------------------------------------------------------------------|
+| No object, such as a create route                              | `require(<scope>)`                                   | `FOO_CREATE.require(GLOBAL)`                                           |
+| One object named in the URL                                    | `require_for_object(<scope>, path_param="<name>")`   | `FOO_DELETE.require_for_object(FOO, path_param="foo_id")`              |
+| One fixed object                                               | `require_for_object(<scope>, object_id="<id>")`      | `PLUGIN_USE.require_for_object(PLUGIN, object_id="foo")`               |
+| An object the route has to look up, such as the signed-in user | `require_for_object(<scope>, dependency=<function>)` | `FILE_UPLOAD.require_for_object(USER, dependency=get_current_user_id)` |
+| A list of objects                                              | `require_for_any_object(<scope>)`                    | `GROUP_READ.require_for_any_object(GROUP)`                             |
+
+The function given as `dependency` is an async FastAPI dependency. It returns the object's id or its database record,
+or `None` when the object does not exist. `get_current_user_id` comes from `sparkth.lib.auth`.
 
 With the permissions declared above in `sparkth/plugins/foo/permissions.py`, the routes look like this:
 
