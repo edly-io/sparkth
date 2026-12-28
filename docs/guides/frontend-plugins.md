@@ -493,7 +493,9 @@ export function NewFooButton() {
 ### Offer the plugin's scopes
 
 If the backend plugin declares a scope, add it to the `PLUGIN_PERMISSION_SCOPES` slot. The permissions pages can then
-offer it when somebody assigns a role. A test fails while a scope is missing from the slot:
+offer it when somebody assigns a role. A test fails while a scope is missing from the slot.
+
+A plugin's scope must have objects. `make frontend.build.api` stops with an error for a plugin scope without objects.
 
 ```ts
 // plugins/foo/src/slots/scopes.ts
