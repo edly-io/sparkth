@@ -1,34 +1,25 @@
 """Tests for the database engine configuration and the after-commit handlers of a session."""
 
-import inspect
 from functools import partial
 
 import pytest
 from sqlalchemy import event
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.pool import QueuePool
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.core.db import add_after_commit_handler
+from sparkth.core.db import _create_engine, add_after_commit_handler
 from sparkth.core.models.user import User
 
 
-def test_engine_has_explicit_pool_config() -> None:
-    """Verify the engine is created with explicit pool_size and max_overflow."""
-    # Verify the source code contains the pool configuration parameters
-    import sparkth.core.db
+def test_a_postgres_engine_keeps_a_small_pool() -> None:
+    pool = _create_engine("postgresql://localhost/foo").pool
 
-    source = inspect.getsource(sparkth.core.db)
-
-    # Check that the source code contains the pool configuration parameters
-    assert "pool_size=3" in source
-    assert "max_overflow=2" in source
-    assert "pool_recycle=1800" in source
-
-    # Verify the engine provider builds a usable engine
-    from sparkth.core.db import get_engine
-
-    assert get_engine() is not None
+    assert isinstance(pool, QueuePool)
+    assert pool.size() == 3
+    assert pool._max_overflow == 2
+    assert pool._recycle == 1800
 
 
 def _create_user(username: str = "foo") -> User:
