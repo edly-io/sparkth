@@ -452,6 +452,37 @@ async def test_a_failing_read_falls_back_to_the_database(
     assert result == CheckResult(True, 1)
 
 
+async def test_a_failing_token_read_keeps_the_token_and_the_entries(
+    session: AsyncSession, shared_cache_enabled: None, failing_redis: FailingRedis
+) -> None:
+    user = await make_user_with_permissions(session, [GROUP_READ.name])
+    await _get_check_on_new_session(user)
+    token = failing_redis.store[TOKEN_KEY]
+    failing_redis.fail_get = True
+
+    during_the_failure = await _get_check_on_new_session(user)
+    failing_redis.fail_get = False
+    after_the_failure = await _get_check_on_new_session(user)
+
+    assert during_the_failure == CheckResult(True, 1)
+    assert failing_redis.store[TOKEN_KEY] == token
+    assert after_the_failure == CheckResult(True, 0)
+
+
+async def test_a_check_stores_no_entry_when_the_token_read_fails(
+    session: AsyncSession, shared_cache_enabled: None, failing_redis: FailingRedis
+) -> None:
+    alice = await make_user_with_permissions(session, [GROUP_READ.name])
+    bob = await make_user_with_permissions(session, [GROUP_READ.name])
+    await _get_check_on_new_session(alice)
+    failing_redis.fail_get = True
+
+    result = await _get_check_on_new_session(bob)
+
+    assert result == CheckResult(True, 1)
+    assert _get_entry_key(bob.id) not in failing_redis.store
+
+
 async def test_a_failing_store_falls_back_to_the_database(
     session: AsyncSession, shared_cache_enabled: None, failing_redis: FailingRedis
 ) -> None:
