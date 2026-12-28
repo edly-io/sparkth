@@ -40,7 +40,7 @@ ScopeObjectDependency = Callable[..., Awaitable[str | int | ScopeObjectMixin | N
 
 
 def create_path_param_dependency(permission_scope: PermissionScope, path_param: str) -> ScopePathDependency:
-    """Build the dependency that gives the scope path of a scope object.
+    """Create the dependency that gives the scope path of a scope object.
 
     The dependency raises RuntimeError when the route has no path parameter of that name.
 
@@ -68,7 +68,7 @@ def create_path_param_dependency(permission_scope: PermissionScope, path_param: 
 
 
 def create_fixed_id_dependency(permission_scope: PermissionScope, object_id: str) -> ScopePathDependency:
-    """Build the dependency that gives the scope path of the object a fixed id names.
+    """Create the dependency that gives the scope path of the object a fixed id names.
 
     Args:
         permission_scope: The scope the object belongs to.
@@ -88,7 +88,7 @@ def create_fixed_id_dependency(permission_scope: PermissionScope, object_id: str
 def create_object_dependency(
     permission_scope: PermissionScope, dependency: ScopeObjectDependency
 ) -> ScopePathDependency:
-    """Build the dependency that gives the scope path of what another dependency returns.
+    """Create the dependency that gives the scope path of what another dependency returns.
 
     The path depends on what that dependency returns:
 

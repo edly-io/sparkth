@@ -579,10 +579,6 @@ The route names its object through exactly one keyword of `require_for_object`:
     - A record is checked at its own `path`, so a role assignment at an ancestor object authorizes it. The
       guard runs no lookup query for a record, so return the record when the route already loaded it.
 
-A wrong combination raises `ValueError` at import time (a wiring error, never a silent 403):
-`require` on an object-bearing scope, `require_for_object` on an objectless scope, and `require_for_object`
-with none or more than one keyword.
-
   A record returned by a `dependency` is checked at its own scope, so to
   authorize at an owner's scope the dependency returns the owner's record or id, not the
   child record. The dependency returns `None` for a missing record. `None` is checked at the scope
@@ -596,6 +592,10 @@ with none or more than one keyword.
   scope object is gated by returning the record, so grants at the record, at its owner and at `global`
   all authorize. A record that is not one is gated by returning the owner's id as the object id of the
   `user` scope. A caller who lacks the permission on an existing record gets 403.
+
+A wrong combination of gate, scope and keywords raises `ValueError` at import time (a wiring error, never a silent 403):
+`require` on an object-bearing scope, `require_for_object` on an objectless scope, and `require_for_object`
+with none or more than one keyword.
 
 ```python
 from fastapi import Depends
