@@ -757,4 +757,4 @@ routes are in the list.
 - [Frontend plugin development](frontend-plugins.md): the other half of a plugin.
 - [Permissions](permissions.md): how to declare permissions and check them.
 - [Plugin authoring reference](../reference/plugins.md): every class and hook in detail.
-- [Compose document retrieval](compose-retrieval.md): how agents find text in documents.
+- [Giving Context to Compose](compose-context.md): how agents get text from the user's documents.

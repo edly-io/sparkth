@@ -67,7 +67,7 @@ nav:
           - User management: guides/user-management.md
           - Backend plugin development: guides/backend-plugins.md
           - Frontend plugin development: guides/frontend-plugins.md
-          - Compose document retrieval: guides/compose-retrieval.md
+          - Giving Context to Compose: guides/compose-context.md
           - Analytics events: guides/analytics-events.md
           - Audit events: guides/audit-events.md
           - Permissions: guides/permissions.md
