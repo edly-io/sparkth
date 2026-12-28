@@ -486,13 +486,14 @@ async def test_a_check_after_a_savepoint_rollback_answers_from_the_database(sess
     user = await make_user(session, "alice")
     role = await make_role(session, "reader", [GROUP_READ.name])
     await session.commit()
+    async with session_scope() as other:
+        assert not await can(user, GROUP_READ, GLOBAL, None, other)
 
-    assert not await can(user, GROUP_READ, GLOBAL, None, session)
-    savepoint = await session.begin_nested()
-    await add_role_assignment(session, user, role, GLOBAL.name, None)
-    await savepoint.rollback()
-    with record_statements() as statements:
-        answer = await can(user, GROUP_READ, GLOBAL, None, session)
+        savepoint = await other.begin_nested()
+        await add_role_assignment(other, user, role, GLOBAL.name, None)
+        await savepoint.rollback()
+        with record_statements() as statements:
+            answer = await can(user, GROUP_READ, GLOBAL, None, other)
 
     assert not answer
     assert count_permission_grant_queries(statements) == 1
@@ -502,13 +503,17 @@ async def test_a_check_after_a_full_rollback_answers_from_the_database(session: 
     user = await make_user(session, "alice")
     role = await make_role(session, "reader", [GROUP_READ.name])
     await session.commit()
+    async with session_scope() as other:
+        assert not await can(user, GROUP_READ, GLOBAL, None, other)
 
-    await add_role_assignment(session, user, role, GLOBAL.name, None)
-    assert await can(user, GROUP_READ, GLOBAL, None, session)
-    await session.rollback()
-    await session.refresh(user)
+        await add_role_assignment(other, user, role, GLOBAL.name, None)
+        assert await can(user, GROUP_READ, GLOBAL, None, other)
+        await other.rollback()
+        with record_statements() as statements:
+            answer = await can(user, GROUP_READ, GLOBAL, None, other)
 
-    assert not await can(user, GROUP_READ, GLOBAL, None, session)
+    assert not answer
+    assert count_permission_grant_queries(statements) == 1
 
 
 async def test_a_second_session_sees_a_change_the_first_committed(session: AsyncSession) -> None:
