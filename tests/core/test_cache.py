@@ -6,6 +6,7 @@ from collections.abc import AsyncGenerator
 import pytest
 
 from sparkth.core.cache import CacheService
+from sparkth.lib.testing import FakeRedis
 
 
 async def _hold_the_connection_open(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
@@ -26,6 +27,14 @@ async def silent_redis_cache() -> AsyncGenerator[CacheService, None]:
             await cache.disconnect()
 
 
+@pytest.fixture
+def fake_redis_cache(monkeypatch: pytest.MonkeyPatch) -> CacheService:
+    """Return a cache service that stores its values in an in-memory Redis."""
+    cache = CacheService("redis://localhost:6379")
+    monkeypatch.setattr(cache, "_redis", FakeRedis())
+    return cache
+
+
 async def test_get_gives_the_missing_key_answer_when_redis_stops_answering(silent_redis_cache: CacheService) -> None:
     value = await asyncio.wait_for(silent_redis_cache.get("foo"), 5)
 
@@ -36,3 +45,28 @@ async def test_set_gives_the_failed_answer_when_redis_stops_answering(silent_red
     stored = await asyncio.wait_for(silent_redis_cache.set("foo", "bar"), 5)
 
     assert stored is False
+
+
+async def test_set_only_if_missing_stores_a_value_at_a_missing_key(fake_redis_cache: CacheService) -> None:
+    stored = await fake_redis_cache.set("foo", "bar", only_if_missing=True)
+
+    assert stored is True
+    assert await fake_redis_cache.get("foo") == "bar"
+
+
+async def test_set_only_if_missing_keeps_the_value_a_key_already_holds(fake_redis_cache: CacheService) -> None:
+    await fake_redis_cache.set("foo", "bar")
+
+    stored = await fake_redis_cache.set("foo", "baz", only_if_missing=True)
+
+    assert stored is False
+    assert await fake_redis_cache.get("foo") == "bar"
+
+
+async def test_set_replaces_the_value_a_key_already_holds(fake_redis_cache: CacheService) -> None:
+    await fake_redis_cache.set("foo", "bar")
+
+    stored = await fake_redis_cache.set("foo", "baz")
+
+    assert stored is True
+    assert await fake_redis_cache.get("foo") == "baz"
