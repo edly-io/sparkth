@@ -1,22 +1,25 @@
 """The session permission cache: a user's permission grants, remembered for the life of one database session.
 
-- A session that has written permission grants carries the mark and is answered by the database only.
+- A session that writes permission grants is marked, and a marked session is answered by the database only.
 - The mark is never cleared, not by a savepoint rollback, a rollback or a commit.
+
+Authored with LLM (Claude) assistance.
 """
 
 from itertools import chain
 
 from sqlalchemy import event
-from sqlalchemy.ext.asyncio import AsyncSession as BaseAsyncSession
 from sqlalchemy.orm import ORMExecuteState
 from sqlalchemy.orm import Session as BaseSession
 from sqlmodel import Session
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.permissions.constants import PERMISSION_GRANTS_WRITTEN_MARK_KEY, SESSION_PERMISSION_CACHE_KEY
 from sparkth.core.permissions.models import GroupMembership, GroupRoleAssignment, RoleAssignment, RolePermission
 from sparkth.core.permissions.types import UserPermissionGrants
 
-_PERMISSION_GRANT_MODELS = (RoleAssignment, GroupRoleAssignment, GroupMembership, RolePermission)
+# The models of the tables that a user's permission grants are read from. A write to one of them marks the session.
+PERMISSION_GRANT_MODELS = (RoleAssignment, GroupRoleAssignment, GroupMembership, RolePermission)
 
 
 def _has_pending_permission_grant_write(session: BaseSession) -> bool:
@@ -30,11 +33,11 @@ def _has_pending_permission_grant_write(session: BaseSession) -> bool:
     Returns:
         True when at least one such row is waiting, else False.
     """
-    return any(isinstance(obj, _PERMISSION_GRANT_MODELS) for obj in chain(session.new, session.dirty, session.deleted))
+    return any(isinstance(obj, PERMISSION_GRANT_MODELS) for obj in chain(session.new, session.dirty, session.deleted))
 
 
 def get_cached_user_permission_grants_or_none(
-    user_id: int | None, session: BaseAsyncSession
+    user_id: int | None, session: AsyncSession
 ) -> UserPermissionGrants | None:
     """Get the permission grants cached for a user on a session.
 
@@ -58,7 +61,7 @@ def get_cached_user_permission_grants_or_none(
 
 
 def cache_user_permission_grants(
-    user_id: int | None, permission_grants: UserPermissionGrants, session: BaseAsyncSession
+    user_id: int | None, permission_grants: UserPermissionGrants, session: AsyncSession
 ) -> None:
     """Cache a user's permission grants on a session.
 
@@ -93,10 +96,12 @@ def _mark_session_on_permission_grant_flush(session: BaseSession, _flush_context
 def _mark_session_on_permission_grant_statement(orm_execute_state: ORMExecuteState) -> None:
     """Mark the session when an insert, update or delete statement targets a permission grant table.
 
+    A statement on a table object, or in raw SQL text, does not mark the session.
+
     Args:
         orm_execute_state: The statement about to run, and the session that runs it and gets the mark.
     """
     mapper = orm_execute_state.bind_mapper
     is_write = orm_execute_state.is_insert or orm_execute_state.is_update or orm_execute_state.is_delete
-    if is_write and mapper is not None and issubclass(mapper.class_, _PERMISSION_GRANT_MODELS):
+    if is_write and mapper is not None and issubclass(mapper.class_, PERMISSION_GRANT_MODELS):
         orm_execute_state.session.info[PERMISSION_GRANTS_WRITTEN_MARK_KEY] = True
