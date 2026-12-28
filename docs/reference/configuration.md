@@ -19,11 +19,11 @@ documents only the variables that need narrative beyond that inline comment.
 - Type: `boolean (true / false)`
 - Default: `false`
 
-Controls whether new user registration is enabled on the frontend.
+Controls whether people can sign up with a password.
 
-- If `REGISTRATION_ENABLED=true`, users can sign up via the frontend.
-- If `REGISTRATION_ENABLED=false`, the registration form is disabled, preventing new user
-  creation. Accounts are then created out-of-band — see the
+- If `REGISTRATION_ENABLED=true`, a person on the whitelist can sign up with a password.
+- If `REGISTRATION_ENABLED=false`, nobody can sign up with a password. A person on the whitelist can still sign up
+  with Google, and an operator can still create users with the `create-user` command. See the
   [user management guide](../guides/user-management.md).
 
 Changing this flag does not affect existing users.

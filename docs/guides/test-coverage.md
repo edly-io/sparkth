@@ -66,10 +66,12 @@ To see the missed lines marked in the code, open the report in a browser:
 | Backend  | Every file in `sparkth/`                                            | Tests and migrations                            |
 | Frontend | Every file in `app/`, `core/`, `lib/` and `plugins/` of `frontend/` | Tests, test helpers and the generated API types |
 
-A file that no test loads counts as 0%. The one exception is a frontend file that the tool cannot read: the run prints
-`Excluding it from coverage` with its name, and does not count it.
+A file that no test loads counts as 0%.
 
 The end-to-end tests (`make test.e2e`) and the Open edX XBlock tests (`make test.pxc.xblock`) are not measured.
+
+Browser scripts outside `frontend/`, such as `sparkth/plugins/pxc/static/sparkth-pxc.js`, are not measured either. The
+frontend tests run them, but the report does not list them.
 
 ### Include the tests that need extra setup
 
