@@ -76,6 +76,22 @@ async def test_create_user_rejects_duplicate(session: AsyncSession) -> None:
         )
 
 
+async def test_create_user_loads_the_plugins_before_assigning_default_roles(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(users, "get_plugin_loader", lambda: calls.append("plugins"))
+
+    async def _record_default_roles(_user_id: int, _session: AsyncSession) -> None:
+        calls.append("roles")
+
+    monkeypatch.setattr(users, "assign_default_roles", _record_default_roles)
+
+    await users._create_user("dave", "dave@example.com", "s3cret", None, True)
+
+    assert calls == ["plugins", "roles"]
+
+
 async def test_reset_password_changes_hash(session: AsyncSession) -> None:
     await users._create_user(
         username="carol",

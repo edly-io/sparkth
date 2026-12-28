@@ -31,7 +31,11 @@ async def list_user_summaries(
     return [UserSummary.model_validate(user) for user in users]
 
 
-@router.get("/{user_id}", response_model=UserSummary, dependencies=[Depends(USER_READ.require(USER, "user_id"))])
+@router.get(
+    "/{user_id}",
+    response_model=UserSummary,
+    dependencies=[Depends(USER_READ.require_for_object(USER, path_param="user_id"))],
+)
 async def get_user_summary(user_id: int, session: AsyncSession = Depends(get_async_session)) -> UserSummary:
     """Return one active user the caller may read.
 
