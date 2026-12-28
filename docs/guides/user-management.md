@@ -257,5 +257,5 @@ A new way to create a user must also give the user the default roles, with `assi
 
 - [Permissions](permissions.md): scopes, roles and groups, and how to assign them.
 - [Configuration](../reference/configuration.md#registration_enabled): the setting that switches password sign-up off.
-- [Audit events](audit-events.md): how sign-ins, new users and password changes are recorded.
+- [Audit events](audit-events.md): how to record an action in the audit log, and how to read an object's history.
 - [Signing up and signing in](../user-guide/account.md): the same steps from the user's side.
