@@ -25,6 +25,8 @@ os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///:memory:")
 os.environ.setdefault("ANALYTICS_DATABASE_URL", "sqlite+aiosqlite:///:memory:")
 os.environ.setdefault("SECRET_KEY", "test-secret-key")
 os.environ.setdefault("ENCRYPTION_KEY", "QL9oJuLxl0gKCbJpQgkzrdlsZUmvIVR3Cp0gSPcVLvQ=")
+# The suite never reaches a real Redis, so the shared permission cache is off unless a test turns it on.
+os.environ.setdefault("PERMISSION_CACHE_TTL_SECONDS", "0")
 
 from collections.abc import AsyncGenerator, Awaitable, Callable, Generator, Iterator, Sequence
 from contextlib import asynccontextmanager, contextmanager
@@ -697,6 +699,12 @@ class ScriptedChatModel(GenericFakeChatModel):
         self, tools: Sequence[dict[str, Any] | type | Callable[..., Any] | BaseTool], **kwargs: Any
     ) -> Runnable[LanguageModelInput, AIMessage]:
         return cast(Runnable[LanguageModelInput, AIMessage], self)
+
+
+@pytest.fixture
+def shared_cache_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Turn the shared permission cache on, with a TTL of 60 seconds."""
+    monkeypatch.setattr(get_settings(), "PERMISSION_CACHE_TTL_SECONDS", 60)
 
 
 @pytest.fixture

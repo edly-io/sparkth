@@ -23,14 +23,24 @@ resolves exactly this — it is the single authorization check.
 
 ### Caching
 
-A user's **permission grants** are the permissions they hold, each with the scopes it is held at. The
-**session permission cache** keeps each user's permission grants on one database session. A session reads a user's
-permission grants from the database once and answers every later permission check on that session from them. The
-checks are `can()`, `batched_can()` and `get_accessible_scope_role_assignments()`.
+A user's **permission grants** are the permissions they hold, each with the scopes it is held at. They are kept in two
+layers. The **session permission cache** keeps each user's permission grants on one database session. A session reads
+a user's permission grants once and answers every later permission check on that session from them. The checks are
+`can()`, `batched_can()` and `get_accessible_scope_role_assignments()`.
+
+The **shared permission cache** keeps each user's permission grants in Redis, so every request and process can use
+them. A session that has no permission grants for the user in its own cache asks the shared permission cache before
+the database. After a miss, the session reads the database and fills both caches. What is cached is a user's whole set
+of permission grants. The answer of one check is never cached.
+
+Every entry of the shared permission cache is stored with the **permission cache token**, a random value kept in
+Redis. An entry counts only while its permission cache token is the current one. Replacing the permission cache
+token turns every entry into a miss at once.
 
 A session that changes a role assignment, a group membership, a group's role assignment or a role's permissions
 reads the database for every permission check after that change, so it sees its own change. This holds when the
-change and the check use the same session.
+change and the check use the same session. Each commit of such a session replaces the permission cache token.
+A change to a group's role assignment or to a role's permissions therefore reaches every member or holder at once.
 
 Write the tables behind these changes through their models, with the session or with a statement on the model. A
 statement on the table object, or raw SQL text, is not noticed, so a session that has loaded the permission grants
@@ -38,8 +48,34 @@ keeps answering from the old ones.
 
 Each session has its own cache, and one request or tool can open more than one session. A session that has
 loaded a user's permission grants does not see a change that another session commits. A revoked role assignment keeps
-authorizing on that session until the session ends. A session that loads the permission grants after the commit sees the
-change.
+authorizing on that session until the session ends.
+
+How soon a change reaches a session that loads the permission grants afterwards depends on how it was made:
+
+| Change                                                             | When access follows                                  |
+|--------------------------------------------------------------------|------------------------------------------------------|
+| Made through Sparkth (the API or the CLI)                          | On the next session that loads the permission grants |
+| Made outside Sparkth (a migration or a direct edit)                | Within `PERMISSION_CACHE_TTL_SECONDS`                |
+| Made through Sparkth while Redis rejects the replacement           | Within `PERMISSION_CACHE_TTL_SECONDS`                |
+| Any change, on a session that already loaded the permission grants | When that session ends                               |
+
+A session that loads the permission grants between the commit and the replacement of the permission cache token can
+still read the old entry. A migration or a script that writes `role_assignment`, `group_role_assignment`,
+`group_membership` or `role_permission` directly does not replace the permission cache token. Only
+`PERMISSION_CACHE_TTL_SECONDS` covers it.
+
+A failed read from Redis is a miss: the check reads the database. It leaves the permission cache token in place, so
+the entries stored under it stay valid. When Redis refuses the new permission cache token after a commit, the old
+entries keep answering for at most `PERMISSION_CACHE_TTL_SECONDS`. During that time a revoked user can still be
+allowed.
+
+The shared permission cache decides access: whoever can write to Redis can store an entry that gives a user any
+permission. The permission cache token shows that an entry is current, not who wrote it. A production Redis must
+therefore require authentication.
+
+`PERMISSION_CACHE_TTL_SECONDS` is how long an entry lives in Redis. It is set in `.env`; see the
+[configuration guide](configuration.md). Setting it to `0` turns the shared permission cache off.
+Checks then use the session permission cache and the database only.
 
 The code lives in `sparkth/core/permissions/cache.py`.
 
@@ -391,7 +427,8 @@ Giving and taking away are each all or nothing: if any listed group or
 assignment is refused, nothing is changed and nothing is recorded. A request with no ids, or with more than 100, is
 422. A user assignment's id is not found on the groups path, nor a group assignment's on the users path. Revoking
 an assignment whose scope kind is no longer registered is 422 and leaves it, and every other assignment in the
-request, in place. Members gain the role as soon as the assignment is made and lose it when it is revoked.
+request, in place. Members gain the role when it is assigned and lose it when it is revoked, after the delay in
+[Caching](#caching).
 
 The CLI manages the same operations:
 
@@ -475,7 +512,8 @@ it. Settle these before declaring one:
   [Scopes](#scopes-where-not-what)).
 - **Who holds it after deploy?** Nobody, unless a data migration grants it to a seeded role
   (see *Add a role and its permissions* below). Granting it to `admin` that way gives it to
-  every current admin as soon as the release is migrated. Left ungranted, an operator grants
+  every current admin within the delay that [Caching](#caching) gives for a change made outside
+  Sparkth. Left ungranted, an operator grants
   it at runtime through the role-management API, to a role they created: a built-in role's
   permissions change only by migration.
 - **Does the UI check it?** The frontend checks a permission with `usePermissionCheck` (or
@@ -547,7 +585,8 @@ The CLI defers this to `assign_role_to_user`, which raises `InvalidScopeObjectId
 the CLI also checks that `--scope-object-id` names a loaded plugin, so a mistyped plugin name is rejected rather
 than stored as a grant that reaches no plugin. The command also refuses a scope where one of the role's
 permissions cannot be granted: it names the permission and the scope, and exits non-zero.
-Assigning a role the user already holds at that scope says so and exits non-zero too.
+Assigning a role the user already holds at that scope says so and exits non-zero too. How soon the user's
+permission checks see the new role assignment is in [Caching](#caching).
 
 **Revoke a role from a user** with `roles revoke-role`, which takes the same arguments and `--scope` /
 `--scope-object-id` options and removes only the assignment at that exact scope:
@@ -560,7 +599,8 @@ make cli -- roles revoke-role john grader --scope course --scope-object-id 42
 An unknown scope kind or user, or a `--scope-object-id` that contradicts the scope kind, exits non-zero. A user
 who holds no assignment of that role at that exact scope (a mistyped role name included) gets a "nothing revoked"
 notice and exit zero, so a re-run is harmless. Built-in roles can be revoked from a user. `revoke-role` does not
-check that a plugin is loaded, so a grant left on a plugin that was removed can still be revoked.
+check that a plugin is loaded, so a grant left on a plugin that was removed can still be revoked. How soon the
+user's permission checks stop honouring it is in [Caching](#caching).
 
 From application code, call `assign_role_to_user`:
 
