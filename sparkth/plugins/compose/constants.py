@@ -8,6 +8,7 @@ from langchain_google_genai.chat_models import ChatGoogleGenerativeAIError
 
 from sparkth.lib.assets import read_asset
 from sparkth.lib.i18n import gettext_noop
+from sparkth.plugins.compose.lib.enums import OptionsFence
 
 # The name the plugin registers under.
 COMPOSE_PLUGIN_NAME = "compose"
@@ -26,6 +27,10 @@ SSE_HEARTBEAT = ": keepalive\n\n"
 
 SYSTEM_PROMPT_SKELETON = read_asset(__file__, "system_prompt_skeleton.md")
 PLANNER_PROMPT = read_asset(__file__, "planner/prompt.md")
+# How to offer the author choices, inserted into the planner's prompt and every agent's prompt.
+OFFERING_CHOICES = read_asset(__file__, "offering_choices.md").format(
+    options_tag=OptionsFence.MULTIPLE, single_options_tag=OptionsFence.SINGLE
+)
 PLANNER_EXISTING_PLAN = read_asset(__file__, "planner/load_existing_plan.md")
 # What an agent is asked when it carries out a step of a plan: which step it is, and its request.
 PLANNER_STEP_REQUEST = read_asset(__file__, "planner/plan_step_request.md")
