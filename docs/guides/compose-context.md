@@ -42,12 +42,12 @@ A user can add a file in two ways, and each one allows different files:
 - A scanned PDF works in neither way, because it has no text to read.
 - Google Docs, Sheets, Slides and Drawings have no extension. The Google Drive plugin turns them into a PDF.
 
-To allow another extension, change the list for each way:
+To allow another extension, make these changes:
 
-| For                | Change                                                                                                                                                                                                                    |
-|--------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Uploaded files     | `ALLOWED_TYPES` in `sparkth/api/v1/file_upload/constants.py`, a function that reads the file in `sparkth/api/v1/file_upload/routes.py`, and `accept` in `frontend/plugins/compose/src/components/ui/input/UploadMenu.tsx` |
-| Attached documents | `_REGISTRY` in `sparkth/rag/ingestion/extraction/__init__.py`, with a class that reads the file in the same folder                                                                                                        |
+| For                | Change                                                                                                                                                                                                                                                                                                                                               |
+|--------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Uploaded files     | Add the MIME type, such as `text/markdown`, to `ALLOWED_TYPES` in `sparkth/api/v1/file_upload/constants.py`, and the extension, such as `.md`, to `accept` in `frontend/plugins/compose/src/components/ui/input/UploadMenu.tsx`. Then add a function that reads the file, and call it from `upload_text`, in `sparkth/api/v1/file_upload/routes.py`. |
+| Attached documents | `_REGISTRY` in `sparkth/rag/ingestion/extraction/__init__.py`, with a class that reads the file in the same folder                                                                                                                                                                                                                                   |
 
 ## An example
 
