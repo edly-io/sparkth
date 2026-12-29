@@ -13,12 +13,12 @@ from sparkth.lib.log import get_logger
 from sparkth.plugins.compose.constants import (
     MAX_PLAN_STEPS,
     MAX_STEPS_PER_TURN,
+    OFFERING_CHOICES,
     PLANNER_EXISTING_PLAN,
     PLANNER_PROMPT,
 )
 from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.lib.constants import PLANNER_AGENT_NAME
-from sparkth.plugins.compose.lib.enums import OptionsFence
 from sparkth.plugins.compose.lib.hooks import Agent
 from sparkth.plugins.compose.planner.middleware import (
     append_context,
@@ -73,8 +73,7 @@ def render_planner_prompt(agents: Sequence[Agent], existing_plan: ExistingPlan |
         agents=listed,
         max_steps=MAX_STEPS_PER_TURN,
         max_plan_steps=MAX_PLAN_STEPS,
-        options_tag=OptionsFence.MULTIPLE,
-        single_options_tag=OptionsFence.SINGLE,
+        offering_choices=OFFERING_CHOICES,
     )
     if existing_plan is not None:
         steps = "\n".join(

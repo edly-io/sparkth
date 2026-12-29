@@ -50,9 +50,16 @@ def first_hand_off_only(state: AgentState[Any], runtime: Runtime[AuditModelInfo]
     return {"messages": [with_calls(reply, reply.tool_calls[:1])]}
 
 
-def _build_paused_plan_message(steps: Sequence[PlannedStep], done: int) -> str:
-    """What the author reads when a turn stops at its limit with steps of its plan left: the first
-    ``done`` tasks as done, the rest as left, and the choice to carry on or stop."""
+def _create_paused_plan_message(steps: Sequence[PlannedStep], done: int) -> str:
+    """Create the message that lists a plan's tasks done and left, and offers to continue or stop.
+
+    Args:
+        steps: The plan's steps, in order.
+        done: How many of the steps, from the first, are done.
+
+    Returns:
+        The message, ending with the block of choices.
+    """
     tasks = [f"{number}. {step.task}" for number, step in enumerate(steps, start=1)]
     choices = [f"```{OptionsFence.SINGLE}", gettext("Continue"), gettext("Stop here"), "```"]
     return "\n\n".join(
@@ -89,7 +96,7 @@ def _get_turn_ending_response(
             runtime.stream_writer({"type": TurnEventType.PLAN_STEP, "number": number, "ran": False})
             return {
                 "jump_to": "end",
-                "messages": [AIMessage(content=_build_paused_plan_message(plan.steps, number - 1))],
+                "messages": [AIMessage(content=_create_paused_plan_message(plan.steps, number - 1))],
             }
     return {"jump_to": "end", "messages": [AIMessage(content=notice)]}
 
@@ -194,7 +201,7 @@ def wait_for_author_while_step_in_progress(
 
     A step is in progress when its agent has not reported it finished or failed, nor returned the message
     to the planner. The agent is waiting for the author, for example for the answer to a question it asked,
-    so the turn stops at the agent's reply and the author's next message carries the step on.
+    so the turn stops at the agent's reply and the author's next message continues the step.
 
     Args:
         state: the planner's conversation so far
@@ -214,7 +221,7 @@ def wait_for_author_while_step_in_progress(
 
 
 def route_to_agent_in_progress(agent: str, existing_plan: ExistingPlan | None) -> AgentMiddleware[Any, Any, Any]:
-    """Build middleware that routes the author's message to ``agent`` before the planner is asked.
+    """Create middleware that routes the author's message to ``agent`` before the planner is asked.
 
     The routing goes through the same checks as one the planner makes. The planner is asked only after
     the step ends.
@@ -228,7 +235,7 @@ def route_to_agent_in_progress(agent: str, existing_plan: ExistingPlan | None) -
     """
     # The request is empty because the conversation already ends with the author's message.
     args: dict[str, Any] = {"request": ""}
-    # An agent in progress outside the plan carries on without a step number, and the plan waits.
+    # An agent in progress outside the plan continues without a step number, and the plan waits.
     if (
         existing_plan is not None
         and not existing_plan.has_current_step_run
@@ -288,7 +295,7 @@ def _get_waiting_step_number_or_none(messages: list[AnyMessage], existing_plan: 
     if dropped or not results or get_plan(messages, existing_plan, None) is not None:
         return None
 
-    # A turn carried the plan on when its first step named a step. Each of its calls that names a step
+    # A turn continued the plan when its first step named a step. Each of its calls that names a step
     # is then a step of the plan, and any other call is work outside the plan.
     calls = {call["id"]: call for message in messages if isinstance(message, AIMessage) for call in message.tool_calls}
     numbers = [get_step_number(calls[result.tool_call_id]) for result in results]
@@ -311,7 +318,7 @@ def _get_waiting_step_number_or_none(messages: list[AnyMessage], existing_plan: 
 
 
 def notify_author_of_waiting_plan(existing_plan: ExistingPlan) -> AgentMiddleware[Any, Any, Any]:
-    """Build middleware that ends a turn about something else by notifying the author ``existing_plan`` waits.
+    """Create middleware that ends a turn about something else by notifying the author ``existing_plan`` waits.
 
     - The author is notified only when an agent worked outside the plan and the last agent isn't waiting for them.
     - A turn that still follows a plan when it ends, or that dropped ``existing_plan``, adds nothing.
