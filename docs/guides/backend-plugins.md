@@ -633,7 +633,7 @@ register_agent(self, FOO_AGENT)
 | `prompt`           | The instructions for the agent, from a file in `assets/`.                                                                                           |
 | `status`           | What the user sees while the agent works.                                                                                                           |
 | `tools`            | The tools the agent can call.                                                                                                                       |
-| `structured_reply` | Optional. The agent returns data for the next agent, and the user does not see its text.                                                            |
+| `structured_reply` | Optional. The agent returns data, not text, for the agents that work after it. See the [reference](../reference/plugins.md#compose-agent-hooks).    |
 
 A tool that is only in `tools` works only in Compose. To offer it on the MCP server too, add it to `MCP_TOOLS`.
 

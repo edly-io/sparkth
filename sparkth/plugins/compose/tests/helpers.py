@@ -12,7 +12,7 @@ import pytest
 from google.genai import errors as google_genai_errors
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from langchain_google_genai.chat_models import ChatGoogleGenerativeAIError
-from pydantic import Field
+from pydantic import BaseModel, Field
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -90,6 +90,21 @@ def finished_step(reply: str) -> AIMessage:
 def returned_to_planner_step() -> AIMessage:
     """An agent's reply that returns the author's message to the planner."""
     return AIMessage("", tool_calls=[{"name": RETURN_MESSAGE_TO_PLANNER_CALLBACK_NAME, "args": {}, "id": "callback"}])
+
+
+class Picked(BaseModel):
+    """The sections an agent picked.
+
+    Attributes:
+        sections: The numbers of the picked sections, e.g "1.2".
+    """
+
+    sections: list[str]
+
+
+def create_picked_message() -> AIMessage:
+    """Create an agent's reply that gives one picked section as its structured reply."""
+    return AIMessage("", tool_calls=[{"name": "Picked", "args": {"sections": ["1.2"]}, "id": "picked"}])
 
 
 def answering_model(content: str, total_tokens: int | None = None) -> RecordingChatModel:

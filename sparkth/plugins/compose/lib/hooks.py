@@ -8,7 +8,9 @@ user or that the user may not use. A plugin registers one agent from its ``__ini
     register_agent(self, Agent(NAME, TITLE, DESCRIPTION, PROMPT, STATUS, tools=(...)))
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Any, Generic, TypeVar
 
 from pydantic import BaseModel
 
@@ -26,16 +28,20 @@ from sparkth.plugins.compose.lib.exceptions import (
 
 logger = get_logger(__name__)
 
+ReplyT = TypeVar("ReplyT", bound=BaseModel)
+
 
 @dataclass(frozen=True)
-class AgentStructuredReply:
+class AgentStructuredReply(Generic[ReplyT]):
     """An agent's reply as data instead of text. The author never reads it.
 
     Attributes:
         schema: The shape of the reply.
+        describe: Turns the reply into short text for later steps, else JSON.
     """
 
-    schema: type[BaseModel]
+    schema: type[ReplyT]
+    describe: Callable[[ReplyT], str] | None = None
 
 
 @dataclass(frozen=True)
@@ -59,7 +65,7 @@ class Agent:
     prompt: str
     status: str
     tools: tuple[Tool, ...] = field(default=(), compare=False)
-    structured_reply: AgentStructuredReply | None = None
+    structured_reply: AgentStructuredReply[Any] | None = None
 
 
 # One agent per plugin, consumed by the compose plugin. Keyed by plugin instance, so constructing

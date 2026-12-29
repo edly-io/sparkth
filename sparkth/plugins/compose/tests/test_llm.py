@@ -42,7 +42,9 @@ from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep, PlannerSe
 from sparkth.plugins.compose.planner.types import AgentProposedCall
 from sparkth.plugins.compose.tests.conftest import OTHER_AGENT, STUB_AGENT
 from sparkth.plugins.compose.tests.helpers import (
+    Picked,
     RecordingChatModel,
+    create_picked_message,
     finished_step,
     handing_off_to,
     planner_answering,
@@ -490,19 +492,8 @@ async def test_the_turn_says_who_answered_it(
     assert await _answered_by(_planner_replying(*replies), provider, stream) == expected
 
 
-class _Picked(BaseModel):
-    """The sections an agent picked."""
-
-    sections: list[str]
-
-
 # An agent whose reply is the sections it picked, as data.
-PICKING_AGENT = replace(STUB_AGENT, structured_reply=AgentStructuredReply(_Picked))
-
-
-def _picked(*sections: str, text: str = "") -> AIMessage:
-    """An agent reply giving its structured response, the ``sections`` it picked."""
-    return AIMessage(text, tool_calls=[{"name": "_Picked", "args": {"sections": list(sections)}, "id": "picked"}])
+PICKING_AGENT = replace(STUB_AGENT, structured_reply=AgentStructuredReply(Picked))
 
 
 # An agent whose reply is a real SectionSelection, which Compose adds to the context.
@@ -577,7 +568,7 @@ async def test_a_selection_is_reported_once_its_sections_are_in_the_context(
 
 
 async def test_a_structured_reply_is_reported_on_the_stream(monkeypatch: pytest.MonkeyPatch) -> None:
-    provider = _provider(ScriptedChatModel(messages=iter([_picked("1.2")])), monkeypatch)
+    provider = _provider(ScriptedChatModel(messages=iter([create_picked_message()])), monkeypatch)
     planner_model = RecordingChatModel(
         messages=iter([_calling(PICKING_AGENT.name, {"request": "Find it"}), AIMessage("")]), disable_streaming=True
     )
@@ -585,7 +576,7 @@ async def test_a_structured_reply_is_reported_on_the_stream(monkeypatch: pytest.
     turn = stream_turn(TURN, provider, 50, planner_setup=PlannerSetup([PICKING_AGENT], planner_model, None))
     replies = [event async for event in turn if event["type"] == "structured_reply"]
 
-    assert replies == [{"type": "structured_reply", "agent": PICKING_AGENT.name, "reply": _Picked(sections=["1.2"])}]
+    assert replies == [{"type": "structured_reply", "agent": PICKING_AGENT.name, "reply": Picked(sections=["1.2"])}]
 
 
 @pytest.mark.usefixtures("session")

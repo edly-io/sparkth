@@ -33,6 +33,7 @@ from sparkth.plugins.compose.constants import (
 from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.enums import StepOutcome, TurnEventType
 from sparkth.plugins.compose.lib.constants import DROP_PLAN_TOOL_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
+from sparkth.plugins.compose.lib.hooks import AgentStructuredReply
 from sparkth.plugins.compose.planner.callbacks import get_step_outcome
 from sparkth.plugins.compose.planner.types import (
     AgentGraph,
@@ -143,26 +144,43 @@ def _get_agent_proposed_call_or_none(messages: Sequence[AnyMessage]) -> AgentPro
     return next(proposed_call, None)
 
 
+def _get_structured_reply_text(structured: BaseModel, structured_reply: AgentStructuredReply[Any]) -> str:
+    """Get the text of an agent's structured reply: the text ``describe`` gives for it, or its JSON without one.
+
+    Args:
+        structured: The structured reply the agent gave.
+        structured_reply: How the agent replies with data: its schema and its optional ``describe``.
+
+    Returns:
+        The reply as text.
+    """
+    if structured_reply.describe is not None:
+        return structured_reply.describe(structured)
+    return structured.model_dump_json()
+
+
 def _graph_runner(
     agent: AgentGraph, context: Context
 ) -> Callable[[str, ToolRuntime[AuditModelInfo, AgentState[Any]], int | None], Awaitable[tuple[str, StepResult]]]:
     """Create the tool coroutine that runs the LangGraph agent as the planner's step.
 
-    The coroutine reports the agent as answering the turn before the graph runs, so a turn stopped
-    mid-reply still records who was answering it. The graph runs only once the reader of the stream
-    asks for the next event, so a reader that stops there keeps the step from ever starting. Outside a
-    plan, an agent without a structured reply is told how to carry out the request and report its
-    outcome. A structured response is reported as a ``structured_reply`` event. One that selects sections of the
-    attached documents adds them to ``context`` and replies with their summary, and any other replies
-    nothing, as does a graph that gives none. How the step stands once the graph has run is reported as
-    a ``step_status_updated`` event, with the call that waits for the author's approval when there is
-    one. A step has failed and returns ``STEP_FAILED_NOTE`` before its reply when its agent's last tool
-    call failed, when its agent reported it failed, or when its agent was to give a structured response
-    and gave none. A step whose agent proposed a call is in progress. A report of finished or failed
-    made in the same reply does not count, because the change has not been made yet. A step whose agent
-    proposed a call has failed, and nothing is proposed, when another call of the same reply failed. A
-    step whose approved call failed is in progress too. A step whose agent returned the message to the
-    planner has no reply, and the text returned for it says so.
+    The coroutine reports the agent as answering the turn before the graph runs, so a turn stopped mid-reply still
+    records who was answering it. The graph runs only once the reader of the stream asks for the next event, so a
+    reader that stops there keeps the step from ever starting. Outside a plan, an agent without a structured reply
+    is told how to carry out the request and report its outcome. A structured response is reported as a
+    ``structured_reply`` event, and the step replies as follows:
+    - A section selection: its sections are added to ``context`` and the reply is their summary.
+    - Another structured reply: the reply is its ``describe`` text, or its JSON without one.
+    - No structured reply from the graph: the reply is empty.
+
+    How the step stands once the graph has run is reported as a ``step_status_updated`` event, with the call that
+    waits for the author's approval when there is one. A step has failed and returns ``STEP_FAILED_NOTE`` before its
+    reply when its agent's last tool call failed, when its agent reported it failed, or when its agent was to give a
+    structured response and gave none. A step whose agent proposed a call is in progress. A report of finished or
+    failed made in the same reply does not count, because the change has not been made yet. A step whose agent
+    proposed a call has failed, and nothing is proposed, when another call of the same reply failed. A step whose
+    approved call failed is in progress too. A step whose agent returned the message to the planner has no reply,
+    and the text returned for it says so.
 
     Args:
         agent: The agent that carries out the step.
@@ -243,6 +261,8 @@ def _graph_runner(
                 if isinstance(structured, SectionSelection):
                     await context.documents.add_selected_sections(structured)
                     reply = context.documents.get_selected_sections_summary(structured)
+                else:
+                    reply = _get_structured_reply_text(structured, agent.spec.structured_reply)
                 # Written after the sections are added, so a reader of the event finds them in the context.
                 runtime.stream_writer(
                     {"type": TurnEventType.STRUCTURED_REPLY, "agent": agent.spec.name, "reply": structured}
