@@ -18,7 +18,7 @@ motivated it.
 ## Audit or analytics?
 
 The two systems fail in opposite directions on purpose. The comparison table is in the
-[analytics events guide](analytics-events.md#analytics-or-audit-they-fail-differently-on-purpose).
+[analytics events guide](analytics-events.md#analytics-or-audit).
 In short:
 
 - **Audit** is fail-closed. The record is written before, or atomically with, the action. If it
