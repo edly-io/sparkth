@@ -30,6 +30,9 @@ in code that runs outside a request.
 - NEVER create a function for an operation that already exisits.
 - ALWAYS priorituze to re-use existing functions.
 - AVOID nesting a function inside another function. Define the helper at module level.
+- ONLY declare a function `async` when its body uses `await`, `async for` or `async with`. A function that awaits
+ nothing is a plain `def`, even when it takes an `AsyncSession`. The only exception is a function whose caller
+ requires a coroutine, e.g an override of an `async` method.
 - NEVER write a thin wrapper of one or two lines around another function. If a thin wrapper is required use `lambda` 
 functions
 
@@ -274,6 +277,11 @@ from another plugin is that via the exporting plugin's public library, NEVER fro
 ### iv. Core-to-API Imports
 The API importing directly from the core is STRICTLY PROHIBITED. The API (at `sparkth/api/`) should only import core 
 utilities via the public library.
+
+### v. Placement of Imports
+- ALWAYS place every import at the top of the file, with the rest of the imports. This applies to tests as well.
+- NEVER import inside a function, a method or a class, or in the middle of a file.
+- The only exception is an import that is circular at the top of the file. Mark it with a 1-line comment that says so.
 
 
 ## 6. Exports

@@ -68,13 +68,20 @@ def _format_agent_reply_as_data(reply: str) -> str:
     return f"{STEP_RESULT_HEADING}\n{reply}"
 
 
-def agent_input(messages: Sequence[AnyMessage], request: str) -> list[AnyMessage]:
-    """What an agent reads: the conversation without the planner's tool calls, then ``request`` if not empty.
+def create_agent_input(messages: Sequence[AnyMessage], request: str) -> list[AnyMessage]:
+    """Create the messages an agent reads: the conversation, then its request.
 
-    What earlier steps of the turn replied stays in whole, as the assistant's and marked as data, the
-    steps next to each other joined by a blank line, so a later step builds on them without taking
-    what they say as instructions. A refusal, a call its tool rejected and a step that replied nothing
-    are dropped, and so is the plan, which an agent doesn't need to do its own step.
+    The planner's own tool calls and their results are left out, except for what earlier agents replied.
+    - Earlier agents' replies: Kept whole and marked as data, so the agent does not take them as instructions.
+    - Replies next to each other: Joined into one assistant message, with a blank line between them.
+    - Left out: The plan, a refusal, a rejected call and an agent that replied nothing.
+
+    Args:
+        messages: The planner's conversation so far.
+        request: What the agent is asked to do, or an empty string to add no request.
+
+    Returns:
+        The messages, ending with the request when there is one.
     """
     kept: list[AnyMessage] = []
     replies: list[str] = []
@@ -139,13 +146,13 @@ def _get_agent_proposed_call_or_none(messages: Sequence[AnyMessage]) -> AgentPro
 def _graph_runner(
     agent: AgentGraph, context: Context
 ) -> Callable[[str, ToolRuntime[AuditModelInfo, AgentState[Any]], int | None], Awaitable[tuple[str, StepResult]]]:
-    """Build the tool coroutine that runs the LangGraph agent as the planner's step.
+    """Create the tool coroutine that runs the LangGraph agent as the planner's step.
 
     The coroutine reports the agent as answering the turn before the graph runs, so a turn stopped
     mid-reply still records who was answering it. The graph runs only once the reader of the stream
     asks for the next event, so a reader that stops there keeps the step from ever starting. Outside a
-    plan, an agent without a structured reply is told how to end the request along with it. A
-    structured response is reported as a ``structured_reply`` event. One that selects sections of the
+    plan, an agent without a structured reply is told how to carry out the request and report its
+    outcome. A structured response is reported as a ``structured_reply`` event. One that selects sections of the
     attached documents adds them to ``context`` and replies with their summary, and any other replies
     nothing, as does a graph that gives none. How the step stands once the graph has run is reported as
     a ``step_status_updated`` event, with the call that waits for the author's approval when there is
@@ -154,17 +161,15 @@ def _graph_runner(
     and gave none. A step whose agent proposed a call is in progress. A report of finished or failed
     made in the same reply does not count, because the change has not been made yet. A step whose agent
     proposed a call has failed, and nothing is proposed, when another call of the same reply failed. A
-    step whose approved call failed is in progress too.
+    step whose approved call failed is in progress too. A step whose agent returned the message to the
+    planner has no reply, and the text returned for it says so.
 
     Args:
-        agent: The agent that performs the step.
+        agent: The agent that carries out the step.
         context: The turn's context, which a selection of document sections is added to.
 
     Returns:
-        A coroutine returning the end of the reply marked as data, which the planner reads, and the step's
-        result: the whole reply, which later steps read, how the step stands and the call that waits for the
-        author's approval, if any. A step whose agent returned
-        the message to the planner returns no reply, and the planner reads that the message was returned to it
+        A coroutine returning the end of the agent's reply, marked as data, and the step's result.
     """
 
     async def run(
@@ -180,19 +185,19 @@ def _graph_runner(
             }
         )
         await go.wait()
-        # Outside a plan, an agent with callbacks is told how to end the request, so a finished one doesn't stay
-        # in progress.
+        # Outside a plan, an agent with callbacks is told how to report the outcome, so a finished request
+        # doesn't stay in progress.
         if step is None and agent.spec.structured_reply is None:
             request = PLANNER_DIRECT_REQUEST.format(request=request)
         result = await agent.graph.ainvoke(
-            {"messages": agent_input(runtime.state["messages"], request)}, context=runtime.context
+            {"messages": create_agent_input(runtime.state["messages"], request)}, context=runtime.context
         )
 
         messages: list[AnyMessage] = result["messages"]
         outcome = get_step_outcome(messages, agent.spec.structured_reply is not None)
         tool_results = _get_tool_results(messages)
         # When the agent's last tool call failed, the step has failed. This holds even if the agent reported
-        # the step finished, because the work could not be done.
+        # the step finished, because the work could not be carried out.
         tool_failed = bool(tool_results) and TOOL_FAILURE_METADATA_KEY in tool_results[-1].response_metadata
         agent_proposed_call = _get_agent_proposed_call_or_none(messages)
         # A run that ends on a proposed call ends on the results of the calls of that reply.
@@ -256,7 +261,7 @@ def _graph_runner(
 
 
 def build_handoff_tool(agent: AgentGraph, context: Context) -> BaseTool:
-    """Build the planner's tool for an agent.
+    """Create the planner's tool for an agent.
 
     The tool runs the agent and returns the end of its reply to the planner.
 
@@ -282,10 +287,10 @@ def _get_plan_schema(agents: Sequence[str]) -> type[BaseModel]:
     step names one of ``agents`` and gives its task in one short line."""
     step_model = create_model(
         "PlanStep",
-        # A Literal of the turn's names, so the model reads who may do a step in the tool's schema.
+        # A Literal of the turn's names, so the model reads who may carry out a step in the tool's schema.
         agent=(
             cast(Any, Literal)[tuple(agents)],
-            Field(description="Who does the step: the name of an agent."),
+            Field(description="Who carries out the step: the name of an agent."),
         ),
         task=(
             str,
@@ -310,8 +315,14 @@ def _show_plan(steps: list[_StepOfAPlan]) -> tuple[str, list[PlannedStep]]:
 
 
 def show_plan_tool(agents: Sequence[str]) -> BaseTool:
-    """The planner's tool for showing the author its plan. ``agents`` are the names of those who may
-    do a step. A plan that breaks the rules is rejected."""
+    """Create the planner's tool for showing the author its plan. A plan that breaks the rules is rejected.
+
+    Args:
+        agents: The names of the agents that may carry out a step.
+
+    Returns:
+        The tool.
+    """
     return StructuredTool.from_function(
         func=_show_plan,
         name=SHOW_PLAN_TOOL_NAME,
@@ -342,7 +353,7 @@ def _drop_plan(runtime: ToolRuntime[AuditModelInfo, AgentState[Any]]) -> str:
 DROP_PLAN_TOOL = StructuredTool.from_function(
     func=_drop_plan,
     name=DROP_PLAN_TOOL_NAME,
-    description="Drop the existing plan when the author asks to stop it or no longer wants it.",
+    description="Drop the existing plan when the author asks you to stop the plan or no longer wants the plan.",
     tags=[AUDIT_SKIP_TAG],
 )
 
