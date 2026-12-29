@@ -123,15 +123,17 @@ Sparkth reads its environment variables from two files, and needs no change to e
 
 Run `make help` for every command. These are the ones you use most:
 
-| To do this                                 | Run                   |
-|--------------------------------------------|-----------------------|
-| Stop the backing services                  | `make services.down`  |
-| Wipe the database and start fresh          | `make services.clean` |
-| Apply new migrations after pulling changes | `make migrations`     |
-| Run the unit tests, lint and type checks   | `make test`           |
-| Run the end-to-end tests                   | `make test.e2e`       |
-| Check for lint errors                      | `make lint`           |
-| Format the code                            | `make lint.format`    |
+| To do this                                      | Run                   |
+|-------------------------------------------------|-----------------------|
+| Stop the backing services                       | `make services.down`  |
+| Stop the backing services and delete their data | `make services.clean` |
+| Apply new migrations after pulling changes      | `make migrations`     |
+| Run the unit tests, lint and type checks        | `make test`           |
+| Run the end-to-end tests                        | `make test.e2e`       |
+| Check for lint errors                           | `make lint`           |
+| Format the code                                 | `make lint.format`    |
+
+After `make services.clean`, [run Sparkth](#run-sparkth) and [create a user](#create-a-user-and-sign-in) again.
 
 The [README](https://github.com/edly-io/sparkth#end-to-end-tests) explains how to set up the end-to-end tests.
 
