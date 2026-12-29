@@ -128,9 +128,12 @@ Run `make help` for every command. These are the ones you use most:
 | Stop the backing services                  | `make services.down`  |
 | Wipe the database and start fresh          | `make services.clean` |
 | Apply new migrations after pulling changes | `make migrations`     |
-| Run every test                             | `make test`           |
+| Run the unit tests, lint and type checks   | `make test`           |
+| Run the end-to-end tests                   | `make test.e2e`       |
 | Check for lint errors                      | `make lint`           |
 | Format the code                            | `make lint.format`    |
+
+The [README](https://github.com/edly-io/sparkth#end-to-end-tests) explains how to set up the end-to-end tests.
 
 ## Read next
 
