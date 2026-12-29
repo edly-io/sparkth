@@ -280,7 +280,7 @@ reviewer's comment.
 
 **Issue:** plugins.md documents generic plugin behaviour; chat-specific attachment info doesn't belong there.
 
-`docs/guides/plugins.md`
+`docs/guides/backend-plugins.md`
 
 ```diff
 @@ -532,6 +532,41 @@ If a builder cannot produce its block, it reports that by raising

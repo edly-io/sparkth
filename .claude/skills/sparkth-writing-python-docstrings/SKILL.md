@@ -22,6 +22,8 @@ characters.
 - The next section is for explaining what the function returns, with a maximum of 120 characters.
 - The next section is optional, it is for explaining if a function raises any exceptions. One exception per line, 
 indented under `Raises:` like the arguments, up to a maximum of 120 characters.
+- The first line starts with the verb of the function name: `Get` for a `get_` function, `Create` for a `create_`
+function. NEVER use a synonym, e.g `Build`, `Make`, `Fetch` or `Retrieve`.
 - A route handling function should never mention the HTTP status code it can return. For errors it should only mention 
 what exceptions can the route handing function can raise.
 
