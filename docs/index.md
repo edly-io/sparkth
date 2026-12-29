@@ -12,8 +12,8 @@ from your first sign-in to a course in your LMS.
 
 ## Developing Sparkth
 
-Start with the [quick start](guides/quick-start.md). It gives an overview of the developer docs and introduces
-plugin development. The [setup guide](guides/setup.md) shows how to run Sparkth on your machine.
+Start with the [overview](guides/overview.md). It introduces the developer docs and plugin development. The
+[setup guide](guides/setup.md) shows how to run Sparkth on your machine.
 
 The developer docs cover the **narrative guides** (configuration, user management, backend and frontend plugin
 development, permissions) and the **reference** (environment variables and the Python API generated from docstrings).

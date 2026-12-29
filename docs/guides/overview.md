@@ -1,4 +1,4 @@
-# Quick start
+# Overview
 
 Sparkth is a tool designed to extend any learning ecosystem. It seamlessly integrates into any existing ecosystem
 and adds more functionality to it.

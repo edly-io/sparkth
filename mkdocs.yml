@@ -64,7 +64,7 @@ nav:
       - For administrators: user-guide/whitelist.md
   - Developer docs:
       - Getting started:
-          - Quick start: guides/quick-start.md
+          - Overview: guides/overview.md
           - Setup guide: guides/setup.md
       - Guides:
           - Core:
