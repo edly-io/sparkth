@@ -12,11 +12,13 @@ from your first sign-in to a course in your LMS.
 
 ## Developing Sparkth
 
-The [developer docs](guides/configuration.md) cover the **narrative guides** (configuration,
-user management, backend and frontend plugin development, permissions) and the **reference**
-(environment variables and the Python API generated from docstrings).
+Start with the [quick start](guides/quick-start.md). It gives an overview of the developer docs and introduces
+plugin development. The [setup guide](guides/setup.md) shows how to run Sparkth on your machine.
 
-Project setup, running the app, and production deployment live in the repository
+The developer docs cover the **narrative guides** (configuration, user management, backend and frontend plugin
+development, permissions) and the **reference** (environment variables and the Python API generated from docstrings).
+
+Production deployment lives in the repository
 [`README.md`](https://github.com/edly-io/sparkth/blob/main/README.md).
 
 ## REST API
