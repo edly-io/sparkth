@@ -1,6 +1,7 @@
-"""Helpers shared by the Compose plugin's tests: seeded rows, LMS configs, mocked providers and Google's errors."""
+"""Helpers of the Compose plugin's tests: seeded rows, LMS configs, settings, mocked providers, Google's errors."""
 
 from collections.abc import AsyncGenerator, Callable, Iterator, Sequence
+from contextlib import contextmanager
 from itertools import chain, repeat
 from typing import Any
 from unittest.mock import MagicMock
@@ -15,11 +16,14 @@ from pydantic import Field
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.lib.encryption import get_encryption_service
 from sparkth.lib.llm import small_model_for
 from sparkth.lib.models import LLMConfig
+from sparkth.lib.rag import DocumentChunk, DocumentChunkLink, SectionRef
 from sparkth.lib.settings import get_settings
 from sparkth.lib.testing import ScriptedChatModel
+from sparkth.plugins.compose.config import get_compose_settings
 from sparkth.plugins.compose.constants import (
     REPORT_STEP_OUTCOME_CALLBACK_NAME,
     RETURN_MESSAGE_TO_PLANNER_CALLBACK_NAME,
@@ -190,6 +194,37 @@ async def seed_conversation(session: AsyncSession, user_id: int) -> str:
     conversation_uuid = str(conversation.uuid)
     await session.commit()
     return conversation_uuid
+
+
+async def seed_biology_document(session: AsyncSession, user_id: int, chunks: Sequence[tuple[SectionRef, str]]) -> None:
+    """Seed document 10, Biology.pdf, ready to be read.
+
+    Args:
+        session: The database session to write through.
+        user_id: The user who owns the document.
+        chunks: The headings and the text of each chunk, in order.
+    """
+    session.add(Document(id=10, user_id=user_id, name="Biology.pdf", status=DocumentStatus.READY))
+    for chunk_id, (section, content) in enumerate(chunks, start=1):
+        session.add(DocumentChunk(id=chunk_id, source_name="Biology.pdf", content=content, **section.model_dump()))
+        session.add(DocumentChunkLink(document_id=10, chunk_id=chunk_id))
+    await session.commit()
+
+
+@contextmanager
+def cap_context_tokens(monkeypatch: pytest.MonkeyPatch, tokens: int) -> Iterator[None]:
+    """Cap the tokens each kind of context may take, uploaded files or document sections.
+
+    Args:
+        monkeypatch: Sets the cap, and restores it when the test ends.
+        tokens: The most tokens each kind may take.
+    """
+    monkeypatch.setenv("COMPOSE_CONTEXT_TOKEN_CAP", str(tokens))
+    get_compose_settings.cache_clear()
+    try:
+        yield
+    finally:
+        get_compose_settings.cache_clear()
 
 
 def build_conversation_turn_url(conversation_uuid: UUID | str) -> str:
