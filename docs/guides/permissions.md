@@ -395,6 +395,8 @@ soon a change takes effect depends on how it was made:
 - A request that is already running can keep the old permissions until it ends.
 - To change roles or groups in your own code, use the functions in `sparkth.lib.permissions` or the database models,
   never raw SQL. Sparkth does not notice raw SQL, so users keep their old permissions for a while.
+- When Redis is down or slow, a check reads the database, so no request fails. A check waits up to one second for
+  a Redis that does not answer.
 - Set `PERMISSION_CACHE_TTL_SECONDS=0` to turn the cache in Redis off.
 
 !!! warning "Protect Redis with a password in production"
