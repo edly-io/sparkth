@@ -427,7 +427,7 @@ async def _create_planner_setup(
 
         - ``agents``: The agents.
         - ``planner_llm``: The model the planner runs on.
-        - ``existing_plan``: The plan to carry on, if any.
+        - ``existing_plan``: The plan to continue, if any.
         - ``context``: The turn's context.
         - ``agent_in_progress``: The agent working on a step in progress, if any.
         - ``approved_call``: The call of that agent the author approved, if any.
