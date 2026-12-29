@@ -1,34 +1,36 @@
 # Quick start
 
-Sparkth is a learning platform made of a core and a set of plugins. This page gives an overview of the developer
-documentation, introduces plugin development and tells you which page to read for each topic.
+Sparkth is a tool designed to extend any learning ecosystem. It seamlessly integrates into any existing ecosystem
+and adds more functionality to it.
+
+Sparkth is based on the [plugin architecture](https://cs.uwaterloo.ca/~m2nagapp/courses/CS446/1195/Arch_Design_Activity/PlugIn.pdf).
+It has a core and a list of plugins. This is an overview of the developer documentation.
 
 ## Terminology
 
-| Term               | Meaning                                                                                              |
-|--------------------|------------------------------------------------------------------------------------------------------|
-| **Plugin**         | A pluggable feature that can be turned on and off, such as the Slack plugin.                         |
-| **Core**           | The part of Sparkth that belongs to no plugin, such as sign-in, permissions and the settings page.   |
-| **Backend plugin** | The part of a plugin that runs on the server, such as its API routes and its AI tools.               |
-| **Frontend plugin**| The part of a plugin that runs in the browser, such as its page in the web app.                      |
-| **Public library** | The code that a plugin may import from core or from another plugin, such as `sparkth/lib/`.          |
+| Term                | Meaning                                                                                |
+|---------------------|----------------------------------------------------------------------------------------|
+| **Plugin**          | An independent and self-contained pluggable feature that can be turned on and off.     |
+| **Core**            | The main application. It provides core functionality on which plugins are built.       |
+| **Backend plugin**  | The part of a plugin that runs on the server, such as its API routes and its AI tools. |
+| **Frontend plugin** | The part of a plugin that runs in the browser, such as its page in the web app.        |
+| **Public library**  | The public interface/library of the core or a plugin.                                  |
 
 ## How the documentation is organised
 
-| Section                                           | What it holds                                                            |
-|---------------------------------------------------|--------------------------------------------------------------------------|
-| [User guide](../user-guide/index.md)              | How instructors and administrators use the Sparkth web app.              |
-| [Setup guide](setup.md)                           | How to run Sparkth on your machine.                                      |
-| Guides, under **Core**                            | The areas of core, such as configuration, permissions and translations.  |
-| Guides, under **Plugins**                         | How to build the backend and the frontend part of a plugin.              |
-| [Reference](../reference/configuration.md)        | Every environment variable, and the Python API generated from the code.  |
+| Section                              | What it holds                                               |
+|--------------------------------------|-------------------------------------------------------------|
+| [User guide](../user-guide/index.md) | How instructors and administrators use the Sparkth web app. |
+| [Setup guide](setup.md)              | How to run Sparkth on your machine.                         |
+| Guides, under **Core**               | How to use or contribute to Sparkth core modules.           |
+| Guides, under **Plugins**            | How to build the backend and the frontend part of a plugin. |
 
-The REST API is not part of this website. A running backend serves its documentation at `/docs`.
+**NOTE:** The REST API documentation is available at [Sparkth REST API Docs](https://sparkth.edly.space/docs).
 
 ## Plugin development
 
-Most new features in Sparkth are plugins. A plugin has a backend part and often a frontend part, and both parts have
-the same name. A plugin builds on core through the public library and never imports any other core code.
+Features in Sparkth are plugins. Each plugin normally contains one new feature. A plugin has a backend part and
+optionally a frontend part. A plugin builds on core through the public library.
 
 | Path                | What it holds                                                                |
 |---------------------|------------------------------------------------------------------------------|
@@ -45,14 +47,12 @@ To build your first plugin, read these pages in order:
 
 ## Read next
 
-| To learn about                                   | Read                                                            |
-|--------------------------------------------------|-----------------------------------------------------------------|
-| Environment variables and how to set them        | [Configuration](configuration.md)                               |
-| Who may do what, and how to gate a route         | [Permissions](permissions.md)                                   |
-| Accounts, sign-up and the `create-user` command  | [User management](user-management.md)                           |
-| Recording what users do for the analytics page   | [Analytics events](analytics-events.md)                         |
-| Recording actions for the audit trail            | [Audit events](audit-events.md)                                 |
-| Making text translatable                         | [Translations](translations.md)                                 |
-| Giving Compose more to answer from               | [Giving Context to Compose](compose-context.md)                 |
-| The classes and hooks a plugin uses, in detail   | [Plugin authoring reference](../reference/plugins.md)           |
-| What `sparkth.lib` exports                       | [Public library reference](../reference/lib.md)                 |
+| To learn about                                  | Read                                            |
+|-------------------------------------------------|-------------------------------------------------|
+| Environment variables and how to set them       | [Configuration](configuration.md)               |
+| Who may do what, and how to gate a route        | [Permissions](permissions.md)                   |
+| Accounts, sign-up and the `create-user` command | [User management](user-management.md)           |
+| Recording what users do for the analytics page  | [Analytics events](analytics-events.md)         |
+| Recording actions for the audit trail           | [Audit events](audit-events.md)                 |
+| Making text translatable                        | [Translations](translations.md)                 |
+| Giving Compose more to answer from              | [Giving Context to Compose](compose-context.md) |
