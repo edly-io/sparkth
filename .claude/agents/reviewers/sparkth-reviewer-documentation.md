@@ -230,7 +230,7 @@ reviewer's comment.
 
 **Issue:** Reference information belongs in docstrings rendered into generated docs, not the guide.
 
-`docs/guides/plugins.md`
+`docs/guides/backend-plugins.md`
 
 ~~~diff
 +)
