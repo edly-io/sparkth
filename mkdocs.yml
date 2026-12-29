@@ -78,7 +78,8 @@ nav:
           - Plugins:
               - Backend plugin development: guides/backend-plugins.md
               - Frontend plugin development: guides/frontend-plugins.md
-              - Giving Context to Compose: guides/compose-context.md
+              - Compose:
+                  - Giving Context to Compose: guides/compose-context.md
       - Reference:
           - Configuration: reference/configuration.md
           - Python API:
