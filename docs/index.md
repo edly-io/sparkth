@@ -18,8 +18,8 @@ plugin development. The [setup guide](guides/setup.md) shows how to run Sparkth 
 The developer docs cover the **narrative guides** (configuration, user management, backend and frontend plugin
 development, permissions) and the **reference** (environment variables and the Python API generated from docstrings).
 
-Production deployment lives in the repository
-[`README.md`](https://github.com/edly-io/sparkth/blob/main/README.md).
+The repository's [README](https://github.com/edly-io/sparkth#dev-deployment) explains how to deploy Sparkth to a dev
+or a QA server.
 
 ## REST API
 
