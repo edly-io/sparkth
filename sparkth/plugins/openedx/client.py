@@ -1,8 +1,10 @@
 import hashlib
 import hmac
 import json
+from collections.abc import Callable
 from typing import Any
 
+import aiohttp
 from pydantic import ValidationError
 
 from sparkth.lib.cache import CacheService, get_cache_service
@@ -125,15 +127,54 @@ class OpenEdxClient(BaseHttpClient):
         base_url: str | None = None,
         params: dict[str, Any] | None = None,
         payload: dict[str, Any] | None = None,
+        get_data: Callable[[], Any] | None = None,
     ) -> dict[str, Any]:
         """Call ``_request`` with the user's token and assert the response is a JSON object.
 
         A 401 drops the cached token, grants a new one and retries once; a second 401 propagates.
+        ``get_data`` creates the form or raw body afresh for each attempt, because a multipart
+        body can be sent only once.
+
+        Raises:
+            LMSRequestError: When Open edX refuses the call, cannot be reached (502), does not
+                answer in time (504), or rejects the token with no way to grant another.
+            ValueError: When the reply is not a JSON object.
         """
+        try:
+            result = await self._send_with_one_retry(method, endpoint, base_url, params, payload, get_data)
+        except AuthenticationError as err:
+            raise LMSRequestError(method, endpoint, err.status_code, err.message) from err
+        except TimeoutError as err:
+            logger.error(f"Open edX did not answer {method} {endpoint} (user {self.user_id}) in time")
+            raise LMSRequestError(method, endpoint, 504, "Open edX did not answer in time") from err
+        except aiohttp.ClientError as err:
+            logger.error(f"Open edX could not be reached for {method} {endpoint} (user {self.user_id}): {err}")
+            raise LMSRequestError(method, endpoint, 502, "Open edX could not be reached") from err
+        if not isinstance(result, dict):
+            raise ValueError(f"Expected JSON object from {method} {endpoint}, got {type(result).__name__}")
+        return result
+
+    async def _send_with_one_retry(
+        self,
+        method: Method,
+        endpoint: str,
+        base_url: str | None,
+        params: dict[str, Any] | None,
+        payload: dict[str, Any] | None,
+        get_data: Callable[[], Any] | None,
+    ) -> Any:
+        """Send the request with the user's token, and once more with a new token after a 401."""
         if self.access_token is None:
             await self._load_token()
         try:
-            result = await self._request(method, endpoint, base_url=base_url, params=params, payload=payload)
+            return await self._request(
+                method,
+                endpoint,
+                base_url=base_url,
+                params=params,
+                payload=payload,
+                data=get_data() if get_data else None,
+            )
         except LMSRequestError as e:
             if e.status_code != 401:
                 raise
@@ -143,10 +184,14 @@ class OpenEdxClient(BaseHttpClient):
             cache, key = access_token_cache(self.user_id, self.config)
             await cache.delete(key)
             await self._load_token()
-            result = await self._request(method, endpoint, base_url=base_url, params=params, payload=payload)
-        if not isinstance(result, dict):
-            raise ValueError(f"Expected JSON object from {method} {endpoint}, got {type(result).__name__}")
-        return result
+            return await self._request(
+                method,
+                endpoint,
+                base_url=base_url,
+                params=params,
+                payload=payload,
+                data=get_data() if get_data else None,
+            )
 
     async def authenticate(self) -> dict[str, Any]:
         """Return the authenticated user's profile from the LMS user API."""
@@ -171,3 +216,11 @@ class OpenEdxClient(BaseHttpClient):
     async def delete(self, base_url: str, endpoint: str) -> dict[str, Any]:
         """Send a DELETE request to ``base_url/endpoint`` and return the response as a JSON object."""
         return await self._request_dict(Method.DELETE, endpoint, base_url=base_url)
+
+    async def upload(self, base_url: str, endpoint: str, get_form: Callable[[], aiohttp.FormData]) -> dict[str, Any]:
+        """Send a multipart POST to ``base_url/endpoint`` and return the response as a JSON object.
+
+        ``get_form`` creates the form for each attempt, because a form can be sent only once and a
+        401 sends the request again.
+        """
+        return await self._request_dict(Method.POST, endpoint, base_url=base_url, get_data=get_form)
