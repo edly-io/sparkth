@@ -91,7 +91,7 @@ async def _emit(build: AnalyticsEventBuilder, actor_id: str, occurred_at: dateti
     await emit_event(
         event.event_type,
         event.version,
-        event.model_dump(mode="json"),
+        event.to_dict()["payload"],
         actor_id=actor_id,
         occurred_at=occurred_at,
     )
@@ -103,10 +103,11 @@ def as_utc(value: datetime) -> datetime:
 
 
 def rag_search_event(
-    conversation_id: str, provider: str, *, chunks_found: int, document_count: int, streamed: bool
+    conversation_id: str, provider: str, actor_id: str, *, chunks_found: int, document_count: int, streamed: bool
 ) -> ComposeRagSearchCompleted:
     """Build ``compose.rag_search_completed``; ``result`` follows from ``chunks_found``."""
     return ComposeRagSearchCompleted(
+        actor_id=actor_id,
         conversation_id=conversation_id,
         provider=provider,
         result=SearchResult.EMPTY if chunks_found == 0 else SearchResult.FOUND,
@@ -130,6 +131,7 @@ async def emit_documents_detached(
     """Emit one ``compose.document_detached`` per conversation the document was removed from."""
     events = [
         ComposeDocumentDetached(
+            actor_id=actor_id,
             conversation_id=conversation_id,
             document_id=document_id,
             seconds_attached=seconds_attached,
@@ -141,7 +143,7 @@ async def emit_documents_detached(
             PendingEvent(
                 event_type=event.event_type,
                 version=event.version,
-                payload=event.model_dump(mode="json"),
+                payload=event.to_dict()["payload"],
                 actor_id=actor_id,
                 occurred_at=occurred_at,
             )
@@ -162,6 +164,7 @@ async def emit_turn_served(attribution: AnalyticsAttribution, served_turn: Serve
     """
     events = [
         ComposeTurnServedV3(
+            actor_id=attribution.actor_id,
             conversation_id=attribution.conversation_id,
             provider=attribution.provider,
             model=attribution.model,
@@ -179,6 +182,7 @@ async def emit_turn_served(attribution: AnalyticsAttribution, served_turn: Serve
         ),
         *(
             ComposeToolInvoked(
+                actor_id=attribution.actor_id,
                 conversation_id=attribution.conversation_id,
                 tool_name=tool.name,
                 tool_category=tool_category(tool.name),
@@ -193,7 +197,7 @@ async def emit_turn_served(attribution: AnalyticsAttribution, served_turn: Serve
             PendingEvent(
                 event_type=event.event_type,
                 version=event.version,
-                payload=event.model_dump(mode="json"),
+                payload=event.to_dict()["payload"],
                 actor_id=attribution.actor_id,
                 occurred_at=served_turn.occurred_at,
             )
@@ -227,7 +231,10 @@ class ComposeTurnAnalytics:
         self.background_tasks.add_task(
             _emit,
             lambda: ComposeConversationStarted(
-                conversation_id=self.conversation_id, provider=self.provider, model=self.model
+                actor_id=self.actor_id,
+                conversation_id=self.conversation_id,
+                provider=self.provider,
+                model=self.model,
             ),
             self.actor_id,
             occurred_at,
@@ -244,6 +251,7 @@ class ComposeTurnAnalytics:
         detach(
             _emit(
                 lambda: ComposeMessageSent(
+                    actor_id=self.actor_id,
                     conversation_id=self.conversation_id,
                     provider=self.provider,
                     model=self.model,
@@ -266,6 +274,7 @@ class ComposeTurnAnalytics:
             lambda: rag_search_event(
                 self.conversation_id,
                 self.provider,
+                self.actor_id,
                 chunks_found=chunks_found,
                 document_count=document_count,
                 streamed=False,
@@ -300,7 +309,10 @@ class ComposeAttachmentAnalytics:
         self.background_tasks.add_task(
             _emit,
             lambda: ComposeDocumentAttached(
-                conversation_id=self.conversation_id, document_id=document_id, source=source
+                actor_id=self.actor_id,
+                conversation_id=self.conversation_id,
+                document_id=document_id,
+                source=source,
             ),
             self.actor_id,
             occurred_at,
@@ -311,6 +323,7 @@ class ComposeAttachmentAnalytics:
         self.background_tasks.add_task(
             _emit,
             lambda: ComposeDocumentDetached(
+                actor_id=self.actor_id,
                 conversation_id=self.conversation_id,
                 document_id=document_id,
                 seconds_attached=seconds_attached,
@@ -324,6 +337,7 @@ class ComposeAttachmentAnalytics:
         self.background_tasks.add_task(
             _emit,
             lambda: ComposeDocumentsSkipped(
+                actor_id=self.actor_id,
                 conversation_id=self.conversation_id,
                 requested_count=requested_count,
                 skipped_count=skipped_count,
@@ -343,7 +357,10 @@ class ComposeAttachmentAnalytics:
         self.background_tasks.add_task(
             _emit,
             lambda: ComposeAttachmentUnusable(
-                conversation_id=self.conversation_id, document_id=document_id, status=status
+                actor_id=self.actor_id,
+                conversation_id=self.conversation_id,
+                document_id=document_id,
+                status=status,
             ),
             self.actor_id,
             occurred_at,
@@ -370,6 +387,7 @@ def record_turn_failed(
     detach(
         _emit(
             lambda: ComposeTurnFailed(
+                actor_id=actor_id,
                 conversation_id=conversation_id,
                 provider=provider,
                 model=model,

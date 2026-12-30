@@ -73,20 +73,27 @@ def test_core_events_are_registered() -> None:
 
 def test_sample_schema_validates_good_payload() -> None:
     model = AssessmentSubmitted.model_validate(
-        {"learner_id": "u1", "competency_id": "c1", "score": 0.9, "passed": True}
+        {"actor_id": "u1", "learner_id": "u1", "competency_id": "c1", "score": 0.9, "passed": True}
     )
     assert model.passed is True
 
 
 def test_sample_schema_rejects_bad_payload() -> None:
     with pytest.raises(ValidationError):
-        AssessmentSubmitted.model_validate({"learner_id": "u1"})
+        AssessmentSubmitted.model_validate({"actor_id": "u1", "learner_id": "u1"})
 
 
 def test_assessment_submitted_rejects_extra_fields() -> None:
     with pytest.raises(ValidationError):
         AssessmentSubmitted.model_validate(
-            {"learner_id": "u1", "competency_id": "c1", "score": 0.9, "passed": True, "extra": "bad"}
+            {
+                "actor_id": "u1",
+                "learner_id": "u1",
+                "competency_id": "c1",
+                "score": 0.9,
+                "passed": True,
+                "extra": "bad",
+            }
         )
 
 
@@ -94,11 +101,11 @@ def test_user_logged_in_rejects_extra_fields() -> None:
     from sparkth.core.analytics.schemas.v1 import UserLoggedIn
 
     with pytest.raises(ValidationError):
-        UserLoggedIn.model_validate({"method": "password", "username": "alice"})
+        UserLoggedIn.model_validate({"actor_id": "u1", "method": "password", "username": "alice"})
 
 
 def test_user_logged_in_rejects_unknown_method() -> None:
     from sparkth.core.analytics.schemas.v1 import UserLoggedIn
 
     with pytest.raises(ValidationError):
-        UserLoggedIn.model_validate({"method": "saml"})
+        UserLoggedIn.model_validate({"actor_id": "u1", "method": "saml"})
