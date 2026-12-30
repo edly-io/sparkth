@@ -90,9 +90,7 @@ async def test_a_new_course_is_hidden_from_learners(studio_client: AsyncMock) ->
     result = await openedx_create_course_run(course_args())
 
     assert studio_client.patch.await_args == call(
-        STUDIO,
-        COURSE_BLOCK_ENDPOINT,
-        {"metadata": {"visible_to_staff_only": True, "catalog_visibility": "none", "invitation_only": True}},
+        STUDIO, COURSE_BLOCK_ENDPOINT, {"metadata": {"visible_to_staff_only": True}}
     )
     assert result["hidden_from_learners"] is True
 
@@ -119,10 +117,7 @@ async def test_publishing_the_course_opens_it_to_learners(studio_client: AsyncMo
     assert studio_client.patch.await_args == call(
         STUDIO,
         COURSE_BLOCK_ENDPOINT,
-        {
-            "metadata": {"visible_to_staff_only": False, "catalog_visibility": "both", "invitation_only": False},
-            "publish": "make_public",
-        },
+        {"metadata": {"visible_to_staff_only": False}, "publish": "make_public"},
     )
 
 

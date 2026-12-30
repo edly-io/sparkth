@@ -1,4 +1,4 @@
-"""The Open edX course writer: creates a staff-locked course run and writes storyboard changes into it as drafts."""
+"""The Open edX course writer: creates a private course run and writes storyboard changes into it as drafts."""
 
 # This file was generated with LLM assistance.
 
@@ -73,6 +73,9 @@ _CONTAINER_CATEGORIES = {
     CourseNodeKind.SUBSECTION: "sequential",
     CourseNodeKind.UNIT: "vertical",
 }
+
+# What keeps a new course out of the catalog and its About page, and closes enrollment to everyone but staff.
+_CLOSED_COURSE_SETTINGS = {"catalog_visibility": "none", "invitation_only": True}
 
 # The kinds of change that change the course itself, not a block, and so may update what exists.
 _COURSE_SETTING_KINDS = frozenset({CourseNodeKind.COURSE_DETAILS, CourseNodeKind.GRADING_POLICY})
@@ -164,9 +167,24 @@ def _get_studio_message(err: Exception) -> str:
     return str(err)
 
 
-async def create_openedx_course(identity: CourseIdentity, title: str) -> CreatedCourse:
-    """Create a new course run in Studio and staff-lock it, so no learner sees it until the author publishes it.
+async def _close_course_to_learners(course_key: str, client: OpenEdxClient) -> bool:
+    """Take a course out of the catalog and its About page and close its enrollment, and report whether it is."""
+    locator = _course_block_locator(course_key)
+    try:
+        await update_xblock_content(client, course_key, locator, None, _CLOSED_COURSE_SETTINGS)
+    except _STUDIO_ERRORS as err:
+        logger.error(
+            "Open edX course writer: course %s was not closed to the catalog and enrollment: %s", course_key, err
+        )
+        return False
+    return True
 
+
+async def create_openedx_course(identity: CourseIdentity, title: str) -> CreatedCourse:
+    """Create a new course run in Studio and make it private until the author publishes it.
+
+    The course is staff-locked, which hides its content; it also leaves the catalog and its About page, and its
+    enrollment is closed to everyone but staff. The author lifts these in Studio when publishing the course.
     The course starts instructor-paced, which is Studio's default; pacing from the storyboard is written later.
 
     Args:
@@ -174,7 +192,7 @@ async def create_openedx_course(identity: CourseIdentity, title: str) -> Created
         title: The course's title.
 
     Returns:
-        The course's key, the address of its outline in Studio and whether it is hidden from learners.
+        The course's key, its outline's address in Studio, and whether it is locked, unlisted and closed to enrollment.
 
     Raises:
         CourseNotCreated: When Studio refuses the run (for example one that exists), cannot be reached or replies
@@ -199,7 +217,8 @@ async def create_openedx_course(identity: CourseIdentity, title: str) -> Created
         if not isinstance(course_key, str) or not course_key:
             logger.error("Open edX course writer: Studio's reply for %s has no course id: %r", identity, created)
             raise CourseNotCreated("Studio's reply for the new course run has no course id")
-        hidden = await _hide_course_from_learners(created, client)
+        locked = await _hide_course_from_learners(created, client)
+        hidden = await _close_course_to_learners(course_key, client) and locked
         return CreatedCourse(course_key, f"{client.studio_url}/course/{course_key}", hidden)
 
 

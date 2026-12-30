@@ -88,6 +88,7 @@ class FakeStudio:
         edit_read: A function applied to the data Studio returns for a block, as if Studio had changed it.
         run_error: The error raised when the course run is created.
         lock_error: The error raised when the course is staff-locked.
+        close_error: The error raised when the course is taken out of the catalog and closed to enrollment.
         upload_errors: A file name mapped to the error raised when it is uploaded.
         ignored_details: Course-detail fields Studio accepts but does not store.
         grading_reply: The reply to a grading write, or None for the policy that was sent.
@@ -103,6 +104,7 @@ class FakeStudio:
         self.edit_read: Callable[[str], str] | None = None
         self.run_error: Exception | None = None
         self.lock_error: Exception | None = None
+        self.close_error: Exception | None = None
         self.upload_errors: dict[str, Exception] = {}
         self.ignored_details: set[str] = set()
         self.grading_reply: dict[str, Any] | None = None
@@ -175,8 +177,11 @@ class FakeStudio:
         """Answer a PATCH, which writes data and metadata."""
         self.requests.append(Request("PATCH", endpoint, payload))
         locator = urllib.parse.unquote(endpoint.rsplit("/", 1)[1])
-        if locator == COURSE_BLOCK and self.lock_error is not None:
+        settings = payload.get("metadata", {})
+        if "visible_to_staff_only" in settings and self.lock_error is not None:
             raise self.lock_error
+        if "catalog_visibility" in settings and self.close_error is not None:
+            raise self.close_error
         block = self.blocks.setdefault(locator, {"category": "course", "data": "", "metadata": {}})
         name = payload.get("metadata", {}).get("display_name", block["metadata"].get("display_name"))
         if name in self.refuse_update:
@@ -266,13 +271,22 @@ async def test_a_new_course_is_staff_locked(studio: FakeStudio) -> None:
         "pacing_type": "instructor_paced",
     }
     lock = studio.find("PATCH", f"{XBLOCK_ENDPOINT}/{urllib.parse.quote(COURSE_BLOCK, safe='')}")[0]
-    assert lock.body == {
-        "metadata": {"visible_to_staff_only": True, "catalog_visibility": "none", "invitation_only": True}
-    }
+    assert lock.body == {"metadata": {"visible_to_staff_only": True}}
+    close = studio.find("PATCH", f"{XBLOCK_ENDPOINT}/{urllib.parse.quote(COURSE_BLOCK, safe='')}")[1]
+    assert close.body == {"metadata": {"catalog_visibility": "none", "invitation_only": True}}
 
 
 async def test_a_course_whose_lock_is_refused_is_still_reported_as_visible(studio: FakeStudio) -> None:
     studio.lock_error = LMSRequestError(Method.PATCH, "x", 500, "no")
+
+    created = await create_openedx_course(IDENTITY, "Photosynthesis")
+
+    assert created.course_key == KEY
+    assert created.hidden_from_learners is False
+
+
+async def test_a_course_that_stays_in_the_catalog_is_reported_as_visible(studio: FakeStudio) -> None:
+    studio.close_error = LMSRequestError(Method.PATCH, "x", 500, "no")
 
     created = await create_openedx_course(IDENTITY, "Photosynthesis")
 

@@ -40,7 +40,6 @@ from sparkth.plugins.openedx.schemas import (
 from sparkth.plugins.openedx.studio.blocks import create_basic_component, update_xblock_content
 from sparkth.plugins.openedx.studio.courses import (
     COURSE_RUNS_ENDPOINT,
-    OPEN_COURSE_SETTINGS,
     _course_block_locator,
     _hide_course_from_learners,
     create_course_run,
@@ -157,8 +156,7 @@ async def openedx_create_course_run(payload: CreateCourseArgs) -> dict[str, Any]
                   generated in. Applied to the course's Open edX language setting after the run
                   is created; if omitted, the destination's default is left in place.
 
-    A new course is hidden from learners as it is created (its content, its catalog entry and About page, and
-    its enrollment), because Open edX publishes sections
+    A new course is hidden from learners as it is created, because Open edX publishes sections
     and subsections the moment they exist. It stays hidden until the author publishes the course
     with the publish tool. Tell the author which state their course is in: ``hidden_from_learners``
     false means the course was created but is already visible, and only publishing or a change in
@@ -513,7 +511,7 @@ async def openedx_publish_content(payload: PublishContentArgs) -> dict[str, Any]
         releases_the_course = payload.locator == _course_block_locator(payload.course_id)
         # Lifting the gate and releasing the drafts travel in one request, so learners never meet a
         # course that is open but empty.
-        gate = OPEN_COURSE_SETTINGS if releases_the_course else None
+        gate = {"visible_to_staff_only": False} if releases_the_course else None
         try:
             await update_xblock_content(client, payload.course_id, payload.locator, None, gate, "make_public")
         except (LMSRequestError, AuthenticationError) as err:
