@@ -11,3 +11,15 @@ class ProblemNotBuilt(Exception):
     def __init__(self, message: str) -> None:
         self.message = message
         super().__init__(message)
+
+
+class GradingPolicyNotBuilt(Exception):
+    """Raised when a grading policy holds a value Studio cannot use.
+
+    Studio saves a policy without checking some of its rules and fails only when a learner is graded,
+    so a policy that breaks them is refused before it is sent.
+    """
+
+    def __init__(self, message: str) -> None:
+        self.message = message
+        super().__init__(message)
