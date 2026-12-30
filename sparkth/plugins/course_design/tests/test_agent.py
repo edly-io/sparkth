@@ -16,3 +16,7 @@ def test_course_design_text_never_mentions_an_lms(text: str) -> None:
 def test_course_design_description_keeps_the_written_assessment_boundary() -> None:
     """A written quiz stays course design's; an interactive activity is another agent's."""
     assert "Creating written educational assessments" in COURSE_DESIGN.description
+
+
+def test_course_design_leaves_storyboards_to_another_agent() -> None:
+    assert "except documents listed with source storyboard" in COURSE_DESIGN.description

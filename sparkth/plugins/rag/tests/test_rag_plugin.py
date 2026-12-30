@@ -40,3 +40,7 @@ def test_the_agent_is_told_to_skip_sections_already_in_the_context() -> None:
 def test_the_planner_is_told_not_to_search_for_sections_already_in_the_context() -> None:
     """The planner gives the agent no step when the context has the sections the next step needs."""
     assert "already has the sections that step needs" in RAG.description
+
+
+def test_the_planner_is_told_to_leave_storyboards_to_another_agent() -> None:
+    assert "documents listed with source storyboard" in RAG.description

@@ -11,4 +11,5 @@ Designing and building online educational content:
 - Analyzing a target audience for a course
 - Short answers, clarifications, or confirmations that are replies to the assistant's own course-creation questions
 - Course-related requests the assistant may be unable to fulfil, such as a file format or feature it lacks
-- Answering questions about, summarising, or building course material from the author's attached documents
+- Answering questions about, summarising, or building course material from the author's attached documents,
+  except documents listed with source storyboard
