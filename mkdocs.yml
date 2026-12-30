@@ -66,6 +66,7 @@ nav:
           - Configuration: guides/configuration.md
           - Users:
               - Managing users in Sparkth: guides/user-management.md
+              - Performing actions in LMSes via Sparkth: guides/lms-user-mapping.md
           - Backend plugin development: guides/backend-plugins.md
           - Frontend plugin development: guides/frontend-plugins.md
           - Giving Context to Compose: guides/compose-context.md
