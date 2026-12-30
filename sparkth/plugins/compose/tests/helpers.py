@@ -36,6 +36,9 @@ START_CONVERSATION_URL = "/api/v1/compose/conversations"
 GOOGLE_INVALID_KEY = "Invalid API key. Please check your Google API key in AI Keys."
 GOOGLE_UNREACHABLE = "Could not reach Google. Please check your network connection."
 GOOGLE_OVERLOADED = "Google API error (503). Please try again."
+MODEL_UNAVAILABLE = (
+    "The selected model is no longer available. Choose another model in AI Keys or in Compose's configuration."
+)
 
 OPENEDX_CONFIG = {
     "lms_url": "https://lms.example.com",
@@ -233,6 +236,9 @@ GOOGLE_OVERLOADED_ERROR = google_genai_errors.ServerError(
 # 5xx, and an aiohttp transport failure.
 GOOGLE_FAILURES = [
     pytest.param(wrapped_google_error(GOOGLE_KEY_INVALID), GOOGLE_INVALID_KEY, id="google-bad-key"),
+    pytest.param(
+        wrapped_google_error(google_client_error(404, "NOT_FOUND")), MODEL_UNAVAILABLE, id="google-model-unavailable"
+    ),
     pytest.param(GOOGLE_OVERLOADED_ERROR, GOOGLE_OVERLOADED, id="google-5xx"),
     pytest.param(aiohttp.ClientConnectionError("Connection refused"), GOOGLE_UNREACHABLE, id="google-transport"),
 ]

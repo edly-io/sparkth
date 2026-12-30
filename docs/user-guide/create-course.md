@@ -24,6 +24,19 @@ tells you what is missing:
 
 ![Compose asking you to add an AI key](../img/user-guide/compose-ai-key.png)
 
+## Choose another model when yours is no longer available
+
+When your AI provider no longer offers the model that Compose uses, the assistant replies "The selected model is
+no longer available. Choose another model in AI Keys or in Compose's configuration."
+
+1. Open **Settings** from the sidebar.
+2. [Open Compose's configuration](plugins.md#configure-a-plugin) and look at **Llm Model Override**.
+3. If it shows a model, choose another one, click **Save Changes** and go to step 7.
+4. If it shows **Use config default**, note the key selected in **Llm Config Id** and close the window.
+5. Open **AI Keys** from the sidebar and click the pencil next to that key.
+6. In **Edit Config**, choose another **Model** and click **Save Changes**.
+7. Open **Compose** from the sidebar and send your message again.
+
 ## Ask for a course
 
 1. Open **Compose** from the sidebar.

@@ -166,6 +166,11 @@ class CompletedSearch:
 
 def streaming_error_message(exc: Exception) -> str:
     """Map provider API exceptions to concise, user-facing error messages."""
+    if isinstance(exc, (anthropic.NotFoundError, openai.NotFoundError, google_exceptions.NotFound)):
+        return _(
+            "The selected model is no longer available. Choose another model in AI Keys or in Compose's configuration."
+        )
+
     # Anthropic errors
     if isinstance(exc, anthropic.AuthenticationError):
         return _("Invalid API key. Please check your Anthropic API key in AI Keys.")
@@ -241,6 +246,10 @@ def _google_error_message(exc: google_genai_errors.APIError) -> str:
         return _("Google API rate limit reached. Please wait a moment and try again.")
     if exc.code == 400:
         return _("The request was rejected by Google. Please try a different message.")
+    if exc.code == 404:
+        return _(
+            "The selected model is no longer available. Choose another model in AI Keys or in Compose's configuration."
+        )
     return _("Google API error ({status_code}). Please try again.").format(status_code=exc.code)
 
 

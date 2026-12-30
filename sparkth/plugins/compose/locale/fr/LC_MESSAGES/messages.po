@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sparkth 0.1.11\n"
 "Report-Msgid-Bugs-To: https://github.com/edly-io/sparkth/issues\n"
-"POT-Creation-Date: 2026-12-22 19:02+0500\n"
+"POT-Creation-Date: 2026-12-30 15:16+0500\n"
 "PO-Revision-Date: 2026-08-14 07:25+0500\n"
 "Last-Translator: Hamza Shafique <hamza.shafique1@arbisoft.com>\n"
 "Language: fr\n"
@@ -176,98 +176,108 @@ msgstr "Dois-je effectuer cette modification ?"
 msgid "No generation is running for this turn."
 msgstr "Aucune génération n'est en cours pour ce tour."
 
+# Machine-generated translation (LLM), not yet reviewed by a native speaker.
 #: sparkth/plugins/compose/routes/utils/stream_processor.py:171
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:251
+msgid ""
+"The selected model is no longer available. Choose another model in AI "
+"Keys or in Compose's configuration."
+msgstr ""
+"Le modèle sélectionné n'est plus disponible. Choisissez un autre modèle "
+"dans AI Keys ou dans la configuration de Compose."
+
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:176
 msgid "Invalid API key. Please check your Anthropic API key in AI Keys."
 msgstr "Clé API non valide. Vérifiez votre clé API Anthropic dans AI Keys."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:173
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:178
 msgid "Your Anthropic API key does not have permission to use this model."
 msgstr "Votre clé API Anthropic n'a pas la permission d'utiliser ce modèle."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:175
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:180
 msgid "Anthropic rate limit reached. Please wait a moment and try again."
 msgstr ""
 "Limite de requêtes Anthropic atteinte. Veuillez patienter un instant puis"
 " réessayer."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:177
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:182
 msgid "The request was rejected by Anthropic. Please try a different message."
 msgstr "La requête a été rejetée par Anthropic. Essayez un autre message."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:179
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:184
 #, python-brace-format
 msgid "Anthropic API error ({status_code}). Please try again."
 msgstr "Erreur de l'API Anthropic ({status_code}). Veuillez réessayer."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:181
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:186
 msgid "Could not reach Anthropic. Please check your network connection."
 msgstr "Impossible de joindre Anthropic. Vérifiez votre connexion réseau."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:185
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:190
 msgid "Invalid API key. Please check your OpenAI API key in AI Keys."
 msgstr "Clé API non valide. Vérifiez votre clé API OpenAI dans AI Keys."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:187
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:192
 msgid "Your OpenAI API key does not have permission to use this model."
 msgstr "Votre clé API OpenAI n'a pas la permission d'utiliser ce modèle."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:189
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:194
 msgid "OpenAI rate limit reached. Please wait a moment and try again."
 msgstr ""
 "Limite de requêtes OpenAI atteinte. Veuillez patienter un instant puis "
 "réessayer."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:191
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:196
 msgid "The request was rejected by OpenAI. Please try a different message."
 msgstr "La requête a été rejetée par OpenAI. Essayez un autre message."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:193
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:198
 #, python-brace-format
 msgid "OpenAI API error ({status_code}). Please try again."
 msgstr "Erreur de l'API OpenAI ({status_code}). Veuillez réessayer."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:195
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:200
 msgid "Could not reach OpenAI. Please check your network connection."
 msgstr "Impossible de joindre OpenAI. Vérifiez votre connexion réseau."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:199
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:237
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:204
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:242
 msgid "Invalid API key. Please check your Google API key in AI Keys."
 msgstr "Clé API non valide. Vérifiez votre clé API Google dans AI Keys."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:201
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:239
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:206
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:244
 msgid "Your Google API key does not have permission to use this model."
 msgstr "Votre clé API Google n'a pas la permission d'utiliser ce modèle."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:203
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:241
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:208
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:246
 msgid "Google API rate limit reached. Please wait a moment and try again."
 msgstr ""
 "Limite de requêtes de l'API Google atteinte. Veuillez patienter un "
 "instant puis réessayer."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:205
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:243
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:210
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:248
 msgid "The request was rejected by Google. Please try a different message."
 msgstr "La requête a été rejetée par Google. Essayez un autre message."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:207
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:219
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:212
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:224
 msgid "Could not reach Google. Please check your network connection."
 msgstr "Impossible de joindre Google. Vérifiez votre connexion réseau."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:212
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:244
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:217
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:253
 #, python-brace-format
 msgid "Google API error ({status_code}). Please try again."
 msgstr "Erreur de l'API Google ({status_code}). Veuillez réessayer."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:223
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:228
 msgid "The connection was interrupted. Please try again."
 msgstr "La connexion a été interrompue. Veuillez réessayer."
 
-#: sparkth/plugins/compose/routes/utils/stream_processor.py:226
+#: sparkth/plugins/compose/routes/utils/stream_processor.py:231
 msgid "An error occurred while generating a response. Please try again."
 msgstr ""
 "Une erreur s'est produite lors de la génération de la réponse. Veuillez "
