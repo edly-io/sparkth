@@ -3,8 +3,12 @@
 Authored with LLM (Claude) assistance.
 """
 
+import re
+import urllib.parse
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
+from dataclasses import dataclass
+from html import escape
 from typing import Any
 
 from sparkth.plugins.openedx.exceptions import ProblemNotBuilt
@@ -17,7 +21,7 @@ OLX_PROBLEM_KINDS = frozenset(kind for kind in ProblemKind if kind != ProblemKin
 # Studio's value of each rule for when a problem shows its answer.
 SHOW_ANSWER_VALUES: dict[ShowAnswerRule, str] = {
     ShowAnswerRule.ALWAYS: "always",
-    ShowAnswerRule.AFTER_ATTEMPT: "attempted",
+    ShowAnswerRule.AFTER_ATTEMPT: "attempted_no_past_due",
     ShowAnswerRule.AFTER_DUE: "past_due",
     ShowAnswerRule.AFTER_ALL_ATTEMPTS: "after_all_attempts",
     ShowAnswerRule.NEVER: "never",
@@ -41,6 +45,17 @@ _ZONE_STEP = 210
 _ZONE_WIDTH = 200
 _ZONE_HEIGHT = 100
 
+# A drag and drop XBlock is graded, and so limits attempts, only in this mode; otherwise it is in the other.
+_DRAG_AND_DROP_GRADED_MODE = "assessment"
+_DRAG_AND_DROP_UNGRADED_MODE = "standard"
+
+# A numerical range as capa reads it: bounds in brackets (or parentheses), separated by a comma.
+_NUMERICAL_RANGE = re.compile(r"^[\[(](?P<low>.+),(?P<high>.+)[\])]$")
+# A tolerance capa compares with: a number, optionally a percentage.
+_TOLERANCE = re.compile(r"^\s*-?\d+(\.\d+)?\s*%?\s*$")
+# An apostrophe capa cannot keep in a dropdown option: one that is not between two ASCII letters.
+_UNSAFE_APOSTROPHE = re.compile(r"(?<![A-Za-z])'|'(?![A-Za-z])")
+
 
 def _parse_fragment(html: str) -> ET.Element:
     """Parse an HTML fragment into a ``div`` that holds its content.
@@ -55,7 +70,7 @@ def _parse_fragment(html: str) -> ET.Element:
 
 
 def _append_html(parent: ET.Element, html: str) -> None:
-    """Write the content of an HTML fragment into the empty element ``parent``, text and elements unchanged.
+    """Append the content of an HTML fragment to the empty element ``parent``, text and elements unchanged.
 
     Args:
         parent: The element, with no content yet, that receives the fragment.
@@ -78,7 +93,15 @@ def _create_html_element(tag: str, html: str, **attributes: str) -> ET.Element:
 
 
 def _append_stem(response: ET.Element, stem_html: str) -> None:
-    """Write the question into a response: as its label when it is one paragraph, else as its elements."""
+    """Append the question to a response: as its label when it is one paragraph, else as its elements.
+
+    Args:
+        response: The response element that receives the question.
+        stem_html: The question's HTML.
+
+    Raises:
+        ProblemNotBuilt: When the question is not well-formed markup.
+    """
     wrapper = _parse_fragment(stem_html)
     only_paragraph = len(wrapper) == 1 and wrapper[0].tag == "p" and not (wrapper.text or "").strip()
     if only_paragraph and not (wrapper[0].tail or "").strip():
@@ -91,17 +114,40 @@ def _append_stem(response: ET.Element, stem_html: str) -> None:
 
 
 def _create_response_root(problem: ResolvedProblem, **response_attributes: str) -> tuple[ET.Element, ET.Element]:
-    """Create the problem root and the response element of the problem's kind, holding the question."""
+    """Create the problem root and the response element of the problem's kind, holding the question.
+
+    Args:
+        problem: The resolved problem.
+        **response_attributes: The attributes of the response element.
+
+    Returns:
+        The root and its response element.
+
+    Raises:
+        ProblemNotBuilt: When the question is not well-formed markup.
+    """
     root = ET.Element("problem")
     response = ET.SubElement(root, _RESPONSE_TAGS[problem.kind], response_attributes)
     _append_stem(response, problem.stem_html)
     return root, response
 
 
-def _finish_problem(root: ET.Element, problem: ResolvedProblem) -> ET.Element:
-    """Add the explanation to the response and the hints after it, then return the root."""
+def _finish_problem(root: ET.Element, response: ET.Element, problem: ResolvedProblem) -> ET.Element:
+    """Finish the problem: put its explanation in the response and its hints after it.
+
+    Args:
+        root: The problem element.
+        response: The response element of the problem, which receives the explanation.
+        problem: The resolved problem.
+
+    Returns:
+        The root.
+
+    Raises:
+        ProblemNotBuilt: When the explanation or a hint is not well-formed markup.
+    """
     if problem.explanation_html is not None:
-        solution = ET.SubElement(root[0], "solution")
+        solution = ET.SubElement(response, "solution")
         solution.append(_create_html_element("div", problem.explanation_html, **{"class": "detailed-solution"}))
     if problem.hints_html:
         demand_hint = ET.SubElement(root, "demandhint")
@@ -110,12 +156,22 @@ def _finish_problem(root: ET.Element, problem: ResolvedProblem) -> ET.Element:
     return root
 
 
-def _create_choice(option: ResolvedOption, selected_hint: bool) -> ET.Element:
-    """Create a choice holding the option's HTML, with its feedback as a hint when it has any."""
+def _create_choice(option: ResolvedOption, hint_attributes: dict[str, str]) -> ET.Element:
+    """Create a choice holding the option's HTML, with its feedback as a hint when it has any.
+
+    Args:
+        option: The resolved option.
+        hint_attributes: The attributes of the hint that holds the option's feedback.
+
+    Returns:
+        The choice element.
+
+    Raises:
+        ProblemNotBuilt: When the option or its feedback is not well-formed markup.
+    """
     choice = _create_html_element("choice", option.html, correct="true" if option.correct else "false")
     if option.feedback_html is not None:
-        attributes = {"selected": "true"} if selected_hint else {}
-        choice.append(_create_html_element("choicehint", option.feedback_html, **attributes))
+        choice.append(_create_html_element("choicehint", option.feedback_html, **hint_attributes))
     return choice
 
 
@@ -124,8 +180,8 @@ def _create_single_select(problem: ResolvedProblem) -> ET.Element:
     root, response = _create_response_root(problem)
     group = ET.SubElement(response, "choicegroup", {"type": "MultipleChoice"})
     for option in problem.options:
-        group.append(_create_choice(option, selected_hint=False))
-    return _finish_problem(root, problem)
+        group.append(_create_choice(option, {}))
+    return _finish_problem(root, response, problem)
 
 
 def _create_multiple_select(problem: ResolvedProblem) -> ET.Element:
@@ -133,8 +189,8 @@ def _create_multiple_select(problem: ResolvedProblem) -> ET.Element:
     root, response = _create_response_root(problem)
     group = ET.SubElement(response, "checkboxgroup")
     for option in problem.options:
-        group.append(_create_choice(option, selected_hint=True))
-    return _finish_problem(root, problem)
+        group.append(_create_choice(option, {"selected": "true"}))
+    return _finish_problem(root, response, problem)
 
 
 def _create_dropdown(problem: ResolvedProblem) -> ET.Element:
@@ -146,7 +202,7 @@ def _create_dropdown(problem: ResolvedProblem) -> ET.Element:
         element.text = option.text
         if option.feedback_html is not None:
             element.append(_create_html_element("optionhint", option.feedback_html))
-    return _finish_problem(root, problem)
+    return _finish_problem(root, response, problem)
 
 
 def _create_text_input(problem: ResolvedProblem) -> ET.Element:
@@ -156,16 +212,19 @@ def _create_text_input(problem: ResolvedProblem) -> ET.Element:
     for answer in others:
         ET.SubElement(response, "additional_answer", {"answer": answer.text})
     ET.SubElement(response, "textline", {"size": "20"})
-    return _finish_problem(root, problem)
+    return _finish_problem(root, response, problem)
 
 
 def _create_numerical_input(problem: ResolvedProblem) -> ET.Element:
     """Create the OLX of a problem answered with a number, within its tolerance when it has one."""
-    root, response = _create_response_root(problem, answer=problem.answers[0].text)
+    first, *others = problem.answers
+    root, response = _create_response_root(problem, answer=first.text)
+    for answer in others:
+        ET.SubElement(response, "additional_answer", {"answer": answer.text})
     if problem.tolerance is not None:
         ET.SubElement(response, "responseparam", {"type": "tolerance", "default": problem.tolerance})
     ET.SubElement(response, "formulaequationinput")
-    return _finish_problem(root, problem)
+    return _finish_problem(root, response, problem)
 
 
 _ROOT_BUILDERS: dict[ProblemKind, Callable[[ResolvedProblem], ET.Element]] = {
@@ -175,6 +234,43 @@ _ROOT_BUILDERS: dict[ProblemKind, Callable[[ResolvedProblem], ET.Element]] = {
     ProblemKind.TEXT_INPUT: _create_text_input,
     ProblemKind.NUMERICAL_INPUT: _create_numerical_input,
 }
+
+
+def _check_dropdown_options_survive_capa(problem: ResolvedProblem) -> None:
+    """Check that capa keeps each dropdown option's text whole when it reads the option list.
+
+    Raises:
+        ProblemNotBuilt: When an option has an apostrophe that is not between two ASCII letters.
+    """
+    for option in problem.options:
+        if _UNSAFE_APOSTROPHE.search(option.text):
+            raise ProblemNotBuilt(f"The dropdown option {option.text!r} has an apostrophe capa cannot keep")
+
+
+def _is_number_or_range(answer: str) -> bool:
+    """Check whether capa can read the answer as a number, or as a range whose bounds are numbers."""
+    bounds = _NUMERICAL_RANGE.match(answer.strip())
+    texts = [bounds["low"], bounds["high"]] if bounds else [answer]
+    try:
+        for text in texts:
+            complex(text)
+    except ValueError:
+        return False
+    return True
+
+
+def _check_numerical_values_are_gradable(problem: ResolvedProblem) -> None:
+    """Check that every answer and the tolerance of a numerical problem are values capa can grade with.
+
+    Raises:
+        ProblemNotBuilt: When an answer is not a number or a range of numbers, or the tolerance is not a
+            number or a percentage.
+    """
+    for answer in problem.answers:
+        if not _is_number_or_range(answer.text):
+            raise ProblemNotBuilt(f"The numerical answer {answer.text!r} is not a number or a range of numbers")
+    if problem.tolerance is not None and not _TOLERANCE.match(problem.tolerance):
+        raise ProblemNotBuilt(f"The numerical tolerance {problem.tolerance!r} is not a number or a percentage")
 
 
 def _check_problem_has_what_its_kind_needs(problem: ResolvedProblem) -> None:
@@ -190,6 +286,10 @@ def _check_problem_has_what_its_kind_needs(problem: ResolvedProblem) -> None:
         raise ProblemNotBuilt(f"A {problem.kind.value} problem needs at least one correct option")
     if problem.kind in _INPUT_KINDS and not problem.answers:
         raise ProblemNotBuilt(f"A {problem.kind.value} problem needs an answer")
+    if problem.kind == ProblemKind.DROPDOWN:
+        _check_dropdown_options_survive_capa(problem)
+    if problem.kind == ProblemKind.NUMERICAL_INPUT:
+        _check_numerical_values_are_gradable(problem)
 
 
 def _check_root(root: ET.Element, kind: ProblemKind) -> None:
@@ -208,7 +308,7 @@ def _check_root(root: ET.Element, kind: ProblemKind) -> None:
 
 
 def get_problem_olx(problem: ResolvedProblem) -> str:
-    """Return the OLX of a problem, with every part of the storyboard's wording kept as written.
+    """Get the OLX of a problem, with every part of the storyboard's wording kept as written.
 
     Args:
         problem: The resolved problem.
@@ -227,7 +327,7 @@ def get_problem_olx(problem: ResolvedProblem) -> str:
 
 
 def get_problem_metadata(problem: ResolvedProblem) -> dict[str, Any]:
-    """Return the Studio settings of a problem that its storyboard set: weight, attempts and show-answer rule.
+    """Get the Studio settings of a problem that its storyboard set: weight, attempts and show-answer rule.
 
     Args:
         problem: The resolved problem.
@@ -245,19 +345,53 @@ def get_problem_metadata(problem: ResolvedProblem) -> dict[str, Any]:
     return metadata
 
 
-def get_drag_and_drop_fields(problem: ResolvedProblem) -> dict[str, Any]:
-    """Return the ``data`` field of a drag and drop XBlock: a row of zones and the items that belong in them.
+@dataclass(frozen=True)
+class DragAndDropFields:
+    """The fields of a drag and drop XBlock that a problem sets.
+
+    Attributes:
+        question_text: The question's HTML, as the XBlock's ``question_text`` field.
+        mode: The XBlock's ``mode``: ``assessment`` when the problem limits attempts, else ``standard``.
+        data: The XBlock's ``data`` field: zones, items, explanation, feedback and the target image.
+    """
+
+    question_text: str
+    mode: str
+    data: dict[str, Any]
+
+
+def _create_blank_target_image(zone_count: int) -> str:
+    """Create a blank SVG data URI as wide and tall as the row of ``zone_count`` zones, plus its margins."""
+    width = 2 * _ZONE_ORIGIN + zone_count * _ZONE_STEP
+    height = 2 * _ZONE_ORIGIN + _ZONE_HEIGHT
+    svg = ET.Element("svg", {"xmlns": "http://www.w3.org/2000/svg", "width": str(width), "height": str(height)})
+    return "data:image/svg+xml;charset=utf-8," + urllib.parse.quote(ET.tostring(svg, encoding="unicode"))
+
+
+def get_drag_and_drop_fields(problem: ResolvedProblem) -> DragAndDropFields:
+    """Get the fields of a drag and drop XBlock for a problem: its question, mode and ``data``.
+
+    The zones sit in one row on a blank image, and the text of zones and items is HTML-escaped, because
+    the XBlock renders it as HTML.
 
     Args:
         problem: The resolved drag and drop problem.
 
     Returns:
-        The XBlock's zones, items and the empty feedback and image fields it expects.
+        The question, the mode and the ``data`` with the zones, the items, the explanation when the problem
+        has one, and the empty feedback and image-description fields the XBlock expects.
+
+    Raises:
+        ProblemNotBuilt: When the problem is not a drag and drop problem, or has hints, which the XBlock cannot hold.
     """
+    if problem.kind != ProblemKind.DRAG_AND_DROP:
+        raise ProblemNotBuilt(f"A {problem.kind.value} problem is not a drag and drop problem")
+    if problem.hints_html:
+        raise ProblemNotBuilt("A drag and drop problem cannot hold hints")
     zones = [
         {
             "uid": zone.key,
-            "title": zone.title,
+            "title": escape(zone.title, quote=False),
             "description": "",
             "x": _ZONE_ORIGIN + index * _ZONE_STEP,
             "y": _ZONE_ORIGIN,
@@ -269,18 +403,22 @@ def get_drag_and_drop_fields(problem: ResolvedProblem) -> dict[str, Any]:
     items = [
         {
             "id": index,
-            "displayName": item.text,
+            "displayName": escape(item.text, quote=False),
             "zones": item.zone_keys,
             "feedback": {"correct": "", "incorrect": ""},
             "imageURL": "",
         }
         for index, item in enumerate(problem.items)
     ]
-    return {
+    data: dict[str, Any] = {
         "zones": zones,
         "items": items,
         "feedback": {"start": "", "finish": ""},
-        "targetImg": "",
+        "targetImg": _create_blank_target_image(len(zones)),
         "targetImgDescription": "",
         "displayLabels": True,
     }
+    if problem.explanation_html is not None:
+        data["explanation"] = problem.explanation_html
+    mode = _DRAG_AND_DROP_GRADED_MODE if problem.attempts is not None else _DRAG_AND_DROP_UNGRADED_MODE
+    return DragAndDropFields(problem.stem_html, mode, data)

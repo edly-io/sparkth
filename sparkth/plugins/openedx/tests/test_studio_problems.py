@@ -1,5 +1,6 @@
 """Open edX problem OLX and drag and drop fields built from a resolved problem."""
 
+import urllib.parse
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
 
@@ -10,6 +11,7 @@ from sparkth.plugins.openedx.studio import problems
 from sparkth.plugins.openedx.studio.problems import (
     OLX_PROBLEM_KINDS,
     SHOW_ANSWER_VALUES,
+    DragAndDropFields,
     get_drag_and_drop_fields,
     get_problem_metadata,
     get_problem_olx,
@@ -359,43 +361,161 @@ def test_each_value_of_the_metadata_is_left_out_when_unset() -> None:
 def test_every_show_answer_rule_maps_to_studios_value() -> None:
     assert SHOW_ANSWER_VALUES == {
         ShowAnswerRule.ALWAYS: "always",
-        ShowAnswerRule.AFTER_ATTEMPT: "attempted",
+        ShowAnswerRule.AFTER_ATTEMPT: "attempted_no_past_due",
         ShowAnswerRule.AFTER_DUE: "past_due",
         ShowAnswerRule.AFTER_ALL_ATTEMPTS: "after_all_attempts",
         ShowAnswerRule.NEVER: "never",
     }
 
 
-def test_drag_and_drop_fields_place_each_item_in_its_zones() -> None:
+def create_drag_and_drop_problem(**fields: object) -> ResolvedProblem:
+    """Create a resolved drag and drop problem with two zones and three items, with ``fields`` set on it."""
     problem = create_problem(
         ProblemKind.DRAG_AND_DROP,
         zones=[ResolvedZone(key="z1", title="Mammals"), ResolvedZone(key="z2", title="Birds")],
         items=[
-            ResolvedItem(text="Dog <&>", zone_keys=["z1"]),
+            ResolvedItem(text="Dog", zone_keys=["z1"]),
             ResolvedItem(text="Owl", zone_keys=["z2"]),
             ResolvedItem(text="Bat", zone_keys=["z1", "z2"]),
         ],
     )
+    return problem.model_copy(update=fields)
+
+
+def test_drag_and_drop_fields_place_each_item_in_its_zones() -> None:
+    fields = get_drag_and_drop_fields(create_drag_and_drop_problem())
+
+    assert fields.data["zones"] == [
+        {"uid": "z1", "title": "Mammals", "description": "", "x": 10, "y": 10, "width": 200, "height": 100},
+        {"uid": "z2", "title": "Birds", "description": "", "x": 220, "y": 10, "width": 200, "height": 100},
+    ]
+    assert fields.data["items"] == [
+        {
+            "id": i,
+            "displayName": name,
+            "zones": zones,
+            "feedback": {"correct": "", "incorrect": ""},
+            "imageURL": "",
+        }
+        for i, (name, zones) in enumerate([("Dog", ["z1"]), ("Owl", ["z2"]), ("Bat", ["z1", "z2"])])
+    ]
+    assert fields.data["feedback"] == {"start": "", "finish": ""}
+    assert fields.data["displayLabels"] is True
+    assert "explanation" not in fields.data
+
+
+def test_drag_and_drop_fields_keep_the_question_and_the_explanation() -> None:
+    problem = create_drag_and_drop_problem(
+        stem_html="<p>Sort <b>these</b> animals</p>", explanation_html="<p>Because &amp; so.</p>"
+    )
 
     fields = get_drag_and_drop_fields(problem)
 
-    assert fields == {
-        "zones": [
-            {"uid": "z1", "title": "Mammals", "description": "", "x": 10, "y": 10, "width": 200, "height": 100},
-            {"uid": "z2", "title": "Birds", "description": "", "x": 220, "y": 10, "width": 200, "height": 100},
+    assert fields.question_text == "<p>Sort <b>these</b> animals</p>"
+    assert fields.data["explanation"] == "<p>Because &amp; so.</p>"
+
+
+def test_drag_and_drop_fields_use_assessment_mode_only_when_attempts_are_set() -> None:
+    with_attempts = create_drag_and_drop_problem(attempts=SourcedNumber(value=2, source_text="2 tries"))
+
+    assert get_drag_and_drop_fields(with_attempts).mode == "assessment"
+    assert get_drag_and_drop_fields(create_drag_and_drop_problem()).mode == "standard"
+
+
+def test_drag_and_drop_fields_replace_the_default_image_with_a_blank_one_that_fits_the_zones() -> None:
+    target = get_drag_and_drop_fields(create_drag_and_drop_problem()).data["targetImg"]
+
+    prefix = "data:image/svg+xml;charset=utf-8,"
+    assert target.startswith(prefix)
+    svg = ET.fromstring(urllib.parse.unquote(target.removeprefix(prefix)))
+    assert svg.tag == "{http://www.w3.org/2000/svg}svg"
+    assert (svg.get("width"), svg.get("height")) == (str(2 * 10 + 2 * 210), str(2 * 10 + 100))
+    assert len(svg) == 0
+
+
+def test_drag_and_drop_hints_are_not_built() -> None:
+    """The XBlock has no place for hints, so they are refused rather than dropped."""
+    with pytest.raises(ProblemNotBuilt):
+        get_drag_and_drop_fields(create_drag_and_drop_problem(hints_html=["Try again"]))
+
+
+def test_drag_and_drop_fields_of_another_kind_are_not_built() -> None:
+    with pytest.raises(ProblemNotBuilt):
+        get_drag_and_drop_fields(create_problem(ProblemKind.TEXT_INPUT, answers=["x"]))
+
+
+def test_drag_and_drop_text_is_escaped_for_the_xblock_that_renders_it_as_html() -> None:
+    problem = create_problem(
+        ProblemKind.DRAG_AND_DROP,
+        zones=[ResolvedZone(key="z1", title="a <b>c</b> & d")],
+        items=[
+            ResolvedItem(text="Dog <&>", zone_keys=["z1"]),
+            ResolvedItem(text="x <y and z> 'q' \"r\"", zone_keys=["z1"]),
         ],
-        "items": [
-            {
-                "id": i,
-                "displayName": name,
-                "zones": zones,
-                "feedback": {"correct": "", "incorrect": ""},
-                "imageURL": "",
-            }
-            for i, (name, zones) in enumerate([("Dog <&>", ["z1"]), ("Owl", ["z2"]), ("Bat", ["z1", "z2"])])
-        ],
-        "feedback": {"start": "", "finish": ""},
-        "targetImg": "",
-        "targetImgDescription": "",
-        "displayLabels": True,
-    }
+    )
+
+    data = get_drag_and_drop_fields(problem).data
+
+    assert data["zones"][0]["title"] == "a &lt;b&gt;c&lt;/b&gt; &amp; d"
+    assert [item["displayName"] for item in data["items"]] == ["Dog &lt;&amp;&gt;", "x &lt;y and z&gt; 'q' \"r\""]
+
+
+def test_a_drag_and_drop_result_holds_every_field_of_the_xblock() -> None:
+    fields = get_drag_and_drop_fields(create_drag_and_drop_problem())
+
+    assert isinstance(fields, DragAndDropFields)
+    assert set(vars(fields)) == {"question_text", "mode", "data"}
+
+
+def test_a_numerical_problem_accepts_each_answer() -> None:
+    root = create_root(create_problem(ProblemKind.NUMERICAL_INPUT, answers=["0.5", "5e-1"], tolerance="1%"))
+
+    response = root.find("./numericalresponse")
+    assert response is not None
+    assert response.get("answer") == "0.5"
+    assert [a.get("answer") for a in response.findall("additional_answer")] == ["5e-1"]
+    assert [child.tag for child in response] == ["label", "additional_answer", "responseparam", "formulaequationinput"]
+
+
+@pytest.mark.parametrize("answer", ["3.14 m", "about 5", "", "1,5", "[1, x]", "(a, 2)", "[1 2]"])
+def test_a_numerical_answer_that_capa_cannot_parse_is_not_built(answer: str) -> None:
+    with pytest.raises(ProblemNotBuilt, match="answer"):
+        get_problem_olx(create_problem(ProblemKind.NUMERICAL_INPUT, answers=[answer]))
+
+
+def test_a_numerical_answer_that_is_not_the_first_is_checked_too() -> None:
+    with pytest.raises(ProblemNotBuilt, match="answer"):
+        get_problem_olx(create_problem(ProblemKind.NUMERICAL_INPUT, answers=["1", "about 5"]))
+
+
+@pytest.mark.parametrize("answer", ["3.14", "-2", "1e3", "2+3j", " 7 ", "[1, 2]", "(0.5, 1.5)", "[ -1 ,2.5 ]"])
+def test_a_numerical_answer_that_capa_can_parse_is_built(answer: str) -> None:
+    """Positive control of the tests above: a number or a range of numbers is the only difference."""
+    assert get_problem_olx(create_problem(ProblemKind.NUMERICAL_INPUT, answers=[answer]))
+
+
+@pytest.mark.parametrize("tolerance", ["±0.5", "abc", "", "1.", "5 %%", "--1", "1e3"])
+def test_a_numerical_tolerance_that_capa_cannot_compare_with_is_not_built(tolerance: str) -> None:
+    with pytest.raises(ProblemNotBuilt, match="tolerance"):
+        get_problem_olx(create_problem(ProblemKind.NUMERICAL_INPUT, answers=["1"], tolerance=tolerance))
+
+
+@pytest.mark.parametrize("tolerance", ["0.5", "5%", " 5 % ", "-1", "10", "0.25 %"])
+def test_a_numerical_tolerance_of_a_number_or_a_percentage_is_built(tolerance: str) -> None:
+    """Positive control of the test above."""
+    assert get_problem_olx(create_problem(ProblemKind.NUMERICAL_INPUT, answers=["1"], tolerance=tolerance))
+
+
+@pytest.mark.parametrize("text", ["Students' notes", "'90s", "5 ft 3'"])
+def test_a_dropdown_option_with_an_apostrophe_capa_cannot_parse_is_not_built(text: str) -> None:
+    problem = create_problem(ProblemKind.DROPDOWN, options=[("Fine", False, None), (text, True, None)])
+
+    with pytest.raises(ProblemNotBuilt, match="option"):
+        get_problem_olx(problem)
+
+
+def test_a_dropdown_option_with_an_apostrophe_between_letters_is_built() -> None:
+    """Positive control of the test above: capa keeps an apostrophe between two letters."""
+    root = create_root(create_problem(ProblemKind.DROPDOWN, options=[("don't", True, None), ("it's", False, None)]))
+
+    assert [o.text for o in root.findall(".//option")] == ["don't", "it's"]
