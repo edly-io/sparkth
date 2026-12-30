@@ -5,7 +5,7 @@
 from datetime import datetime
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 from sparkth.plugins.storyboard.enums import (
     AppliedChangeStatus,
@@ -22,6 +22,24 @@ _KEY_PART_PATTERN = r"^[A-Za-z0-9._~-]+$"
 
 _OPTION_KINDS = frozenset({ProblemKind.SINGLE_SELECT, ProblemKind.MULTIPLE_SELECT, ProblemKind.DROPDOWN})
 _ANSWER_KINDS = frozenset({ProblemKind.TEXT_INPUT, ProblemKind.NUMERICAL_INPUT})
+_SINGLE_ANSWER_KINDS = frozenset({ProblemKind.SINGLE_SELECT, ProblemKind.DROPDOWN})
+
+
+def _refuse_non_text_date(value: object) -> str:
+    """Refuse a date that is not written as text, so no time zone is invented for it.
+
+    Args:
+        value: The date as it was given.
+
+    Returns:
+        The value, unchanged.
+
+    Raises:
+        ValueError: The value is not a string.
+    """
+    if not isinstance(value, str):
+        raise ValueError("give the date as ISO 8601 text")
+    return value
 
 
 class ElementReference(BaseModel):
@@ -37,9 +55,10 @@ class ElementReference(BaseModel):
     element_id: str = Field(description="The id of the storyboard element to place, such as '12.4'.")
     excerpt: str | None = Field(
         default=None,
+        min_length=1,
         description=(
             "Only when the node holds part of the element: that part, copied exactly. "
-            "Leave empty to place the whole element."
+            "Leave this out to place the whole element."
         ),
     )
 
@@ -68,7 +87,7 @@ class CitedNumber(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    value: float = Field(description="The number the source element states.")
+    value: float = Field(allow_inf_nan=False, description="The number the source element states.")
     source: ElementReference = Field(description="The element that states the number.")
 
 
@@ -82,7 +101,7 @@ class CitedDate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    value: datetime = Field(
+    value: Annotated[datetime, BeforeValidator(_refuse_non_text_date)] = Field(
         description="The date and time in ISO 8601. Leave out the time zone when the source gives none."
     )
     source: ElementReference = Field(description="The element that states the date.")
@@ -159,7 +178,7 @@ class StoryboardFlag(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     kind: FlagKind = Field(description="Why the flag is raised.")
-    message: str = Field(description="What the author needs to know, in your words.")
+    message: str = Field(min_length=1, description="What the author needs to know, in your words.")
     references: list[ElementReference] = Field(default=[], description="The elements the flag is about.")
     node_key: str | None = Field(
         default=None, description="The key of the outline node this flag leaves out of the course, if any."
@@ -177,7 +196,7 @@ class Instruction(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     element_id: str = Field(description="The id of the element that holds the instruction.")
-    instructs: str = Field(description="What the element tells Sparkth to do, in your words.")
+    instructs: str = Field(min_length=1, description="What the element tells Sparkth to do, in your words.")
 
 
 class ProblemOption(BaseModel):
@@ -195,9 +214,26 @@ class ProblemOption(BaseModel):
     text: ElementReference = Field(description="The element holding the choice's text.")
     correct: bool = Field(description="Whether the storyboard marks this choice as correct.")
     correct_source: ElementReference | None = Field(
-        default=None, description="The element that says this choice is correct."
+        default=None,
+        description=(
+            "Required when correct: the element that says this option is correct (it may be the option's own element)."
+        ),
     )
     feedback: list[ElementReference] = Field(default=[], description="The elements holding this choice's feedback.")
+
+    @model_validator(mode="after")
+    def _check_correct_is_cited(self) -> Self:
+        """Check that a correct option cites the element that marks it correct.
+
+        Returns:
+            The option, unchanged.
+
+        Raises:
+            ValueError: The option is correct and has no correct source.
+        """
+        if self.correct and self.correct_source is None:
+            raise ValueError("cite the element that marks this option correct")
+        return self
 
 
 class ProblemAnswer(BaseModel):
@@ -222,7 +258,7 @@ class DragAndDropZone(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    key: str = Field(description="A key for the zone, unique in the problem.")
+    key: str = Field(min_length=1, description="A key for the zone, unique in the problem.")
     title: ElementReference = Field(description="The element holding the zone's title.")
 
 
@@ -237,7 +273,7 @@ class DragAndDropItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     text: ElementReference = Field(description="The element holding the item's text.")
-    zone_keys: list[str] = Field(description="The keys of the zones this item belongs in.")
+    zone_keys: list[str] = Field(min_length=1, description="The keys of the zones this item belongs in.")
 
 
 class ProblemSpec(BaseModel):
@@ -265,7 +301,7 @@ class ProblemSpec(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     kind: ProblemKind = Field(description="The kind of problem.")
-    stem: list[ElementReference] = Field(description="The elements holding the question.")
+    stem: list[ElementReference] = Field(min_length=1, description="The elements holding the question.")
     options: list[ProblemOption] = Field(
         default=[], description="Only for single_select, multiple_select and dropdown: the choices."
     )
@@ -290,29 +326,118 @@ class ProblemSpec(BaseModel):
     )
 
     @model_validator(mode="after")
-    def _check_parts_fit_kind(self) -> Self:
-        """Check that every part of the problem belongs to the problem's kind.
+    def _check_problem(self) -> Self:
+        """Check that every part fits the problem's kind and that the problem's numbers are in range.
 
         Returns:
             The problem, unchanged.
 
         Raises:
-            ValueError: A part belongs to another kind of problem, or an item names a zone the problem lacks.
+            ValueError: A part belongs to another kind, a rule of the kind is broken, or a number is out of range.
         """
-        if self.options and self.kind not in _OPTION_KINDS:
-            raise ValueError("options belong only to single_select, multiple_select and dropdown problems")
-        if self.answers and self.kind not in _ANSWER_KINDS:
-            raise ValueError("answers belong only to text_input and numerical_input problems")
-        if self.tolerance is not None and self.kind != ProblemKind.NUMERICAL_INPUT:
-            raise ValueError("a tolerance belongs only to numerical_input problems")
-        if (self.zones or self.items) and self.kind != ProblemKind.DRAG_AND_DROP:
-            raise ValueError("zones and items belong only to drag_and_drop problems")
-        zone_keys = {zone.key for zone in self.zones}
-        for item in self.items:
-            for key in item.zone_keys:
-                if key not in zone_keys:
-                    raise ValueError(f"item names zone key '{key}', which the problem does not have")
+        _check_parts_fit_kind(self)
+        _check_options(self)
+        _check_zones(self)
+        _check_whole_number(self.attempts, "attempts", 1)
+        _check_at_least(self.weight, "weight", 0)
         return self
+
+
+def _check_parts_fit_kind(problem: ProblemSpec) -> None:
+    """Check that each part of a problem belongs to the problem's kind.
+
+    Args:
+        problem: The problem to check.
+
+    Raises:
+        ValueError: A part belongs to another kind of problem.
+    """
+    if problem.options and problem.kind not in _OPTION_KINDS:
+        raise ValueError("options belong only to single_select, multiple_select and dropdown problems")
+    if problem.answers and problem.kind not in _ANSWER_KINDS:
+        raise ValueError("answers belong only to text_input and numerical_input problems")
+    if problem.tolerance is not None and problem.kind != ProblemKind.NUMERICAL_INPUT:
+        raise ValueError("a tolerance belongs only to numerical_input problems")
+    if (problem.zones or problem.items) and problem.kind != ProblemKind.DRAG_AND_DROP:
+        raise ValueError("zones and items belong only to drag_and_drop problems")
+
+
+def _check_options(problem: ProblemSpec) -> None:
+    """Check that a single answer problem has at most one correct option.
+
+    Args:
+        problem: The problem to check.
+
+    Raises:
+        ValueError: A single_select or dropdown problem has more than one correct option.
+    """
+    correct = [option for option in problem.options if option.correct]
+    if problem.kind in _SINGLE_ANSWER_KINDS and len(correct) > 1:
+        raise ValueError("a single_select or dropdown problem has one correct option")
+
+
+def _check_zones(problem: ProblemSpec) -> None:
+    """Check that zone keys are unique and every item names zones of the problem.
+
+    Args:
+        problem: The problem to check.
+
+    Raises:
+        ValueError: A zone key is used twice, or an item names a zone the problem does not have.
+    """
+    zone_keys: set[str] = set()
+    for zone in problem.zones:
+        if zone.key in zone_keys:
+            raise ValueError(f"zone key '{zone.key}' is used twice")
+        zone_keys.add(zone.key)
+    for item in problem.items:
+        for key in item.zone_keys:
+            if key not in zone_keys:
+                raise ValueError(f"item names zone key '{key}', which the problem does not have")
+
+
+def _check_whole_number(number: CitedNumber | None, field: str, minimum: int) -> None:
+    """Check that a cited number is a whole number of at least a minimum.
+
+    Args:
+        number: The cited number, or None when there is none to check.
+        field: The field's name, for the error message.
+        minimum: The smallest value allowed.
+
+    Raises:
+        ValueError: The number is fractional or below the minimum.
+    """
+    if number is not None and (number.value != int(number.value) or number.value < minimum):
+        raise ValueError(f"{field} must be a whole number of at least {minimum}")
+
+
+def _check_at_least(number: CitedNumber | None, field: str, minimum: float) -> None:
+    """Check that a cited number is at least a minimum.
+
+    Args:
+        number: The cited number, or None when there is none to check.
+        field: The field's name, for the error message.
+        minimum: The smallest value allowed.
+
+    Raises:
+        ValueError: The number is below the minimum.
+    """
+    if number is not None and number.value < minimum:
+        raise ValueError(f"{field} must be at least {minimum}")
+
+
+def _check_percentage(number: CitedNumber, field: str) -> None:
+    """Check that a cited number is a percentage between 0 and 100.
+
+    Args:
+        number: The cited number.
+        field: The field's name, for the error message.
+
+    Raises:
+        ValueError: The number is below 0 or above 100.
+    """
+    if not 0 <= number.value <= 100:
+        raise ValueError(f"{field} must be between 0 and 100")
 
 
 class OutlineNode(BaseModel):
@@ -327,10 +452,12 @@ class OutlineNode(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    key: str = Field(description="A key for this node, unique in the whole outline.")
+    key: str = Field(min_length=1, description="A key for this node, unique in the whole outline.")
     title: ElementReference | None = Field(default=None, description="The element holding this node's title.")
     placeholder_title: str | None = Field(
-        default=None, description="Only when the storyboard gives no title: a short title. The check flags it."
+        default=None,
+        min_length=1,
+        description="Only when the storyboard gives no title: a short title. The check flags it.",
     )
     instruction_id: str | None = Field(
         default=None, description="The id of the instruction element that asks for this node's reuse or order."
@@ -491,6 +618,20 @@ class AssignmentType(BaseModel):
     weight: CitedNumber = Field(description="Its share of the final grade, as a percentage.")
     drop_count: CitedNumber | None = Field(default=None, description="How many lowest scores are dropped.")
 
+    @model_validator(mode="after")
+    def _check_numbers(self) -> Self:
+        """Check that the weight is a percentage and the drop count a whole number.
+
+        Returns:
+            The assignment type, unchanged.
+
+        Raises:
+            ValueError: The weight is outside 0-100, or the drop count is fractional or negative.
+        """
+        _check_percentage(self.weight, "weight")
+        _check_whole_number(self.drop_count, "drop_count", 0)
+        return self
+
 
 class GradeCutoff(BaseModel):
     """The lowest grade that earns a label.
@@ -504,6 +645,19 @@ class GradeCutoff(BaseModel):
 
     label: CitedText = Field(description="The grade's label, such as 'Pass'.")
     minimum: CitedNumber = Field(description="The lowest percentage that earns the label.")
+
+    @model_validator(mode="after")
+    def _check_minimum(self) -> Self:
+        """Check that the minimum is a percentage.
+
+        Returns:
+            The cutoff, unchanged.
+
+        Raises:
+            ValueError: The minimum is outside 0-100.
+        """
+        _check_percentage(self.minimum, "minimum")
+        return self
 
 
 class GradingPolicy(BaseModel):
@@ -520,24 +674,36 @@ class GradingPolicy(BaseModel):
     cutoffs: list[GradeCutoff] = Field(description="The grade cutoffs.")
 
 
-def _get_node_keys(sections: list[Section]) -> list[str]:
-    """Get the key of every node of the sections, in outline order.
+def _get_nodes(sections: list[Section]) -> list[OutlineNode]:
+    """Get every node of the sections, in outline order.
 
     Args:
         sections: The sections to walk.
 
     Returns:
-        The keys of the sections, subsections, units and components.
+        The sections, subsections, units and components.
     """
-    keys: list[str] = []
+    nodes: list[OutlineNode] = []
     for section in sections:
-        keys.append(section.key)
+        nodes.append(section)
         for subsection in section.subsections:
-            keys.append(subsection.key)
+            nodes.append(subsection)
             for unit in subsection.units:
-                keys.append(unit.key)
-                keys.extend(component.key for component in unit.components)
-    return keys
+                nodes.append(unit)
+                nodes.extend(unit.components)
+    return nodes
+
+
+def _get_subsections(sections: list[Section]) -> list[Subsection]:
+    """Get every subsection of the sections, in outline order.
+
+    Args:
+        sections: The sections to walk.
+
+    Returns:
+        The subsections of every section.
+    """
+    return [subsection for section in sections for subsection in section.subsections]
 
 
 class CourseOutline(BaseModel):
@@ -572,24 +738,87 @@ class CourseOutline(BaseModel):
     flags: list[StoryboardFlag] = Field(default=[], description="What needs the author's attention.")
 
     @model_validator(mode="after")
-    def _check_keys(self) -> Self:
-        """Check that node keys are unique and every flag names a node of the outline.
+    def _check_references(self) -> Self:
+        """Check that the outline's keys are unique and every reference inside it resolves.
 
         Returns:
             The outline, unchanged.
 
         Raises:
-            ValueError: A node key is used twice, or a flag names a node the outline does not have.
+            ValueError: A key is used twice, or a flag, instruction or grade names something the outline lacks.
         """
-        seen: set[str] = set()
-        for key in _get_node_keys(self.sections):
-            if key in seen:
-                raise ValueError(f"node key '{key}' is used twice")
-            seen.add(key)
-        for flag in self.flags:
-            if flag.node_key is not None and flag.node_key not in seen:
-                raise ValueError(f"flag names node key '{flag.node_key}', which the outline does not have")
+        _check_node_keys_unique(self)
+        _check_flags_name_nodes(self)
+        _check_instructions_listed(self)
+        _check_graded_as_defined(self)
         return self
+
+
+def _check_node_keys_unique(outline: CourseOutline) -> None:
+    """Check that no node key is used twice in the outline.
+
+    Args:
+        outline: The outline to check.
+
+    Raises:
+        ValueError: A node key is used twice.
+    """
+    seen: set[str] = set()
+    for node in _get_nodes(outline.sections):
+        if node.key in seen:
+            raise ValueError(f"node key '{node.key}' is used twice")
+        seen.add(node.key)
+
+
+def _check_flags_name_nodes(outline: CourseOutline) -> None:
+    """Check that every flag that names a node names one of the outline.
+
+    Args:
+        outline: The outline to check.
+
+    Raises:
+        ValueError: A flag names a node key the outline does not have.
+    """
+    keys = {node.key for node in _get_nodes(outline.sections)}
+    for flag in outline.flags:
+        if flag.node_key is not None and flag.node_key not in keys:
+            raise ValueError(f"flag names node key '{flag.node_key}', which the outline does not have")
+
+
+def _check_instructions_listed(outline: CourseOutline) -> None:
+    """Check that every instruction a node cites is listed in the outline.
+
+    Args:
+        outline: The outline to check.
+
+    Raises:
+        ValueError: A node cites an instruction the outline does not list.
+    """
+    listed = {instruction.element_id for instruction in outline.instructions}
+    for node in _get_nodes(outline.sections):
+        if node.instruction_id is not None and node.instruction_id not in listed:
+            raise ValueError(
+                f"node '{node.key}' cites instruction '{node.instruction_id}', which the outline does not list"
+            )
+
+
+def _check_graded_as_defined(outline: CourseOutline) -> None:
+    """Check that every subsection is graded as an assignment type the grading policy defines.
+
+    Args:
+        outline: The outline to check.
+
+    Raises:
+        ValueError: A subsection is graded as an assignment type the outline's grading does not define.
+    """
+    grading = outline.grading
+    defined = {kind.name.value for kind in grading.assignment_types} if grading is not None else set()
+    for subsection in _get_subsections(outline.sections):
+        if subsection.graded_as is not None and subsection.graded_as.value not in defined:
+            raise ValueError(
+                f"subsection '{subsection.key}' is graded as '{subsection.graded_as.value}', "
+                "which the grading policy does not define"
+            )
 
 
 class SourcedText(BaseModel):
