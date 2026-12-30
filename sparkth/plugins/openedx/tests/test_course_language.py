@@ -15,7 +15,7 @@ from sparkth.lib.exceptions import LMSRequestError
 from sparkth.plugins.openedx.client import OpenEdxClient
 from sparkth.plugins.openedx.schemas import CreateCourseArgs
 from sparkth.plugins.openedx.tests.conftest import OPENEDX_CONFIG
-from sparkth.plugins.openedx.tools import openedx_create_course_run, set_course_language
+from sparkth.plugins.openedx.tools import openedx_create_course_run
 
 STUDIO_URL = str(OPENEDX_CONFIG.studio_url).rstrip("/")
 
@@ -32,47 +32,6 @@ def mock_openedx_client() -> Generator[tuple[MagicMock, AsyncMock], None, None]:
         mock_cls.return_value.__aenter__.return_value = client
         mock_cls.return_value.__aexit__.return_value = None
         yield mock_cls, client
-
-
-class TestSetCourseLanguage:
-    """The helper takes an open client, so these drive it directly rather than through the
-    creation tool's fixture."""
-
-    async def test_reads_the_details_then_writes_them_back_with_the_language(self) -> None:
-        """The endpoint is a PUT, so a partial body would wipe the other fields."""
-        client = AsyncMock(spec=OpenEdxClient)
-        client.studio_url = STUDIO_URL
-        client.get.return_value = {"language": None, "short_description": "keep me"}
-        client.put.return_value = {}
-
-        await set_course_language("course-v1:X+Y+Z", "es", client)
-
-        body = client.put.call_args[0][2]
-        assert body["language"] == "es"
-        assert body["short_description"] == "keep me"
-
-    async def test_writes_to_studio_not_the_lms(self) -> None:
-        """Course details live in Studio, not at the LMS base URL the client is built against."""
-        client = AsyncMock(spec=OpenEdxClient)
-        client.studio_url = STUDIO_URL
-        client.get.return_value = {"language": None}
-        client.put.return_value = {}
-
-        await set_course_language("course-v1:X+Y+Z", "es", client)
-
-        assert client.get.call_args[0][0] == STUDIO_URL
-        assert client.put.call_args[0][0] == STUDIO_URL
-
-    async def test_lowercases_the_tag(self) -> None:
-        """Open edX language codes are lowercase — pt-BR is pt-br there."""
-        client = AsyncMock(spec=OpenEdxClient)
-        client.studio_url = STUDIO_URL
-        client.get.return_value = {"language": None}
-        client.put.return_value = {}
-
-        await set_course_language("course-v1:X+Y+Z", "pt-BR", client)
-
-        assert client.put.call_args[0][2]["language"] == "pt-br"
 
 
 @pytest.mark.usefixtures("stored_config")
@@ -103,24 +62,23 @@ class TestCreateCourseRunWithLanguage:
         client.post.return_value = {"id": "course-v1:X+Y+Z"}
         args = CreateCourseArgs(org="X", number="Y", run="Z", title="T", pacing_type="self_paced", language="es")
 
-        with patch("sparkth.plugins.openedx.tools.set_course_language", new_callable=AsyncMock):
+        with patch("sparkth.plugins.openedx.tools.update_course_details", new_callable=AsyncMock):
             await openedx_create_course_run(args)
 
         assert "language" not in client.post.call_args[0][2]
 
-    async def test_language_is_applied_after_the_run_is_created(
+    async def test_language_is_applied_after_the_run_is_created_in_lowercase(
         self, mock_openedx_client: tuple[MagicMock, AsyncMock]
     ) -> None:
+        """Open edX language codes are lowercase, so a BCP 47 tag like FR or pt-BR is sent lowercased."""
         _, client = mock_openedx_client
         client.post.return_value = {"id": "course-v1:X+Y+Z"}
-        args = CreateCourseArgs(org="X", number="Y", run="Z", title="T", pacing_type="self_paced", language="es")
+        args = CreateCourseArgs(org="X", number="Y", run="Z", title="T", pacing_type="self_paced", language="FR")
 
-        with patch("sparkth.plugins.openedx.tools.set_course_language", new_callable=AsyncMock) as mock_set:
+        with patch("sparkth.plugins.openedx.tools.update_course_details", new_callable=AsyncMock) as mock_update:
             await openedx_create_course_run(args)
 
-        mock_set.assert_awaited_once()
-        assert mock_set.await_args is not None
-        assert mock_set.await_args[0][1] == "es"
+        mock_update.assert_awaited_once_with(client, "course-v1:X+Y+Z", {"language": "fr"})
 
     async def test_omitted_language_skips_the_details_write(
         self, mock_openedx_client: tuple[MagicMock, AsyncMock]
@@ -129,7 +87,7 @@ class TestCreateCourseRunWithLanguage:
         client.post.return_value = {"id": "course-v1:X+Y+Z"}
         args = CreateCourseArgs(org="X", number="Y", run="Z", title="T", pacing_type="self_paced")
 
-        with patch("sparkth.plugins.openedx.tools.set_course_language", new_callable=AsyncMock) as mock_set:
+        with patch("sparkth.plugins.openedx.tools.update_course_details", new_callable=AsyncMock) as mock_set:
             await openedx_create_course_run(args)
 
         mock_set.assert_not_awaited()
@@ -146,7 +104,7 @@ class TestCreateCourseRunWithLanguage:
         language_write_failure = LMSRequestError(Method.PUT, details_endpoint, 500, "boom")
 
         with patch(
-            "sparkth.plugins.openedx.tools.set_course_language",
+            "sparkth.plugins.openedx.tools.update_course_details",
             new_callable=AsyncMock,
             side_effect=language_write_failure,
         ):
@@ -172,7 +130,7 @@ class TestCreateCourseRunWithLanguage:
         transport_failure = aiohttp.ClientConnectionError("Connection refused")
 
         with patch(
-            "sparkth.plugins.openedx.tools.set_course_language",
+            "sparkth.plugins.openedx.tools.update_course_details",
             new_callable=AsyncMock,
             side_effect=transport_failure,
         ):

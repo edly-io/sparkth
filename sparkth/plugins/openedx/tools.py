@@ -1,4 +1,3 @@
-import urllib
 from dataclasses import asdict
 from typing import Any
 from urllib.parse import quote
@@ -19,7 +18,6 @@ from sparkth.lib.content.hooks import (
     enabled_content_contributor,
     enabled_content_contributors,
 )
-from sparkth.lib.enums import Method
 from sparkth.lib.exceptions import AuthenticationError, LMSRequestError
 from sparkth.lib.log import get_logger
 from sparkth.lib.mcp.hooks import Tool
@@ -38,6 +36,14 @@ from sparkth.plugins.openedx.schemas import (
     PublishContentArgs,
     UpdateXBlockPayload,
     XBlockPayload,
+)
+from sparkth.plugins.openedx.studio.blocks import create_basic_component, update_xblock_content
+from sparkth.plugins.openedx.studio.courses import (
+    COURSE_RUNS_ENDPOINT,
+    _course_block_locator,
+    _hide_course_from_learners,
+    create_course_run,
+    update_course_details,
 )
 
 logger = get_logger(__name__)
@@ -69,85 +75,6 @@ async def _open_client() -> OpenEdxClient:
     """
     config = await load_plugin_config(OPENEDX_PLUGIN_NAME, OpenEdxConfig)
     return OpenEdxClient(config, current_user_id())
-
-
-async def create_basic_component(
-    client: OpenEdxClient,
-    course_id: str,
-    unit_locator: str,
-    kind: str,
-    display_name: str,
-) -> str:
-    create_url = f"api/contentstore/v0/xblock/{course_id}"
-
-    payload = {
-        "category": kind,
-        "parent_locator": unit_locator,
-        "display_name": display_name,
-    }
-
-    try:
-        created = await client.post(client.studio_url, create_url, payload)
-    except AuthenticationError as e:
-        raise LMSRequestError(Method.POST, create_url, e.status_code, e.message) from e
-
-    if isinstance(created, dict):
-        locator = created.get("locator") or created.get("usage_key") or created.get("id")
-        if isinstance(locator, str):
-            return locator
-
-    if isinstance(created, list) and created:
-        first = created[0]
-        locator = first.get("locator") or first.get("usage_key") or first.get("id")
-        if isinstance(locator, str):
-            return locator
-
-    raise LMSRequestError(Method.POST, create_url, 500, "Invalid response format: missing locator")
-
-
-def _xblock_endpoint(course_id: str, locator: str) -> str:
-    """Return the content-store path that reads and writes one XBlock."""
-    return f"api/contentstore/v0/xblock/{course_id}/{urllib.parse.quote(locator, safe='')}"
-
-
-async def update_xblock_content(
-    client: OpenEdxClient,
-    course_id: str,
-    locator: str,
-    data: str | None,
-    metadata: dict[str, Any] | None,
-    publish: str | None = None,
-) -> dict[str, Any]:
-    """Send a content change, a publish directive, or both for one XBlock to Studio.
-
-    ``publish`` is Open edX's own directive on this endpoint: ``make_public`` releases the block
-    and everything under it to learners. It is the one change that carries no ``data`` or
-    ``metadata``, which is why the guard below accepts a body holding nothing else.
-    """
-    endpoint = _xblock_endpoint(course_id, locator)
-
-    if data is None and metadata is None and publish is None:
-        raise LMSRequestError(Method.PATCH, endpoint, 400, "Nothing to update: provide `data` and/or `metadata`")
-
-    body: dict[str, Any] = {}
-    if data is not None:
-        body["data"] = data
-    if metadata is not None:
-        body["metadata"] = metadata
-    if publish is not None:
-        body["publish"] = publish
-
-    try:
-        response = await client.patch(client.studio_url, endpoint, body)
-    except AuthenticationError as err:
-        raise LMSRequestError(
-            Method.PATCH,
-            endpoint,
-            err.status_code,
-            f"Updating XBlock {locator} for course ({course_id}) failed: {err.message}",
-        ) from err
-
-    return response
 
 
 async def openedx_check_settings() -> dict[str, Any]:
@@ -185,29 +112,6 @@ async def openedx_check_settings() -> dict[str, Any]:
             return {"error": {"message": str(err)}}
 
 
-async def set_course_language(course_id: str, language: str, client: OpenEdxClient) -> None:
-    """Set ``language`` as an existing course's Open edX language.
-
-    The course-run creation endpoint has no language field, so this is a second call. The
-    course-details endpoint is a ``PUT`` rather than a ``PATCH``, so the current details are
-    read first and written back with only ``language`` replaced — sending a partial body
-    would clear every other detail field.
-
-    Runs on the caller's open ``client`` instead of opening its own, because it is called
-    from inside the course-creation session against the same host and token — a second
-    client would only mean a second connection pool. The verb methods take a base URL per
-    call, so the client's ``studio_url`` sends these calls to Studio.
-
-    ``language`` is a BCP 47 tag; Open edX language codes are lowercase, so ``pt-BR`` is
-    sent as ``pt-br``. Raises on a failed request: the caller decides whether a missing
-    metadata tag is worth failing over.
-    """
-    endpoint = f"api/contentstore/v1/course_details/{course_id}"
-    details = await client.get(client.studio_url, endpoint)
-    details["language"] = language.lower()
-    await client.put(client.studio_url, endpoint, details)
-
-
 async def _apply_course_language(payload: CreateCourseArgs, created: dict[str, Any], client: OpenEdxClient) -> None:
     """Best-effort language tagging for a course that has just been created.
 
@@ -225,7 +129,7 @@ async def _apply_course_language(payload: CreateCourseArgs, created: dict[str, A
         return
     assert payload.language
     try:
-        await set_course_language(str(course_id), payload.language, client)
+        await update_course_details(client, str(course_id), {"language": payload.language.lower()})
     except (LMSRequestError, AuthenticationError, ValueError, aiohttp.ClientError, TimeoutError) as err:
         logger.warning(
             "Course %s created but language %r not set (request or transport failure): %s",
@@ -233,39 +137,6 @@ async def _apply_course_language(payload: CreateCourseArgs, created: dict[str, A
             payload.language,
             err,
         )
-
-
-def _course_block_locator(course_id: str) -> str:
-    """Return the usage key of the course's own block, the root the rest of a course hangs from."""
-    return f"block-v1:{course_id.removeprefix('course-v1:')}+type@course+block@course"
-
-
-async def _hide_course_from_learners(created: dict[str, Any], client: OpenEdxClient) -> bool:
-    """Staff-lock a newly created course, and report whether the lock is on.
-
-    Sections and subsections are published the moment they are created, so without this gate the
-    outline of a course still being written is already visible to its learners. The lock covers
-    the whole course and comes off when the author publishes it.
-
-    A failure is not raised: the course exists either way, and deciding it failed to be created
-    would leave the author with a course they were never told about. The caller reports the
-    state instead, so an author is never left assuming their draft is private.
-
-    Runs on the caller's open ``client`` for the same reason the language write does: the call
-    goes to the same host with the same token, so a second client would only mean a second
-    connection pool.
-    """
-    course_id = created.get("id")
-    if not course_id:
-        logger.error("Cannot hide course from learners: created course has no id in %r", created)
-        return False
-    endpoint = _xblock_endpoint(str(course_id), _course_block_locator(str(course_id)))
-    try:
-        await client.patch(client.studio_url, endpoint, {"metadata": {"visible_to_staff_only": True}})
-    except (LMSRequestError, AuthenticationError, ValueError, aiohttp.ClientError, TimeoutError) as err:
-        logger.error("Course %s created but not hidden from learners: %s", course_id, err)
-        return False
-    return True
 
 
 async def openedx_create_course_run(payload: CreateCourseArgs) -> dict[str, Any]:
@@ -318,11 +189,9 @@ async def openedx_create_course_run(payload: CreateCourseArgs) -> dict[str, Any]
         "title": payload.title,
         "pacing_type": payload.pacing_type,
     }
-    endpoint = "api/v1/course_runs/"
-
     async with await _open_client() as client:
         try:
-            res = await client.post(client.studio_url, endpoint, course_data)
+            res = await create_course_run(client, course_data)
             if payload.language:
                 await _apply_course_language(payload, res, client)
             return {
@@ -330,7 +199,7 @@ async def openedx_create_course_run(payload: CreateCourseArgs) -> dict[str, Any]
                 "hidden_from_learners": await _hide_course_from_learners(res, client),
             }
         except (LMSRequestError, AuthenticationError) as err:
-            return _lms_error(err, method="POST", endpoint=endpoint, prefix="Course runs creation failed")
+            return _lms_error(err, method="POST", endpoint=COURSE_RUNS_ENDPOINT, prefix="Course runs creation failed")
         except ValueError as err:
             return {"error": {"message": str(err)}}
 

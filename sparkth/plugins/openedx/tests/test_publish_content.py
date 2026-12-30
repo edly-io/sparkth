@@ -8,11 +8,11 @@ import pytest
 from sparkth.lib.enums import Method
 from sparkth.lib.exceptions import LMSRequestError
 from sparkth.plugins.openedx.schemas import CreateCourseArgs, PublishContentArgs
+from sparkth.plugins.openedx.studio.blocks import update_xblock_content
 from sparkth.plugins.openedx.tests.conftest import OPENEDX_CONFIG
 from sparkth.plugins.openedx.tools import (
     openedx_create_course_run,
     openedx_publish_content,
-    update_xblock_content,
 )
 
 STUDIO = str(OPENEDX_CONFIG.studio_url).rstrip("/")
