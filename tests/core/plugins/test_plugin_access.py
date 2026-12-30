@@ -8,8 +8,7 @@ from sparkth.core.plugins.service import get_caller_plugin_access
 from sparkth.core.plugins.types import PluginAccess
 from sparkth.lib.auth import bind_current_user_id, current_user_id
 from sparkth.lib.exceptions.auth import NoAuthenticatedUser
-from sparkth.lib.testing import make_user, restrict_plugin_use
-from tests.core.plugins.helpers import create_plugin
+from sparkth.lib.testing import create_plugin, make_user, restrict_plugin_use
 
 pytestmark = pytest.mark.usefixtures("default_user_roles")
 

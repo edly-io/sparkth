@@ -316,6 +316,15 @@ async def make_user(session: AsyncSession, username: str) -> User:
     return user
 
 
+async def create_plugin(session: AsyncSession, name: str, enabled: bool = True) -> Plugin:
+    """Create and commit a plugin row named ``name``, switched on system-wide unless ``enabled`` is false."""
+    plugin = Plugin(name=name, enabled=enabled)
+    session.add(plugin)
+    await session.commit()
+    await session.refresh(plugin)
+    return plugin
+
+
 async def make_role(session: AsyncSession, name: str, permissions: list[str]) -> Role:
     """Create a role named ``name`` that holds each of ``permissions``, the way the role engine grants them, and commit.
 
