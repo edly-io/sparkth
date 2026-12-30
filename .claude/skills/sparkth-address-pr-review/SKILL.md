@@ -49,9 +49,19 @@ Follow the steps in order. NEVER skip a step, and NEVER start a step before the 
    The `databaseId` of a thread's comment is the `id` of an inline comment.
 
 4. Read the diff with `gh pr diff $0`, and the code behind every comment together with its callers.
-5. Find the local branch of the pull request with `git worktree list` and `git branch --list`. When it has commits
-   that are not on the pull request, list them with `git log <headRefOid>..<branch>` and read them. They are part of
-   the code as it is.
+5. Find the local branch of the pull request with `git worktree list` and `git branch --list`. Fetch it with
+   `git fetch origin <branch>`, then compare the two with
+   `git rev-list --left-right --count <branch>...origin/<branch>`:
+
+   | Local branch against `origin/<branch>` | What to do                                                             |
+   |----------------------------------------|------------------------------------------------------------------------|
+   | Same                                   | Continue.                                                              |
+   | Behind only                            | Fast-forward it with `git merge --ff-only origin/<branch>`.            |
+   | Ahead only                             | Read the commits of `git log origin/<branch>..<branch>`. They are not pushed yet, and one of them may already fix a comment. |
+   | Ahead and behind                       | The branch was rebased or changed on GitHub. Show the user both sets of commits and ask which one is current. |
+
+   - NEVER reset, rebase or merge a local branch that is ahead and behind on your own.
+   - When there is no local branch, read the code of the pull request from `origin/<branch>`.
 
 - Group the replies of one thread into one comment. The last reply of a thread decides what it asks for.
 - Leave out a thread that is resolved, a comment that asks for nothing, and a comment from a bot that only reports a
