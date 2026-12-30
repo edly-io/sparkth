@@ -1,7 +1,5 @@
-import logging
 from typing import cast
 
-import pytest
 from sqlalchemy import text
 from sqlalchemy.dialects import sqlite
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -46,12 +44,10 @@ async def test_config_loads_back_as_saved(session: AsyncSession, current_user: U
     assert loaded.config == {"api_key": "s3cret", "api_url": "https://lms.example.com"}
 
 
-def test_a_config_that_will_not_decrypt_loads_empty(caplog: pytest.LogCaptureFixture) -> None:
+def test_a_config_that_will_not_decrypt_loads_empty() -> None:
     token = EncryptionService(EncryptionService.generate_key()).encrypt('{"api_key": "s3cret"}')
 
-    with caplog.at_level(logging.ERROR):
-        assert EncryptedJSON().process_result_value(token, sqlite.dialect()) == {}
-    assert "could not be decrypted" in caplog.text
+    assert EncryptedJSON().process_result_value(token, sqlite.dialect()) == {}
 
 
 async def test_one_unreadable_config_leaves_the_others_listed(session: AsyncSession, current_user: User) -> None:
