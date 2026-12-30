@@ -45,4 +45,4 @@ def test_its_agent_is_offered_once_after_a_second_construction() -> None:
 
 
 def test_its_agent_leaves_storyboards_to_another_agent() -> None:
-    assert "documents listed as storyboards" in CANVAS_AGENT.description
+    assert "build or change a course from documents listed with source storyboard" in CANVAS_AGENT.description

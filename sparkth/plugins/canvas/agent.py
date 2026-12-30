@@ -13,7 +13,7 @@ CANVAS_AGENT = Agent(
         "Creates, retrieves and lists courses on the author's Canvas, and creates, retrieves, changes "
         "and deletes their modules, module items, pages, quizzes and quiz questions. It can't change "
         "or delete a course itself. "
-        "Never use it to build a course from documents listed as storyboards (source storyboard): "
+        "Never use it to build or change a course from documents listed with source storyboard: "
         "another agent does that."
     ),
     prompt=read_asset(__file__, "prompt.md"),

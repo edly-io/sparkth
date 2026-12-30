@@ -53,4 +53,4 @@ def test_only_the_tools_that_create_a_course_publish_or_delete_from_openedx_requ
 
 
 def test_its_agent_leaves_storyboards_to_another_agent() -> None:
-    assert "documents listed as storyboards" in OPENEDX_AGENT.description
+    assert "build or change a course from documents listed with source storyboard" in OPENEDX_AGENT.description

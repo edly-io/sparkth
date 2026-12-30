@@ -12,7 +12,7 @@ MOODLE_AGENT = Agent(
     description=(
         "Creates and lists courses on the author's Moodle: courses and their sections, pages and "
         "quizzes. It can't retrieve, change or delete what a course holds. "
-        "Never use it to build a course from documents listed as storyboards (source storyboard): "
+        "Never use it to build or change a course from documents listed with source storyboard: "
         "another agent does that."
     ),
     prompt=read_asset(__file__, "prompt.md"),
