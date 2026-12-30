@@ -17,6 +17,7 @@ from sparkth.core.plugins.exceptions import (
     PluginDisabledError,
     PluginNotConfiguredError,
 )
+from sparkth.core.plugins.types import PluginAccess
 from sparkth.core.plugins.widgets import ConfigWidget, secret, widget
 
 if TYPE_CHECKING:
@@ -26,6 +27,7 @@ if TYPE_CHECKING:
         PluginService,
         disabled_plugin_names,
         get_allowed_plugin_names,
+        get_caller_plugin_access,
         get_disabled_plugins,
         get_plugin_service,
         load_plugin_config,
@@ -51,6 +53,8 @@ __all__ = [
     "load_plugin_config",
     "PluginNotConfiguredError",
     "PluginConfigInvalidError",
+    "PluginAccess",
+    "get_caller_plugin_access",
 ]
 
 # PluginService lives in ``sparkth.core.plugins.service``; it is re-exported here so
@@ -65,6 +69,7 @@ _SERVICE_EXPORTS = {
     "get_plugin_service",
     "disabled_plugin_names",
     "get_allowed_plugin_names",
+    "get_caller_plugin_access",
     "get_disabled_plugins",
     "load_plugin_config",
 }

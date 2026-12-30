@@ -39,6 +39,8 @@ class TestPluginsPublicApi:
             "load_plugin_config",
             "PluginNotConfiguredError",
             "PluginConfigInvalidError",
+            "PluginAccess",
+            "get_caller_plugin_access",
         }
 
 
