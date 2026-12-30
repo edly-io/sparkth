@@ -17,35 +17,19 @@ from sparkth.plugins.storyboard.lib.exceptions import (
 )
 from sparkth.plugins.storyboard.lib.hooks import (
     CourseWriter,
-    StoryboardReader,
     get_usable_readers,
     get_usable_writers,
     register_course_writer,
     register_storyboard_reader,
 )
 from sparkth.plugins.storyboard.lib.schemas import AppliedChange, CourseChange, CourseIdentity
-from sparkth.plugins.storyboard.lib.types import CourseFile, CreatedCourse, Storyboard, StoryboardElement
+from sparkth.plugins.storyboard.lib.types import CourseFile, CreatedCourse
+from sparkth.plugins.storyboard.tests.helpers import create_stub_reader
 
 pytestmark = pytest.mark.usefixtures("default_user_roles")
 
 READER_NAME = "stub-reader"
 WRITER_NAME = "stub-writer"
-
-
-def get_stub_external_id(link: str) -> str | None:
-    return link
-
-
-async def get_stub_title(external_id: str) -> str:
-    return "A title"
-
-
-async def get_stub_storyboard(external_id: str, document_id: int) -> Storyboard:
-    return Storyboard(document_id, "A title", "1", ())
-
-
-async def get_stub_course_file(element: StoryboardElement) -> CourseFile:
-    return CourseFile(element.id, "a.png", "image/png", b"")
 
 
 async def create_stub_course(identity: CourseIdentity, title: str) -> CreatedCourse:
@@ -56,17 +40,6 @@ async def apply_stub_changes(
     course_key: str, changes: list[CourseChange], files: list[CourseFile]
 ) -> list[AppliedChange]:
     return []
-
-
-def _create_reader(name: str = READER_NAME) -> StoryboardReader:
-    return StoryboardReader(
-        name,
-        "A stub reader",
-        get_stub_external_id,
-        get_stub_title,
-        get_stub_storyboard,
-        get_stub_course_file,
-    )
 
 
 def _create_writer(name: str = WRITER_NAME) -> CourseWriter:
@@ -82,7 +55,7 @@ def collect_plugins() -> Iterator[None]:
 
 async def test_a_registered_reader_is_offered() -> None:
     plugin = SparkthPlugin("stub-reader-owner")
-    reader = _create_reader()
+    reader = create_stub_reader(READER_NAME)
     register_storyboard_reader(plugin, reader)
 
     assert reader in await get_usable_readers()
@@ -91,27 +64,25 @@ async def test_a_registered_reader_is_offered() -> None:
 async def test_registering_an_equal_reader_again_keeps_one() -> None:
     first = SparkthPlugin("stub-reader-owner")
     second = SparkthPlugin("stub-reader-owner")
-    register_storyboard_reader(first, _create_reader())
-    register_storyboard_reader(second, _create_reader())
+    register_storyboard_reader(first, create_stub_reader(READER_NAME))
+    register_storyboard_reader(second, create_stub_reader(READER_NAME))
 
-    assert (await get_usable_readers()).count(_create_reader()) == 1
+    assert (await get_usable_readers()).count(create_stub_reader(READER_NAME)) == 1
 
 
 def test_a_second_plugin_cannot_take_a_readers_name() -> None:
     owner = SparkthPlugin("stub-reader-owner")
     other = SparkthPlugin("stub-other-owner")
-    register_storyboard_reader(owner, _create_reader())
+    register_storyboard_reader(owner, create_stub_reader(READER_NAME))
 
     with pytest.raises(DuplicateStoryboardReader, match=READER_NAME):
-        register_storyboard_reader(other, _create_reader())
+        register_storyboard_reader(other, create_stub_reader(READER_NAME))
 
 
 def test_a_different_reader_cannot_take_a_readers_name() -> None:
     owner = SparkthPlugin("stub-reader-owner")
-    register_storyboard_reader(owner, _create_reader())
-    different = StoryboardReader(
-        READER_NAME, "Another label", get_stub_external_id, get_stub_title, get_stub_storyboard, get_stub_course_file
-    )
+    register_storyboard_reader(owner, create_stub_reader(READER_NAME))
+    different = create_stub_reader(READER_NAME, "Another label")
 
     with pytest.raises(DuplicateStoryboardReader, match=READER_NAME):
         register_storyboard_reader(SparkthPlugin("stub-reader-owner"), different)
@@ -172,7 +143,7 @@ async def test_a_reader_is_usable_only_when_the_caller_may_use_its_plugin(
     session: AsyncSession, permitted_plugin: str, usable: bool
 ) -> None:
     plugin = SparkthPlugin("stub-reader-owner")
-    reader = _create_reader()
+    reader = create_stub_reader(READER_NAME)
     register_storyboard_reader(plugin, reader)
     user = await make_user(session, "author")
     assert user.id == 1  # restrict_plugin_use acts on user 1
