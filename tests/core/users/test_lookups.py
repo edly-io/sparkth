@@ -5,7 +5,7 @@ import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.users.exceptions import UserNotFound
-from sparkth.core.users.lookups import get_user, list_users
+from sparkth.core.users.lookups import get_user, get_user_by_username, list_users
 from sparkth.lib.models import User
 from sparkth.lib.testing import make_user
 
@@ -93,3 +93,19 @@ async def test_get_user_raises_for_soft_deleted_user(session: AsyncSession) -> N
 
     with pytest.raises(UserNotFound):
         await get_user(user.id, session)
+
+
+async def test_get_user_by_username_returns_the_user(session: AsyncSession) -> None:
+    await make_user(session, "lookupuser")
+    await make_user(session, "otheruser")
+
+    found = await get_user_by_username("lookupuser", session)
+
+    assert found is not None
+    assert found.username == "lookupuser"
+
+
+async def test_get_user_by_username_returns_none_for_unknown_username(session: AsyncSession) -> None:
+    await make_user(session, "otheruser")
+
+    assert await get_user_by_username("nobody-here", session) is None

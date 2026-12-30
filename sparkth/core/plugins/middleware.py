@@ -11,7 +11,8 @@ from sparkth.core.models.user import User
 from sparkth.core.plugins.constants import BEARER_SCHEME
 from sparkth.core.plugins.service import disabled_plugin_names
 from sparkth.core.routes import get_route_plugin_name, is_platform_wide_route
-from sparkth.lib.auth import bind_interface_locale, decode_token_username, get_user_by_username
+from sparkth.core.users.lookups import get_user_by_username
+from sparkth.lib.auth import bind_interface_locale, decode_token_username
 from sparkth.lib.db import session_scope
 from sparkth.lib.i18n import _
 from sparkth.lib.log import get_logger
@@ -40,10 +41,8 @@ def _bearer_token_username(request: Request) -> str | None:
 class PluginAccessMiddleware(BaseHTTPMiddleware):
     """Reject requests to plugins the caller has turned off, before they reach the route.
 
-    Runs ahead of routing, so it resolves both facts it needs itself: which plugin owns the
-    requested URL (from the name ``register_router`` stamps on plugin endpoints) and who is
-    asking (from the request's bearer token, via the helpers in ``sparkth.lib.auth`` that
-    ``get_current_user`` is built from).
+    Runs ahead of routing, so it resolves both facts it needs itself: which plugin owns the requested URL (from the
+    name stamped on plugin endpoints) and who is asking (from the request's bearer token).
 
     Anonymous requests fail open. Plugin routers carry unauthenticated endpoints — Slack's
     OAuth callback is called by Slack itself, with no token — and a per-user preference is
