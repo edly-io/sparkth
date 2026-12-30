@@ -1,0 +1,880 @@
+"""The course outline an agent writes, and the changes and results Sparkth renders from it."""
+
+# This file was generated with LLM assistance.
+
+from datetime import datetime
+from typing import Annotated, Literal, Self
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from sparkth.plugins.storyboard.enums import (
+    AppliedChangeStatus,
+    ChangeAction,
+    CourseNodeKind,
+    CoursePacing,
+    FlagKind,
+    ProblemKind,
+    ShowAnswerRule,
+)
+
+# The characters an Open edX course key part may hold.
+_KEY_PART_PATTERN = r"^[A-Za-z0-9._~-]+$"
+
+_OPTION_KINDS = frozenset({ProblemKind.SINGLE_SELECT, ProblemKind.MULTIPLE_SELECT, ProblemKind.DROPDOWN})
+_ANSWER_KINDS = frozenset({ProblemKind.TEXT_INPUT, ProblemKind.NUMERICAL_INPUT})
+
+
+class ElementReference(BaseModel):
+    """A pointer to a storyboard element, or to a part of its text.
+
+    Attributes:
+        element_id: The id of the storyboard element, such as `12.4`.
+        excerpt: The part of the element's text the reference holds, copied exactly, or None for the whole element.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    element_id: str = Field(description="The id of the storyboard element to place, such as '12.4'.")
+    excerpt: str | None = Field(
+        default=None,
+        description=(
+            "Only when the node holds part of the element: that part, copied exactly. "
+            "Leave empty to place the whole element."
+        ),
+    )
+
+
+class CitedText(BaseModel):
+    """A text value together with the storyboard element it comes from.
+
+    Attributes:
+        value: The text, appearing verbatim in the source.
+        source: The element that states the value.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    value: str = Field(description="The value, exactly as the source element writes it.")
+    source: ElementReference = Field(description="The element that states the value.")
+
+
+class CitedNumber(BaseModel):
+    """A number together with the storyboard element it comes from.
+
+    Attributes:
+        value: The number.
+        source: The element that states the number.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    value: float = Field(description="The number the source element states.")
+    source: ElementReference = Field(description="The element that states the number.")
+
+
+class CitedDate(BaseModel):
+    """A date and time together with the storyboard element it comes from.
+
+    Attributes:
+        value: The date and time; one without a time zone is kept as given.
+        source: The element that states the date.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    value: datetime = Field(
+        description="The date and time in ISO 8601. Leave out the time zone when the source gives none."
+    )
+    source: ElementReference = Field(description="The element that states the date.")
+
+
+class CitedShowAnswer(BaseModel):
+    """A rule for when a problem shows its answer, with the storyboard element it comes from.
+
+    Attributes:
+        value: The rule.
+        source: The element that states the rule.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    value: ShowAnswerRule = Field(description="When the problem shows its answer.")
+    source: ElementReference = Field(description="The element that states when the answer is shown.")
+
+
+class CitedPacing(BaseModel):
+    """A course pacing together with the storyboard element it comes from.
+
+    Attributes:
+        value: The pacing.
+        source: The element that states the pacing.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    value: CoursePacing = Field(description="Whether the course is self paced or instructor paced.")
+    source: ElementReference = Field(description="The element that states the pacing.")
+
+
+class StoryboardRevision(BaseModel):
+    """The revision of one storyboard document an outline was written from.
+
+    Attributes:
+        document_id: The id of the attached document.
+        revision: The revision of the document that was read.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    document_id: int = Field(description="The id of the attached storyboard document.")
+    revision: str = Field(description="The revision of the document, as the reading tool returned it.")
+
+
+class CourseIdentity(BaseModel):
+    """The three parts that identify a course in the LMS, given by the author.
+
+    Attributes:
+        org: The organization that runs the course.
+        number: The course's number.
+        run: The course's run.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    org: str = Field(pattern=_KEY_PART_PATTERN, description="The organization, as the author gave it.")
+    number: str = Field(pattern=_KEY_PART_PATTERN, description="The course number, as the author gave it.")
+    run: str = Field(pattern=_KEY_PART_PATTERN, description="The course run, as the author gave it.")
+
+
+class StoryboardFlag(BaseModel):
+    """Something in the storyboards that needs the author's attention.
+
+    Attributes:
+        kind: Why the flag is raised.
+        message: What the author needs to know, in the agent's words.
+        references: The storyboard elements the flag is about.
+        node_key: The key of the outline node the flag leaves out of the course, or None.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: FlagKind = Field(description="Why the flag is raised.")
+    message: str = Field(description="What the author needs to know, in your words.")
+    references: list[ElementReference] = Field(default=[], description="The elements the flag is about.")
+    node_key: str | None = Field(
+        default=None, description="The key of the outline node this flag leaves out of the course, if any."
+    )
+
+
+class Instruction(BaseModel):
+    """A storyboard element that tells Sparkth what to do instead of being course content.
+
+    Attributes:
+        element_id: The id of the instruction element.
+        instructs: What the element tells Sparkth to do, in the agent's words.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    element_id: str = Field(description="The id of the element that holds the instruction.")
+    instructs: str = Field(description="What the element tells Sparkth to do, in your words.")
+
+
+class ProblemOption(BaseModel):
+    """One choice of a select or dropdown problem.
+
+    Attributes:
+        text: The element holding the choice's text.
+        correct: Whether the choice is a correct answer.
+        correct_source: The element that says the choice is correct, or None.
+        feedback: The elements holding the feedback shown for the choice.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: ElementReference = Field(description="The element holding the choice's text.")
+    correct: bool = Field(description="Whether the storyboard marks this choice as correct.")
+    correct_source: ElementReference | None = Field(
+        default=None, description="The element that says this choice is correct."
+    )
+    feedback: list[ElementReference] = Field(default=[], description="The elements holding this choice's feedback.")
+
+
+class ProblemAnswer(BaseModel):
+    """A correct answer of a text or numerical input problem.
+
+    Attributes:
+        text: The element holding the answer, as the storyboard writes it.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: ElementReference = Field(description="The element holding a correct answer, as the storyboard writes it.")
+
+
+class DragAndDropZone(BaseModel):
+    """A place a drag and drop problem lets a learner drop items on.
+
+    Attributes:
+        key: The zone's key, unique in the problem.
+        title: The element holding the zone's title.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    key: str = Field(description="A key for the zone, unique in the problem.")
+    title: ElementReference = Field(description="The element holding the zone's title.")
+
+
+class DragAndDropItem(BaseModel):
+    """An item a learner drags in a drag and drop problem.
+
+    Attributes:
+        text: The element holding the item's text.
+        zone_keys: The keys of the zones the item belongs in.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: ElementReference = Field(description="The element holding the item's text.")
+    zone_keys: list[str] = Field(description="The keys of the zones this item belongs in.")
+
+
+class ProblemSpec(BaseModel):
+    """A problem described by references to the storyboard elements that hold its parts.
+
+    - Options belong only to select and dropdown problems.
+    - Answers belong only to text and numerical input problems; a tolerance only to numerical ones.
+    - Zones and items belong only to drag and drop problems, and each item names zones of the problem.
+
+    Attributes:
+        kind: The kind of problem.
+        stem: The elements holding the question.
+        options: The choices of a select or dropdown problem.
+        answers: The correct answers of a text or numerical input problem.
+        tolerance: How far a numerical answer may be from a correct one.
+        zones: The zones of a drag and drop problem.
+        items: The items of a drag and drop problem.
+        hints: The elements holding the hints.
+        explanation: The elements holding the explanation shown with the answer.
+        weight: The problem's weight.
+        attempts: How many attempts a learner has.
+        show_answer: When the problem shows its answer.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: ProblemKind = Field(description="The kind of problem.")
+    stem: list[ElementReference] = Field(description="The elements holding the question.")
+    options: list[ProblemOption] = Field(
+        default=[], description="Only for single_select, multiple_select and dropdown: the choices."
+    )
+    answers: list[ProblemAnswer] = Field(
+        default=[], description="Only for text_input and numerical_input: the correct answers."
+    )
+    tolerance: CitedText | None = Field(
+        default=None, description="Only for numerical_input: how far an answer may be from a correct one."
+    )
+    zones: list[DragAndDropZone] = Field(default=[], description="Only for drag_and_drop: the zones.")
+    items: list[DragAndDropItem] = Field(default=[], description="Only for drag_and_drop: the items.")
+    hints: list[ElementReference] = Field(default=[], description="The elements holding the hints.")
+    explanation: list[ElementReference] = Field(
+        default=[], description="The elements holding the explanation shown with the answer."
+    )
+    weight: CitedNumber | None = Field(default=None, description="The problem's weight, when the storyboard gives it.")
+    attempts: CitedNumber | None = Field(
+        default=None, description="How many attempts a learner has, when the storyboard gives it."
+    )
+    show_answer: CitedShowAnswer | None = Field(
+        default=None, description="When the problem shows its answer, when the storyboard says so."
+    )
+
+    @model_validator(mode="after")
+    def _check_parts_fit_kind(self) -> Self:
+        """Check that every part of the problem belongs to the problem's kind.
+
+        Returns:
+            The problem, unchanged.
+
+        Raises:
+            ValueError: A part belongs to another kind of problem, or an item names a zone the problem lacks.
+        """
+        if self.options and self.kind not in _OPTION_KINDS:
+            raise ValueError("options belong only to single_select, multiple_select and dropdown problems")
+        if self.answers and self.kind not in _ANSWER_KINDS:
+            raise ValueError("answers belong only to text_input and numerical_input problems")
+        if self.tolerance is not None and self.kind != ProblemKind.NUMERICAL_INPUT:
+            raise ValueError("a tolerance belongs only to numerical_input problems")
+        if (self.zones or self.items) and self.kind != ProblemKind.DRAG_AND_DROP:
+            raise ValueError("zones and items belong only to drag_and_drop problems")
+        zone_keys = {zone.key for zone in self.zones}
+        for item in self.items:
+            for key in item.zone_keys:
+                if key not in zone_keys:
+                    raise ValueError(f"item names zone key '{key}', which the problem does not have")
+        return self
+
+
+class OutlineNode(BaseModel):
+    """A part of the course outline.
+
+    Attributes:
+        key: The node's key, unique in the outline.
+        title: The element holding the node's title, or None.
+        placeholder_title: A title the agent makes up, only when the storyboard gives none.
+        instruction_id: The id of the instruction element that asks for this node's reuse or order, or None.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    key: str = Field(description="A key for this node, unique in the whole outline.")
+    title: ElementReference | None = Field(default=None, description="The element holding this node's title.")
+    placeholder_title: str | None = Field(
+        default=None, description="Only when the storyboard gives no title: a short title. The check flags it."
+    )
+    instruction_id: str | None = Field(
+        default=None, description="The id of the instruction element that asks for this node's reuse or order."
+    )
+
+    @model_validator(mode="after")
+    def _check_not_both_titles(self) -> Self:
+        """Check that the node does not hold a title and a placeholder title together.
+
+        Returns:
+            The node, unchanged.
+
+        Raises:
+            ValueError: The node has both a title and a placeholder title.
+        """
+        if self.title is not None and self.placeholder_title is not None:
+            raise ValueError("give a title from the storyboard or a placeholder title, not both")
+        return self
+
+
+class TitledNode(OutlineNode):
+    """An outline node that must have a title: a section, a subsection or a unit."""
+
+    @model_validator(mode="after")
+    def _check_has_title(self) -> Self:
+        """Check that the node holds a title or a placeholder title.
+
+        Returns:
+            The node, unchanged.
+
+        Raises:
+            ValueError: The node has neither a title nor a placeholder title.
+        """
+        if self.title is None and self.placeholder_title is None:
+            raise ValueError("give a title from the storyboard or a placeholder title")
+        return self
+
+
+class TextComponent(OutlineNode):
+    """A text component.
+
+    Attributes:
+        type: Always `text`.
+        content: The elements whose text the component holds, in order.
+    """
+
+    type: Literal["text"] = Field(description="Always 'text'.")
+    content: list[ElementReference] = Field(description="The elements whose text the component holds, in order.")
+
+
+class VideoComponent(OutlineNode):
+    """A video component.
+
+    Attributes:
+        type: Always `video`.
+        video: The video link element.
+    """
+
+    type: Literal["video"] = Field(description="Always 'video'.")
+    video: ElementReference = Field(description="The video link element.")
+
+
+class ProblemComponent(OutlineNode):
+    """A problem component.
+
+    Attributes:
+        type: Always `problem`.
+        problem: The problem's parts.
+    """
+
+    type: Literal["problem"] = Field(description="Always 'problem'.")
+    problem: ProblemSpec = Field(description="The problem's parts.")
+
+
+OutlineComponent = Annotated[TextComponent | VideoComponent | ProblemComponent, Field(discriminator="type")]
+
+
+class Unit(TitledNode):
+    """A unit of a subsection.
+
+    Attributes:
+        components: The unit's components, in order.
+    """
+
+    components: list[OutlineComponent] = Field(description="The unit's components, in order.")
+
+
+class Subsection(TitledNode):
+    """A subsection of a section.
+
+    Attributes:
+        units: The subsection's units, in order.
+        graded_as: The assignment type the subsection counts as, or None when it is not graded.
+        start: When the subsection is released.
+        due: When the subsection is due.
+    """
+
+    units: list[Unit] = Field(description="The subsection's units, in order.")
+    graded_as: CitedText | None = Field(default=None, description="The name of the assignment type it counts as.")
+    start: CitedDate | None = Field(default=None, description="When the subsection is released.")
+    due: CitedDate | None = Field(default=None, description="When the subsection is due.")
+
+
+class Section(TitledNode):
+    """A section of the course.
+
+    Attributes:
+        subsections: The section's subsections, in order.
+        start: When the section is released.
+    """
+
+    subsections: list[Subsection] = Field(description="The section's subsections, in order.")
+    start: CitedDate | None = Field(default=None, description="When the section is released.")
+
+
+class CourseSettings(BaseModel):
+    """The course's own details.
+
+    Attributes:
+        title: The element holding the course title.
+        start: When the course starts.
+        end: When the course ends.
+        enrollment_start: When enrollment opens.
+        enrollment_end: When enrollment closes.
+        short_description: The elements holding the short description.
+        overview: The elements holding the overview.
+        effort: The effort the course asks of a learner.
+        language: The language of the course.
+        pacing: How learners pace the course.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: ElementReference = Field(description="The element holding the course title.")
+    start: CitedDate | None = Field(default=None, description="When the course starts.")
+    end: CitedDate | None = Field(default=None, description="When the course ends.")
+    enrollment_start: CitedDate | None = Field(default=None, description="When enrollment opens.")
+    enrollment_end: CitedDate | None = Field(default=None, description="When enrollment closes.")
+    short_description: list[ElementReference] = Field(default=[], description="The elements of the short description.")
+    overview: list[ElementReference] = Field(default=[], description="The elements of the course overview.")
+    effort: CitedText | None = Field(default=None, description="The effort the course asks, as the source writes it.")
+    language: CitedText | None = Field(default=None, description="The course language, as the source writes it.")
+    pacing: CitedPacing | None = Field(default=None, description="Whether the course is self or instructor paced.")
+
+
+class AssignmentType(BaseModel):
+    """A kind of graded work and its share of the grade.
+
+    Attributes:
+        name: The assignment type's name.
+        weight: The share of the final grade, as a percentage.
+        drop_count: How many of the lowest scores are dropped.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: CitedText = Field(description="The assignment type's name, such as 'Homework'.")
+    weight: CitedNumber = Field(description="Its share of the final grade, as a percentage.")
+    drop_count: CitedNumber | None = Field(default=None, description="How many lowest scores are dropped.")
+
+
+class GradeCutoff(BaseModel):
+    """The lowest grade that earns a label.
+
+    Attributes:
+        label: The grade's label, such as 'Pass'.
+        minimum: The lowest percentage that earns the label.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    label: CitedText = Field(description="The grade's label, such as 'Pass'.")
+    minimum: CitedNumber = Field(description="The lowest percentage that earns the label.")
+
+
+class GradingPolicy(BaseModel):
+    """How the course is graded.
+
+    Attributes:
+        assignment_types: The kinds of graded work.
+        cutoffs: The grade cutoffs.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    assignment_types: list[AssignmentType] = Field(description="The kinds of graded work.")
+    cutoffs: list[GradeCutoff] = Field(description="The grade cutoffs.")
+
+
+def _get_node_keys(sections: list[Section]) -> list[str]:
+    """Get the key of every node of the sections, in outline order.
+
+    Args:
+        sections: The sections to walk.
+
+    Returns:
+        The keys of the sections, subsections, units and components.
+    """
+    keys: list[str] = []
+    for section in sections:
+        keys.append(section.key)
+        for subsection in section.subsections:
+            keys.append(subsection.key)
+            for unit in subsection.units:
+                keys.append(unit.key)
+                keys.extend(component.key for component in unit.components)
+    return keys
+
+
+class CourseOutline(BaseModel):
+    """The course an agent proposes to build, written as references to the storyboards.
+
+    Attributes:
+        writer: The name of the publishing plugin, such as `openedx`.
+        identity: The course's identity, when the author gave it.
+        storyboard_revisions: The storyboard revisions the outline was written from, in attachment order.
+        settings: The course's own details.
+        grading: The grading policy, when the storyboards give one.
+        sections: The course's sections, in order.
+        instructions: The storyboard elements that instruct Sparkth.
+        flags: What needs the author's attention.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    writer: str = Field(description="The name of the plugin that publishes the course, such as 'openedx'.")
+    identity: CourseIdentity | None = Field(
+        default=None, description="The course identity, only as the author gave it."
+    )
+    storyboard_revisions: list[StoryboardRevision] = Field(
+        description="The revision of each storyboard read, in the order the storyboards were attached."
+    )
+    settings: CourseSettings = Field(description="The course's own details.")
+    grading: GradingPolicy | None = Field(
+        default=None, description="The grading policy, when the storyboards give one."
+    )
+    sections: list[Section] = Field(description="The course's sections, in order.")
+    instructions: list[Instruction] = Field(default=[], description="The elements that instruct Sparkth.")
+    flags: list[StoryboardFlag] = Field(default=[], description="What needs the author's attention.")
+
+    @model_validator(mode="after")
+    def _check_keys(self) -> Self:
+        """Check that node keys are unique and every flag names a node of the outline.
+
+        Returns:
+            The outline, unchanged.
+
+        Raises:
+            ValueError: A node key is used twice, or a flag names a node the outline does not have.
+        """
+        seen: set[str] = set()
+        for key in _get_node_keys(self.sections):
+            if key in seen:
+                raise ValueError(f"node key '{key}' is used twice")
+            seen.add(key)
+        for flag in self.flags:
+            if flag.node_key is not None and flag.node_key not in seen:
+                raise ValueError(f"flag names node key '{flag.node_key}', which the outline does not have")
+        return self
+
+
+class SourcedText(BaseModel):
+    """A text value with the storyboard text it was taken from.
+
+    Attributes:
+        value: The text value.
+        source_text: The storyboard text that states the value.
+    """
+
+    value: str
+    source_text: str
+
+
+class SourcedNumber(BaseModel):
+    """A number with the storyboard text it was taken from.
+
+    Attributes:
+        value: The number.
+        source_text: The storyboard text that states the number.
+    """
+
+    value: float
+    source_text: str
+
+
+class SourcedDate(BaseModel):
+    """A date and time with the storyboard text it was taken from.
+
+    Attributes:
+        value: The date and time, always with a time zone.
+        source_text: The storyboard text that states the date.
+    """
+
+    value: datetime
+    source_text: str
+
+
+class ResolvedOption(BaseModel):
+    """A choice of a select or dropdown problem, with its text copied from the storyboard.
+
+    Attributes:
+        text: The choice's plain text.
+        html: The choice's HTML.
+        correct: Whether the choice is correct.
+        feedback_html: The HTML of the choice's feedback, or None.
+    """
+
+    text: str
+    html: str
+    correct: bool
+    feedback_html: str | None = None
+
+
+class ResolvedAnswer(BaseModel):
+    """A correct answer of an input problem, copied from the storyboard.
+
+    Attributes:
+        text: The answer as the storyboard writes it.
+    """
+
+    text: str
+
+
+class ResolvedZone(BaseModel):
+    """A drag and drop zone, with its title copied from the storyboard.
+
+    Attributes:
+        key: The zone's key.
+        title: The zone's title.
+    """
+
+    key: str
+    title: str
+
+
+class ResolvedItem(BaseModel):
+    """A drag and drop item, with its text copied from the storyboard.
+
+    Attributes:
+        text: The item's text.
+        zone_keys: The keys of the zones the item belongs in.
+    """
+
+    text: str
+    zone_keys: list[str]
+
+
+class ResolvedProblem(BaseModel):
+    """A problem with every part copied from the storyboard.
+
+    Attributes:
+        kind: The kind of problem.
+        stem_html: The question's HTML.
+        options: The choices of a select or dropdown problem.
+        answers: The correct answers of an input problem.
+        tolerance: How far a numerical answer may be from a correct one.
+        zones: The zones of a drag and drop problem.
+        items: The items of a drag and drop problem.
+        hints_html: The HTML of each hint.
+        explanation_html: The HTML of the explanation, or None.
+        weight: The problem's weight.
+        attempts: How many attempts a learner has.
+        show_answer: When the problem shows its answer.
+    """
+
+    kind: ProblemKind
+    stem_html: str
+    options: list[ResolvedOption] = []
+    answers: list[ResolvedAnswer] = []
+    tolerance: str | None = None
+    zones: list[ResolvedZone] = []
+    items: list[ResolvedItem] = []
+    hints_html: list[str] = []
+    explanation_html: str | None = None
+    weight: SourcedNumber | None = None
+    attempts: SourcedNumber | None = None
+    show_answer: ShowAnswerRule | None = None
+
+
+class NodeSchedule(BaseModel):
+    """The release, due date and grading of a section or subsection.
+
+    Attributes:
+        start: When the node is released.
+        due: When the node is due.
+        graded_as: The assignment type the node counts as.
+    """
+
+    start: SourcedDate | None = None
+    due: SourcedDate | None = None
+    graded_as: SourcedText | None = None
+
+
+class ResolvedCourseDetails(BaseModel):
+    """The course's own details with their texts copied from the storyboard.
+
+    Attributes:
+        start: When the course starts.
+        end: When the course ends.
+        enrollment_start: When enrollment opens.
+        enrollment_end: When enrollment closes.
+        short_description: The short description's text.
+        overview_html: The overview's HTML.
+        effort: The effort the course asks of a learner.
+        language: The language of the course.
+        pacing: How learners pace the course.
+    """
+
+    start: SourcedDate | None = None
+    end: SourcedDate | None = None
+    enrollment_start: SourcedDate | None = None
+    enrollment_end: SourcedDate | None = None
+    short_description: str | None = None
+    overview_html: str | None = None
+    effort: SourcedText | None = None
+    language: SourcedText | None = None
+    pacing: CoursePacing | None = None
+
+
+class ResolvedAssignmentType(BaseModel):
+    """A kind of graded work and its share of the grade.
+
+    Attributes:
+        name: The assignment type's name.
+        weight: The share of the final grade, in percent.
+        drop_count: How many of the lowest scores are dropped.
+    """
+
+    name: str
+    weight: float
+    drop_count: int = 0
+
+
+class ResolvedGradeCutoff(BaseModel):
+    """The lowest grade that earns a label.
+
+    Attributes:
+        label: The grade's label.
+        minimum: The lowest percentage that earns the label.
+    """
+
+    label: str
+    minimum: float
+
+
+class ResolvedGradingPolicy(BaseModel):
+    """How the course is graded, with its texts copied from the storyboard.
+
+    Attributes:
+        assignment_types: The kinds of graded work.
+        cutoffs: The grade cutoffs.
+    """
+
+    assignment_types: list[ResolvedAssignmentType]
+    cutoffs: list[ResolvedGradeCutoff]
+
+
+class CourseChange(BaseModel):
+    """One change a writer applies to a course.
+
+    Attributes:
+        action: What the change does.
+        node_key: The key of the outline node the change is for.
+        kind: The kind of course part the change touches.
+        parent_key: The key of the parent node; None for a section and for course settings.
+        position: The index among the parent's children.
+        title: The node's title.
+        html: The HTML of a text or video component.
+        video_url: The embed URL of a video component, inside the HTML.
+        problem: The problem of a problem component.
+        schedule: The release, due date and grading of a section or subsection.
+        course_details: The course's own details.
+        grading: The course's grading policy.
+        files: The element ids of the images the HTML carries as placeholders.
+        locator: The block an update, move or delete targets; None for an add.
+        parent_locator: An existing parent block; None when the parent is added in the same batch.
+        fingerprint: The fingerprint saved when Sparkth last wrote the block.
+    """
+
+    action: ChangeAction
+    node_key: str
+    kind: CourseNodeKind
+    parent_key: str | None = None
+    position: int | None = None
+    title: str | None = None
+    html: str | None = None
+    video_url: str | None = None
+    problem: ResolvedProblem | None = None
+    schedule: NodeSchedule | None = None
+    course_details: ResolvedCourseDetails | None = None
+    grading: ResolvedGradingPolicy | None = None
+    files: list[str] = []
+    locator: str | None = None
+    parent_locator: str | None = None
+    fingerprint: str | None = None
+
+
+class AppliedChange(BaseModel):
+    """How one change stands once a writer has applied it.
+
+    Attributes:
+        node_key: The key of the outline node the change was for.
+        status: Whether the change was applied, differs from the draft or failed.
+        locator: The block the change created or touched, or None.
+        fingerprint: The fingerprint of the block as written, or None.
+        message: Why the change differs or failed, or None.
+    """
+
+    node_key: str
+    status: AppliedChangeStatus
+    locator: str | None = None
+    fingerprint: str | None = None
+    message: str | None = None
+
+
+class StoryboardResult(BaseModel):
+    """What a storyboard tool reports back to the agent.
+
+    Attributes:
+        course_key: The created course's key, or None.
+        studio_url: The address of the course outline in the authoring app, or None.
+        sections: How many sections were created.
+        subsections: How many subsections were created.
+        units: How many units were created.
+        components: How many components were created.
+        not_created: The node keys whose change failed.
+        differs: The node keys created, but whose draft was changed in the authoring app.
+        open_flags: The flags still open.
+        missing_course_identity: The identity parts the author has not given.
+        requested_lms: The LMS the author named, when no usable course writer builds in it.
+        supported_lms: The LMSs storyboards can be built in for this author, when the agent must choose one.
+        needs_attached_storyboards: Whether no storyboard is attached.
+    """
+
+    course_key: str | None = None
+    studio_url: str | None = None
+    sections: int = 0
+    subsections: int = 0
+    units: int = 0
+    components: int = 0
+    not_created: list[str] = []
+    differs: list[str] = []
+    open_flags: list[StoryboardFlag] = []
+    missing_course_identity: list[Literal["org", "number", "run"]] = []
+    requested_lms: str | None = None
+    supported_lms: list[str] = []
+    needs_attached_storyboards: bool = False
