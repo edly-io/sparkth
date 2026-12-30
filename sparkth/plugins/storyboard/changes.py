@@ -1,0 +1,498 @@
+"""Builds the changes that create a course from an outline."""
+
+# This file was generated with LLM assistance.
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+
+from sparkth.plugins.storyboard.enums import ChangeAction, CourseNodeKind
+from sparkth.plugins.storyboard.lib.schemas import (
+    CitedDate,
+    CitedNumber,
+    CitedText,
+    CourseChange,
+    CourseOutline,
+    CourseSettings,
+    ElementReference,
+    GradingPolicy,
+    NodeSchedule,
+    OutlineComponent,
+    OutlineNode,
+    ProblemComponent,
+    ProblemOption,
+    ProblemSpec,
+    ResolvedAnswer,
+    ResolvedAssignmentType,
+    ResolvedCourseDetails,
+    ResolvedGradeCutoff,
+    ResolvedGradingPolicy,
+    ResolvedItem,
+    ResolvedOption,
+    ResolvedProblem,
+    ResolvedZone,
+    Section,
+    SourcedDate,
+    SourcedNumber,
+    SourcedText,
+    StoryboardFlag,
+    Subsection,
+    TextComponent,
+    Unit,
+    VideoComponent,
+)
+from sparkth.plugins.storyboard.lib.types import RenderedHtml, Storyboard, StoryboardElement
+from sparkth.plugins.storyboard.references import (
+    get_element_or_raise,
+    get_elements_by_id,
+    get_reference_text,
+    get_referenced_element,
+)
+from sparkth.plugins.storyboard.rendering import (
+    get_file_element_ids,
+    get_rendered_html,
+    get_rendered_inline_html,
+    get_video_url_or_none,
+    get_youtube_embed_url_or_none,
+)
+
+
+@dataclass(frozen=True)
+class _Scope:
+    """What building the changes of an outline needs.
+
+    Attributes:
+        elements: The storyboard elements by id.
+        left_out: The keys of the nodes a flag leaves out of the course.
+    """
+
+    elements: Mapping[str, StoryboardElement]
+    left_out: frozenset[str]
+
+    def get_text(self, reference: ElementReference) -> str:
+        """Get the plain text of a reference.
+
+        Args:
+            reference: The reference.
+
+        Returns:
+            The reference's plain text.
+        """
+        return get_reference_text(reference, self.elements)
+
+    def get_html(self, references: Sequence[ElementReference]) -> RenderedHtml:
+        """Get the block HTML of references.
+
+        Args:
+            references: The references.
+
+        Returns:
+            The rendered HTML and the files it needs.
+        """
+        return get_rendered_html(references, self.elements)
+
+    def get_inline_html(self, references: Sequence[ElementReference]) -> str | None:
+        """Get the inline HTML of references joined by `<br/>`, or None when there are none.
+
+        Args:
+            references: The references.
+
+        Returns:
+            The HTML joined by `<br/>`, or None when there are no references.
+        """
+        if not references:
+            return None
+        return "<br/>".join(get_rendered_inline_html(reference, self.elements) for reference in references)
+
+    def get_file_ids(self, references: Sequence[ElementReference]) -> list[str]:
+        """Get the ids of the images the references hold.
+
+        Args:
+            references: The references.
+
+        Returns:
+            The ids of the image elements.
+        """
+        views = [get_referenced_element(reference, self.elements) for reference in references]
+        return list(get_file_element_ids(views))
+
+
+def _get_sourced_text_or_none(cited: CitedText | None, scope: _Scope) -> SourcedText | None:
+    """Get a cited text with the storyboard text that states it.
+
+    Args:
+        cited: The cited value, or None when there is none.
+        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+
+    Returns:
+        The text with its source text, or None when nothing is cited.
+    """
+    if cited is None:
+        return None
+    return SourcedText(value=cited.value, source_text=scope.get_text(cited.source))
+
+
+def _get_sourced_number_or_none(cited: CitedNumber | None, scope: _Scope) -> SourcedNumber | None:
+    """Get a cited number with the storyboard text that states it.
+
+    Args:
+        cited: The cited value, or None when there is none.
+        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+
+    Returns:
+        The number with its source text, or None when nothing is cited.
+    """
+    if cited is None:
+        return None
+    return SourcedNumber(value=cited.value, source_text=scope.get_text(cited.source))
+
+
+def _get_sourced_date_or_none(cited: CitedDate | None, scope: _Scope) -> SourcedDate | None:
+    """Get a cited date with the storyboard text that states it; a date with no time zone is left out.
+
+    Args:
+        cited: The cited value, or None when there is none.
+        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+
+    Returns:
+        The date with its source text, or None when nothing is cited or the date has no time zone.
+    """
+    if cited is None or cited.value.tzinfo is None:
+        return None
+    return SourcedDate(value=cited.value, source_text=scope.get_text(cited.source))
+
+
+def _get_title_or_none(node: OutlineNode, scope: _Scope) -> str | None:
+    """Get a node's title from the storyboard, else its placeholder title, else None.
+
+    Args:
+        node: The outline node.
+        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+
+    Returns:
+        The title's text, the placeholder title, or None when the node has neither.
+    """
+    if node.title is not None:
+        return scope.get_text(node.title)
+    return node.placeholder_title
+
+
+def _get_kept[NodeT: OutlineNode](nodes: Sequence[NodeT], scope: _Scope) -> list[NodeT]:
+    """Get the nodes no flag leaves out.
+
+    Args:
+        nodes: The outline nodes.
+        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+
+    Returns:
+        The nodes whose key is not left out, in order.
+    """
+    return [node for node in nodes if node.key not in scope.left_out]
+
+
+def _create_option(option: ProblemOption, scope: _Scope) -> ResolvedOption:
+    """Create a problem's choice with its text and feedback copied from the storyboard.
+
+    Args:
+        option: The problem option.
+        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+
+    Returns:
+        The option with its text, HTML and feedback.
+    """
+    return ResolvedOption(
+        text=scope.get_text(option.text),
+        html=get_rendered_inline_html(option.text, scope.elements),
+        correct=option.correct,
+        feedback_html=scope.get_inline_html(option.feedback),
+    )
+
+
+def _create_resolved_problem(spec: ProblemSpec, scope: _Scope) -> ResolvedProblem:
+    """Create a problem with every part rendered or copied from the storyboard.
+
+    Args:
+        spec: The problem.
+        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+
+    Returns:
+        The problem with its stem, options, answers, zones, items, hints, explanation and settings.
+    """
+    explanation = scope.get_html(spec.explanation).html if spec.explanation else None
+    return ResolvedProblem(
+        kind=spec.kind,
+        stem_html=scope.get_html(spec.stem).html,
+        options=[_create_option(option, scope) for option in spec.options],
+        answers=[ResolvedAnswer(text=scope.get_text(answer.text)) for answer in spec.answers],
+        tolerance=None if spec.tolerance is None else spec.tolerance.value,
+        zones=[ResolvedZone(key=zone.key, title=scope.get_text(zone.title)) for zone in spec.zones],
+        items=[ResolvedItem(text=scope.get_text(item.text), zone_keys=item.zone_keys) for item in spec.items],
+        hints_html=[scope.get_html([hint]).html for hint in spec.hints],
+        explanation_html=explanation,
+        weight=_get_sourced_number_or_none(spec.weight, scope),
+        attempts=_get_sourced_number_or_none(spec.attempts, scope),
+        show_answer=None if spec.show_answer is None else spec.show_answer.value,
+    )
+
+
+def _get_problem_file_ids(spec: ProblemSpec, scope: _Scope) -> list[str]:
+    """Get the ids of the images a problem's rendered HTML holds.
+
+    Args:
+        spec: The problem.
+        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+
+    Returns:
+        The ids of the image elements, each once.
+    """
+    references = [*spec.stem, *spec.hints, *spec.explanation]
+    for option in spec.options:
+        references.extend([option.text, *option.feedback])
+    return list(dict.fromkeys(scope.get_file_ids(references)))
+
+
+def _create_node_change(
+    node: OutlineNode, kind: CourseNodeKind, parent_key: str | None, position: int, scope: _Scope
+) -> CourseChange:
+    """Create the change that adds a node, holding its place and title.
+
+    Args:
+        node: The outline node.
+        kind: The kind of change.
+        parent_key: The key of the node's parent.
+        position: The index among the kept siblings.
+        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+
+    Returns:
+        The change, without the fields only its kind sets.
+    """
+    return CourseChange(
+        action=ChangeAction.ADD,
+        node_key=node.key,
+        kind=kind,
+        parent_key=parent_key,
+        position=position,
+        title=_get_title_or_none(node, scope),
+    )
+
+
+def _create_component_change(
+    component: OutlineComponent, parent_key: str, position: int, scope: _Scope
+) -> CourseChange:
+    """Create the change that adds a text, video or problem component.
+
+    Args:
+        component: The outline component.
+        parent_key: The key of the node's parent.
+        position: The index among the kept siblings.
+        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+
+    Returns:
+        The change holding the component's HTML, video address or problem.
+    """
+    fields: dict[str, object]
+    if isinstance(component, TextComponent):
+        rendered = scope.get_html(component.content)
+        fields = {"html": rendered.html, "files": list(rendered.file_element_ids)}
+        kind = CourseNodeKind.TEXT
+    elif isinstance(component, VideoComponent):
+        rendered = scope.get_html([component.video])
+        video_url = get_video_url_or_none(get_element_or_raise(component.video, scope.elements))
+        fields = {
+            "html": rendered.html,
+            "video_url": None if video_url is None else get_youtube_embed_url_or_none(video_url),
+            "files": list(rendered.file_element_ids),
+        }
+        kind = CourseNodeKind.VIDEO
+    else:
+        fields = _get_problem_fields(component, scope)
+        kind = CourseNodeKind.PROBLEM
+    change = _create_node_change(component, kind, parent_key, position, scope)
+    return change.model_copy(update=fields)
+
+
+def _get_problem_fields(component: ProblemComponent, scope: _Scope) -> dict[str, object]:
+    """Get the change fields a problem component sets.
+
+    Args:
+        component: The outline component.
+        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+
+    Returns:
+        The `problem` and `files` fields of the change.
+    """
+    return {
+        "problem": _create_resolved_problem(component.problem, scope),
+        "files": _get_problem_file_ids(component.problem, scope),
+    }
+
+
+def _create_unit_changes(units: Sequence[Unit], parent_key: str, scope: _Scope) -> list[CourseChange]:
+    """Create the changes that add units, each followed by its components.
+
+    Args:
+        units: The units.
+        parent_key: The key of the node's parent.
+        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+
+    Returns:
+        The unit changes, each followed by its component changes.
+    """
+    changes: list[CourseChange] = []
+    for position, unit in enumerate(_get_kept(units, scope)):
+        changes.append(_create_node_change(unit, CourseNodeKind.UNIT, parent_key, position, scope))
+        for index, component in enumerate(_get_kept(unit.components, scope)):
+            changes.append(_create_component_change(component, unit.key, index, scope))
+    return changes
+
+
+def _get_schedule_or_none(
+    start: CitedDate | None, due: CitedDate | None, graded_as: CitedText | None, scope: _Scope
+) -> NodeSchedule | None:
+    """Get the schedule of a section or subsection, or None when it sets nothing usable.
+
+    Args:
+        start: When the node is released, or None.
+        due: When the node is due, or None.
+        graded_as: The assignment type the node counts as, or None.
+        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+
+    Returns:
+        The schedule, or None when no part of it is usable.
+    """
+    schedule = NodeSchedule(
+        start=_get_sourced_date_or_none(start, scope),
+        due=_get_sourced_date_or_none(due, scope),
+        graded_as=_get_sourced_text_or_none(graded_as, scope),
+    )
+    return schedule if schedule != NodeSchedule() else None
+
+
+def _create_subsection_changes(subsections: Sequence[Subsection], parent_key: str, scope: _Scope) -> list[CourseChange]:
+    """Create the changes that add subsections, each followed by its units.
+
+    Args:
+        subsections: The subsections.
+        parent_key: The key of the node's parent.
+        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+
+    Returns:
+        The subsection changes, each followed by its unit and component changes.
+    """
+    changes: list[CourseChange] = []
+    for position, subsection in enumerate(_get_kept(subsections, scope)):
+        change = _create_node_change(subsection, CourseNodeKind.SUBSECTION, parent_key, position, scope)
+        schedule = _get_schedule_or_none(subsection.start, subsection.due, subsection.graded_as, scope)
+        changes.append(change.model_copy(update={"schedule": schedule}))
+        changes.extend(_create_unit_changes(subsection.units, subsection.key, scope))
+    return changes
+
+
+def _create_section_changes(sections: Sequence[Section], scope: _Scope) -> list[CourseChange]:
+    """Create the changes that add sections, each followed by its subsections.
+
+    Args:
+        sections: The sections.
+        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+
+    Returns:
+        The section changes, each followed by its subsection, unit and component changes.
+    """
+    changes: list[CourseChange] = []
+    for position, section in enumerate(_get_kept(sections, scope)):
+        change = _create_node_change(section, CourseNodeKind.SECTION, None, position, scope)
+        schedule = _get_schedule_or_none(section.start, None, None, scope)
+        changes.append(change.model_copy(update={"schedule": schedule}))
+        changes.extend(_create_subsection_changes(section.subsections, section.key, scope))
+    return changes
+
+
+def _create_course_details_change_or_none(settings: CourseSettings, scope: _Scope) -> CourseChange | None:
+    """Create the change that sets the course's details, or None when the outline sets none besides the title.
+
+    Args:
+        settings: The course settings.
+        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+
+    Returns:
+        The change, or None when no detail besides the title resolves to a value.
+    """
+    overview = scope.get_html(settings.overview) if settings.overview else None
+    details = ResolvedCourseDetails(
+        start=_get_sourced_date_or_none(settings.start, scope),
+        end=_get_sourced_date_or_none(settings.end, scope),
+        enrollment_start=_get_sourced_date_or_none(settings.enrollment_start, scope),
+        enrollment_end=_get_sourced_date_or_none(settings.enrollment_end, scope),
+        short_description="\n".join(scope.get_text(part) for part in settings.short_description) or None,
+        overview_html=None if overview is None else overview.html,
+        effort=_get_sourced_text_or_none(settings.effort, scope),
+        language=_get_sourced_text_or_none(settings.language, scope),
+        pacing=None if settings.pacing is None else settings.pacing.value,
+    )
+    if details == ResolvedCourseDetails():
+        return None
+    return CourseChange(
+        action=ChangeAction.ADD,
+        node_key="course_details",
+        kind=CourseNodeKind.COURSE_DETAILS,
+        course_details=details,
+        files=[] if overview is None else list(overview.file_element_ids),
+    )
+
+
+def _create_grading_change(grading: GradingPolicy, scope: _Scope) -> CourseChange:
+    """Create the change that sets the course's grading policy.
+
+    Args:
+        grading: The course's grading policy.
+        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+
+    Returns:
+        The change.
+    """
+    policy = ResolvedGradingPolicy(
+        assignment_types=[
+            ResolvedAssignmentType(
+                name=kind.name.value,
+                weight=kind.weight.value,
+                drop_count=0 if kind.drop_count is None else int(kind.drop_count.value),
+            )
+            for kind in grading.assignment_types
+        ],
+        cutoffs=[
+            ResolvedGradeCutoff(label=cutoff.label.value, minimum=cutoff.minimum.value) for cutoff in grading.cutoffs
+        ],
+    )
+    return CourseChange(
+        action=ChangeAction.ADD, node_key="grading_policy", kind=CourseNodeKind.GRADING_POLICY, grading=policy
+    )
+
+
+def get_create_changes(
+    outline: CourseOutline, storyboards: Sequence[Storyboard], flags: Sequence[StoryboardFlag]
+) -> list[CourseChange]:
+    """Get the changes that create a course from an outline, parents before their children.
+
+    - A node a flag names with `node_key`, and everything under it, is left out.
+    - A date with no time zone is left out of its change.
+
+    Args:
+        outline: The outline that passed the fidelity check.
+        storyboards: The storyboards the outline cites.
+        flags: Every flag raised for the outline, the agent's and the check's.
+
+    Returns:
+        The course details and grading changes where the outline sets them, then each kept section, subsection, unit
+        and component depth first.
+
+    Raises:
+        ValueError: A reference names no element, or an excerpt is not in its element's text.
+    """
+    scope = _Scope(get_elements_by_id(storyboards), frozenset(flag.node_key for flag in flags if flag.node_key))
+    changes: list[CourseChange] = []
+    details = _create_course_details_change_or_none(outline.settings, scope)
+    if details is not None:
+        changes.append(details)
+    if outline.grading is not None:
+        changes.append(_create_grading_change(outline.grading, scope))
+    changes.extend(_create_section_changes(outline.sections, scope))
+    return changes

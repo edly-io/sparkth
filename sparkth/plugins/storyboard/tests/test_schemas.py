@@ -111,6 +111,30 @@ def test_a_flag_must_name_a_node_of_the_outline() -> None:
     assert "flag names node key 'nowhere', which the outline does not have" in refusal
 
 
+def test_a_flag_must_name_a_kept_node_of_the_outline() -> None:
+    flag = {"kind": "missing", "message": "No title", "kept_node_key": "nowhere"}
+
+    refusal = _get_refusal(lambda: _create_outline(flags=[flag]))
+
+    assert "flag names kept node key 'nowhere', which the outline does not have" in refusal
+
+
+def test_a_flag_may_name_a_kept_node_of_the_outline() -> None:
+    flag = {"kind": "missing", "message": "No title", "kept_node_key": "u1"}
+
+    outline = _create_outline(flags=[flag])
+
+    assert (outline.flags[0].kept_node_key, outline.flags[0].node_key) == ("u1", None)
+
+
+def test_a_flag_refuses_both_a_node_key_and_a_kept_node_key() -> None:
+    flag = {"kind": "missing", "message": "No", "node_key": "u1", "kept_node_key": "s1"}
+
+    refusal = _get_refusal(lambda: _create_outline(flags=[flag]))
+
+    assert "set node_key or kept_node_key, not both" in refusal
+
+
 def test_a_flag_may_name_a_node_of_the_outline() -> None:
     flag = {"kind": "missing", "message": "No due date", "node_key": "u1"}
 

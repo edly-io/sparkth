@@ -160,3 +160,16 @@ class CreatedCourse:
     course_key: str
     url: str
     hidden_from_learners: bool
+
+
+@dataclass(frozen=True)
+class RenderedHtml:
+    """The HTML rendered from storyboard elements, with the files it needs.
+
+    Attributes:
+        html: The HTML, with each image as a placeholder `src` until the uploaded file's path replaces it.
+        file_element_ids: The ids of the image elements the HTML holds placeholders for, in order, each once.
+    """
+
+    html: str
+    file_element_ids: tuple[str, ...] = ()

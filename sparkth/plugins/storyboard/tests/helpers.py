@@ -1,9 +1,12 @@
-"""Stub storyboard readers shared by the storyboard plugin's tests."""
+"""Stub storyboard readers and storyboard builders shared by the storyboard plugin's tests."""
 
 from collections.abc import Awaitable, Callable
+from typing import Any
 
+from sparkth.plugins.storyboard.enums import ElementKind
 from sparkth.plugins.storyboard.lib.hooks import StoryboardReader
-from sparkth.plugins.storyboard.lib.types import CourseFile, Storyboard, StoryboardElement
+from sparkth.plugins.storyboard.lib.schemas import CourseOutline, ElementReference
+from sparkth.plugins.storyboard.lib.types import CourseFile, Storyboard, StoryboardElement, TextRun
 
 
 def get_stub_external_id(link: str) -> str | None:
@@ -44,3 +47,214 @@ def create_stub_reader(
         The stub reader.
     """
     return StoryboardReader(name, label, get_external_id_or_none, get_title, get_stub_storyboard, get_stub_course_file)
+
+
+def create_element(
+    element_id: str,
+    text: str = "",
+    kind: ElementKind = ElementKind.PARAGRAPH,
+    runs: tuple[TextRun, ...] | None = None,
+    **fields: Any,
+) -> StoryboardElement:
+    """Create a storyboard element.
+
+    Args:
+        element_id: The element's id, such as `12.7`.
+        text: The element's text, held in one plain run; ignored when `runs` is given.
+        kind: What the element is.
+        runs: The element's styled runs, when it needs more than one plain run.
+        **fields: Any other field of the element, such as `level`, `children` or `url`.
+
+    Returns:
+        The element.
+    """
+    if runs is None:
+        runs = (TextRun(text),) if text else ()
+    return StoryboardElement(element_id, kind, runs, **fields)
+
+
+def create_storyboard(*extra_elements: StoryboardElement, document_id: int = 12, **fields: Any) -> Storyboard:
+    """Create the storyboard of the plants course, with any further elements after its own.
+
+    It holds the course title (12.1), the titles of a section, a subsection and a unit (12.2 to 12.4), one
+    paragraph of text (12.5) and the sentence that dates the section (12.6).
+
+    Args:
+        *extra_elements: The elements to put after the storyboard's own.
+        document_id: The id of the attached document.
+        **fields: Any other field of the storyboard, such as `unaccepted_suggestions`.
+
+    Returns:
+        The storyboard, at revision `rev-1`.
+    """
+    prefix = f"{document_id}."
+    elements = (
+        create_element(f"{prefix}1", "Plants", ElementKind.HEADING, level=0),
+        create_element(f"{prefix}2", "Week 1", ElementKind.HEADING, level=1),
+        create_element(f"{prefix}3", "Leaves", ElementKind.HEADING, level=2),
+        create_element(f"{prefix}4", "Light", ElementKind.HEADING, level=3),
+        create_element(f"{prefix}5", "Plants make glucose."),
+        create_element(f"{prefix}6", "Week 1 starts on 1 March 2026."),
+    )
+    return Storyboard(document_id, "Plants", "rev-1", elements + extra_elements, **fields)
+
+
+def create_outline_data() -> dict[str, Any]:
+    """Create the outline data of the plants course, which holds every storyboard element of `create_storyboard`.
+
+    Returns:
+        The data, to change and then validate with `create_outline`.
+    """
+    unit = {
+        "key": "unit-1",
+        "title": {"element_id": "12.4"},
+        "components": [{"key": "text-1", "type": "text", "content": [{"element_id": "12.5"}]}],
+    }
+    subsection = {"key": "subsection-1", "title": {"element_id": "12.3"}, "units": [unit]}
+    section = {
+        "key": "section-1",
+        "title": {"element_id": "12.2"},
+        "subsections": [subsection],
+        "start": {"value": "2026-03-01T00:00:00+00:00", "source": {"element_id": "12.6"}},
+    }
+    return {
+        "writer": "openedx",
+        "storyboard_revisions": [{"document_id": 12, "revision": "rev-1"}],
+        "settings": {"title": {"element_id": "12.1"}},
+        "sections": [section],
+    }
+
+
+def create_outline(data: dict[str, Any] | None = None) -> CourseOutline:
+    """Create a validated course outline.
+
+    Args:
+        data: The outline data; the plants course's when None.
+
+    Returns:
+        The outline.
+    """
+    return CourseOutline.model_validate(create_outline_data() if data is None else data)
+
+
+def get_first_unit(data: dict[str, Any]) -> dict[str, Any]:
+    """Get the first unit of the first subsection of outline data, so a test can change it in place.
+
+    Args:
+        data: The outline data.
+
+    Returns:
+        The unit's data.
+    """
+    unit: dict[str, Any] = data["sections"][0]["subsections"][0]["units"][0]
+    return unit
+
+
+def get_first_component(data: dict[str, Any]) -> dict[str, Any]:
+    """Get the first component of the first unit of outline data, so a test can change it in place.
+
+    Args:
+        data: The outline data.
+
+    Returns:
+        The component's data.
+    """
+    component: dict[str, Any] = get_first_unit(data)["components"][0]
+    return component
+
+
+def create_reference_data(element_id: str) -> dict[str, str]:
+    """Create the data of a reference to a whole element.
+
+    Args:
+        element_id: The element's id, such as `12.7`.
+
+    Returns:
+        The reference's data.
+    """
+    return {"element_id": element_id}
+
+
+def create_problem_elements() -> list[StoryboardElement]:
+    """Create the elements 12.7 to 12.15 that the problem of `create_problem_data` is made of.
+
+    Returns:
+        The elements, to put after the storyboard's own.
+    """
+    return [
+        create_element("12.7", "Which gas do plants take in?"),
+        create_element("12.8", "Carbon dioxide"),
+        create_element("12.9", "Oxygen"),
+        create_element("12.10", "Right!"),
+        create_element("12.11", "Think again."),
+        create_element("12.12", "Worth 2 points."),
+        create_element("12.13", "3 tries."),
+        create_element("12.14", "Look at the leaf."),
+        create_element("12.15", "It is the raw material."),
+    ]
+
+
+def create_problem_data() -> dict[str, Any]:
+    """Create the data of a single select problem component with two options, a hint and an explanation.
+
+    Returns:
+        The component's data, which cites the elements 12.7 to 12.15.
+    """
+    return {
+        "key": "problem-1",
+        "type": "problem",
+        "problem": {
+            "kind": "single_select",
+            "stem": [create_reference_data("12.7")],
+            "options": [
+                {
+                    "text": create_reference_data("12.8"),
+                    "correct": True,
+                    "correct_source": create_reference_data("12.8"),
+                    "feedback": [create_reference_data("12.10")],
+                },
+                {
+                    "text": create_reference_data("12.9"),
+                    "correct": False,
+                    "feedback": [create_reference_data("12.11")],
+                },
+            ],
+            "hints": [create_reference_data("12.14")],
+            "explanation": [create_reference_data("12.15")],
+            "weight": {"value": 2, "source": create_reference_data("12.12")},
+            "attempts": {"value": 3, "source": create_reference_data("12.13")},
+            "show_answer": {"value": "after_attempt", "source": create_reference_data("12.13")},
+        },
+    }
+
+
+def create_reference(element_id: str, excerpt: str | None = None) -> ElementReference:
+    """Create a reference to an element, or to an excerpt of it.
+
+    Args:
+        element_id: The element's id, such as `12.7`.
+        excerpt: The part of the element's text the reference holds, or None for the whole element.
+
+    Returns:
+        The reference.
+    """
+    return ElementReference(element_id=element_id, excerpt=excerpt)
+
+
+def create_cell(element_id: str, row: int, column: int, text: str, **fields: Any) -> StoryboardElement:
+    """Create a table cell that holds one paragraph.
+
+    Args:
+        element_id: The cell's id; the paragraph's id is that followed by `.p`.
+        row: The cell's row, from 0.
+        column: The cell's column, from 0.
+        text: The paragraph's text.
+        **fields: Any other field of the cell, such as `row_span`.
+
+    Returns:
+        The cell.
+    """
+    paragraph = create_element(f"{element_id}.p", text)
+    return create_element(
+        element_id, kind=ElementKind.TABLE_CELL, children=(paragraph,), row=row, column=column, **fields
+    )

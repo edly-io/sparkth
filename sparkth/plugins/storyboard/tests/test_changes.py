@@ -1,0 +1,294 @@
+from collections.abc import Sequence
+from typing import Any
+
+from sparkth.plugins.storyboard.changes import get_create_changes
+from sparkth.plugins.storyboard.enums import ChangeAction, CourseNodeKind, ElementKind, FlagKind, ProblemKind
+from sparkth.plugins.storyboard.lib.schemas import CourseChange, StoryboardFlag
+from sparkth.plugins.storyboard.lib.types import StoryboardElement
+from sparkth.plugins.storyboard.tests.helpers import (
+    create_element,
+    create_outline,
+    create_outline_data,
+    create_problem_data,
+    create_problem_elements,
+    create_reference_data,
+    create_storyboard,
+    get_first_component,
+    get_first_unit,
+)
+
+
+def _get_changes(
+    data: dict[str, Any] | None = None, flags: Sequence[StoryboardFlag] = (), *extra: StoryboardElement
+) -> list[CourseChange]:
+    return get_create_changes(create_outline(data), [create_storyboard(*extra)], flags)
+
+
+def test_create_changes_follow_the_outline_depth_first() -> None:
+    changes = _get_changes()
+
+    assert [(c.node_key, c.kind, c.parent_key, c.position) for c in changes] == [
+        ("section-1", CourseNodeKind.SECTION, None, 0),
+        ("subsection-1", CourseNodeKind.SUBSECTION, "section-1", 0),
+        ("unit-1", CourseNodeKind.UNIT, "subsection-1", 0),
+        ("text-1", CourseNodeKind.TEXT, "unit-1", 0),
+    ]
+    assert {c.action for c in changes} == {ChangeAction.ADD}
+
+
+def test_create_changes_hold_titles_and_the_text_html() -> None:
+    changes = {change.node_key: change for change in _get_changes()}
+
+    assert changes["section-1"].title == "Week 1"
+    assert changes["unit-1"].title == "Light"
+    assert changes["text-1"].html == "<p>Plants make glucose.</p>"
+    assert changes["text-1"].files == []
+
+
+def test_a_placeholder_title_is_used_when_the_storyboard_gives_none() -> None:
+    data = create_outline_data()
+    data["sections"][0]["subsections"][0]["units"][0].update(title=None, placeholder_title="Unit 3")
+
+    assert {c.node_key: c.title for c in _get_changes(data)}["unit-1"] == "Unit 3"
+
+
+def test_a_section_change_carries_its_start_date_and_where_it_comes_from() -> None:
+    schedule = _get_changes()[0].schedule
+
+    assert schedule is not None and schedule.start is not None
+    assert schedule.start.value.isoformat() == "2026-03-01T00:00:00+00:00"
+    assert schedule.start.source_text == "Week 1 starts on 1 March 2026."
+
+
+def test_a_subsection_change_carries_its_grading_and_due_date() -> None:
+    data = create_outline_data()
+    subsection = data["sections"][0]["subsections"][0]
+    subsection["graded_as"] = {"value": "Homework", "source": {"element_id": "12.5", "excerpt": "glucose"}}
+    subsection["due"] = {"value": "2026-04-01T12:00:00Z", "source": {"element_id": "12.6"}}
+    data["grading"] = {
+        "assignment_types": [
+            {
+                "name": {"value": "Homework", "source": {"element_id": "12.5"}},
+                "weight": {"value": 100, "source": {"element_id": "12.5"}},
+            }
+        ],
+        "cutoffs": [],
+    }
+
+    schedule = {c.node_key: c for c in _get_changes(data)}["subsection-1"].schedule
+
+    assert schedule is not None and schedule.due is not None and schedule.graded_as is not None
+    assert schedule.graded_as.value == "Homework"
+    assert schedule.graded_as.source_text == "glucose"
+    assert schedule.due.source_text == "Week 1 starts on 1 March 2026."
+
+
+def test_a_section_without_a_date_has_no_schedule() -> None:
+    data = create_outline_data()
+    del data["sections"][0]["start"]
+
+    assert _get_changes(data)[0].schedule is None
+
+
+def test_a_naive_date_is_left_out_of_its_change() -> None:
+    data = create_outline_data()
+    data["sections"][0]["start"]["value"] = "2026-03-01T00:00:00"
+
+    assert _get_changes(data)[0].schedule is None
+
+
+def test_a_flagged_node_and_its_children_are_left_out() -> None:
+    flag = StoryboardFlag(kind=FlagKind.UNSUPPORTED, message="No", node_key="unit-1")
+
+    assert [c.node_key for c in _get_changes(None, [flag])] == ["section-1", "subsection-1"]
+
+
+def test_a_flag_on_a_kept_node_leaves_nothing_out() -> None:
+    flag = StoryboardFlag(kind=FlagKind.MISSING, message="Placeholder", kept_node_key="unit-1")
+
+    assert [c.node_key for c in _get_changes(None, [flag])] == ["section-1", "subsection-1", "unit-1", "text-1"]
+
+
+def test_positions_count_only_the_kept_siblings() -> None:
+    data = create_outline_data()
+    unit = get_first_unit(data)
+    data["sections"][0]["subsections"][0]["units"] = [
+        {**unit, "key": "unit-a"},
+        {**unit, "key": "unit-b", "components": []},
+        {**unit, "key": "unit-c", "components": []},
+    ]
+    flag = StoryboardFlag(kind=FlagKind.UNSUPPORTED, message="No", node_key="unit-b")
+
+    units = [c for c in _get_changes(data, [flag]) if c.kind == CourseNodeKind.UNIT]
+
+    assert [(c.node_key, c.position) for c in units] == [("unit-a", 0), ("unit-c", 1)]
+
+
+def test_course_details_are_a_change_only_when_a_setting_besides_the_title_is_set() -> None:
+    assert "course_details" not in [c.node_key for c in _get_changes()]
+
+    data = create_outline_data()
+    data["settings"]["short_description"] = [{"element_id": "12.5", "excerpt": "Plants"}]
+    data["settings"]["overview"] = [{"element_id": "12.5"}]
+    data["settings"]["language"] = {"value": "en", "source": {"element_id": "12.5"}}
+    data["settings"]["start"] = {"value": "2026-03-01T00:00:00Z", "source": {"element_id": "12.6"}}
+    changes = _get_changes(data)
+
+    assert changes[0].node_key == "course_details"
+    assert changes[0].kind == CourseNodeKind.COURSE_DETAILS
+    details = changes[0].course_details
+    assert details is not None
+    assert details.short_description == "Plants"
+    assert details.overview_html == "<p>Plants make glucose.</p>"
+    assert details.language is not None and details.language.value == "en"
+    assert details.start is not None and details.start.source_text == "Week 1 starts on 1 March 2026."
+
+
+def test_a_naive_course_start_is_left_out_of_the_details() -> None:
+    data = create_outline_data()
+    data["settings"]["start"] = {"value": "2026-03-01T00:00:00", "source": {"element_id": "12.6"}}
+    data["settings"]["effort"] = {"value": "Plants", "source": {"element_id": "12.5", "excerpt": "Plants"}}
+
+    details = _get_changes(data)[0].course_details
+
+    assert details is not None and details.start is None
+    assert details.effort is not None
+
+
+def test_a_grading_policy_is_a_change_ahead_of_the_sections() -> None:
+    data = create_outline_data()
+    data["grading"] = {
+        "assignment_types": [
+            {
+                "name": {"value": "Homework", "source": {"element_id": "12.5", "excerpt": "Plants"}},
+                "weight": {"value": 40, "source": {"element_id": "12.5"}},
+                "drop_count": {"value": 1, "source": {"element_id": "12.5"}},
+            }
+        ],
+        "cutoffs": [
+            {
+                "label": {"value": "Pass", "source": {"element_id": "12.5"}},
+                "minimum": {"value": 60, "source": {"element_id": "12.5"}},
+            }
+        ],
+    }
+
+    changes = _get_changes(data)
+    grading = changes[0].grading
+
+    assert (changes[0].node_key, changes[0].kind) == ("grading_policy", CourseNodeKind.GRADING_POLICY)
+    assert grading is not None
+    assert [(a.name, a.weight, a.drop_count) for a in grading.assignment_types] == [("Homework", 40, 1)]
+    assert [(c.label, c.minimum) for c in grading.cutoffs] == [("Pass", 60)]
+
+
+def test_the_grading_change_comes_after_the_course_details() -> None:
+    data = create_outline_data()
+    data["settings"]["overview"] = [{"element_id": "12.5"}]
+    data["grading"] = {"assignment_types": [], "cutoffs": []}
+
+    assert [c.node_key for c in _get_changes(data)[:2]] == ["course_details", "grading_policy"]
+
+
+def test_a_video_component_holds_its_iframe_and_embed_url() -> None:
+    video = create_element("12.7", "Watch", ElementKind.VIDEO_LINK, url="https://youtu.be/abc123?t=90")
+    data = create_outline_data()
+    get_first_unit(data)["components"] = [{"key": "video-1", "type": "video", "video": {"element_id": "12.7"}}]
+
+    change = {c.node_key: c for c in _get_changes(data, (), video)}["video-1"]
+
+    assert change.kind == CourseNodeKind.VIDEO
+    assert change.video_url == "https://www.youtube.com/embed/abc123?start=90"
+    assert change.html is not None and f'src="{change.video_url}"' in change.html
+
+
+def test_a_video_that_is_not_youtube_has_no_embed_url() -> None:
+    video = create_element("12.7", "Watch", ElementKind.VIDEO_LINK, url="https://vimeo.com/1")
+    data = create_outline_data()
+    get_first_unit(data)["components"] = [{"key": "video-1", "type": "video", "video": {"element_id": "12.7"}}]
+
+    change = {c.node_key: c for c in _get_changes(data, (), video)}["video-1"]
+
+    assert change.video_url is None
+    assert change.html == '<p><a href="https://vimeo.com/1">Watch</a></p>'
+
+
+def test_a_text_component_lists_the_files_of_its_images() -> None:
+    image = create_element("12.7", kind=ElementKind.IMAGE, alt_text="Leaf")
+    data = create_outline_data()
+    get_first_component(data)["content"].append({"element_id": "12.7"})
+
+    change = {c.node_key: c for c in _get_changes(data, (), image)}["text-1"]
+
+    assert change.files == ["12.7"]
+    assert change.html == '<p>Plants make glucose.</p><img src="sparkth-file:12.7" alt="Leaf"/>'
+
+
+def test_a_problem_component_holds_every_part_rendered() -> None:
+    data = create_outline_data()
+    get_first_unit(data)["components"] = [create_problem_data()]
+
+    change = {c.node_key: c for c in _get_changes(data, (), *create_problem_elements())}["problem-1"]
+    problem = change.problem
+
+    assert change.kind == CourseNodeKind.PROBLEM and change.title is None
+    assert problem is not None and problem.kind == ProblemKind.SINGLE_SELECT
+    assert problem.stem_html == "<p>Which gas do plants take in?</p>"
+    assert [(o.text, o.html, o.correct, o.feedback_html) for o in problem.options] == [
+        ("Carbon dioxide", "Carbon dioxide", True, "Right!"),
+        ("Oxygen", "Oxygen", False, "Think again."),
+    ]
+    assert problem.hints_html == ["<p>Look at the leaf.</p>"]
+    assert problem.explanation_html == "<p>It is the raw material.</p>"
+    assert problem.weight is not None and (problem.weight.value, problem.weight.source_text) == (2, "Worth 2 points.")
+    assert problem.attempts is not None and (problem.attempts.value, problem.attempts.source_text) == (
+        3,
+        "3 tries.",
+    )
+    assert problem.show_answer is not None and problem.show_answer.value == "after_attempt"
+
+
+def test_input_and_drag_and_drop_problems_hold_their_parts_as_reference_text() -> None:
+    numerical = {
+        "key": "problem-1",
+        "type": "problem",
+        "problem": {
+            "kind": "numerical_input",
+            "stem": [create_reference_data("12.7")],
+            "answers": [{"text": create_reference_data("12.8")}],
+            "tolerance": {"value": "5%", "source": create_reference_data("12.9")},
+        },
+    }
+    drag = {
+        "key": "problem-2",
+        "type": "problem",
+        "problem": {
+            "kind": "drag_and_drop",
+            "stem": [create_reference_data("12.7")],
+            "zones": [{"key": "z", "title": create_reference_data("12.8")}],
+            "items": [{"text": create_reference_data("12.9"), "zone_keys": ["z"]}],
+        },
+    }
+    data = create_outline_data()
+    get_first_unit(data)["components"] = [numerical, drag]
+
+    changes = {c.node_key: c.problem for c in _get_changes(data, (), *create_problem_elements())}
+    numerical_problem, drag_problem = changes["problem-1"], changes["problem-2"]
+
+    assert numerical_problem is not None and drag_problem is not None
+    assert [a.text for a in numerical_problem.answers] == ["Carbon dioxide"]
+    assert numerical_problem.tolerance == "5%"
+    assert [(z.key, z.title) for z in drag_problem.zones] == [("z", "Carbon dioxide")]
+    assert [(i.text, i.zone_keys) for i in drag_problem.items] == [("Oxygen", ["z"])]
+
+
+def test_a_problem_lists_the_files_of_the_images_in_its_stem() -> None:
+    image = create_element("12.16", kind=ElementKind.IMAGE, alt_text="Leaf")
+    problem = create_problem_data()
+    problem["problem"]["stem"].append({"element_id": "12.16"})
+    data = create_outline_data()
+    get_first_unit(data)["components"] = [problem]
+
+    change = {c.node_key: c for c in _get_changes(data, (), *create_problem_elements(), image)}["problem-1"]
+
+    assert change.files == ["12.16"]

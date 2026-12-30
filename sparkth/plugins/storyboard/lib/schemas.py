@@ -173,6 +173,7 @@ class StoryboardFlag(BaseModel):
         message: What the author needs to know, in the agent's words.
         references: The storyboard elements the flag is about.
         node_key: The key of the outline node the flag leaves out of the course, or None.
+        kept_node_key: The key of the outline node the flag is about while the node stays in the course, or None.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -181,8 +182,29 @@ class StoryboardFlag(BaseModel):
     message: str = Field(min_length=1, description="What the author needs to know, in your words.")
     references: list[ElementReference] = Field(default=[], description="The elements the flag is about.")
     node_key: str | None = Field(
-        default=None, description="The key of the outline node this flag leaves out of the course, if any."
+        default=None,
+        description="The key of the outline node this flag leaves out of the course, if any. Set at most one of "
+        "node_key and kept_node_key.",
     )
+    kept_node_key: str | None = Field(
+        default=None,
+        description="The key of the outline node this flag is about and keeps in the course, if any. Set at most "
+        "one of node_key and kept_node_key.",
+    )
+
+    @model_validator(mode="after")
+    def _check_one_node_key(self) -> Self:
+        """Check that the flag does not both leave a node out and keep a node.
+
+        Returns:
+            The flag, unchanged.
+
+        Raises:
+            ValueError: The flag has both a node key and a kept node key.
+        """
+        if self.node_key is not None and self.kept_node_key is not None:
+            raise ValueError("set node_key or kept_node_key, not both")
+        return self
 
 
 class Instruction(BaseModel):
@@ -674,7 +696,7 @@ class GradingPolicy(BaseModel):
     cutoffs: list[GradeCutoff] = Field(description="The grade cutoffs.")
 
 
-def _get_nodes(sections: list[Section]) -> list[OutlineNode]:
+def get_nodes(sections: list[Section]) -> list[OutlineNode]:
     """Get every node of the sections, in outline order.
 
     Args:
@@ -764,7 +786,7 @@ def _check_node_keys_unique(outline: CourseOutline) -> None:
         ValueError: A node key is used twice.
     """
     seen: set[str] = set()
-    for node in _get_nodes(outline.sections):
+    for node in get_nodes(outline.sections):
         if node.key in seen:
             raise ValueError(f"node key '{node.key}' is used twice")
         seen.add(node.key)
@@ -777,12 +799,14 @@ def _check_flags_name_nodes(outline: CourseOutline) -> None:
         outline: The outline to check.
 
     Raises:
-        ValueError: A flag names a node key the outline does not have.
+        ValueError: A flag names a node key or a kept node key the outline does not have.
     """
-    keys = {node.key for node in _get_nodes(outline.sections)}
+    keys = {node.key for node in get_nodes(outline.sections)}
     for flag in outline.flags:
         if flag.node_key is not None and flag.node_key not in keys:
             raise ValueError(f"flag names node key '{flag.node_key}', which the outline does not have")
+        if flag.kept_node_key is not None and flag.kept_node_key not in keys:
+            raise ValueError(f"flag names kept node key '{flag.kept_node_key}', which the outline does not have")
 
 
 def _check_instructions_listed(outline: CourseOutline) -> None:
@@ -795,7 +819,7 @@ def _check_instructions_listed(outline: CourseOutline) -> None:
         ValueError: A node cites an instruction the outline does not list.
     """
     listed = {instruction.element_id for instruction in outline.instructions}
-    for node in _get_nodes(outline.sections):
+    for node in get_nodes(outline.sections):
         if node.instruction_id is not None and node.instruction_id not in listed:
             raise ValueError(
                 f"node '{node.key}' cites instruction '{node.instruction_id}', which the outline does not list"
