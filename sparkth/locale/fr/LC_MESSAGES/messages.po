@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sparkth 0.1.11\n"
 "Report-Msgid-Bugs-To: https://github.com/edly-io/sparkth/issues\n"
-"POT-Creation-Date: 2026-10-20 11:57+0800\n"
+"POT-Creation-Date: 2026-12-30 16:10+0500\n"
 "PO-Revision-Date: 2026-08-14 07:25+0500\n"
 "Last-Translator: Hamza Shafique <hamza.shafique1@arbisoft.com>\n"
 "Language: fr\n"
@@ -18,11 +18,11 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
 
-#: sparkth/api/v1/auth.py:80
+#: sparkth/api/v1/auth.py:81
 msgid "Registration is currently disabled"
 msgstr "Les inscriptions sont actuellement désactivées"
 
-#: sparkth/api/v1/auth.py:86
+#: sparkth/api/v1/auth.py:87
 msgid ""
 "This email address is not authorized to register. Contact an "
 "administrator."
@@ -30,11 +30,11 @@ msgstr ""
 "Cette adresse e-mail n'est pas autorisée à s'inscrire. Contactez un "
 "administrateur."
 
-#: sparkth/api/v1/auth.py:91
+#: sparkth/api/v1/auth.py:92
 msgid "Username already registered"
 msgstr "Ce nom d'utilisateur est déjà enregistré"
 
-#: sparkth/api/v1/auth.py:96
+#: sparkth/api/v1/auth.py:97
 msgid "Email already registered"
 msgstr "Cette adresse e-mail est déjà enregistrée"
 
@@ -42,51 +42,52 @@ msgstr "Cette adresse e-mail est déjà enregistrée"
 msgid "Incorrect username or password"
 msgstr "Nom d'utilisateur ou mot de passe incorrect"
 
-#: sparkth/api/v1/user_plugins.py:128
-#: sparkth/api/v1/user_plugins.py:215 sparkth/api/v1/user_plugins.py:249
-msgid "User not authenticated."
-msgstr "Utilisateur non authentifié."
-
-#: sparkth/api/v1/file_upload/routes.py:46
-msgid "Only .txt and .pdf files are supported"
-msgstr "Seuls les fichiers .txt et .pdf sont pris en charge"
-
-#: sparkth/api/v1/file_upload/routes.py:55
-msgid "File size exceeds {limit_kb} KB limit"
-msgstr "Le fichier dépasse la limite de {limit_kb} Ko"
-
-#: sparkth/api/v1/file_upload/routes.py:69
-msgid "No text could be read from this file"
-msgstr "Aucun texte n'a pu être lu dans ce fichier"
-
-#: sparkth/api/v1/file_upload/routes.py:65
-msgid "Unsupported file type"
-msgstr "Type de fichier non pris en charge"
-
-#: sparkth/api/v1/llm.py:98
-msgid "Empty body. Nothing to update."
-msgstr "Corps vide. Rien à mettre à jour."
-
-#: sparkth/api/v1/llm.py:179
+#: sparkth/api/v1/llm.py:63 sparkth/api/v1/llm.py:229
 msgid "LLM config not found"
 msgstr "Configuration LLM introuvable"
 
-#: sparkth/api/v1/user_plugins.py:50
+#: sparkth/api/v1/llm.py:136
+msgid "Empty body. Nothing to update."
+msgstr "Corps vide. Rien à mettre à jour."
+
+#: sparkth/api/v1/file_upload/routes.py:45
+msgid "Only .txt and .pdf files are supported"
+msgstr "Seuls les fichiers .txt et .pdf sont pris en charge"
+
+#: sparkth/api/v1/file_upload/routes.py:52
+#, python-brace-format
+msgid "File size exceeds {limit_kb} KB limit"
+msgstr "Le fichier dépasse la limite de {limit_kb} Ko"
+
+#: sparkth/api/v1/file_upload/routes.py:62
+msgid "Unsupported file type"
+msgstr "Type de fichier non pris en charge"
+
+#: sparkth/api/v1/file_upload/routes.py:66
+msgid "No text could be read from this file"
+msgstr "Aucun texte n'a pu être lu dans ce fichier"
+
+#: sparkth/api/v1/plugins/routes.py:27
 #, python-brace-format
 msgid "Plugin '{name}' not found"
 msgstr "Plugin '{name}' introuvable"
 
-#: sparkth/api/v1/user_plugins.py:63
+#: sparkth/api/v1/plugins/routes.py:40
 #, python-brace-format
 msgid "Plugin '{name}' is not enabled"
 msgstr "Le plugin '{name}' n'est pas activé"
 
-#: sparkth/api/v1/user_plugins.py:137
+#: sparkth/api/v1/plugins/routes.py:110 sparkth/api/v1/plugins/routes.py:198
+#: sparkth/api/v1/plugins/routes.py:251
+msgid "User not authenticated."
+msgstr "Utilisateur non authentifié."
+
+#: sparkth/api/v1/plugins/routes.py:119
 #, python-brace-format
 msgid "Plugin '{name}' is already configured"
 msgstr "Le plugin '{name}' est déjà configuré"
 
-#: sparkth/api/v1/user/routes.py:50 sparkth/lib/auth.py:180
+#: sparkth/api/v1/user/routes.py:35 sparkth/lib/auth.py:170
 msgid "User not found"
 msgstr "Utilisateur introuvable"
 
@@ -106,9 +107,241 @@ msgstr "Utilisateurs actifs"
 msgid "Signups"
 msgstr "Inscriptions"
 
-#: sparkth/core/permissions/__init__.py:117
+#: sparkth/core/permissions/__init__.py:174
 msgid "Permission denied"
 msgstr "Permission refusée"
+
+#: sparkth/core/permissions/__init__.py:329
+msgid "Users & access"
+msgstr "Utilisateurs et accès"
+
+#: sparkth/core/permissions/__init__.py:330
+msgid "Registration whitelist"
+msgstr "Liste d'inscription autorisée"
+
+#: sparkth/core/permissions/__init__.py:331
+msgid "Analytics & audit"
+msgstr "Analytique et audit"
+
+#: sparkth/core/permissions/__init__.py:332
+msgid "AI keys"
+msgstr "Clés d'IA"
+
+#: sparkth/core/permissions/__init__.py:333
+msgid "Plugins & files"
+msgstr "Plugins et fichiers"
+
+#: sparkth/core/permissions/__init__.py:338
+msgid "See the whitelist"
+msgstr "Voir la liste autorisée"
+
+#: sparkth/core/permissions/__init__.py:339
+msgid "View which emails and domains may sign up."
+msgstr "Voir quels e-mails et domaines peuvent s'inscrire."
+
+#: sparkth/core/permissions/__init__.py:345
+msgid "Add to the whitelist"
+msgstr "Ajouter à la liste autorisée"
+
+#: sparkth/core/permissions/__init__.py:346
+msgid "Let a new email or domain sign up."
+msgstr "Autoriser un nouvel e-mail ou domaine à s'inscrire."
+
+#: sparkth/core/permissions/__init__.py:352
+msgid "Remove from the whitelist"
+msgstr "Retirer de la liste autorisée"
+
+#: sparkth/core/permissions/__init__.py:353
+msgid "Stop an email or domain from signing up."
+msgstr "Empêcher un e-mail ou un domaine de s'inscrire."
+
+#: sparkth/core/permissions/__init__.py:363
+msgid "Create roles"
+msgstr "Créer des rôles"
+
+#: sparkth/core/permissions/__init__.py:364
+msgid "Add new roles."
+msgstr "Ajouter de nouveaux rôles."
+
+#: sparkth/core/permissions/__init__.py:371
+msgid "See roles"
+msgstr "Voir les rôles"
+
+#: sparkth/core/permissions/__init__.py:372
+msgid "Open the list of roles, what each one allows and who holds it."
+msgstr "Ouvrir la liste des rôles, ce que chacun permet et qui le détient."
+
+#: sparkth/core/permissions/__init__.py:379
+msgid "Edit roles"
+msgstr "Modifier les rôles"
+
+#: sparkth/core/permissions/__init__.py:380
+msgid "Rename roles and change their permissions."
+msgstr "Renommer les rôles et modifier leurs autorisations."
+
+#: sparkth/core/permissions/__init__.py:387
+msgid "Delete roles"
+msgstr "Supprimer des rôles"
+
+#: sparkth/core/permissions/__init__.py:388
+msgid "Delete custom roles and take them away from everyone."
+msgstr "Supprimer des rôles personnalisés et les retirer à tout le monde."
+
+#: sparkth/core/permissions/__init__.py:395
+msgid "Give roles"
+msgstr "Attribuer des rôles"
+
+#: sparkth/core/permissions/__init__.py:396
+msgid "Give a role to people or groups."
+msgstr "Attribuer un rôle à des personnes ou à des groupes."
+
+#: sparkth/core/permissions/__init__.py:403
+msgid "Take roles away"
+msgstr "Retirer des rôles"
+
+#: sparkth/core/permissions/__init__.py:404
+msgid "Take a role away from people or groups."
+msgstr "Retirer un rôle à des personnes ou à des groupes."
+
+#: sparkth/core/permissions/__init__.py:414
+msgid "Create groups"
+msgstr "Créer des groupes"
+
+#: sparkth/core/permissions/__init__.py:415
+msgid "Add new groups."
+msgstr "Ajouter de nouveaux groupes."
+
+#: sparkth/core/permissions/__init__.py:421
+msgid "See groups"
+msgstr "Voir les groupes"
+
+#: sparkth/core/permissions/__init__.py:422
+msgid "Open groups and their members."
+msgstr "Ouvrir les groupes et leurs membres."
+
+#: sparkth/core/permissions/__init__.py:429
+msgid "Edit groups"
+msgstr "Modifier les groupes"
+
+#: sparkth/core/permissions/__init__.py:430
+msgid "Rename groups and change their description."
+msgstr "Renommer les groupes et modifier leur description."
+
+#: sparkth/core/permissions/__init__.py:437
+msgid "Delete groups"
+msgstr "Supprimer des groupes"
+
+#: sparkth/core/permissions/__init__.py:438
+msgid "Delete groups and take their roles away from their members."
+msgstr "Supprimer des groupes et retirer leurs rôles à leurs membres."
+
+#: sparkth/core/permissions/__init__.py:445
+msgid "Add group members"
+msgstr "Ajouter des membres aux groupes"
+
+#: sparkth/core/permissions/__init__.py:446
+msgid "Add people to groups, giving them the group's roles."
+msgstr "Ajouter des personnes aux groupes, en leur donnant les rôles du groupe."
+
+#: sparkth/core/permissions/__init__.py:453
+msgid "Remove group members"
+msgstr "Retirer des membres des groupes"
+
+#: sparkth/core/permissions/__init__.py:454
+msgid "Take people out of groups, and the group's roles with them."
+msgstr "Retirer des personnes des groupes, et avec elles les rôles du groupe."
+
+#: sparkth/core/permissions/__init__.py:463
+msgid "See permissions"
+msgstr "Voir les autorisations"
+
+#: sparkth/core/permissions/__init__.py:464
+msgid "List the permissions a role can hold."
+msgstr "Lister les autorisations qu'un rôle peut avoir."
+
+#: sparkth/core/permissions/__init__.py:472
+msgid "View analytics"
+msgstr "Voir l'analytique"
+
+#: sparkth/core/permissions/__init__.py:473
+msgid "Open the analytics dashboards and run Explore queries."
+msgstr "Ouvrir les tableaux de bord d'analytique et lancer des requêtes Explorer."
+
+#: sparkth/core/permissions/__init__.py:481
+msgid "View the audit log"
+msgstr "Voir le journal d'audit"
+
+#: sparkth/core/permissions/__init__.py:482
+msgid "Read and export the record of every access change."
+msgstr "Lire et exporter l'historique de chaque changement d'accès."
+
+#: sparkth/core/permissions/__init__.py:492
+msgid "See information about users"
+msgstr "Voir des informations sur les utilisateurs"
+
+#: sparkth/core/permissions/__init__.py:493
+msgid "List the users in Sparkth with their information."
+msgstr "Lister les utilisateurs de Sparkth avec leurs informations."
+
+#: sparkth/core/permissions/__init__.py:502
+msgid "Add AI keys"
+msgstr "Ajouter des clés d'IA"
+
+#: sparkth/core/permissions/__init__.py:503
+msgid "Save a new AI provider and key."
+msgstr "Enregistrer un nouveau fournisseur d'IA et sa clé."
+
+#: sparkth/core/permissions/__init__.py:509
+msgid "See AI key settings"
+msgstr "Voir les réglages des clés d'IA"
+
+#: sparkth/core/permissions/__init__.py:510
+msgid "View saved AI providers and models."
+msgstr "Voir les fournisseurs et modèles d'IA enregistrés."
+
+#: sparkth/core/permissions/__init__.py:516
+msgid "Change AI keys"
+msgstr "Modifier les clés d'IA"
+
+#: sparkth/core/permissions/__init__.py:517
+msgid "Edit, rotate or switch the active AI key."
+msgstr "Modifier, renouveler ou changer la clé d'IA active."
+
+#: sparkth/core/permissions/__init__.py:523
+msgid "Delete AI keys"
+msgstr "Supprimer des clés d'IA"
+
+#: sparkth/core/permissions/__init__.py:524
+msgid "Remove saved AI keys."
+msgstr "Supprimer les clés d'IA enregistrées."
+
+#: sparkth/core/permissions/__init__.py:532
+msgid "Use plugins"
+msgstr "Utiliser les plugins"
+
+#: sparkth/core/permissions/__init__.py:533
+msgid "Use a plugin's features, such as Compose or Google Drive."
+msgstr "Utiliser les fonctions d'un plugin, comme Compose ou Google Drive."
+
+#: sparkth/core/permissions/__init__.py:541
+msgid "Switch plugins on or off"
+msgstr "Activer ou désactiver les plugins"
+
+#: sparkth/core/permissions/__init__.py:542
+msgid ""
+"Turn a plugin on or off for every user, which hides it and refuses its "
+"requests."
+msgstr ""
+"Activer ou désactiver un plugin pour tous les utilisateurs, ce qui le "
+"masque et refuse ses requêtes."
+
+#: sparkth/core/permissions/__init__.py:550
+msgid "Upload files"
+msgstr "Téléverser des fichiers"
+
+#: sparkth/core/permissions/__init__.py:551
+msgid "Upload files to read in conversations."
+msgstr "Téléverser des fichiers à lire dans les conversations."
 
 #: sparkth/core/permissions/exceptions.py:8
 #, python-brace-format
@@ -125,12 +358,12 @@ msgstr "Permission introuvable : {permission}"
 msgid "The {permission} permission can't be granted at the {scope} scope."
 msgstr "La permission {permission} ne peut pas être accordée à la portée {scope}."
 
-#: sparkth/core/permissions/exceptions.py:24
+#: sparkth/core/permissions/exceptions.py:37
 #, python-brace-format
 msgid "Permission scope not found: {name}"
 msgstr "Portée de permission introuvable : {name}"
 
-#: sparkth/core/permissions/exceptions.py:32
+#: sparkth/core/permissions/exceptions.py:45
 #, python-brace-format
 msgid "Role already exists: {name}"
 msgstr "Le rôle existe déjà : {name}"
@@ -140,49 +373,76 @@ msgstr "Le rôle existe déjà : {name}"
 msgid "The {role_name} role is already assigned at the {scope} scope."
 msgstr "Le rôle {role_name} est déjà attribué à la portée {scope}."
 
-#: sparkth/core/permissions/exceptions.py:41
+#: sparkth/core/permissions/exceptions.py:65
 #, python-brace-format
 msgid "The {name} role comes with Sparkth and can't be changed or deleted."
-msgstr "Le rôle {name} est fourni avec Sparkth et ne peut être ni modifié ni supprimé."
+msgstr ""
+"Le rôle {name} est fourni avec Sparkth et ne peut être ni modifié ni "
+"supprimé."
 
-#: sparkth/core/permissions/exceptions.py:50
+#: sparkth/core/permissions/exceptions.py:74
 #, python-brace-format
 msgid "Group not found: {name}"
 msgstr "Groupe introuvable : {name}"
 
-#: sparkth/core/permissions/exceptions.py:58
+#: sparkth/core/permissions/exceptions.py:82
 #, python-brace-format
 msgid "Group already exists: {name}"
 msgstr "Le groupe existe déjà : {name}"
 
-#: sparkth/core/permissions/exceptions.py:73
+#: sparkth/core/permissions/exceptions.py:90
+#, python-brace-format
+msgid "Role assignment not found: {assignment_id}"
+msgstr "Attribution de rôle introuvable : {assignment_id}"
+
+#: sparkth/core/permissions/exceptions.py:104
 #, python-brace-format
 msgid "Invalid scope/object-id pairing for scope {scope!r}: {scope_object_id!r}"
 msgstr ""
 "Association portée/identifiant d'objet non valide pour la portée "
 "{scope!r} : {scope_object_id!r}"
 
-#: sparkth/core/plugins/middleware.py:106
+#: sparkth/core/plugins/exceptions.py:73
+#, python-brace-format
+msgid "Plugin is not loaded: {name}"
+msgstr "Le plugin n'est pas chargé : {name}"
+
+#: sparkth/core/plugins/middleware.py:107
 #, python-brace-format
 msgid ""
 "Plugin '{name}' is switched off, either in your settings or by an "
 "administrator."
 msgstr ""
-"Le plugin « {name} » est désactivé, soit dans vos paramètres, soit par "
-"un administrateur."
+"Le plugin « {name} » est désactivé, soit dans vos paramètres, soit par un"
+" administrateur."
 
-#: sparkth/core/plugins/service.py:159 sparkth/core/plugins/service.py:165
+#: sparkth/core/plugins/service.py:208 sparkth/core/plugins/service.py:216
 #, python-brace-format
 msgid "Plugin '{name}' cannot be configured at this time."
 msgstr "Le plugin '{name}' ne peut pas être configuré pour le moment."
 
-#: sparkth/core/plugins/service.py:411
+#: sparkth/core/plugins/service.py:506
 msgid "Cannot update plugin configuration while the plugin is disabled"
 msgstr ""
 "Impossible de mettre à jour la configuration du plugin tant qu'il est "
 "désactivé"
 
-#: sparkth/lib/auth.py:172
+#: sparkth/core/users/exceptions.py:11
+#, python-brace-format
+msgid "User not found: {user_id}"
+msgstr "Utilisateur introuvable : {user_id}"
+
+#: sparkth/core/users/exceptions.py:20
+#, python-brace-format
+msgid "This {plugin_name} account is already linked to a Sparkth user."
+msgstr "Ce compte {plugin_name} est déjà lié à un utilisateur Sparkth."
+
+#: sparkth/core/users/exceptions.py:30
+#, python-brace-format
+msgid "This user is already linked to a {plugin_name} account."
+msgstr "Cet utilisateur est déjà lié à un compte {plugin_name}."
+
+#: sparkth/lib/auth.py:162
 msgid "Could not validate credentials"
 msgstr "Impossible de valider les identifiants"
 
@@ -194,7 +454,7 @@ msgstr ""
 "Cet enregistrement est désactivé. Réactivez-le dans AI Keys ou "
 "sélectionnez une autre configuration."
 
-#: sparkth/llm/adapter.py:76 sparkth/llm/service.py:170
+#: sparkth/llm/adapter.py:76 sparkth/llm/service.py:161
 #, python-brace-format
 msgid ""
 "Model '{model}' not available for provider '{provider}'. Allowed: "
@@ -302,8 +562,7 @@ msgstr "Réinitialisez votre mot de passe Sparkth"
 
 #: sparkth/services/account/service.py:38
 msgid "SSO based sign-ins cannot update passwords."
-msgstr ""
-"Les comptes connectés via SSO ne peuvent pas modifier leur mot de passe."
+msgstr "Les comptes connectés via SSO ne peuvent pas modifier leur mot de passe."
 
 #: sparkth/services/account/service.py:47
 msgid "Your current password is incorrect."
@@ -329,249 +588,3 @@ msgstr "L'entrée existe déjà : {value}"
 msgid "Whitelist entry not found: {entry_id}"
 msgstr "Entrée de la liste blanche introuvable : {entry_id}"
 
-#: sparkth/core/permissions/__init__.py
-msgid "Users & access"
-msgstr "Utilisateurs et accès"
-
-#: sparkth/core/permissions/__init__.py
-msgid "Registration whitelist"
-msgstr "Liste d'inscription autorisée"
-
-#: sparkth/core/permissions/__init__.py
-msgid "Analytics & audit"
-msgstr "Analytique et audit"
-
-#: sparkth/core/permissions/__init__.py
-msgid "AI keys"
-msgstr "Clés d'IA"
-
-#: sparkth/core/permissions/__init__.py
-msgid "Plugins & files"
-msgstr "Plugins et fichiers"
-
-#: sparkth/core/permissions/__init__.py
-msgid "See the whitelist"
-msgstr "Voir la liste autorisée"
-
-#: sparkth/core/permissions/__init__.py
-msgid "View which emails and domains may sign up."
-msgstr "Voir quels e-mails et domaines peuvent s'inscrire."
-
-#: sparkth/core/permissions/__init__.py
-msgid "Add to the whitelist"
-msgstr "Ajouter à la liste autorisée"
-
-#: sparkth/core/permissions/__init__.py
-msgid "Let a new email or domain sign up."
-msgstr "Autoriser un nouvel e-mail ou domaine à s'inscrire."
-
-#: sparkth/core/permissions/__init__.py
-msgid "Remove from the whitelist"
-msgstr "Retirer de la liste autorisée"
-
-#: sparkth/core/permissions/__init__.py
-msgid "Stop an email or domain from signing up."
-msgstr "Empêcher un e-mail ou un domaine de s'inscrire."
-
-#: sparkth/core/permissions/__init__.py
-msgid "Create roles"
-msgstr "Créer des rôles"
-
-#: sparkth/core/permissions/__init__.py
-msgid "Add new roles."
-msgstr "Ajouter de nouveaux rôles."
-
-#: sparkth/core/permissions/__init__.py
-msgid "See roles"
-msgstr "Voir les rôles"
-
-#: sparkth/core/permissions/__init__.py
-msgid "Open the list of roles, what each one allows and who holds it."
-msgstr "Ouvrir la liste des rôles, ce que chacun permet et qui le détient."
-
-#: sparkth/core/permissions/__init__.py
-msgid "Edit roles"
-msgstr "Modifier les rôles"
-
-#: sparkth/core/permissions/__init__.py
-msgid "Rename roles and change their permissions."
-msgstr "Renommer les rôles et modifier leurs autorisations."
-
-#: sparkth/core/permissions/__init__.py
-msgid "Delete roles"
-msgstr "Supprimer des rôles"
-
-#: sparkth/core/permissions/__init__.py
-msgid "Delete custom roles and take them away from everyone."
-msgstr "Supprimer des rôles personnalisés et les retirer à tout le monde."
-
-#: sparkth/core/permissions/__init__.py
-msgid "Create groups"
-msgstr "Créer des groupes"
-
-#: sparkth/core/permissions/__init__.py
-msgid "Add new groups."
-msgstr "Ajouter de nouveaux groupes."
-
-#: sparkth/core/permissions/__init__.py
-msgid "See groups"
-msgstr "Voir les groupes"
-
-#: sparkth/core/permissions/__init__.py
-msgid "Open groups and their members."
-msgstr "Ouvrir les groupes et leurs membres."
-
-#: sparkth/core/permissions/__init__.py
-msgid "Edit groups"
-msgstr "Modifier les groupes"
-
-#: sparkth/core/permissions/__init__.py
-msgid "Rename groups and change their description."
-msgstr "Renommer les groupes et modifier leur description."
-
-#: sparkth/core/permissions/__init__.py
-msgid "Delete groups"
-msgstr "Supprimer des groupes"
-
-#: sparkth/core/permissions/__init__.py
-msgid "Delete groups and take their roles away from their members."
-msgstr "Supprimer des groupes et retirer leurs rôles à leurs membres."
-
-#: sparkth/core/permissions/__init__.py
-msgid "See permissions"
-msgstr "Voir les autorisations"
-
-#: sparkth/core/permissions/__init__.py
-msgid "List the permissions a role can hold."
-msgstr "Lister les autorisations qu'un rôle peut avoir."
-
-#: sparkth/core/permissions/__init__.py
-msgid "View analytics"
-msgstr "Voir l'analytique"
-
-#: sparkth/core/permissions/__init__.py
-msgid "Open the analytics dashboards and run Explore queries."
-msgstr "Ouvrir les tableaux de bord d'analytique et lancer des requêtes Explorer."
-
-#: sparkth/core/permissions/__init__.py
-msgid "View the audit log"
-msgstr "Voir le journal d'audit"
-
-#: sparkth/core/permissions/__init__.py
-msgid "Read and export the record of every access change."
-msgstr "Lire et exporter l'historique de chaque changement d'accès."
-
-#: sparkth/core/permissions/__init__.py
-msgid "See information about users"
-msgstr "Voir des informations sur les utilisateurs"
-
-#: sparkth/core/permissions/__init__.py
-msgid "List the users in Sparkth with their information."
-msgstr "Lister les utilisateurs de Sparkth avec leurs informations."
-
-#: sparkth/core/permissions/__init__.py
-msgid "Add AI keys"
-msgstr "Ajouter des clés d'IA"
-
-#: sparkth/core/permissions/__init__.py
-msgid "Save a new AI provider and key."
-msgstr "Enregistrer un nouveau fournisseur d'IA et sa clé."
-
-#: sparkth/core/permissions/__init__.py
-msgid "See AI key settings"
-msgstr "Voir les réglages des clés d'IA"
-
-#: sparkth/core/permissions/__init__.py
-msgid "View saved AI providers and models."
-msgstr "Voir les fournisseurs et modèles d'IA enregistrés."
-
-#: sparkth/core/permissions/__init__.py
-msgid "Change AI keys"
-msgstr "Modifier les clés d'IA"
-
-#: sparkth/core/permissions/__init__.py
-msgid "Edit, rotate or switch the active AI key."
-msgstr "Modifier, renouveler ou changer la clé d'IA active."
-
-#: sparkth/core/permissions/__init__.py
-msgid "Delete AI keys"
-msgstr "Supprimer des clés d'IA"
-
-#: sparkth/core/permissions/__init__.py
-msgid "Remove saved AI keys."
-msgstr "Supprimer les clés d'IA enregistrées."
-
-#: sparkth/core/permissions/__init__.py
-msgid "Use plugins"
-msgstr "Utiliser les plugins"
-
-#: sparkth/core/permissions/__init__.py
-msgid "Use a plugin's features, such as Compose or Google Drive."
-msgstr "Utiliser les fonctions d'un plugin, comme Compose ou Google Drive."
-
-#: sparkth/core/permissions/__init__.py
-msgid "Switch plugins on or off"
-msgstr "Activer ou désactiver les plugins"
-
-#: sparkth/core/permissions/__init__.py
-msgid ""
-"Turn a plugin on or off for every user, which hides it and refuses its "
-"requests."
-msgstr ""
-"Activer ou désactiver un plugin pour tous les utilisateurs, ce qui le masque "
-"et refuse ses requêtes."
-
-#: sparkth/core/permissions/__init__.py
-msgid "Upload files"
-msgstr "Téléverser des fichiers"
-
-#: sparkth/core/permissions/__init__.py
-msgid "Upload files to read in conversations."
-msgstr "Téléverser des fichiers à lire dans les conversations."
-
-#: sparkth/services/users/exceptions.py:10
-#, python-brace-format
-msgid "User not found: {user_id}"
-msgstr "Utilisateur introuvable : {user_id}"
-
-#: sparkth/core/permissions/exceptions.py:66
-#, python-brace-format
-msgid "Role assignment not found: {assignment_id}"
-msgstr "Attribution de rôle introuvable : {assignment_id}"
-
-#: sparkth/core/permissions/__init__.py:328
-msgid "Add group members"
-msgstr "Ajouter des membres aux groupes"
-
-#: sparkth/core/permissions/__init__.py:329
-msgid "Add people to groups, giving them the group's roles."
-msgstr "Ajouter des personnes aux groupes, en leur donnant les rôles du groupe."
-
-#: sparkth/core/permissions/__init__.py:335
-msgid "Remove group members"
-msgstr "Retirer des membres des groupes"
-
-#: sparkth/core/permissions/__init__.py:336
-msgid "Take people out of groups, and the group's roles with them."
-msgstr "Retirer des personnes des groupes, et avec elles les rôles du groupe."
-
-#: sparkth/core/permissions/__init__.py:299
-msgid "Give roles"
-msgstr "Attribuer des rôles"
-
-#: sparkth/core/permissions/__init__.py:300
-msgid "Give a role to people or groups."
-msgstr "Attribuer un rôle à des personnes ou à des groupes."
-
-#: sparkth/core/permissions/__init__.py:306
-msgid "Take roles away"
-msgstr "Retirer des rôles"
-
-#: sparkth/core/permissions/__init__.py:307
-msgid "Take a role away from people or groups."
-msgstr "Retirer un rôle à des personnes ou à des groupes."
-
-#: sparkth/core/plugins/exceptions.py:73
-#, python-brace-format
-msgid "Plugin is not loaded: {name}"
-msgstr "Le plugin n'est pas chargé : {name}"
