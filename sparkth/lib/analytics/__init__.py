@@ -74,6 +74,7 @@ from sparkth.core.analytics.reads import (
     summarize,
 )
 from sparkth.core.analytics.schemas.base import AnalyticsEventSchema
+from sparkth.core.analytics.schemas.v1 import LoginMethod, UserEmailVerified, UserLoggedIn, UserRegistered
 from sparkth.core.analytics.types import Count, SummaryFigure
 from sparkth.lib.db import analytics_session_scope
 from sparkth.lib.log import get_logger
@@ -94,6 +95,10 @@ __all__ = [
     "ViewFilter",
     "AnalyticsEventBuffer",
     "AnalyticsEventSchema",
+    "LoginMethod",
+    "UserEmailVerified",
+    "UserLoggedIn",
+    "UserRegistered",
     "Bucket",
     "Count",
     "SUMMARY_FIGURES",
