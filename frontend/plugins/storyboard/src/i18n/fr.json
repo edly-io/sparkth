@@ -6,6 +6,7 @@
       "links": "Liens des storyboards",
       "attach": "Joindre",
       "attaching": "Ajout en cours…",
+      "attached": "Joint : {names}",
       "cancel": "Annuler",
       "failed": "Les liens n'ont pas pu être joints. Réessayez."
     },

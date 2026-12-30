@@ -6,6 +6,7 @@
       "links": "Enlaces de guiones gráficos",
       "attach": "Adjuntar",
       "attaching": "Adjuntando…",
+      "attached": "Adjuntado: {names}",
       "cancel": "Cancelar",
       "failed": "No se pudieron adjuntar los enlaces. Inténtalo de nuevo."
     },

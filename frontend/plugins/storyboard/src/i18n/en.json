@@ -6,6 +6,7 @@
       "links": "Storyboard links",
       "attach": "Attach",
       "attaching": "Attaching…",
+      "attached": "Attached: {names}",
       "cancel": "Cancel",
       "failed": "The links couldn't be attached. Try again."
     },
