@@ -32,54 +32,8 @@ The REST API is served interactively by the running backend at `/docs` (Swagger)
 
 ## Development
 
-### Prerequisites
-
-- Python 3.14
-- [uv](https://docs.astral.sh/uv/)
-- [bun](https://bun.sh/)
-
-### Setup
-
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/edly-io/sparkth.git
-   cd sparkth
-   ```
-
-2. Install backend and frontend dependencies:
-   ```bash
-   make backend.install.dev
-   make frontend.install.dev
-   ```
-
-3. Install git hooks:
-   ```bash
-   make backend.install.dev.githooks
-   ```
-
-### Running the app
-
-Start dependent services:
-
-    make services.up
-
-Apply migrations:
-
-    make migrations
-
-Start backend service:
-
-    make backend.up.dev
-
-In a separate terminal, start the frontend service (with hot-reload):
-
-    make frontend.up.dev
-
-Access the app at http://localhost:3000.
-
-`.env` is committed with working dev defaults and works out of the box.
-For sensitive credentials (Google OAuth, Slack), create a `.env.local` file — see the comments inside `.env` for the variables to add there. `.env.local` takes precedence over `.env`.
-
+To run Sparkth on your machine, follow the [setup guide](docs/guides/setup.md). It covers what to install, how to
+start the backend and the frontend, and how to create your first user.
 
 ### End-to-end tests
 
