@@ -8,9 +8,8 @@ Plugins:
   - subclass ``AnalyticsEventSchema`` to define an event payload schema (declaring
     ``event_type``/``version``),
   - register it from their ``__init__`` via ``register_event_schema(self, MyEvent)``,
-  - emit it through ``emit_event``, or ``emit_events`` for a group of related
-    events that should share one session (reach for the lower-level
-    ``ingest_event`` only when the caller already holds an analytics session),
+  - create an event with its ``actor_id``, ``add()`` it to an ``AnalyticsEventBuffer`` and write the
+    buffer's events with ``flush()``,
   - list the registered event types and their payload fields with ``event_catalog``,
   - measure one event type's raw events, filtered and grouped by payload fields, with
     ``measure_raw_events`` (an ``ExploreQuery``; bad names or values raise ``ExploreQueryError``),
@@ -30,6 +29,7 @@ from types import ModuleType
 from typing import Any
 
 from sparkth.core.analytics import ANALYTICS_EVENTS, get_event_schema
+from sparkth.core.analytics.buffer import AnalyticsEventBuffer
 from sparkth.core.analytics.catalog import EventCatalogEntry, EventField, FilterFieldType, catalog_entry, event_catalog
 from sparkth.core.analytics.exceptions import (
     AnalyticsViewAlreadyExists,
@@ -92,6 +92,7 @@ __all__ = [
     "ChartKind",
     "ViewConfig",
     "ViewFilter",
+    "AnalyticsEventBuffer",
     "AnalyticsEventSchema",
     "Bucket",
     "Count",
