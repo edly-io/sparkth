@@ -18,6 +18,8 @@ class TextRun:
         italic: Whether the run is italic.
         underline: Whether the run is underlined.
         strikethrough: Whether the run is struck through.
+        superscript: Whether the run is raised above the line, such as the 2 of "mc2".
+        subscript: Whether the run is lowered below the line, such as the 2 of "H2O".
         link: The address the run links to, or None when it links nowhere.
     """
 
@@ -26,6 +28,8 @@ class TextRun:
     italic: bool = False
     underline: bool = False
     strikethrough: bool = False
+    superscript: bool = False
+    subscript: bool = False
     link: str | None = None
 
 
@@ -39,10 +43,12 @@ class StoryboardElement:
         runs: The styled text of the element, in order.
         children: The elements inside this one: a table's cells, or a cell's paragraphs and list items.
         level: A heading's level (0 for a title, 1-6 for headings) or a list item's nesting from 0.
-        ordered: Whether a list item belongs to a numbered list.
+        ordered: Whether a list item, or a heading that is part of a list, is numbered.
         row: A table cell's row, from 0.
         column: A table cell's column, from 0.
-        url: A video link's target, or the address an image is downloaded from.
+        row_span: How many rows a table cell covers.
+        column_span: How many columns a table cell covers.
+        url: A video link's target, or an image's address, which can stop working soon after the read.
         alt_text: An image's description.
     """
 
@@ -54,6 +60,8 @@ class StoryboardElement:
     ordered: bool = False
     row: int | None = None
     column: int | None = None
+    row_span: int = 1
+    column_span: int = 1
     url: str | None = None
     alt_text: str | None = None
 
@@ -77,6 +85,7 @@ class Storyboard:
         revision: The document's revision at the time it was read.
         elements: The document's top-level elements, in reading order.
         unaccepted_suggestions: How many suggested edits in the document are still unaccepted.
+        unread_parts: What the reader could not represent, each as its kind and place, such as "equation in 12.7".
     """
 
     document_id: int
@@ -84,6 +93,7 @@ class Storyboard:
     revision: str
     elements: tuple[StoryboardElement, ...]
     unaccepted_suggestions: int = 0
+    unread_parts: tuple[str, ...] = ()
 
     @property
     def all_elements(self) -> tuple[StoryboardElement, ...]:

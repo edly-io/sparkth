@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import aiohttp
 import pytest
 
 from sparkth.lib.auth import bind_current_user_id
@@ -25,7 +26,7 @@ from sparkth.plugins.googledrive.storyboard_reader import (
     get_google_doc_title,
     get_storyboard_from_google_doc,
 )
-from sparkth.plugins.storyboard.enums import ElementKind
+from sparkth.plugins.storyboard.lib import ElementKind
 from sparkth.plugins.storyboard.lib.exceptions import StoryboardNotReadable, StoryboardSourceNotConnected
 from sparkth.plugins.storyboard.lib.hooks import STORYBOARD_READERS
 from sparkth.plugins.storyboard.lib.types import Storyboard, StoryboardElement, TextRun
@@ -55,6 +56,19 @@ def _create_document(content: list[dict[str, Any]]) -> dict[str, Any]:
 def _summarize(storyboard: Storyboard) -> list[tuple[str, ElementKind, str]]:
     """Summarize every element of a storyboard, nested ones included, as its id, kind and text."""
     return [(element.id, element.kind, element.text) for element in storyboard.all_elements]
+
+
+def _create_text_part(content: str, insertion: str | None = None, **style: Any) -> dict[str, Any]:
+    """Create a Docs API paragraph part holding a text run, inserted by a suggestion when ``insertion`` is given."""
+    text_run: dict[str, Any] = {"content": content, "textStyle": style}
+    if insertion:
+        text_run["suggestedInsertionIds"] = [insertion]
+    return {"textRun": text_run}
+
+
+def _create_paragraph(parts: list[dict[str, Any]], **fields: Any) -> dict[str, Any]:
+    """Create a Docs API paragraph block from its parts and any other paragraph fields."""
+    return {"paragraph": {"elements": parts, **fields}}
 
 
 def _get_texts(storyboard: Storyboard) -> list[str]:
@@ -250,12 +264,53 @@ def test_unaccepted_suggestions_are_left_out_and_counted() -> None:
 
     assert _get_texts(storyboard) == [
         "Kept text  and removed by a suggestion.",
-        "A paragraph that is ",
-        "Another new ",
+        "A paragraph that is Another new ",
         "A picture nobody accepted yet: ",
     ]
     assert not any(element.kind == ElementKind.IMAGE for element in storyboard.elements)
-    assert storyboard.unaccepted_suggestions == 5
+    assert storyboard.unaccepted_suggestions == 6
+
+
+def test_a_paragraph_break_a_suggestion_inserts_joins_the_paragraph_to_the_next() -> None:
+    storyboard = get_storyboard_from_google_doc(_get_case("suggestions"), DOCUMENT_ID)
+
+    assert storyboard.elements[1].id == "12.2"
+    assert storyboard.elements[1].runs == (TextRun("A paragraph that is "), TextRun("Another new "))
+
+
+def test_a_wholly_inserted_paragraph_emits_nothing() -> None:
+    storyboard = get_storyboard_from_google_doc(_get_case("inserted_paragraph"), DOCUMENT_ID)
+
+    assert _get_texts(storyboard) == ["Before", "After"]
+    assert storyboard.unaccepted_suggestions == 1
+
+
+def test_an_inserted_break_at_the_end_of_a_block_keeps_its_text() -> None:
+    document = _create_document(
+        [_create_paragraph([_create_text_part("Last words"), _create_text_part("\n", insertion="s.1")])]
+    )
+
+    storyboard = get_storyboard_from_google_doc(document, DOCUMENT_ID)
+
+    assert _get_texts(storyboard) == ["Last words"]
+
+
+def test_an_inserted_break_does_not_join_text_across_a_table() -> None:
+    document = _create_document(
+        [
+            _create_paragraph([_create_text_part("Before"), _create_text_part("\n", insertion="s.1")]),
+            {"table": {"tableRows": []}},
+            _create_paragraph([_create_text_part("After\n")]),
+        ]
+    )
+
+    storyboard = get_storyboard_from_google_doc(document, DOCUMENT_ID)
+
+    assert [(e.kind, e.text) for e in storyboard.elements] == [
+        (ElementKind.PARAGRAPH, "Before"),
+        (ElementKind.TABLE, ""),
+        (ElementKind.PARAGRAPH, "After"),
+    ]
 
 
 def test_a_horizontal_rule_is_kept_and_a_table_of_contents_is_not() -> None:
@@ -279,37 +334,278 @@ def test_people_and_rich_links_keep_the_text_they_show() -> None:
     )
 
 
-def test_a_footnote_follows_its_paragraph_under_its_marker() -> None:
+def test_a_footnote_follows_its_paragraph_under_a_superscript_number() -> None:
     storyboard = get_storyboard_from_google_doc(_get_case("footnotes"), DOCUMENT_ID)
 
-    assert [(e.id, e.text) for e in storyboard.elements] == [
-        ("12.1", "A claim here.[1]"),
-        ("12.2", "[1] The source of the claim."),
-    ]
+    assert storyboard.elements[0].runs == (TextRun("A claim here."), TextRun("1", superscript=True))
+    assert storyboard.elements[1].runs == (TextRun("1", superscript=True), TextRun(" The source of the claim."))
+    assert storyboard.elements[1].id == "12.2"
 
 
-def test_a_part_of_an_unknown_kind_is_logged_and_a_known_empty_one_is_not(caplog: pytest.LogCaptureFixture) -> None:
+def test_superscript_and_subscript_are_kept_on_their_runs() -> None:
+    storyboard = get_storyboard_from_google_doc(_get_case("scripts"), DOCUMENT_ID)
+
+    assert storyboard.elements[0].runs == (TextRun("E = mc"), TextRun("2", superscript=True))
+    assert storyboard.elements[1].runs == (TextRun("H"), TextRun("2", subscript=True), TextRun("O"))
+
+
+def test_a_block_of_an_unknown_kind_is_returned_as_unread_and_logged(caplog: pytest.LogCaptureFixture) -> None:
     unknown = _create_document([{"someFutureBlock": {}}])
     known = _create_document([{"sectionBreak": {}}, {"tableOfContents": {"content": []}}])
 
     with caplog.at_level(logging.WARNING, logger=LOGGER_NAME):
-        assert get_storyboard_from_google_doc(known, DOCUMENT_ID).elements == ()
+        control = get_storyboard_from_google_doc(known, DOCUMENT_ID)
         assert caplog.records == []
-        assert get_storyboard_from_google_doc(unknown, DOCUMENT_ID).elements == ()
+        storyboard = get_storyboard_from_google_doc(unknown, DOCUMENT_ID)
 
+    assert control.unread_parts == ()
+    assert storyboard.unread_parts == ("someFutureBlock in 12.1",)
     assert "someFutureBlock" in caplog.text
 
 
-def test_a_paragraph_part_of_an_unknown_kind_is_logged(caplog: pytest.LogCaptureFixture) -> None:
-    unknown = _create_document([{"paragraph": {"elements": [{"equation": {}}]}}])
-    known = _create_document([{"paragraph": {"elements": [{"pageBreak": {}}]}}])
+@pytest.mark.parametrize("kind", ["equation", "dropdown"])
+def test_a_paragraph_part_that_cannot_be_read_is_returned_as_unread(kind: str) -> None:
+    paragraph = _create_paragraph([_create_text_part("Before "), {kind: {}}, _create_text_part(" after\n")])
 
-    with caplog.at_level(logging.WARNING, logger=LOGGER_NAME):
-        get_storyboard_from_google_doc(known, DOCUMENT_ID)
-        assert caplog.records == []
-        get_storyboard_from_google_doc(unknown, DOCUMENT_ID)
+    storyboard = get_storyboard_from_google_doc(_create_document([paragraph]), DOCUMENT_ID)
 
-    assert "equation" in caplog.text
+    assert storyboard.elements[0].text == "Before  after"
+    assert storyboard.unread_parts == (f"{kind} in 12.1",)
+
+
+def test_an_unread_part_of_an_empty_paragraph_names_the_next_element() -> None:
+    document = _create_document([_create_paragraph([{"equation": {}}, _create_text_part("\n")])])
+
+    storyboard = get_storyboard_from_google_doc(document, DOCUMENT_ID)
+
+    assert storyboard.elements == ()
+    assert storyboard.unread_parts == ("equation in 12.1",)
+
+
+def test_parts_with_no_content_of_their_own_are_not_unread() -> None:
+    paragraph = _create_paragraph(
+        [_create_text_part("Text"), {"pageBreak": {}}, {"autoText": {}}, _create_text_part("\n")]
+    )
+
+    storyboard = get_storyboard_from_google_doc(_create_document([paragraph]), DOCUMENT_ID)
+
+    assert storyboard.unread_parts == ()
+
+
+@pytest.mark.parametrize(("key", "label"), [("headers", "header"), ("footers", "footer")])
+def test_a_header_or_footer_with_text_is_returned_as_unread(key: str, label: str) -> None:
+    document = _create_document([])
+    content = [_create_paragraph([_create_text_part("Draft v2\n")])]
+    document["tabs"][0]["documentTab"][key] = {"kix.h1": {"content": content}}
+
+    storyboard = get_storyboard_from_google_doc(document, DOCUMENT_ID)
+
+    assert storyboard.unread_parts == (f"{label} of tab 'Tab 1'",)
+
+
+@pytest.mark.parametrize("key", ["headers", "footers"])
+def test_a_header_or_footer_without_text_is_not_unread(key: str) -> None:
+    document = _create_document([])
+    document["tabs"][0]["documentTab"][key] = {"kix.h1": {"content": [_create_paragraph([_create_text_part("\n")])]}}
+
+    assert get_storyboard_from_google_doc(document, DOCUMENT_ID).unread_parts == ()
+
+
+def test_a_header_that_holds_an_image_or_a_table_is_unread() -> None:
+    document = _create_document([])
+    holders = {
+        "kix.h1": {"content": [_create_paragraph([{"inlineObjectElement": {"inlineObjectId": "kix.i"}}])]},
+        "kix.h2": {"content": [{"table": {"tableRows": []}}]},
+    }
+    document["tabs"][0]["documentTab"]["headers"] = holders
+
+    storyboard = get_storyboard_from_google_doc(document, DOCUMENT_ID)
+
+    assert storyboard.unread_parts == ("header of tab 'Tab 1'", "header of tab 'Tab 1'")
+
+
+@pytest.mark.parametrize("name", ["headings_and_styles", "table", "images", "youtube", "tabs", "footnotes", "scripts"])
+def test_a_document_with_nothing_unreadable_has_no_unread_parts(name: str) -> None:
+    assert get_storyboard_from_google_doc(_get_case(name), DOCUMENT_ID).unread_parts == ()
+
+
+def test_a_merged_cell_keeps_its_spans_and_is_returned_as_unread() -> None:
+    storyboard = get_storyboard_from_google_doc(_get_case("merged_cells"), DOCUMENT_ID)
+
+    cells = storyboard.elements[0].children
+    assert [(c.row, c.column, c.row_span, c.column_span) for c in cells] == [
+        (0, 0, 1, 2),
+        (0, 1, 1, 1),
+        (1, 0, 1, 1),
+        (1, 1, 1, 1),
+    ]
+    assert storyboard.unread_parts == ("merged cell spanning 1 rows and 2 columns in 12.2",)
+
+
+def test_a_table_without_merged_cells_has_one_span_and_no_unread_part() -> None:
+    storyboard = get_storyboard_from_google_doc(_get_case("table"), DOCUMENT_ID)
+
+    assert {(c.row_span, c.column_span) for c in storyboard.elements[1].children} == {(1, 1)}
+    assert storyboard.unread_parts == ()
+
+
+def _create_chip(kind: str) -> dict[str, Any]:
+    """Create a Docs API paragraph part of ``kind`` that shows some text or a mark."""
+    chips: dict[str, dict[str, Any]] = {
+        "person": {"personProperties": {"name": "Author"}},
+        "richLink": {"richLinkProperties": {"title": "Handout", "uri": "https://example.com/h"}},
+        "dateElement": {"dateElementProperties": {"displayText": "Jan 1"}},
+        "horizontalRule": {},
+        "footnoteReference": {"footnoteId": "kix.fn", "footnoteNumber": "1"},
+    }
+    return {kind: chips[kind]}
+
+
+@pytest.mark.parametrize("kind", ["person", "richLink", "dateElement", "horizontalRule", "footnoteReference"])
+def test_an_inserted_part_of_any_kind_is_left_out_and_counted(kind: str) -> None:
+    kept = _create_chip(kind)
+    inserted = _create_chip(kind)
+    inserted[kind]["suggestedInsertionIds"] = ["s.1"]
+    inserted[kind]["suggestedDeletionIds"] = ["s.2"]
+    footnotes = {"footnotes": {"kix.fn": {"content": [_create_paragraph([_create_text_part("Note\n")])]}}}
+
+    def read(part: dict[str, Any]) -> Storyboard:
+        document = _create_document([_create_paragraph([_create_text_part("Text "), part, _create_text_part("\n")])])
+        document["tabs"][0]["documentTab"].update(footnotes)
+        return get_storyboard_from_google_doc(document, DOCUMENT_ID)
+
+    control = read(kept)
+    storyboard = read(inserted)
+
+    assert control.all_elements != storyboard.all_elements
+    assert control.unaccepted_suggestions == 0
+    assert storyboard.unaccepted_suggestions == 2
+    assert [e.text for e in storyboard.elements] == ["Text "]
+
+
+def test_a_deleted_part_is_kept_and_counted() -> None:
+    chip = _create_chip("person")
+    chip["person"]["suggestedDeletionIds"] = ["s.2"]
+    document = _create_document([_create_paragraph([chip, _create_text_part("\n")])])
+
+    storyboard = get_storyboard_from_google_doc(document, DOCUMENT_ID)
+
+    assert _get_texts(storyboard) == ["Author"]
+    assert storyboard.unaccepted_suggestions == 1
+
+
+def test_a_positioned_object_a_suggestion_inserts_is_left_out_and_counted() -> None:
+    def read(object_fields: dict[str, Any]) -> Storyboard:
+        document = _create_document([_create_paragraph([_create_text_part("Text\n")], positionedObjectIds=["kix.p"])])
+        embedded = {"imageProperties": {"contentUri": IMAGE_URI}}
+        properties = {"positionedObjectProperties": {"embeddedObject": embedded}, **object_fields}
+        document["tabs"][0]["documentTab"]["positionedObjects"] = {"kix.p": properties}
+        return get_storyboard_from_google_doc(document, DOCUMENT_ID)
+
+    control = read({})
+    storyboard = read({"suggestedInsertionId": "s.1"})
+
+    assert [e.kind for e in control.elements] == [ElementKind.PARAGRAPH, ElementKind.IMAGE]
+    assert [e.kind for e in storyboard.elements] == [ElementKind.PARAGRAPH]
+    assert storyboard.unaccepted_suggestions == 1
+
+
+def test_the_positioned_objects_a_suggestion_changes_are_counted() -> None:
+    paragraph = _create_paragraph([_create_text_part("Text\n")], suggestedPositionedObjectIds={"s.1": {}, "s.2": {}})
+
+    storyboard = get_storyboard_from_google_doc(_create_document([paragraph]), DOCUMENT_ID)
+
+    assert storyboard.unaccepted_suggestions == 2
+
+
+def _create_table(
+    cell_fields: dict[str, Any], row_fields: dict[str, Any], table_fields: dict[str, Any]
+) -> dict[str, Any]:
+    """Create a one-row, two-cell Docs API table block with the given suggestion fields."""
+    cells = [
+        {"content": [_create_paragraph([_create_text_part(text + "\n")])], **(cell_fields if text == "B" else {})}
+        for text in ("A", "B")
+    ]
+    return {"table": {"tableRows": [{"tableCells": cells, **row_fields}], **table_fields}}
+
+
+@pytest.mark.parametrize(
+    ("cell_fields", "row_fields", "table_fields", "texts"),
+    [
+        ({"suggestedInsertionIds": ["s.1"]}, {}, {}, ["", "A"]),
+        ({}, {"suggestedInsertionIds": ["s.1"]}, {}, [""]),
+        ({}, {}, {"suggestedInsertionIds": ["s.1"]}, []),
+    ],
+    ids=["cell", "row", "table"],
+)
+def test_a_table_row_or_cell_a_suggestion_inserts_is_left_out_and_counted(
+    cell_fields: dict[str, Any], row_fields: dict[str, Any], table_fields: dict[str, Any], texts: list[str]
+) -> None:
+    def read(*fields: dict[str, Any]) -> Storyboard:
+        document = _create_document([_create_table(*fields)])
+        return get_storyboard_from_google_doc(document, DOCUMENT_ID)
+
+    control = read({}, {}, {})
+    storyboard = read(cell_fields, row_fields, table_fields)
+
+    assert [e.text for e in control.all_elements] == ["", "", "A", "", "B"]
+    assert len(storyboard.all_elements) < len(control.all_elements)
+    assert storyboard.unaccepted_suggestions == 1
+    assert control.unaccepted_suggestions == 0
+
+
+def test_a_deleted_table_row_is_kept_and_counted() -> None:
+    document = _create_document([_create_table({}, {"suggestedDeletionIds": ["s.1"]}, {})])
+
+    storyboard = get_storyboard_from_google_doc(document, DOCUMENT_ID)
+
+    assert [e.text for e in storyboard.all_elements] == ["", "", "A", "", "B"]
+    assert storyboard.unaccepted_suggestions == 1
+
+
+def test_a_youtube_link_split_across_styled_runs_is_one_video_link() -> None:
+    link = "https://www.youtube.com/watch?v=abc123"
+    paragraph = _create_paragraph(
+        [
+            _create_text_part("Watch the ", link={"url": link}),
+            _create_text_part("intro", link={"url": link}, bold=True),
+            _create_text_part(" video", link={"url": link}),
+            _create_text_part("\n"),
+        ]
+    )
+
+    storyboard = get_storyboard_from_google_doc(_create_document([paragraph]), DOCUMENT_ID)
+
+    videos = [e for e in storyboard.elements if e.kind == ElementKind.VIDEO_LINK]
+    assert len(videos) == 1
+    assert videos[0].url == link
+    assert videos[0].runs == (
+        TextRun("Watch the ", link=link),
+        TextRun("intro", bold=True, link=link),
+        TextRun(" video", link=link),
+    )
+
+
+def test_a_numbered_heading_keeps_its_numbering() -> None:
+    document = _create_document([])
+    document["tabs"][0]["documentTab"]["lists"] = {
+        "kix.n": {"listProperties": {"nestingLevels": [{"glyphType": "DECIMAL"}]}},
+        "kix.b": {"listProperties": {"nestingLevels": [{"glyphSymbol": "x"}]}},
+    }
+    content = document["tabs"][0]["documentTab"]["body"]["content"]
+    for list_id in ("kix.n", "kix.b", None):
+        fields: dict[str, Any] = {"paragraphStyle": {"namedStyleType": "HEADING_2"}}
+        if list_id:
+            fields["bullet"] = {"listId": list_id}
+        content.append(_create_paragraph([_create_text_part("Photosynthesis\n")], **fields))
+
+    storyboard = get_storyboard_from_google_doc(document, DOCUMENT_ID)
+
+    assert [(e.kind, e.level, e.ordered) for e in storyboard.elements] == [
+        (ElementKind.HEADING, 2, True),
+        (ElementKind.HEADING, 2, False),
+        (ElementKind.HEADING, 2, False),
+    ]
 
 
 def test_element_ids_are_the_same_for_the_same_revision() -> None:
@@ -352,7 +648,7 @@ def test_a_link_that_is_not_a_google_doc_is_not_recognised(link: str) -> None:
 async def test_without_a_drive_connection_the_source_is_not_connected(
     google_credentials: None, test_user: User
 ) -> None:
-    bind_current_user_id(cast(int, test_user.id))
+    _bind_caller(test_user)
 
     with pytest.raises(StoryboardSourceNotConnected) as error:
         await get_google_doc_storyboard(DOC_ID, DOCUMENT_ID)
@@ -364,7 +660,7 @@ async def test_without_a_drive_connection_the_source_is_not_connected(
 async def test_without_a_google_client_the_source_is_not_connected(
     test_user: User, test_oauth_token: DriveOAuthToken, client_id: str, client_secret: str
 ) -> None:
-    bind_current_user_id(cast(int, test_user.id))
+    _bind_caller(test_user)
     settings = MagicMock(GOOGLE_CLIENT_ID=client_id, GOOGLE_CLIENT_SECRET=client_secret)
 
     with patch("sparkth.plugins.googledrive.storyboard_reader.get_settings", return_value=settings):
@@ -382,6 +678,40 @@ async def test_a_connected_user_gets_the_storyboard_of_a_doc(connected_user: Use
     get_document.assert_awaited_once_with(DOC_ID)
     assert storyboard.title == "Many tabs"
     assert storyboard.document_id == DOCUMENT_ID
+
+
+async def test_a_token_that_cannot_be_refreshed_means_the_source_is_not_connected(
+    google_credentials: None, test_user: User, test_oauth_token: DriveOAuthToken, caplog: pytest.LogCaptureFixture
+) -> None:
+    _bind_caller(test_user)
+    refused = AsyncMock(side_effect=ValueError("Token refresh failed: revoked"))
+
+    with (
+        patch("sparkth.plugins.googledrive.storyboard_reader.get_valid_access_token", refused),
+        caplog.at_level(logging.WARNING, logger=LOGGER_NAME),
+    ):
+        with pytest.raises(StoryboardSourceNotConnected):
+            await get_google_doc_storyboard(DOC_ID, DOCUMENT_ID)
+
+    assert f"user {test_user.id}" in caplog.text
+
+
+@pytest.mark.parametrize("failure", [aiohttp.ClientConnectionError("down"), TimeoutError()], ids=["network", "timeout"])
+async def test_a_network_failure_makes_the_doc_not_readable(
+    connected_user: User, failure: Exception, caplog: pytest.LogCaptureFixture
+) -> None:
+    _bind_caller(connected_user)
+    get_document = AsyncMock(side_effect=failure)
+
+    with (
+        patch.object(GoogleDriveClient, "get_document", get_document),
+        caplog.at_level(logging.WARNING, logger=LOGGER_NAME),
+    ):
+        with pytest.raises(StoryboardNotReadable) as error:
+            await get_google_doc_storyboard(DOC_ID, DOCUMENT_ID)
+
+    assert error.value.external_id == DOC_ID
+    assert type(failure).__name__ in caplog.text
 
 
 @pytest.mark.parametrize("status", [403, 404, 500])

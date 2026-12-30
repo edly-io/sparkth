@@ -1447,7 +1447,7 @@
               },
               {
                 "startIndex": 62,
-                "endIndex": 93,
+                "endIndex": 83,
                 "paragraph": {
                   "elements": [
                     {
@@ -1460,12 +1460,12 @@
                     },
                     {
                       "startIndex": 82,
-                      "endIndex": 93,
+                      "endIndex": 83,
                       "textRun": {
-                        "content": "wholly new\n",
+                        "content": "\n",
                         "textStyle": {},
                         "suggestedInsertionIds": [
-                          "suggest.i1"
+                          "suggest.i5"
                         ]
                       }
                     }
@@ -1477,21 +1477,21 @@
                 }
               },
               {
-                "startIndex": 93,
-                "endIndex": 110,
+                "startIndex": 83,
+                "endIndex": 100,
                 "paragraph": {
                   "elements": [
                     {
-                      "startIndex": 93,
-                      "endIndex": 105,
+                      "startIndex": 83,
+                      "endIndex": 95,
                       "textRun": {
                         "content": "Another new ",
                         "textStyle": {}
                       }
                     },
                     {
-                      "startIndex": 105,
-                      "endIndex": 109,
+                      "startIndex": 95,
+                      "endIndex": 99,
                       "textRun": {
                         "content": "pair",
                         "textStyle": {},
@@ -1502,8 +1502,8 @@
                       }
                     },
                     {
-                      "startIndex": 109,
-                      "endIndex": 110,
+                      "startIndex": 99,
+                      "endIndex": 100,
                       "textRun": {
                         "content": "\n",
                         "textStyle": {}
@@ -1517,21 +1517,21 @@
                 }
               },
               {
-                "startIndex": 110,
-                "endIndex": 143,
+                "startIndex": 100,
+                "endIndex": 133,
                 "paragraph": {
                   "elements": [
                     {
-                      "startIndex": 110,
-                      "endIndex": 141,
+                      "startIndex": 100,
+                      "endIndex": 131,
                       "textRun": {
                         "content": "A picture nobody accepted yet: ",
                         "textStyle": {}
                       }
                     },
                     {
-                      "startIndex": 141,
-                      "endIndex": 142,
+                      "startIndex": 131,
+                      "endIndex": 132,
                       "inlineObjectElement": {
                         "inlineObjectId": "kix.img9",
                         "textStyle": {},
@@ -1541,8 +1541,8 @@
                       }
                     },
                     {
-                      "startIndex": 142,
-                      "endIndex": 143,
+                      "startIndex": 132,
+                      "endIndex": 133,
                       "textRun": {
                         "content": "\n",
                         "textStyle": {}
@@ -1583,6 +1583,281 @@
               }
             }
           }
+        },
+        "childTabs": []
+      }
+    ]
+  },
+  "inserted_paragraph": {
+    "documentId": "doc-inserted",
+    "title": "Inserted paragraph",
+    "revisionId": "rev-inserted",
+    "suggestionsViewMode": "SUGGESTIONS_INLINE",
+    "tabs": [
+      {
+        "tabProperties": {
+          "tabId": "t.0",
+          "title": "Tab 1",
+          "index": 0
+        },
+        "documentTab": {
+          "body": {
+            "content": [
+              {
+                "endIndex": 1,
+                "sectionBreak": {
+                  "sectionStyle": {
+                    "columnSeparatorStyle": "NONE",
+                    "contentDirection": "LEFT_TO_RIGHT",
+                    "sectionType": "CONTINUOUS"
+                  }
+                }
+              },
+              {
+                "startIndex": 1,
+                "endIndex": 8,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 1,
+                      "endIndex": 8,
+                      "textRun": {
+                        "content": "Before\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              },
+              {
+                "startIndex": 8,
+                "endIndex": 31,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 8,
+                      "endIndex": 31,
+                      "textRun": {
+                        "content": "A wholly new paragraph\n",
+                        "textStyle": {},
+                        "suggestedInsertionIds": [
+                          "suggest.p1"
+                        ]
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              },
+              {
+                "startIndex": 31,
+                "endIndex": 37,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 31,
+                      "endIndex": 37,
+                      "textRun": {
+                        "content": "After\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              }
+            ]
+          },
+          "documentStyle": {},
+          "lists": {},
+          "namedStyles": {}
+        },
+        "childTabs": []
+      }
+    ]
+  },
+  "merged_cells": {
+    "documentId": "doc-merged",
+    "title": "Merged cells",
+    "revisionId": "rev-merged",
+    "suggestionsViewMode": "SUGGESTIONS_INLINE",
+    "tabs": [
+      {
+        "tabProperties": {
+          "tabId": "t.0",
+          "title": "Tab 1",
+          "index": 0
+        },
+        "documentTab": {
+          "body": {
+            "content": [
+              {
+                "endIndex": 1,
+                "sectionBreak": {
+                  "sectionStyle": {
+                    "columnSeparatorStyle": "NONE",
+                    "contentDirection": "LEFT_TO_RIGHT",
+                    "sectionType": "CONTINUOUS"
+                  }
+                }
+              },
+              {
+                "startIndex": 1,
+                "endIndex": 20,
+                "table": {
+                  "rows": 2,
+                  "columns": 2,
+                  "tableRows": [
+                    {
+                      "startIndex": 2,
+                      "endIndex": 13,
+                      "tableCells": [
+                        {
+                          "startIndex": 3,
+                          "endIndex": 11,
+                          "content": [
+                            {
+                              "startIndex": 4,
+                              "endIndex": 11,
+                              "paragraph": {
+                                "elements": [
+                                  {
+                                    "startIndex": 4,
+                                    "endIndex": 11,
+                                    "textRun": {
+                                      "content": "Header\n",
+                                      "textStyle": {}
+                                    }
+                                  }
+                                ],
+                                "paragraphStyle": {
+                                  "namedStyleType": "NORMAL_TEXT",
+                                  "direction": "LEFT_TO_RIGHT"
+                                }
+                              }
+                            }
+                          ],
+                          "tableCellStyle": {
+                            "rowSpan": 1,
+                            "columnSpan": 2
+                          }
+                        },
+                        {
+                          "startIndex": 11,
+                          "endIndex": 13,
+                          "content": [
+                            {
+                              "startIndex": 12,
+                              "endIndex": 13,
+                              "paragraph": {
+                                "elements": [
+                                  {
+                                    "startIndex": 12,
+                                    "endIndex": 13,
+                                    "textRun": {
+                                      "content": "\n",
+                                      "textStyle": {}
+                                    }
+                                  }
+                                ],
+                                "paragraphStyle": {
+                                  "namedStyleType": "NORMAL_TEXT",
+                                  "direction": "LEFT_TO_RIGHT"
+                                }
+                              }
+                            }
+                          ],
+                          "tableCellStyle": {
+                            "rowSpan": 1,
+                            "columnSpan": 1
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "startIndex": 13,
+                      "endIndex": 20,
+                      "tableCells": [
+                        {
+                          "startIndex": 14,
+                          "endIndex": 17,
+                          "content": [
+                            {
+                              "startIndex": 15,
+                              "endIndex": 17,
+                              "paragraph": {
+                                "elements": [
+                                  {
+                                    "startIndex": 15,
+                                    "endIndex": 17,
+                                    "textRun": {
+                                      "content": "A\n",
+                                      "textStyle": {}
+                                    }
+                                  }
+                                ],
+                                "paragraphStyle": {
+                                  "namedStyleType": "NORMAL_TEXT",
+                                  "direction": "LEFT_TO_RIGHT"
+                                }
+                              }
+                            }
+                          ],
+                          "tableCellStyle": {
+                            "rowSpan": 1,
+                            "columnSpan": 1
+                          }
+                        },
+                        {
+                          "startIndex": 17,
+                          "endIndex": 20,
+                          "content": [
+                            {
+                              "startIndex": 18,
+                              "endIndex": 20,
+                              "paragraph": {
+                                "elements": [
+                                  {
+                                    "startIndex": 18,
+                                    "endIndex": 20,
+                                    "textRun": {
+                                      "content": "B\n",
+                                      "textStyle": {}
+                                    }
+                                  }
+                                ],
+                                "paragraphStyle": {
+                                  "namedStyleType": "NORMAL_TEXT",
+                                  "direction": "LEFT_TO_RIGHT"
+                                }
+                              }
+                            }
+                          ],
+                          "tableCellStyle": {
+                            "rowSpan": 1,
+                            "columnSpan": 1
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "documentStyle": {},
+          "lists": {},
+          "namedStyles": {}
         },
         "childTabs": []
       }
@@ -1761,7 +2036,7 @@
               },
               {
                 "startIndex": 1,
-                "endIndex": 15,
+                "endIndex": 16,
                 "paragraph": {
                   "elements": [
                     {
@@ -1773,17 +2048,19 @@
                       }
                     },
                     {
-                      "startIndex": 13,
-                      "endIndex": 14,
+                      "startIndex": 14,
+                      "endIndex": 15,
                       "footnoteReference": {
                         "footnoteId": "kix.fn1",
                         "footnoteNumber": "1",
-                        "textStyle": {}
+                        "textStyle": {
+                          "baselineOffset": "SUPERSCRIPT"
+                        }
                       }
                     },
                     {
-                      "startIndex": 14,
-                      "endIndex": 15,
+                      "startIndex": 15,
+                      "endIndex": 16,
                       "textRun": {
                         "content": "\n",
                         "textStyle": {}
@@ -1791,8 +2068,7 @@
                     }
                   ],
                   "paragraphStyle": {
-                    "namedStyleType": "NORMAL_TEXT",
-                    "direction": "LEFT_TO_RIGHT"
+                    "namedStyleType": "NORMAL_TEXT"
                   }
                 }
               }
@@ -1807,14 +2083,14 @@
               "content": [
                 {
                   "startIndex": 0,
-                  "endIndex": 25,
+                  "endIndex": 26,
                   "paragraph": {
                     "elements": [
                       {
                         "startIndex": 0,
-                        "endIndex": 25,
+                        "endIndex": 26,
                         "textRun": {
-                          "content": "The source of the claim.\n",
+                          "content": " The source of the claim.\n",
                           "textStyle": {}
                         }
                       }
@@ -1828,6 +2104,117 @@
               ]
             }
           }
+        },
+        "childTabs": []
+      }
+    ]
+  },
+  "scripts": {
+    "documentId": "doc-scripts",
+    "title": "Scripts",
+    "revisionId": "rev-scripts",
+    "suggestionsViewMode": "SUGGESTIONS_INLINE",
+    "tabs": [
+      {
+        "tabProperties": {
+          "tabId": "t.0",
+          "title": "Tab 1",
+          "index": 0
+        },
+        "documentTab": {
+          "body": {
+            "content": [
+              {
+                "endIndex": 1,
+                "sectionBreak": {
+                  "sectionStyle": {
+                    "columnSeparatorStyle": "NONE",
+                    "contentDirection": "LEFT_TO_RIGHT",
+                    "sectionType": "CONTINUOUS"
+                  }
+                }
+              },
+              {
+                "startIndex": 1,
+                "endIndex": 9,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 1,
+                      "endIndex": 7,
+                      "textRun": {
+                        "content": "E = mc",
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 7,
+                      "endIndex": 8,
+                      "textRun": {
+                        "content": "2",
+                        "textStyle": {
+                          "baselineOffset": "SUPERSCRIPT"
+                        }
+                      }
+                    },
+                    {
+                      "startIndex": 8,
+                      "endIndex": 9,
+                      "textRun": {
+                        "content": "\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              },
+              {
+                "startIndex": 9,
+                "endIndex": 13,
+                "paragraph": {
+                  "elements": [
+                    {
+                      "startIndex": 9,
+                      "endIndex": 10,
+                      "textRun": {
+                        "content": "H",
+                        "textStyle": {}
+                      }
+                    },
+                    {
+                      "startIndex": 10,
+                      "endIndex": 11,
+                      "textRun": {
+                        "content": "2",
+                        "textStyle": {
+                          "baselineOffset": "SUBSCRIPT"
+                        }
+                      }
+                    },
+                    {
+                      "startIndex": 11,
+                      "endIndex": 13,
+                      "textRun": {
+                        "content": "O\n",
+                        "textStyle": {}
+                      }
+                    }
+                  ],
+                  "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "LEFT_TO_RIGHT"
+                  }
+                }
+              }
+            ]
+          },
+          "documentStyle": {},
+          "lists": {},
+          "namedStyles": {}
         },
         "childTabs": []
       }

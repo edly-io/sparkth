@@ -2,7 +2,7 @@
 
 The reader keeps the Doc's wording, text styles, links, tables, images and order. A suggested edit that
 is not accepted yet is left out when it adds text and kept when it removes text, and each is counted.
-Parts of a Doc that a storyboard cannot represent are logged, never silently merged into other content.
+Parts of a Doc that a storyboard cannot represent are named on the storyboard, never silently merged or dropped.
 """
 
 # This file was generated with LLM assistance.
@@ -13,8 +13,11 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from functools import partial
+from itertools import groupby
 from typing import Any
 from urllib.parse import urlparse
+
+import aiohttp
 
 from sparkth.lib.auth import current_user_id
 from sparkth.lib.db import session_scope
@@ -50,6 +53,8 @@ _HEADING_LEVELS = {
     "HEADING_6": 6,
 }
 _UNORDERED_GLYPH_TYPES = (None, "", "GLYPH_TYPE_UNSPECIFIED")
+# The keys that place a paragraph part or a block in its tab, which say nothing about what it is.
+_POSITION_KEYS = ("startIndex", "endIndex")
 # Paragraph parts that carry no content of their own.
 _EMPTY_PARAGRAPH_PARTS = ("pageBreak", "columnBreak", "autoText")
 # Blocks that carry no content of their own.
@@ -162,7 +167,12 @@ def get_storyboard_from_google_doc(document: dict[str, Any], document_id: int) -
     for tab in tabs:
         elements.extend(converter.convert_tab(tab, len(tabs) > 1))
     return Storyboard(
-        document_id, document["title"], document["revisionId"], tuple(elements), len(converter.suggestion_ids)
+        document_id,
+        document["title"],
+        document["revisionId"],
+        tuple(elements),
+        len(converter.suggestion_ids),
+        tuple(converter.unread_parts),
     )
 
 
@@ -193,24 +203,32 @@ async def _open_client(external_id: str) -> AsyncIterator[GoogleDriveClient]:
         A client holding a valid access token of the current caller.
 
     Raises:
-        StoryboardSourceNotConnected: The caller has not connected Google Drive, or Sparkth has no Google client.
-        StoryboardNotReadable: The API refuses a request made with the client.
+        StoryboardSourceNotConnected: The caller has not connected Google Drive, their connection can no longer
+            be refreshed, or Sparkth has no Google client.
+        StoryboardNotReadable: The API refuses a request made with the client, or cannot be reached.
     """
     settings = get_settings()
     if not settings.GOOGLE_CLIENT_ID or not settings.GOOGLE_CLIENT_SECRET:
         raise StoryboardSourceNotConnected(GOOGLE_DOCS_READER_NAME)
+    user_id = current_user_id()
     try:
         async with session_scope() as session:
             token = await get_valid_access_token(
-                session, current_user_id(), settings.GOOGLE_CLIENT_ID, settings.GOOGLE_CLIENT_SECRET
+                session, user_id, settings.GOOGLE_CLIENT_ID, settings.GOOGLE_CLIENT_SECRET
             )
     except GoogleDriveNotConnected as error:
+        raise StoryboardSourceNotConnected(GOOGLE_DOCS_READER_NAME) from error
+    except ValueError as error:
+        logger.warning("Google Drive token of user %s cannot be refreshed: %s", user_id, error)
         raise StoryboardSourceNotConnected(GOOGLE_DOCS_READER_NAME) from error
     async with GoogleDriveClient(token) as client:
         try:
             yield client
         except GoogleDriveAPIError as error:
             logger.warning("Google refused to read '%s' with status %s", external_id, error.status_code)
+            raise StoryboardNotReadable(external_id) from error
+        except (aiohttp.ClientError, TimeoutError) as error:
+            logger.warning("Google could not be reached to read '%s': %s %s", external_id, type(error).__name__, error)
             raise StoryboardNotReadable(external_id) from error
 
 
@@ -234,7 +252,8 @@ class _DocumentConverter:
     """Turns the tabs of one Docs API document into storyboard elements with running ids.
 
     Attributes:
-        suggestion_ids: The ids of the suggested insertions and deletions seen so far.
+        suggestion_ids: The ids of the suggested edits seen so far.
+        unread_parts: What could not be represented, each as its kind and place.
     """
 
     def __init__(self, document_id: int) -> None:
@@ -242,6 +261,7 @@ class _DocumentConverter:
         self._count = 0
         self._tab: dict[str, Any] = {}
         self.suggestion_ids: set[str] = set()
+        self.unread_parts: list[str] = []
 
     def convert_tab(self, tab: dict[str, Any], with_title: bool) -> list[StoryboardElement]:
         """Convert one tab.
@@ -254,12 +274,41 @@ class _DocumentConverter:
             The tab's elements in reading order.
         """
         self._tab = tab.get("documentTab", {})
+        title = tab.get("tabProperties", {}).get("title", "")
         elements: list[StoryboardElement] = []
         if with_title:
-            title = tab.get("tabProperties", {}).get("title", "")
             elements.append(self._create_element(ElementKind.HEADING, runs=(TextRun(title),), level=0))
         elements.extend(self._convert_blocks(self._tab.get("body", {}).get("content", [])))
+        self._record_headers_and_footers(title)
         return elements
+
+    def _record_headers_and_footers(self, tab_title: str) -> None:
+        """Record each header and footer of the current tab that holds something.
+
+        Args:
+            tab_title: The tab's title, to name its place.
+        """
+        for key, label in (("headers", "header"), ("footers", "footer")):
+            for section in self._tab.get(key, {}).values():
+                if _has_content(section.get("content", [])):
+                    self._record_unread(f"{label} of tab '{tab_title}'")
+
+    def _record_unread(self, description: str) -> None:
+        """Record a part that cannot be represented, and log it.
+
+        Args:
+            description: The part's kind and place.
+        """
+        logger.warning("A Google Doc part was not read: %s", description)
+        self.unread_parts.append(description)
+
+    def _get_next_id(self) -> str:
+        """Get the id the next element will have.
+
+        Returns:
+            The id, which names the place of whatever is read next.
+        """
+        return f"{self._document_id}.{self._count + 1}"
 
     def _create_element(self, kind: ElementKind, **fields: Any) -> StoryboardElement:
         """Create an element with the next id.
@@ -271,11 +320,30 @@ class _DocumentConverter:
         Returns:
             The element.
         """
+        element = StoryboardElement(self._get_next_id(), kind, **fields)
         self._count += 1
-        return StoryboardElement(f"{self._document_id}.{self._count}", kind, **fields)
+        return element
+
+    def _is_inserted(self, node: dict[str, Any]) -> bool:
+        """Check whether an unaccepted suggestion inserts a node, counting every suggestion it carries.
+
+        Args:
+            node: The Docs API's JSON for anything a suggestion can insert or delete.
+
+        Returns:
+            True when a suggestion inserts it; one that only deletes it is kept.
+        """
+        insertions = [
+            *node.get("suggestedInsertionIds", []),
+            *([node["suggestedInsertionId"]] if "suggestedInsertionId" in node else []),
+        ]
+        self.suggestion_ids.update(insertions, node.get("suggestedDeletionIds", []))
+        return bool(insertions)
 
     def _convert_blocks(self, blocks: list[dict[str, Any]]) -> list[StoryboardElement]:
         """Convert the structural elements of a body, a cell or a footnote.
+
+        - Text a suggestion's paragraph break ends is joined to the paragraph after it.
 
         Args:
             blocks: The Docs API's `content` list.
@@ -284,17 +352,48 @@ class _DocumentConverter:
             The elements in reading order.
         """
         elements: list[StoryboardElement] = []
+        carried: list[TextRun] = []
         for block in blocks:
             if "paragraph" in block:
-                elements.extend(self._convert_paragraph(block["paragraph"]))
-            elif "table" in block:
-                elements.append(self._convert_table(block["table"]))
-            elif not any(key in block for key in _EMPTY_BLOCKS):
-                logger.warning("A Google Doc block of an unknown kind was not read: %s", sorted(block))
+                found, carried = self._convert_paragraph(block["paragraph"], carried)
+                elements.extend(found)
+                continue
+            elements.extend(self._create_carried_paragraph(carried))
+            carried = []
+            elements.extend(self._convert_other_block(block))
+        elements.extend(self._create_carried_paragraph(carried))
         return elements
+
+    def _create_carried_paragraph(self, carried: list[TextRun]) -> list[StoryboardElement]:
+        """Create the paragraph for text that no later paragraph in its block takes in.
+
+        Args:
+            carried: The text still waiting for a paragraph.
+
+        Returns:
+            The paragraph, or nothing when there is no text.
+        """
+        return [self._create_element(ElementKind.PARAGRAPH, runs=tuple(carried))] if carried else []
+
+    def _convert_other_block(self, block: dict[str, Any]) -> list[StoryboardElement]:
+        """Convert a block that is not a paragraph.
+
+        Args:
+            block: The Docs API's JSON for the block.
+
+        Returns:
+            The table, or nothing for a block with no content of its own or one a suggestion inserts.
+        """
+        if "table" in block:
+            return [] if self._is_inserted(block["table"]) else [self._convert_table(block["table"])]
+        if not any(key in block for key in _EMPTY_BLOCKS):
+            self._record_unread(f"{_get_kind(block)} in {self._get_next_id()}")
+        return []
 
     def _convert_table(self, table: dict[str, Any]) -> StoryboardElement:
         """Convert a table, with a child for each of its cells.
+
+        - A row or a cell a suggestion inserts is left out, and the cells after it move up.
 
         Args:
             table: The Docs API's JSON for the table.
@@ -303,10 +402,11 @@ class _DocumentConverter:
             The table element.
         """
         element = self._create_element(ElementKind.TABLE)
+        rows = [row for row in table.get("tableRows", []) if not self._is_inserted(row)]
         cells = [
             self._convert_cell(row_index, column_index, cell)
-            for row_index, row in enumerate(table.get("tableRows", []))
-            for column_index, cell in enumerate(row.get("tableCells", []))
+            for row_index, row in enumerate(rows)
+            for column_index, cell in enumerate(c for c in row.get("tableCells", []) if not self._is_inserted(c))
         ]
         return replace(element, children=tuple(cells))
 
@@ -321,28 +421,58 @@ class _DocumentConverter:
         Returns:
             The cell element, holding its content as children.
         """
-        element = self._create_element(ElementKind.TABLE_CELL, row=row, column=column)
+        style = cell.get("tableCellStyle", {})
+        row_span, column_span = style.get("rowSpan", 1), style.get("columnSpan", 1)
+        element = self._create_element(
+            ElementKind.TABLE_CELL, row=row, column=column, row_span=row_span, column_span=column_span
+        )
+        if row_span > 1 or column_span > 1:
+            self._record_unread(f"merged cell spanning {row_span} rows and {column_span} columns in {element.id}")
         return replace(element, children=tuple(self._convert_blocks(cell.get("content", []))))
 
-    def _convert_paragraph(self, paragraph: dict[str, Any]) -> list[StoryboardElement]:
+    def _convert_paragraph(
+        self, paragraph: dict[str, Any], carried: list[TextRun]
+    ) -> tuple[list[StoryboardElement], list[TextRun]]:
         """Convert a paragraph, followed by the images, rules, video links and footnotes it holds.
+
+        - A paragraph break a suggestion inserted ends nothing yet: its text goes on to the next paragraph.
 
         Args:
             paragraph: The Docs API's JSON for the paragraph.
+            carried: Text of the paragraph before, whose end a suggestion inserted.
 
         Returns:
-            The paragraph element, left out when it has no text, then what it holds in order.
+            The elements in order, the paragraph left out when it has no text, and the text to carry on.
         """
-        runs: list[TextRun] = []
+        runs = list(carried)
         pending: list[_Pending] = []
-        for part in paragraph.get("elements", []):
-            self._read_paragraph_part(part, runs, pending)
-        runs = _drop_paragraph_end(runs)
+        unread: list[str] = []
+        parts = paragraph.get("elements", [])
+        for part in parts:
+            self._read_paragraph_part(part, runs, pending, unread)
         pending.extend(self._get_positioned_images(paragraph))
+        if _ends_with_inserted_break(parts):
+            return self._create_following(pending), runs
+        runs = _drop_paragraph_end(runs)
         pending.extend(self._get_video_links(runs))
+        place = self._get_next_id()
         elements: list[StoryboardElement] = []
         if runs:
             elements.append(self._create_paragraph_element(paragraph, tuple(runs)))
+        for kind in unread:
+            self._record_unread(f"{kind} in {place}")
+        return elements + self._create_following(pending), []
+
+    def _create_following(self, pending: list[_Pending]) -> list[StoryboardElement]:
+        """Create the elements that follow a paragraph.
+
+        Args:
+            pending: What each part of the paragraph that is not text creates.
+
+        Returns:
+            The elements, in order.
+        """
+        elements: list[StoryboardElement] = []
         for create in pending:
             elements.extend(create())
         return elements
@@ -355,15 +485,17 @@ class _DocumentConverter:
             runs: The paragraph's text.
 
         Returns:
-            The element.
+            The element; a heading in a list keeps whether the list is numbered.
         """
         named_style = paragraph.get("paragraphStyle", {}).get("namedStyleType")
         bullet = paragraph.get("bullet")
+        level = 0 if bullet is None else bullet.get("nestingLevel", 0)
+        ordered = bullet is not None and self._is_ordered(bullet.get("listId"), level)
         if named_style in _HEADING_LEVELS:
-            return self._create_element(ElementKind.HEADING, runs=runs, level=_HEADING_LEVELS[named_style])
+            return self._create_element(
+                ElementKind.HEADING, runs=runs, level=_HEADING_LEVELS[named_style], ordered=ordered
+            )
         if bullet is not None:
-            level = bullet.get("nestingLevel", 0)
-            ordered = self._is_ordered(bullet.get("listId"), level)
             return self._create_element(ElementKind.LIST_ITEM, runs=runs, level=level, ordered=ordered)
         return self._create_element(ElementKind.PARAGRAPH, runs=runs)
 
@@ -382,79 +514,59 @@ class _DocumentConverter:
             return False
         return levels[level].get("glyphType") not in _UNORDERED_GLYPH_TYPES
 
-    def _read_paragraph_part(self, part: dict[str, Any], runs: list[TextRun], pending: list[_Pending]) -> None:
+    def _read_paragraph_part(
+        self, part: dict[str, Any], runs: list[TextRun], pending: list[_Pending], unread: list[str]
+    ) -> None:
         """Read one part of a paragraph into its runs, or into what follows the paragraph.
+
+        - A part an unaccepted suggestion inserts is left out.
 
         Args:
             part: The Docs API's JSON for the paragraph element.
             runs: The runs of the paragraph so far; text parts are added here.
             pending: What follows the paragraph so far; images, rules and footnotes are added here.
+            unread: The kinds of the parts that cannot be represented; they are added here.
         """
-        if "textRun" in part:
-            run = self._convert_text_run(part["textRun"])
-            if run is not None:
-                runs.append(run)
-        elif "inlineObjectElement" in part:
-            self._read_inline_object(part["inlineObjectElement"], pending)
-        elif "horizontalRule" in part:
+        kind = _get_kind(part)
+        body = part.get(kind, {})
+        if kind in _EMPTY_PARAGRAPH_PARTS or self._is_inserted(body):
+            return
+        if kind == "textRun":
+            runs.append(_create_run(body))
+        elif kind == "inlineObjectElement":
+            pending.append(partial(self._create_images, self._get_inline_object(body)))
+        elif kind == "horizontalRule":
             pending.append(lambda: [self._create_element(ElementKind.HORIZONTAL_RULE)])
-        elif "footnoteReference" in part:
-            self._read_footnote_reference(part["footnoteReference"], runs, pending)
-        elif "person" in part:
-            properties = part["person"].get("personProperties", {})
+        elif kind == "footnoteReference":
+            self._read_footnote_reference(body, runs, pending)
+        elif kind == "person":
+            properties = body.get("personProperties", {})
             runs.append(TextRun(properties.get("name") or properties.get("email", "")))
-        elif "richLink" in part:
-            properties = part["richLink"].get("richLinkProperties", {})
+        elif kind == "richLink":
+            properties = body.get("richLinkProperties", {})
             runs.append(TextRun(properties.get("title", ""), link=properties.get("uri")))
-        elif "dateElement" in part:
-            runs.append(TextRun(part["dateElement"].get("dateElementProperties", {}).get("displayText", "")))
-        elif not any(key in part for key in _EMPTY_PARAGRAPH_PARTS):
-            logger.warning("A Google Doc paragraph part of an unknown kind was not read: %s", sorted(part))
+        elif kind == "dateElement":
+            runs.append(TextRun(body.get("dateElementProperties", {}).get("displayText", "")))
+        else:
+            unread.append(kind)
 
-    def _convert_text_run(self, text_run: dict[str, Any]) -> TextRun | None:
-        """Convert a text run, counting its suggestions.
-
-        - A run an unaccepted suggestion inserts is left out; one it deletes is kept.
-
-        Args:
-            text_run: The Docs API's JSON for the text run.
-
-        Returns:
-            The run, or None when a suggestion inserts it.
-        """
-        insertions = text_run.get("suggestedInsertionIds", [])
-        self.suggestion_ids.update(insertions, text_run.get("suggestedDeletionIds", []))
-        if insertions:
-            return None
-        style = text_run.get("textStyle", {})
-        return TextRun(
-            text_run.get("content", ""),
-            bold=style.get("bold", False),
-            italic=style.get("italic", False),
-            underline=style.get("underline", False),
-            strikethrough=style.get("strikethrough", False),
-            link=style.get("link", {}).get("url"),
-        )
-
-    def _read_inline_object(self, inline_element: dict[str, Any], pending: list[_Pending]) -> None:
-        """Read an inline object into an image that follows the paragraph.
-
-        - An object an unaccepted suggestion inserts is left out and counted.
+    def _get_inline_object(self, inline_element: dict[str, Any]) -> dict[str, Any]:
+        """Get the embedded object an inline object element points to.
 
         Args:
             inline_element: The Docs API's JSON for the inline object element.
-            pending: What follows the paragraph so far; the image is added here.
+
+        Returns:
+            The embedded object, empty when the tab does not hold it.
         """
-        insertions = inline_element.get("suggestedInsertionIds", [])
-        self.suggestion_ids.update(insertions, inline_element.get("suggestedDeletionIds", []))
-        if insertions:
-            return
         properties = self._tab.get("inlineObjects", {}).get(inline_element.get("inlineObjectId"), {})
-        embedded = properties.get("inlineObjectProperties", {}).get("embeddedObject", {})
-        pending.append(partial(self._create_images, embedded))
+        embedded: dict[str, Any] = properties.get("inlineObjectProperties", {}).get("embeddedObject", {})
+        return embedded
 
     def _get_positioned_images(self, paragraph: dict[str, Any]) -> list[_Pending]:
         """Get the images of the objects positioned on a paragraph.
+
+        - An object an unaccepted suggestion inserts is left out; the suggestions that change them are counted.
 
         Args:
             paragraph: The Docs API's JSON for the paragraph.
@@ -462,11 +574,14 @@ class _DocumentConverter:
         Returns:
             One image creator for each positioned object.
         """
+        self.suggestion_ids.update(paragraph.get("suggestedPositionedObjectIds", {}))
         objects = self._tab.get("positionedObjects", {})
         found: list[_Pending] = []
         for object_id in paragraph.get("positionedObjectIds", []):
-            properties = objects.get(object_id, {}).get("positionedObjectProperties", {})
-            embedded = properties.get("embeddedObject", {})
+            positioned = objects.get(object_id, {})
+            if self._is_inserted(positioned):
+                continue
+            embedded = positioned.get("positionedObjectProperties", {}).get("embeddedObject", {})
             found.append(partial(self._create_images, embedded))
         return found
 
@@ -484,54 +599,128 @@ class _DocumentConverter:
         return [self._create_element(ElementKind.IMAGE, url=url, alt_text=alt_text)]
 
     def _get_video_links(self, runs: list[TextRun]) -> list[_Pending]:
-        """Get the video link elements of the runs that link to YouTube.
+        """Get the video link elements of the YouTube links in a paragraph.
+
+        - Runs next to each other that share one link are one video link.
 
         Args:
             runs: The paragraph's runs.
 
         Returns:
-            One video link creator for each such run.
+            One video link creator for each such link.
         """
-        return [partial(self._create_video_links, run) for run in runs if run.link and _YOUTUBE_LINK.match(run.link)]
+        return [
+            partial(self._create_video_links, tuple(group), link)
+            for link, group in groupby(runs, key=lambda run: run.link)
+            if link and _YOUTUBE_LINK.match(link)
+        ]
 
-    def _create_video_links(self, run: TextRun) -> list[StoryboardElement]:
-        """Create the video link element of a run.
+    def _create_video_links(self, runs: tuple[TextRun, ...], link: str) -> list[StoryboardElement]:
+        """Create the video link element of the runs of one link.
 
         Args:
-            run: A run that links to YouTube.
+            runs: The runs that carry the link.
+            link: The link to a YouTube video.
 
         Returns:
-            The video link, whose address is the run's link.
+            The video link, whose address is the link.
         """
-        return [self._create_element(ElementKind.VIDEO_LINK, runs=(run,), url=run.link)]
+        return [self._create_element(ElementKind.VIDEO_LINK, runs=runs, url=link)]
 
     def _read_footnote_reference(self, reference: dict[str, Any], runs: list[TextRun], pending: list[_Pending]) -> None:
-        """Read a footnote reference into a marker run and the footnote's content after the paragraph.
+        """Read a footnote reference into a superscript number and the footnote's content after the paragraph.
 
         Args:
             reference: The Docs API's JSON for the footnote reference.
-            runs: The runs of the paragraph so far; the marker is added here.
+            runs: The runs of the paragraph so far; the number is added here.
             pending: What follows the paragraph so far; the footnote's content is added here.
         """
-        marker = f"[{reference.get('footnoteNumber', '')}]"
-        runs.append(TextRun(marker))
+        number = TextRun(reference.get("footnoteNumber", ""), superscript=True)
+        runs.append(number)
         footnote = self._tab.get("footnotes", {}).get(reference.get("footnoteId"), {})
-        pending.append(lambda: _prefix_first_runs(self._convert_blocks(footnote.get("content", [])), marker))
+        pending.append(lambda: _prefix_first_runs(self._convert_blocks(footnote.get("content", [])), number))
 
 
-def _prefix_first_runs(elements: list[StoryboardElement], marker: str) -> list[StoryboardElement]:
-    """Put a footnote's marker in front of the text of its first element that has text.
+def _get_kind(node: dict[str, Any]) -> str:
+    """Get what a block or a paragraph part is, from its one key that is not a position.
+
+    Args:
+        node: The Docs API's JSON for a block or a paragraph part.
+
+    Returns:
+        The key naming its kind, or the keys joined when there are several.
+    """
+    return ", ".join(sorted(key for key in node if key not in _POSITION_KEYS))
+
+
+def _create_run(text_run: dict[str, Any]) -> TextRun:
+    """Create a run from a text run.
+
+    Args:
+        text_run: The Docs API's JSON for the text run.
+
+    Returns:
+        The run with its text, styles and link.
+    """
+    style = text_run.get("textStyle", {})
+    return TextRun(
+        text_run.get("content", ""),
+        bold=style.get("bold", False),
+        italic=style.get("italic", False),
+        underline=style.get("underline", False),
+        strikethrough=style.get("strikethrough", False),
+        superscript=style.get("baselineOffset") == "SUPERSCRIPT",
+        subscript=style.get("baselineOffset") == "SUBSCRIPT",
+        link=style.get("link", {}).get("url"),
+    )
+
+
+def _ends_with_inserted_break(parts: list[dict[str, Any]]) -> bool:
+    """Check whether a suggestion inserts the line break that ends a paragraph.
+
+    Args:
+        parts: The Docs API's paragraph elements.
+
+    Returns:
+        True when the last part is an inserted run ending in a line break.
+    """
+    if not parts or "textRun" not in parts[-1]:
+        return False
+    text_run = parts[-1]["textRun"]
+    return text_run.get("content", "").endswith("\n") and bool(text_run.get("suggestedInsertionIds"))
+
+
+def _has_content(blocks: list[dict[str, Any]]) -> bool:
+    """Check whether the blocks of a header or footer hold anything an author can see.
+
+    Args:
+        blocks: The Docs API's `content` list.
+
+    Returns:
+        True for a table, or a paragraph with text or any part that is not text.
+    """
+    for block in blocks:
+        if "table" in block:
+            return True
+        for part in block.get("paragraph", {}).get("elements", []):
+            if "textRun" not in part or part["textRun"].get("content", "").strip():
+                return True
+    return False
+
+
+def _prefix_first_runs(elements: list[StoryboardElement], marker: TextRun) -> list[StoryboardElement]:
+    """Put a footnote's number in front of the text of its first element that has text.
 
     Args:
         elements: The footnote's elements.
-        marker: The marker the reference carries in the text.
+        marker: The superscript number the reference carries in the text.
 
     Returns:
-        The elements, the first one with text starting with the marker.
+        The elements, the first one with text starting with the number.
     """
     for index, element in enumerate(elements):
         if element.runs:
-            marked = replace(element, runs=(TextRun(f"{marker} "), *element.runs))
+            marked = replace(element, runs=(marker, *element.runs))
             return [*elements[:index], marked, *elements[index + 1 :]]
     return elements
 
