@@ -123,8 +123,11 @@ PLUGINS.set(foo.name, foo);
 | Field           | What it is                                                           |
 |-----------------|----------------------------------------------------------------------|
 | `name`          | The plugin's name. It is also the address of its page.               |
-| `loadComponent` | Loads the page, only when a user opens it.                           |
+| `loadComponent` | Optional. Loads the page, only when a user opens it.                 |
 | `loadMessages`  | Optional. Loads the plugin's [translations](#translations-optional). |
+
+A plugin with no page, such as one that only contributes to [slots](#slots-optional), leaves `loadComponent` out and
+registers a definition with its name and, if it has messages, `loadMessages`.
 
 The title, description, icon and sidebar link of the plugin are not in the frontend. The backend plugin declares them,
 as the [backend guide](backend-plugins.md#frontend-metadata) shows.

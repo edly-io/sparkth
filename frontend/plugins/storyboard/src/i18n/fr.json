@@ -1,5 +1,14 @@
 {
   "storyboard": {
+    "picker": {
+      "title": "Créer à partir d'un storyboard",
+      "description": "Collez les liens de vos storyboards Google Docs, un par ligne.",
+      "links": "Liens des storyboards",
+      "attach": "Joindre",
+      "attaching": "Ajout en cours…",
+      "cancel": "Annuler",
+      "failed": "Les liens n'ont pas pu être joints. Réessayez."
+    },
     "attach": {
       "errors": {
         "notRecognised": "Sparkth ne peut pas lire ce lien. Il peut lire les liens de : {readers}.",

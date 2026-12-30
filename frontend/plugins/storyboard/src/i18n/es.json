@@ -1,5 +1,14 @@
 {
   "storyboard": {
+    "picker": {
+      "title": "Crear desde un guion gráfico",
+      "description": "Pega los enlaces de tus guiones gráficos de Google Docs, uno por línea.",
+      "links": "Enlaces de guiones gráficos",
+      "attach": "Adjuntar",
+      "attaching": "Adjuntando…",
+      "cancel": "Cancelar",
+      "failed": "No se pudieron adjuntar los enlaces. Inténtalo de nuevo."
+    },
     "attach": {
       "errors": {
         "notRecognised": "Sparkth no puede leer este enlace. Puede leer enlaces de: {readers}.",

@@ -1,5 +1,14 @@
 {
   "storyboard": {
+    "picker": {
+      "title": "Create from storyboard",
+      "description": "Paste links to your storyboard Google Docs, one per line.",
+      "links": "Storyboard links",
+      "attach": "Attach",
+      "attaching": "Attaching…",
+      "cancel": "Cancel",
+      "failed": "The links couldn't be attached. Try again."
+    },
     "attach": {
       "errors": {
         "notRecognised": "Sparkth cannot read this link. It can read links from: {readers}.",
