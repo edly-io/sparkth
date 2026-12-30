@@ -76,7 +76,8 @@ export default function PluginRenderer({
 
   const PluginComponent = useMemo(() => {
     if (!pluginDef) return null;
-    return lazy(() => pluginDef.loadComponent());
+    const loadComponent = pluginDef.loadComponent;
+    return loadComponent ? lazy(loadComponent) : null;
   }, [pluginDef]);
 
   // Until the plugin list loads, neither isUsable nor displayName is
@@ -89,7 +90,8 @@ export default function PluginRenderer({
     );
   }
 
-  if (!pluginDef) {
+  // A definition without a page is shown like an unknown plugin.
+  if (!pluginDef || !pluginDef.loadComponent) {
     return (
       <div className="flex items-center justify-center h-full p-8">
         <div className="text-center">

@@ -8,7 +8,7 @@ const plugins = new Map<string, PluginDefinition>();
  *
  * A second registration under a taken name is skipped with a warning, so a plugin module
  * that runs again on hot reload changes nothing.
- * @throws Error when the definition lacks a name or `loadComponent`, or its name is not kebab-case
+ * @throws Error when the definition lacks a name, or its name is not kebab-case
  */
 export function registerPlugin(plugin: PluginDefinition): void {
   if (plugins.has(plugin.name)) {
@@ -16,8 +16,8 @@ export function registerPlugin(plugin: PluginDefinition): void {
     return;
   }
 
-  if (!plugin.name || !plugin.loadComponent) {
-    throw new Error(`Invalid plugin definition: name and loadComponent are required`);
+  if (!plugin.name) {
+    throw new Error(`Invalid plugin definition: name is required`);
   }
 
   if (!/^[a-z][a-z0-9-]*$/.test(plugin.name)) {
