@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sparkth 0.1.11\n"
 "Report-Msgid-Bugs-To: https://github.com/edly-io/sparkth/issues\n"
-"POT-Creation-Date: 2026-11-05 14:30+0500\n"
+"POT-Creation-Date: 2026-12-30 13:04+0500\n"
 "PO-Revision-Date: 2026-08-14 07:25+0500\n"
 "Last-Translator: Hamza Shafique <hamza.shafique1@arbisoft.com>\n"
 "Language: fr\n"
@@ -18,83 +18,103 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
 
-#: sparkth/plugins/googledrive/plugin.py:35
+#: sparkth/plugins/googledrive/permissions.py:8
+#: sparkth/plugins/googledrive/plugin.py:44
 msgid "Google Drive"
 msgstr "Google Drive"
 
-#: sparkth/plugins/googledrive/plugin.py:35
+#: sparkth/plugins/googledrive/permissions.py:13
+msgid "See Drive folders"
+msgstr "Voir les dossiers Drive"
+
+#: sparkth/plugins/googledrive/permissions.py:14
+msgid "View connected folders and synced files."
+msgstr "Voir les dossiers connectés et les fichiers synchronisés."
+
+#: sparkth/plugins/googledrive/permissions.py:20
+msgid "Sync Drive folders"
+msgstr "Synchroniser les dossiers Drive"
+
+#: sparkth/plugins/googledrive/permissions.py:21
+msgid "Fetch new and changed files."
+msgstr "Récupérer les fichiers nouveaux et modifiés."
+
+#: sparkth/plugins/googledrive/permissions.py:27
+msgid "Delete Drive files"
+msgstr "Supprimer des fichiers Drive"
+
+#: sparkth/plugins/googledrive/permissions.py:28
+msgid "Delete synced files from Sparkth."
+msgstr "Supprimer de Sparkth les fichiers synchronisés."
+
+#: sparkth/plugins/googledrive/plugin.py:44
 msgid "All imported files from your connected plugins"
 msgstr "Tous les fichiers importés depuis vos plugins connectés"
 
-#: sparkth/plugins/googledrive/plugin.py:37
+#: sparkth/plugins/googledrive/plugin.py:46
 msgid "Resources"
 msgstr "Ressources"
 
-#: sparkth/plugins/googledrive/utils.py:234
+#: sparkth/plugins/googledrive/storyboard_reader.py:557
+msgid "Google Docs"
+msgstr "Google Docs"
+
+#: sparkth/plugins/googledrive/utils.py:237
 msgid "Unsupported file type"
 msgstr ""
 
-#: sparkth/plugins/googledrive/utils.py:244
+#: sparkth/plugins/googledrive/utils.py:247
 msgid "Google Drive error"
 msgstr "Erreur Google Drive"
 
-#: sparkth/plugins/googledrive/utils.py:249
+#: sparkth/plugins/googledrive/utils.py:252
 msgid "Could not reach Google Drive"
 msgstr "Impossible de joindre Google Drive"
 
-#: sparkth/plugins/googledrive/utils.py:264
-#: sparkth/plugins/googledrive/utils.py:282
+#: sparkth/plugins/googledrive/utils.py:267
+#: sparkth/plugins/googledrive/utils.py:285
 msgid "Processing failed"
 msgstr "Échec du traitement"
 
-#: sparkth/plugins/googledrive/utils.py:271
+#: sparkth/plugins/googledrive/utils.py:274
 msgid "Database integrity error"
 msgstr "Erreur d'intégrité de la base de données"
 
-#: sparkth/plugins/googledrive/routes/dependencies.py:23
-msgid "User not authenticated"
-msgstr "Utilisateur non authentifié"
-
-#: sparkth/plugins/googledrive/routes/files.py:55
-#: sparkth/plugins/googledrive/routes/files.py:174
-#: sparkth/plugins/googledrive/routes/folders.py:157
+#: sparkth/plugins/googledrive/routes/dependencies.py:41
 msgid "Folder not found"
 msgstr "Dossier introuvable"
 
-#: sparkth/plugins/googledrive/routes/files.py:106
-#: sparkth/plugins/googledrive/routes/files.py:143
-#: sparkth/plugins/googledrive/routes/files.py:221
-#: sparkth/plugins/googledrive/routes/files.py:269
+#: sparkth/plugins/googledrive/routes/dependencies.py:55
 msgid "File not found"
 msgstr "Fichier introuvable"
 
-#: sparkth/plugins/googledrive/routes/folders.py:108
+#: sparkth/plugins/googledrive/routes/folders.py:121
 msgid "Folder is already synced"
 msgstr "Le dossier est déjà synchronisé"
 
-#: sparkth/plugins/googledrive/routes/oauth.py:64
+#: sparkth/plugins/googledrive/routes/oauth.py:67
 msgid "OAuth state expired. Please try again."
 msgstr "L'état OAuth a expiré. Veuillez réessayer."
 
-#: sparkth/plugins/googledrive/routes/oauth.py:66
+#: sparkth/plugins/googledrive/routes/oauth.py:69
 msgid "Invalid OAuth state."
 msgstr "État OAuth non valide."
 
-#: sparkth/plugins/googledrive/routes/oauth.py:74
+#: sparkth/plugins/googledrive/routes/oauth.py:77
 msgid "Failed to exchange authorization code."
 msgstr "Impossible d'échanger le code d'autorisation."
 
-#: sparkth/plugins/googledrive/routes/oauth.py:85
+#: sparkth/plugins/googledrive/routes/oauth.py:88
 msgid "No refresh token received. Please disconnect and reconnect Google Drive."
 msgstr ""
 "Aucun jeton de rafraîchissement reçu. Veuillez déconnecter puis "
 "reconnecter Google Drive."
 
-#: sparkth/plugins/googledrive/routes/oauth.py:100
+#: sparkth/plugins/googledrive/routes/oauth.py:103
 msgid "Failed to save tokens."
 msgstr "Impossible d'enregistrer les jetons."
 
-#: sparkth/plugins/googledrive/routes/oauth.py:114
+#: sparkth/plugins/googledrive/routes/oauth.py:117
 msgid "Google Drive not connected"
 msgstr "Google Drive n'est pas connecté"
 
@@ -104,26 +124,6 @@ msgstr "Google Drive n'est pas connecté"
 #~ msgid "Failed to rename file."
 #~ msgstr "Impossible de renommer le fichier."
 
-#: sparkth/plugins/googledrive/permissions.py
-msgid "See Drive folders"
-msgstr "Voir les dossiers Drive"
+#~ msgid "User not authenticated"
+#~ msgstr "Utilisateur non authentifié"
 
-#: sparkth/plugins/googledrive/permissions.py
-msgid "View connected folders and synced files."
-msgstr "Voir les dossiers connectés et les fichiers synchronisés."
-
-#: sparkth/plugins/googledrive/permissions.py
-msgid "Sync Drive folders"
-msgstr "Synchroniser les dossiers Drive"
-
-#: sparkth/plugins/googledrive/permissions.py
-msgid "Fetch new and changed files."
-msgstr "Récupérer les fichiers nouveaux et modifiés."
-
-#: sparkth/plugins/googledrive/permissions.py
-msgid "Delete Drive files"
-msgstr "Supprimer des fichiers Drive"
-
-#: sparkth/plugins/googledrive/permissions.py
-msgid "Delete synced files from Sparkth."
-msgstr "Supprimer de Sparkth les fichiers synchronisés."
