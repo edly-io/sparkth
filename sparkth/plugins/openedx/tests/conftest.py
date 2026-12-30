@@ -1,8 +1,10 @@
-from collections.abc import Generator
+from collections.abc import AsyncIterator, Generator
+from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from sparkth.plugins.openedx.client import OpenEdxClient
 from sparkth.plugins.openedx.config import OpenEdxConfig
 
 OPENEDX_CONFIG = OpenEdxConfig.model_validate(
@@ -13,6 +15,10 @@ OPENEDX_CONFIG = OpenEdxConfig.model_validate(
         "lms_password": "testpass",
     }
 )
+
+STUDIO_URL = str(OPENEDX_CONFIG.studio_url).rstrip("/")
+COURSE_ID = "course-v1:Org+N+R"
+TOKEN = '{"access_token": "tok-1"}'
 
 
 def http_response(status: int, body: str) -> AsyncMock:
@@ -33,6 +39,14 @@ def http_session(token_body: str, *api_responses: AsyncMock) -> MagicMock:
     session.closed = False
     session.close = AsyncMock()
     return session
+
+
+@asynccontextmanager
+async def create_studio_client(session: MagicMock) -> AsyncIterator[OpenEdxClient]:
+    """Open a client for user 1 whose HTTP calls go to ``session``."""
+    with patch("sparkth.lib.http.ClientSession", return_value=session):
+        async with OpenEdxClient(OPENEDX_CONFIG, 1) as client:
+            yield client
 
 
 @pytest.fixture

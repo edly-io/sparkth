@@ -2,29 +2,31 @@
 
 import hashlib
 import json
+import re
 import urllib.parse
 from typing import Any
-from unittest.mock import patch
 
 import pytest
 
 from sparkth.lib.exceptions import LMSRequestError
 from sparkth.lib.testing import FakeRedis
-from sparkth.plugins.openedx.client import OpenEdxClient
 from sparkth.plugins.openedx.studio.blocks import BlockDraft, get_block_draft, get_fingerprint
-from sparkth.plugins.openedx.tests.conftest import OPENEDX_CONFIG, http_response, http_session
+from sparkth.plugins.openedx.tests.conftest import (
+    COURSE_ID,
+    STUDIO_URL,
+    TOKEN,
+    create_studio_client,
+    http_response,
+    http_session,
+)
 
-STUDIO_URL = str(OPENEDX_CONFIG.studio_url).rstrip("/")
-COURSE_ID = "course-v1:Org+N+R"
 LOCATOR = "block-v1:Org+N+R+type@html+block@intro"
-TOKEN = '{"access_token": "tok-1"}'
 
 
 async def read(session: Any) -> BlockDraft:
     """Read the draft of ``LOCATOR`` through a client that talks to ``session``."""
-    with patch("sparkth.lib.http.ClientSession", return_value=session):
-        async with OpenEdxClient(OPENEDX_CONFIG, 1) as client:
-            return await get_block_draft(client, COURSE_ID, LOCATOR)
+    async with create_studio_client(session) as client:
+        return await get_block_draft(client, COURSE_ID, LOCATOR)
 
 
 async def test_a_blocks_draft_is_read_with_its_data_and_metadata(fake_redis: FakeRedis) -> None:
@@ -85,33 +87,97 @@ async def test_a_block_studio_does_not_have_is_reported(fake_redis: FakeRedis) -
     assert exc.value.status_code == 404
 
 
+async def test_a_block_whose_content_studio_cannot_render_is_reported_by_name(fake_redis: FakeRedis) -> None:
+    session = http_session(TOKEN, http_response(500, "<html>Server error</html>"))
+
+    with pytest.raises(LMSRequestError, match=re.escape(f"could not read the draft of {LOCATOR}")) as exc:
+        await read(session)
+
+    assert exc.value.status_code == 500
+    assert "<html>" not in exc.value.message
+
+
+async def test_a_block_studio_refuses_to_show_keeps_its_status_and_reason(fake_redis: FakeRedis) -> None:
+    session = http_session(TOKEN, http_response(403, json.dumps({"message": "No access"})))
+
+    with pytest.raises(LMSRequestError) as exc:
+        await read(session)
+
+    assert (exc.value.status_code, exc.value.message) == (403, "No access")
+
+
 def test_the_fingerprint_is_the_digest_of_the_data_and_metadata() -> None:
     draft = BlockDraft(LOCATOR, "<p>Hi</p>", {"b": 1, "a": {"y": 2, "x": 3}})
     body = json.dumps({"data": "<p>Hi</p>", "metadata": {"a": {"x": 3, "y": 2}, "b": 1}}, sort_keys=True)
 
-    assert get_fingerprint(draft) == hashlib.sha256(body.encode()).hexdigest()
+    assert get_fingerprint(draft, COURSE_ID) == hashlib.sha256(body.encode()).hexdigest()
 
 
 def test_the_fingerprint_ignores_metadata_key_order() -> None:
     first = BlockDraft(LOCATOR, "x", {"a": 1, "b": {"c": 1, "d": 2}})
     second = BlockDraft(LOCATOR, "x", {"b": {"d": 2, "c": 1}, "a": 1})
 
-    assert get_fingerprint(first) == get_fingerprint(second)
+    assert get_fingerprint(first, COURSE_ID) == get_fingerprint(second, COURSE_ID)
 
 
 def test_the_fingerprint_changes_when_the_data_changes() -> None:
-    assert get_fingerprint(BlockDraft(LOCATOR, "x", {})) != get_fingerprint(BlockDraft(LOCATOR, "y", {}))
+    assert get_fingerprint(BlockDraft(LOCATOR, "x", {}), COURSE_ID) != get_fingerprint(
+        BlockDraft(LOCATOR, "y", {}), COURSE_ID
+    )
 
 
 def test_the_fingerprint_changes_when_the_metadata_changes() -> None:
-    assert get_fingerprint(BlockDraft(LOCATOR, "x", {"a": 1})) != get_fingerprint(BlockDraft(LOCATOR, "x", {"a": 2}))
+    first = BlockDraft(LOCATOR, "x", {"a": 1})
+    second = BlockDraft(LOCATOR, "x", {"a": 2})
+
+    assert get_fingerprint(first, COURSE_ID) != get_fingerprint(second, COURSE_ID)
 
 
 def test_a_block_with_no_data_differs_from_one_with_empty_data() -> None:
-    assert get_fingerprint(BlockDraft(LOCATOR, None, {})) != get_fingerprint(BlockDraft(LOCATOR, "", {}))
+    assert get_fingerprint(BlockDraft(LOCATOR, None, {}), COURSE_ID) != get_fingerprint(
+        BlockDraft(LOCATOR, "", {}), COURSE_ID
+    )
 
 
 def test_the_fingerprint_does_not_depend_on_the_locator() -> None:
     other = "block-v1:Org+N+R+type@html+block@other"
 
-    assert get_fingerprint(BlockDraft(LOCATOR, "x", {})) == get_fingerprint(BlockDraft(other, "x", {}))
+    assert get_fingerprint(BlockDraft(LOCATOR, "x", {}), COURSE_ID) == get_fingerprint(
+        BlockDraft(other, "x", {}), COURSE_ID
+    )
+
+
+DIGEST = "0123456789abcdef0123456789abcdef"
+IMAGE = "asset-v1:Org+N+R+type@asset+block/a.png"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        f"/{IMAGE}",
+        f"/assets/courseware/v1/{DIGEST}/{IMAGE}",
+        f"//cdn.example.com/assets/courseware/v1/ffffffffffffffffffffffffffffffff/{IMAGE}",
+        "/static/a.png",
+    ],
+)
+def test_the_fingerprint_ignores_what_studio_derives_when_it_renders_a_file_url(url: str) -> None:
+    """The digest, the CDN host and the lock state change with the file, not with the author's edit."""
+    plain = BlockDraft(LOCATOR, '<img src="/static/a.png"/>', {})
+
+    assert get_fingerprint(BlockDraft(LOCATOR, f'<img src="{url}"/>', {}), COURSE_ID) == get_fingerprint(
+        plain, COURSE_ID
+    )
+
+
+def test_the_fingerprint_changes_when_the_file_shown_changes() -> None:
+    first = BlockDraft(LOCATOR, f'<img src="/assets/courseware/v1/{DIGEST}/{IMAGE}"/>', {})
+    second = BlockDraft(LOCATOR, f'<img src="/assets/courseware/v1/{DIGEST}/{IMAGE.replace("a.png", "b.png")}"/>', {})
+
+    assert get_fingerprint(first, COURSE_ID) != get_fingerprint(second, COURSE_ID)
+
+
+def test_the_fingerprint_keeps_the_files_of_another_course() -> None:
+    other = BlockDraft(LOCATOR, f'<img src="/assets/courseware/v1/{DIGEST}/{IMAGE.replace("N+R", "N+X")}"/>', {})
+    plain = BlockDraft(LOCATOR, '<img src="/static/a.png"/>', {})
+
+    assert get_fingerprint(other, COURSE_ID) != get_fingerprint(plain, COURSE_ID)

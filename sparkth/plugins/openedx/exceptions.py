@@ -23,3 +23,15 @@ class GradingPolicyNotBuilt(Exception):
     def __init__(self, message: str) -> None:
         self.message = message
         super().__init__(message)
+
+
+class CourseFileNotUploaded(Exception):
+    """Raised when a course file is refused before it is sent to Studio.
+
+    Studio serves an uploaded file from the learner-facing domain with the media type it was sent
+    under, so a file whose type could run script there is never sent.
+    """
+
+    def __init__(self, message: str) -> None:
+        self.message = message
+        super().__init__(message)

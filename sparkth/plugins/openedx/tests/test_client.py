@@ -196,3 +196,16 @@ async def test_an_empty_access_token_is_reported_as_a_request_error(fake_redis: 
             await _authenticate()
 
     assert exc.value.status_code == 401
+
+
+@pytest.mark.parametrize("body", ['["a"]', '"text"', "7", "null"])
+async def test_a_reply_that_is_not_a_json_object_is_reported_as_a_request_error(
+    fake_redis: FakeRedis, body: str
+) -> None:
+    session = http_session(_token(), http_response(200, body))
+    with patch("sparkth.lib.http.ClientSession", return_value=session):
+        with pytest.raises(LMSRequestError) as exc:
+            await _authenticate()
+
+    assert exc.value.status_code == 502
+    assert "JSON object" in exc.value.message

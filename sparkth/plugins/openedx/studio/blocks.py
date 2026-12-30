@@ -9,6 +9,7 @@ from typing import Any
 from sparkth.lib.enums import Method
 from sparkth.lib.exceptions import AuthenticationError, LMSRequestError
 from sparkth.plugins.openedx.client import OpenEdxClient
+from sparkth.plugins.openedx.studio.assets import get_portable_data
 
 
 async def create_basic_component(
@@ -108,8 +109,9 @@ class BlockDraft:
 async def get_block_draft(client: OpenEdxClient, course_id: str, locator: str) -> BlockDraft:
     """Read one XBlock's draft from Studio.
 
-    Studio returns the content with the course's file URLs in their full form, not the ``/static/``
-    form the content was written with.
+    Studio returns the content with the course's file URLs in a course-specific, versioned form, not the
+    ``/static/`` form the content was written with. A block whose content is not text, such as drag and
+    drop, cannot be read: Studio fails on it.
 
     Args:
         client: The client that sends the request to Studio.
@@ -120,11 +122,21 @@ async def get_block_draft(client: OpenEdxClient, course_id: str, locator: str) -
         The block's content and metadata.
 
     Raises:
-        LMSRequestError: When Studio refuses the read, cannot be reached, or returns content or
-            metadata of a kind a block draft cannot hold.
+        LMSRequestError: When Studio refuses the read, fails on the block (500), cannot be reached, or
+            returns content or metadata of a kind a block draft cannot hold.
     """
     endpoint = _xblock_endpoint(course_id, locator)
-    reply = await client.get(client.studio_url, endpoint)
+    try:
+        reply = await client.get(client.studio_url, endpoint)
+    except LMSRequestError as err:
+        if err.status_code != 500:
+            raise
+        raise LMSRequestError(
+            Method.GET,
+            endpoint,
+            500,
+            f"Studio could not read the draft of {locator}; a block whose content is not text cannot be read",
+        ) from err
     data = reply.get("data")
     metadata = reply.get("metadata")
     if data is not None and not isinstance(data, str):
@@ -134,10 +146,20 @@ async def get_block_draft(client: OpenEdxClient, course_id: str, locator: str) -
     return BlockDraft(locator, data, metadata or {})
 
 
-def get_fingerprint(draft: BlockDraft) -> str:
-    """Get a digest of a draft's content and metadata, which changes whenever either does.
+def get_fingerprint(draft: BlockDraft, course_id: str) -> str:
+    """Get a digest of a draft's content and metadata, which changes whenever the author's work does.
 
     The same content and metadata always give the same digest, whatever the order of the metadata's keys.
+    The course's file URLs are taken in their ``/static/`` form first, so a digest, a delivery host or a
+    lock that Studio adds when it renders them never changes the result.
+
+    Args:
+        draft: The draft to digest.
+        course_id: The course the block belongs to, such as ``course-v1:Org+N+R``.
+
+    Returns:
+        The digest, as hexadecimal text.
     """
-    body = json.dumps({"data": draft.data, "metadata": draft.metadata}, sort_keys=True)
+    data = None if draft.data is None else get_portable_data(draft.data, course_id)
+    body = json.dumps({"data": data, "metadata": draft.metadata}, sort_keys=True)
     return hashlib.sha256(body.encode()).hexdigest()

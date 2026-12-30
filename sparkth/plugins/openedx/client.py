@@ -135,10 +135,21 @@ class OpenEdxClient(BaseHttpClient):
         ``get_data`` creates the form or raw body afresh for each attempt, because a multipart
         body can be sent only once.
 
+        Args:
+            method: The HTTP method.
+            endpoint: The path to call, relative to the base URL.
+            base_url: The base URL to call instead of the client's own.
+            params: The query parameters.
+            payload: The JSON body.
+            get_data: Creates the form or raw body for each attempt.
+
+        Returns:
+            The reply as a JSON object.
+
         Raises:
             LMSRequestError: When Open edX refuses the call, cannot be reached (502), does not
-                answer in time (504), or rejects the token with no way to grant another.
-            ValueError: When the reply is not a JSON object.
+                answer in time (504), replies with something that is not a JSON object (502), or
+                rejects the token with no way to grant another.
         """
         try:
             result = await self._send_with_one_retry(method, endpoint, base_url, params, payload, get_data)
@@ -151,7 +162,9 @@ class OpenEdxClient(BaseHttpClient):
             logger.error(f"Open edX could not be reached for {method} {endpoint} (user {self.user_id}): {err}")
             raise LMSRequestError(method, endpoint, 502, "Open edX could not be reached") from err
         if not isinstance(result, dict):
-            raise ValueError(f"Expected JSON object from {method} {endpoint}, got {type(result).__name__}")
+            raise LMSRequestError(
+                method, endpoint, 502, f"Expected a JSON object from Open edX, got {type(result).__name__}"
+            )
         return result
 
     async def _send_with_one_retry(
@@ -222,5 +235,17 @@ class OpenEdxClient(BaseHttpClient):
 
         ``get_form`` creates the form for each attempt, because a form can be sent only once and a
         401 sends the request again.
+
+        Args:
+            base_url: The base URL to send the request to.
+            endpoint: The path to send it to, relative to the base URL.
+            get_form: Creates the multipart form for each attempt.
+
+        Returns:
+            The reply as a JSON object.
+
+        Raises:
+            LMSRequestError: When Open edX refuses the upload, cannot be reached, does not answer in
+                time, or does not reply with a JSON object.
         """
         return await self._request_dict(Method.POST, endpoint, base_url=base_url, get_data=get_form)

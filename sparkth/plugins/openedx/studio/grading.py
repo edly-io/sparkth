@@ -30,12 +30,18 @@ async def get_grading_policy(client: OpenEdxClient, course_id: str) -> dict[str,
     Raises:
         LMSRequestError: When Studio refuses the read, cannot be reached, or replies without a policy.
     """
+    policy, _ = await _get_policy_and_credit_flag(client, course_id)
+    return policy
+
+
+async def _get_policy_and_credit_flag(client: OpenEdxClient, course_id: str) -> tuple[dict[str, Any], bool]:
+    """Read the course's grading policy, and whether the course is a credit course."""
     endpoint = GRADING_ENDPOINT.format(course_id=course_id)
     reply = await client.get(client.studio_url, endpoint)
     policy = reply.get("course_details")
     if not isinstance(policy, dict) or not policy:
         raise LMSRequestError(Method.GET, endpoint, 502, f"Studio's reply for course {course_id} has no grading policy")
-    return policy
+    return policy, reply.get("is_credit_course") is True
 
 
 async def update_grading_policy(
@@ -59,18 +65,31 @@ async def update_grading_policy(
         Studio's description of the saved policy.
 
     Raises:
-        GradingPolicyNotBuilt: When a grader or cutoff holds a value Studio cannot use.
+        GradingPolicyNotBuilt: When a grader or cutoff holds a value Studio cannot use, or a credit
+            course's minimum grade for credit would sit below the lowest cutoff.
         LMSRequestError: When Studio refuses a request, cannot be reached, or the current policy lacks
             a field Studio needs back.
     """
     _check_policy(graders, grade_cutoffs)
     endpoint = GRADING_ENDPOINT.format(course_id=course_id)
-    policy = await get_grading_policy(client, course_id)
+    policy, is_credit_course = await _get_policy_and_credit_flag(client, course_id)
     policy.update(graders=graders, grade_cutoffs=grade_cutoffs)
     missing = [field for field in _REQUIRED_POLICY_FIELDS if field not in policy]
     if missing:
         raise LMSRequestError(Method.POST, endpoint, 502, f"Studio's grading policy has no {', '.join(missing)}")
+    _check_credit_minimum(policy, is_credit_course)
     return await client.post(client.studio_url, endpoint, policy)
+
+
+def _check_credit_minimum(policy: dict[str, Any], is_credit_course: bool) -> None:
+    """Raise when a credit course's minimum grade for credit is below its lowest cutoff, as Studio's page does."""
+    minimum = policy["minimum_grade_credit"]
+    lowest = min(policy["grade_cutoffs"].values())
+    if is_credit_course and isinstance(minimum, int | float) and minimum < lowest:
+        raise GradingPolicyNotBuilt(
+            f"The minimum grade for credit ({minimum}) is below the lowest cutoff ({lowest}); "
+            "the course's minimum grade for credit would have to change first"
+        )
 
 
 def _is_whole(value: object) -> bool:
@@ -80,6 +99,8 @@ def _is_whole(value: object) -> bool:
 
 def _check_policy(graders: list[dict[str, Any]], grade_cutoffs: dict[str, float]) -> None:
     """Raise unless the graders and cutoffs follow the rules Studio's own grading page enforces."""
+    if not grade_cutoffs:
+        raise GradingPolicyNotBuilt("A grading policy needs at least one grade cutoff")
     types: set[str] = set()
     for grader in graders:
         absent = [field for field in _GRADER_FIELDS if field not in grader]
@@ -95,7 +116,7 @@ def _check_policy(graders: list[dict[str, Any]], grade_cutoffs: dict[str, float]
     for label, cutoff in grade_cutoffs.items():
         if not label.strip():
             raise GradingPolicyNotBuilt("A grade cutoff needs a label")
-        if not 0 <= cutoff <= 1:
+        if isinstance(cutoff, bool) or not 0 <= cutoff <= 1:
             raise GradingPolicyNotBuilt(f"The cutoff of {label!r} must be a fraction from 0 to 1, not {cutoff}")
 
 
