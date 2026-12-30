@@ -1,4 +1,4 @@
-# User management
+# Managing users in Sparkth
 
 User management covers the accounts people sign in with: how they are created, how a password is reset and which roles
 a new user gets. This page explains the terms, and how to manage users with the REST API and the CLI.
