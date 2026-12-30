@@ -1,0 +1,108 @@
+"""Enums shared across the storyboard plugin."""
+
+from enum import StrEnum
+
+
+class ElementKind(StrEnum):
+    """What a storyboard element is in its document."""
+
+    HEADING = "heading"
+    PARAGRAPH = "paragraph"
+    LIST_ITEM = "list_item"
+    TABLE = "table"
+    TABLE_CELL = "table_cell"
+    IMAGE = "image"
+    VIDEO_LINK = "video_link"
+    HORIZONTAL_RULE = "horizontal_rule"
+
+
+class ProblemKind(StrEnum):
+    """The kind of problem a course asks a learner to answer."""
+
+    SINGLE_SELECT = "single_select"
+    MULTIPLE_SELECT = "multiple_select"
+    DROPDOWN = "dropdown"
+    TEXT_INPUT = "text_input"
+    NUMERICAL_INPUT = "numerical_input"
+    DRAG_AND_DROP = "drag_and_drop"
+
+
+class ShowAnswerRule(StrEnum):
+    """When a problem shows its answer to a learner."""
+
+    ALWAYS = "always"
+    AFTER_ATTEMPT = "after_attempt"
+    AFTER_DUE = "after_due"
+    AFTER_ALL_ATTEMPTS = "after_all_attempts"
+    NEVER = "never"
+
+
+class CoursePacing(StrEnum):
+    """Whether learners move through a course at their own pace or at the instructor's."""
+
+    SELF_PACED = "self_paced"
+    INSTRUCTOR_PACED = "instructor_paced"
+
+
+class FlagKind(StrEnum):
+    """Why a part of a storyboard needs the author's attention."""
+
+    MISSING = "missing"
+    AMBIGUOUS = "ambiguous"
+    UNSUPPORTED = "unsupported"
+    CONFLICT = "conflict"
+    DESTRUCTIVE = "destructive"
+
+
+class CourseNodeKind(StrEnum):
+    """The kind of course part a change touches."""
+
+    SECTION = "section"
+    SUBSECTION = "subsection"
+    UNIT = "unit"
+    TEXT = "text"
+    VIDEO = "video"
+    PROBLEM = "problem"
+    COURSE_DETAILS = "course_details"
+    GRADING_POLICY = "grading_policy"
+
+
+class ChangeAction(StrEnum):
+    """What a change does to a course part."""
+
+    ADD = "add"
+    UPDATE = "update"
+    MOVE = "move"
+    DELETE = "delete"
+
+
+class AppliedChangeStatus(StrEnum):
+    """How a change stands once a writer has applied it."""
+
+    APPLIED = "applied"
+    DIFFERS = "differs"
+    FAILED = "failed"
+
+
+class ChangeSetKind(StrEnum):
+    """Whether a set of changes creates a course or updates one."""
+
+    CREATE = "create"
+    UPDATE = "update"
+
+
+class ChangeSetStatus(StrEnum):
+    """Where a set of changes stands between its proposal and its application."""
+
+    PROPOSED = "proposed"
+    APPLIED = "applied"
+    PARTLY_APPLIED = "partly_applied"
+    STALE = "stale"
+    CANCELLED = "cancelled"
+
+
+class ChangeDecision(StrEnum):
+    """What the author decided about one change of a set."""
+
+    ACCEPTED = "accepted"
+    REJECTED = "rejected"
