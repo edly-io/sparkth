@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+      # A release branch, e.g. release/0.4.0, is published as the image tag release-0.4.0.
+      - "release/**"
     tags:
       - "v*.*.*"
 

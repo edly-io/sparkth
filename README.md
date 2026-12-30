@@ -213,14 +213,17 @@ approval required for outside contributors' workflow runs, because this reposito
 
 ### Promoting a build to a QA VM
 
-[`deploy-qa.yml`](.github/workflows/deploy-qa.yml) copies the build the dev VM runs to a second
-single-host stack, so QA can test a build that does not change with every merge. Nothing starts
-it automatically: run it from the Actions tab, on `main`. A run started from another branch is
-skipped.
+[`deploy-qa.yml`](.github/workflows/deploy-qa.yml) copies a build to a second single-host stack,
+so QA can test a build that does not change with every merge. Nothing starts it automatically:
+run it from the Actions tab, on `main`. A run started from another branch is skipped.
+
+A run promotes the build the dev VM runs. With a version in its `release` input, e.g. `0.4.0`, it
+promotes the build of that [release branch](#release-branches) instead.
 
 A run does this, in order:
 
-1. Points the `qa` image tag at the image the `dev` tag names.
+1. Points the `qa` image tag at the image to promote: the one the `dev` tag names, or the
+   `release-<version>` image of the release branch.
 2. On a self-hosted runner on the QA VM, resets the checkout to the commit that image was built
    from.
 3. Writes `.env.local` from the `qa` environment's secrets and variables.
@@ -228,10 +231,13 @@ A run does this, in order:
    stack with `SPARKTH_TAG=qa`.
 
 The QA VM runs the `qa` tag, and only this workflow moves that tag. A merge to `main` redeploys
-the dev VM and leaves QA as it is. Every run promotes the build `dev` names, including a run made
-only to apply a changed secret or variable. Until a dev deploy has created the `dev` tag, a run
-fails without changing QA. When the deploy on the VM fails after the tag has moved, `qa` names a
-build the VM does not run yet, and running the workflow again repairs it.
+the dev VM and leaves QA as it is. Every run promotes a build, including a run made only to apply
+a changed secret or variable: give it the same `release` input as the last run to keep QA on the
+same build. Until a dev deploy has created the `dev` tag, a run with no `release` input fails
+without changing QA. A run for a release branch fails without changing QA when the branch does
+not exist, or when the image of its newest commit is not published yet. When the deploy on the VM
+fails after the tag has moved, `qa` names a build the VM does not run yet, and running the
+workflow again repairs it.
 
 To set up the VM, start from a working stack as described under [Dev deployment](#dev-deployment),
 then follow the [dev VM steps](#continuous-deployment-to-a-dev-vm) with these names:
@@ -252,6 +258,24 @@ SPARKTH_TAG=qa docker compose -f docker-compose.dev.yml up -d
 As on the dev VM, a run discards edits made on the VM. Only this workflow's deploy job targets the
 `sparkth-qa` label; keep it that way, and keep approval required for outside contributors'
 workflow runs.
+
+### Release branches
+
+A release branch, `release/<version>`, holds the code of one release while `main` moves on to the
+next one. It lets a bug that QA finds be fixed in the release, without the unfinished work that
+`main` has gained since.
+
+1. When the work for a release is complete, merge the version bump to `main` and create
+   `release/<version>` at that commit, e.g. `release/0.4.0`.
+2. Every push to a release branch publishes its image as `release-<version>`. Run **Deploy qa**
+   with the version in its `release` input to deploy it to QA.
+3. To fix a bug in the release, merge the fix to `main` first, then cherry-pick it to the release
+   branch through a pull request. Run **Deploy qa** again once the image is published.
+4. To release, push the tag `v<version>` on the newest commit of the release branch. The tag
+   deploys to PROD.
+
+A push to a release branch does not deploy to the dev VM or to PROD. Protect `release/**` with
+the same rules as `main`, so every fix is reviewed and tested.
 
 ## Configuration
 
