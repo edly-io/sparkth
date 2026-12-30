@@ -5,6 +5,7 @@ import re
 from collections.abc import AsyncGenerator
 from types import TracebackType
 from typing import Any, Optional, Type
+from urllib.parse import urlparse
 
 import aiohttp
 
@@ -16,6 +17,8 @@ class GoogleDriveClient:
 
     BASE_URL = "https://www.googleapis.com/drive/v3"
     UPLOAD_URL = "https://www.googleapis.com/upload/drive/v3"
+    DOCS_URL = "https://docs.googleapis.com/v1/documents"
+    IMAGE_HOST_SUFFIX = ".googleusercontent.com"
     FOLDER_MIME_TYPE = "application/vnd.google-apps.folder"
     _DRIVE_ID_PATTERN = re.compile(r"^[a-zA-Z0-9_-]+$")
 
@@ -132,6 +135,50 @@ class GoogleDriveClient:
         self._validate_id(file_id)
         params = {"fields": "id, name, mimeType, size, md5Checksum, modifiedTime, parents"}
         return await self._request("GET", f"{self.BASE_URL}/files/{file_id}", params=params)
+
+    async def get_document(self, document_id: str) -> dict[str, Any]:
+        """Get a Google Doc through the Docs API, every tab included, with suggested edits shown inline.
+
+        Args:
+            document_id: The Drive id of the document.
+
+        Returns:
+            The Docs API's JSON for the document.
+
+        Raises:
+            ValueError: The id is not a valid Drive id.
+            GoogleDriveAPIError: The Docs API refuses the request.
+        """
+        self._validate_id(document_id)
+        params = {"includeTabsContent": "true", "suggestionsViewMode": "SUGGESTIONS_INLINE"}
+        return await self._request("GET", f"{self.DOCS_URL}/{document_id}", params=params)
+
+    async def download_image(self, content_uri: str) -> tuple[bytes, str]:
+        """Download an image a Google Doc holds.
+
+        - The access token is only sent to an https address on a Google image host.
+
+        Args:
+            content_uri: The `contentUri` the Docs API gives for the image.
+
+        Returns:
+            The image's bytes and its content type without parameters, such as `image/png`.
+
+        Raises:
+            RuntimeError: The client session is not initialized.
+            GoogleDriveAPIError: The address is not on a Google image host, or the download fails.
+        """
+        parsed = urlparse(content_uri)
+        if parsed.scheme != "https" or not (parsed.hostname or "").endswith(self.IMAGE_HOST_SUFFIX):
+            raise GoogleDriveAPIError(400, "Refused to download an image outside Google")
+        if not self.session:
+            raise RuntimeError("Client session not initialized.")
+
+        async with self.session.get(content_uri, headers={"Authorization": f"Bearer {self.access_token}"}) as response:
+            if response.status >= 400:
+                raise GoogleDriveAPIError(response.status, await self._parse_error(response))
+            content_type = response.headers.get("Content-Type", "application/octet-stream")
+            return await response.read(), content_type.split(";")[0].strip()
 
     # Google Docs editor types that must be exported rather than downloaded
     EXPORT_MIME_MAP: dict[str, str] = {
