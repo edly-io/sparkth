@@ -6,7 +6,7 @@ from sqlmodel import col, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.models.user import User
-from sparkth.services.users.exceptions import UserNotFound
+from sparkth.core.users.exceptions import UserNotFound
 
 
 async def get_usernames(session: AsyncSession, user_ids: Collection[int]) -> dict[int, str]:
