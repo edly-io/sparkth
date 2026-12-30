@@ -160,11 +160,12 @@ branch, its worktree and its base.
 ## 7. Report to the User
 Give the user the table of step 3 again, with two more columns:
 
-| Column | What it says                                                                                          |
-|--------|-------------------------------------------------------------------------------------------------------|
-| Status | `Fixed in <commit>`, `Fixed on <branch>` for a separate PR, `Declined` or `Waiting for the reviewer`. |
-| Reply  | The reply to post on the thread of the comment. One or two lines, in the user's voice.                |
+| Column | What it says                                                                                               |
+|--------|------------------------------------------------------------------------------------------------------------|
+| Status | `Fixed in <commit>`, `Fixed on <branch>` for a separate PR, `Declined` or `Waiting for the reviewer`.      |
+| Reply  | The reply to post on its thread. One or two lines, then the LLM notice of the `sparkth-creating-pr` skill. |
 
-- Post the replies on the pull request only when the user tells you to.
+- Post the replies on the pull request only when the user tells you to, and only after the commits they name are
+  pushed. When the commits are not pushed yet, tell the user and wait.
 - NEVER resolve a thread. The reviewer does.
 - NEVER call the work complete until every comment of the table has a status.
