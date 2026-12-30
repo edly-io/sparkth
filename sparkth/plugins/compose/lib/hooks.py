@@ -109,7 +109,12 @@ def register_agent(plugin: SparkthPlugin, agent: Agent) -> None:
 def enabled_agents(access: PluginAccess) -> list[Agent]:
     """Return the agents Compose offers, in plugin-name order.
 
-    Leaves out the agent of every plugin the caller has switched off or may not use. Equal copies
-    from repeated constructions of one plugin fold into one.
+    - Equal copies from repeated constructions of one plugin fold into one.
+
+    Args:
+        access: The plugins the caller has switched off and may use.
+
+    Returns:
+        The agents of the plugins the caller may use, without repeats.
     """
     return get_permitted_items(COMPOSE_AGENTS, access)
