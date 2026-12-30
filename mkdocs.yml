@@ -13,6 +13,7 @@ theme:
   features:
     - navigation.tabs
     - navigation.sections
+    - navigation.expand
     - navigation.top
     - content.code.copy
   palette:
@@ -63,16 +64,19 @@ nav:
       - For administrators: user-guide/whitelist.md
   - Developer docs:
       - Guides:
-          - Configuration: guides/configuration.md
-          - User management: guides/user-management.md
-          - Backend plugin development: guides/backend-plugins.md
-          - Frontend plugin development: guides/frontend-plugins.md
-          - Giving Context to Compose: guides/compose-context.md
-          - Analytics events: guides/analytics-events.md
-          - Audit events: guides/audit-events.md
-          - Permissions: guides/permissions.md
-          - Translations: guides/translations.md
-          - Test coverage: guides/test-coverage.md
+          - Core:
+              - Configuration: guides/configuration.md
+              - User management: guides/user-management.md
+              - Permissions: guides/permissions.md
+              - Analytics events: guides/analytics-events.md
+              - Audit events: guides/audit-events.md
+              - Translations: guides/translations.md
+              - Test coverage: guides/test-coverage.md
+          - Plugins:
+              - Backend plugin development: guides/backend-plugins.md
+              - Frontend plugin development: guides/frontend-plugins.md
+              - Compose:
+                  - Giving Context to Compose: guides/compose-context.md
       - Reference:
           - Configuration: reference/configuration.md
           - Python API:
