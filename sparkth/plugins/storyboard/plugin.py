@@ -1,6 +1,7 @@
 from sparkth.lib.frontend.hooks import DISPLAY_INFO, DisplayInfo
 from sparkth.lib.i18n import gettext_noop
 from sparkth.lib.plugins import SparkthPlugin
+from sparkth.plugins.storyboard import models  # noqa: F401 — registers tables in SQLModel metadata for Alembic
 from sparkth.plugins.storyboard.constants import STORYBOARD_PLUGIN_NAME
 
 
