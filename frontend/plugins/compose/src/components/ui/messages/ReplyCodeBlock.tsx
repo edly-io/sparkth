@@ -1,4 +1,4 @@
-import { createContext, lazy, Suspense, useContext, useEffect } from "react";
+import { createContext, lazy, Suspense, useContext, useLayoutEffect } from "react";
 import type { ComponentProps, ComponentType, ReactNode } from "react";
 import type { ExtraProps } from "react-markdown";
 
@@ -73,9 +73,12 @@ function parseArgsOrNone(code: string): Record<string, unknown> | null {
   }
 }
 
-/** Tells the reply a view is on screen for as long as this is mounted. */
+/**
+ * Tells the reply a view is on screen for as long as this is mounted. It reports before the browser
+ * paints, so the reply never shows its options beside a view that answers for itself.
+ */
 function ViewShownMarker({ onViewShown }: { onViewShown: (shown: boolean) => void }) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     onViewShown(true);
     return () => onViewShown(false);
   }, [onViewShown]);
