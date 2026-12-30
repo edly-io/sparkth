@@ -50,6 +50,7 @@ def _schema_id(schema: type[AnalyticsEventSchema]) -> str:
 
 
 TURN_SERVED = {
+    "actor_id": "7",
     "conversation_id": "abc",
     "provider": "openai",
     "model": "gpt-4o",
@@ -65,10 +66,11 @@ TURN_SERVED = {
 # One fully valid payload per schema, so the extra="forbid" test can fail on the
 # unexpected key alone rather than on missing required fields.
 VALID_PAYLOADS: list[tuple[type[AnalyticsEventSchema], dict[str, Any]]] = [
-    (ComposeConversationStarted, {"conversation_id": "abc", "provider": "openai", "model": "gpt-4o"}),
+    (ComposeConversationStarted, {"actor_id": "7", "conversation_id": "abc", "provider": "openai", "model": "gpt-4o"}),
     (
         ComposeMessageSent,
         {
+            "actor_id": "7",
             "conversation_id": "abc",
             "provider": "openai",
             "model": "gpt-4o",
@@ -82,6 +84,7 @@ VALID_PAYLOADS: list[tuple[type[AnalyticsEventSchema], dict[str, Any]]] = [
     (
         ComposeToolInvoked,
         {
+            "actor_id": "7",
             "conversation_id": "abc",
             "tool_name": "openedx_create_xblock",
             "tool_category": "openedx-course",
@@ -103,8 +106,8 @@ def test_event_types_are_namespaced_compose(schema: type[AnalyticsEventSchema]) 
 
 
 def test_conversation_started_payload() -> None:
-    event = ComposeConversationStarted(conversation_id="abc", provider="openai", model="gpt-4o")
-    assert event.model_dump(mode="json") == {
+    event = ComposeConversationStarted(actor_id="7", conversation_id="abc", provider="openai", model="gpt-4o")
+    assert event.to_dict()["payload"] == {
         "conversation_id": "abc",
         "provider": "openai",
         "model": "gpt-4o",
@@ -113,6 +116,7 @@ def test_conversation_started_payload() -> None:
 
 def test_message_sent_payload() -> None:
     event = ComposeMessageSent(
+        actor_id="7",
         conversation_id="abc",
         provider="openai",
         model="gpt-4o",
@@ -125,6 +129,7 @@ def test_message_sent_payload() -> None:
 
 def test_turn_served_payload() -> None:
     event = ComposeTurnServed(
+        actor_id="7",
         conversation_id="abc",
         provider="openai",
         model="gpt-4o",
@@ -157,6 +162,7 @@ def test_a_version_2_served_turn_is_a_valid_version_3_served_turn() -> None:
 
 def test_tool_invoked_payload() -> None:
     event = ComposeToolInvoked(
+        actor_id="7",
         conversation_id="abc",
         tool_name="openedx_create_xblock",
         tool_category="openedx-course",
@@ -187,6 +193,7 @@ def test_message_length_rejects_a_negative_count() -> None:
     """A producer bug must fail validation rather than silently skew aggregates."""
     with pytest.raises(ValidationError) as exc_info:
         ComposeMessageSent(
+            actor_id="7",
             conversation_id="abc",
             provider="openai",
             model="gpt-4o",
@@ -205,6 +212,7 @@ def _turn_served_payload(**overrides: Any) -> dict[str, Any]:
 def test_tool_invoked_requires_its_outcome_fields(field: str) -> None:
     """New writes must carry the keys, so a missing one is a producer bug."""
     payload: dict[str, Any] = {
+        "actor_id": "7",
         "conversation_id": "abc",
         "tool_name": "openedx_create_xblock",
         "tool_category": "openedx-course",
@@ -245,6 +253,7 @@ def test_tool_call_count_rejects_a_negative_count() -> None:
     """A producer bug must fail validation rather than silently skew aggregates."""
     with pytest.raises(ValidationError) as exc_info:
         ComposeTurnServed(
+            actor_id="7",
             conversation_id="abc",
             provider="openai",
             model="gpt-4o",

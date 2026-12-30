@@ -40,12 +40,19 @@ def _field(name: str, info: FieldInfo) -> EventField | None:
 
 
 def event_catalog() -> list[EventCatalogEntry]:
-    """Every event type with its fields merged across versions (the highest version wins), sorted."""
+    """List every event type with its fields.
+
+    The fields of all versions of an event are merged, and the highest version wins.
+    ``actor_id`` is not listed, because it is not in the payload.
+
+    Returns:
+        One entry for each event type, sorted by type, with its fields sorted by name.
+    """
     merged: dict[str, dict[str, EventField]] = {}
     for schema in sorted(ANALYTICS_EVENTS.iter_values(), key=lambda s: s.version):
         fields = merged.setdefault(schema.event_type, {})
         for name, info in schema.model_fields.items():
-            if (field := _field(name, info)) is not None:
+            if name != "actor_id" and (field := _field(name, info)) is not None:
                 fields[name] = field
     return [
         EventCatalogEntry(event_type=event_type, fields=sorted(fields.values(), key=lambda field: field.name))

@@ -291,6 +291,7 @@ async def _process_single_file(
     # Nothing records when the final status landed; the seam's clock is that moment.
     finished_at = datetime.now(timezone.utc)
     event = GoogleDriveDocumentProcessed(
+        actor_id=str(user_id),
         document_id=document_id,
         outcome=ingested.outcome,
         mime_type=mime_type,
@@ -303,7 +304,7 @@ async def _process_single_file(
     await emit_event(
         event.event_type,
         event.version,
-        event.model_dump(mode="json"),
+        event.to_dict()["payload"],
         actor_id=str(user_id),
         occurred_at=finished_at,
     )

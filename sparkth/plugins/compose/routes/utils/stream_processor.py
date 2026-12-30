@@ -303,6 +303,7 @@ class ComposeStreamProcessor:
         event = rag_search_event(
             self.conversation_uuid,
             self.analytics.provider,
+            self.analytics.actor_id,
             chunks_found=chunks_found,
             document_count=document_count,
             streamed=True,
