@@ -1,0 +1,1281 @@
+"""Checks a course outline against its storyboards before anything reaches an LMS."""
+
+# This file was generated with LLM assistance.
+
+import math
+import re
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass
+
+from pydantic import BaseModel
+
+from sparkth.plugins.storyboard.enums import ElementKind, FlagKind, ProblemKind
+from sparkth.plugins.storyboard.lib.schemas import (
+    CitedDate,
+    CitedNumber,
+    CitedPacing,
+    CitedShowAnswer,
+    CitedText,
+    CourseOutline,
+    ElementReference,
+    Instruction,
+    OutlineNode,
+    ProblemComponent,
+    ProblemOption,
+    ProblemSpec,
+    StoryboardFlag,
+    TextComponent,
+    VideoComponent,
+    get_nodes,
+)
+from sparkth.plugins.storyboard.lib.types import FidelityReport, Storyboard, StoryboardElement, TextRun
+from sparkth.plugins.storyboard.references import (
+    get_elements_by_id,
+    get_excerpt_span,
+    get_normalised_text,
+    get_reference_text,
+    is_storable_run_text,
+    is_storable_text,
+)
+from sparkth.plugins.storyboard.rendering import (
+    get_video_url_or_none,
+    get_youtube_embed_url_or_none,
+    is_web_link,
+)
+
+# The offsets of a part of an element's text, or None for the whole element.
+type _Span = tuple[int, int] | None
+
+_SELECT_KINDS = frozenset({ProblemKind.SINGLE_SELECT, ProblemKind.MULTIPLE_SELECT, ProblemKind.DROPDOWN})
+_INPUT_KINDS = frozenset({ProblemKind.TEXT_INPUT, ProblemKind.NUMERICAL_INPUT})
+_CITED_VALUES = (CitedText, CitedNumber, CitedDate, CitedShowAnswer, CitedPacing)
+
+# A number as a source writes it: digits with thousands separators and a decimal part, or a decimal part alone.
+_WRITTEN_NUMBER = re.compile(r"(?<![\d.])[-+]?(?:\d[\d,]*(?:\.\d+)?|\.\d+)")
+# A numerical range: bounds in brackets or parentheses, separated by a comma.
+_NUMBER_RANGE = re.compile(r"[\[(](?P<low>.+),(?P<high>.+)[\])]")
+
+
+@dataclass(frozen=True)
+class _Placement:
+    """A reference that puts storyboard text into the course.
+
+    Attributes:
+        node: The outline node that holds the reference, or None for a course setting.
+        reference: The reference.
+        is_ordered: Whether the reference must follow the storyboard's order; the answer key of a problem need not.
+        is_plain: Whether the course holds the reference as plain text, not as HTML.
+    """
+
+    node: OutlineNode | None
+    reference: ElementReference
+    is_ordered: bool = True
+    is_plain: bool = False
+
+
+@dataclass(frozen=True)
+class _Context:
+    """What the rules of the check read.
+
+    Attributes:
+        outline: The outline being checked.
+        storyboards: The storyboards the outline was written from, in attachment order.
+        elements: Every storyboard element by id.
+        positions: Each element's place in reading order, as its document's rank and its index in the document.
+        placements: Every reference that puts storyboard text into the course, in outline order.
+        instruction_ids: The ids of the instruction elements the outline lists.
+        problem_kinds: The problem kinds the writer can create.
+    """
+
+    outline: CourseOutline
+    storyboards: Sequence[Storyboard]
+    elements: Mapping[str, StoryboardElement]
+    positions: Mapping[str, tuple[int, int]]
+    placements: tuple[_Placement, ...]
+    instruction_ids: frozenset[str]
+    problem_kinds: frozenset[ProblemKind]
+
+
+def _create_flag(
+    kind: FlagKind,
+    message: str,
+    references: Sequence[ElementReference] = (),
+    node_key: str | None = None,
+    kept_node_key: str | None = None,
+) -> StoryboardFlag:
+    """Create a flag the check raises.
+
+    Args:
+        kind: The kind of change.
+        message: What the author needs to know.
+        references: The references.
+        node_key: The node key.
+        kept_node_key: The kept node key.
+
+    Returns:
+        The flag.
+    """
+    return StoryboardFlag(
+        kind=kind, message=message, references=list(references), node_key=node_key, kept_node_key=kept_node_key
+    )
+
+
+def _get_models(value: object) -> Iterator[BaseModel]:
+    """Get every model inside a value, however deep, in field order.
+
+    Args:
+        value: A model, or a list that may hold models.
+
+    Yields:
+        The value if it is a model, then the models in its fields, and so on down.
+    """
+    if isinstance(value, BaseModel):
+        yield value
+        for name in type(value).model_fields:
+            yield from _get_models(getattr(value, name))
+    elif isinstance(value, list):
+        for item in value:
+            yield from _get_models(item)
+
+
+def _get_all_references(outline: CourseOutline) -> list[ElementReference]:
+    """Get every element reference anywhere in the outline.
+
+    Args:
+        outline: The outline.
+
+    Returns:
+        Every reference, in field order.
+    """
+    return [model for model in _get_models(outline) if isinstance(model, ElementReference)]
+
+
+def _get_instruction_element_ids(outline: CourseOutline) -> list[str]:
+    """Get the ids of the instruction elements the outline lists or a node cites.
+
+    Args:
+        outline: The outline.
+
+    Returns:
+        The ids of the instruction elements.
+    """
+    listed = [model.element_id for model in _get_models(outline) if isinstance(model, Instruction)]
+    cited = [node.instruction_id for node in get_nodes(outline.sections) if node.instruction_id is not None]
+    return listed + cited
+
+
+def get_referenced_element_ids(outline: CourseOutline) -> set[str]:
+    """Get the id of every element an outline cites anywhere.
+
+    Args:
+        outline: The outline to read.
+
+    Returns:
+        The ids of the elements it places, cites, reads as instructions or names in a flag.
+    """
+    ids = {reference.element_id for reference in _get_all_references(outline)}
+    return ids | set(_get_instruction_element_ids(outline))
+
+
+def _get_cited_sources(outline: CourseOutline) -> list[ElementReference]:
+    """Get the source of every cited value, and the element that says each correct option is correct.
+
+    Args:
+        outline: The outline.
+
+    Returns:
+        The sources, in field order.
+    """
+    sources: list[ElementReference] = []
+    for model in _get_models(outline):
+        if isinstance(model, _CITED_VALUES):
+            sources.append(model.source)
+        elif isinstance(model, ProblemOption) and model.correct_source is not None:
+            sources.append(model.correct_source)
+    return sources
+
+
+def _get_problem_references(problem: ProblemSpec) -> list[ElementReference]:
+    """Get the references that place a problem's text, in reading order of its parts.
+
+    Args:
+        problem: The problem.
+
+    Returns:
+        The problem's references.
+    """
+    references = list(problem.stem)
+    for option in problem.options:
+        references.extend([option.text, *option.feedback])
+    references.extend(answer.text for answer in problem.answers)
+    references.extend(zone.title for zone in problem.zones)
+    references.extend(item.text for item in problem.items)
+    references.extend([*problem.hints, *problem.explanation])
+    return references
+
+
+def _get_node_references(node: OutlineNode) -> list[ElementReference]:
+    """Get the references that place a node's text: its title, then its content.
+
+    Args:
+        node: The outline node.
+
+    Returns:
+        The node's references.
+    """
+    references = [] if node.title is None else [node.title]
+    if isinstance(node, TextComponent):
+        references.extend(node.content)
+    elif isinstance(node, VideoComponent):
+        references.append(node.video)
+    elif isinstance(node, ProblemComponent):
+        references.extend(_get_problem_references(node.problem))
+    return references
+
+
+def _get_unordered_references(node: OutlineNode) -> list[ElementReference]:
+    """Get the references of a problem's answer key, which may sit anywhere in the storyboard.
+
+    Args:
+        node: An outline node.
+
+    Returns:
+        The feedback, answers, hints and explanation of a problem; nothing for any other node.
+    """
+    if not isinstance(node, ProblemComponent):
+        return []
+    problem = node.problem
+    feedback = [reference for option in problem.options for reference in option.feedback]
+    return [*feedback, *(answer.text for answer in problem.answers), *problem.hints, *problem.explanation]
+
+
+def _get_plain_references(node: OutlineNode) -> list[ElementReference]:
+    """Get the references the course holds as plain text, such as a title, an answer, a zone or an item.
+
+    Args:
+        node: An outline node.
+
+    Returns:
+        The node's title and, for a problem, its answers, zone titles and item texts.
+    """
+    references = [] if node.title is None else [node.title]
+    if isinstance(node, ProblemComponent):
+        problem = node.problem
+        references += [answer.text for answer in problem.answers]
+        references += [zone.title for zone in problem.zones]
+        references += [item.text for item in problem.items]
+    return references
+
+
+def _get_placements(outline: CourseOutline) -> tuple[_Placement, ...]:
+    """Get every placement of the outline: the course settings, then each node.
+
+    Args:
+        outline: The outline.
+
+    Returns:
+        The placements, in outline order.
+    """
+    settings = outline.settings
+    setting_references = [settings.title, *settings.short_description, *settings.overview]
+    plain = {id(settings.title), *(id(reference) for reference in settings.short_description)}
+    placements = [_Placement(None, reference, True, id(reference) in plain) for reference in setting_references]
+    for node in get_nodes(outline.sections):
+        unordered = {id(reference) for reference in _get_unordered_references(node)}
+        plain_ids = {id(reference) for reference in _get_plain_references(node)}
+        placements.extend(
+            _Placement(node, reference, id(reference) not in unordered, id(reference) in plain_ids)
+            for reference in _get_node_references(node)
+        )
+    return tuple(placements)
+
+
+def _create_context(
+    outline: CourseOutline, storyboards: Sequence[Storyboard], problem_kinds: frozenset[ProblemKind]
+) -> _Context:
+    """Create what the rules read, from an outline, its storyboards and the writer's problem kinds.
+
+    Args:
+        outline: The outline.
+        storyboards: The storyboards, in attachment order.
+        problem_kinds: The problem kinds the course writer can create.
+
+    Returns:
+        The context.
+    """
+    positions = {
+        element.id: (rank, index)
+        for rank, storyboard in enumerate(storyboards)
+        for index, element in enumerate(storyboard.all_elements)
+    }
+    return _Context(
+        outline,
+        storyboards,
+        get_elements_by_id(storyboards),
+        positions,
+        _get_placements(outline),
+        frozenset(instruction.element_id for instruction in outline.instructions),
+        problem_kinds,
+    )
+
+
+def _get_self_and_descendants(element: StoryboardElement) -> list[StoryboardElement]:
+    """Get an element followed by everything nested in it, depth first.
+
+    Args:
+        element: The element.
+
+    Returns:
+        The element, then everything nested in it.
+    """
+    found = [element]
+    for child in element.children:
+        found.extend(_get_self_and_descendants(child))
+    return found
+
+
+def _get_covered(reference: ElementReference, elements: Mapping[str, StoryboardElement]) -> list[tuple[str, _Span]]:
+    """Get the elements a reference covers, and the part of each.
+
+    Args:
+        reference: The reference.
+        elements: The elements by id.
+
+    Returns:
+        The covered element ids with their spans: the whole element and everything nested in it, or the one span of
+        an excerpt. Nothing when the element is unknown or the excerpt is not in its text.
+    """
+    element = elements.get(reference.element_id)
+    if element is None:
+        return []
+    if reference.excerpt is None:
+        return [(part.id, None) for part in _get_self_and_descendants(element)]
+    span = get_excerpt_span(element.text, reference.excerpt)
+    return [] if span is None else [(element.id, span)]
+
+
+def _get_text_or_none(reference: ElementReference, elements: Mapping[str, StoryboardElement]) -> str | None:
+    """Get the text a reference names, or None when its element is unknown or its excerpt is not in the element.
+
+    Args:
+        reference: The reference.
+        elements: The elements by id.
+
+    Returns:
+        The text, or None when the element is unknown, the excerpt is not in it or the text cannot be stored.
+    """
+    element = elements.get(reference.element_id)
+    if element is None:
+        return None
+    if reference.excerpt is not None and get_excerpt_span(element.text, reference.excerpt) is None:
+        return None
+    try:
+        return get_reference_text(reference, elements)
+    except ValueError:
+        return None
+
+
+def _is_overlapping(first: _Span, second: _Span) -> bool:
+    """Check whether two parts of an element's text share any text; a whole element overlaps every part.
+
+    Args:
+        first: The first part, or None for a whole element.
+        second: The second part, or None for a whole element.
+
+    Returns:
+        True when the two parts share any text.
+    """
+    if first is None or second is None:
+        return True
+    return first[0] < second[1] and second[0] < first[1]
+
+
+def _get_revision_errors(context: _Context) -> list[str]:
+    """Get an error for each storyboard read at another revision, or attached in another order.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        One error per stale document, or one for a different order.
+    """
+    expected = [(storyboard.document_id, storyboard.revision) for storyboard in context.storyboards]
+    actual = [(item.document_id, item.revision) for item in context.outline.storyboard_revisions]
+    if expected == actual:
+        return []
+    read = dict(actual)
+    stale = [document_id for document_id, revision in expected if read.get(document_id) != revision]
+    stale += [document_id for document_id, _ in actual if document_id not in {i for i, _ in expected}]
+    if not stale:
+        return ["Read the storyboards again: the storyboards are now attached in another order."]
+    return [f"Read the storyboards again: document {document_id} is now at another revision." for document_id in stale]
+
+
+def _get_unknown_element_errors(context: _Context) -> list[str]:
+    """Get an error for each element that a reference, instruction or flag names and no storyboard has.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        The errors, one per mention.
+    """
+    ids = [reference.element_id for reference in _get_all_references(context.outline)]
+    ids += _get_instruction_element_ids(context.outline)
+    return [f"Element {element_id} does not exist." for element_id in ids if element_id not in context.elements]
+
+
+def _get_excerpt_errors(context: _Context) -> list[str]:
+    """Get an error for each excerpt that is not the exact text of its element, apart from whitespace and Unicode form.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        The errors.
+    """
+    errors: list[str] = []
+    for reference in _get_all_references(context.outline):
+        element = context.elements.get(reference.element_id)
+        if element is None or reference.excerpt is None:
+            continue
+        if get_excerpt_span(element.text, reference.excerpt) is None:
+            errors.append(f"The excerpt of element {element.id} is not its exact text: copy it exactly.")
+    return errors
+
+
+def _get_numbers_written(text: str) -> list[float]:
+    """Get the numbers a text writes, with thousands separators removed.
+
+    Args:
+        text: The text.
+
+    Returns:
+        The numbers, in order.
+    """
+    return [float(written.replace(",", "")) for written in _WRITTEN_NUMBER.findall(text)]
+
+
+def _is_written(model: CitedText | CitedNumber | CitedDate, source: str) -> bool:
+    """Check whether a cited value is written in the text it cites.
+
+    Args:
+        model: The cited value.
+        source: The text of its source.
+
+    Returns:
+        For a text, whether the source holds it; for a number, whether the source writes it; for a date, whether the
+        source writes both its year and its day of the month.
+    """
+    if isinstance(model, CitedText):
+        return get_normalised_text(model.value) in get_normalised_text(source)
+    numbers = _get_numbers_written(source)
+    if isinstance(model, CitedNumber):
+        return model.value in numbers
+    return model.value.year in numbers and model.value.day in numbers
+
+
+def _get_shown_value(model: CitedText | CitedNumber | CitedDate) -> str:
+    """Get a cited value as the author reads it in an error.
+
+    Args:
+        model: The cited value.
+
+    Returns:
+        The value as text.
+    """
+    if isinstance(model, CitedNumber):
+        return f"{model.value:g}"
+    return model.value.isoformat() if isinstance(model, CitedDate) else model.value
+
+
+def _get_cited_value_errors(context: _Context) -> list[str]:
+    """Get an error for each cited text, number or date that its source does not write.
+
+    The show-answer rule and the pacing are the only cited values left to the preview, because their wording in a
+    storyboard cannot be listed.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        An error for each cited value its source does not write.
+    """
+    errors: list[str] = []
+    for model in _get_models(context.outline):
+        if not isinstance(model, CitedText | CitedNumber | CitedDate):
+            continue
+        source = _get_text_or_none(model.source, context.elements)
+        if source is not None and not _is_written(model, source):
+            errors.append(f"{_get_shown_value(model)} is not written in element {model.source.element_id}.")
+    return errors
+
+
+def _get_uncited_option_errors(context: _Context) -> list[str]:
+    """Get an error for each option marked correct that cites no element saying so.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        The errors.
+    """
+    errors: list[str] = []
+    for model in _get_models(context.outline):
+        if isinstance(model, ProblemOption) and model.correct and model.correct_source is None:
+            text = _get_text_or_none(model.text, context.elements) or model.text.element_id
+            errors.append(f"Cite the element that says option {text} is correct.")
+    return errors
+
+
+def _is_instructed(placement: _Placement, context: _Context) -> bool:
+    """Check whether a placement's node cites an instruction the outline lists.
+
+    Args:
+        placement: The placement.
+        context: What the rules read.
+
+    Returns:
+        True when the node holds an instruction id the outline lists.
+    """
+    node = placement.node
+    return node is not None and node.instruction_id in context.instruction_ids
+
+
+def _get_overlapping_placements(context: _Context) -> list[tuple[str, _Placement, _Placement]]:
+    """Get each pair of node placements that hold overlapping parts of one element.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        The id of the element with the two placements, the earlier one first. A whole element overlaps the elements
+        nested in it.
+    """
+    placed: dict[str, list[tuple[_Span, _Placement]]] = {}
+    for placement in context.placements:
+        if placement.node is None:
+            continue
+        for element_id, span in _get_covered(placement.reference, context.elements):
+            placed.setdefault(element_id, []).append((span, placement))
+    return [
+        (element_id, first, second)
+        for element_id, parts in placed.items()
+        for index, (span, first) in enumerate(parts)
+        for other, second in parts[index + 1 :]
+        if _is_overlapping(span, other)
+    ]
+
+
+def _get_duplicate_errors(context: _Context) -> list[str]:
+    """Get an error for each element placed twice with overlapping parts, unless a node cites an instruction.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        An error for each element placed twice where neither node cites a listed instruction.
+    """
+    return [
+        f"Element {element_id} is placed twice: place it once, or cite the instruction that asks for reuse."
+        for element_id, first, second in _get_overlapping_placements(context)
+        if not (_is_instructed(first, context) or _is_instructed(second, context))
+    ]
+
+
+def _get_instruction_references(element_id: str, node: OutlineNode) -> list[ElementReference]:
+    """Get the references a flag about an instructed node holds: the element and the instruction.
+
+    Args:
+        element_id: The id of the element.
+        node: The outline node.
+
+    Returns:
+        The element's reference, then the instruction's when the node cites one.
+    """
+    references = [ElementReference(element_id=element_id)]
+    if node.instruction_id is not None:
+        references.append(ElementReference(element_id=node.instruction_id))
+    return references
+
+
+def _get_instructed_duplicate_flags(context: _Context) -> list[StoryboardFlag]:
+    """Get a flag for each element placed twice only because a node cites an instruction.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        An `ambiguous` flag for each instructed node that repeats an element, which keeps the node in the course.
+    """
+    flags: dict[tuple[str, str], StoryboardFlag] = {}
+    for element_id, first, second in _get_overlapping_placements(context):
+        for placement in (first, second):
+            node = placement.node
+            if node is None or not _is_instructed(placement, context) or (element_id, node.key) in flags:
+                continue
+            message = f"Element {element_id} is placed twice, as instruction {node.instruction_id} asks"
+            references = _get_instruction_references(element_id, node)
+            flags[(element_id, node.key)] = _create_flag(FlagKind.AMBIGUOUS, message, references, None, node.key)
+    return list(flags.values())
+
+
+def _get_accounted_parts(context: _Context) -> tuple[set[str], dict[str, list[tuple[int, int]]]]:
+    """Get what the outline places, cites, reads as instructions or names in a flag.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        The ids of the elements accounted for whole, and for each element accounted for only through excerpts the
+        offsets of those excerpts.
+    """
+    references = [placement.reference for placement in context.placements]
+    references += _get_cited_sources(context.outline)
+    references += [reference for flag in context.outline.flags for reference in flag.references]
+    references += [ElementReference(element_id=i) for i in _get_instruction_element_ids(context.outline)]
+    whole: set[str] = set()
+    parts: dict[str, list[tuple[int, int]]] = {}
+    for reference in references:
+        for element_id, span in _get_covered(reference, context.elements):
+            if span is None:
+                whole.add(element_id)
+            else:
+                parts.setdefault(element_id, []).append(span)
+    return whole, {element_id: spans for element_id, spans in parts.items() if element_id not in whole}
+
+
+def _get_left_out_texts(text: str, spans: list[tuple[int, int]]) -> list[str]:
+    """Get the stretches of a text that no span covers, leaving out those that hold only whitespace.
+
+    Args:
+        text: The element's text.
+        spans: The offsets of the parts that are accounted for.
+
+    Returns:
+        The stretches outside every span, without surrounding whitespace, in order.
+    """
+    left: list[str] = []
+    position = 0
+    for start, end in sorted(spans):
+        if start > position:
+            left.append(text[position:start])
+        position = max(position, end)
+    left.append(text[position:])
+    return [stretch.strip() for stretch in left if stretch.strip()]
+
+
+def _has_content(element: StoryboardElement) -> bool:
+    """Check whether an element holds text or media that the course must account for.
+
+    Args:
+        element: The element.
+
+    Returns:
+        True for an image, a video link, or an element holding text, or holding such an element.
+    """
+    if element.kind in {ElementKind.IMAGE, ElementKind.VIDEO_LINK} or element.text.strip():
+        return True
+    return any(_has_content(child) for child in element.children)
+
+
+def _get_unaccounted_ids(element: StoryboardElement, accounted: set[str]) -> list[str]:
+    """Get the ids of the elements, in an element and what is nested in it, that nothing accounts for.
+
+    An element holding other elements is covered when it, or all of what it holds, is accounted for; when none of
+    what it holds is, the element itself is the one reported.
+
+    Args:
+        element: The element.
+        accounted: The ids of the elements something accounts for.
+
+    Returns:
+        The ids to report.
+    """
+    if not _has_content(element) or element.id in accounted:
+        return []
+    nested = _get_self_and_descendants(element)[1:]
+    if not any(part.id in accounted for part in nested):
+        return [element.id]
+    return [missing for child in element.children for missing in _get_unaccounted_ids(child, accounted)]
+
+
+def _get_coverage_errors(context: _Context) -> list[str]:
+    """Get an error for each element, or part of one, that nothing places, cites, reads as an instruction or flags.
+
+    Text that an element's excerpts leave out must be accounted for too.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        An error for each element, or part of an element, that nothing accounts for.
+    """
+    whole, parts = _get_accounted_parts(context)
+    accounted = whole | set(parts)
+    errors: list[str] = []
+    for storyboard in context.storyboards:
+        for element in storyboard.elements:
+            for element_id in _get_unaccounted_ids(element, accounted):
+                errors.append(f"Element {element_id} is not placed, read as an instruction, or flagged.")
+    for element_id, spans in parts.items():
+        for text in _get_left_out_texts(context.elements[element_id].text, spans):
+            errors.append(f"Part '{text}' of element {element_id} is not placed, read as an instruction, or flagged.")
+    return errors
+
+
+def _get_placed_spans(context: _Context) -> dict[str, list[_Span]]:
+    """Get, for each placed element, the part of it each placement holds.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        The spans by element id.
+    """
+    placed: dict[str, list[_Span]] = {}
+    for placement in context.placements:
+        for element_id, span in _get_covered(placement.reference, context.elements):
+            placed.setdefault(element_id, []).append(span)
+    return placed
+
+
+def _get_run_ranges(element: StoryboardElement) -> list[tuple[TextRun, int, int]]:
+    """Get each run of an element with its offsets in the element's text.
+
+    Args:
+        element: The element.
+
+    Returns:
+        Each run with its start and end offsets.
+    """
+    ranges: list[tuple[TextRun, int, int]] = []
+    position = 0
+    for run in element.runs:
+        ranges.append((run, position, position + len(run.text)))
+        position += len(run.text)
+    return ranges
+
+
+def _get_dropped_link_errors(context: _Context) -> list[str]:
+    """Get an error for each link of an element placed only through excerpts that no excerpt keeps.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        The errors.
+    """
+    errors: list[str] = []
+    for element_id, spans in _get_placed_spans(context).items():
+        for run, start, end in _get_run_ranges(context.elements[element_id]):
+            if run.link is not None and run.text.strip() and not any(_is_overlapping((start, end), s) for s in spans):
+                errors.append(f"The link '{run.text}' of element {element_id} is left out.")
+    return errors
+
+
+def _get_unstorable_source_errors(context: _Context) -> list[str]:
+    """Get an error for each cited source whose text holds a character the LMS cannot store.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        An error for each cited source whose text holds a character an XML document cannot store.
+    """
+    errors: list[str] = []
+    for source in _get_cited_sources(context.outline):
+        for element_id, span in _get_covered(source, context.elements):
+            text = context.elements[element_id].text
+            part = text if span is None else text[span[0] : span[1]]
+            if not is_storable_text(part):
+                errors.append(f"Element {element_id} holds a character the LMS cannot store: cite another element.")
+    return errors
+
+
+_ERROR_RULES = (
+    _get_unstorable_source_errors,
+    _get_revision_errors,
+    _get_unknown_element_errors,
+    _get_excerpt_errors,
+    _get_cited_value_errors,
+    _get_uncited_option_errors,
+    _get_duplicate_errors,
+    _get_coverage_errors,
+    _get_dropped_link_errors,
+)
+
+
+def _get_order_key(placement: _Placement, context: _Context) -> tuple[int, int, int] | None:
+    """Get where a placement sits in reading order.
+
+    Args:
+        placement: The placement.
+        context: What the rules read.
+
+    Returns:
+        The document's rank, the element's index in the document and the offset of the excerpt (0 for a whole
+        element), or None when the element does not exist or the excerpt is not in it.
+    """
+    covered = _get_covered(placement.reference, context.elements)
+    if not covered or placement.reference.element_id not in context.positions:
+        return None
+    span = covered[0][1]
+    rank, index = context.positions[placement.reference.element_id]
+    return rank, index, 0 if span is None else span[0]
+
+
+def _is_out_of_order(node: OutlineNode, furthest: tuple[int, int, int] | None, context: _Context) -> bool:
+    """Check whether a node places anything before the furthest point of the storyboards reached so far.
+
+    Args:
+        node: The node to check.
+        furthest: The furthest point reached by the nodes ahead of it, or None for the first node.
+        context: What the rules read.
+
+    Returns:
+        True when one of the node's ordered placements goes back past the furthest point, or past an earlier
+        placement of the node itself.
+    """
+    for placement in context.placements:
+        key = _get_order_key(placement, context) if placement.node is node and placement.is_ordered else None
+        if key is None:
+            continue
+        if furthest is not None and key < furthest:
+            return True
+        furthest = key
+    return False
+
+
+def _get_furthest_key(
+    node: OutlineNode, furthest: tuple[int, int, int] | None, context: _Context
+) -> tuple[int, int, int] | None:
+    """Get the furthest point in the storyboards reached once a node's ordered placements are read.
+
+    Args:
+        node: The outline node.
+        furthest: The furthest point reached so far, or None before the first node.
+        context: What the rules read.
+
+    Returns:
+        The furthest key, or None when nothing has been placed.
+    """
+    keys = [
+        key
+        for placement in context.placements
+        if placement.node is node and placement.is_ordered
+        if (key := _get_order_key(placement, context)) is not None
+    ]
+    return max([*keys, *([furthest] if furthest is not None else [])], default=None)
+
+
+def _get_out_of_order_flags(context: _Context) -> list[StoryboardFlag]:
+    """Get a flag for each node that places anything earlier in the storyboards than what came before it.
+
+    A node that cites an instruction is exempt.
+
+    Every ordered placement is compared, inside a node and across nodes, with the furthest point reached so far.
+    A problem's feedback, answers, hints and explanation are exempt, because an answer key can come later.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        A flag for each node out of order.
+    """
+    flags: list[StoryboardFlag] = []
+    furthest: tuple[int, int, int] | None = None
+    for node in get_nodes(context.outline.sections):
+        out_of_order = _is_out_of_order(node, furthest, context)
+        if node.instruction_id in context.instruction_ids:
+            if out_of_order:
+                message = f"Placed out of storyboard order, as instruction {node.instruction_id} asks"
+                first = _get_node_references(node)[:1]
+                references = [*first, ElementReference(element_id=str(node.instruction_id))]
+                flags.append(_create_flag(FlagKind.AMBIGUOUS, message, references, None, node.key))
+            continue
+        if out_of_order:
+            flags.append(_create_flag(FlagKind.AMBIGUOUS, "Placed out of storyboard order", node_key=node.key))
+        furthest = _get_furthest_key(node, furthest, context)
+    return flags
+
+
+def _holds_image(reference: ElementReference, elements: Mapping[str, StoryboardElement]) -> bool:
+    """Check whether the element a reference names is, or holds, an image.
+
+    Args:
+        reference: The reference.
+        elements: The elements by id.
+
+    Returns:
+        True when the element is an image or holds one.
+    """
+    element = elements.get(reference.element_id)
+    if element is None or reference.excerpt is not None:
+        return False
+    return any(part.kind == ElementKind.IMAGE for part in _get_self_and_descendants(element))
+
+
+def _get_problem_flags(component: ProblemComponent, context: _Context) -> list[StoryboardFlag]:
+    """Get the flags for what a problem lacks or what the writer cannot create for it.
+
+    Args:
+        component: The outline component.
+        context: What the rules read.
+
+    Returns:
+        The flags for an unsupported kind, a missing answer, a numerical answer that is not a number and
+        drag and drop images.
+    """
+    problem, key = component.problem, component.key
+    if problem.kind not in context.problem_kinds:
+        message = (
+            f"The LMS '{context.outline.writer}' cannot create {problem.kind.value} problems: Sparkth leaves out {key}."
+        )
+        return [_create_flag(FlagKind.UNSUPPORTED, message, problem.stem, node_key=key)]
+    flags: list[StoryboardFlag] = []
+    if problem.kind in _SELECT_KINDS and not any(option.correct for option in problem.options):
+        flags.append(_create_flag(FlagKind.MISSING, f"The problem {key} has no correct option.", problem.stem, key))
+    if problem.kind in _INPUT_KINDS and not problem.answers:
+        flags.append(_create_flag(FlagKind.MISSING, f"The problem {key} has no answer.", problem.stem, key))
+    flags.extend(_get_numerical_flags(component, context))
+    images = [reference for reference in _get_problem_references(problem) if _holds_image(reference, context.elements)]
+    if problem.kind == ProblemKind.DRAG_AND_DROP and images:
+        message = f"Images in the drag and drop problem {key} are not supported yet: Sparkth leaves it out."
+        flags.append(_create_flag(FlagKind.UNSUPPORTED, message, images, node_key=key))
+    return flags
+
+
+def _is_number_or_range(text: str) -> bool:
+    """Check whether a text is a finite number, or a range of two finite numbers in brackets.
+
+    Args:
+        text: The text.
+
+    Returns:
+        True when the text is such a number or range.
+    """
+    match = _NUMBER_RANGE.fullmatch(text.strip())
+    parts = [match["low"], match["high"]] if match else [text]
+    try:
+        return all(math.isfinite(float(part)) for part in parts)
+    except ValueError:
+        return False
+
+
+def _get_numerical_flags(component: ProblemComponent, context: _Context) -> list[StoryboardFlag]:
+    """Get the flag for a numerical problem whose answers are not numbers.
+
+    Args:
+        component: The outline component.
+        context: What the rules read.
+
+    Returns:
+        The flag, or nothing when every answer is a number or a range.
+    """
+    problem = component.problem
+    if problem.kind != ProblemKind.NUMERICAL_INPUT:
+        return []
+    texts = [(answer.text, _get_text_or_none(answer.text, context.elements)) for answer in problem.answers]
+    wrong = [(reference, text) for reference, text in texts if text is not None and not _is_number_or_range(text)]
+    if not wrong:
+        return []
+    shown = ", ".join(f"'{text}'" for _, text in wrong)
+    message = f"The numerical answer of problem {component.key} is not a number: {shown}."
+    return [_create_flag(FlagKind.AMBIGUOUS, message, [reference for reference, _ in wrong], component.key)]
+
+
+def _get_all_problem_flags(context: _Context) -> list[StoryboardFlag]:
+    """Get the flags for each problem component that needs the author.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        The flags of every problem component.
+    """
+    flags: list[StoryboardFlag] = []
+    for node in get_nodes(context.outline.sections):
+        if isinstance(node, ProblemComponent):
+            flags.extend(_get_problem_flags(node, context))
+    return flags
+
+
+def _get_naive_date_flags(context: _Context) -> list[StoryboardFlag]:
+    """Get a flag for each date written without a time zone.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        An `ambiguous` flag for each such date, which leaves nothing out.
+    """
+    flags: list[StoryboardFlag] = []
+    for model in _get_models(context.outline):
+        if isinstance(model, CitedDate) and model.value.tzinfo is None:
+            text = _get_text_or_none(model.source, context.elements) or model.source.element_id
+            flags.append(_create_flag(FlagKind.AMBIGUOUS, f"Date without a time zone: {text}", [model.source]))
+    return flags
+
+
+def _get_placeholder_title_flags(context: _Context) -> list[StoryboardFlag]:
+    """Get a flag for each node that has a made-up title.
+
+    A node the agent already leaves out, or already flags as missing its title, is not flagged again.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        A `missing` flag for each node with a placeholder title, which keeps the node in the course.
+    """
+    flags = context.outline.flags
+    left_out = {flag.node_key for flag in flags}
+    already_flagged = {flag.kept_node_key for flag in flags if flag.kind == FlagKind.MISSING}
+    return [
+        _create_flag(
+            FlagKind.MISSING,
+            f"No title in the storyboard for {node.key}: Sparkth uses '{node.placeholder_title}'",
+            kept_node_key=node.key,
+        )
+        for node in get_nodes(context.outline.sections)
+        if node.placeholder_title is not None and node.key not in left_out | already_flagged
+    ]
+
+
+def _get_suggestion_flags(context: _Context) -> list[StoryboardFlag]:
+    """Get a flag for each storyboard that still has unaccepted suggestions.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        An `ambiguous` flag for each such storyboard.
+    """
+    return [
+        _create_flag(
+            FlagKind.AMBIGUOUS,
+            f"{storyboard.title} has {storyboard.unaccepted_suggestions} unaccepted suggestions: "
+            "Sparkth left them out.",
+        )
+        for storyboard in context.storyboards
+        if storyboard.unaccepted_suggestions > 0
+    ]
+
+
+def _get_placed_links(context: _Context) -> list[tuple[str, str, str]]:
+    """Get the links of the placed text: each as its element id, its text and its address.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        The links of the placed runs, and the address of each placed video link element.
+    """
+    links: list[tuple[str, str, str]] = []
+    for element_id, spans in _get_placed_spans(context).items():
+        element = context.elements[element_id]
+        for run, start, end in _get_run_ranges(element):
+            if run.link is not None and any(_is_overlapping((start, end), s) for s in spans):
+                links.append((element_id, run.text, run.link))
+        url = get_video_url_or_none(element) if element.kind == ElementKind.VIDEO_LINK else None
+        if url is not None and element.url is not None:
+            links.append((element_id, element.text or url, url))
+    return list(dict.fromkeys(links))
+
+
+def _get_link_flags(context: _Context) -> list[StoryboardFlag]:
+    """Get a flag for each placed link that is not a web link, whose text Sparkth keeps alone.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        An `unsupported` flag for each such link, including the address of a placed video link element.
+    """
+    return [
+        _create_flag(
+            FlagKind.UNSUPPORTED,
+            f"The link '{text}' of element {element_id} is not a web link: Sparkth keeps its text only",
+            [ElementReference(element_id=element_id)],
+        )
+        for element_id, text, link in _get_placed_links(context)
+        if not is_web_link(link)
+    ]
+
+
+def _get_unembeddable_video_flags(context: _Context) -> list[StoryboardFlag]:
+    """Get a flag for each video component whose element is not a YouTube video, which Sparkth cannot embed.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        An `unsupported` flag, leaving the component out, for each video component that would degrade to a link.
+    """
+    flags: list[StoryboardFlag] = []
+    for node in get_nodes(context.outline.sections):
+        element = context.elements.get(node.video.element_id) if isinstance(node, VideoComponent) else None
+        if not isinstance(node, VideoComponent) or element is None:
+            continue
+        url = get_video_url_or_none(element) if element.kind == ElementKind.VIDEO_LINK else None
+        if url is None or get_youtube_embed_url_or_none(url) is None:
+            message = f"The video {element.text} is not a YouTube video: Sparkth cannot embed it"
+            flags.append(_create_flag(FlagKind.UNSUPPORTED, message, [node.video], node_key=node.key))
+    return flags
+
+
+def _get_previous_element(element_id: str, context: _Context) -> StoryboardElement | None:
+    """Get the element ahead of an element in its document's reading order, or None for the first.
+
+    Args:
+        element_id: The id of the element.
+        context: What the rules read.
+
+    Returns:
+        The previous element, or None for the first.
+    """
+    rank, index = context.positions[element_id]
+    elements = context.storyboards[rank].all_elements
+    return elements[index - 1] if index > 0 else None
+
+
+def _get_numbering_message(element: StoryboardElement, node_ids: set[str], context: _Context) -> str | None:
+    """Get what is lost of an element's number when its node places it, or None when nothing is lost.
+
+    Args:
+        element: An element a node places.
+        node_ids: The ids of every element the same node places.
+        context: What the rules read.
+
+    Returns:
+        A message when the element is a numbered heading, or a numbered list item that continues a list whose
+        earlier item the node does not place; otherwise None.
+    """
+    if element.kind == ElementKind.HEADING and element.ordered:
+        return f"Element {element.id} is a numbered heading: Sparkth cannot keep its number"
+    if element.kind != ElementKind.LIST_ITEM or not element.ordered:
+        return None
+    previous = _get_previous_element(element.id, context)
+    if previous is None or previous.kind != ElementKind.LIST_ITEM or not previous.ordered or previous.id in node_ids:
+        return None
+    return f"Element {element.id} is a numbered list item that does not start its list: Sparkth cannot keep its number"
+
+
+def _get_lost_numbering_flags(context: _Context) -> list[StoryboardFlag]:
+    """Get a flag for each placed element whose number the course would lose, as every list restarts at 1.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        An `ambiguous` flag for each such element of a node, which keeps the node in the course.
+    """
+    flags: dict[tuple[str | None, str], StoryboardFlag] = {}
+    for node in [None, *get_nodes(context.outline.sections)]:
+        placements = [placement for placement in context.placements if placement.node is node]
+        covered = [pair for placement in placements for pair in _get_covered(placement.reference, context.elements)]
+        node_ids = {element_id for element_id, _ in covered}
+        for element_id in dict.fromkeys(element_id for element_id, _ in covered):
+            message = _get_numbering_message(context.elements[element_id], node_ids, context)
+            key = None if node is None else node.key
+            if message is not None:
+                references = [ElementReference(element_id=element_id)]
+                flags[(key, element_id)] = _create_flag(FlagKind.AMBIGUOUS, message, references, None, key)
+    return list(flags.values())
+
+
+def _get_unread_part_flags(context: _Context) -> list[StoryboardFlag]:
+    """Get a flag for each part of a storyboard that the reader could not represent.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        An `unsupported` flag for each unread part.
+    """
+    return [
+        _create_flag(FlagKind.UNSUPPORTED, f"Sparkth could not read a part of {storyboard.title}: {part}.")
+        for storyboard in context.storyboards
+        for part in storyboard.unread_parts
+    ]
+
+
+def _is_storable_placement(placement: _Placement, element: StoryboardElement, span: _Span) -> bool:
+    """Check whether the text a placement holds of an element can be stored in the LMS.
+
+    Args:
+        placement: The placement.
+        element: A covered element.
+        span: The part of the element's text the placement holds, or None for all of it.
+
+    Returns:
+        False when the text, or an image description, holds a character an XML document cannot store.
+    """
+    text = element.text if span is None else element.text[span[0] : span[1]]
+    is_storable = is_storable_text if placement.is_plain else is_storable_run_text
+    return is_storable(text) and is_storable_run_text(element.alt_text or "")
+
+
+def _get_unstorable_text_flags(context: _Context) -> list[StoryboardFlag]:
+    """Get a flag for each placed element whose text holds a character the LMS cannot store.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        An `unsupported` flag for each such element and node; a course setting's flag leaves nothing out.
+    """
+    flags: list[StoryboardFlag] = []
+    seen: set[tuple[str | None, str]] = set()
+    for placement in context.placements:
+        key = None if placement.node is None else placement.node.key
+        for element_id, span in _get_covered(placement.reference, context.elements):
+            if (key, element_id) in seen or _is_storable_placement(placement, context.elements[element_id], span):
+                continue
+            seen.add((key, element_id))
+            message = f"Element {element_id} holds a character the LMS cannot store"
+            flags.append(_create_flag(FlagKind.UNSUPPORTED, message, [ElementReference(element_id=element_id)], key))
+    return flags
+
+
+_FLAG_RULES = (
+    _get_lost_numbering_flags,
+    _get_instructed_duplicate_flags,
+    _get_unembeddable_video_flags,
+    _get_unstorable_text_flags,
+    _get_out_of_order_flags,
+    _get_all_problem_flags,
+    _get_naive_date_flags,
+    _get_placeholder_title_flags,
+    _get_suggestion_flags,
+    _get_link_flags,
+    _get_unread_part_flags,
+)
+
+
+def get_fidelity_report(
+    outline: CourseOutline, storyboards: Sequence[Storyboard], problem_kinds: frozenset[ProblemKind]
+) -> FidelityReport:
+    """Get the errors and flags found by checking a course outline against its storyboards.
+
+    The check never changes the outline.
+
+    - Errors are what the agent must fix: stale revisions, unknown elements, text that is not verbatim, values
+      their source does not write, duplicates, content that nothing accounts for, and dropped links.
+    - Flags are what the author must see: placements out of order, problems the writer cannot create or that lack an
+      answer, dates without a time zone, placeholder titles, unaccepted suggestions, links that are not web links,
+      and parts the reader could not read.
+
+    Args:
+        outline: The outline to check.
+        storyboards: The storyboards as read now, in the order they were attached.
+        problem_kinds: The problem kinds the course writer can create.
+
+    Returns:
+        The errors and the flags the check found.
+    """
+    context = _create_context(outline, storyboards, problem_kinds)
+    errors = [error for rule in _ERROR_RULES for error in rule(context)]
+    flags = [flag for rule in _FLAG_RULES for flag in rule(context)]
+    return FidelityReport(tuple(dict.fromkeys(errors)), tuple(flags))

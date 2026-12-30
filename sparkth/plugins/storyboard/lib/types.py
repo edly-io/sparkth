@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from sparkth.plugins.storyboard.constants import COURSE_FILE_PLACEHOLDER_PREFIX
 from sparkth.plugins.storyboard.enums import ElementKind
+from sparkth.plugins.storyboard.lib.schemas import StoryboardFlag
 
 
 @dataclass(frozen=True)
@@ -173,3 +174,16 @@ class RenderedHtml:
 
     html: str
     file_element_ids: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class FidelityReport:
+    """What the fidelity check found in a course outline.
+
+    Attributes:
+        errors: What the agent must fix before the outline can be shown, each as a sentence naming the element.
+        flags: What the check raised for the author's attention; none changes the outline.
+    """
+
+    errors: tuple[str, ...]
+    flags: tuple[StoryboardFlag, ...]
