@@ -37,20 +37,16 @@ logger = get_logger(__name__)
 class StoryboardReader:
     """The way one source of storyboard documents is read.
 
-    A frozen dataclass, so the copies registered by repeated plugin constructions compare equal when they
-    hold the same functions.
+    - Every function but get_external_id_or_none raises StoryboardSourceNotConnected or StoryboardNotReadable.
+    - A frozen dataclass, so copies from repeated plugin constructions compare equal when they hold the same functions.
 
     Attributes:
         name: The reader's name, such as `google-docs`; unique among readers.
         label: What the author knows the source by, such as "Google Docs", marked for translation.
-        get_external_id_or_none: Takes a link and returns the document's id in the source, or None when the
-            link is not the source's. Raises nothing.
-        get_title: Takes an external id and returns the document's title; this is the check that the caller can
-            open it. Raises StoryboardSourceNotConnected or StoryboardNotReadable.
-        get_storyboard: Takes an external id and the attached document's id and returns the storyboard. Raises
-            StoryboardSourceNotConnected or StoryboardNotReadable.
-        get_course_file: Takes an image element and returns the image's bytes. Raises StoryboardSourceNotConnected
-            or StoryboardNotReadable.
+        get_external_id_or_none: Takes a link; returns the document's id in the source, or None for another source's.
+        get_title: Takes an external id; returns the document's title, which proves the caller can open it.
+        get_storyboard: Takes an external id and the attached document's id; returns the storyboard.
+        get_course_file: Takes an image element; returns the image's bytes.
     """
 
     name: str
@@ -65,16 +61,14 @@ class StoryboardReader:
 class CourseWriter:
     """The way one LMS has courses created and changed.
 
-    A frozen dataclass, so the copies registered by repeated plugin constructions compare equal when they
-    hold the same functions.
+    - create_course raises CourseNotCreated when the LMS refuses.
+    - A frozen dataclass, so copies from repeated plugin constructions compare equal when they hold the same functions.
 
     Attributes:
         name: The name of the plugin that publishes to the LMS.
         problem_kinds: The kinds of problem the LMS can build.
-        create_course: Takes a course identity and a title and returns the created course. Raises
-            CourseNotCreated when the LMS refuses.
-        apply_changes: Takes a course key, the changes and the files they carry and returns how each change
-            stands.
+        create_course: Takes a course identity and a title; returns the created course.
+        apply_changes: Takes a course key, the changes and the files they carry; returns how each change stands.
     """
 
     name: str
@@ -83,15 +77,15 @@ class CourseWriter:
     apply_changes: Callable[[str, list[CourseChange], list[CourseFile]], Awaitable[list[AppliedChange]]]
 
 
-# One reader per plugin, consumed by the storyboard plugin. Register through register_storyboard_reader.
+# The storyboard reader of each plugin, keyed by plugin.
 STORYBOARD_READERS: PluginHook[StoryboardReader] = PluginHook()
 
-# One writer per plugin, consumed by the storyboard plugin. Register through register_course_writer.
+# The course writer of each plugin, keyed by plugin.
 COURSE_WRITERS: PluginHook[CourseWriter] = PluginHook()
 
 
 def register_storyboard_reader(plugin: SparkthPlugin, reader: StoryboardReader) -> None:
-    """Register ``plugin``'s ``reader`` on ``STORYBOARD_READERS``.
+    """Register a plugin's storyboard reader.
 
     - An equal reader arriving again from another construction of the same plugin is accepted.
 
@@ -112,7 +106,7 @@ def register_storyboard_reader(plugin: SparkthPlugin, reader: StoryboardReader) 
 
 
 def register_course_writer(plugin: SparkthPlugin, writer: CourseWriter) -> None:
-    """Register ``plugin``'s ``writer`` on ``COURSE_WRITERS``.
+    """Register a plugin's course writer.
 
     - An equal writer arriving again from another construction of the same plugin is accepted.
 

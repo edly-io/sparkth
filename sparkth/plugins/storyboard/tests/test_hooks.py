@@ -8,7 +8,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.core.models.plugin import UserPluginPreference
 from sparkth.lib.auth import bind_current_user_id
 from sparkth.lib.plugins import SparkthPlugin
-from sparkth.lib.testing import make_user, restrict_plugin_use
+from sparkth.lib.testing import create_plugin, make_user, restrict_plugin_use
 from sparkth.plugins.storyboard.enums import ProblemKind
 from sparkth.plugins.storyboard.lib.exceptions import (
     CourseWriterNameMismatch,
@@ -25,7 +25,6 @@ from sparkth.plugins.storyboard.lib.hooks import (
 )
 from sparkth.plugins.storyboard.lib.schemas import AppliedChange, CourseChange, CourseIdentity
 from sparkth.plugins.storyboard.lib.types import CourseFile, CreatedCourse, Storyboard, StoryboardElement
-from tests.core.plugins.helpers import create_plugin
 
 pytestmark = pytest.mark.usefixtures("default_user_roles")
 
@@ -157,30 +156,42 @@ async def test_a_writer_of_a_plugin_the_caller_switched_off_is_not_usable(sessio
     register_course_writer(plugin, writer)
     row = await create_plugin(session, WRITER_NAME)
     user = await make_user(session, "author")
-    session.add(UserPluginPreference(user_id=cast(int, user.id), plugin_id=cast(int, row.id), enabled=False))
+    assert user.id == 1  # the roles fixture grants user 1
+    bind_current_user_id(user.id)
+
+    assert writer in await get_usable_writers()  # positive control: usable until the preference is added
+
+    session.add(UserPluginPreference(user_id=user.id, plugin_id=cast(int, row.id), enabled=False))
     await session.commit()
-    bind_current_user_id(cast(int, user.id))
 
     assert writer not in await get_usable_writers()
 
 
-async def test_a_reader_of_a_plugin_the_caller_may_not_use_is_not_usable(session: AsyncSession) -> None:
+@pytest.mark.parametrize(("permitted_plugin", "usable"), [("stub-reader-owner", True), ("another-plugin", False)])
+async def test_a_reader_is_usable_only_when_the_caller_may_use_its_plugin(
+    session: AsyncSession, permitted_plugin: str, usable: bool
+) -> None:
     plugin = SparkthPlugin("stub-reader-owner")
     reader = _create_reader()
     register_storyboard_reader(plugin, reader)
     user = await make_user(session, "author")
-    await restrict_plugin_use(session, "another-plugin")
-    bind_current_user_id(cast(int, user.id))
+    assert user.id == 1  # restrict_plugin_use acts on user 1
+    await restrict_plugin_use(session, permitted_plugin)
+    bind_current_user_id(user.id)
 
-    assert reader not in await get_usable_readers()
+    assert (reader in await get_usable_readers()) is usable
 
 
-async def test_a_writer_of_a_plugin_the_caller_may_not_use_is_not_usable(session: AsyncSession) -> None:
+@pytest.mark.parametrize(("permitted_plugin", "usable"), [(WRITER_NAME, True), ("another-plugin", False)])
+async def test_a_writer_is_usable_only_when_the_caller_may_use_its_plugin(
+    session: AsyncSession, permitted_plugin: str, usable: bool
+) -> None:
     plugin = SparkthPlugin(WRITER_NAME)
     writer = _create_writer()
     register_course_writer(plugin, writer)
     user = await make_user(session, "author")
-    await restrict_plugin_use(session, "another-plugin")
-    bind_current_user_id(cast(int, user.id))
+    assert user.id == 1  # restrict_plugin_use acts on user 1
+    await restrict_plugin_use(session, permitted_plugin)
+    bind_current_user_id(user.id)
 
-    assert writer not in await get_usable_writers()
+    assert (writer in await get_usable_writers()) is usable
