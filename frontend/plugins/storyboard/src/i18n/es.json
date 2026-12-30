@@ -1,0 +1,14 @@
+{
+  "storyboard": {
+    "attach": {
+      "errors": {
+        "notRecognised": "Sparkth no puede leer este enlace. Puede leer enlaces de: {readers}.",
+        "sourceNotConnected": "Conecta {source} para adjuntar este enlace.",
+        "notReadable": "Sparkth no puede leer este enlace de {source}. Comprueba que tienes acceso a él.",
+        "notRecognisedNoReaders": "Sparkth no puede leer este enlace.",
+        "sourceNotConnectedNoSource": "Conecta el origen de este enlace para adjuntarlo.",
+        "notReadableNoSource": "Sparkth no puede leer este enlace. Comprueba que tienes acceso a él."
+      }
+    }
+  }
+}
