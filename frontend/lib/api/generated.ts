@@ -1904,6 +1904,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/storyboard/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Attach Storyboards
+         * @description Attach the storyboards that the pasted links point to, reporting an error per link.
+         */
+        post: operations["attach_storyboards_api_v1_storyboard_documents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/user/me": {
         parameters: {
             query?: never;
@@ -2121,6 +2141,37 @@ export interface components {
             name?: string | null;
         };
         /**
+         * AttachLinkError
+         * @description Why a pasted link could not be attached as a storyboard.
+         * @enum {string}
+         */
+        AttachLinkError: "not_recognised" | "source_not_connected" | "not_readable";
+        /**
+         * AttachStoryboardsRequest
+         * @description The links an author pasted to attach as storyboards.
+         *
+         *     Attributes:
+         *         links: The pasted links, at least one and at most twenty.
+         */
+        AttachStoryboardsRequest: {
+            /** Links */
+            links: string[];
+        };
+        /**
+         * AttachStoryboardsResponse
+         * @description What came of pasting links, link by link.
+         *
+         *     Attributes:
+         *         documents: The storyboards attached, in the order their links first appeared.
+         *         errors: The links that were not attached, in the order they first appeared.
+         */
+        AttachStoryboardsResponse: {
+            /** Documents */
+            documents: components["schemas"]["AttachedStoryboard"][];
+            /** Errors */
+            errors: components["schemas"]["StoryboardLinkError"][];
+        };
+        /**
          * AttachedDocumentResponse
          * @description Document info returned by the list-attachments endpoint.
          */
@@ -2133,6 +2184,23 @@ export interface components {
             size: number | null;
             /** Source */
             source: string | null;
+        };
+        /**
+         * AttachedStoryboard
+         * @description A storyboard attached as a document.
+         *
+         *     Attributes:
+         *         id: The document's id.
+         *         name: The storyboard's title in its source.
+         *         source: The source of the document, always the storyboard plugin's name.
+         */
+        AttachedStoryboard: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Source */
+            source: string;
         };
         /**
          * AuditEventPage
@@ -3591,6 +3659,25 @@ export interface components {
             team_id?: string | null;
             /** Team Name */
             team_name?: string | null;
+        };
+        /**
+         * StoryboardLinkError
+         * @description Why one pasted link was not attached.
+         *
+         *     Attributes:
+         *         link: The link as pasted, without surrounding whitespace.
+         *         error: The reason the link was refused.
+         *         readers: The labels of the sources Sparkth can read, only for a link that no source recognises.
+         */
+        StoryboardLinkError: {
+            error: components["schemas"]["AttachLinkError"];
+            /** Link */
+            link: string;
+            /**
+             * Readers
+             * @default []
+             */
+            readers: string[];
         };
         /**
          * SummaryCount
@@ -7446,6 +7533,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RagSourcesResponse"];
+                };
+            };
+        };
+    };
+    attach_storyboards_api_v1_storyboard_documents_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachStoryboardsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachStoryboardsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

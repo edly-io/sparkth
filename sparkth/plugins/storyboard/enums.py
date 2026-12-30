@@ -106,3 +106,11 @@ class ChangeDecision(StrEnum):
 
     ACCEPTED = "accepted"
     REJECTED = "rejected"
+
+
+class AttachLinkError(StrEnum):
+    """Why a pasted link could not be attached as a storyboard."""
+
+    NOT_RECOGNISED = "not_recognised"
+    SOURCE_NOT_CONNECTED = "source_not_connected"
+    NOT_READABLE = "not_readable"

@@ -1,12 +1,23 @@
+import gc
+from collections.abc import Iterator
 from typing import cast
 
 import pytest
+from httpx import AsyncClient
 from sqlalchemy.exc import IntegrityError
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.lib.documents import create_document
-from sparkth.lib.testing import make_user
+from sparkth.core.models.plugin import UserPluginPreference
+from sparkth.lib.documents import Document, DocumentStatus, create_document, soft_delete_document
+from sparkth.lib.models import User
+from sparkth.lib.permissions import PLUGIN_USE
+from sparkth.lib.plugins import SparkthPlugin
+from sparkth.lib.testing import create_plugin, grant_global_permission, login_as, make_user, restrict_plugin_use
 from sparkth.plugins.storyboard.constants import STORYBOARD_PLUGIN_NAME
+from sparkth.plugins.storyboard.lib.exceptions import StoryboardNotReadable, StoryboardSourceNotConnected
+from sparkth.plugins.storyboard.lib.hooks import StoryboardReader, register_storyboard_reader
+from sparkth.plugins.storyboard.lib.types import CourseFile, Storyboard, StoryboardElement
 from sparkth.plugins.storyboard.models import StoryboardDocument
 
 pytestmark = pytest.mark.usefixtures("default_user_roles")
@@ -30,3 +41,201 @@ async def test_one_storyboard_row_per_author_and_doc(session: AsyncSession) -> N
     )
     with pytest.raises(IntegrityError):
         await session.flush()
+
+
+STUB_READER_NAME = "stub-attach-docs"
+STUB_READER_LABEL = "Stub Docs"
+STUB_PLUGIN_NAME = "stub-attach-owner"
+STUB_TITLES = {"a": "Storyboard A", "b": "Storyboard B"}
+LINK_A = "https://stub.example/doc/a"
+LINK_B = "https://stub.example/doc/b"
+LINK_LOCKED = "https://stub.example/doc/locked"
+LINK_OFFLINE = "https://stub.example/doc/offline"
+LINK_SHAREPOINT = "https://contoso.sharepoint.example/doc/a"
+ATTACH_URL = "/api/v1/storyboard/documents"
+
+
+def get_stub_external_id(link: str) -> str | None:
+    prefix = "https://stub.example/doc/"
+    return link.removeprefix(prefix) if link.startswith(prefix) else None
+
+
+async def get_stub_title(external_id: str) -> str:
+    if external_id == "offline":
+        raise StoryboardSourceNotConnected(STUB_READER_NAME)
+    if external_id not in STUB_TITLES:
+        raise StoryboardNotReadable(external_id)
+    return STUB_TITLES[external_id]
+
+
+async def get_stub_storyboard(external_id: str, document_id: int) -> Storyboard:
+    return Storyboard(document_id, STUB_TITLES[external_id], "1", ())
+
+
+async def get_stub_course_file(element: StoryboardElement) -> CourseFile:
+    return CourseFile(element.id, "a.png", "image/png", b"")
+
+
+@pytest.fixture
+def stub_reader() -> Iterator[None]:
+    """Register a reader of the stub source for the test, and let its plugin go afterwards."""
+    plugin = SparkthPlugin(STUB_PLUGIN_NAME)
+    register_storyboard_reader(
+        plugin,
+        StoryboardReader(
+            STUB_READER_NAME,
+            STUB_READER_LABEL,
+            get_stub_external_id,
+            get_stub_title,
+            get_stub_storyboard,
+            get_stub_course_file,
+        ),
+    )
+    yield
+    del plugin
+    gc.collect()
+
+
+@pytest.fixture
+async def author(session: AsyncSession, current_user: User) -> User:
+    """Create and commit the author row that the logged-in user stands for."""
+    author = await make_user(session, "author")
+    assert author.id == current_user.id  # the roles fixture and the logged-in user are user 1
+    await session.commit()
+    return author
+
+
+async def get_documents(session: AsyncSession) -> list[Document]:
+    return list((await session.exec(select(Document).order_by(col(Document.id)))).all())
+
+
+async def get_storyboard_rows(session: AsyncSession) -> list[StoryboardDocument]:
+    return list((await session.exec(select(StoryboardDocument))).all())
+
+
+@pytest.mark.usefixtures("stub_reader", "author")
+async def test_pasting_links_attaches_one_ready_storyboard_document_per_doc(
+    client: AsyncClient, session: AsyncSession
+) -> None:
+    response = await client.post(ATTACH_URL, json={"links": [LINK_A, LINK_B]})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [d["source"] for d in body["documents"]] == ["storyboard", "storyboard"]
+    assert [d["name"] for d in body["documents"]] == ["Storyboard A", "Storyboard B"]
+    assert body["errors"] == []
+    documents = await get_documents(session)
+    assert [(d.source, d.status, d.name) for d in documents] == [
+        ("storyboard", DocumentStatus.READY, "Storyboard A"),
+        ("storyboard", DocumentStatus.READY, "Storyboard B"),
+    ]
+    assert [d.id for d in documents] == [d["id"] for d in body["documents"]]
+
+
+@pytest.mark.usefixtures("stub_reader", "author")
+async def test_the_same_doc_pasted_again_reuses_its_document(client: AsyncClient, session: AsyncSession) -> None:
+    first = (await client.post(ATTACH_URL, json={"links": [LINK_A]})).json()
+    assert len(first["documents"]) == 1  # positive control: the first paste attaches it
+
+    second = (await client.post(ATTACH_URL, json={"links": [f" {LINK_A} ", LINK_A]})).json()
+
+    assert [d["id"] for d in second["documents"]] == [d["id"] for d in first["documents"]]
+    assert len(await get_documents(session)) == 1
+    assert len(await get_storyboard_rows(session)) == 1
+
+
+@pytest.mark.usefixtures("stub_reader", "author")
+async def test_a_second_author_gets_their_own_document_for_the_same_doc(
+    client: AsyncClient, session: AsyncSession
+) -> None:
+    first = (await client.post(ATTACH_URL, json={"links": [LINK_A]})).json()
+    other = await make_user(session, "other")
+    await grant_global_permission(session, cast(int, other.id), PLUGIN_USE.name)
+    login_as(client, other)
+
+    second = (await client.post(ATTACH_URL, json={"links": [LINK_A]})).json()
+
+    assert second["documents"][0]["id"] != first["documents"][0]["id"]
+    assert sorted(row.user_id for row in await get_storyboard_rows(session)) == [1, other.id]
+
+
+@pytest.mark.usefixtures("stub_reader", "author")
+async def test_each_link_reports_its_own_error_without_failing_the_others(client: AsyncClient) -> None:
+    other = "https://other.example/x"
+
+    response = await client.post(ATTACH_URL, json={"links": [LINK_A, other, LINK_LOCKED, LINK_OFFLINE]})
+
+    body = response.json()
+    assert [d["name"] for d in body["documents"]] == ["Storyboard A"]
+    assert [(e["link"], e["error"]) for e in body["errors"]] == [
+        (other, "not_recognised"),
+        (LINK_LOCKED, "not_readable"),
+        (LINK_OFFLINE, "source_not_connected"),
+    ]
+
+
+@pytest.mark.usefixtures("stub_reader", "author")
+async def test_a_link_no_reader_recognises_names_the_readers_the_author_can_use(client: AsyncClient) -> None:
+    response = await client.post(ATTACH_URL, json={"links": [LINK_SHAREPOINT]})
+
+    [error] = response.json()["errors"]
+    assert (error["link"], error["error"]) == (LINK_SHAREPOINT, "not_recognised")
+    assert STUB_READER_LABEL in error["readers"]
+
+
+@pytest.mark.usefixtures("stub_reader")
+async def test_a_reader_the_author_switched_off_is_not_named(
+    client: AsyncClient, session: AsyncSession, author: User
+) -> None:
+    row = await create_plugin(session, STUB_PLUGIN_NAME)
+    readers_named = (await client.post(ATTACH_URL, json={"links": [LINK_SHAREPOINT]})).json()["errors"][0]["readers"]
+    assert STUB_READER_LABEL in readers_named  # positive control: named until the preference is added
+    session.add(UserPluginPreference(user_id=cast(int, author.id), plugin_id=cast(int, row.id), enabled=False))
+    await session.commit()
+
+    response = await client.post(ATTACH_URL, json={"links": [LINK_A]})
+
+    [error] = response.json()["errors"]
+    assert error["error"] == "not_recognised"
+    assert STUB_READER_LABEL not in error["readers"]
+
+
+@pytest.mark.usefixtures("stub_reader", "author")
+async def test_more_than_twenty_links_are_refused(client: AsyncClient) -> None:
+    allowed = await client.post(ATTACH_URL, json={"links": [LINK_A] * 20})
+    assert allowed.status_code == 200  # positive control: twenty is accepted
+
+    response = await client.post(ATTACH_URL, json={"links": [LINK_A] * 21})
+
+    assert response.status_code == 422
+
+
+@pytest.mark.usefixtures("stub_reader", "author")
+async def test_deleting_the_document_removes_its_storyboard_row(client: AsyncClient, session: AsyncSession) -> None:
+    attached = (await client.post(ATTACH_URL, json={"links": [LINK_A, LINK_B]})).json()["documents"]
+    assert len(await get_storyboard_rows(session)) == 2  # positive control: both rows exist
+
+    await soft_delete_document(session, attached[0]["id"])
+    await session.commit()
+
+    assert [row.document_id for row in await get_storyboard_rows(session)] == [attached[1]["id"]]
+
+
+@pytest.mark.usefixtures("stub_reader", "author")
+async def test_an_author_without_plugin_use_cannot_attach(client: AsyncClient, session: AsyncSession) -> None:
+    await restrict_plugin_use(session, None)
+
+    response = await client.post(ATTACH_URL, json={"links": [LINK_A]})
+
+    assert response.status_code == 403
+
+
+@pytest.mark.usefixtures("stub_reader", "author")
+async def test_an_author_granted_plugin_use_for_storyboard_can_attach(
+    client: AsyncClient, session: AsyncSession
+) -> None:
+    await restrict_plugin_use(session, STORYBOARD_PLUGIN_NAME)
+
+    response = await client.post(ATTACH_URL, json={"links": [LINK_A]})
+
+    assert response.status_code == 200
