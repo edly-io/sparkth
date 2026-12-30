@@ -16,38 +16,15 @@ from sparkth.plugins.openedx.studio.problems import (
     get_problem_metadata,
     get_problem_olx,
 )
+from sparkth.plugins.openedx.tests.helpers import create_problem
 from sparkth.plugins.storyboard.lib import ProblemKind, ShowAnswerRule
 from sparkth.plugins.storyboard.lib.schemas import (
-    ResolvedAnswer,
     ResolvedItem,
     ResolvedOption,
     ResolvedProblem,
     ResolvedZone,
     SourcedNumber,
 )
-
-# (text, correct, feedback)
-OptionSpec = tuple[str, bool, str | None]
-
-
-def create_problem(
-    kind: ProblemKind,
-    options: list[OptionSpec] | None = None,
-    answers: list[str] | None = None,
-    **fields: object,
-) -> ResolvedProblem:
-    """Create a resolved problem of ``kind`` whose option html equals its text."""
-    resolved_options = [ResolvedOption(text=t, html=t, correct=c, feedback_html=f) for t, c, f in options or []]
-    resolved_answers = [ResolvedAnswer(text=a) for a in answers or []]
-    return ResolvedProblem.model_validate(
-        {
-            "kind": kind,
-            "stem_html": "<p>What do plants make?</p>",
-            "options": resolved_options,
-            "answers": resolved_answers,
-            **fields,
-        }
-    )
 
 
 def create_root(problem: ResolvedProblem) -> ET.Element:

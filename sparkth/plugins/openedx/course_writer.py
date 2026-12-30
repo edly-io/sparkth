@@ -1,0 +1,537 @@
+"""The Open edX course writer: creates a staff-locked course run and writes storyboard changes into it as drafts."""
+
+# This file was generated with LLM assistance.
+
+import re
+import xml.etree.ElementTree as ET
+from collections import Counter
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from datetime import UTC
+from html import escape
+from typing import Any
+
+import aiohttp
+
+from sparkth.lib.auth import current_user_id
+from sparkth.lib.exceptions import AuthenticationError, LMSRequestError
+from sparkth.lib.log import get_logger
+from sparkth.lib.plugins import PluginConfigInvalidError, PluginNotConfiguredError, load_plugin_config
+from sparkth.plugins.openedx.client import OpenEdxClient
+from sparkth.plugins.openedx.config import OpenEdxConfig
+from sparkth.plugins.openedx.constants import OPENEDX_PLUGIN_NAME
+from sparkth.plugins.openedx.enums import Component
+from sparkth.plugins.openedx.exceptions import CourseFileNotUploaded, GradingPolicyNotBuilt, ProblemNotBuilt
+from sparkth.plugins.openedx.studio.assets import get_portable_data, upload_course_file
+from sparkth.plugins.openedx.studio.blocks import (
+    BlockDraft,
+    create_basic_component,
+    get_block_draft,
+    get_fingerprint,
+    update_xblock_content,
+)
+from sparkth.plugins.openedx.studio.courses import (
+    _course_block_locator,
+    _hide_course_from_learners,
+    create_course_run,
+    update_course_details,
+)
+from sparkth.plugins.openedx.studio.grading import update_grading_policy
+from sparkth.plugins.openedx.studio.problems import (
+    OLX_PROBLEM_KINDS,
+    get_drag_and_drop_fields,
+    get_problem_metadata,
+    get_problem_olx,
+)
+from sparkth.plugins.storyboard.lib import AppliedChangeStatus, ChangeAction, CourseNodeKind, CoursePacing, ProblemKind
+from sparkth.plugins.storyboard.lib.exceptions import CourseNotCreated
+from sparkth.plugins.storyboard.lib.hooks import CourseWriter
+from sparkth.plugins.storyboard.lib.schemas import (
+    AppliedChange,
+    CourseChange,
+    CourseIdentity,
+    ResolvedCourseDetails,
+    ResolvedProblem,
+    SourcedDate,
+)
+from sparkth.plugins.storyboard.lib.types import CourseFile, CreatedCourse
+
+logger = get_logger(__name__)
+
+# Studio's own default; the storyboard's pacing is written by the course-details change.
+_COURSE_PACING = "instructor_paced"
+
+# The format Studio writes a date in, always in UTC.
+_DATE_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
+
+# The Studio category each kind of outline container becomes.
+_CONTAINER_CATEGORIES = {
+    CourseNodeKind.SECTION: "chapter",
+    CourseNodeKind.SUBSECTION: "sequential",
+    CourseNodeKind.UNIT: "vertical",
+}
+
+# The kinds of change that change the course itself, not a block, and so may update what exists.
+_COURSE_SETTING_KINDS = frozenset({CourseNodeKind.COURSE_DETAILS, CourseNodeKind.GRADING_POLICY})
+
+# What a request to Studio can fail with: a refusal, a bad reply, a lost connection, or a value Studio cannot use.
+_STUDIO_ERRORS = (LMSRequestError, AuthenticationError, ValueError, aiohttp.ClientError, TimeoutError)
+
+# Every failure a single change can end in, each reported on that change alone.
+_WRITE_ERRORS = (*_STUDIO_ERRORS, ProblemNotBuilt, GradingPolicyNotBuilt, CourseFileNotUploaded)
+
+_PARENT_NOT_CREATED = "Its parent was not created"
+_IMAGE_NOT_FETCHED = "An image could not be fetched"
+
+# The blocks whose content Studio cannot return, so a write to them cannot be read back.
+_UNREADABLE_CATEGORIES = frozenset({Component.DRAG_AND_DROP.value})
+
+
+@dataclass(frozen=True)
+class _Written:
+    """What one change wrote to the course.
+
+    Attributes:
+        locator: The block the change created, or None when it changed only the course's settings.
+        category: The Studio category of the block, or None when there is no block.
+        data: The content that was sent, or None when none was.
+        metadata: The settings that were sent, including the display name.
+    """
+
+    locator: str | None
+    category: str | None
+    data: str | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class _Run:
+    """The state of one call that applies changes to a course.
+
+    Attributes:
+        client: The client that sends the requests to Studio.
+        course_key: The course the changes are applied to, such as ``course-v1:Org+N+R``.
+        graded_counts: How many subsections the call grades as each assignment type.
+        files: The files of the call by the id of the element they come from.
+        static_paths: The static path of each uploaded file by the id of its element.
+        upload_errors: The reason each refused file was not uploaded, by the id of its element.
+        locators: The locator of each block created so far, by the key of its node.
+        failed: The keys of the nodes whose change failed.
+    """
+
+    client: OpenEdxClient
+    course_key: str
+    graded_counts: Counter[str]
+    files: dict[str, CourseFile] = field(default_factory=dict)
+    static_paths: dict[str, str] = field(default_factory=dict)
+    upload_errors: dict[str, str] = field(default_factory=dict)
+    locators: dict[str, str] = field(default_factory=dict)
+    failed: set[str] = field(default_factory=set)
+
+
+async def _open_client() -> OpenEdxClient:
+    """Create a client for the calling user from their stored Open edX settings."""
+    config = await load_plugin_config(OPENEDX_PLUGIN_NAME, OpenEdxConfig)
+    return OpenEdxClient(config, current_user_id())
+
+
+def _get_studio_message(err: Exception) -> str:
+    """Get the message of a failed request as Studio gave it, or the error's own text."""
+    if isinstance(err, LMSRequestError | AuthenticationError):
+        return err.message
+    return str(err)
+
+
+async def create_openedx_course(identity: CourseIdentity, title: str) -> CreatedCourse:
+    """Create a new course run in Studio and staff-lock it, so no learner sees it until the author publishes it.
+
+    The course starts instructor-paced, which is Studio's default; pacing from the storyboard is written later.
+
+    Args:
+        identity: The organization, number and run of the new course.
+        title: The course's title.
+
+    Returns:
+        The course's key, the address of its outline in Studio and whether it is hidden from learners.
+
+    Raises:
+        CourseNotCreated: When Studio refuses the run (for example one that exists), cannot be reached or replies
+            without a course id; carries Studio's message.
+        PluginNotConfiguredError: When the caller has stored no Open edX settings.
+        PluginConfigInvalidError: When the caller's stored Open edX settings are not valid.
+    """
+    run_data = {
+        "org": identity.org,
+        "number": identity.number,
+        "run": identity.run,
+        "title": title,
+        "pacing_type": _COURSE_PACING,
+    }
+    async with await _open_client() as client:
+        try:
+            created = await create_course_run(client, run_data)
+        except _STUDIO_ERRORS as err:
+            logger.error("Open edX course writer: the course run %s was not created: %s", identity, err)
+            raise CourseNotCreated(_get_studio_message(err)) from err
+        course_key = created.get("id")
+        if not isinstance(course_key, str) or not course_key:
+            logger.error("Open edX course writer: Studio's reply for %s has no course id: %r", identity, created)
+            raise CourseNotCreated("Studio's reply for the new course run has no course id")
+        hidden = await _hide_course_from_learners(created, client)
+        return CreatedCourse(course_key, f"{client.studio_url}/course/{course_key}", hidden)
+
+
+def _get_date_text(date: SourcedDate) -> str:
+    """Format a date as Studio writes it, in UTC."""
+    return date.value.astimezone(UTC).strftime(_DATE_FORMAT)
+
+
+def _get_title_or_raise(change: CourseChange) -> str:
+    """Get the title of a node that must have one, or raise ``ValueError``."""
+    if not change.title:
+        raise ValueError(f"The {change.kind.value} {change.node_key} has no title")
+    return change.title
+
+
+def _get_schedule_metadata(change: CourseChange) -> dict[str, Any]:
+    """Get the Studio settings a section's or subsection's schedule sets.
+
+    A section is released on its start date only; a subsection can also be due and graded. A schedule part a
+    section cannot hold is refused, never left out.
+    """
+    schedule = change.schedule
+    if schedule is None:
+        return {}
+    metadata: dict[str, Any] = {}
+    if schedule.start is not None:
+        metadata["start"] = _get_date_text(schedule.start)
+    if change.kind == CourseNodeKind.SUBSECTION:
+        if schedule.due is not None:
+            metadata["due"] = _get_date_text(schedule.due)
+        if schedule.graded_as is not None:
+            metadata["format"] = schedule.graded_as.value
+            metadata["graded"] = True
+    elif schedule.due is not None or schedule.graded_as is not None:
+        raise ValueError(f"The section {change.node_key} cannot have a due date or grading; only its start is written")
+    return metadata
+
+
+def _get_parent_locator(change: CourseChange, run: _Run) -> str:
+    """Get the block the change's block is created under: the course for a node with no parent."""
+    if change.parent_key is None:
+        return _course_block_locator(run.course_key)
+    return run.locators[change.parent_key]
+
+
+async def _create_block(change: CourseChange, run: _Run, category: str, display_name: str) -> str:
+    """Create an empty block of ``category`` for the change and remember its locator."""
+    parent_locator = _get_parent_locator(change, run)
+    locator = await create_basic_component(run.client, run.course_key, parent_locator, category, display_name)
+    run.locators[change.node_key] = locator
+    return locator
+
+
+async def _write_component(
+    change: CourseChange, run: _Run, component: Component, data: str | None, metadata: dict[str, Any]
+) -> _Written:
+    """Create a component of the change's unit and write its content and settings in one request."""
+    locator = await _create_block(change, run, component.value, metadata["display_name"])
+    await update_xblock_content(run.client, run.course_key, locator, data, metadata)
+    return _Written(locator, component.value, data, metadata)
+
+
+async def _apply_container(change: CourseChange, run: _Run) -> _Written:
+    """Create a section, subsection or unit under its parent, with its schedule."""
+    title = _get_title_or_raise(change)
+    schedule = _get_schedule_metadata(change)
+    category = _CONTAINER_CATEGORIES[change.kind]
+    locator = await _create_block(change, run, category, title)
+    if schedule:
+        await update_xblock_content(run.client, run.course_key, locator, None, schedule)
+    return _Written(locator, category, None, {"display_name": title} | schedule)
+
+
+def _get_html_with_static_paths(change: CourseChange, run: _Run) -> str:
+    """Get the change's html with each image placeholder replaced by the static path of its uploaded file."""
+    if change.html is None:
+        raise ValueError(f"The {change.kind.value} {change.node_key} has no html")
+    paths = {run.files[element_id].placeholder: run.static_paths[element_id] for element_id in change.files}
+    if not paths:
+        return change.html
+    pattern = re.compile("(" + "|".join(re.escape(placeholder) for placeholder in paths) + r")(?![\w.-])")
+    return pattern.sub(lambda match: escape(paths[match[1]]), change.html)
+
+
+async def _apply_text(change: CourseChange, run: _Run) -> _Written:
+    """Write a text or video as a raw html component, so an iframe survives."""
+    data = _get_html_with_static_paths(change, run)
+    metadata = {"display_name": change.title or "Text", "editor": "raw"}
+    return await _write_component(change, run, Component.HTML, data, metadata)
+
+
+async def _write_olx_problem(change: CourseChange, run: _Run, problem: ResolvedProblem, title: str) -> _Written:
+    """Write a problem that has OLX as a problem component."""
+    data = get_problem_olx(problem)
+    metadata = get_problem_metadata(problem) | {"display_name": title}
+    return await _write_component(change, run, Component.PROBLEM, data, metadata)
+
+
+async def _write_drag_and_drop(change: CourseChange, run: _Run, problem: ResolvedProblem, title: str) -> _Written:
+    """Write a drag and drop problem as a drag and drop component, with every field the problem sets."""
+    fields = get_drag_and_drop_fields(problem)
+    metadata = {
+        "display_name": title,
+        "question_text": fields.question_text,
+        "mode": fields.mode,
+        "data": fields.data,
+    } | get_problem_metadata(problem)
+    return await _write_component(change, run, Component.DRAG_AND_DROP, None, metadata)
+
+
+async def _apply_problem(change: CourseChange, run: _Run) -> _Written:
+    """Write a problem as the component its kind needs."""
+    if change.problem is None:
+        raise ValueError(f"The problem {change.node_key} has no problem")
+    title = change.title or "Problem"
+    if change.problem.kind in OLX_PROBLEM_KINDS:
+        return await _write_olx_problem(change, run, change.problem, title)
+    return await _write_drag_and_drop(change, run, change.problem, title)
+
+
+def _get_course_details_fields(details: ResolvedCourseDetails) -> dict[str, Any]:
+    """Get the course-details fields Studio takes, holding only the details that are set."""
+    dates = {
+        "start_date": details.start,
+        "end_date": details.end,
+        "enrollment_start": details.enrollment_start,
+        "enrollment_end": details.enrollment_end,
+    }
+    fields: dict[str, Any] = {name: _get_date_text(date) for name, date in dates.items() if date is not None}
+    if details.short_description is not None:
+        fields["short_description"] = details.short_description
+    if details.overview_html is not None:
+        fields["overview"] = details.overview_html
+    if details.effort is not None:
+        fields["effort"] = details.effort.value
+    if details.language is not None:
+        fields["language"] = details.language.value.lower()
+    if details.pacing is not None:
+        fields["self_paced"] = details.pacing == CoursePacing.SELF_PACED
+    return fields
+
+
+async def _apply_course_details(change: CourseChange, run: _Run) -> _Written:
+    """Write the course's details, sending nothing when none is set."""
+    if change.course_details is None:
+        raise ValueError(f"The change {change.node_key} has no course details")
+    fields = _get_course_details_fields(change.course_details)
+    if fields:
+        await update_course_details(run.client, run.course_key, fields)
+    return _Written(None, None)
+
+
+def _get_whole_if_integral(number: float) -> float | int:
+    """Get a number as a whole number when it has no fraction, as Studio takes percentages."""
+    return int(number) if number == int(number) else number
+
+
+async def _apply_grading_policy(change: CourseChange, run: _Run) -> _Written:
+    """Write the grading policy; each type must be taken as many times as the call grades subsections as it."""
+    if change.grading is None:
+        raise ValueError(f"The change {change.node_key} has no grading policy")
+    graders = [
+        {
+            "type": assignment.name,
+            "min_count": run.graded_counts[assignment.name],
+            "drop_count": assignment.drop_count,
+            "weight": _get_whole_if_integral(assignment.weight),
+        }
+        for assignment in change.grading.assignment_types
+    ]
+    cutoffs = {cutoff.label: cutoff.minimum / 100 for cutoff in change.grading.cutoffs}
+    await update_grading_policy(run.client, run.course_key, graders, cutoffs)
+    return _Written(None, None)
+
+
+_APPLIERS: dict[CourseNodeKind, Callable[[CourseChange, _Run], Awaitable[_Written]]] = {
+    CourseNodeKind.SECTION: _apply_container,
+    CourseNodeKind.SUBSECTION: _apply_container,
+    CourseNodeKind.UNIT: _apply_container,
+    CourseNodeKind.TEXT: _apply_text,
+    CourseNodeKind.VIDEO: _apply_text,
+    CourseNodeKind.PROBLEM: _apply_problem,
+    CourseNodeKind.COURSE_DETAILS: _apply_course_details,
+    CourseNodeKind.GRADING_POLICY: _apply_grading_policy,
+}
+
+
+def _get_collapsed_text(text: str) -> str:
+    """Collapse each run of whitespace in ``text`` to one space."""
+    return " ".join(text.split())
+
+
+def _is_same_html(sent: str, stored: str, course_key: str) -> bool:
+    """Report whether Studio holds the html that was sent, apart from whitespace and the form of file urls."""
+    return _get_collapsed_text(sent) == _get_collapsed_text(get_portable_data(stored, course_key))
+
+
+def _is_same_problem(sent: str, stored: str, course_key: str) -> bool:
+    """Report whether Studio holds the problem that was sent, apart from whitespace between elements."""
+    try:
+        return ET.canonicalize(sent, strip_text=True) == ET.canonicalize(stored, strip_text=True)
+    except ET.ParseError:
+        return False
+
+
+# For the categories whose content is read back: the words naming it in a difference, and how to compare it.
+_CONTENT_CHECKS: dict[str, tuple[str, Callable[[str, str, str], bool]]] = {
+    Component.HTML.value: ("the html", _is_same_html),
+    Component.PROBLEM.value: ("the problem", _is_same_problem),
+}
+
+
+def _get_differences(written: _Written, draft: BlockDraft, course_key: str) -> list[str]:
+    """Get what Studio holds differently from what was sent: the content, then each setting by name."""
+    differences: list[str] = []
+    check = _CONTENT_CHECKS.get(written.category or "")
+    if check is not None and not check[1](written.data or "", draft.data or "", course_key):
+        differences.append(check[0])
+    differences.extend(key for key, value in written.metadata.items() if draft.metadata.get(key) != value)
+    return differences
+
+
+def _create_unverified_change(written: _Written, node_key: str, run: _Run) -> AppliedChange:
+    """Create the result for a block that was written but cannot be read back, fingerprinted from what was sent."""
+    draft = BlockDraft(written.locator or "", None, written.metadata)
+    return AppliedChange(
+        node_key=node_key,
+        status=AppliedChangeStatus.APPLIED,
+        locator=written.locator,
+        fingerprint=get_fingerprint(draft, run.course_key),
+        message="Written, not verified: Studio cannot read this kind of block back",
+    )
+
+
+async def _create_applied_change(written: _Written, node_key: str, run: _Run) -> AppliedChange:
+    """Read the block back and report whether Studio holds what was sent."""
+    if written.locator is None:
+        return AppliedChange(node_key=node_key, status=AppliedChangeStatus.APPLIED)
+    if written.category in _UNREADABLE_CATEGORIES:
+        return _create_unverified_change(written, node_key, run)
+    draft = await get_block_draft(run.client, run.course_key, written.locator)
+    differences = _get_differences(written, draft, run.course_key)
+    return AppliedChange(
+        node_key=node_key,
+        status=AppliedChangeStatus.DIFFERS if differences else AppliedChangeStatus.APPLIED,
+        locator=written.locator,
+        fingerprint=get_fingerprint(draft, run.course_key),
+        message=f"Studio changed {' and '.join(differences)}" if differences else None,
+    )
+
+
+def _get_file_refusal_or_none(change: CourseChange, run: _Run) -> str | None:
+    """Get why a file the change names is missing, or None when each has a static path."""
+    for element_id in change.files:
+        if element_id in run.static_paths:
+            continue
+        return run.upload_errors.get(element_id, _IMAGE_NOT_FETCHED)
+    return None
+
+
+def _get_refusal_or_none(change: CourseChange, run: _Run) -> str | None:
+    """Get why the change cannot be tried, or None when it can."""
+    if change.action != ChangeAction.ADD and not (
+        change.action == ChangeAction.UPDATE and change.kind in _COURSE_SETTING_KINDS
+    ):
+        return f"The Open edX writer cannot {change.action.value} a {change.kind.value}; it only adds"
+    if change.parent_key is not None and (change.parent_key in run.failed or change.parent_key not in run.locators):
+        return _PARENT_NOT_CREATED
+    return _get_file_refusal_or_none(change, run)
+
+
+def _create_failed_change(node_key: str, message: str, locator: str | None = None) -> AppliedChange:
+    """Create the result for a change that failed."""
+    return AppliedChange(node_key=node_key, status=AppliedChangeStatus.FAILED, locator=locator, message=message)
+
+
+def _get_failure_message(change: CourseChange, err: Exception) -> str:
+    """Get the message for a failed change; a problem that cannot be built names its block and the reason."""
+    if isinstance(err, ProblemNotBuilt):
+        return f"The problem {change.node_key} was not built: {err.message}"
+    return str(err)
+
+
+async def _try_apply_change(change: CourseChange, run: _Run) -> AppliedChange:
+    """Apply one change and read its block back, reporting a failure on the change instead of raising it."""
+    refusal = _get_refusal_or_none(change, run)
+    if refusal is not None:
+        return _create_failed_change(change.node_key, refusal)
+    try:
+        written = await _APPLIERS[change.kind](change, run)
+        return await _create_applied_change(written, change.node_key, run)
+    except _WRITE_ERRORS as err:
+        logger.error("Open edX course writer: change %s of %s failed: %s", change.node_key, run.course_key, err)
+        message = _get_failure_message(change, err)
+        return _create_failed_change(change.node_key, message, run.locators.get(change.node_key))
+
+
+async def _upload_files(run: _Run, files: list[CourseFile]) -> None:
+    """Upload every file to the course; a refused file is recorded with its reason, and the rest go on."""
+    for file in files:
+        run.files[file.element_id] = file
+        try:
+            run.static_paths[file.element_id] = await upload_course_file(run.client, run.course_key, file)
+        except _WRITE_ERRORS as err:
+            logger.error("Open edX course writer: %s was not uploaded to %s: %s", file.file_name, run.course_key, err)
+            run.upload_errors[file.element_id] = str(err)
+
+
+def _get_graded_counts(changes: list[CourseChange]) -> Counter[str]:
+    """Count the subsections the changes grade, by assignment type."""
+    return Counter(
+        change.schedule.graded_as.value
+        for change in changes
+        if change.kind == CourseNodeKind.SUBSECTION and change.schedule and change.schedule.graded_as
+    )
+
+
+async def apply_openedx_changes(
+    course_key: str, changes: list[CourseChange], files: list[CourseFile]
+) -> list[AppliedChange]:
+    """Write changes into a course as drafts, in order, and read each block back.
+
+    Files are uploaded first. A change that fails is reported on its own, with its descendants, and the rest
+    go on; nothing is published. The files hold image bytes the caller fetched for this call; none is kept.
+
+    - A text or video becomes a raw html component, with each image placeholder replaced by its static path.
+    - A drag and drop problem cannot be read back, so it is reported applied with a "not verified" message.
+    - A block Studio changed is reported as differing, with the fingerprint of what Studio holds.
+
+    Args:
+        course_key: The course to write to, such as ``course-v1:Org+N+R``.
+        changes: The changes to apply, parents before their children.
+        files: The images the changes carry, with their bytes.
+
+    Returns:
+        How each change stands, in the order of ``changes``.
+    """
+    try:
+        client = await _open_client()
+    except (PluginNotConfiguredError, PluginConfigInvalidError) as err:
+        logger.error("Open edX course writer: the settings of %s could not be loaded: %s", course_key, err)
+        return [_create_failed_change(change.node_key, str(err)) for change in changes]
+    async with client:
+        run = _Run(client, course_key, _get_graded_counts(changes))
+        await _upload_files(run, files)
+        applied: list[AppliedChange] = []
+        for change in changes:
+            result = await _try_apply_change(change, run)
+            if result.status == AppliedChangeStatus.FAILED:
+                run.failed.add(change.node_key)
+            applied.append(result)
+        return applied
+
+
+OPENEDX_COURSE_WRITER = CourseWriter(
+    OPENEDX_PLUGIN_NAME, frozenset(ProblemKind), create_openedx_course, apply_openedx_changes
+)

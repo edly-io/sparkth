@@ -7,7 +7,9 @@ from sparkth.plugins.compose.lib.hooks import register_agent
 from sparkth.plugins.openedx.agent import OPENEDX_AGENT
 from sparkth.plugins.openedx.config import OpenEdxConfig
 from sparkth.plugins.openedx.constants import OPENEDX_PLUGIN_NAME
+from sparkth.plugins.openedx.course_writer import OPENEDX_COURSE_WRITER
 from sparkth.plugins.openedx.tools import OPENEDX_TOOLS
+from sparkth.plugins.storyboard.lib.hooks import register_course_writer
 
 
 class OpenEdxPlugin(SparkthPlugin):
@@ -20,6 +22,7 @@ class OpenEdxPlugin(SparkthPlugin):
     - Section and subsection management
     - Unit, Problem and HTML Component Management
     - Releasing authored content to learners
+    - Creating a course from storyboard changes, through its course writer
 
     Tools are contributed to the MCP_TOOLS hook in ``__init__``; each tool's
     description comes from its handler docstring.
@@ -37,3 +40,4 @@ class OpenEdxPlugin(SparkthPlugin):
         )
         MCP_TOOLS.add_items(self, OPENEDX_TOOLS)
         register_agent(self, OPENEDX_AGENT)
+        register_course_writer(self, OPENEDX_COURSE_WRITER)
