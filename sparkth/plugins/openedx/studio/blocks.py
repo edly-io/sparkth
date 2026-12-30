@@ -1,6 +1,9 @@
-"""Studio requests that create and change XBlocks."""
+"""Studio requests that create, change and read XBlocks."""
 
+import hashlib
+import json
 import urllib
+from dataclasses import dataclass
 from typing import Any
 
 from sparkth.lib.enums import Method
@@ -85,3 +88,56 @@ async def update_xblock_content(
         ) from err
 
     return response
+
+
+@dataclass(frozen=True)
+class BlockDraft:
+    """The draft of one XBlock as Studio returns it.
+
+    Attributes:
+        locator: The block's usage key, such as ``block-v1:Org+N+R+type@html+block@intro``.
+        data: The block's content, or ``None`` when Studio returns none.
+        metadata: The fields the author has set on the block, such as ``display_name``.
+    """
+
+    locator: str
+    data: str | None
+    metadata: dict[str, Any]
+
+
+async def get_block_draft(client: OpenEdxClient, course_id: str, locator: str) -> BlockDraft:
+    """Read one XBlock's draft from Studio.
+
+    Studio returns the content with the course's file URLs in their full form, not the ``/static/``
+    form the content was written with.
+
+    Args:
+        client: The client that sends the request to Studio.
+        course_id: The course the block belongs to, such as ``course-v1:Org+N+R``.
+        locator: The block's usage key.
+
+    Returns:
+        The block's content and metadata.
+
+    Raises:
+        LMSRequestError: When Studio refuses the read, cannot be reached, or returns content or
+            metadata of a kind a block draft cannot hold.
+    """
+    endpoint = _xblock_endpoint(course_id, locator)
+    reply = await client.get(client.studio_url, endpoint)
+    data = reply.get("data")
+    metadata = reply.get("metadata")
+    if data is not None and not isinstance(data, str):
+        raise LMSRequestError(Method.GET, endpoint, 502, f"Studio returned the content of {locator} as non-text")
+    if metadata is not None and not isinstance(metadata, dict):
+        raise LMSRequestError(Method.GET, endpoint, 502, f"Studio returned the metadata of {locator} as non-object")
+    return BlockDraft(locator, data, metadata or {})
+
+
+def get_fingerprint(draft: BlockDraft) -> str:
+    """Get a digest of a draft's content and metadata, which changes whenever either does.
+
+    The same content and metadata always give the same digest, whatever the order of the metadata's keys.
+    """
+    body = json.dumps({"data": draft.data, "metadata": draft.metadata}, sort_keys=True)
+    return hashlib.sha256(body.encode()).hexdigest()
