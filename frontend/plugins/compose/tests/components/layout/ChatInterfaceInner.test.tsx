@@ -68,8 +68,17 @@ vi.mock("@/lib/llm/client", () => ({
 // ChatMessages renders no widget for an empty message list (the mocked useConversation above
 // always returns []), so the option-check path is reached through this stub instead.
 vi.mock("@/plugins/compose/src/components/ui/messages/ChatMessages", () => ({
-  ChatMessages: ({ onOptionCheck }: { onOptionCheck: (option: string) => void }) => (
-    <button onClick={() => onOptionCheck("Beginners")}>Option</button>
+  ChatMessages: ({
+    onOptionCheck,
+    onAnswer,
+  }: {
+    onOptionCheck: (option: string) => void;
+    onAnswer: (answer: string) => void;
+  }) => (
+    <>
+      <button onClick={() => onOptionCheck("Beginners")}>Option</button>
+      <button onClick={() => onAnswer("Confirm")}>Answer</button>
+    </>
   ),
 }));
 
@@ -207,6 +216,40 @@ describe("ChatInterfaceInner — AI key guidance", () => {
     expect(screen.getByPlaceholderText(composeEn.compose.inputPlaceholder)).toHaveValue(
       "Beginners",
     );
+  });
+});
+
+describe("ChatInterfaceInner — an answer a proposed-call view gives", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("sends the answer, without the message box's attachments", async () => {
+    pluginConfig = { llm_config_id: 1 };
+
+    renderChat();
+    await act(async () => fireEvent.click(screen.getByText("Answer")));
+
+    expect(mockHandleSend).toHaveBeenCalledWith({ message: "Confirm", attachments: [] });
+  });
+
+  it("does not send the answer while a turn is running", async () => {
+    pluginConfig = { llm_config_id: 1 };
+    turnLive = true;
+
+    renderChat();
+    await act(async () => fireEvent.click(screen.getByText("Answer")));
+    turnLive = false;
+
+    expect(mockHandleSend).not.toHaveBeenCalled();
+  });
+
+  it("does not send the answer while no AI key is selected", async () => {
+    pluginConfig = {};
+    mockedFetchLLMConfigs.mockResolvedValue({ configs: [], total: 0 });
+
+    renderChat();
+    await act(async () => fireEvent.click(screen.getByText("Answer")));
+
+    expect(mockHandleSend).not.toHaveBeenCalled();
   });
 });
 

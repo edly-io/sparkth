@@ -6,9 +6,11 @@ import { AssistantMessage } from "@/plugins/compose/src/components/ui/messages/A
 interface ChatMessagesProps {
   messages: ChatMessage[];
   onOptionCheck: (option: string) => void;
+  /** Sends a choice a proposed-call view answers as the author's message. */
+  onAnswer: (answer: string) => void;
 }
 
-export function ChatMessages({ messages, onOptionCheck }: ChatMessagesProps) {
+export function ChatMessages({ messages, onOptionCheck, onAnswer }: ChatMessagesProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const isNearBottomRef = useRef(true);
@@ -43,6 +45,7 @@ export function ChatMessages({ messages, onOptionCheck }: ChatMessagesProps) {
             key={msg.id}
             message={msg}
             onOptionCheck={onOptionCheck}
+            onAnswer={onAnswer}
             isLatest={index === messages.length - 1}
             reply={messages[index + 1]?.role === "user" ? messages[index + 1].content : undefined}
           />

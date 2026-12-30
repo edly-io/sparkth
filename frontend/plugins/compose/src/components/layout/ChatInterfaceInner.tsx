@@ -167,6 +167,11 @@ export default function ChatInterfaceInner({ conversationId }: { conversationId:
     [setInputMessage],
   );
 
+  const handleAnswer = useCallback(
+    (answer: string) => handleGuardedSend({ message: answer, attachments: [] }),
+    [handleGuardedSend],
+  );
+
   const isStreaming = messages.some((m) => m.isTyping === true);
 
   if (loadError) {
@@ -208,7 +213,11 @@ export default function ChatInterfaceInner({ conversationId }: { conversationId:
           Loading conversation…
         </div>
       ) : (
-        <ChatMessages messages={messages} onOptionCheck={handleOptionCheck} />
+        <ChatMessages
+          messages={messages}
+          onOptionCheck={handleOptionCheck}
+          onAnswer={handleAnswer}
+        />
       )}
 
       <ChatInput

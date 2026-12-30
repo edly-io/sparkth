@@ -5,6 +5,10 @@ import composeEn from "@/plugins/compose/src/i18n/en.json";
 import { renderWithIntl } from "@/lib/testing/intl";
 import type { ChatMessage } from "@/plugins/compose/src/types";
 
+vi.mock("@/lib/plugins/context", async () =>
+  (await import("@/plugins/compose/tests/helpers")).createPluginContextMock(),
+);
+
 // jsdom has no scrollIntoView implementation; ChatMessages calls it on mount.
 Element.prototype.scrollIntoView = vi.fn();
 
@@ -13,9 +17,12 @@ function assistant(id: string, question: string, option: string): ChatMessage {
 }
 
 function renderMessages(messages: ChatMessage[]) {
-  return renderWithIntl(<ChatMessages messages={messages} onOptionCheck={vi.fn()} />, {
-    compose: composeEn.compose,
-  });
+  return renderWithIntl(
+    <ChatMessages messages={messages} onOptionCheck={vi.fn()} onAnswer={vi.fn()} />,
+    {
+      compose: composeEn.compose,
+    },
+  );
 }
 
 describe("ChatMessages — options widget", () => {
