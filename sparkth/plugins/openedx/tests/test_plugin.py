@@ -8,6 +8,7 @@ from sparkth.lib.frontend import (
 from sparkth.lib.mcp.hooks import MCP_TOOLS
 from sparkth.lib.plugins import PluginAccess
 from sparkth.plugins.compose.lib.hooks import COMPOSE_AGENTS, enabled_agents
+from sparkth.plugins.openedx.agent import OPENEDX_AGENT
 from sparkth.plugins.openedx.plugin import OpenEdxPlugin
 from sparkth.plugins.openedx.tools import OPENEDX_TOOLS
 
@@ -49,3 +50,7 @@ def test_only_the_tools_that_create_a_course_publish_or_delete_from_openedx_requ
     deleting = {tool.name for tool in OPENEDX_TOOLS if tool.name.startswith("openedx_delete_")}
 
     assert approval_required == deleting | {"openedx_create_course_run", "openedx_publish_content"}
+
+
+def test_its_agent_leaves_storyboards_to_another_agent() -> None:
+    assert "documents listed as storyboards" in OPENEDX_AGENT.description
