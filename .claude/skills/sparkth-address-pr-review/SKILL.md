@@ -152,6 +152,8 @@ branch, its worktree and its base.
 
 - Act on its `Blocker` and `Warning` findings as step 7 of the `sparkth-pick-ticket` skill describes: one fix plan
   from the `sparkth-review-fix-planner` sub-agent, then one `sparkth-implementation-worker` sub-agent.
+- Give the fix plan of a review the path `ignored/review-fix-plans/<dd-mm-yyyy>-<branch-slug>-review-<n>.md`, where
+  `<n>` is the number of the review of that branch, from 1 to 3. It NEVER overwrites the fix plan of step 4.
 - Act only on a finding in the code that the fixes changed. List every other finding for the user to decide.
 - Stop after three reviews of the same branch and tell the user what is still open.
 
