@@ -12,12 +12,14 @@ from sparkth.core.audit.models import AuditEvent
 from sparkth.core.models.base import SoftDeleteModel, TimestampedModel, TZDateTime, utc_now
 from sparkth.core.models.llm import LLMConfig
 from sparkth.core.models.user import User
+from sparkth.core.models.user_mapping import LmsUserMapping
 
 __all__ = [
     "AnalyticsView",
     "AuditEvent",
     "User",
     "LLMConfig",
+    "LmsUserMapping",
     "TimestampedModel",
     "SoftDeleteModel",
     "TZDateTime",
