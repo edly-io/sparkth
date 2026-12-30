@@ -13,7 +13,7 @@ class StoryboardDocument(TimestampedModel, table=True):
         id: The row's primary key.
         user_id: The author who attached the storyboard, kept beside the document so the lookup needs no join.
         document_id: The document that stands for the storyboard in the author's chats.
-        reader: The name of the reader that reads the storyboard, such as `google-docs`.
+        reader: The name of the reader that reads the storyboard.
         external_id: The storyboard's id in its source, such as a Google Docs document id.
     """
 

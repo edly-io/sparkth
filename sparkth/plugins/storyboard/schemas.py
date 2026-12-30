@@ -1,6 +1,8 @@
 """Request and response models of the storyboard plugin's routes."""
 
-from pydantic import BaseModel, Field
+from typing import Annotated
+
+from pydantic import BaseModel, Field, StringConstraints
 
 from sparkth.plugins.storyboard.enums import AttachLinkError
 
@@ -9,10 +11,12 @@ class AttachStoryboardsRequest(BaseModel):
     """The links an author pasted to attach as storyboards.
 
     Attributes:
-        links: The pasted links, at least one and at most twenty.
+        links: The pasted links, at least one; each is stripped of whitespace and must not be blank.
     """
 
-    links: list[str] = Field(min_length=1, max_length=20)
+    links: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2048)]] = Field(
+        min_length=1, max_length=20
+    )
 
 
 class AttachedStoryboard(BaseModel):
@@ -35,11 +39,13 @@ class StoryboardLinkError(BaseModel):
     Attributes:
         link: The link as pasted, without surrounding whitespace.
         error: The reason the link was refused.
+        source: The label of the source that recognised the link, for a link it could not read.
         readers: The labels of the sources Sparkth can read, only for a link that no source recognises.
     """
 
     link: str
     error: AttachLinkError
+    source: str | None = None
     readers: list[str] = []
 
 

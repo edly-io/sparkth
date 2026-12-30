@@ -1916,6 +1916,14 @@ export interface paths {
         /**
          * Attach Storyboards
          * @description Attach the storyboards that the pasted links point to, reporting an error per link.
+         *
+         *     Args:
+         *         request: The pasted links.
+         *         user_id: The author the documents are attached for.
+         *         session: The database session.
+         *
+         *     Returns:
+         *         The documents attached and the links that were not.
          */
         post: operations["attach_storyboards_api_v1_storyboard_documents_post"];
         delete?: never;
@@ -2151,7 +2159,7 @@ export interface components {
          * @description The links an author pasted to attach as storyboards.
          *
          *     Attributes:
-         *         links: The pasted links, at least one and at most twenty.
+         *         links: The pasted links, at least one; each is stripped of whitespace and must not be blank.
          */
         AttachStoryboardsRequest: {
             /** Links */
@@ -3667,6 +3675,7 @@ export interface components {
          *     Attributes:
          *         link: The link as pasted, without surrounding whitespace.
          *         error: The reason the link was refused.
+         *         source: The label of the source that recognised the link, for a link it could not read.
          *         readers: The labels of the sources Sparkth can read, only for a link that no source recognises.
          */
         StoryboardLinkError: {
@@ -3678,6 +3687,8 @@ export interface components {
              * @default []
              */
             readers: string[];
+            /** Source */
+            source?: string | null;
         };
         /**
          * SummaryCount

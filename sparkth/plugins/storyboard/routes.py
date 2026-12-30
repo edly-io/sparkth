@@ -17,5 +17,14 @@ async def attach_storyboards(
     user_id: int = Depends(get_current_user_id),
     session: AsyncSession = Depends(get_async_session),
 ) -> AttachStoryboardsResponse:
-    """Attach the storyboards that the pasted links point to, reporting an error per link."""
+    """Attach the storyboards that the pasted links point to, reporting an error per link.
+
+    Args:
+        request: The pasted links.
+        user_id: The author the documents are attached for.
+        session: The database session.
+
+    Returns:
+        The documents attached and the links that were not.
+    """
     return await attach_storyboard_links(user_id, request.links, session)

@@ -16,9 +16,9 @@ from sparkth.lib.plugins import SparkthPlugin
 from sparkth.lib.testing import create_plugin, grant_global_permission, login_as, make_user, restrict_plugin_use
 from sparkth.plugins.storyboard.constants import STORYBOARD_PLUGIN_NAME
 from sparkth.plugins.storyboard.lib.exceptions import StoryboardNotReadable, StoryboardSourceNotConnected
-from sparkth.plugins.storyboard.lib.hooks import StoryboardReader, register_storyboard_reader
-from sparkth.plugins.storyboard.lib.types import CourseFile, Storyboard, StoryboardElement
+from sparkth.plugins.storyboard.lib.hooks import register_storyboard_reader
 from sparkth.plugins.storyboard.models import StoryboardDocument
+from sparkth.plugins.storyboard.tests.helpers import create_stub_reader
 
 pytestmark = pytest.mark.usefixtures("default_user_roles")
 
@@ -68,28 +68,13 @@ async def get_stub_title(external_id: str) -> str:
     return STUB_TITLES[external_id]
 
 
-async def get_stub_storyboard(external_id: str, document_id: int) -> Storyboard:
-    return Storyboard(document_id, STUB_TITLES[external_id], "1", ())
-
-
-async def get_stub_course_file(element: StoryboardElement) -> CourseFile:
-    return CourseFile(element.id, "a.png", "image/png", b"")
-
-
 @pytest.fixture
 def stub_reader() -> Iterator[None]:
     """Register a reader of the stub source for the test, and let its plugin go afterwards."""
     plugin = SparkthPlugin(STUB_PLUGIN_NAME)
     register_storyboard_reader(
         plugin,
-        StoryboardReader(
-            STUB_READER_NAME,
-            STUB_READER_LABEL,
-            get_stub_external_id,
-            get_stub_title,
-            get_stub_storyboard,
-            get_stub_course_file,
-        ),
+        create_stub_reader(STUB_READER_NAME, STUB_READER_LABEL, get_stub_external_id, get_stub_title),
     )
     yield
     del plugin
@@ -145,8 +130,21 @@ async def test_the_same_doc_pasted_again_reuses_its_document(client: AsyncClient
 
 
 @pytest.mark.usefixtures("stub_reader", "author")
+async def test_pasting_a_doc_again_renames_its_document_to_the_current_title(
+    client: AsyncClient, session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = (await client.post(ATTACH_URL, json={"links": [LINK_A]})).json()["documents"][0]
+    monkeypatch.setitem(STUB_TITLES, "a", "Renamed")
+
+    second = (await client.post(ATTACH_URL, json={"links": [LINK_A]})).json()["documents"][0]
+
+    assert (second["id"], second["name"]) == (first["id"], "Renamed")
+    assert [(d.id, d.name) for d in await get_documents(session)] == [(first["id"], "Renamed")]
+
+
+@pytest.mark.usefixtures("stub_reader")
 async def test_a_second_author_gets_their_own_document_for_the_same_doc(
-    client: AsyncClient, session: AsyncSession
+    client: AsyncClient, session: AsyncSession, author: User
 ) -> None:
     first = (await client.post(ATTACH_URL, json={"links": [LINK_A]})).json()
     other = await make_user(session, "other")
@@ -156,7 +154,9 @@ async def test_a_second_author_gets_their_own_document_for_the_same_doc(
     second = (await client.post(ATTACH_URL, json={"links": [LINK_A]})).json()
 
     assert second["documents"][0]["id"] != first["documents"][0]["id"]
-    assert sorted(row.user_id for row in await get_storyboard_rows(session)) == [1, other.id]
+    assert sorted(row.user_id for row in await get_storyboard_rows(session)) == sorted(
+        [cast(int, author.id), cast(int, other.id)]
+    )
 
 
 @pytest.mark.usefixtures("stub_reader", "author")
@@ -167,10 +167,10 @@ async def test_each_link_reports_its_own_error_without_failing_the_others(client
 
     body = response.json()
     assert [d["name"] for d in body["documents"]] == ["Storyboard A"]
-    assert [(e["link"], e["error"]) for e in body["errors"]] == [
-        (other, "not_recognised"),
-        (LINK_LOCKED, "not_readable"),
-        (LINK_OFFLINE, "source_not_connected"),
+    assert [(e["link"], e["error"], e["source"]) for e in body["errors"]] == [
+        (other, "not_recognised", None),
+        (LINK_LOCKED, "not_readable", STUB_READER_LABEL),
+        (LINK_OFFLINE, "source_not_connected", STUB_READER_LABEL),
     ]
 
 
@@ -198,6 +198,17 @@ async def test_a_reader_the_author_switched_off_is_not_named(
     [error] = response.json()["errors"]
     assert error["error"] == "not_recognised"
     assert STUB_READER_LABEL not in error["readers"]
+
+
+@pytest.mark.usefixtures("stub_reader", "author")
+@pytest.mark.parametrize("link", [" ", "", f"https://stub.example/doc/{'a' * 2048}"])
+async def test_a_blank_or_overlong_link_is_refused(client: AsyncClient, link: str) -> None:
+    allowed = await client.post(ATTACH_URL, json={"links": [LINK_A]})
+    assert allowed.status_code == 200  # positive control: a plain link is accepted
+
+    response = await client.post(ATTACH_URL, json={"links": [link]})
+
+    assert response.status_code == 422
 
 
 @pytest.mark.usefixtures("stub_reader", "author")
