@@ -9,7 +9,7 @@ from sparkth.core.models.user import User
 from sparkth.core.users.exceptions import UserNotFound
 
 
-async def get_usernames(session: AsyncSession, user_ids: Collection[int]) -> dict[int, str]:
+async def get_usernames(user_ids: Collection[int], session: AsyncSession) -> dict[int, str]:
     """Map each id in ``user_ids`` that belongs to a user to that user's username."""
     if not user_ids:
         return {}

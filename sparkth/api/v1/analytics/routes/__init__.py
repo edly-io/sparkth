@@ -103,7 +103,7 @@ async def query_events(
     result = await measure_raw_events(session, query)
     if query.group_by == "actor":
         ids = {int(total.group) for total in result.totals if total.group is not None and total.group.isdecimal()}
-        result.actor_names = {str(uid): name for uid, name in (await get_usernames(app_session, ids)).items()}
+        result.actor_names = {str(uid): name for uid, name in (await get_usernames(ids, app_session)).items()}
     return result
 
 
