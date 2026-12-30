@@ -39,7 +39,7 @@ from sparkth.lib.permissions import (
     revoke_role,
 )
 from sparkth.lib.permissions.scopes import ROLE, PermissionScope
-from sparkth.services.users.service import get_user
+from sparkth.lib.users import get_user
 
 router = APIRouter()
 

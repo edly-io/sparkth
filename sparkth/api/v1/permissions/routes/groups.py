@@ -38,7 +38,7 @@ from sparkth.lib.permissions import (
     object_id_str_to_int,
 )
 from sparkth.lib.permissions.scopes import GLOBAL, GROUP, PermissionScopeObject
-from sparkth.services.users.service import get_user
+from sparkth.lib.users import get_user
 
 router = APIRouter()
 

@@ -8,7 +8,7 @@ from sparkth.api.v1.users.schemas import UserSummary
 from sparkth.lib.db import get_async_session
 from sparkth.lib.permissions import USER_READ, get_scope_object_ids, object_id_str_to_int
 from sparkth.lib.permissions.scopes import USER, PermissionScopeObject
-from sparkth.services.users.service import get_user, list_users
+from sparkth.lib.users import get_user, list_users
 
 router = APIRouter()
 
