@@ -2,12 +2,14 @@
 
 # This file was generated with LLM assistance.
 
+import json
+import math
 import re
 import xml.etree.ElementTree as ET
 from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import UTC
+from datetime import UTC, datetime
 from html import escape
 from typing import Any
 
@@ -43,6 +45,7 @@ from sparkth.plugins.openedx.studio.problems import (
     get_problem_metadata,
     get_problem_olx,
 )
+from sparkth.plugins.storyboard.constants import COURSE_FILE_PLACEHOLDER_PREFIX
 from sparkth.plugins.storyboard.lib import AppliedChangeStatus, ChangeAction, CourseNodeKind, CoursePacing, ProblemKind
 from sparkth.plugins.storyboard.lib.exceptions import CourseNotCreated
 from sparkth.plugins.storyboard.lib.hooks import CourseWriter
@@ -80,7 +83,20 @@ _STUDIO_ERRORS = (LMSRequestError, AuthenticationError, ValueError, aiohttp.Clie
 # Every failure a single change can end in, each reported on that change alone.
 _WRITE_ERRORS = (*_STUDIO_ERRORS, ProblemNotBuilt, GradingPolicyNotBuilt, CourseFileNotUploaded)
 
+# The kinds a node may be placed in; None is the course itself. Studio accepts any parent and hides a misplaced block.
+_ALLOWED_PARENT_KINDS: dict[CourseNodeKind, CourseNodeKind | None] = {
+    CourseNodeKind.SECTION: None,
+    CourseNodeKind.SUBSECTION: CourseNodeKind.SECTION,
+    CourseNodeKind.UNIT: CourseNodeKind.SUBSECTION,
+    CourseNodeKind.TEXT: CourseNodeKind.UNIT,
+    CourseNodeKind.VIDEO: CourseNodeKind.UNIT,
+    CourseNodeKind.PROBLEM: CourseNodeKind.UNIT,
+}
+
+_PLACEHOLDER = re.compile(re.escape(COURSE_FILE_PLACEHOLDER_PREFIX) + r"[^\s\"'<>&]+")
+
 _PARENT_NOT_CREATED = "Its parent was not created"
+_PARENT_FAILED = "Its parent failed"
 _IMAGE_NOT_FETCHED = "An image could not be fetched"
 
 # The blocks whose content Studio cannot return, so a write to them cannot be read back.
@@ -96,12 +112,14 @@ class _Written:
         category: The Studio category of the block, or None when there is no block.
         data: The content that was sent, or None when none was.
         metadata: The settings that were sent, including the display name.
+        differences: The course settings Studio stored differently from what was sent, for a change with no block.
     """
 
     locator: str | None
     category: str | None
     data: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
+    differences: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -116,6 +134,8 @@ class _Run:
         static_paths: The static path of each uploaded file by the id of its element.
         upload_errors: The reason each refused file was not uploaded, by the id of its element.
         locators: The locator of each block created so far, by the key of its node.
+        kinds: The kind of each block created so far, by the key of its node.
+        categories: The Studio category of each block created so far, by the key of its node.
         failed: The keys of the nodes whose change failed.
     """
 
@@ -126,6 +146,8 @@ class _Run:
     static_paths: dict[str, str] = field(default_factory=dict)
     upload_errors: dict[str, str] = field(default_factory=dict)
     locators: dict[str, str] = field(default_factory=dict)
+    kinds: dict[str, CourseNodeKind] = field(default_factory=dict)
+    categories: dict[str, str] = field(default_factory=dict)
     failed: set[str] = field(default_factory=set)
 
 
@@ -228,6 +250,8 @@ async def _create_block(change: CourseChange, run: _Run, category: str, display_
     parent_locator = _get_parent_locator(change, run)
     locator = await create_basic_component(run.client, run.course_key, parent_locator, category, display_name)
     run.locators[change.node_key] = locator
+    run.kinds[change.node_key] = change.kind
+    run.categories[change.node_key] = category
     return locator
 
 
@@ -251,34 +275,50 @@ async def _apply_container(change: CourseChange, run: _Run) -> _Written:
     return _Written(locator, category, None, {"display_name": title} | schedule)
 
 
-def _get_html_with_static_paths(change: CourseChange, run: _Run) -> str:
-    """Get the change's html with each image placeholder replaced by the static path of its uploaded file."""
-    if change.html is None:
-        raise ValueError(f"The {change.kind.value} {change.node_key} has no html")
+def _check_no_placeholder_left(content: str, change: CourseChange) -> None:
+    """Raise ``ValueError`` naming the first image placeholder still in ``content``."""
+    left = _PLACEHOLDER.search(content)
+    if left is not None:
+        raise ValueError(
+            f"The {change.kind.value} {change.node_key} has an image placeholder with no uploaded file: {left[0]}"
+        )
+
+
+def _get_content_with_static_paths(content: str, change: CourseChange, run: _Run) -> str:
+    """Get content with each image placeholder replaced by the static path of its uploaded file.
+
+    Raises ``ValueError`` when a placeholder is left, because the change does not name its file.
+    """
     paths = {run.files[element_id].placeholder: run.static_paths[element_id] for element_id in change.files}
-    if not paths:
-        return change.html
-    pattern = re.compile("(" + "|".join(re.escape(placeholder) for placeholder in paths) + r")(?![\w.-])")
-    return pattern.sub(lambda match: escape(paths[match[1]]), change.html)
+    if paths:
+        pattern = re.compile("(" + "|".join(re.escape(placeholder) for placeholder in paths) + r")(?![\w.-])")
+        content = pattern.sub(lambda match: escape(paths[match[1]]), content)
+    _check_no_placeholder_left(content, change)
+    return content
 
 
 async def _apply_text(change: CourseChange, run: _Run) -> _Written:
     """Write a text or video as a raw html component, so an iframe survives."""
-    data = _get_html_with_static_paths(change, run)
+    if change.html is None:
+        raise ValueError(f"The {change.kind.value} {change.node_key} has no html")
+    data = _get_content_with_static_paths(change.html, change, run)
     metadata = {"display_name": change.title or "Text", "editor": "raw"}
     return await _write_component(change, run, Component.HTML, data, metadata)
 
 
 async def _write_olx_problem(change: CourseChange, run: _Run, problem: ResolvedProblem, title: str) -> _Written:
     """Write a problem that has OLX as a problem component."""
-    data = get_problem_olx(problem)
+    data = _get_content_with_static_paths(get_problem_olx(problem), change, run)
     metadata = get_problem_metadata(problem) | {"display_name": title}
     return await _write_component(change, run, Component.PROBLEM, data, metadata)
 
 
 async def _write_drag_and_drop(change: CourseChange, run: _Run, problem: ResolvedProblem, title: str) -> _Written:
     """Write a drag and drop problem as a drag and drop component, with every field the problem sets."""
+    if change.files:
+        raise ValueError(f"Images in the drag and drop problem {change.node_key} are not supported yet")
     fields = get_drag_and_drop_fields(problem)
+    _check_no_placeholder_left(json.dumps([fields.question_text, fields.data]), change)
     metadata = {
         "display_name": title,
         "question_text": fields.question_text,
@@ -320,14 +360,70 @@ def _get_course_details_fields(details: ResolvedCourseDetails) -> dict[str, Any]
     return fields
 
 
+def _get_instant_or_none(value: object) -> datetime | None:
+    """Get the moment a text with a time zone names, or None for any other value."""
+    if not isinstance(value, str):
+        return None
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return moment if moment.tzinfo is not None else None
+
+
+def _is_same_value(sent: object, stored: object) -> bool:
+    """Report whether Studio stored what was sent; dates are the same when they name the same moment."""
+    sent_instant, stored_instant = _get_instant_or_none(sent), _get_instant_or_none(stored)
+    if sent_instant is not None and stored_instant is not None:
+        return sent_instant == stored_instant
+    return sent == stored
+
+
+def _get_stored_differences(sent: dict[str, Any], stored: dict[str, Any]) -> list[str]:
+    """Get the names of the fields whose stored value is not the one that was sent."""
+    return [name for name, value in sent.items() if not _is_same_value(value, stored.get(name))]
+
+
 async def _apply_course_details(change: CourseChange, run: _Run) -> _Written:
-    """Write the course's details, sending nothing when none is set."""
+    """Write the course's details, sending nothing when none is set, and compare them with what Studio stored."""
     if change.course_details is None:
         raise ValueError(f"The change {change.node_key} has no course details")
     fields = _get_course_details_fields(change.course_details)
-    if fields:
-        await update_course_details(run.client, run.course_key, fields)
-    return _Written(None, None)
+    if not fields:
+        return _Written(None, None)
+    stored = await update_course_details(run.client, run.course_key, fields)
+    return _Written(None, None, differences=_get_stored_differences(fields, stored))
+
+
+def _is_same_grader(sent: dict[str, Any], stored: list[Any]) -> bool:
+    """Report whether the stored graders hold a grader with the type, counts and weight that were sent."""
+    return any(
+        isinstance(grader, dict)
+        and grader.get("type") == sent["type"]
+        and grader.get("min_count") == sent["min_count"]
+        and grader.get("drop_count") == sent["drop_count"]
+        and math.isclose(grader.get("weight", math.nan), sent["weight"], abs_tol=1e-6)
+        for grader in stored
+    )
+
+
+def _get_grading_differences(
+    graders: list[dict[str, Any]], cutoffs: dict[str, float], reply: dict[str, Any]
+) -> list[str]:
+    """Get which of the graders and the cutoffs Studio's reply holds differently from what was sent."""
+    stored = reply.get("course_details", reply)
+    stored_graders = stored.get("graders")
+    stored_cutoffs = stored.get("grade_cutoffs")
+    differences: list[str] = []
+    if not isinstance(stored_graders, list) or len(stored_graders) != len(graders):
+        differences.append("graders")
+    elif not all(_is_same_grader(grader, stored_graders) for grader in graders):
+        differences.append("graders")
+    if not isinstance(stored_cutoffs, dict) or stored_cutoffs.keys() != cutoffs.keys():
+        differences.append("grade_cutoffs")
+    elif not all(math.isclose(stored_cutoffs[label], value, abs_tol=1e-6) for label, value in cutoffs.items()):
+        differences.append("grade_cutoffs")
+    return differences
 
 
 def _get_whole_if_integral(number: float) -> float | int:
@@ -349,8 +445,8 @@ async def _apply_grading_policy(change: CourseChange, run: _Run) -> _Written:
         for assignment in change.grading.assignment_types
     ]
     cutoffs = {cutoff.label: cutoff.minimum / 100 for cutoff in change.grading.cutoffs}
-    await update_grading_policy(run.client, run.course_key, graders, cutoffs)
-    return _Written(None, None)
+    reply = await update_grading_policy(run.client, run.course_key, graders, cutoffs)
+    return _Written(None, None, differences=_get_grading_differences(graders, cutoffs, reply))
 
 
 _APPLIERS: dict[CourseNodeKind, Callable[[CourseChange, _Run], Awaitable[_Written]]] = {
@@ -378,7 +474,8 @@ def _is_same_html(sent: str, stored: str, course_key: str) -> bool:
 def _is_same_problem(sent: str, stored: str, course_key: str) -> bool:
     """Report whether Studio holds the problem that was sent, apart from whitespace between elements."""
     try:
-        return ET.canonicalize(sent, strip_text=True) == ET.canonicalize(stored, strip_text=True)
+        portable = get_portable_data(stored, course_key)
+        return ET.canonicalize(sent, strip_text=True) == ET.canonicalize(portable, strip_text=True)
     except ET.ParseError:
         return False
 
@@ -405,7 +502,7 @@ def _create_unverified_change(written: _Written, node_key: str, run: _Run) -> Ap
     draft = BlockDraft(written.locator or "", None, written.metadata)
     return AppliedChange(
         node_key=node_key,
-        status=AppliedChangeStatus.APPLIED,
+        status=AppliedChangeStatus.NOT_VERIFIED,
         locator=written.locator,
         fingerprint=get_fingerprint(draft, run.course_key),
         message="Written, not verified: Studio cannot read this kind of block back",
@@ -415,7 +512,11 @@ def _create_unverified_change(written: _Written, node_key: str, run: _Run) -> Ap
 async def _create_applied_change(written: _Written, node_key: str, run: _Run) -> AppliedChange:
     """Read the block back and report whether Studio holds what was sent."""
     if written.locator is None:
-        return AppliedChange(node_key=node_key, status=AppliedChangeStatus.APPLIED)
+        return AppliedChange(
+            node_key=node_key,
+            status=AppliedChangeStatus.DIFFERS if written.differences else AppliedChangeStatus.APPLIED,
+            message=f"Studio changed {' and '.join(written.differences)}" if written.differences else None,
+        )
     if written.category in _UNREADABLE_CATEGORIES:
         return _create_unverified_change(written, node_key, run)
     draft = await get_block_draft(run.client, run.course_key, written.locator)
@@ -438,15 +539,29 @@ def _get_file_refusal_or_none(change: CourseChange, run: _Run) -> str | None:
     return None
 
 
+def _get_parent_refusal_or_none(change: CourseChange, run: _Run) -> str | None:
+    """Get why the change's parent cannot hold it: not created, failed, or of a kind that cannot hold its kind."""
+    if change.parent_key is not None:
+        if change.parent_key not in run.locators:
+            return _PARENT_NOT_CREATED
+        if change.parent_key in run.failed:
+            return _PARENT_FAILED
+    if change.kind not in _ALLOWED_PARENT_KINDS:
+        return None
+    parent_kind = run.kinds[change.parent_key] if change.parent_key is not None else None
+    if parent_kind != _ALLOWED_PARENT_KINDS[change.kind]:
+        parent_name = parent_kind.value if parent_kind is not None else "course"
+        return f"A {change.kind.value} cannot be placed in {'the' if parent_kind is None else 'a'} {parent_name}"
+    return None
+
+
 def _get_refusal_or_none(change: CourseChange, run: _Run) -> str | None:
     """Get why the change cannot be tried, or None when it can."""
     if change.action != ChangeAction.ADD and not (
         change.action == ChangeAction.UPDATE and change.kind in _COURSE_SETTING_KINDS
     ):
         return f"The Open edX writer cannot {change.action.value} a {change.kind.value}; it only adds"
-    if change.parent_key is not None and (change.parent_key in run.failed or change.parent_key not in run.locators):
-        return _PARENT_NOT_CREATED
-    return _get_file_refusal_or_none(change, run)
+    return _get_parent_refusal_or_none(change, run) or _get_file_refusal_or_none(change, run)
 
 
 def _create_failed_change(node_key: str, message: str, locator: str | None = None) -> AppliedChange:
@@ -454,11 +569,18 @@ def _create_failed_change(node_key: str, message: str, locator: str | None = Non
     return AppliedChange(node_key=node_key, status=AppliedChangeStatus.FAILED, locator=locator, message=message)
 
 
-def _get_failure_message(change: CourseChange, err: Exception) -> str:
-    """Get the message for a failed change; a problem that cannot be built names its block and the reason."""
-    if isinstance(err, ProblemNotBuilt):
-        return f"The problem {change.node_key} was not built: {err.message}"
-    return str(err)
+def _get_failure_message(change: CourseChange, err: Exception, run: _Run) -> str:
+    """Get the message for a failed write: the reason, and the incomplete block it left in the course, if any.
+
+    A problem that cannot be built names its block and the reason.
+    """
+    reason = (
+        f"The problem {change.node_key} was not built: {err.message}" if isinstance(err, ProblemNotBuilt) else str(err)
+    )
+    category = run.categories.get(change.node_key)
+    if category is None:
+        return reason
+    return f"{reason}; an incomplete {category} block was left in the course"
 
 
 async def _try_apply_change(change: CourseChange, run: _Run) -> AppliedChange:
@@ -468,11 +590,18 @@ async def _try_apply_change(change: CourseChange, run: _Run) -> AppliedChange:
         return _create_failed_change(change.node_key, refusal)
     try:
         written = await _APPLIERS[change.kind](change, run)
-        return await _create_applied_change(written, change.node_key, run)
     except _WRITE_ERRORS as err:
         logger.error("Open edX course writer: change %s of %s failed: %s", change.node_key, run.course_key, err)
-        message = _get_failure_message(change, err)
+        message = _get_failure_message(change, err, run)
         return _create_failed_change(change.node_key, message, run.locators.get(change.node_key))
+    try:
+        return await _create_applied_change(written, change.node_key, run)
+    except _WRITE_ERRORS as err:
+        logger.error(
+            "Open edX course writer: change %s of %s was not read back: %s", change.node_key, run.course_key, err
+        )
+        message = f"Written, but Studio could not read it back: {err}"
+        return _create_failed_change(change.node_key, message, written.locator)
 
 
 async def _upload_files(run: _Run, files: list[CourseFile]) -> None:

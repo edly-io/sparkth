@@ -13,6 +13,21 @@ logger = get_logger(__name__)
 
 COURSE_RUNS_ENDPOINT = "api/v1/course_runs/"
 
+# The three settings that keep a course private: the staff lock hides its content, ``catalog_visibility``
+# hides its catalog entry and its About page, and ``invitation_only`` closes enrollment.
+PRIVATE_COURSE_SETTINGS: dict[str, Any] = {
+    "visible_to_staff_only": True,
+    "catalog_visibility": "none",
+    "invitation_only": True,
+}
+
+# The same three settings as a published course holds them: open to staff and learners, listed, open to enroll.
+OPEN_COURSE_SETTINGS: dict[str, Any] = {
+    "visible_to_staff_only": False,
+    "catalog_visibility": "both",
+    "invitation_only": False,
+}
+
 
 async def create_course_run(client: OpenEdxClient, course_data: dict[str, Any]) -> dict[str, Any]:
     """Create a course run in Studio and return Studio's description of it."""
@@ -41,11 +56,12 @@ def _course_block_locator(course_id: str) -> str:
 
 
 async def _hide_course_from_learners(created: dict[str, Any], client: OpenEdxClient) -> bool:
-    """Staff-lock a newly created course, and report whether the lock is on.
+    """Make a newly created course private, and report whether it is.
 
     Sections and subsections are published the moment they are created, so without this gate the
-    outline of a course still being written is already visible to its learners. The lock covers
-    the whole course and comes off when the author publishes it.
+    outline of a course still being written is already visible to its learners. The staff lock hides
+    the course's content; the course also leaves the catalog and its About page, and enrollment is
+    closed to everyone but staff. All three come off when the author publishes the course.
 
     A failure is not raised: the course exists either way, and deciding it failed to be created
     would leave the author with a course they were never told about. The caller reports the
@@ -61,7 +77,7 @@ async def _hide_course_from_learners(created: dict[str, Any], client: OpenEdxCli
         return False
     endpoint = _xblock_endpoint(str(course_id), _course_block_locator(str(course_id)))
     try:
-        await client.patch(client.studio_url, endpoint, {"metadata": {"visible_to_staff_only": True}})
+        await client.patch(client.studio_url, endpoint, {"metadata": PRIVATE_COURSE_SETTINGS})
     except (LMSRequestError, AuthenticationError, ValueError, aiohttp.ClientError, TimeoutError) as err:
         logger.error("Course %s created but not hidden from learners: %s", course_id, err)
         return False

@@ -1062,10 +1062,10 @@ class AppliedChange(BaseModel):
 
     Attributes:
         node_key: The key of the outline node the change was for.
-        status: Whether the change was applied, differs from the draft or failed.
+        status: Whether the change was applied, differs from the draft, could not be verified or failed.
         locator: The block the change created or touched, or None.
         fingerprint: The fingerprint of the block as written, or None.
-        message: Why the change differs or failed, or None.
+        message: Why the change differs, is not verified or failed, or None.
     """
 
     node_key: str

@@ -89,6 +89,9 @@ class FakeStudio:
         run_error: The error raised when the course run is created.
         lock_error: The error raised when the course is staff-locked.
         upload_errors: A file name mapped to the error raised when it is uploaded.
+        ignored_details: Course-detail fields Studio accepts but does not store.
+        grading_reply: The reply to a grading write, or None for the policy that was sent.
+        unreadable: A category mapped to the error raised when a block of it is read.
     """
 
     def __init__(self) -> None:
@@ -101,6 +104,9 @@ class FakeStudio:
         self.run_error: Exception | None = None
         self.lock_error: Exception | None = None
         self.upload_errors: dict[str, Exception] = {}
+        self.ignored_details: set[str] = set()
+        self.grading_reply: dict[str, Any] | None = None
+        self.unreadable: dict[str, Exception] = {}
 
     def find(self, method: str, endpoint: str) -> list[Request]:
         """Find the requests of ``method`` that went to ``endpoint``."""
@@ -124,6 +130,8 @@ class FakeStudio:
         block = self.blocks[locator]
         if block["category"] == "drag-and-drop-v2":
             raise LMSRequestError(Method.GET, endpoint, 500, "Internal Server Error")
+        if block["category"] in self.unreadable:
+            raise self.unreadable[block["category"]]
         data = block["data"].replace('"/static/', f'"{DIGEST_PATH}')
         if self.edit_read is not None:
             data = self.edit_read(data)
@@ -143,6 +151,8 @@ class FakeStudio:
             return self._create_run(payload)
         if endpoint == XBLOCK_ENDPOINT:
             return self._create_block(endpoint, payload)
+        if endpoint == GRADING_ENDPOINT:
+            return self.grading_reply or payload
         return {}
 
     def _create_run(self, payload: dict[str, Any]) -> dict[str, Any]:
@@ -178,7 +188,7 @@ class FakeStudio:
     async def put(self, base_url: str, endpoint: str, payload: dict[str, Any]) -> dict[str, Any]:
         """Answer a PUT."""
         self.requests.append(Request("PUT", endpoint, payload))
-        return payload
+        return {key: value for key, value in payload.items() if key not in self.ignored_details}
 
     async def upload(self, base_url: str, endpoint: str, get_form: Callable[[], Any]) -> dict[str, Any]:
         """Answer an upload with the static path of the file, named after it."""
@@ -229,6 +239,15 @@ def create_date(day: int) -> SourcedDate:
     return SourcedDate(value=datetime(2027, 1, day, 9, 0, tzinfo=UTC), source_text=f"{day} Jan")
 
 
+def create_unit_changes() -> list[CourseChange]:
+    """Create the changes of a section holding a subsection holding a unit, where components can be placed."""
+    return [
+        create_change(CourseNodeKind.SECTION, "s1", title="Plants"),
+        create_change(CourseNodeKind.SUBSECTION, "ss1", "s1", title="Leaves"),
+        create_change(CourseNodeKind.UNIT, "u1", "ss1", title="Light"),
+    ]
+
+
 def get_statuses(applied: list[AppliedChange]) -> dict[str, AppliedChangeStatus]:
     """Get each change's status by node key."""
     return {a.node_key: a.status for a in applied}
@@ -247,7 +266,9 @@ async def test_a_new_course_is_staff_locked(studio: FakeStudio) -> None:
         "pacing_type": "instructor_paced",
     }
     lock = studio.find("PATCH", f"{XBLOCK_ENDPOINT}/{urllib.parse.quote(COURSE_BLOCK, safe='')}")[0]
-    assert lock.body == {"metadata": {"visible_to_staff_only": True}}
+    assert lock.body == {
+        "metadata": {"visible_to_staff_only": True, "catalog_visibility": "none", "invitation_only": True}
+    }
 
 
 async def test_a_course_whose_lock_is_refused_is_still_reported_as_visible(studio: FakeStudio) -> None:
@@ -306,13 +327,13 @@ async def test_create_changes_build_blocks_in_order_and_publish_nothing(studio: 
 
 async def test_a_text_is_written_as_raw_html_with_its_title(studio: FakeStudio) -> None:
     changes = [
-        create_change(CourseNodeKind.SECTION, "s1", title="Plants"),
-        create_change(CourseNodeKind.TEXT, "t1", "s1", html="<iframe src='https://www.youtube.com/embed/x'></iframe>"),
+        *create_unit_changes(),
+        create_change(CourseNodeKind.TEXT, "t1", "u1", html="<iframe src='https://www.youtube.com/embed/x'></iframe>"),
     ]
 
     applied = await apply_openedx_changes(KEY, changes, [])
 
-    text = studio.blocks[applied[1].locator or ""]
+    text = studio.blocks[applied[3].locator or ""]
     assert text["data"] == "<iframe src='https://www.youtube.com/embed/x'></iframe>"
     assert text["metadata"] == {"display_name": "Text", "editor": "raw"}
 
@@ -325,13 +346,13 @@ async def test_a_problem_is_written_with_its_olx_and_settings(studio: FakeStudio
         attempts=SourcedNumber(value=3, source_text="3 tries"),
     )
     changes = [
-        create_change(CourseNodeKind.SECTION, "s1", title="Plants"),
-        create_change(CourseNodeKind.PROBLEM, "p1", "s1", title="Check", problem=problem),
+        *create_unit_changes(),
+        create_change(CourseNodeKind.PROBLEM, "p1", "u1", title="Check", problem=problem),
     ]
 
     applied = await apply_openedx_changes(KEY, changes, [])
 
-    block = studio.blocks[applied[1].locator or ""]
+    block = studio.blocks[applied[3].locator or ""]
     assert block["data"].startswith("<problem>")
     assert block["metadata"] == {"display_name": "Check", "weight": 2.0, "max_attempts": 3}
 
@@ -376,15 +397,15 @@ async def test_a_section_with_a_due_date_is_not_created_with_it_dropped(studio: 
 async def test_an_image_placeholder_becomes_its_static_path(studio: FakeStudio) -> None:
     file = CourseFile("12.4", "diagram.png", "image/png", b"png")
     changes = [
-        create_change(CourseNodeKind.SECTION, "s1", title="Plants"),
-        create_change(CourseNodeKind.TEXT, "t1", "s1", html=f'<p><img src="{file.placeholder}"></p>', files=["12.4"]),
+        *create_unit_changes(),
+        create_change(CourseNodeKind.TEXT, "t1", "u1", html=f'<p><img src="{file.placeholder}"></p>', files=["12.4"]),
     ]
 
     applied = await apply_openedx_changes(KEY, changes, [file])
 
     assert studio.uploads == ["diagram.png"]
-    assert studio.blocks[applied[1].locator or ""]["data"] == '<p><img src="/static/diagram.png"></p>'
-    assert applied[1].status == AppliedChangeStatus.APPLIED
+    assert studio.blocks[applied[3].locator or ""]["data"] == '<p><img src="/static/diagram.png"></p>'
+    assert applied[3].status == AppliedChangeStatus.APPLIED
 
 
 async def test_a_placeholder_that_starts_another_is_replaced_by_its_own_path(studio: FakeStudio) -> None:
@@ -392,33 +413,35 @@ async def test_a_placeholder_that_starts_another_is_replaced_by_its_own_path(stu
     long = CourseFile("12.20", "long.png", "image/png", b"b")
     html = f'<img src="{short.placeholder}"><img src="{long.placeholder}">'
     changes = [
-        create_change(CourseNodeKind.SECTION, "s1", title="Plants"),
-        create_change(CourseNodeKind.TEXT, "t1", "s1", html=html, files=["12.2", "12.20"]),
+        *create_unit_changes(),
+        create_change(CourseNodeKind.TEXT, "t1", "u1", html=html, files=["12.2", "12.20"]),
     ]
 
     applied = await apply_openedx_changes(KEY, changes, [short, long])
 
     assert (
-        studio.blocks[applied[1].locator or ""]["data"] == '<img src="/static/short.png"><img src="/static/long.png">'
+        studio.blocks[applied[3].locator or ""]["data"] == '<img src="/static/short.png"><img src="/static/long.png">'
     )
 
 
 async def test_an_image_with_no_file_fails_its_change_alone(studio: FakeStudio) -> None:
     changes = [
-        create_change(CourseNodeKind.SECTION, "s1", title="Plants"),
-        create_change(CourseNodeKind.TEXT, "t1", "s1", html='<img src="sparkth-file:9.1">', files=["9.1"]),
-        create_change(CourseNodeKind.TEXT, "t2", "s1", html="<p>Fine</p>"),
+        *create_unit_changes(),
+        create_change(CourseNodeKind.TEXT, "t1", "u1", html='<img src="sparkth-file:9.1">', files=["9.1"]),
+        create_change(CourseNodeKind.TEXT, "t2", "u1", html="<p>Fine</p>"),
     ]
 
     applied = await apply_openedx_changes(KEY, changes, [])
 
     assert get_statuses(applied) == {
         "s1": AppliedChangeStatus.APPLIED,
+        "ss1": AppliedChangeStatus.APPLIED,
+        "u1": AppliedChangeStatus.APPLIED,
         "t1": AppliedChangeStatus.FAILED,
         "t2": AppliedChangeStatus.APPLIED,
     }
-    assert applied[1].message == "An image could not be fetched"
-    assert applied[1].locator is None
+    assert applied[3].message == "An image could not be fetched"
+    assert applied[3].locator is None
 
 
 async def test_a_refused_upload_fails_the_changes_that_use_the_file(studio: FakeStudio) -> None:
@@ -426,86 +449,86 @@ async def test_a_refused_upload_fails_the_changes_that_use_the_file(studio: Fake
     good = CourseFile("1.2", "good.png", "image/png", b"b")
     studio.upload_errors["bad.png"] = LMSRequestError(Method.POST, UPLOAD_ENDPOINT, 413, "too large")
     changes = [
-        create_change(CourseNodeKind.SECTION, "s1", title="Plants"),
-        create_change(CourseNodeKind.TEXT, "t1", "s1", html=f'<img src="{bad.placeholder}">', files=["1.1"]),
-        create_change(CourseNodeKind.TEXT, "t2", "s1", html=f'<img src="{good.placeholder}">', files=["1.2"]),
+        *create_unit_changes(),
+        create_change(CourseNodeKind.TEXT, "t1", "u1", html=f'<img src="{bad.placeholder}">', files=["1.1"]),
+        create_change(CourseNodeKind.TEXT, "t2", "u1", html=f'<img src="{good.placeholder}">', files=["1.2"]),
     ]
 
     applied = await apply_openedx_changes(KEY, changes, [bad, good])
 
     assert get_statuses(applied)["t1"] == AppliedChangeStatus.FAILED
-    assert "too large" in (applied[1].message or "")
+    assert "too large" in (applied[3].message or "")
     assert get_statuses(applied)["t2"] == AppliedChangeStatus.APPLIED
 
 
 async def test_a_file_of_a_type_that_may_not_be_served_fails_its_change(studio: FakeStudio) -> None:
     svg = CourseFile("1.1", "x.svg", "image/svg+xml", b"<svg/>")
     changes = [
-        create_change(CourseNodeKind.SECTION, "s1", title="Plants"),
-        create_change(CourseNodeKind.TEXT, "t1", "s1", html=f'<img src="{svg.placeholder}">', files=["1.1"]),
+        *create_unit_changes(),
+        create_change(CourseNodeKind.TEXT, "t1", "u1", html=f'<img src="{svg.placeholder}">', files=["1.1"]),
     ]
 
     applied = await apply_openedx_changes(KEY, changes, [svg])
 
-    assert applied[1].status == AppliedChangeStatus.FAILED
-    assert "not an image of a type" in (applied[1].message or "")
+    assert applied[3].status == AppliedChangeStatus.FAILED
+    assert "not an image of a type" in (applied[3].message or "")
 
 
 async def test_a_block_studio_changed_is_reported_as_differs(studio: FakeStudio) -> None:
     studio.edit_read = lambda data: data.replace("<iframe src='https://x'></iframe>", "")
     changes = [
-        create_change(CourseNodeKind.SECTION, "s1", title="Plants"),
-        create_change(CourseNodeKind.TEXT, "t1", "s1", html="<p>Watch</p><iframe src='https://x'></iframe>"),
-        create_change(CourseNodeKind.TEXT, "t2", "s1", html="<p>Read</p>"),
+        *create_unit_changes(),
+        create_change(CourseNodeKind.TEXT, "t1", "u1", html="<p>Watch</p><iframe src='https://x'></iframe>"),
+        create_change(CourseNodeKind.TEXT, "t2", "u1", html="<p>Read</p>"),
     ]
 
     applied = await apply_openedx_changes(KEY, changes, [])
 
-    differs = applied[1]
+    differs = applied[3]
     assert differs.status == AppliedChangeStatus.DIFFERS
     assert differs.message == "Studio changed the html"
     assert differs.locator is not None
     assert differs.fingerprint == get_fingerprint(
         BlockDraft(differs.locator, "<p>Watch</p>", studio.blocks[differs.locator]["metadata"]), KEY
     )
-    assert applied[2].status == AppliedChangeStatus.APPLIED
+    assert applied[4].status == AppliedChangeStatus.APPLIED
 
 
 async def test_whitespace_that_studio_collapses_is_not_a_difference(studio: FakeStudio) -> None:
     studio.edit_read = lambda data: data.replace("<p>a  b</p>\n<p>c</p>", "<p>a b</p> <p>c</p>")
     changes = [
-        create_change(CourseNodeKind.SECTION, "s1", title="Plants"),
-        create_change(CourseNodeKind.TEXT, "t1", "s1", html="<p>a  b</p>\n<p>c</p>"),
+        *create_unit_changes(),
+        create_change(CourseNodeKind.TEXT, "t1", "u1", html="<p>a  b</p>\n<p>c</p>"),
     ]
 
     applied = await apply_openedx_changes(KEY, changes, [])
 
-    assert applied[1].status == AppliedChangeStatus.APPLIED
+    assert applied[3].status == AppliedChangeStatus.APPLIED
 
 
 async def test_a_problem_studio_changed_is_reported_as_differs(studio: FakeStudio) -> None:
     studio.edit_read = lambda data: data.replace("Light", "Lamp")
     changes = [
-        create_change(CourseNodeKind.SECTION, "s1", title="Plants"),
-        create_change(CourseNodeKind.PROBLEM, "p1", "s1", title="Check", problem=create_outline_problem()),
+        *create_unit_changes(),
+        create_change(CourseNodeKind.PROBLEM, "p1", "u1", title="Check", problem=create_outline_problem()),
     ]
 
     applied = await apply_openedx_changes(KEY, changes, [])
 
-    assert applied[1].status == AppliedChangeStatus.DIFFERS
-    assert applied[1].message == "Studio changed the problem"
+    assert applied[3].status == AppliedChangeStatus.DIFFERS
+    assert applied[3].message == "Studio changed the problem"
 
 
 async def test_a_problem_studio_returns_as_broken_xml_is_reported_as_differs(studio: FakeStudio) -> None:
     studio.edit_read = lambda data: data[:-10]
     changes = [
-        create_change(CourseNodeKind.SECTION, "s1", title="Plants"),
-        create_change(CourseNodeKind.PROBLEM, "p1", "s1", title="Check", problem=create_outline_problem()),
+        *create_unit_changes(),
+        create_change(CourseNodeKind.PROBLEM, "p1", "u1", title="Check", problem=create_outline_problem()),
     ]
 
     applied = await apply_openedx_changes(KEY, changes, [])
 
-    assert applied[1].status == AppliedChangeStatus.DIFFERS
+    assert applied[3].status == AppliedChangeStatus.DIFFERS
 
 
 async def test_a_setting_studio_changed_is_named_in_the_difference(studio: FakeStudio) -> None:
@@ -534,7 +557,7 @@ async def test_a_refused_block_fails_alone_and_its_children_fail_with_it(studio:
     studio.refuse_create["vertical"] = LMSRequestError(Method.POST, XBLOCK_ENDPOINT, 400, "no vertical")
     changes = create_outline_changes() + [
         create_change(CourseNodeKind.SECTION, "s2", title="Roots"),
-        create_change(CourseNodeKind.TEXT, "t2", "s2", html="<p>Roots</p>"),
+        create_change(CourseNodeKind.SUBSECTION, "t2", "s2", title="Roots"),
     ]
 
     applied = await apply_openedx_changes(KEY, changes, [])
@@ -556,28 +579,29 @@ async def test_a_refused_block_fails_alone_and_its_children_fail_with_it(studio:
 async def test_a_block_whose_write_is_refused_reports_the_block_it_left_behind(studio: FakeStudio) -> None:
     studio.refuse_update["Intro"] = LMSRequestError(Method.PATCH, XBLOCK_ENDPOINT, 400, "bad html")
     changes = [
-        create_change(CourseNodeKind.SECTION, "s1", title="Plants"),
-        create_change(CourseNodeKind.TEXT, "t1", "s1", title="Intro", html="<p>Hi</p>"),
+        *create_unit_changes(),
+        create_change(CourseNodeKind.TEXT, "t1", "u1", title="Intro", html="<p>Hi</p>"),
     ]
 
     applied = await apply_openedx_changes(KEY, changes, [])
 
-    assert applied[1].status == AppliedChangeStatus.FAILED
-    assert applied[1].locator in studio.blocks
-    assert "bad html" in (applied[1].message or "")
+    assert applied[3].status == AppliedChangeStatus.FAILED
+    assert applied[3].locator in studio.blocks
+    assert "bad html" in (applied[3].message or "")
+    assert (applied[3].message or "").endswith("; an incomplete html block was left in the course")
 
 
 async def test_a_parent_created_but_not_written_fails_its_children(studio: FakeStudio) -> None:
     studio.refuse_update["Plants"] = LMSRequestError(Method.PATCH, XBLOCK_ENDPOINT, 400, "bad date")
     changes = [
         create_change(CourseNodeKind.SECTION, "s1", title="Plants", schedule=NodeSchedule(start=create_date(4))),
-        create_change(CourseNodeKind.TEXT, "t1", "s1", html="<p>Hi</p>"),
+        create_change(CourseNodeKind.SUBSECTION, "t1", "s1", title="Leaves"),
     ]
 
     applied = await apply_openedx_changes(KEY, changes, [])
 
     assert get_statuses(applied) == {"s1": AppliedChangeStatus.FAILED, "t1": AppliedChangeStatus.FAILED}
-    assert applied[1].message == "Its parent was not created"
+    assert applied[1].message == "Its parent failed"
     assert len(studio.find_creations()) == 1
 
 
@@ -598,25 +622,25 @@ async def test_a_change_with_no_title_where_one_is_needed_fails(studio: FakeStud
 
 async def test_a_text_without_html_fails(studio: FakeStudio) -> None:
     changes = [
-        create_change(CourseNodeKind.SECTION, "s1", title="Plants"),
-        create_change(CourseNodeKind.TEXT, "t1", "s1"),
+        *create_unit_changes(),
+        create_change(CourseNodeKind.TEXT, "t1", "u1"),
     ]
 
     applied = await apply_openedx_changes(KEY, changes, [])
 
-    assert applied[1].status == AppliedChangeStatus.FAILED
-    assert len(studio.find_creations()) == 1
+    assert applied[3].status == AppliedChangeStatus.FAILED
+    assert len(studio.find_creations()) == 3
 
 
 async def test_a_problem_without_a_spec_fails(studio: FakeStudio) -> None:
     changes = [
-        create_change(CourseNodeKind.SECTION, "s1", title="Plants"),
-        create_change(CourseNodeKind.PROBLEM, "p1", "s1", title="Check"),
+        *create_unit_changes(),
+        create_change(CourseNodeKind.PROBLEM, "p1", "u1", title="Check"),
     ]
 
     applied = await apply_openedx_changes(KEY, changes, [])
 
-    assert applied[1].status == AppliedChangeStatus.FAILED
+    assert applied[3].status == AppliedChangeStatus.FAILED
 
 
 @pytest.mark.parametrize("action", [ChangeAction.UPDATE, ChangeAction.MOVE, ChangeAction.DELETE])
@@ -634,18 +658,23 @@ async def test_a_change_that_is_not_an_add_is_refused_not_applied_as_one(
 async def test_a_problem_that_cannot_be_built_fails_alone_naming_the_block(studio: FakeStudio) -> None:
     bad = create_problem(ProblemKind.NUMERICAL_INPUT, answers=["not a number"])
     changes = [
-        create_change(CourseNodeKind.SECTION, "s1", title="Plants"),
-        create_change(CourseNodeKind.PROBLEM, "bad", "s1", title="Count", problem=bad),
-        create_change(CourseNodeKind.PROBLEM, "good", "s1", title="Check", problem=create_outline_problem()),
+        *create_unit_changes(),
+        create_change(CourseNodeKind.PROBLEM, "bad", "u1", title="Count", problem=bad),
+        create_change(CourseNodeKind.PROBLEM, "good", "u1", title="Check", problem=create_outline_problem()),
     ]
 
     applied = await apply_openedx_changes(KEY, changes, [])
 
     assert get_statuses(applied)["bad"] == AppliedChangeStatus.FAILED
-    assert "bad" in (applied[1].message or "")
-    assert "not a number" in (applied[1].message or "")
+    assert "bad" in (applied[3].message or "")
+    assert "not a number" in (applied[3].message or "")
     assert get_statuses(applied)["good"] == AppliedChangeStatus.APPLIED
-    assert [(r.body or {})["category"] for r in studio.find_creations()] == ["chapter", "problem"]
+    assert [(r.body or {})["category"] for r in studio.find_creations()] == [
+        "chapter",
+        "sequential",
+        "vertical",
+        "problem",
+    ]
 
 
 def create_drag_and_drop_problem(**fields: object) -> ResolvedProblem:
@@ -666,8 +695,8 @@ async def test_a_drag_and_drop_problem_is_written_with_every_field_and_marked_no
 ) -> None:
     problem = create_drag_and_drop_problem(attempts=SourcedNumber(value=2, source_text="2 tries"))
     changes = [
-        create_change(CourseNodeKind.SECTION, "s1", title="Plants"),
-        create_change(CourseNodeKind.PROBLEM, "d1", "s1", title="Match", problem=problem),
+        *create_unit_changes(),
+        create_change(CourseNodeKind.PROBLEM, "d1", "u1", title="Match", problem=problem),
     ]
 
     applied = await apply_openedx_changes(KEY, changes, [])
@@ -679,35 +708,40 @@ async def test_a_drag_and_drop_problem_is_written_with_every_field_and_marked_no
         "mode": fields.mode,
         "data": fields.data,
     } | get_problem_metadata(problem)
-    locator = applied[1].locator or ""
+    locator = applied[3].locator or ""
     assert studio.blocks[locator]["category"] == "drag-and-drop-v2"
     assert studio.blocks[locator]["metadata"] == expected
-    assert applied[1].status == AppliedChangeStatus.APPLIED
-    assert applied[1].message is not None and "not verified" in applied[1].message
-    assert applied[1].fingerprint == get_fingerprint(BlockDraft(locator, None, expected), KEY)
+    assert applied[3].status == AppliedChangeStatus.NOT_VERIFIED
+    assert applied[3].message is not None and "not verified" in applied[3].message
+    assert applied[3].fingerprint == get_fingerprint(BlockDraft(locator, None, expected), KEY)
     reads = [r for r in studio.find("GET", f"{XBLOCK_ENDPOINT}/{urllib.parse.quote(locator, safe='')}")]
     assert reads == []
 
 
 async def test_a_drag_and_drop_problem_with_hints_fails_alone(studio: FakeStudio) -> None:
     changes = [
-        create_change(CourseNodeKind.SECTION, "s1", title="Plants"),
+        *create_unit_changes(),
         create_change(
             CourseNodeKind.PROBLEM,
             "d1",
-            "s1",
+            "u1",
             title="Match",
             problem=create_drag_and_drop_problem(hints_html=["<p>h</p>"]),
         ),
-        create_change(CourseNodeKind.PROBLEM, "p1", "s1", title="Check", problem=create_outline_problem()),
+        create_change(CourseNodeKind.PROBLEM, "p1", "u1", title="Check", problem=create_outline_problem()),
     ]
 
     applied = await apply_openedx_changes(KEY, changes, [])
 
     assert get_statuses(applied)["d1"] == AppliedChangeStatus.FAILED
-    assert "hints" in (applied[1].message or "")
+    assert "hints" in (applied[3].message or "")
     assert get_statuses(applied)["p1"] == AppliedChangeStatus.APPLIED
-    assert [(r.body or {})["category"] for r in studio.find_creations()] == ["chapter", "problem"]
+    assert [(r.body or {})["category"] for r in studio.find_creations()] == [
+        "chapter",
+        "sequential",
+        "vertical",
+        "problem",
+    ]
 
 
 async def test_a_graded_subsection_counts_towards_its_assignment_type(studio: FakeStudio) -> None:
@@ -842,3 +876,180 @@ def test_the_plugin_registers_the_open_edx_course_writer() -> None:
     assert OPENEDX_COURSE_WRITER.problem_kinds == frozenset(ProblemKind)
     assert OPENEDX_COURSE_WRITER.create_course is create_openedx_course
     assert OPENEDX_COURSE_WRITER.apply_changes is apply_openedx_changes
+
+
+async def test_a_block_written_but_not_readable_says_so_and_leaves_no_incomplete_block(studio: FakeStudio) -> None:
+    studio.unreadable["html"] = LMSRequestError(Method.GET, XBLOCK_ENDPOINT, 502, "bad reply")
+    changes = [*create_unit_changes(), create_change(CourseNodeKind.TEXT, "t1", "u1", html="<p>Hi</p>")]
+
+    applied = await apply_openedx_changes(KEY, changes, [])
+
+    assert applied[3].status == AppliedChangeStatus.FAILED
+    assert (applied[3].message or "").startswith("Written, but Studio could not read it back: ")
+    assert "incomplete" not in (applied[3].message or "")
+    assert applied[3].locator in studio.blocks
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        (
+            [
+                create_change(CourseNodeKind.SECTION, "s1", title="A"),
+                create_change(CourseNodeKind.UNIT, "x", "s1", title="U"),
+            ],
+            "A unit cannot be placed in a section",
+        ),
+        ([create_change(CourseNodeKind.SUBSECTION, "x", title="S")], "A subsection cannot be placed in the course"),
+        (
+            [
+                create_change(CourseNodeKind.SECTION, "s1", title="A"),
+                create_change(CourseNodeKind.SECTION, "x", "s1", title="B"),
+            ],
+            "A section cannot be placed in a section",
+        ),
+        (
+            [
+                create_change(CourseNodeKind.SECTION, "s1", title="A"),
+                create_change(CourseNodeKind.TEXT, "x", "s1", html="<p/>"),
+            ],
+            "A text cannot be placed in a section",
+        ),
+        ([create_change(CourseNodeKind.TEXT, "x", html="<p/>")], "A text cannot be placed in the course"),
+        (
+            [
+                create_change(CourseNodeKind.SECTION, "s1", title="A"),
+                create_change(CourseNodeKind.SUBSECTION, "ss1", "s1", title="S"),
+                create_change(CourseNodeKind.PROBLEM, "x", "ss1", title="P"),
+            ],
+            "A problem cannot be placed in a subsection",
+        ),
+    ],
+)
+async def test_a_block_is_refused_under_a_parent_of_the_wrong_kind(
+    studio: FakeStudio, changes: list[CourseChange], message: str
+) -> None:
+    applied = await apply_openedx_changes(KEY, changes, [])
+
+    assert applied[-1].node_key == "x"
+    assert applied[-1].status == AppliedChangeStatus.FAILED
+    assert applied[-1].message == message
+    assert len(studio.find_creations()) == len(changes) - 1
+
+
+async def test_an_image_in_a_problem_becomes_its_static_path(studio: FakeStudio) -> None:
+    file = CourseFile("12.4", "diagram.png", "image/png", b"png")
+    problem = create_problem(
+        ProblemKind.SINGLE_SELECT, [("Light", True, None)], stem_html=f'<p><img src="{file.placeholder}"/></p>'
+    )
+    changes = [
+        *create_unit_changes(),
+        create_change(CourseNodeKind.PROBLEM, "p1", "u1", title="Check", problem=problem, files=["12.4"]),
+    ]
+
+    applied = await apply_openedx_changes(KEY, changes, [file])
+
+    data = studio.blocks[applied[3].locator or ""]["data"]
+    assert "/static/diagram.png" in data
+    assert "sparkth-file" not in data
+    assert applied[3].status == AppliedChangeStatus.APPLIED
+
+
+@pytest.mark.parametrize("kind", [CourseNodeKind.TEXT, CourseNodeKind.PROBLEM])
+async def test_a_placeholder_that_is_not_listed_fails_the_change_naming_it(
+    studio: FakeStudio, kind: CourseNodeKind
+) -> None:
+    html = '<p><img src="sparkth-file:12.9"/></p>'
+    fields: dict[str, Any] = (
+        {"html": html}
+        if kind == CourseNodeKind.TEXT
+        else {"problem": create_problem(ProblemKind.SINGLE_SELECT, [("A", True, None)], stem_html=html)}
+    )
+    changes = [*create_unit_changes(), create_change(kind, "c1", "u1", title="C", **fields)]
+
+    applied = await apply_openedx_changes(KEY, changes, [])
+
+    assert applied[3].status == AppliedChangeStatus.FAILED
+    assert "12.9" in (applied[3].message or "")
+    assert len(studio.find_creations()) == 3
+
+
+async def test_a_drag_and_drop_problem_with_an_image_placeholder_fails(studio: FakeStudio) -> None:
+    file = CourseFile("12.4", "diagram.png", "image/png", b"png")
+    problem = create_drag_and_drop_problem(stem_html=f'<p><img src="{file.placeholder}"/></p>')
+    changes = [
+        *create_unit_changes(),
+        create_change(CourseNodeKind.PROBLEM, "d1", "u1", title="M", problem=problem, files=["12.4"]),
+    ]
+
+    applied = await apply_openedx_changes(KEY, changes, [file])
+
+    assert applied[3].status == AppliedChangeStatus.FAILED
+    assert "drag and drop" in (applied[3].message or "")
+    assert len(studio.find_creations()) == 3
+
+
+async def test_a_course_detail_studio_does_not_store_is_reported_as_differs(studio: FakeStudio) -> None:
+    studio.ignored_details = {"self_paced"}
+    details = ResolvedCourseDetails(start=create_date(4), pacing=CoursePacing.SELF_PACED)
+
+    applied = await apply_openedx_changes(
+        KEY, [create_change(CourseNodeKind.COURSE_DETAILS, "details", course_details=details)], []
+    )
+
+    assert applied[0].status == AppliedChangeStatus.DIFFERS
+    assert applied[0].message == "Studio changed self_paced"
+
+
+async def test_a_grading_policy_studio_changed_is_reported_as_differs(studio: FakeStudio) -> None:
+    studio.grading_reply = {"course_details": {"graders": [], "grade_cutoffs": {"Pass": 0.4}}}
+    policy = ResolvedGradingPolicy(
+        assignment_types=[ResolvedAssignmentType(name="Homework", weight=100.0)],
+        cutoffs=[ResolvedGradeCutoff(label="Pass", minimum=50)],
+    )
+    changes = [
+        *create_unit_changes(),
+        create_change(
+            CourseNodeKind.SUBSECTION,
+            "ss2",
+            "s1",
+            title="HW",
+            schedule=NodeSchedule(graded_as=SourcedText(value="Homework", source_text="hw")),
+        ),
+        create_change(CourseNodeKind.GRADING_POLICY, "grading", grading=policy),
+    ]
+
+    applied = await apply_openedx_changes(KEY, changes, [])
+
+    assert applied[-1].status == AppliedChangeStatus.DIFFERS
+    assert applied[-1].message == "Studio changed graders and grade_cutoffs"
+
+
+async def test_a_drag_and_drop_placeholder_with_no_listed_file_fails_naming_it(studio: FakeStudio) -> None:
+    problem = create_drag_and_drop_problem(stem_html='<p><img src="sparkth-file:12.9"/></p>')
+    changes = [*create_unit_changes(), create_change(CourseNodeKind.PROBLEM, "d1", "u1", title="M", problem=problem)]
+
+    applied = await apply_openedx_changes(KEY, changes, [])
+
+    assert applied[3].status == AppliedChangeStatus.FAILED
+    assert "12.9" in (applied[3].message or "")
+    assert len(studio.find_creations()) == 3
+
+
+async def test_a_grader_studio_stored_with_another_weight_is_reported_as_differs(studio: FakeStudio) -> None:
+    stored = {"type": "Homework", "min_count": 1, "drop_count": 0, "weight": 50}
+    studio.grading_reply = {"graders": [stored], "grade_cutoffs": {"Pass": 0.5}}
+    policy = ResolvedGradingPolicy(
+        assignment_types=[ResolvedAssignmentType(name="Homework", weight=100.0)],
+        cutoffs=[ResolvedGradeCutoff(label="Pass", minimum=50)],
+    )
+    schedule = NodeSchedule(graded_as=SourcedText(value="Homework", source_text="hw"))
+    changes = [
+        *create_unit_changes(),
+        create_change(CourseNodeKind.SUBSECTION, "ss2", "s1", title="HW", schedule=schedule),
+        create_change(CourseNodeKind.GRADING_POLICY, "grading", grading=policy),
+    ]
+
+    applied = await apply_openedx_changes(KEY, changes, [])
+
+    assert applied[-1].message == "Studio changed graders"

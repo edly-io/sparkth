@@ -77,10 +77,14 @@ class ChangeAction(StrEnum):
 
 
 class AppliedChangeStatus(StrEnum):
-    """How a change stands once a writer has applied it."""
+    """How a change stands once a writer has applied it.
+
+    A not-verified change was written, but its block cannot be read back to be checked.
+    """
 
     APPLIED = "applied"
     DIFFERS = "differs"
+    NOT_VERIFIED = "not_verified"
     FAILED = "failed"
 
 
