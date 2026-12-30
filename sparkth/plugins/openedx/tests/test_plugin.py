@@ -6,6 +6,7 @@ from sparkth.lib.frontend import (
     plugin_has_frontend,
 )
 from sparkth.lib.mcp.hooks import MCP_TOOLS
+from sparkth.lib.plugins import PluginAccess
 from sparkth.plugins.compose.lib.hooks import COMPOSE_AGENTS, enabled_agents
 from sparkth.plugins.openedx.plugin import OpenEdxPlugin
 from sparkth.plugins.openedx.tools import OPENEDX_TOOLS
@@ -40,7 +41,7 @@ def test_gives_compose_an_agent_with_its_tools() -> None:
 def test_its_agent_is_offered_once_after_a_second_construction() -> None:
     first, second = OpenEdxPlugin(), OpenEdxPlugin()  # noqa: F841 - keeps the weakly-keyed hook entries alive
 
-    assert [agent.name for agent in enabled_agents(set(), None)].count("openedx") == 1
+    assert [agent.name for agent in enabled_agents(PluginAccess(frozenset(), None))].count("openedx") == 1
 
 
 def test_only_the_tools_that_create_a_course_publish_or_delete_from_openedx_require_approval() -> None:

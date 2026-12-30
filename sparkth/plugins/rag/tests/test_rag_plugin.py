@@ -1,4 +1,5 @@
 from sparkth.lib.frontend import get_plugin_display_info, get_plugin_sidebar_entry, plugin_has_frontend
+from sparkth.lib.plugins import PluginAccess
 from sparkth.plugins.compose.lib.hooks import COMPOSE_AGENTS, enabled_agents
 from sparkth.plugins.rag.agent import RAG
 from sparkth.plugins.rag.plugin import RagPlugin
@@ -20,7 +21,7 @@ def test_the_plugin_contributes_the_rag_agent_once() -> None:
     plugin = RagPlugin()
 
     assert [item for owner, item in COMPOSE_AGENTS.iter_items() if owner is plugin] == [RAG]
-    assert enabled_agents(set(), None).count(RAG) == 1
+    assert enabled_agents(PluginAccess(frozenset(), None)).count(RAG) == 1
 
 
 def test_the_agent_reads_documents_with_its_own_tools() -> None:

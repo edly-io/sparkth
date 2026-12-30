@@ -14,10 +14,10 @@ from typing import Any, Generic, TypeVar
 
 from pydantic import BaseModel
 
-from sparkth.lib.hooks import PluginHook
+from sparkth.lib.hooks import PluginHook, get_permitted_items
 from sparkth.lib.log import get_logger
 from sparkth.lib.mcp.hooks import MCP_TOOLS, Tool
-from sparkth.lib.plugins import SparkthPlugin
+from sparkth.lib.plugins import PluginAccess, SparkthPlugin
 from sparkth.plugins.compose.lib.constants import AGENT_NAME_PATTERN, RESERVED_AGENT_NAMES
 from sparkth.plugins.compose.lib.exceptions import (
     DuplicateAgentName,
@@ -106,18 +106,10 @@ def register_agent(plugin: SparkthPlugin, agent: Agent) -> None:
     COMPOSE_AGENTS.add_item(plugin, agent)
 
 
-def enabled_agents(disabled_plugins: set[str], allowed_plugins: set[str] | None) -> list[Agent]:
+def enabled_agents(access: PluginAccess) -> list[Agent]:
     """Return the agents Compose offers, in plugin-name order.
 
-    Leaves out the agent of every plugin named in ``disabled_plugins``, and of every plugin missing
-    from ``allowed_plugins``. An ``allowed_plugins`` of ``None`` allows every plugin. Equal copies
+    Leaves out the agent of every plugin the caller has switched off or may not use. Equal copies
     from repeated constructions of one plugin fold into one.
     """
-    offered: list[Agent] = []
-    for plugin, agent in COMPOSE_AGENTS.iter_items():
-        if plugin.name in disabled_plugins:
-            continue
-        # allowed_plugins is None if the grant is global
-        if allowed_plugins is None or plugin.name in allowed_plugins:
-            offered.append(agent)
-    return list(dict.fromkeys(offered))
+    return get_permitted_items(COMPOSE_AGENTS, access)

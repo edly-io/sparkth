@@ -23,7 +23,7 @@ from sparkth.lib.log import get_logger
 from sparkth.lib.models import LLMConfig, User
 from sparkth.lib.permissions import can
 from sparkth.lib.permissions.scopes import USER, PermissionScopeObject
-from sparkth.lib.plugins import get_allowed_plugin_names
+from sparkth.lib.plugins import PluginAccess, get_allowed_plugin_names
 from sparkth.lib.rag import DocumentSections, SectionSelection, bind_readable_document_ids
 from sparkth.plugins.compose.analytics import (
     ComposeAttachmentUnusable,
@@ -753,7 +753,10 @@ async def run_turn(
         await _record_unusable_key_failure(request, conversation_uuid, dependencies, failure)
         raise
     allowed_plugins = await get_allowed_plugin_names(dependencies.current_user, dependencies.session)
-    agents = enabled_agents(dependencies.disabled_plugins, allowed_plugins)
+    access = PluginAccess(
+        frozenset(dependencies.disabled_plugins), None if allowed_plugins is None else frozenset(allowed_plugins)
+    )
+    agents = enabled_agents(access)
     turn = await _open_turn(request, conversation_uuid, owner_id, llm_config, api_key, dependencies)
     # Queued after the title task, so the title does not wait on the analytics database.
     dependencies.background_tasks.add_task(dependencies.event_buffer.flush)

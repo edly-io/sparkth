@@ -1,5 +1,5 @@
 from sparkth.lib.frontend import get_plugin_display_info
-from sparkth.lib.plugins import get_plugin_loader
+from sparkth.lib.plugins import PluginAccess, get_plugin_loader
 from sparkth.plugins.compose.lib.hooks import COMPOSE_AGENTS, enabled_agents
 from sparkth.plugins.course_design.agent import COURSE_DESIGN
 from sparkth.plugins.course_design.plugin import CourseDesignPlugin
@@ -34,4 +34,4 @@ def test_the_agent_is_offered_once_after_a_second_construction() -> None:
     """The loader builds the plugin, and tests build it again; the agent is offered once."""
     plugin = CourseDesignPlugin()  # noqa: F841 - keeps the weakly-keyed hook entry alive
 
-    assert enabled_agents(set(), None).count(COURSE_DESIGN) == 1
+    assert enabled_agents(PluginAccess(frozenset(), None)).count(COURSE_DESIGN) == 1
