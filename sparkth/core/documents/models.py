@@ -16,10 +16,18 @@ def _document_status_values(enum_cls: type[DocumentStatus]) -> list[str]:
 
 
 class Document(TimestampedModel, SoftDeleteModel, table=True):
-    """Plugin-agnostic registry of documents submitted for RAG ingestion.
+    """A document a plugin registered, for retrieval or for a plugin's own reading.
 
-    Plugins create one row per source document they want to ingest. RAG uses document_id
-    as its primary reference — it never imports from any plugin model.
+    - Retrieval ingests only the documents queued for it.
+
+    Attributes:
+        id: The document's database id.
+        user_id: The id of the user who owns the document.
+        name: The document's name, as the author knows it.
+        mime_type: The document's media type, such as `application/pdf`, or None.
+        source: The id of the source the document came from, such as `storyboard`, or None.
+        status: Where the document stands in ingestion.
+        error: Why ingestion failed, or None.
     """
 
     __tablename__ = "documents"
