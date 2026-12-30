@@ -7,6 +7,10 @@ guide](../guides/backend-plugins.md) for the how-to; this page is the generated 
 
 ::: sparkth.lib.plugins
 
+## Plugin hooks
+
+::: sparkth.lib.hooks
+
 ## Route registration
 
 ::: sparkth.lib.routes

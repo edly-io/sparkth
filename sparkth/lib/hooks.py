@@ -1,7 +1,7 @@
 import weakref
 from typing import Callable, Generic, Iterator, TypeVar
 
-from sparkth.lib.plugins import SparkthPlugin
+from sparkth.lib.plugins import PluginAccess, SparkthPlugin
 
 T = TypeVar("T")
 K = TypeVar("K")
@@ -85,3 +85,23 @@ class KeyedItemHook(Generic[K, T]):
     def iter_values(self) -> Iterator[T]:
         """Yield the registered items in insertion order."""
         yield from self._items.values()
+
+
+def get_permitted_items[T](hook: PluginHook[T] | PluginCollectionHook[T], access: PluginAccess) -> list[T]:
+    """Get the items of the plugins a caller may use, in the order of the hook.
+
+    - Items come grouped by plugin, sorted by plugin name.
+    - Of equal items, only the first is kept. Items are compared by equality, so they need not be hashable.
+
+    Args:
+        hook: The hook to read the items from.
+        access: The plugins the caller has switched off and may use.
+
+    Returns:
+        The permitted items, without repeats.
+    """
+    items: list[T] = []
+    for plugin, item in hook.iter_items():
+        if access.permits(plugin.name) and item not in items:
+            items.append(item)
+    return items
