@@ -604,6 +604,27 @@ def test_a_tick_that_marks_the_answer_is_taken_out_of_the_choice_learners_see() 
     assert (second.text, second.html) == ("Oxygen", "Oxygen")
 
 
+@pytest.mark.parametrize("text", ["Carbon dioxide ✓", "Carbon dioxide (✓)", "Carbon dioxide ✔️"])
+def test_a_tick_at_the_end_of_a_choice_is_taken_out_of_the_choice_learners_see(text: str) -> None:
+    """R30, FC1, FC6: a trailing tick marks the answer like a leading one, so it does not reach learners."""
+    first, elements = _create_ticked_option(text)
+
+    built, second = _get_options_built_from(first, elements)
+
+    assert (built.text, built.html) == ("Carbon dioxide", "Carbon dioxide")
+    assert built.correct_source_text == text
+    assert (second.text, second.html) == ("Oxygen", "Oxygen")
+
+
+def test_a_tick_in_the_middle_of_a_choice_stays_in_the_text() -> None:
+    """R30: the positive control of the test above: a tick with text after it marks nothing."""
+    first, elements = _create_ticked_option("Carbon ✓ dioxide")
+
+    built, _ = _get_options_built_from(first, elements)
+
+    assert (built.text, built.html) == ("Carbon ✓ dioxide", "Carbon ✓ dioxide")
+
+
 def test_the_source_text_of_a_ticked_choice_keeps_the_tick_as_written() -> None:
     """R30: the change keeps the storyboard text as written; only the built choice differs."""
     first, elements = _create_ticked_option("✓ Carbon dioxide")

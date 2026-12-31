@@ -1397,6 +1397,46 @@ def test_a_stem_that_asks_for_all_correct_choices_refuses_a_single_select() -> N
     assert report.flags == ()
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Select one or more correct answers.",
+        "Choose one or more answers.",
+        "Select the correct answer(s).",
+        "There may be more than one correct answer.",
+    ],
+)
+@pytest.mark.parametrize("marked", [1, 2])
+def test_a_stem_that_asks_for_one_or_more_choices_is_a_multiple_select(text: str, marked: int) -> None:
+    """FC5, R31: "one or more" does not ask for one choice, so a multiple select raises nothing, whatever is marked."""
+    data = _create_select_outline_data(*([True] * marked + [False] * (3 - marked)), kind="multiple_select")
+    choices = [_HIGHLIGHT] * marked + [{}] * (3 - marked)
+
+    report = _get_report(data, _create_stem(text), *_create_choice_elements(*choices))
+
+    assert report == FidelityReport((), ())
+
+
+def test_a_stem_that_asks_for_one_or_more_choices_refuses_a_single_select() -> None:
+    """FC5, R31: the same stem under a single select is an error, so "one or more" is read as many."""
+    data = _create_select_outline_data(True, False, False)
+    stem = _create_stem("Select one or more correct answers.")
+
+    report = _get_report(data, stem, *_create_choice_elements(_HIGHLIGHT, {}, {}))
+
+    assert report.errors == (_get_stem_kind_error("problem-1", "all the correct choices", "multiple"),)
+
+
+def test_a_stem_that_asks_for_one_correct_answer_with_two_marked_is_still_a_contradiction() -> None:
+    """The positive control of the tests above: "one correct answer" is a single select stem."""
+    data = _create_select_outline_data(True, True, False, kind="multiple_select")
+    stem = _create_stem("There is one correct answer.")
+
+    report = _get_report(data, stem, *_create_choice_elements(_HIGHLIGHT, _HIGHLIGHT, {}))
+
+    assert _get_stem_kind_error("problem-1", "one choice", "single") in report.errors
+
+
 def test_a_stem_that_asks_for_one_choice_refuses_a_multiple_select() -> None:
     """FC5, R31: a single select stem is never built as checkboxes, however many choices are marked."""
     data = _create_select_outline_data(True, False, False, kind="multiple_select")
@@ -1547,6 +1587,21 @@ def test_a_tick_that_marks_the_answer_is_flagged_as_removed_and_names_the_choice
     assert [r.element_id for r in report.flags[0].references] == ["12.20"]
 
 
+def test_a_tick_at_the_end_of_a_choice_is_flagged_as_removed_and_the_choice_is_named_without_it() -> None:
+    """R30, FC1: a trailing tick marks the answer like a leading one, and the flag quotes the choice learners see."""
+    data = _create_select_outline_data(True, False, False)
+    elements = _create_ticked_elements(False, False, False)
+    elements[0] = create_element("12.20", "Choice 0 (✓)")
+
+    report = _get_report(data, _STEM, *elements)
+
+    assert report.errors == ()
+    assert [(f.kind, f.severity, f.kept_node_key) for f in report.flags] == [
+        (FlagKind.UNSUPPORTED, FlagSeverity.REVIEW_LATER, "problem-1")
+    ]
+    assert 'the choice "Choice 0" as correct' in report.flags[0].message
+
+
 def test_every_ticked_choice_of_a_multiple_select_is_named() -> None:
     data = _create_select_outline_data(True, True, False, kind="multiple_select")
 
@@ -1586,6 +1641,46 @@ def _get_tick_error(choice: int) -> str:
         f"Choice {choice} of problem problem-1 leaves out its tick: place the ticked choice whole, with its tick, "
         "and Sparkth removes the tick."
     )
+
+
+def test_a_choice_placed_without_its_trailing_tick_is_an_error_that_asks_for_the_whole_choice() -> None:
+    """R30, F6: the agent places the ticked choice whole, so Sparkth can remove the tick."""
+    data = _create_select_outline_data(True, False, False)
+    component = next(c for c in get_first_unit(data)["components"] if c["key"] == "problem-1")
+    component["problem"]["options"][0]["text"] = {"element_id": "12.20", "excerpt": "Choice 0"}
+    elements = _create_ticked_elements(False, False, False)
+    elements[0] = create_element("12.20", "Choice 0 ✓")
+
+    report = _get_report(data, _STEM, *elements)
+
+    assert report.errors == (_get_tick_error(1),)
+
+
+@pytest.mark.parametrize("citation", ["answer key", "no answer"])
+def test_a_ticked_choice_placed_without_its_tick_is_an_error_whoever_the_answer_is_cited_from(citation: str) -> None:
+    """R30, F6: the tick is left out of the choice whatever cites the answer, so the agent is asked for it whole."""
+    data = (
+        _create_select_outline_data(True, False, False, source_id="12.30")
+        if citation == "answer key"
+        else _create_select_outline_data(False, False, False)
+    )
+    component = next(c for c in get_first_unit(data)["components"] if c["key"] == "problem-1")
+    component["problem"]["options"][0]["text"] = {"element_id": "12.20", "excerpt": "Choice 0"}
+    key = create_element("12.30", "The answer is choice 0.")
+
+    report = _get_report(data, _STEM, *_create_ticked_elements(True, False, False), key)
+
+    assert _get_tick_error(1) in report.errors
+
+
+def test_a_ticked_choice_placed_whole_is_no_error_whoever_the_answer_is_cited_from() -> None:
+    """The positive control of the test above."""
+    data = _create_select_outline_data(True, False, False, source_id="12.30")
+    key = create_element("12.30", "The answer is choice 0.")
+
+    report = _get_report(data, _STEM, *_create_ticked_elements(True, False, False), key)
+
+    assert report.errors == ()
 
 
 def test_a_ticked_choice_placed_without_its_tick_is_an_error_that_asks_for_the_whole_choice() -> None:

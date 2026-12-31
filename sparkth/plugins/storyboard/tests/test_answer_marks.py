@@ -94,8 +94,25 @@ def test_a_ticked_choice_has_the_tick_mark(tick: str) -> None:
     assert _get_marks(TextRun(f"  {tick} Oxygen")) == {"tick"}
 
 
-def test_a_tick_inside_a_choice_is_not_the_tick_mark() -> None:
-    assert _get_marks(TextRun("Oxygen ✓")) == frozenset()
+@pytest.mark.parametrize("text", ["Oxygen ✓", "Oxygen ✔️", "Oxygen (✓)", "Oxygen [✅]", "Oxygen✓", "  Oxygen ✓  "])
+def test_a_choice_that_ends_with_a_tick_has_the_tick_mark(text: str) -> None:
+    """R30, FC6: a tick at the end marks the choice like a tick at the start."""
+    assert _get_marks(TextRun(text)) == {"tick"}
+
+
+def test_a_tick_in_the_middle_of_a_choice_is_not_the_tick_mark() -> None:
+    """R30: the positive control of the tests above: the same tick with text after it marks nothing."""
+    assert _get_marks(TextRun("Press ✓ to confirm")) == frozenset()
+    assert _get_marks(TextRun("Oxygen (✓ is right)")) == frozenset()
+    assert _get_marks(TextRun("Oxygen ✓")) == {"tick"}
+
+
+def test_a_tick_in_brackets_that_are_not_closed_is_not_the_tick_mark() -> None:
+    assert _get_marks(TextRun("Oxygen (✓")) == frozenset()
+
+
+def test_a_tick_at_the_end_is_the_mark_when_the_choice_is_several_runs() -> None:
+    assert _get_marks(TextRun("Oxygen "), TextRun("(", bold=True), TextRun("✓"), TextRun(")")) == {"tick"}
 
 
 def test_the_marks_of_an_excerpt_are_those_of_its_runs() -> None:
@@ -243,6 +260,14 @@ def test_a_tick_that_marks_the_answers_is_found_on_each_ticked_choice() -> None:
     assert get_answer_tick_indexes(options, elements) == [0, 2]
 
 
+def test_a_tick_at_the_end_of_a_choice_is_found_on_each_ticked_choice() -> None:
+    """R30, FC6: the tick singles out the correct choices wherever it is written."""
+    options, elements = _create_ticked_options(False, False, False)
+    elements["1.2"] = create_element("1.2", "Choice 2 ✓")
+
+    assert get_answer_tick_indexes(options, elements) == [1]
+
+
 def test_a_tick_on_every_choice_marks_no_answer() -> None:
     """R30: a tick that every choice has says nothing about the answer, so it stays in the text."""
     options, elements = _create_ticked_options(True, True)
@@ -281,6 +306,26 @@ def test_a_choice_placed_without_its_tick_is_found_when_the_tick_comes_before_th
     options[0] = _create_option("1.1", "1.1", "Choice 1")
 
     assert get_choice_indexes_leaving_out_tick(options, elements) == [0]
+
+
+@pytest.mark.parametrize("excerpt", ["Choice 1", "Choice 1 "])
+def test_a_choice_placed_without_its_trailing_tick_is_found(excerpt: str) -> None:
+    """R30, F6: a choice placed as an excerpt that leaves out the tick after it is named."""
+    options, elements = _create_ticked_options(True, False)
+    elements["1.1"] = create_element("1.1", "Choice 1 (✓)")
+    options[0] = _create_option("1.1", "1.1", excerpt)
+
+    assert get_choice_indexes_leaving_out_tick(options, elements) == [0]
+
+
+def test_a_choice_placed_with_its_trailing_tick_or_with_text_after_its_excerpt_does_not_leave_out_a_tick() -> None:
+    """R30, F6: the positive control of the test above."""
+    options, elements = _create_ticked_options(True, False)
+    elements["1.1"] = create_element("1.1", "Choice 1 ✓")
+    elements["1.2"] = create_element("1.2", "Choice 1 is right")
+    whole = [_create_option("1.1", "1.1", "Choice 1 ✓"), _create_option("1.2", None, "Choice 1")]
+
+    assert get_choice_indexes_leaving_out_tick(whole, elements) == []
 
 
 def test_a_choice_placed_whole_or_with_text_before_its_excerpt_does_not_leave_out_a_tick() -> None:
@@ -335,9 +380,63 @@ def test_a_cell_without_its_tick_loses_it_from_its_paragraph() -> None:
     assert [child.text for child in stripped.children] == ["Oxygen"]
 
 
-def test_a_text_that_starts_with_no_tick_is_left_as_it_is() -> None:
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [("Oxygen ✓", "Oxygen"), ("Oxygen (✓)", "Oxygen"), ("Oxygen [✔️]  ", "Oxygen"), ("Oxygen✓", "Oxygen")],
+)
+def test_an_element_without_its_trailing_tick_keeps_the_text_before_it(text: str, expected: str) -> None:
+    """R30, FC1: the tick, its brackets and the space before it go; the text before it is as written."""
+    element = create_element("1.1", text)
+
+    stripped = get_element_without_tick(create_reference("1.1"), _create_elements_by_id(element), "1.1#0")
+
+    assert stripped.text == expected
+
+
+def test_an_element_without_its_trailing_tick_keeps_the_styles_of_its_runs() -> None:
+    element = create_element("1.1", runs=(TextRun("Car", bold=True), TextRun("bon ", italic=True), TextRun("✓ ")))
+
+    stripped = get_element_without_tick(create_reference("1.1"), _create_elements_by_id(element), "1.1#0")
+
+    assert stripped.runs == (TextRun("Car", bold=True), TextRun("bon", italic=True))
+
+
+def test_a_trailing_tick_split_over_runs_loses_every_run_of_it() -> None:
+    element = create_element("1.1", runs=(TextRun("Oxygen "), TextRun("(", bold=True), TextRun("✓"), TextRun(")")))
+
+    stripped = get_element_without_tick(create_reference("1.1"), _create_elements_by_id(element), "1.1#0")
+
+    assert stripped.runs == (TextRun("Oxygen"),)
+
+
+def test_an_excerpt_without_its_trailing_tick_leaves_the_rest_of_the_element_out() -> None:
+    element = create_element("1.1", "Water or Oxygen ✓")
+
+    stripped = get_element_without_tick(create_reference("1.1", "Oxygen ✓"), _create_elements_by_id(element), "1.1#0")
+
+    assert stripped.text == "Oxygen"
+
+
+def test_a_cell_without_its_trailing_tick_loses_it_from_its_last_paragraph() -> None:
+    first, last = create_element("1.1.p", "Oxygen"), create_element("1.1.q", "is a gas ✓")
+    cell = create_element("1.1", kind=ElementKind.TABLE_CELL, children=(first, last))
+
+    stripped = get_element_without_tick(create_reference("1.1"), _create_elements_by_id(cell, first, last), "1.1#0")
+
+    assert [child.text for child in stripped.children] == ["Oxygen", "is a gas"]
+
+
+def test_a_tick_that_starts_and_ends_a_text_goes_from_both_ends() -> None:
+    element = create_element("1.1", "✓ Oxygen ✓")
+
+    stripped = get_element_without_tick(create_reference("1.1"), _create_elements_by_id(element), "1.1#0")
+
+    assert stripped.text == "Oxygen"
+
+
+def test_a_text_that_has_no_tick_at_its_start_or_end_is_left_as_it_is() -> None:
     """The positive control of the tests above."""
-    element = create_element("1.1", "Oxygen ✓")
+    element = create_element("1.1", "Press ✓ to confirm")
 
     stripped = get_element_without_tick(create_reference("1.1"), _create_elements_by_id(element), "1.1#0")
 
@@ -383,6 +482,11 @@ def _get_stem_kind(*texts: str) -> ProblemKind | None:
         "Choose all correct statements.",
         "Check all the correct options.",
         "Pick all that apply",
+        "Select one or more correct answers.",
+        "Choose one or more answers.",
+        "Pick one or more.",
+        "Select the correct answer(s).",
+        "There may be more than one correct answer.",
     ],
 )
 def test_a_stem_that_asks_for_all_the_correct_choices_names_a_multiple_select(text: str) -> None:
@@ -392,7 +496,14 @@ def test_a_stem_that_asks_for_all_the_correct_choices_names_a_multiple_select(te
 
 @pytest.mark.parametrize(
     "text",
-    ["Choose one.", "Pick the best answer.", "Select the correct answer.", "Select only one of the following."],
+    [
+        "Choose one.",
+        "Pick the best answer.",
+        "Select the correct answer.",
+        "Select only one of the following.",
+        "Select one correct answer.",
+        "There is one correct answer.",
+    ],
 )
 def test_a_stem_that_asks_for_one_choice_names_a_single_select(text: str) -> None:
     assert _get_stem_kind(text) == ProblemKind.SINGLE_SELECT
@@ -405,8 +516,9 @@ def test_a_stem_that_asks_for_one_choice_names_a_single_select(text: str) -> Non
         ("Which of these are gases?",),
         ("Choose one.", "Select all that apply."),
         ("Choose the correct answers.",),
+        ("At least one correct answer is a gas.",),
     ],
-    ids=["no words", "plural question", "both kinds", "plural answers"],
+    ids=["no words", "plural question", "both kinds", "plural answers", "at least one"],
 )
 def test_a_stem_that_does_not_say_how_many_to_pick_names_no_kind(texts: tuple[str, ...]) -> None:
     """The positive control of the tests above: a stem without the words, or with both, names no kind."""

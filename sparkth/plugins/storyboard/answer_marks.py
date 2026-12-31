@@ -1,13 +1,13 @@
 """Reads what a select problem's choices and stem say about its answer.
 
-The formatting and the tick that mark a choice as correct are read and taken off the choice. The words of a stem that
-say how many choices to pick name the kind of select problem.
+The formatting and the tick, at the start or the end, that mark a choice as correct are read and taken off it.
+The words of a stem that say how many choices to pick name the kind of select problem.
 """
 
 # This file was generated with LLM assistance.
 
 import re
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import replace
 
 from sparkth.plugins.storyboard.constants import LINK_TEXT_COLOR
@@ -23,13 +23,18 @@ from sparkth.plugins.storyboard.references import (
     get_self_and_descendants,
 )
 
-# The characters a choice starts with when the author ticks it.
+# The characters a choice starts or ends with when the author ticks it.
 _TICKS = ("✓", "✔", "☑", "✅")
 
 # What follows a tick and goes with it: whitespace and the variation selector that makes a tick an emoji.
 _AFTER_TICK = re.compile(r"^[\s\ufe0f]+")
 
-# The mark of a choice that starts with a tick.
+# What a choice ends with when the author ticks it: a tick, alone or in round or square brackets, and the space before.
+_TRAILING_TICK = re.compile(
+    rf"[\s\ufe0f]*(?:[(\[]\s*[{''.join(_TICKS)}]\ufe0f?\s*[)\]]|(?<![(\[])[{''.join(_TICKS)}]\ufe0f?)\s*$"
+)
+
+# The mark of a choice that starts or ends with a tick.
 _TICK_MARK = "tick"
 
 # The marks that bold and underline give, which the author's text shows to learners.
@@ -39,15 +44,15 @@ _STYLE_MARKS = ("bold", "underline")
 # The words of a stem that ask for every correct choice.
 _ASKS_FOR_ALL = re.compile(
     r"\b(?:(?:select|choose|pick|check|mark|tick)\s+all|all\s+(?:that|which)\s+apply|all\s+(?:of\s+)?the\s+correct"
-    r"|all\s+correct)\b",
+    r"|all\s+correct|one\s+or\s+more|more\s+than\s+one)\b|\banswer\(s\)",
     re.IGNORECASE,
 )
 
 # The words of a stem that ask for one choice.
 _ASKS_FOR_ONE = re.compile(
-    r"\b(?:(?:select|choose|pick|check|mark|tick)\s+(?:only\s+)?(?:one|1)"
+    r"\b(?:(?:select|choose|pick|check|mark|tick)\s+(?:only\s+)?(?:one|1)(?!\s+or\s+more)"
     r"|(?:select|choose|pick)\s+the\s+(?:single\s+)?(?:best|correct|right)\s+(?:answer|option|choice|response)"
-    r"|only\s+one|one\s+correct)\b",
+    r"(?!\(s\))|only\s+one|(?<!more than )(?<!least )one\s+correct)\b",
     re.IGNORECASE,
 )
 
@@ -158,6 +163,19 @@ def _get_run_marks(run: TextRun) -> frozenset[str]:
     return frozenset(marks)
 
 
+def _has_tick(text: str) -> bool:
+    """Check whether a text starts or ends with a tick.
+
+    Args:
+        text: The text of a choice.
+
+    Returns:
+        True when the text starts with a tick, or ends with one, alone or in brackets. A tick with text on both sides
+        is not one.
+    """
+    return text.strip().startswith(_TICKS) or _TRAILING_TICK.search(text) is not None
+
+
 def get_answer_marks(reference: ElementReference, elements: Mapping[str, StoryboardElement]) -> frozenset[str]:
     """Get the formatting that covers every character of the text a reference names, apart from whitespace.
 
@@ -169,7 +187,7 @@ def get_answer_marks(reference: ElementReference, elements: Mapping[str, Storybo
 
     Returns:
         `bold`, `underline`, `highlight <colour>` and `colour <colour>` when every run with text has it, and `tick`
-        when the text starts with a tick; none when the text is only whitespace.
+        when the text starts or ends with a tick; none when the text is only whitespace.
 
     Raises:
         ValueError: No element has the reference's id, or the element's text does not hold the excerpt.
@@ -179,7 +197,7 @@ def get_answer_marks(reference: ElementReference, elements: Mapping[str, Storybo
     if not written:
         return frozenset()
     marks = frozenset.intersection(*(_get_run_marks(run) for run in written))
-    if "".join(run.text for run in runs).strip().startswith(_TICKS):
+    if _has_tick("".join(run.text for run in runs)):
         marks |= {_TICK_MARK}
     return marks
 
@@ -289,14 +307,14 @@ def get_answer_tick_indexes(options: Sequence[ProblemOption], elements: Mapping[
 def get_choice_indexes_leaving_out_tick(
     options: Sequence[ProblemOption], elements: Mapping[str, StoryboardElement]
 ) -> list[int]:
-    """Get the position of each choice that is placed as an excerpt that leaves out the tick before it.
+    """Get the position of each choice that is placed as an excerpt that leaves out the tick before or after it.
 
     Args:
         options: The choices of a problem.
         elements: The elements by id.
 
     Returns:
-        The positions, in order; none when every choice is placed whole or its excerpt has other text before it.
+        The positions, in order; none when every choice is placed whole or its excerpt has other text around the tick.
 
     Raises:
         ValueError: A choice's element is unknown or its excerpt is not in its text.
@@ -307,12 +325,14 @@ def get_choice_indexes_leaving_out_tick(
             continue
         text = get_reference_text(ElementReference(element_id=option.text.element_id), elements)
         span = get_excerpt_span(text, option.text.excerpt)
-        if span is not None and text[: span[0]].strip().rstrip("\ufe0f") in _TICKS:
+        if span is not None and (
+            text[: span[0]].strip().rstrip("\ufe0f") in _TICKS or _TRAILING_TICK.fullmatch(text[span[1] :])
+        ):
             indexes.append(index)
     return indexes
 
 
-def _get_runs_without_tick(runs: tuple[TextRun, ...]) -> tuple[TextRun, ...]:
+def _get_runs_without_leading_tick(runs: tuple[TextRun, ...]) -> tuple[TextRun, ...]:
     """Get runs without the tick their text starts with, nor the whitespace around it.
 
     Args:
@@ -339,29 +359,68 @@ def _get_runs_without_tick(runs: tuple[TextRun, ...]) -> tuple[TextRun, ...]:
     return tuple(kept)
 
 
+def _get_runs_without_trailing_tick(runs: tuple[TextRun, ...]) -> tuple[TextRun, ...]:
+    """Get runs without the tick their text ends with, nor its brackets and the whitespace before it.
+
+    Args:
+        runs: The runs.
+
+    Returns:
+        The runs cut where the tick starts; a run left empty is dropped and every style stays.
+    """
+    match = _TRAILING_TICK.search("".join(run.text for run in runs))
+    if match is None:
+        return runs
+    kept: list[TextRun] = []
+    position = 0
+    for run in runs:
+        if position < match.start():
+            kept.append(replace(run, text=run.text[: match.start() - position]))
+        position += len(run.text)
+    return tuple(kept)
+
+
+def _get_element_with_runs_changed(
+    element: StoryboardElement, get_runs: Callable[[tuple[TextRun, ...]], tuple[TextRun, ...]], at_start: bool
+) -> StoryboardElement:
+    """Get an element with the runs of its first or last text changed.
+
+    Args:
+        element: The element.
+        get_runs: Gets the runs that replace the runs of the text.
+        at_start: True to change the first element with text, False to change the last.
+
+    Returns:
+        A copy of the element; for an element that holds other elements, the change is made in the first or last
+        one with text.
+    """
+    if element.runs or not element.children:
+        return replace(element, runs=get_runs(element.runs))
+    children = list(element.children)
+    for index in range(len(children)) if at_start else reversed(range(len(children))):
+        if children[index].text.strip():
+            children[index] = _get_element_with_runs_changed(children[index], get_runs, at_start)
+            break
+    return replace(element, children=tuple(children))
+
+
 def _get_element_without_tick(element: StoryboardElement) -> StoryboardElement:
-    """Get an element without the tick its text starts with.
+    """Get an element without the tick its text starts with, nor the one it ends with.
 
     Args:
         element: The element.
 
     Returns:
-        A copy of the element; for an element that holds other elements, the tick goes from the first one with text.
+        A copy of the element.
     """
-    if element.runs or not element.children:
-        return replace(element, runs=_get_runs_without_tick(element.runs))
-    children = list(element.children)
-    for index, child in enumerate(children):
-        if child.text.strip():
-            children[index] = _get_element_without_tick(child)
-            break
-    return replace(element, children=tuple(children))
+    without_leading = _get_element_with_runs_changed(element, _get_runs_without_leading_tick, True)
+    return _get_element_with_runs_changed(without_leading, _get_runs_without_trailing_tick, False)
 
 
 def get_element_without_tick(
     reference: ElementReference, elements: Mapping[str, StoryboardElement], element_id: str
 ) -> StoryboardElement:
-    """Get the element a reference names, cut to its excerpt, without the tick its text starts with.
+    """Get the element a reference names, cut to its excerpt, without the tick its text starts or ends with.
 
     Args:
         reference: The reference to a choice's text.

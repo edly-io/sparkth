@@ -1245,13 +1245,13 @@ def _get_select_components(context: _Context) -> list[ProblemComponent]:
 def _get_formatting_answer_error_or_none(component: ProblemComponent, context: _Context) -> str | None:
     """Get the error for a select problem whose correct choices its formatting does not single out.
 
-    The correct choices are checked when one of them cites its own text as the source.
-
+    - A ticked choice placed as an excerpt that leaves out its tick must be placed whole, whoever the answer is cited
+      from.
+    - The correct choices are checked when one of them cites its own text as the source.
     - They must share a mark that no other choice has.
     - Formatting that singles out one choice gives a single select problem, unless the stem asks for every correct
       choice.
     - A stem that asks for one choice with several singled out is a contradiction.
-    - A ticked choice placed as an excerpt that leaves out its tick must be placed whole.
 
     Args:
         component: The select problem component.
@@ -1262,6 +1262,12 @@ def _get_formatting_answer_error_or_none(component: ProblemComponent, context: _
     """
     options, key = component.problem.options, component.key
     try:
+        leaving_out_tick = get_choice_indexes_leaving_out_tick(options, context.elements)
+        if leaving_out_tick:
+            return (
+                f"Choice {leaving_out_tick[0] + 1} of problem {key} leaves out its tick: place the ticked choice "
+                "whole, with its tick, and Sparkth removes the tick."
+            )
         formatted = [option for option in options if is_answer_from_formatting(option, context.elements)]
         if not formatted:
             return None
@@ -1269,12 +1275,6 @@ def _get_formatting_answer_error_or_none(component: ProblemComponent, context: _
             return (
                 f"The correct choices of problem {key} are cited from their own formatting and from other text: "
                 "cite the formatting of every correct choice, or the text that says which are correct."
-            )
-        leaving_out_tick = get_choice_indexes_leaving_out_tick(options, context.elements)
-        if leaving_out_tick:
-            return (
-                f"Choice {leaving_out_tick[0] + 1} of problem {key} leaves out its tick: place the ticked choice "
-                "whole, with its tick, and Sparkth removes the tick."
             )
         if not get_marks_singling_out_answers(options, context.elements):
             return (
