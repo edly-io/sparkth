@@ -48,11 +48,12 @@ plugin name via `get_plugin_adapter` (`sparkth/lib/config`), so the framework ne
 A plugin may also register analytics event schemas via `register_event_schema(self, MyEvent)`
 (`sparkth/lib/analytics`): self-describing `AnalyticsEventSchema` subclasses that declare their own
 `event_type`/`version`. Registration runs at import time from the plugin's `__init__` and adds
-to the `ANALYTICS_EVENTS` hook the gateway resolves against. `register_event_schema`
+to the `ANALYTICS_EVENTS` hook, which is where Explore reads its list of events from. `register_event_schema`
 enforces three startup-fatal guards a plain permission does not need: the `event_type` must be
 namespaced under the plugin name (`EventNamespaceError`), a different class on an existing
 `(event_type, version)` is a `DuplicateEventTypeError`, and a schema missing its identity
-ClassVars is a `TypeError`. All events are emitted server-side via `ingest_event`.
+ClassVars is a `TypeError`. Events are added to an `AnalyticsEventBuffer`
+and written with one `flush()`.
 
 Plugin registration list lives at `sparkth/core/config.py:PLUGINS` as `"module.path:ClassName"` strings.
 

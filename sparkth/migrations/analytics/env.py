@@ -15,8 +15,10 @@ db_url = settings.ANALYTICS_DATABASE_URL.replace("postgresql+asyncpg://", "postg
 )
 config.set_main_option("sqlalchemy.url", db_url)
 
+# Set up the loggers named in the config file. The loggers that already exist stay on, so an error
+# logged after the migrations is not lost.
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # Analytics schema lives on its own metadata, never SQLModel.metadata.
 target_metadata = analytics_metadata

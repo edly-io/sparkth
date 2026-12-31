@@ -7,10 +7,12 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlmodel import col, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from sparkth.lib.analytics import AnalyticsEventBuffer
 from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.lib.i18n import _
 from sparkth.lib.log import get_logger
-from sparkth.plugins.compose.analytics import as_utc, emit_documents_detached
+from sparkth.plugins.compose.analytics import ComposeDocumentDetached, as_utc
+from sparkth.plugins.compose.detached import detach
 from sparkth.plugins.compose.exceptions import ConversationNotFound, DocumentNotFound
 from sparkth.plugins.compose.messages import text_of
 from sparkth.plugins.compose.models import Conversation, ConversationAttachment, Message
@@ -481,21 +483,21 @@ async def detach_deleted_document(session: AsyncSession, document: Document) -> 
         return
 
     removed_at = datetime.now(timezone.utc)
-    detachments = [
-        (str(conversation_uuid), max(int((removed_at - as_utc(attachment.attached_at)).total_seconds()), 0))
-        for attachment, conversation_uuid in rows
-    ]
-    for attachment, _uuid in rows:
+    event_buffer = AnalyticsEventBuffer()
+    for attachment, conversation_uuid in rows:
+        event_buffer.add(
+            ComposeDocumentDetached(
+                actor_id=str(document.user_id),
+                conversation_id=str(conversation_uuid),
+                document_id=cast(int, document.id),
+                seconds_attached=max(int((removed_at - as_utc(attachment.attached_at)).total_seconds()), 0),
+            )
+        )
         await session.delete(attachment)
     await session.flush()
 
     logger.info("Document %s detached from %s conversation(s) on deletion", document.id, len(rows))
-    await emit_documents_detached(
-        detachments,
-        document_id=cast(int, document.id),
-        actor_id=str(document.user_id),
-        occurred_at=removed_at,
-    )
+    detach(event_buffer.flush())
 
 
 def get_compose_service() -> ComposeService:

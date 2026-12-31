@@ -3,9 +3,7 @@
 The dashboards read rollups, ``/events`` lists the registered event types and ``/query`` counts
 raw events, naming actors from the application database. Saved Explore views live under
 ``/views`` via the views sub-router. Every endpoint is gated by the ``analytics.read``
-permission, and ``/query`` and ``/views`` also by ``user.read``. (Analytics is emitted server-side via
-``ingest_event`` — validated against the schema on the ``ANALYTICS_EVENTS`` hook; there is no
-HTTP emission endpoint.)
+permission, and ``/query`` and ``/views`` also by ``user.read``. No endpoint records an event.
 """
 
 from typing import Annotated

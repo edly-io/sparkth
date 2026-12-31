@@ -30,8 +30,11 @@ proposes an `alter_column` that adds nothing. Replace that op with
 make migrations
 ```
 
-It runs the `sparkth migrate` CLI command (`sparkth/cli/migrate.py`), which applies both lineages
-and then backfills continuous aggregates.
+It runs the `sparkth migrate` CLI command (`sparkth/cli/migrate.py`), which upgrades the app
+database, replaces the permission cache token, upgrades the analytics database and then backfills
+continuous aggregates, in that order. The new token makes permission grants that a migration changed
+be read from the database. If Redis refuses the new token, the command prints a warning and carries
+on without failing, and cached permission grants stay valid until they expire.
 
 ## Two independent lineages
 

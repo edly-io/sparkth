@@ -6,7 +6,7 @@ provide the analytics session — the API injects ``get_analytics_session``; fut
 background callers wrap ``analytics_session_scope()``.
 """
 
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -43,22 +43,17 @@ async def ingest_event(
 
     Raises:
         UnknownEventTypeError: No schema is registered for ``(event_type, version)``.
+        TypeError: The payload holds ``actor_id`` or ``occurred_at``.
         pydantic.ValidationError: The payload does not satisfy the schema.
         sqlalchemy.exc.SQLAlchemyError: The insert failed.
     """
-    schema = get_event_schema(event_type, version)
-    validated = schema.model_validate(payload)
+    # An event needs an actor. The empty one stands in when there is none and is never stored.
+    event = get_event_schema(event_type, version)(**payload, actor_id=actor_id or "")
+    # The caller's actor and time replace the event's own.
+    row = {**event.to_dict(), "actor_id": actor_id, "occurred_at": occurred_at or event.occurred_at}
 
     try:
-        await session.execute(
-            raw_events.insert().values(
-                occurred_at=occurred_at or datetime.now(timezone.utc),
-                event_type=event_type,
-                event_version=version,
-                actor_id=actor_id,
-                payload=validated.model_dump(mode="json"),
-            )
-        )
+        await session.execute(raw_events.insert().values(row))
         if commit:
             await session.commit()
     except SQLAlchemyError:

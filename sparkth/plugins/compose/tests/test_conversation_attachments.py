@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import delete
+from sqlalchemy import delete, text
 from sqlalchemy import select as sa_select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
@@ -18,6 +18,7 @@ from sparkth.lib.documents import Document, DocumentStatus, soft_delete_document
 from sparkth.lib.models import User
 from sparkth.lib.permissions.scopes import GLOBAL, USER
 from sparkth.lib.testing import AuditEventsFetcher, grant_permission_at_scope
+from sparkth.plugins.compose.detached import join_live_tasks
 from sparkth.plugins.compose.models import Conversation, ConversationAttachment
 from sparkth.plugins.compose.permissions import CONVERSATION
 from sparkth.plugins.compose.plugin import ComposePlugin
@@ -567,6 +568,7 @@ class TestSoftDeleteDetaches:
 
         await soft_delete_document(session, document_id)
         await session.commit()
+        await join_live_tasks()
 
         rows = (await analytics_session.execute(sa_select(raw_events))).mappings().all()
         detached = [row["payload"] for row in rows if row["event_type"] == "compose.document_detached"]
@@ -576,19 +578,45 @@ class TestSoftDeleteDetaches:
         assert detached[0]["seconds_attached"] >= 0
 
     @pytest.mark.asyncio
-    async def test_every_holding_conversation_is_detached(self, session: AsyncSession) -> None:
+    async def test_a_failed_detachment_write_does_not_fail_the_deletion(
+        self, session: AsyncSession, analytics_session: SQLAlchemyAsyncSession, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        plugin = ComposePlugin()  # noqa: F841 - keeps the weakly-keyed hook entries alive
+        conversation_id, _ = await _seed_conversation(session)
+        _, document_id = await _seed_document(session)
+        await ComposeService().attach_document(session, conversation_id, document_id)
+        await analytics_session.execute(text("DROP TABLE raw_events"))
+        await analytics_session.commit()
+
+        await soft_delete_document(session, document_id)
+        await session.commit()
+        await join_live_tasks()
+
+        assert "Failed to write 1 analytics events" in caplog.text
+        rows = await session.exec(
+            select(ConversationAttachment).where(ConversationAttachment.document_id == document_id)
+        )
+        assert rows.all() == []
+
+    @pytest.mark.asyncio
+    async def test_every_holding_conversation_is_detached(
+        self, session: AsyncSession, analytics_session: SQLAlchemyAsyncSession
+    ) -> None:
         """One document can be in several conversations; deleting it must clear all of them."""
         plugin = ComposePlugin()  # noqa: F841 - keeps the weakly-keyed hook entries alive
-        first_id, _ = await _seed_conversation(session)
-        second_id, _ = await _seed_conversation(session)
+        first_id, first_uuid = await _seed_conversation(session)
+        second_id, second_uuid = await _seed_conversation(session)
         _, document_id = await _seed_document(session)
         await ComposeService().attach_document(session, first_id, document_id)
         await ComposeService().attach_document(session, second_id, document_id)
 
         await soft_delete_document(session, document_id)
         await session.commit()
+        await join_live_tasks()
 
         for conversation_id in (first_id, second_id):
             attachments = await ComposeService().list_conversation_attachments(session, conversation_id)
             assert attachments.ready == []
             assert attachments.unusable == []
+        rows = (await analytics_session.execute(sa_select(raw_events))).mappings().all()
+        assert {row["payload"]["conversation_id"] for row in rows} == {first_uuid, second_uuid}
