@@ -2153,7 +2153,7 @@ export interface components {
          * @description Why a pasted link could not be attached as a storyboard.
          * @enum {string}
          */
-        AttachLinkError: "not_recognised" | "source_not_connected" | "not_readable";
+        AttachLinkError: "not_recognised" | "source_not_connected" | "not_readable" | "format_not_supported";
         /**
          * AttachStoryboardsRequest
          * @description The links an author pasted to attach as storyboards.

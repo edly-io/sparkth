@@ -10,6 +10,7 @@ export type StoryboardLinkError = Schema<"StoryboardLinkError">;
  *
  * - A link no source recognises names the readable sources, or says only that it cannot be read when there are none.
  * - A link from a source that is not connected or cannot read it names the source, or leaves it out when unknown.
+ * - A link to a file the source holds but cannot read as a storyboard asks for a copy in the source's own format.
  *
  * @param t The translator of the `storyboard.attach.errors` messages.
  * @param format The formatter that joins the source labels the way the locale does.
@@ -27,6 +28,8 @@ export function linkErrorMessage(
       return source ? t("sourceNotConnected", { source }) : t("sourceNotConnectedNoSource");
     case "not_readable":
       return source ? t("notReadable", { source }) : t("notReadableNoSource");
+    case "format_not_supported":
+      return source ? t("formatNotSupported", { source }) : t("formatNotSupportedNoSource");
     case "not_recognised":
       return error.readers.length > 0
         ? t("notRecognised", { readers: format.list(error.readers, { type: "conjunction" }) })

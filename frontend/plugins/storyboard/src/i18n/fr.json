@@ -15,9 +15,11 @@
         "notRecognised": "Sparkth ne peut pas lire ce lien. Il peut lire les liens de : {readers}.",
         "sourceNotConnected": "Connectez {source} pour joindre ce lien.",
         "notReadable": "Sparkth ne peut pas lire ce lien depuis {source}. Vérifiez que vous y avez accès.",
+        "formatNotSupported": "Ce lien n'est pas un fichier {source}, donc Sparkth ne peut pas le lire. Enregistrez une copie au format {source}, puis collez le nouveau lien.",
         "notRecognisedNoReaders": "Sparkth ne peut pas lire ce lien.",
         "sourceNotConnectedNoSource": "Connectez la source de ce lien pour le joindre.",
-        "notReadableNoSource": "Sparkth ne peut pas lire ce lien. Vérifiez que vous y avez accès."
+        "notReadableNoSource": "Sparkth ne peut pas lire ce lien. Vérifiez que vous y avez accès.",
+        "formatNotSupportedNoSource": "Sparkth ne peut pas lire ce type de fichier. Enregistrez une copie dans un format qu'il lit, puis collez le nouveau lien."
       }
     }
   }

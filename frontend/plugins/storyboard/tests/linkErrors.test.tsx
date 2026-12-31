@@ -58,4 +58,16 @@ describe("linkErrorMessage", () => {
       "Sparkth cannot read this link. Check that you have access to it.",
     );
   });
+
+  it("tells the author to save the file as the source's format when it is not that format", () => {
+    expect(messageFor({ error: "format_not_supported", source: "Google Docs" })).toBe(
+      "This link is not a Google Docs file, so Sparkth cannot read it. Save a copy as Google Docs, then paste the new link.",
+    );
+  });
+
+  it("leaves the source out when it is not known and the format is not supported", () => {
+    expect(messageFor({ error: "format_not_supported", source: null })).toBe(
+      "Sparkth cannot read this kind of file. Save a copy in a format it reads, then paste the new link.",
+    );
+  });
 });
