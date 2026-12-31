@@ -4216,6 +4216,7 @@ export interface components {
          *     Attributes:
          *         name: The assignment type's name.
          *         weight: The share of the final grade, in percent.
+         *         weight_source_text: The storyboard text that states the weight, or None.
          *         drop_count: How many of the lowest scores are dropped.
          */
         ResolvedAssignmentType: {
@@ -4228,6 +4229,8 @@ export interface components {
             name: string;
             /** Weight */
             weight: number;
+            /** Weight Source Text */
+            weight_source_text?: string | null;
         };
         /**
          * ResolvedCourseDetails
@@ -4243,6 +4246,7 @@ export interface components {
          *         effort: The effort the course asks of a learner.
          *         language: The language of the course.
          *         pacing: How learners pace the course.
+         *         pacing_source_text: The storyboard text that states the pacing, or None.
          */
         ResolvedCourseDetails: {
             effort?: components["schemas"]["SourcedText"] | null;
@@ -4253,6 +4257,8 @@ export interface components {
             /** Overview Html */
             overview_html?: string | null;
             pacing?: components["schemas"]["CoursePacing"] | null;
+            /** Pacing Source Text */
+            pacing_source_text?: string | null;
             /** Short Description */
             short_description?: string | null;
             start?: components["schemas"]["SourcedDate"] | null;
@@ -4264,12 +4270,15 @@ export interface components {
          *     Attributes:
          *         label: The grade's label.
          *         minimum: The lowest percentage that earns the label.
+         *         minimum_source_text: The storyboard text that states the minimum, or None.
          */
         ResolvedGradeCutoff: {
             /** Label */
             label: string;
             /** Minimum */
             minimum: number;
+            /** Minimum Source Text */
+            minimum_source_text?: string | null;
         };
         /**
          * ResolvedGradingPolicy
@@ -4307,11 +4316,14 @@ export interface components {
          *         text: The choice's plain text.
          *         html: The choice's HTML.
          *         correct: Whether the choice is correct.
+         *         correct_source_text: The storyboard text that says the choice is correct, or None.
          *         feedback_html: The HTML of the choice's feedback, or None.
          */
         ResolvedOption: {
             /** Correct */
             correct: boolean;
+            /** Correct Source Text */
+            correct_source_text?: string | null;
             /** Feedback Html */
             feedback_html?: string | null;
             /** Html */
@@ -4329,6 +4341,7 @@ export interface components {
          *         options: The choices of a select or dropdown problem.
          *         answers: The correct answers of an input problem.
          *         tolerance: How far a numerical answer may be from a correct one.
+         *         tolerance_source_text: The storyboard text that states the tolerance, or None.
          *         zones: The zones of a drag and drop problem.
          *         items: The items of a drag and drop problem.
          *         hints_html: The HTML of each hint.
@@ -4367,6 +4380,8 @@ export interface components {
             stem_html: string;
             /** Tolerance */
             tolerance?: string | null;
+            /** Tolerance Source Text */
+            tolerance_source_text?: string | null;
             weight?: components["schemas"]["SourcedNumber"] | null;
             /**
              * Zones

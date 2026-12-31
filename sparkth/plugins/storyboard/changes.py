@@ -204,6 +204,7 @@ def _create_option(option: ProblemOption, scope: _Scope) -> ResolvedOption:
         text=scope.get_text(option.text),
         html=get_rendered_inline_html(option.text, scope.elements),
         correct=option.correct,
+        correct_source_text=None if option.correct_source is None else scope.get_text(option.correct_source),
         feedback_html=scope.get_inline_html(option.feedback),
     )
 
@@ -225,6 +226,7 @@ def _create_resolved_problem(spec: ProblemSpec, scope: _Scope) -> ResolvedProble
         options=[_create_option(option, scope) for option in spec.options],
         answers=[ResolvedAnswer(text=scope.get_text(answer.text)) for answer in spec.answers],
         tolerance=None if spec.tolerance is None else spec.tolerance.value,
+        tolerance_source_text=None if spec.tolerance is None else scope.get_text(spec.tolerance.source),
         zones=[ResolvedZone(key=zone.key, title=scope.get_text(zone.title)) for zone in spec.zones],
         items=[ResolvedItem(text=scope.get_text(item.text), zone_keys=item.zone_keys) for item in spec.items],
         hints_html=[scope.get_html([hint]).html for hint in spec.hints],
@@ -428,6 +430,7 @@ def _create_course_details_change_or_none(settings: CourseSettings, scope: _Scop
         effort=_get_sourced_text_or_none(settings.effort, scope),
         language=_get_sourced_text_or_none(settings.language, scope),
         pacing=None if settings.pacing is None else settings.pacing.value,
+        pacing_source_text=None if settings.pacing is None else scope.get_text(settings.pacing.source),
     )
     if details == ResolvedCourseDetails():
         return None
@@ -455,12 +458,18 @@ def _create_grading_change(grading: GradingPolicy, scope: _Scope) -> CourseChang
             ResolvedAssignmentType(
                 name=kind.name.value,
                 weight=kind.weight.value,
+                weight_source_text=scope.get_text(kind.weight.source),
                 drop_count=0 if kind.drop_count is None else int(kind.drop_count.value),
             )
             for kind in grading.assignment_types
         ],
         cutoffs=[
-            ResolvedGradeCutoff(label=cutoff.label.value, minimum=cutoff.minimum.value) for cutoff in grading.cutoffs
+            ResolvedGradeCutoff(
+                label=cutoff.label.value,
+                minimum=cutoff.minimum.value,
+                minimum_source_text=scope.get_text(cutoff.minimum.source),
+            )
+            for cutoff in grading.cutoffs
         ],
     )
     return CourseChange(

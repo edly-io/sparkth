@@ -14,7 +14,12 @@ from sparkth.plugins.storyboard.enums import (
     ChangeSetStatus,
     CourseNodeKind,
 )
-from sparkth.plugins.storyboard.lib.schemas import AppliedChange, CourseChange
+from sparkth.plugins.storyboard.lib.schemas import (
+    AppliedChange,
+    CourseChange,
+    ResolvedAssignmentType,
+    ResolvedGradingPolicy,
+)
 from sparkth.plugins.storyboard.tests.helpers import COURSE_KEY, create_stored_change_set
 
 pytestmark = pytest.mark.usefixtures("default_user_roles")
@@ -68,6 +73,28 @@ async def test_the_owner_reads_a_change_sets_preview(
     assert body["destination_lms"] == "Open edX"
     assert body["course_key"] is None
     assert body["block_statuses"] == {}
+
+
+@pytest.mark.usefixtures("author")
+async def test_a_preview_carries_the_text_each_grading_value_was_read_from(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    grading = ResolvedGradingPolicy(
+        assignment_types=[ResolvedAssignmentType(name="Homework", weight=40, weight_source_text="Homework is 40%.")],
+        cutoffs=[],
+    )
+    change = CourseChange(
+        action=ChangeAction.ADD, node_key="grading_policy", kind=CourseNodeKind.GRADING_POLICY, grading=grading
+    )
+    change_set = await create_stored_change_set(
+        session, cast(int, current_user.id), changes=[change], element_texts=ELEMENT_TEXTS
+    )
+
+    response = await client.get(f"{URL}/{change_set.id}")
+
+    assert response.status_code == 200
+    stored = response.json()["changes"][0]["grading"]["assignment_types"][0]
+    assert stored["weight_source_text"] == "Homework is 40%."
 
 
 @pytest.mark.usefixtures("author")

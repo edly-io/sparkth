@@ -292,3 +292,66 @@ def test_a_problem_lists_the_files_of_the_images_in_its_stem() -> None:
     change = {c.node_key: c for c in _get_changes(data, (), *create_problem_elements(), image)}["problem-1"]
 
     assert change.files == ["12.16"]
+
+
+def test_a_correct_option_carries_the_text_that_says_it_is_correct() -> None:
+    data = create_outline_data()
+    get_first_unit(data)["components"] = [create_problem_data()]
+
+    problem = {c.node_key: c for c in _get_changes(data, (), *create_problem_elements())}["problem-1"].problem
+
+    assert problem is not None
+    assert [o.correct_source_text for o in problem.options] == ["Carbon dioxide", None]
+
+
+def test_a_tolerance_carries_the_text_it_was_read_from() -> None:
+    numerical = {
+        "key": "problem-1",
+        "type": "problem",
+        "problem": {
+            "kind": "numerical_input",
+            "stem": [create_reference_data("12.7")],
+            "answers": [{"text": create_reference_data("12.8")}],
+            "tolerance": {"value": "5%", "source": create_reference_data("12.9")},
+        },
+    }
+    data = create_outline_data()
+    get_first_unit(data)["components"] = [numerical]
+
+    problem = {c.node_key: c for c in _get_changes(data, (), *create_problem_elements())}["problem-1"].problem
+
+    assert problem is not None and problem.tolerance_source_text == "Oxygen"
+
+
+def test_the_pacing_carries_the_text_it_was_read_from() -> None:
+    data = create_outline_data()
+    data["settings"]["pacing"] = {"value": "self_paced", "source": {"element_id": "12.6"}}
+
+    details = _get_changes(data)[0].course_details
+
+    assert details is not None
+    assert details.pacing_source_text == "Week 1 starts on 1 March 2026."
+
+
+def test_each_grading_value_carries_the_text_it_was_read_from() -> None:
+    data = create_outline_data()
+    data["grading"] = {
+        "assignment_types": [
+            {
+                "name": {"value": "Homework", "source": {"element_id": "12.5"}},
+                "weight": {"value": 40, "source": {"element_id": "12.6"}},
+            }
+        ],
+        "cutoffs": [
+            {
+                "label": {"value": "Pass", "source": {"element_id": "12.5"}},
+                "minimum": {"value": 60, "source": {"element_id": "12.6"}},
+            }
+        ],
+    }
+
+    grading = _get_changes(data)[0].grading
+
+    assert grading is not None
+    assert [a.weight_source_text for a in grading.assignment_types] == ["Week 1 starts on 1 March 2026."]
+    assert [c.minimum_source_text for c in grading.cutoffs] == ["Week 1 starts on 1 March 2026."]
