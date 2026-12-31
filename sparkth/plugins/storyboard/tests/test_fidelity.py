@@ -667,15 +667,45 @@ def test_an_element_cited_as_a_source_is_accounted_for() -> None:
     assert _get_report(None).errors == ()  # 12.6 is only the source of the section's date
 
 
-def test_the_discussion_request_accounts_for_its_element() -> None:
+_UNACCOUNTED_12_7 = ("Element 12.7 is not placed, read as an instruction, or flagged.",)
+
+
+def test_the_discussion_request_does_not_account_for_its_element() -> None:
+    """FC2, R36: the unit's discussion is a setting, so the text of its element is still placed or read."""
     data = create_outline_data()
-    asks = create_element("12.7", "Add a discussion here.")
-
-    assert _get_report(data, asks).errors == ("Element 12.7 is not placed, read as an instruction, or flagged.",)
-
     get_first_unit(data)["discussion"] = create_reference_data("12.7")
 
-    assert _get_report(data, asks).errors == ()
+    assert _get_report(data, create_element("12.7", "Add a discussion here.")).errors == _UNACCOUNTED_12_7
+
+
+def test_a_discussion_prompt_placed_as_text_is_accounted_for() -> None:
+    """FC2, R36: the positive control of the test above: the prompt is placed, and the request still cites it."""
+    data = create_outline_data()
+    get_first_unit(data)["discussion"] = create_reference_data("12.7")
+    get_first_component(data)["content"].append(create_reference_data("12.7"))
+
+    assert _get_report(data, create_element("12.7", "Discussion: describe a plant you saw.")).errors == ()
+
+
+def test_a_line_that_only_asks_for_a_discussion_is_accounted_for_as_an_instruction() -> None:
+    """FC2, R36: the positive control: a line that asks and holds no prompt is listed as an instruction."""
+    data = create_outline_data()
+    get_first_unit(data)["discussion"] = create_reference_data("12.7")
+    data["instructions"] = [{"element_id": "12.7", "instructs": "Open a discussion in this unit"}]
+
+    assert _get_report(data, create_element("12.7", "Add a discussion here.")).errors == ()
+
+
+def test_a_discussion_request_does_not_account_for_the_paragraphs_inside_its_element() -> None:
+    """FC2, R36: the prompt can sit in a paragraph of a table cell, and citing the cell must not hide it."""
+    data = create_outline_data()
+    get_first_unit(data)["discussion"] = create_reference_data("12.7")
+    prompt = create_element("12.8", "Discuss how a plant gets light.")
+    cell = create_element("12.7", kind=ElementKind.TABLE_CELL, children=(prompt,), row=0, column=0)
+
+    errors = _get_report(data, cell, prompt).errors
+
+    assert "Element 12.8 is not placed, read as an instruction, or flagged." in errors
 
 
 def test_an_element_named_by_a_nodes_instruction_is_accounted_for() -> None:
