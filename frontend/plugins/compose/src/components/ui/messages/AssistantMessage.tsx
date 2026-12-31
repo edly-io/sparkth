@@ -85,8 +85,8 @@ const REPLY_COMPONENTS = { pre: ReplyCodeBlock };
 interface AssistantMessageProps {
   message: ChatMessage;
   onOptionCheck: (option: string, previous?: string) => void;
-  /** Sends a choice a proposed-call view answers as the author's message. */
-  onAnswer: (answer: string) => void;
+  /** Sends a choice a proposed-call view answers as the author's message; resolves whether it was sent. */
+  onAnswer: (answer: string) => Promise<boolean>;
   isLatest: boolean;
   reply?: string;
 }
@@ -126,6 +126,7 @@ export function AssistantMessage({
     () => ({
       interactive: canAnswer && !reply,
       options: options ?? [],
+      answer: reply ? answeredOptions(options ?? [], reply)[0] : undefined,
       onAnswer,
       onViewShown: setViewShown,
     }),

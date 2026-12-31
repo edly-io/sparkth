@@ -459,34 +459,50 @@ PROPOSED_CALL_VIEWS.set(FOO_PLUGIN_NAME, [
 ```
 
 A proposed call of any other tool, or one whose arguments are not a JSON object, stays a collapsed block. Compose
-gives the view four props:
+gives the view five props:
 
-| Prop          | What it is                                                                              |
-|---------------|-----------------------------------------------------------------------------------------|
-| `args`        | The arguments of the proposed call, as the agent gave them.                             |
-| `interactive` | Whether the author can still answer. Disable the buttons when it is `false`.            |
-| `options`     | The choices of the reply: the first approves the call and the second cancels it.        |
-| `onAnswer`    | Call it with one of the `options` to send it as the author's message.                   |
+| Prop          | What it is                                                                                      |
+|---------------|-------------------------------------------------------------------------------------------------|
+| `args`        | The arguments of the proposed call, as the agent gave them.                                     |
+| `interactive` | Whether the author can still answer. Disable the buttons when it is `false`.                    |
+| `options`     | The choices of the reply: the first approves the call and the second cancels it.                |
+| `answer`      | The choice the author made, once they answered. Show it on the card in the history.             |
+| `onAnswer`    | Call it with one of the `options` to send it. It resolves `true` when sent, `false` if refused. |
 
 The answer goes without the attachments of the message box. Like any send, Compose refuses it while no AI key is
-selected or a reply is still running.
+selected or a reply is still running, and it refuses an answer sent while another is still being sent, so a double
+click sends once. A view that disables its buttons after a click enables them again when `onAnswer` resolves `false`.
 
 By default Compose still lists the options of the reply under the view. Set `answersForItself` to `true` when the view
 has its own buttons, so Compose hides that list.
 
 ```tsx
 // plugins/foo/src/components/ui/CreateBarCard.tsx
+import { useState } from "react";
+
 import { Button } from "@/lib/components/ui/Button";
 import type { ProposedCallViewProps } from "@/plugins/compose/lib";
 
-export default function CreateBarCard({ args, interactive, options, onAnswer }: ProposedCallViewProps) {
+export default function CreateBarCard({ args, interactive, options, answer, onAnswer }: ProposedCallViewProps) {
   const [approve, cancel] = options;
+  const [sending, setSending] = useState(false);
+
+  const send = async (choice: string) => {
+    setSending(true);
+    if (!(await onAnswer(choice))) setSending(false);
+  };
 
   return (
     <div>
       <p>Create {String(args.name)}?</p>
-      <Button disabled={!interactive} onClick={() => onAnswer(approve)}>{approve}</Button>
-      <Button disabled={!interactive} onClick={() => onAnswer(cancel)}>{cancel}</Button>
+      {answer ? (
+        <p>{answer}</p>
+      ) : (
+        <>
+          <Button disabled={!interactive || sending} onClick={() => send(approve)}>{approve}</Button>
+          <Button disabled={!interactive || sending} onClick={() => send(cancel)}>{cancel}</Button>
+        </>
+      )}
     </div>
   );
 }

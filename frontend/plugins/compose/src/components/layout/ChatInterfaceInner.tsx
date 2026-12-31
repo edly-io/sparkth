@@ -167,8 +167,19 @@ export default function ChatInterfaceInner({ conversationId }: { conversationId:
     [setInputMessage],
   );
 
+  // Two clicks can both pass the key check before the first send turns the turn live, so an
+  // answer is refused while another is still being sent.
+  const answeringRef = useRef(false);
   const handleAnswer = useCallback(
-    (answer: string) => handleGuardedSend({ message: answer, attachments: [] }),
+    async (answer: string): Promise<boolean> => {
+      if (answeringRef.current) return false;
+      answeringRef.current = true;
+      try {
+        return await handleGuardedSend({ message: answer, attachments: [] });
+      } finally {
+        answeringRef.current = false;
+      }
+    },
     [handleGuardedSend],
   );
 

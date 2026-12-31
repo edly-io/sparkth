@@ -21,11 +21,14 @@ export interface ProposedCallViewProps {
   interactive: boolean;
   /** The reply's choices, in order: the first approves the call, the second cancels it. */
   options: string[];
+  /** The choice the author made, once they have answered; absent until then. */
+  answer?: string;
   /**
-   * Sends `answer`, one of `options`, as the author's message. Like any send, it is refused while
-   * no AI key is selected or a reply is running.
+   * Sends `answer`, one of `options`, as the author's message, and resolves whether it was sent.
+   * Like any send, it is refused while no AI key is selected or a reply is running, and an answer
+   * sent while another is still being sent is refused.
    */
-  onAnswer: (answer: string) => void;
+  onAnswer: (answer: string) => Promise<boolean>;
 }
 
 /** A way to show the proposed calls of one tool. */

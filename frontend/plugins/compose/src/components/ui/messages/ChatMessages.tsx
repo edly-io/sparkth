@@ -6,8 +6,8 @@ import { AssistantMessage } from "@/plugins/compose/src/components/ui/messages/A
 interface ChatMessagesProps {
   messages: ChatMessage[];
   onOptionCheck: (option: string) => void;
-  /** Sends a choice a proposed-call view answers as the author's message. */
-  onAnswer: (answer: string) => void;
+  /** Sends a choice a proposed-call view answers as the author's message; resolves whether it was sent. */
+  onAnswer: (answer: string) => Promise<boolean>;
 }
 
 export function ChatMessages({ messages, onOptionCheck, onAnswer }: ChatMessagesProps) {

@@ -492,6 +492,39 @@ describe("AssistantMessage — proposed call", () => {
       expect(screen.getByRole("radio", { name: "Confirm" })).toBeInTheDocument();
     });
 
+    describe("the answer the view is given", () => {
+      const showAnswer = ({ answer }: { answer?: string }) => (
+        <p>{`answer: ${answer ?? "none"}`}</p>
+      );
+      const registerAnswerView = () =>
+        registerProposedCallView({
+          toolName: "delete_page",
+          load: async () => ({ default: showAnswer }),
+          answersForItself: true,
+        });
+
+      it("is the option the author chose once they replied", async () => {
+        registerAnswerView();
+        renderWithIntl(
+          <AssistantMessage
+            message={makeMessage({ content: question })}
+            {...defaultProps}
+            reply={"Cancel"}
+          />,
+          { compose: composeEn.compose },
+        );
+
+        expect(await screen.findByText("answer: Cancel")).toBeInTheDocument();
+      });
+
+      it("is absent while the author has not replied", async () => {
+        registerAnswerView();
+        renderMessage({ content: question });
+
+        expect(await screen.findByText("answer: none")).toBeInTheDocument();
+      });
+    });
+
     it("keeps the reply's options when the view fails to load", async () => {
       vi.spyOn(console, "error").mockImplementation(() => {});
       registerProposedCallView({
