@@ -1,4 +1,3 @@
-import gc
 from collections.abc import Iterator
 from typing import cast
 
@@ -12,13 +11,11 @@ from sparkth.core.models.plugin import UserPluginPreference
 from sparkth.lib.documents import Document, DocumentStatus, create_document, soft_delete_document
 from sparkth.lib.models import User
 from sparkth.lib.permissions import PLUGIN_USE
-from sparkth.lib.plugins import SparkthPlugin
 from sparkth.lib.testing import create_plugin, grant_global_permission, login_as, make_user, restrict_plugin_use
 from sparkth.plugins.storyboard.constants import STORYBOARD_PLUGIN_NAME
 from sparkth.plugins.storyboard.lib.exceptions import StoryboardNotReadable, StoryboardSourceNotConnected
-from sparkth.plugins.storyboard.lib.hooks import register_storyboard_reader
 from sparkth.plugins.storyboard.models import StoryboardDocument
-from sparkth.plugins.storyboard.tests.helpers import create_stub_reader
+from sparkth.plugins.storyboard.tests.helpers import create_stub_reader, register_stub_reader
 
 pytestmark = pytest.mark.usefixtures("default_user_roles")
 
@@ -71,14 +68,9 @@ async def get_stub_title(external_id: str) -> str:
 @pytest.fixture
 def stub_reader() -> Iterator[None]:
     """Register a reader of the stub source for the test, and let its plugin go afterwards."""
-    plugin = SparkthPlugin(STUB_PLUGIN_NAME)
-    register_storyboard_reader(
-        plugin,
-        create_stub_reader(STUB_READER_NAME, STUB_READER_LABEL, get_stub_external_id, get_stub_title),
-    )
-    yield
-    del plugin
-    gc.collect()
+    reader = create_stub_reader(STUB_READER_NAME, STUB_READER_LABEL, get_stub_external_id, get_stub_title)
+    with register_stub_reader(STUB_PLUGIN_NAME, reader):
+        yield
 
 
 @pytest.fixture

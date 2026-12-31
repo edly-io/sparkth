@@ -1,10 +1,13 @@
 """Stub storyboard readers and storyboard builders shared by the storyboard plugin's tests."""
 
-from collections.abc import Awaitable, Callable
+import gc
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 
+from sparkth.lib.plugins import SparkthPlugin
 from sparkth.plugins.storyboard.enums import ElementKind
-from sparkth.plugins.storyboard.lib.hooks import StoryboardReader
+from sparkth.plugins.storyboard.lib.hooks import StoryboardReader, register_storyboard_reader
 from sparkth.plugins.storyboard.lib.schemas import CourseOutline, ElementReference
 from sparkth.plugins.storyboard.lib.types import CourseFile, Storyboard, StoryboardElement, TextRun
 
@@ -34,6 +37,7 @@ def create_stub_reader(
     label: str = "A stub reader",
     get_external_id_or_none: Callable[[str], str | None] = get_stub_external_id,
     get_title: Callable[[str], Awaitable[str]] = get_stub_title,
+    get_storyboard: Callable[[str, int], Awaitable[Storyboard]] = get_stub_storyboard,
 ) -> StoryboardReader:
     """Create a storyboard reader whose functions are stubs.
 
@@ -42,11 +46,30 @@ def create_stub_reader(
         label: The label the author knows the source by.
         get_external_id_or_none: Takes a link; returns the document's id, or None when it is not recognised.
         get_title: Takes a document id; returns its title, or raises as a reader does.
+        get_storyboard: Takes an external id and the attached document's id; returns the storyboard.
 
     Returns:
         The stub reader.
     """
-    return StoryboardReader(name, label, get_external_id_or_none, get_title, get_stub_storyboard, get_stub_course_file)
+    return StoryboardReader(name, label, get_external_id_or_none, get_title, get_storyboard, get_stub_course_file)
+
+
+@contextmanager
+def register_stub_reader(plugin_name: str, reader: StoryboardReader) -> Iterator[StoryboardReader]:
+    """Register a reader for a plugin of the given name, and let the plugin go when the block ends.
+
+    Args:
+        plugin_name: The name of the plugin that owns the reader.
+        reader: The reader to register.
+
+    Yields:
+        The registered reader.
+    """
+    plugin = SparkthPlugin(plugin_name)
+    register_storyboard_reader(plugin, reader)
+    yield reader
+    del plugin
+    gc.collect()
 
 
 def create_element(
