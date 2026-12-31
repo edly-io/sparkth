@@ -10,7 +10,7 @@ This page covers how Sparkth acts in an LMS as a Sparkth user, and the record of
 | **LMS user**         | A person's account on an LMS, such as a teacher's account on their school's LMS.                                                                                                                                      |
 | **LMS user mapping** | One identity of one person on one LMS, linked to one Sparkth user, such as a teacher's LMS account tied to that teacher's Sparkth user, and keyed by the LMS plugin's name, as a deployment has one site of each LMS. |
 | **Identity kind**    | Which id a mapping holds, `lti` or `api`, so a person known by both, such as a teacher who opens Sparkth from the LMS (`lti`) and also lets Sparkth author a course as them (`api`), has two mappings.                |
-| **Active mapping**   | A mapping that is not soft-deleted (such as a teacher's until they are disconnected), of which an LMS user has at most one, and a Sparkth user at most one, per LMS and identity kind.                                |
+| **Active mapping**   | A mapping that is not soft-deleted (such as a teacher's until disconnected, or a deleted user's until a create soft-deletes it), of which an LMS user, and a Sparkth user, has at most one per LMS and identity kind. |
 | **Credentials**      | The tokens of the LMS account, such as the one that lets Sparkth act as a teacher, stored encrypted on an `api` mapping only.                                                                                         |
 | **LTI id**           | The id of a person that a request from the LMS carries over LTI (Learning Tools Interoperability), the standard by which an LMS opens a tool such as Sparkth.                                                         |
 | **API id**           | The id the LMS API gives for the account whose tokens a mapping holds, such as the id of a teacher's account.                                                                                                         |
@@ -38,10 +38,12 @@ follows these rules:
 
 - Write a mapping only with `create_lms_user_mapping`, and never build an `LmsUserMapping` row. The function is what
   refuses credentials on an `lti` mapping and records the create in the audit log.
-- A create that conflicts with an active mapping is refused, never merged, and the database enforces this.
-  `LmsUserAlreadyMapped` says that the LMS user is taken, and `UserAlreadyMappedToLms` that the Sparkth user is.
+- A create that conflicts with the active mapping of a Sparkth user that is not deleted is refused, never merged.
+  `LmsUserAlreadyMapped` says that the LMS user is taken, and `UserAlreadyMappedToLms` that the Sparkth user is. A
+  deleted user is one who is soft-deleted or no longer exists. A create that succeeds soft-deletes the mapping of a
+  deleted user that is in its way. A refused create leaves that mapping as it was, with its credentials.
 - Read a mapping with `get_lms_user_mapping_by_lms_user_id_or_none` or `get_lms_user_mapping_by_user_id_or_none`.
-  Neither returns the mapping of a soft-deleted user, but that mapping still counts in a conflict.
+  Neither returns the mapping of a deleted user.
 - These functions check no permission, so the caller does. To give `LmsUserAlreadyMapped` and `UserAlreadyMappedToLms`
   an HTTP status, register each once for the whole application with `register_exception_handler`, in the core API under
   `sparkth/api/`. Never register these two in a plugin, because a second registration of the same exception fails.
