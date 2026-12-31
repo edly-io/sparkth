@@ -362,13 +362,15 @@ class ComposeStreamProcessor:
         )
         await self._emit({"error": error_text, "done": True})
         if self.analytics is not None:
-            record_turn_failed(
-                conversation_id=self.conversation_uuid,
-                provider=self.analytics.provider,
-                model=self.provider.model,
-                cause=cause,
-                streamed=True,
-                actor_id=self.analytics.actor_id,
+            detach(
+                record_turn_failed(
+                    conversation_id=self.conversation_uuid,
+                    provider=self.analytics.provider,
+                    model=self.provider.model,
+                    cause=cause,
+                    streamed=True,
+                    actor_id=self.analytics.actor_id,
+                )
             )
 
     async def _emit_context_documents(self) -> None:
@@ -645,10 +647,8 @@ class ComposeStreamProcessor:
         # successful reply would render as a failure and permanently pollute the
         # transcript. _process_and_stream emits these after that guard, and after the
         # stream has closed.
-        # The time is the assistant message's own, not the time the emit runs, which is after the stream closed.
         return StreamedTurn(
             executed_tools=executed_tools_from(completed_tool_calls),
-            occurred_at=assistant_message.created_at,
             rag_used=bool(self.completed_searches),
             routing=routing,
             agents=agents,
