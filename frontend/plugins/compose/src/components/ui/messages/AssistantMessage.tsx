@@ -18,6 +18,7 @@ import {
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { truncate, DOCUMENT_DISPLAY_NAME_MAX_CHARS } from "@/plugins/compose/src/displayName";
+import { StepElapsedTime } from "@/plugins/compose/src/components/ui/messages/StepElapsedTime";
 
 function ThinkingDots() {
   return (
@@ -162,7 +163,10 @@ export function AssistantMessage({
           message.stepLabel && (
             <div role="status" className="px-1 flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-neutral-400 dark:bg-neutral-500 flex-shrink-0 animate-pulse" />
-              <p className="text-xs text-neutral-400 dark:text-neutral-500">{message.stepLabel}</p>
+              <p className="text-xs text-neutral-400 dark:text-neutral-500">
+                {message.stepLabel}
+                <StepElapsedTime />
+              </p>
             </div>
           )
         )}

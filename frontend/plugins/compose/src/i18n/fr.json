@@ -2,6 +2,7 @@
   "compose": {
     "inputPlaceholder": "Décrivez le cours que vous souhaitez créer...",
     "working": "Détermination des prochaines actions…",
+    "stepElapsed": "{minutes} min",
     "toolCallCount": "{count, plural, one {# appel d'outil effectué} other {# appels d'outils effectués}}",
     "toolExecuting": "en cours",
     "toolFailed": "échec",

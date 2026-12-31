@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { AssistantMessage } from "@/plugins/compose/src/components/ui/messages/AssistantMessage";
@@ -10,6 +10,7 @@ import {
   usablePlugins,
 } from "@/plugins/compose/tests/helpers";
 import composeEn from "@/plugins/compose/src/i18n/en.json";
+import { NextIntlClientProvider } from "next-intl";
 import { renderWithIntl } from "@/lib/testing/intl";
 import type { ChatMessage } from "@/plugins/compose/src/types";
 
@@ -389,6 +390,42 @@ describe("AssistantMessage — the running step without a plan", () => {
     renderMessage({ content: "", isTyping: true, stepLabel: "Working on your course design…" });
     expect(screen.getByRole("status")).toHaveTextContent("Working on your course design…");
     expect(screen.queryByText(composeEn.compose.working)).not.toBeInTheDocument();
+  });
+
+  describe("how long the step has run", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("says nothing in the first minute", () => {
+      vi.useFakeTimers();
+      renderMessage({ content: "", isTyping: true, stepLabel: "Checking the plan…" });
+      act(() => vi.advanceTimersByTime(50_000));
+      expect(screen.getByRole("status")).toHaveTextContent(/^Checking the plan…$/);
+    });
+
+    it("counts the minutes beside the status, whatever the status says", () => {
+      vi.useFakeTimers();
+      const { rerender } = renderMessage({
+        content: "",
+        isTyping: true,
+        stepLabel: "Checking the plan…",
+      });
+      act(() => vi.advanceTimersByTime(4 * 60_000 + 5_000));
+      expect(screen.getByRole("status")).toHaveTextContent("Checking the plan… · 4 min");
+
+      rerender(
+        <NextIntlClientProvider
+          locale="en"
+          timeZone="UTC"
+          messages={{ compose: composeEn.compose }}
+        >
+          <AssistantMessage
+            message={makeMessage({ content: "", isTyping: true, stepLabel: "Fixing the plan…" })}
+            {...defaultProps}
+          />
+        </NextIntlClientProvider>,
+      );
+      expect(screen.getByRole("status")).toHaveTextContent("Fixing the plan… · 4 min");
+    });
   });
 
   it("shows no plan for a reply without one", () => {
