@@ -35,6 +35,7 @@ from sparkth.plugins.storyboard.lib.schemas import (
     ProblemComponent,
     ProblemOption,
     ProblemSpec,
+    ResolvedProblem,
     Section,
     StoryboardFlag,
     Subsection,
@@ -998,16 +999,20 @@ def _holds_image(reference: ElementReference, elements: Mapping[str, StoryboardE
     return any(part.kind == ElementKind.IMAGE for part in _get_self_and_descendants(element))
 
 
-def _get_problem_flags(component: ProblemComponent, context: _Context) -> list[StoryboardFlag]:
+def _get_problem_flags(
+    component: ProblemComponent, context: _Context, left_out: frozenset[str]
+) -> list[StoryboardFlag]:
     """Get the flags for what a problem lacks or what the writer cannot create for it.
 
     Args:
         component: The outline component.
         context: What the rules read.
+        left_out: The keys of the components another flag leaves out of the course.
 
     Returns:
         A flag that leaves the component out for an unsupported kind and for drag and drop images. Otherwise the
-        flags for a missing answer and for a problem the writer cannot grade, which keep the component.
+        flags for a missing answer and for a problem the writer cannot grade, which keep the component and are not
+        raised for a component another flag leaves out.
     """
     problem, key = component.problem, component.key
     if problem.kind not in context.writer.problem_kinds:
@@ -1015,8 +1020,10 @@ def _get_problem_flags(component: ProblemComponent, context: _Context) -> list[S
             f"The LMS '{context.outline.writer}' cannot create {problem.kind.value} problems: Sparkth leaves out {key}."
         )
         return [_create_flag(FlagKind.UNSUPPORTED, message, problem.stem, node_key=key)]
-    flags = _get_unanswered_problem_flags(component)
-    flags.extend(_get_ungradable_problem_flags(component, context))
+    flags: list[StoryboardFlag] = []
+    if key not in left_out:
+        flags.extend(_get_unanswered_select_flags(component))
+        flags.extend(_get_ungradable_problem_flags(component, context) or _get_unanswered_input_flags(component))
     images = [reference for reference in _get_problem_references(problem) if _holds_image(reference, context.elements)]
     if problem.kind == ProblemKind.DRAG_AND_DROP and images:
         message = f"Images in the drag and drop problem {key} are not supported yet: Sparkth leaves it out."
@@ -1024,29 +1031,79 @@ def _get_problem_flags(component: ProblemComponent, context: _Context) -> list[S
     return flags
 
 
-def _get_unanswered_problem_flags(component: ProblemComponent) -> list[StoryboardFlag]:
-    """Get the flag for a select problem with no correct option, or an input problem with no answer.
+def _get_unanswered_select_flags(component: ProblemComponent) -> list[StoryboardFlag]:
+    """Get the flag for a select problem with no correct option.
 
     Args:
         component: The outline component.
 
     Returns:
-        The flag, which keeps the component; nothing when the problem has what its kind needs.
+        The flag, which keeps the component; nothing when an option is correct or the problem is not a select problem.
     """
     problem, key = component.problem, component.key
-    if problem.kind in _SELECT_KINDS and not any(option.correct for option in problem.options):
-        message = (
-            f"The problem {key} has no correct option in the storyboard: "
-            "Sparkth builds it with none marked; mark the answer in Studio."
-        )
-        return [_create_flag(FlagKind.MISSING, message, problem.stem, kept_node_key=key)]
-    if problem.kind in _INPUT_KINDS and not problem.answers:
-        message = (
-            f"The problem {key} has no answer in the storyboard: "
-            "Sparkth builds its question as text; add the answer in Studio."
-        )
-        return [_create_flag(FlagKind.MISSING, message, problem.stem, kept_node_key=key)]
-    return []
+    if problem.kind not in _SELECT_KINDS or any(option.correct for option in problem.options):
+        return []
+    message = (
+        f"The problem {key} has no correct option in the storyboard: "
+        "Sparkth builds it with none marked; mark the answer in Studio."
+    )
+    return [_create_flag(FlagKind.MISSING, message, problem.stem, kept_node_key=key)]
+
+
+def _get_unanswered_input_flags(component: ProblemComponent) -> list[StoryboardFlag]:
+    """Get the flag for an input problem with no answer.
+
+    Args:
+        component: The outline component.
+
+    Returns:
+        The flag, which keeps the component; nothing when the problem has an answer or is not an input problem.
+    """
+    problem, key = component.problem, component.key
+    if problem.kind not in _INPUT_KINDS or problem.answers:
+        return []
+    message = (
+        f"The problem {key} has no answer in the storyboard: "
+        "Sparkth builds its question as text; add the answer in Studio."
+    )
+    return [_create_flag(FlagKind.MISSING, message, problem.stem, kept_node_key=key)]
+
+
+def _get_lost_parts(problem: ResolvedProblem) -> list[tuple[str, str | None]]:
+    """Get each part of a problem that a text build drops, with how the author reads its value.
+
+    Args:
+        problem: The resolved problem.
+
+    Returns:
+        The name of each part the problem sets, with its quoted value, or None for the name alone.
+    """
+    parts: list[tuple[str, str | None]] = []
+    if problem.answers:
+        parts.append(("answers", ", ".join(f"'{answer.text}'" for answer in problem.answers)))
+    if problem.tolerance is not None:
+        parts.append(("tolerance", f"tolerance '{problem.tolerance}'"))
+    if problem.weight is not None:
+        parts.append(("weight", f"weight {problem.weight.value:g}"))
+    if problem.attempts is not None:
+        parts.append(("attempts", f"attempts {problem.attempts.value:g}"))
+    if problem.show_answer is not None:
+        parts.append(("show-answer setting", f"show answer {problem.show_answer.value}"))
+    return parts
+
+
+def _get_lost_references(spec: ProblemSpec) -> list[ElementReference]:
+    """Get the references of every part of a problem that a text build drops.
+
+    Args:
+        spec: The problem.
+
+    Returns:
+        The answers' elements, then the tolerance's, weight's, attempts' and show-answer rule's.
+    """
+    references = [answer.text for answer in spec.answers]
+    cited = [spec.tolerance, spec.weight, spec.attempts, spec.show_answer]
+    return references + [part.source for part in cited if part is not None]
 
 
 def _get_ungradable_problem_flags(component: ProblemComponent, context: _Context) -> list[StoryboardFlag]:
@@ -1060,7 +1117,7 @@ def _get_ungradable_problem_flags(component: ProblemComponent, context: _Context
         context: What the rules read.
 
     Returns:
-        The flag, which quotes the reason and every answer the storyboard gives; nothing when the writer can grade it.
+        The flag, which quotes the reason and every part the text build drops; nothing when the writer can grade it.
     """
     try:
         problem = create_resolved_problem(component.problem, context.elements)
@@ -1073,13 +1130,30 @@ def _get_ungradable_problem_flags(component: ProblemComponent, context: _Context
     reason = context.writer.get_ungradable_reason_or_none(problem)
     if reason is None or not (problem.answers or problem.tolerance is not None):
         return []
-    answers = ", ".join(f"'{answer.text}'" for answer in problem.answers)
+    parts = _get_lost_parts(problem)
+    names = [name for name, _ in parts]
+    lost = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+    shown = ", ".join(value for _, value in parts if value is not None)
     message = (
         f"The problem {component.key} cannot be graded: {reason}. "
-        f"Sparkth builds its question as text without its answers; add them in Studio: {answers}."
+        f"Sparkth builds its question as text without its {lost}; add them in Studio: {shown}."
     )
-    references = [answer.text for answer in component.problem.answers]
-    return [_create_flag(FlagKind.AMBIGUOUS, message, references, kept_node_key=component.key)]
+    return [
+        _create_flag(FlagKind.AMBIGUOUS, message, _get_lost_references(component.problem), kept_node_key=component.key)
+    ]
+
+
+def _get_left_out_keys_apart_from_problems(context: _Context) -> frozenset[str]:
+    """Get the keys of the components that the agent's flags and the check's other flags leave out of the course.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        The keys named by a `node_key`, apart from those of the problem flags.
+    """
+    flags = [*context.outline.flags, *_get_unstorable_text_flags(context), *_get_unembeddable_video_flags(context)]
+    return frozenset(flag.node_key for flag in flags if flag.node_key is not None)
 
 
 def _get_all_problem_flags(context: _Context) -> list[StoryboardFlag]:
@@ -1091,10 +1165,11 @@ def _get_all_problem_flags(context: _Context) -> list[StoryboardFlag]:
     Returns:
         The flags of every problem component.
     """
+    left_out = _get_left_out_keys_apart_from_problems(context)
     flags: list[StoryboardFlag] = []
     for node in get_nodes(context.outline.sections):
         if isinstance(node, ProblemComponent):
-            flags.extend(_get_problem_flags(node, context))
+            flags.extend(_get_problem_flags(node, context, left_out))
     return flags
 
 
@@ -1327,7 +1402,7 @@ def _get_unstorable_title_errors(context: _Context) -> list[str]:
         context: What the rules read.
 
     Returns:
-        An error for each such title, asking for a placeholder title.
+        An error for each such title, asking for a placeholder title and a flag on the element.
     """
     errors: list[str] = []
     for node, element_id in _get_unstorable_elements(context):
@@ -1335,7 +1410,8 @@ def _get_unstorable_title_errors(context: _Context) -> list[str]:
         if node is not None and kind is not None:
             errors.append(
                 f"Element {element_id} holds a character the LMS cannot store: "
-                f"give {kind} {node.key} a placeholder title, and Sparkth flags it."
+                f"give {kind} {node.key} a placeholder title, "
+                f"and flag element {element_id} with kept_node_key {node.key}."
             )
     return errors
 
@@ -1371,13 +1447,8 @@ def _get_left_out_keys(context: _Context) -> frozenset[str]:
     Returns:
         The keys named by a `node_key`.
     """
-    flags = [
-        *context.outline.flags,
-        *_get_all_problem_flags(context),
-        *_get_unstorable_text_flags(context),
-        *_get_unembeddable_video_flags(context),
-    ]
-    return frozenset(flag.node_key for flag in flags if flag.node_key is not None)
+    problem_keys = frozenset(flag.node_key for flag in _get_all_problem_flags(context) if flag.node_key is not None)
+    return _get_left_out_keys_apart_from_problems(context) | problem_keys
 
 
 def _get_empty_unit_flags(context: _Context) -> list[StoryboardFlag]:
@@ -1409,12 +1480,12 @@ def _get_empty_unit_flags(context: _Context) -> list[StoryboardFlag]:
 
 _ERROR_RULES = (
     _get_unstorable_source_errors,
-    _get_left_out_container_errors,
-    _get_out_of_order_errors,
-    _get_unstorable_title_errors,
     _get_revision_errors,
     _get_unknown_element_errors,
     _get_excerpt_errors,
+    _get_left_out_container_errors,
+    _get_out_of_order_errors,
+    _get_unstorable_title_errors,
     _get_cited_value_errors,
     _get_uncited_option_errors,
     _get_duplicate_errors,
@@ -1449,7 +1520,7 @@ def get_fidelity_report(
       their source does not write, duplicates, content that nothing accounts for, dropped links, flags that leave a
       section, subsection or unit out, nodes out of order that cite no instruction, and section, subsection or unit
       titles the LMS cannot store.
-    - Flags are what the author reviews later, each built into the course: placements out of order by instruction,
+    - Flags are what the author reviews later: placements out of order by instruction,
       problems that lack an answer or that the writer cannot grade, empty units, dates without a time zone,
       placeholder titles, unaccepted suggestions, links that are not web links, and parts the reader could not read.
       A flag that names a component with `node_key` leaves that component out: a problem kind the writer cannot

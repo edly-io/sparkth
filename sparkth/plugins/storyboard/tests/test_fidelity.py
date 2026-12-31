@@ -140,6 +140,17 @@ def test_a_storyboard_read_at_another_revision_is_an_error() -> None:
     assert _get_report(data).errors == ("Read the storyboards again: document 12 is now at another revision.",)
 
 
+def test_a_stale_read_is_the_first_error_before_any_error_about_the_outline_built_on_it() -> None:
+    data = create_outline_data()
+    data["storyboard_revisions"][0]["revision"] = "rev-0"
+    data["flags"] = [{"kind": "missing", "message": "No unit.", "node_key": "unit-1"}]
+
+    errors = _get_report(data).errors
+
+    assert len(errors) > 1
+    assert errors[0].startswith("Read the storyboards again")
+
+
 def test_a_storyboard_the_outline_did_not_read_is_an_error() -> None:
     data = create_outline_data()
     data["storyboard_revisions"] = []
@@ -729,7 +740,7 @@ def test_a_vertical_tab_is_fine_in_content_but_not_in_a_title() -> None:
 def _create_unstorable_title_error(element_id: str, kind: str, key: str) -> str:
     return (
         f"Element {element_id} holds a character the LMS cannot store: "
-        f"give {kind} {key} a placeholder title, and Sparkth flags it."
+        f"give {kind} {key} a placeholder title, and flag element {element_id} with kept_node_key {key}."
     )
 
 
@@ -751,6 +762,27 @@ def test_a_section_or_subsection_title_the_lms_cannot_store_is_an_error(kind: st
     report = _get_report(data, create_element("12.7", "Ti\x0ctle", ElementKind.HEADING, level=1))
 
     assert _create_unstorable_title_error("12.7", kind, key) in report.errors
+
+
+def test_an_outline_that_follows_the_unstorable_title_error_has_no_error_left() -> None:
+    """The error's whole fix: a placeholder title and a flag on the element that is no longer placed."""
+    storyboard = create_storyboard()
+    title = create_element("12.4", "Uni\x0ct", ElementKind.HEADING, level=3)
+    elements = tuple(title if e.id == "12.4" else e for e in storyboard.elements)
+    data = create_outline_data()
+    get_first_unit(data).update(title=None, placeholder_title="Unit 1")
+    data["flags"] = [
+        {
+            "kind": "missing",
+            "message": "The title holds a character the LMS cannot store.",
+            "references": [create_reference_data("12.4")],
+            "kept_node_key": "unit-1",
+        }
+    ]
+
+    report = _get_report(data, storyboards=[dataclasses.replace(storyboard, elements=elements)])
+
+    assert report.errors == ()
 
 
 def test_a_text_the_lms_cannot_store_in_a_component_is_flagged_and_gives_no_error() -> None:
@@ -1062,6 +1094,45 @@ def test_a_select_problem_with_no_correct_option_is_flagged_and_kept() -> None:
     assert report.errors == ()
 
 
+def _create_select_without_a_correct_option(data: dict[str, Any]) -> None:
+    component = create_problem_data()
+    for option in component["problem"]["options"]:
+        option["correct"] = False
+        option.pop("correct_source", None)
+    _use_problem(data, component)
+
+
+def test_a_problem_the_agent_leaves_out_gets_no_flag_saying_sparkth_builds_it() -> None:
+    data = create_outline_data()
+    _create_select_without_a_correct_option(data)
+    data["flags"] = [{"kind": "unsupported", "message": "Unclear problem.", "node_key": "problem-1"}]
+
+    report = _get_report(data, *create_problem_elements())
+
+    assert report.flags == ()  # the agent's own flag, which leaves the problem out, is the only one
+
+
+def test_a_problem_the_check_leaves_out_for_unstorable_text_gets_no_flag_saying_sparkth_builds_it() -> None:
+    data = create_outline_data()
+    _create_select_without_a_correct_option(data)
+    elements = [e for e in create_problem_elements() if e.id != "12.7"] + [create_element("12.7", "Name\x0ct it.")]
+
+    report = _get_report(data, *elements)
+
+    assert [(f.kind, f.node_key, f.kept_node_key) for f in report.flags if f.kind == FlagKind.MISSING] == []
+    assert [f.node_key for f in report.flags if f.kind == FlagKind.UNSUPPORTED] == ["problem-1"]
+
+
+def test_a_problem_no_flag_leaves_out_is_still_flagged_for_its_missing_answer() -> None:
+    """The positive control of the two tests above."""
+    data = create_outline_data()
+    _create_select_without_a_correct_option(data)
+
+    report = _get_report(data, *create_problem_elements())
+
+    assert [(f.kind, f.kept_node_key) for f in report.flags] == [(FlagKind.MISSING, "problem-1")]
+
+
 def test_an_input_problem_without_an_answer_is_flagged_and_kept() -> None:
     """FC2: the writer builds the question as text, so the flag keeps the author informed."""
     data = create_outline_data()
@@ -1147,8 +1218,60 @@ def test_a_numerical_tolerance_that_is_not_a_number_is_flagged_and_kept() -> Non
     ]
     assert report.flags[0].message == (
         "The problem p cannot be graded: its tolerance 'a little' is not a number or a percentage. "
-        "Sparkth builds its question as text without its answers; add them in Studio: '42'."
+        "Sparkth builds its question as text without its answers and tolerance; "
+        "add them in Studio: '42', tolerance 'a little'."
     )
+
+
+def test_a_numerical_problem_with_a_tolerance_and_no_answer_gets_one_flag_quoting_the_tolerance() -> None:
+    """The problem has no answer and a tolerance, and the text build drops the tolerance too."""
+    data = create_outline_data()
+    problem = {
+        "kind": "numerical_input",
+        "stem": [create_reference_data("12.7")],
+        "tolerance": {"value": "5%", "source": create_reference_data("12.8")},
+    }
+    _use_problem(data, {"key": "p", "type": "problem", "problem": problem})
+
+    report = _get_report(data, create_element("12.7", "How many?"), create_element("12.8", "Within 5%."))
+
+    assert [(f.kind, f.kept_node_key) for f in report.flags] == [(FlagKind.AMBIGUOUS, "p")]
+    assert report.flags[0].message == (
+        "The problem p cannot be graded: it has no answer. "
+        "Sparkth builds its question as text without its tolerance; add them in Studio: tolerance '5%'."
+    )
+    assert [r.element_id for r in report.flags[0].references] == ["12.8"]
+
+
+def test_a_valid_tolerance_next_to_a_bad_answer_is_quoted_and_referenced() -> None:
+    """The text build drops the valid tolerance with the bad answer, so the flag says so."""
+    data, elements = _create_numerical_data("about three")
+    component = data["sections"][0]["subsections"][0]["units"][0]["components"][-1]
+    component["problem"]["tolerance"] = {"value": "5%", "source": create_reference_data("12.9")}
+
+    report = _get_report(data, *elements, create_element("12.9", "Within 5%."))
+
+    assert report.flags[0].message.endswith(
+        "Sparkth builds its question as text without its answers and tolerance; "
+        "add them in Studio: 'about three', tolerance '5%'."
+    )
+    assert [r.element_id for r in report.flags[0].references] == ["12.8", "12.9"]
+
+
+def test_the_settings_a_text_build_drops_are_named_in_the_flag() -> None:
+    """The cited weight, attempts and show-answer rule are not written either, so the flag names each one set."""
+    data, elements = _create_numerical_data("about three")
+    component = data["sections"][0]["subsections"][0]["units"][0]["components"][-1]
+    component["problem"]["weight"] = {"value": 2, "source": create_reference_data("12.9")}
+    component["problem"]["show_answer"] = {"value": "after_attempt", "source": create_reference_data("12.9")}
+
+    report = _get_report(data, *elements, create_element("12.9", "Worth 2, shown after an attempt."))
+
+    assert report.flags[0].message.endswith(
+        "Sparkth builds its question as text without its answers, weight and show-answer setting; "
+        "add them in Studio: 'about three', weight 2, show answer after_attempt."
+    )
+    assert [r.element_id for r in report.flags[0].references] == ["12.8", "12.9", "12.9"]
 
 
 def test_the_course_writers_own_rule_decides_which_problems_are_flagged() -> None:
