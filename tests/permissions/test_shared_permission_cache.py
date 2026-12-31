@@ -3,16 +3,25 @@ Authored with LLM (Claude) assistance."""
 
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from functools import partial
 from typing import NamedTuple
 
 import pytest
 from redis.exceptions import RedisError
-from sqlalchemy import text
+from sqlalchemy import delete, event, text
+from sqlalchemy.orm import Session
+from sqlmodel import col
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.db import get_engine
-from sparkth.core.permissions.cache import cache_shared_user_permission_grants, replace_permission_cache_token
+from sparkth.core.permissions.cache import (
+    cache_shared_user_permission_grants,
+    create_permission_cache_write_in_progress_value,
+    replace_permission_cache_token,
+)
+from sparkth.core.permissions.constants import PERMISSION_CACHE_TOKEN_REPLACE_ATTEMPTS
 from sparkth.core.permissions.engine import _get_user_permission_grants_from_database
 from sparkth.core.permissions.grants import delete_grants_at_object
 from sparkth.core.permissions.groups import delete_group
@@ -48,6 +57,9 @@ from sparkth.lib.testing import (
 
 # The Redis key of the permission cache token.
 TOKEN_KEY = "permissions:permission_cache_token"
+
+# The write-in-progress value, stored at the key of the token while a permission grant write commits.
+WRITE_IN_PROGRESS = "write-in-progress"
 
 # A permission cache token that no session created.
 OTHER_TOKEN = "0" * 32
@@ -283,6 +295,40 @@ async def _get_permission_grants_then_revoke(user_id: int | None, session: Async
         await revoke_role(user_id, "reader", GLOBAL, None, writer)
         await writer.commit()
     return permission_grants
+
+
+def _record_token_key(recorded: list[tuple[str, int | None]], redis: FakeRedis, _session: Session) -> None:
+    """Record what the key of the permission cache token holds, and the TTL it was stored with.
+
+    Args:
+        recorded: The list the value and its TTL are added to.
+        redis: The in-memory Redis to read.
+        _session: The session that commits, which this code does not read.
+    """
+    recorded.append((redis.store[TOKEN_KEY], redis.ttls[TOKEN_KEY]))
+
+
+@contextmanager
+def _record_token_key_at_each_commit(session: AsyncSession, redis: FakeRedis) -> Iterator[list[tuple[str, int | None]]]:
+    """Record what the key of the permission cache token holds, with its TTL, at each commit of a session.
+
+    - Commits are recorded while the block is open. The listener is removed when the block exits.
+    - The record is made once the rows are committed and before the after-commit handlers run.
+
+    Args:
+        session: The session whose commits are recorded.
+        redis: The in-memory Redis to read.
+
+    Yields:
+        The list that receives one value and its TTL per commit, in order.
+    """
+    recorded: list[tuple[str, int | None]] = []
+    listener = partial(_record_token_key, recorded, redis)
+    event.listen(session.sync_session, "after_commit", listener)
+    try:
+        yield recorded
+    finally:
+        event.remove(session.sync_session, "after_commit", listener)
 
 
 async def test_a_second_session_answers_without_a_permission_grant_query(
@@ -851,7 +897,8 @@ async def test_a_failing_token_replacement_does_not_fail_the_commit(
         await assign_role_to_user("reader", user.id, GLOBAL, None, writer)
         await writer.commit()
 
-    assert TOKEN_KEY in failing_redis.failed_set_keys
+    # The write-in-progress value is refused once, then each attempt to replace the token.
+    assert failing_redis.failed_set_keys.count(TOKEN_KEY) == 1 + PERMISSION_CACHE_TOKEN_REPLACE_ATTEMPTS
     assert failing_redis.store[TOKEN_KEY] == OTHER_TOKEN
     assert (await _get_check_on_new_session(user)).answer is True
 
@@ -916,3 +963,102 @@ async def test_a_commit_that_wrote_permission_grants_replaces_the_token_when_the
         await writer.commit()
 
     assert fake_redis.store[TOKEN_KEY] != OTHER_TOKEN
+
+
+async def test_a_marked_commit_stores_the_write_in_progress_value_before_each_commit(
+    session: AsyncSession, shared_cache: FakeRedis
+) -> None:
+    user = await make_user(session, "alice")
+    role = await make_role(session, "reader", [GROUP_READ.name])
+    await session.commit()
+
+    async with session_scope() as writer:
+        with _record_token_key_at_each_commit(writer, shared_cache) as recorded:
+            await add_role_assignment(writer, user, role, GLOBAL.name, None)
+            await writer.commit()
+            await writer.commit()
+
+    assert recorded == [(WRITE_IN_PROGRESS, 5), (WRITE_IN_PROGRESS, 5)]
+    assert shared_cache.store[TOKEN_KEY] != WRITE_IN_PROGRESS
+
+
+async def test_a_statement_that_writes_permission_grants_stores_the_write_in_progress_value_before_the_commit(
+    session: AsyncSession, shared_cache: FakeRedis
+) -> None:
+    user = await make_user_with_permissions(session, [GROUP_READ.name])
+
+    async with session_scope() as writer:
+        with _record_token_key_at_each_commit(writer, shared_cache) as recorded:
+            await writer.exec(delete(RoleAssignment).where(col(RoleAssignment.user_id) == user.id))
+            await writer.commit()
+
+    assert recorded == [(WRITE_IN_PROGRESS, 5)]
+    assert shared_cache.store[TOKEN_KEY] != WRITE_IN_PROGRESS
+
+
+async def test_a_check_reads_the_database_while_a_write_is_in_progress(
+    session: AsyncSession, shared_cache: FakeRedis
+) -> None:
+    user = await make_user_with_permissions(session, [GROUP_READ.name])
+    await _get_check_on_new_session(user)
+    forged_entry = json.dumps({"permission_cache_token": WRITE_IN_PROGRESS, "permission_grants": {}})
+    shared_cache.store[TOKEN_KEY] = WRITE_IN_PROGRESS
+    shared_cache.store[_get_entry_key(user.id)] = forged_entry
+
+    first = await _get_check_on_new_session(user)
+    second = await _get_check_on_new_session(user)
+
+    assert (first, second) == (CheckResult(True, 1), CheckResult(True, 1))
+    assert shared_cache.store[TOKEN_KEY] == WRITE_IN_PROGRESS
+    assert shared_cache.store[_get_entry_key(user.id)] == forged_entry
+
+
+async def test_a_revoked_user_is_refused_after_a_writer_that_stopped_before_the_replacement(
+    session: AsyncSession, shared_cache: FakeRedis
+) -> None:
+    user = await make_user_with_permissions(session, [GROUP_READ.name])
+    await _get_check_on_new_session(user)
+    first_token = shared_cache.store[TOKEN_KEY]
+    assert user.id is not None
+    await create_permission_cache_write_in_progress_value()
+    assert (shared_cache.store[TOKEN_KEY], shared_cache.ttls[TOKEN_KEY]) == (WRITE_IN_PROGRESS, 5)
+    await _revoke_outside_sparkth(user.id)
+    # The in-memory Redis expires nothing, so the test removes the expired value itself.
+    del shared_cache.store[TOKEN_KEY]
+
+    result = await _get_check_on_new_session(user)
+
+    assert result.answer is False
+    assert shared_cache.store[TOKEN_KEY] not in (WRITE_IN_PROGRESS, first_token)
+
+
+async def test_a_refused_write_in_progress_value_does_not_fail_the_commit(
+    session: AsyncSession, shared_cache_enabled: None, failing_redis: FailingRedis
+) -> None:
+    user = await make_user(session, "alice")
+    await make_role(session, "reader", [GROUP_READ.name])
+    await session.commit()
+    assert user.id is not None
+    failing_redis.store[TOKEN_KEY] = OTHER_TOKEN
+    failing_redis.set_failures_left = 1
+
+    async with session_scope() as writer:
+        await assign_role_to_user("reader", user.id, GLOBAL, None, writer)
+        await writer.commit()
+
+    assert failing_redis.store[TOKEN_KEY] not in (OTHER_TOKEN, WRITE_IN_PROGRESS)
+    assert (await _get_check_on_new_session(user)).answer is True
+
+
+@pytest.mark.usefixtures("shared_cache_enabled")
+async def test_a_commit_that_wrote_no_permission_grant_stores_no_write_in_progress_value(
+    session: AsyncSession, recording_redis: RecordingRedis
+) -> None:
+    await make_user_with_permissions(session, [GROUP_READ.name])
+    recording_redis.calls.clear()
+
+    async with session_scope() as writer:
+        await make_user(writer, "bob")
+        await writer.commit()
+
+    assert recording_redis.calls == []

@@ -396,7 +396,8 @@ soon a change takes effect depends on how it was made:
 - To change roles or groups in your own code, use the functions in `sparkth.lib.permissions` or the database models,
   never raw SQL. Sparkth does not notice raw SQL, so users keep their old permissions for a while.
 - When Redis is down or slow, a check reads the database, so no request fails. A check waits up to one second for
-  a Redis that does not answer.
+  a Redis that does not answer. A change to roles or groups waits up to two seconds, and its database transaction
+  stays open for the first half second.
 - Set `PERMISSION_CACHE_TTL_SECONDS=0` to make a process read permissions from the database only. The process still
   needs Redis when it changes roles or groups, to tell the other processes to stop using the old permissions. Without
   Redis the change is saved, but those processes can keep the old permissions until their
