@@ -9,20 +9,20 @@ preview and finding the new course in your LMS.
 
 - Connect Google Drive: see [Resources](resources.md#connect-your-drive). If Sparkth cannot read your Google Docs,
   ask your administrator to check that Sparkth is set up for them.
-- Turn on **Storyboards** and the plugin of the LMS you build in in [Settings](plugins.md). Open edX is the only LMS
-  that can build from a storyboard today. Its details are listed in [Publish to your LMS](publish-to-lms.md).
+- Turn on **Storyboards** and your LMS's plugin in [Settings](plugins.md). Open edX is the only LMS that can build
+  from a storyboard. Its details are listed in [Publish to your LMS](publish-to-lms.md).
 - You need an [AI key](ai-keys.md) selected in Compose, as for any [course made in Compose](create-course.md).
 
 ## Attach your storyboards
 
 1. Open **Compose** from the sidebar.
-2. Click the paperclip icon next to the message box.
+2. Click the paperclip icon next to the message box to open the attach menu.
 3. Choose **Create from storyboard**.
-4. Paste the links of your storyboard Google Docs, one per line.
+4. Paste the links of your storyboard Google Docs in **Storyboard links**, one per line.
 5. Click **Attach**.
 
 The links you attach are counted above the message box, and you can attach the storyboards of one course together.
-A link Sparkth cannot read stays out, and the picker says why:
+A link Sparkth cannot read stays out, and the picker says why.
 
 <!-- TODO(screenshot): docs/img/user-guide/storyboard-attach.png. Capture the Create from storyboard picker with one
 valid link and one link that shows an error (use a test account and test document names). Then replace this comment
@@ -53,7 +53,7 @@ shows what the course will hold:
 - **Read as instructions to Sparkth**: the parts of your storyboard that Sparkth took as instructions to itself, such
   as "reuse the intro", and did not put in the course.
 - **Flags to review**: what you must settle, such as a missing answer, an unclear date or an activity the LMS cannot
-  build. Each flag is marked as missing, ambiguous, unsupported, a conflict or destructive.
+  build. Each flag is marked **Missing**, **Ambiguous**, **Unsupported**, **Conflict** or **Destructive**.
 - **Left out of the course**: the parts a flag keeps out of the course for now.
 
 <!-- TODO(screenshot): docs/img/user-guide/storyboard-preview.png. Capture the Course preview card for a small sample
@@ -77,7 +77,7 @@ Sparkth creates a new course run in Open edX. It is a draft that nothing has pub
 
 - Only staff can see its content.
 - It is hidden from the course catalog and from its About page.
-- Enrolment is by invitation only.
+- Enrollment is by invitation only.
 
 1. Open the link Compose gives you. It opens the course in Studio, the Open edX place where you edit courses.
 2. Settle each flagged item, and add the parts the preview listed under **Left out of the course**.
@@ -93,14 +93,14 @@ comments in a Google Doc.
 
 ## What you see
 
-| Message or status                                                                                         | What to do                                                                    |
-|-----------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------|
-| "Sparkth cannot read this link. It can read links from: Google Docs."                                     | Paste a link from one of the sources listed.                                  |
-| "Connect Google Docs to attach this link."                                                                | Connect Google Drive in [Resources](resources.md#connect-your-drive).         |
-| "Sparkth cannot read this link from Google Docs. Check that you have access to it."                       | Open the link in your browser, and ask the owner to share it with you.        |
+| Message or status                                                                                                      | What to do                                                                    |
+|------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------|
+| "Sparkth cannot read this link. It can read links from: Google Docs."                                                  | Paste a link from one of the sources listed.                                  |
+| "Connect Google Docs to attach this link."                                                                             | Connect Google Drive in [Resources](resources.md#connect-your-drive).         |
+| "Sparkth cannot read this link from Google Docs. Check that you have access to it."                                    | Open the link in your browser, and ask the owner to share it with you.        |
 | "This link is not a Google Docs file, so Sparkth cannot read it. Save a copy as Google Docs, then paste the new link." | Open the file in Google Docs, save a copy as a Google Doc and paste its link. |
-| "The preview couldn't be loaded."                                                                         | Ask Compose to plan the course again.                                         |
-| **Created**                                                                                               | Nothing: the part is in the course as planned.                                |
-| **Created, differs from the plan**                                                                        | Check the part in Studio, and correct it there.                               |
-| **Written, not verified**                                                                                 | Check the part in Studio.                                                     |
-| **Failed**                                                                                                | Add the part in Studio.                                                       |
+| "The preview couldn't be loaded."                                                                                      | Ask Compose to plan the course again.                                         |
+| **Created**                                                                                                            | Nothing: the part is in the course as planned.                                |
+| **Created, differs from the plan**                                                                                     | Check the part in Studio, and correct it there.                               |
+| **Written, not verified**                                                                                              | Check the part in Studio.                                                     |
+| **Failed**                                                                                                             | Add the part in Studio.                                                       |
