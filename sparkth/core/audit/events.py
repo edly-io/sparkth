@@ -489,7 +489,8 @@ class LmsUserMappingDeletedAuditEvent(MutationAuditEvent):
     """A mapping between a Sparkth user and an LMS user was soft-deleted.
 
     ``target`` is the Sparkth user; ``change.old`` carries ``plugin_name``, ``identity_kind`` and
-    ``lms_user_mapping_id``.
+    ``lms_user_mapping_id``. The actor can differ from ``target``, as when another user's create soft-deletes the
+    mapping of a deleted user.
     """
 
     event_type: ClassVar[str] = "lms_user_mapping.deleted"
