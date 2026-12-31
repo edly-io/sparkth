@@ -1,6 +1,6 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 
 import type { ChangeSetPreview } from "@/plugins/storyboard/src/client";
 import { HtmlPreview } from "@/plugins/storyboard/src/components/ui/HtmlPreview";
@@ -11,6 +11,7 @@ type Problem = NonNullable<ChangeSetPreview["changes"][number]["problem"]>;
 /** A problem's question, answers and settings. */
 export function ProblemPreview({ problem }: { problem: Problem }) {
   const t = useTranslations("storyboard.preview");
+  const format = useFormatter();
   // Keys must stay literal t("...") calls: i18n-check only traces literal calls.
   const showAnswerTexts = {
     always: t("showAnswerAlways"),
@@ -19,8 +20,19 @@ export function ProblemPreview({ problem }: { problem: Problem }) {
     after_all_attempts: t("showAnswerAfterAllAttempts"),
     never: t("showAnswerNever"),
   };
+  // Keys must stay literal t("...") calls: i18n-check only traces literal calls.
+  const kindTexts = {
+    single_select: t("problemKindSingleSelect"),
+    multiple_select: t("problemKindMultipleSelect"),
+    dropdown: t("problemKindDropdown"),
+    text_input: t("problemKindTextInput"),
+    numerical_input: t("problemKindNumericalInput"),
+    drag_and_drop: t("problemKindDragAndDrop"),
+  };
+  const zoneTitles = new Map(problem.zones.map((zone) => [zone.key, zone.title]));
   return (
     <div className="space-y-2">
+      <Line label={t("problemKind")} value={kindTexts[problem.kind]} />
       <HtmlPreview html={problem.stem_html} />
       {problem.options.length > 0 && (
         <ul className="space-y-1 pl-5">
@@ -68,7 +80,12 @@ export function ProblemPreview({ problem }: { problem: Problem }) {
           <Caption>{t("items")}</Caption>
           <ul className="list-disc pl-5 text-sm">
             {problem.items.map((item, index) => (
-              <li key={index}>{item.text}</li>
+              <li key={index}>
+                {t("itemZones", {
+                  item: item.text,
+                  zones: format.list(item.zone_keys.map((key) => zoneTitles.get(key) ?? key)),
+                })}
+              </li>
             ))}
           </ul>
         </div>

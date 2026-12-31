@@ -121,9 +121,21 @@ function OutlineNode({ change, changes, statuses }: OutlineProps & { change: Cha
   const t = useTranslations("storyboard.preview");
   const isComponent =
     change.kind === "text" || change.kind === "video" || change.kind === "problem";
+  // Keys must stay literal t("...") calls: i18n-check only traces literal calls.
+  const kindTexts: Partial<Record<Change["kind"], string>> = {
+    section: t("kindSection"),
+    subsection: t("kindSubsection"),
+    unit: t("kindUnit"),
+    text: t("kindText"),
+    video: t("kindVideo"),
+    problem: t("kindProblem"),
+  };
   return (
     <li className="space-y-1">
       <p className="flex items-center gap-2 text-sm font-medium">
+        <span className="text-xs font-normal uppercase text-neutral-500 dark:text-neutral-400">
+          {kindTexts[change.kind]}
+        </span>
         <span>{change.title || t("untitled")}</span>
         <StatusBadge status={statuses[change.node_key]} />
       </p>

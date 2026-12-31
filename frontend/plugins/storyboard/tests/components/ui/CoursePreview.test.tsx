@@ -257,6 +257,68 @@ describe("CoursePreview", () => {
     expect(screen.queryByText(/Graded as:/)).toBeNull();
   });
 
+  it("labels each node with its kind", async () => {
+    const preview = createPreview();
+    preview.changes.push(
+      createChange({
+        node_key: "v1",
+        kind: "video",
+        title: "Watch",
+        parent_key: "u1",
+        position: 2,
+        html: '<iframe src="https://www.youtube.com/embed/abc" title="Watch"></iframe>',
+      }),
+    );
+    reply(preview);
+    renderPreview();
+
+    const outline = within(await screen.findByRole("region", { name: "Outline" }));
+    expect(outline.getByText("Section", { selector: "span" })).toBeInTheDocument();
+    expect(outline.getByText("Subsection", { selector: "span" })).toBeInTheDocument();
+    expect(outline.getByText("Unit", { selector: "span" })).toBeInTheDocument();
+    expect(outline.getByText("Text", { selector: "span" })).toBeInTheDocument();
+    expect(outline.getByText("Video", { selector: "span" })).toBeInTheDocument();
+    expect(outline.getByText("Problem", { selector: "span" })).toBeInTheDocument();
+  });
+
+  it("shows the kind of each problem", async () => {
+    reply(createPreview());
+    renderPreview();
+
+    expect(await screen.findByText("Problem type: Single select")).toBeInTheDocument();
+  });
+
+  it("shows which zone each drag and drop item goes in", async () => {
+    const preview = createPreview();
+    preview.changes.push(
+      createChange({
+        node_key: "p3",
+        kind: "problem",
+        title: "Sort",
+        parent_key: "u1",
+        position: 2,
+        problem: createProblem({
+          kind: "drag_and_drop",
+          stem_html: "<p>Place the pieces</p>",
+          zones: [
+            { key: "centre", title: "Centre" },
+            { key: "edge", title: "Edge" },
+          ],
+          items: [
+            { text: "Knight", zone_keys: ["centre"] },
+            { text: "Rook", zone_keys: ["centre", "edge"] },
+          ],
+        }),
+      }),
+    );
+    reply(preview);
+    renderPreview();
+
+    expect(await screen.findByText("Problem type: Drag and drop")).toBeInTheDocument();
+    expect(screen.getByText("Knight → Centre")).toBeInTheDocument();
+    expect(screen.getByText("Rook → Centre and Edge")).toBeInTheDocument();
+  });
+
   it("shows a problem's options with the correct answer and feedback", async () => {
     reply(createPreview());
     renderPreview();
