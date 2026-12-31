@@ -56,6 +56,7 @@ function createPreview(overrides: Partial<ChangeSetPreview> = {}): ChangeSetPrev
         course_details: {
           start: { value: "2027-01-10T09:00:00+05:00", source_text: "Starts 10 January, 9am PKT" },
           pacing: "self_paced",
+          pacing_source_text: "Learn at your own pace",
           language: { value: "English", source_text: "Taught in English" },
         },
       }),
@@ -96,6 +97,7 @@ function createPreview(overrides: Partial<ChangeSetPreview> = {}): ChangeSetPrev
               text: "Knight",
               html: "<p>Knight</p>",
               correct: true,
+              correct_source_text: "Answer: the knight",
               feedback_html: "<p>Well done</p>",
             },
             { text: "Bishop", html: "<p>Bishop</p>", correct: false, feedback_html: null },
@@ -111,8 +113,10 @@ function createPreview(overrides: Partial<ChangeSetPreview> = {}): ChangeSetPrev
         node_key: "grading",
         kind: "grading_policy",
         grading: {
-          assignment_types: [{ name: "Homework", weight: 40, drop_count: 1 }],
-          cutoffs: [{ label: "Pass", minimum: 60 }],
+          assignment_types: [
+            { name: "Homework", weight: 40, weight_source_text: "Homework is 40%", drop_count: 1 },
+          ],
+          cutoffs: [{ label: "Pass", minimum: 60, minimum_source_text: "60 to pass" }],
         },
       }),
     ],
@@ -325,6 +329,7 @@ describe("CoursePreview", () => {
 
     const knight = (await screen.findByText("Knight")).closest("li")!;
     expect(within(knight).getByText("Correct answer")).toBeInTheDocument();
+    expect(within(knight).getByText("from: Answer: the knight")).toBeInTheDocument();
     expect(within(knight).getByText("Well done")).toBeInTheDocument();
     const bishop = screen.getByText("Bishop").closest("li")!;
     expect(within(bishop).queryByText("Correct answer")).toBeNull();
@@ -356,6 +361,7 @@ describe("CoursePreview", () => {
           stem_html: "<p>Root of 16?</p>",
           answers: [{ text: "4" }, { text: "four" }],
           tolerance: "0.5",
+          tolerance_source_text: "give or take 0.5",
         }),
       }),
     );
@@ -365,6 +371,7 @@ describe("CoursePreview", () => {
     expect(await screen.findByText("Accepted answers")).toBeInTheDocument();
     expect(screen.getByText("four")).toBeInTheDocument();
     expect(screen.getByText("Tolerance: 0.5")).toBeInTheDocument();
+    expect(screen.getByText("from: give or take 0.5")).toBeInTheDocument();
   });
 
   it("shows each setting with the text it was read from", async () => {
@@ -376,6 +383,7 @@ describe("CoursePreview", () => {
     expect(settings.getByText("Language: English")).toBeInTheDocument();
     expect(settings.getByText("from: Taught in English")).toBeInTheDocument();
     expect(settings.getByText("Pacing: Self-paced")).toBeInTheDocument();
+    expect(settings.getByText("from: Learn at your own pace")).toBeInTheDocument();
   });
 
   it("shows a date with its time zone", async () => {
@@ -394,6 +402,8 @@ describe("CoursePreview", () => {
     expect(grading.getByText("Homework: 40% of the grade")).toBeInTheDocument();
     expect(grading.getByText("Drops the lowest score")).toBeInTheDocument();
     expect(grading.getByText("Pass: 60% or more")).toBeInTheDocument();
+    expect(grading.getByText("from: Homework is 40%")).toBeInTheDocument();
+    expect(grading.getByText("from: 60 to pass")).toBeInTheDocument();
   });
 
   it("lists the elements read as instructions to Sparkth", async () => {

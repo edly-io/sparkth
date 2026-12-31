@@ -4,7 +4,12 @@ import { useFormatter, useTranslations } from "next-intl";
 
 import type { ChangeSetPreview } from "@/plugins/storyboard/src/client";
 import { HtmlPreview } from "@/plugins/storyboard/src/components/ui/HtmlPreview";
-import { Caption, HtmlList, Line } from "@/plugins/storyboard/src/components/ui/PreviewParts";
+import {
+  Caption,
+  HtmlList,
+  Line,
+  Source,
+} from "@/plugins/storyboard/src/components/ui/PreviewParts";
 
 type Problem = NonNullable<ChangeSetPreview["changes"][number]["problem"]>;
 
@@ -44,6 +49,12 @@ export function ProblemPreview({ problem }: { problem: Problem }) {
                   {t("correct")}
                 </span>
               )}
+              {option.correct_source_text && (
+                <>
+                  {" "}
+                  <Source text={option.correct_source_text} />
+                </>
+              )}
               {option.feedback_html && (
                 <div className="ml-2 border-l border-neutral-300 pl-2 dark:border-neutral-600">
                   <Caption>{t("feedback")}</Caption>
@@ -64,7 +75,13 @@ export function ProblemPreview({ problem }: { problem: Problem }) {
           </ul>
         </div>
       )}
-      {problem.tolerance && <Line label={t("tolerance")} value={problem.tolerance} />}
+      {problem.tolerance && (
+        <Line
+          label={t("tolerance")}
+          value={problem.tolerance}
+          source={problem.tolerance_source_text ?? undefined}
+        />
+      )}
       {problem.zones.length > 0 && (
         <div>
           <Caption>{t("zones")}</Caption>

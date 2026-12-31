@@ -10,7 +10,7 @@ import type { ProposedCallViewProps } from "@/plugins/compose/lib";
 import { getChangeSet } from "@/plugins/storyboard/src/client";
 import type { ChangeSetPreview } from "@/plugins/storyboard/src/client";
 import { HtmlPreview } from "@/plugins/storyboard/src/components/ui/HtmlPreview";
-import { Caption, Line } from "@/plugins/storyboard/src/components/ui/PreviewParts";
+import { Caption, Line, Source } from "@/plugins/storyboard/src/components/ui/PreviewParts";
 import { ProblemPreview } from "@/plugins/storyboard/src/components/ui/ProblemPreview";
 import { useDateText } from "@/plugins/storyboard/src/dates";
 
@@ -217,7 +217,13 @@ function SettingsView({ details }: { details: Details }) {
           <Line key={label} label={label} value={text.value} source={text.source_text} />
         ) : null,
       )}
-      {details.pacing && <Line label={t("settingPacing")} value={pacingTexts[details.pacing]} />}
+      {details.pacing && (
+        <Line
+          label={t("settingPacing")}
+          value={pacingTexts[details.pacing]}
+          source={details.pacing_source_text ?? undefined}
+        />
+      )}
     </div>
   );
 }
@@ -230,6 +236,12 @@ function GradingView({ grading }: { grading: Grading }) {
       {grading.assignment_types.map((type) => (
         <li key={type.name}>
           <span>{t("assignmentType", { name: type.name, weight: type.weight })}</span>
+          {type.weight_source_text && (
+            <>
+              {" "}
+              <Source text={type.weight_source_text} />
+            </>
+          )}
           {type.drop_count > 0 && (
             <>
               {" "}
@@ -241,7 +253,15 @@ function GradingView({ grading }: { grading: Grading }) {
         </li>
       ))}
       {grading.cutoffs.map((cutoff) => (
-        <li key={cutoff.label}>{t("cutoff", { label: cutoff.label, minimum: cutoff.minimum })}</li>
+        <li key={cutoff.label}>
+          <span>{t("cutoff", { label: cutoff.label, minimum: cutoff.minimum })}</span>
+          {cutoff.minimum_source_text && (
+            <>
+              {" "}
+              <Source text={cutoff.minimum_source_text} />
+            </>
+          )}
+        </li>
       ))}
     </ul>
   );
