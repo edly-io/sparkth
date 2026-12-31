@@ -2858,6 +2858,65 @@ def test_the_due_date_of_an_assessment_step_without_a_time_is_set_at_the_end_of_
     ]
 
 
+def _create_open_response_elements_with(replacement: StoryboardElement) -> list[StoryboardElement]:
+    """Create the open response elements with the element that has the replacement's id replaced."""
+    return [replacement if e.id == replacement.id else e for e in create_open_response_elements()]
+
+
+def _create_linked_element(element_id: str) -> StoryboardElement:
+    """Create an element whose text holds a link to the style guide."""
+    runs = (TextRun("See the "), TextRun("style guide", link="https://e.org/style"), TextRun("."))
+    return create_element(element_id, runs=runs)
+
+
+@pytest.mark.parametrize(("element_id", "where"), [("12.11", "criterion prompt"), ("12.14", "option explanation")])
+def test_a_link_in_a_rubric_text_is_flagged_as_kept_as_text_only(element_id: str, where: str) -> None:
+    """FC1, FC2, F2: the rubric is plain text in the course, so a link keeps its words and loses its address."""
+    elements = _create_open_response_elements_with(_create_linked_element(element_id))
+
+    report = _get_report(create_open_response_outline_data(), *elements)
+
+    assert report.errors == (), where
+    assert [(f.kind, f.severity, f.node_key, f.kept_node_key) for f in report.flags] == [
+        (FlagKind.UNSUPPORTED, FlagSeverity.REVIEW_LATER, None, "open-response-1")
+    ]
+    assert report.flags[0].message == (
+        f"The link 'style guide' of element {element_id} is kept as text only: https://e.org/style"
+    )
+    assert [r.element_id for r in report.flags[0].references] == [element_id]
+
+
+def test_a_link_in_the_prompt_of_an_open_response_is_not_flagged() -> None:
+    """F2: the positive control of the test above: the prompt is HTML in the course, so its link is kept."""
+    elements = _create_open_response_elements_with(_create_linked_element("12.7"))
+
+    assert _get_report(create_open_response_outline_data(), *elements).flags == ()
+
+
+def test_a_link_that_a_rubric_excerpt_leaves_out_is_not_flagged_as_kept_as_text() -> None:
+    """F2: only a link in the placed text is kept as text; one the excerpt leaves out has its own error."""
+    data = create_open_response_outline_data()
+    prompt = get_open_response_data(data)["criteria"][0]["prompt"]
+    prompt[0] = {"element_id": "12.11", "excerpt": "See the"}
+    elements = _create_open_response_elements_with(_create_linked_element("12.11"))
+
+    report = _get_report(data, *elements)
+
+    assert not any("kept as text only" in f.message for f in report.flags)
+
+
+def test_a_link_in_a_section_title_is_flagged_as_kept_as_text_only() -> None:
+    """F2: every plain text of the course drops a link's address, such as a title."""
+    data = create_outline_data()
+    data["sections"][0]["title"] = create_reference_data("12.7")
+
+    report = _get_report(data, _create_linked_element("12.7"))
+
+    assert [f.message for f in report.flags] == [
+        "The link 'style guide' of element 12.7 is kept as text only: https://e.org/style"
+    ]
+
+
 def test_a_points_value_the_source_does_not_write_is_an_error() -> None:
     """FC7: the points of an option are cited values, so a number the element does not write is refused."""
     data = create_open_response_outline_data()

@@ -1775,6 +1775,30 @@ def _get_link_flags(context: _Context) -> list[StoryboardFlag]:
     ]
 
 
+def _get_plain_link_flags(context: _Context) -> list[StoryboardFlag]:
+    """Get a flag for each web link in text the course holds as plain text, which keeps the words and drops the address.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        An `unsupported` flag for each such link, which keeps the node that holds it; one for each link and node.
+    """
+    flags: dict[tuple[str | None, str], StoryboardFlag] = {}
+    for placement in context.placements:
+        if not placement.is_plain:
+            continue
+        key = None if placement.node is None else placement.node.key
+        for element_id, span in _get_covered(placement.reference, context.elements):
+            for run, start, end in _get_run_ranges(context.elements[element_id]):
+                if run.link is None or not is_web_link(run.link) or not _is_overlapping((start, end), span):
+                    continue
+                message = f"The link '{run.text}' of element {element_id} is kept as text only: {run.link}"
+                reference = ElementReference(element_id=element_id)
+                flags.setdefault((key, message), _create_flag(FlagKind.UNSUPPORTED, message, [reference], None, key))
+    return list(flags.values())
+
+
 def _get_unembeddable_video_flags(context: _Context) -> list[StoryboardFlag]:
     """Get a flag for each video component whose element is not a YouTube video, so Sparkth inserts a link or text.
 
@@ -1967,6 +1991,7 @@ _FLAG_RULES = (
     _get_placeholder_title_flags,
     _get_suggestion_flags,
     _get_link_flags,
+    _get_plain_link_flags,
     _get_unread_part_flags,
     _get_empty_unit_flags,
 )
@@ -1988,8 +2013,8 @@ def get_fidelity_report(
     - Flags are what the author reviews later: placements out of order by instruction,
       problems that lack an answer or that the writer cannot grade, open responses that name no file types,
       rubric labels Sparkth cuts, choices that lose the tick that marks the answer, empty units, dates without a
-      time zone, placeholder titles, unaccepted suggestions, links that are not web links, and parts the reader
-      could not read.
+      time zone, placeholder titles, unaccepted suggestions, links that are not web links, links in text kept as
+      plain text, and parts the reader could not read.
       A flag that names a component with `node_key` leaves that component out: a problem kind the writer cannot
       create, a drag and drop problem with images, or text the LMS cannot store. A video that is not on YouTube is
       kept as a link, or as its text when it has no web link.
