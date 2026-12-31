@@ -224,6 +224,39 @@ describe("CoursePreview", () => {
     expect(titles).toEqual(["Zero first", "Opening"]);
   });
 
+  it("shows a section's release and a subsection's due date and grading with their sources", async () => {
+    const preview = createPreview();
+    preview.changes[1].schedule = {
+      start: { value: "2027-02-01T08:00:00Z", source_text: "Opens on 1 February" },
+    };
+    preview.changes[2].schedule = {
+      due: { value: "2027-03-01T17:30:00+05:00", source_text: "Due 1 March, 5:30pm" },
+      graded_as: { value: "Homework", source_text: "Counts as homework" },
+    };
+    reply(preview);
+    renderPreview();
+
+    const section = (await screen.findByText("Opening")).closest("li")!;
+    expect(within(section).getByText(/Released: Feb 1, 2027, 8:00\sAM UTC/)).toBeInTheDocument();
+    expect(within(section).getByText("from: Opens on 1 February")).toBeInTheDocument();
+    const subsection = screen.getByText("Basics").closest("li")!;
+    expect(
+      within(subsection).getByText(/Due: Mar 1, 2027, 5:30\sPM UTC\+05:00/),
+    ).toBeInTheDocument();
+    expect(within(subsection).getByText("from: Due 1 March, 5:30pm")).toBeInTheDocument();
+    expect(within(subsection).getByText("Graded as: Homework")).toBeInTheDocument();
+    expect(within(subsection).getByText("from: Counts as homework")).toBeInTheDocument();
+  });
+
+  it("shows no schedule for a node without one", async () => {
+    reply(createPreview());
+    renderPreview();
+
+    await screen.findByText("Opening");
+    expect(screen.queryByText(/Released:/)).toBeNull();
+    expect(screen.queryByText(/Graded as:/)).toBeNull();
+  });
+
   it("shows a problem's options with the correct answer and feedback", async () => {
     reply(createPreview());
     renderPreview();

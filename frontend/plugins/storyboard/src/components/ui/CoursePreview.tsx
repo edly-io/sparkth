@@ -85,6 +85,37 @@ interface OutlineProps {
   statuses: ChangeSetPreview["block_statuses"];
 }
 
+/** When a section or subsection is released and due, and what it is graded as, each with its source text. */
+function ScheduleView({ schedule }: { schedule: NonNullable<Change["schedule"]> }) {
+  const t = useTranslations("storyboard.preview");
+  const getDateText = useDateText();
+  return (
+    <div className="space-y-0.5">
+      {schedule.start && (
+        <Line
+          label={t("scheduleStart")}
+          value={getDateText(schedule.start.value)}
+          source={schedule.start.source_text}
+        />
+      )}
+      {schedule.due && (
+        <Line
+          label={t("scheduleDue")}
+          value={getDateText(schedule.due.value)}
+          source={schedule.due.source_text}
+        />
+      )}
+      {schedule.graded_as && (
+        <Line
+          label={t("scheduleGradedAs")}
+          value={schedule.graded_as.value}
+          source={schedule.graded_as.source_text}
+        />
+      )}
+    </div>
+  );
+}
+
 /** One node of the outline with its status and everything under it. */
 function OutlineNode({ change, changes, statuses }: OutlineProps & { change: Change }) {
   const t = useTranslations("storyboard.preview");
@@ -96,6 +127,7 @@ function OutlineNode({ change, changes, statuses }: OutlineProps & { change: Cha
         <span>{change.title || t("untitled")}</span>
         <StatusBadge status={statuses[change.node_key]} />
       </p>
+      {change.schedule && <ScheduleView schedule={change.schedule} />}
       {isComponent ? (
         <div className="pl-3">
           {change.problem ? (
