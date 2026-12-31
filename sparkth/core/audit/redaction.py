@@ -15,7 +15,13 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from sparkth.core.audit.constants import MAX_DEPTH, MAX_ERROR_DETAIL_LENGTH, REDACTED, SECRET_KEYS
+from sparkth.core.audit.constants import (
+    MAX_DEPTH,
+    MAX_ERROR_DETAIL_LENGTH,
+    REDACTED,
+    SECRET_KEYS,
+    VALUE_BEARING_ERROR_TYPES,
+)
 
 
 def redact(payload: Mapping[str, Any]) -> dict[str, Any]:
@@ -53,22 +59,50 @@ def _walk(value: Any, depth: int) -> Any:
 _SECRET_ASSIGNMENT = re.compile(r"(?i)\b(" + "|".join(sorted(SECRET_KEYS)) + r")\b(['\"]?\s*[=:]\s*)\S+")
 
 
-def scrub_error_detail(exc: BaseException) -> str:
-    """Format ``exc`` for the ``error_detail`` column without leaking secrets.
+def get_validation_error_summary(error: ValidationError, max_errors: int | None = None) -> str:
+    """Get where and why validation failed, leaving out the values the caller sent.
 
-    The key-based payload redaction cannot see into free text, and exception
-    messages routinely echo the values it was designed to keep out: Pydantic
-    ``ValidationError`` renders the failing ``input_value``, HTTP client
-    errors carry tokenized URLs. Validation errors are re-rendered without
-    their inputs, secret-keyed assignments in any message are masked, and the
-    result is bounded to :data:`MAX_ERROR_DETAIL_LENGTH`.
+    - Each error gives its location and type, and its message when the message holds no input.
+    - The message of an error whose type repeats the input is left out.
+    - With ``max_errors``, only the first errors are given and the rest are counted.
+
+    Args:
+        error: The validation error.
+        max_errors: How many errors to give, or None for every one.
+
+    Returns:
+        The errors, separated by semicolons.
     """
-    if isinstance(exc, ValidationError):
-        message = "; ".join(
-            f"{'.'.join(str(loc) for loc in error['loc'])}: {error['msg']}"
-            for error in exc.errors(include_input=False, include_url=False)
-        )
-    else:
-        message = str(exc)
+    errors = error.errors(include_url=False, include_context=False, include_input=False)
+    shown = errors if max_errors is None else errors[:max_errors]
+    parts = []
+    for found in shown:
+        location = ".".join(str(step) for step in found["loc"]) or "input"
+        if found["type"] in VALUE_BEARING_ERROR_TYPES:
+            parts.append(f"{location} ({found['type']})")
+        else:
+            parts.append(f"{location}: {found['msg']} ({found['type']})")
+    if len(shown) < len(errors):
+        parts.append(f"and {len(errors) - len(shown)} more")
+    return "; ".join(parts)
+
+
+def scrub_error_detail(exc: BaseException) -> str:
+    """Format an exception for the ``error_detail`` column without leaking secrets.
+
+    The key-based payload redaction cannot see into free text, and exception messages routinely echo the values it
+    was designed to keep out: a validation error renders the failing input and repeats it in some messages, and HTTP
+    client errors carry tokenized URLs.
+    - A validation error is rendered without its inputs and without the messages that repeat them.
+    - Secret-keyed assignments in any message are masked.
+    - The result is bounded to the longest ``error_detail`` the table keeps.
+
+    Args:
+        exc: The exception to format.
+
+    Returns:
+        The exception's type and its message, safe to store.
+    """
+    message = get_validation_error_summary(exc) if isinstance(exc, ValidationError) else str(exc)
     message = _SECRET_ASSIGNMENT.sub(rf"\1\2{REDACTED}", message)
     return f"{type(exc).__name__}: {message}"[:MAX_ERROR_DETAIL_LENGTH]

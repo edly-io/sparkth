@@ -29,7 +29,7 @@ from langgraph.runtime import Runtime
 from langgraph.types import Command
 from pydantic import BaseModel, ValidationError
 
-from sparkth.lib.audit import ToolFailureKind, tool_failure
+from sparkth.lib.audit import ToolFailureKind, get_validation_error_summary, tool_failure
 from sparkth.lib.audit.context import AuditSource, ai_audit_context
 from sparkth.lib.audit.events import AuditModelInfo
 from sparkth.lib.audit.exceptions import AuditCaptureError
@@ -43,6 +43,7 @@ from sparkth.plugins.compose.constants import (
     APPROVAL_REQUIRED_METADATA_KEY,
     APPROVED_CALL_METADATA_KEY,
     CALL_APPROVAL_REQUIRED_NOTE,
+    MAX_REJECTION_ERRORS,
     MAX_STRUCTURED_REPLY_ATTEMPTS,
     REPORT_STEP_OUTCOME_CALLBACK_NAME,
     RETURN_MESSAGE_TO_PLANNER_CALLBACK_NAME,
@@ -74,7 +75,7 @@ from sparkth.plugins.compose.planner.structured_reply import create_structured_r
 from sparkth.plugins.compose.planner.turn_activity import TurnActivity
 from sparkth.plugins.compose.planner.types import AgentProposedCall, NonStreamedReply, OnToolFinished
 from sparkth.plugins.compose.prompt import render_system_prompt
-from sparkth.plugins.compose.rejected_calls import get_rejection_summary, record_rejected_call
+from sparkth.plugins.compose.rejected_calls import record_rejected_call
 from sparkth.plugins.compose.tools import convert_mcp_to_langchain_tool
 
 logger = get_logger(__name__)
@@ -146,15 +147,24 @@ def _get_argument_errors_or_none(request: ToolCallRequest) -> ValidationError | 
 
 
 async def _classified_tool_call(
-    request: ToolCallRequest, handler: _ToolCallHandler
+    request: ToolCallRequest, handler: _ToolCallHandler, model: AuditModelInfo
 ) -> tuple[ToolMessage | Command[Any], ToolFailureKind | None]:
-    """Run one tool call and say how it failed (None on success).
+    """Run one tool call and say how it failed.
 
-    Invalid arguments and a tool name that is not bound come back from the handler as an
-    error result, so they are a validation failure (see :func:`_rejected_call`); a tool that
-    raised is an unknown one. The model reads what a tool reported on purpose and what missing
-    settings say; of any other exception it reads only that the tool failed, and the cause is
-    logged.
+    Invalid arguments and a tool name that is not bound come back from the handler as an error result, so they are
+    a validation failure. A tool that raised is an unknown one. The model reads what a tool reported on purpose and
+    what missing settings say. Of any other exception it reads only that the tool failed, and the cause is logged.
+
+    Args:
+        request: The tool call to run.
+        handler: Runs the tool.
+        model: The model that made the call.
+
+    Returns:
+        The call's result, and how it failed or None when it did not.
+
+    Raises:
+        AuditCaptureError: A fail-closed audit write for the call could not be made.
     """
     name = request.tool_call["name"]
     try:
@@ -182,18 +192,27 @@ async def _classified_tool_call(
     if not isinstance(result, ToolMessage):
         return result, None
     if result.status == "error":
-        return await _rejected_call(request, result)
+        return await _rejected_call(request, result, model)
     return result, _reported_failure(result.content)
 
 
-async def _rejected_call(request: ToolCallRequest, rejection: ToolMessage) -> tuple[ToolMessage, ToolFailureKind]:
+async def _rejected_call(
+    request: ToolCallRequest, rejection: ToolMessage, model: AuditModelInfo
+) -> tuple[ToolMessage, ToolFailureKind]:
     """Classify a call the agent turned into an error result without the tool's own error.
 
-    LangGraph does this for an unknown tool name, for arguments that do not fit the tool's
-    schema, and for a ``ValidationError`` the handler itself raised. Only the first two are the
-    model's to fix. The rejection text repeats the call's arguments, which can be user data, so it
-    is only logged at debug level. A call rejected for its arguments is logged and recorded with
-    where and why they did not fit, but not with their values.
+    LangGraph does this for an unknown tool name, for arguments that do not fit the tool's schema, and for a
+    ``ValidationError`` the handler itself raised. Only the first two are the model's to fix.
+    - The rejection text repeats the call's arguments, which can be user data, so it is only logged at debug level.
+    - A call rejected for its arguments is logged and recorded with where and why they did not fit, not their values.
+
+    Args:
+        request: The tool call.
+        rejection: The error result the agent made of the call.
+        model: The model that made the call.
+
+    Returns:
+        The rejection, or the failed call's result when the handler raised the error, and how the call failed.
     """
     name = request.tool_call["name"]
     logger.debug("Tool '%s' rejection: %s", name, rejection.text)
@@ -204,9 +223,8 @@ async def _rejected_call(request: ToolCallRequest, rejection: ToolMessage) -> tu
     if error is None:
         logger.error("Tool '%s' raised a validation error inside its handler", name)
         return _failed_call(request), ToolFailureKind.UNKNOWN
-    summary = get_rejection_summary(error)
-    logger.warning("Tool '%s' call was rejected: %s", name, summary)
-    await record_rejected_call(name, summary)
+    logger.warning("Tool '%s' call was rejected: %s", name, get_validation_error_summary(error, MAX_REJECTION_ERRORS))
+    await record_rejected_call(name, error, model)
     return rejection, ToolFailureKind.VALIDATION
 
 
@@ -302,7 +320,7 @@ async def _chat_tool_call(
     await go.wait()
     model = _audit_model_info(cast(AuditModelInfo, request.runtime.context), request.state["messages"])
     with ai_audit_context(AuditSource.COMPOSE, model):
-        result, failure = await _classified_tool_call(request, handler)
+        result, failure = await _classified_tool_call(request, handler, model)
     if on_tool_finished is not None:
         on_tool_finished(name, failure)
     if failure is not None and isinstance(result, ToolMessage):

@@ -122,8 +122,9 @@ helper per shape keeps what gets sealed in a single place a reviewer can check.
   that object's [history](#reading-an-objects-history) lists the event too.
 
 **`error_detail` is free text, so it is the riskiest field.** Use `scrub_error_detail(exc)`, which
-strips Pydantic inputs, masks secret-keyed assignments and bounds the length, or a fixed string
-the system authored (`"incorrect password"`). Never `str(exc)`.
+strips Pydantic inputs and the validation messages that repeat them, masks secret-keyed
+assignments and bounds the length, or a fixed string the system authored (`"incorrect password"`).
+Never `str(exc)`.
 
 ## Actor, source and time come from the context
 

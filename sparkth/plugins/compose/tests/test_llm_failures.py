@@ -3,11 +3,11 @@
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
-from typing import Any
+from typing import Annotated, Any, Literal, Self
 
 import pytest
 from langchain_core.messages import AIMessage
-from pydantic import TypeAdapter
+from pydantic import BaseModel, Field, TypeAdapter, model_validator
 from sqlalchemy.exc import OperationalError
 
 from sparkth.lib.audit import ToolFailureKind
@@ -121,6 +121,73 @@ async def test_a_rejection_names_the_first_twenty_errors_and_counts_the_rest(
     assert "secret-" not in warning
 
 
+class Circle(BaseModel):
+    kind: Literal["circle"]
+
+
+class Square(BaseModel):
+    kind: Literal["square"]
+
+
+class Drawing(BaseModel):
+    shape: Annotated[Circle | Square, Field(discriminator="kind")]
+
+
+async def tool_with_a_drawing(drawing: Drawing) -> dict[str, Any]:
+    """Take a drawing of a circle or a square."""
+    return {"drawing": drawing}
+
+
+class Outline(BaseModel):
+    keys: list[str]
+
+    @model_validator(mode="after")
+    def _check_keys_are_unique(self) -> Self:
+        for key in self.keys:
+            if self.keys.count(key) > 1:
+                raise ValueError(f"node key '{key}' is used twice")
+        return self
+
+
+async def tool_with_an_outline(outline: Outline) -> dict[str, Any]:
+    """Take an outline of nodes."""
+    return {"outline": outline}
+
+
+# A rejected call for each kind of error whose message repeats a value the model sent, with that value.
+VALUE_CARRYING_REJECTIONS = [
+    pytest.param(tool_with_a_drawing, "tool_with_a_drawing", {"shape": {"kind": "hexagon-7731"}}, "shape", id="tag"),
+    pytest.param(
+        tool_with_an_outline,
+        "tool_with_an_outline",
+        {"keys": ["duplicate-key-7731", "duplicate-key-7731"]},
+        "input",
+        id="validator",
+    ),
+]
+
+
+@pytest.mark.parametrize(("handler", "tool_name", "args", "location"), VALUE_CARRYING_REJECTIONS)
+async def test_a_rejection_names_where_a_value_failed_and_never_the_value_its_message_repeats(
+    handler: Callable[..., Awaitable[dict[str, Any]]],
+    tool_name: str,
+    args: dict[str, Any],
+    location: str,
+    caplog: pytest.LogCaptureFixture,
+    audit_events: AuditEventsFetcher,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with caplog.at_level(logging.WARNING):
+        await _first_execution(handler, tool_name, args, monkeypatch)
+
+    warning = next(record.getMessage() for record in caplog.records if record.levelno == logging.WARNING)
+    (failed,) = await audit_events()
+    assert failed.error_detail is not None
+    for text in (warning, failed.error_detail):
+        assert location in text
+        assert "7731" not in text
+
+
 async def test_a_rejected_call_is_recorded_as_a_failed_tool_call_without_its_arguments(
     audit_events: AuditEventsFetcher, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -130,20 +197,30 @@ async def test_a_rejected_call_is_recorded_as_a_failed_tool_call_without_its_arg
     assert (failed.category, failed.action, failed.outcome) == ("tool", "failed", "failure")
     assert failed.tool_name == "lookup_course"
     assert failed.error_detail is not None
-    assert failed.error_detail.startswith("course_id: ")
+    assert failed.error_detail.startswith("ValidationError: course_id: ")
     assert "private-course-text" not in failed.error_detail
     assert failed.tool_args is None
 
 
-async def test_a_rejected_call_ends_no_turn_when_the_audit_store_is_down(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_a_rejected_call_fails_the_turn_when_the_audit_store_is_down(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A rejected call has no ``tool.invoked`` row, so a lost write would leave no trace of it."""
+
     async def broken_write(event: Any) -> Any:
         raise OperationalError("INSERT", {}, Exception("audit db down"))
 
     monkeypatch.setattr("sparkth.plugins.compose.rejected_calls.record_event_now", broken_write)
 
-    execution = await _first_execution(lookup_course, "lookup_course", {"course_id": "abc"}, monkeypatch)
+    with pytest.raises(OperationalError):
+        await _first_execution(lookup_course, "lookup_course", {"course_id": "abc"}, monkeypatch)
 
-    assert execution["failure"] is ToolFailureKind.VALIDATION
+
+async def test_a_rejected_call_is_recorded_with_the_model_that_made_it(
+    audit_events: AuditEventsFetcher, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _first_execution(lookup_course, "lookup_course", {"course_id": "abc"}, monkeypatch)
+
+    (failed,) = await audit_events()
+    assert (failed.model_provider, failed.model_name) == ("anthropic", "claude-sonnet-5")
 
 
 async def test_a_tool_name_that_is_not_bound_is_a_validation_failure(monkeypatch: pytest.MonkeyPatch) -> None:

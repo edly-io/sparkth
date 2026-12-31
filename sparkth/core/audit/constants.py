@@ -41,6 +41,10 @@ SECRET_KEYS = frozenset(
 # payload); the audit row needs the failure's shape, not the full payload.
 MAX_ERROR_DETAIL_LENGTH = 1000
 
+# Pydantic error types whose message repeats a value the caller sent: a tag that matched no variant, and the
+# message of a validator that raised. A validation summary names where they happened and leaves their message out.
+VALUE_BEARING_ERROR_TYPES = frozenset({"union_tag_invalid", "value_error", "assertion_error"})
+
 # Upper bound on in-flight tool runs tracked by the LangChain callback
 # handler. A run cancelled between callbacks (client disconnect, agent
 # timeout) never gets a terminal callback, so without a bound orphaned
