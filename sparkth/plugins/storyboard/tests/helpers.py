@@ -34,6 +34,9 @@ from sparkth.plugins.storyboard.models import StoryboardChangeSet, StoryboardDoc
 
 COURSE_KEY = "course-v1:Edly+P101+2026"
 
+# The colour of a yellow highlight, as Google Docs writes it.
+YELLOW = "#ffff00"
+
 
 def get_stub_external_id(link: str) -> str | None:
     """Get the link itself as the document's id, so every link is recognised."""

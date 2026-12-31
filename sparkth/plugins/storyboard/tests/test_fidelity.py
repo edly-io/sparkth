@@ -12,6 +12,7 @@ from sparkth.plugins.storyboard.lib.hooks import CourseWriter
 from sparkth.plugins.storyboard.lib.schemas import ElementReference, ProblemComponent, ProblemOption, ResolvedProblem
 from sparkth.plugins.storyboard.lib.types import FidelityReport, Storyboard, StoryboardElement, TextRun
 from sparkth.plugins.storyboard.tests.helpers import (
+    YELLOW,
     create_cell,
     create_element,
     create_outline,
@@ -1205,7 +1206,7 @@ def test_a_select_problem_with_no_correct_option_is_flagged_and_kept() -> None:
         (FlagKind.MISSING, FlagSeverity.REVIEW_LATER, None, "problem-1")
     ]
     assert report.flags[0].message == (
-        "The problem problem-1 has no correct option in the storyboard: "
+        "The problem problem-1 has no correct option that the storyboard makes clear: "
         "Sparkth builds it with none marked; mark the answer in Studio."
     )
     assert report.errors == ()
@@ -1250,7 +1251,6 @@ def test_a_problem_no_flag_leaves_out_is_still_flagged_for_its_missing_answer() 
     assert [(f.kind, f.kept_node_key) for f in report.flags] == [(FlagKind.MISSING, "problem-1")]
 
 
-_YELLOW = "#ffff00"
 _CHOICE_IDS = ("12.20", "12.21", "12.22")
 
 
@@ -1262,7 +1262,7 @@ def _create_choice_elements(*styles: dict[str, Any]) -> list[StoryboardElement]:
     ]
 
 
-def _use_select_answered_by(
+def _create_select_outline_data(
     *correct: bool, kind: str = "single_select", source_id: str | None = None
 ) -> dict[str, Any]:
     """Use a select problem of one choice per flag, each correct choice citing its own element or `source_id`."""
@@ -1287,12 +1287,12 @@ def _use_select_answered_by(
 
 
 _STEM = create_element("12.7", "Which gas do plants take in?")
-_HIGHLIGHT = {"highlight_color": _YELLOW}
+_HIGHLIGHT = {"highlight_color": YELLOW}
 
 
 def test_one_highlighted_choice_marked_correct_raises_no_flag() -> None:
     """FC6: formatting that singles out the one correct choice is a clear answer."""
-    data = _use_select_answered_by(True, False, False)
+    data = _create_select_outline_data(True, False, False)
 
     report = _get_report(data, _STEM, *_create_choice_elements(_HIGHLIGHT, {}, {}))
 
@@ -1301,59 +1301,103 @@ def test_one_highlighted_choice_marked_correct_raises_no_flag() -> None:
 
 def test_two_highlighted_choices_in_a_multiple_select_raise_no_flag() -> None:
     """FC6: several choices singled out by the same mark are a clear set."""
-    data = _use_select_answered_by(True, True, False, kind="multiple_select")
+    data = _create_select_outline_data(True, True, False, kind="multiple_select")
 
     report = _get_report(data, _STEM, *_create_choice_elements(_HIGHLIGHT, _HIGHLIGHT, {}))
 
     assert report == FidelityReport((), ())
 
 
-def test_a_correct_choice_without_the_mark_the_others_lack_is_flagged() -> None:
-    """FC6: two choices are highlighted but one is marked correct, so the formatting does not single it out."""
-    data = _use_select_answered_by(True, False, False)
+def _get_formatting_error(key: str = "problem-1") -> str:
+    return (
+        f"The formatting of problem {key} does not single out the choices marked correct: "
+        "mark no choice correct, and Sparkth flags it. If text says which choice is correct, cite that text instead."
+    )
+
+
+def test_a_correct_choice_without_the_mark_the_others_lack_is_an_error() -> None:
+    """FC6: two choices are highlighted but one is marked correct, so the guess must not reach the course."""
+    data = _create_select_outline_data(True, False, False)
 
     report = _get_report(data, _STEM, *_create_choice_elements(_HIGHLIGHT, _HIGHLIGHT, {}))
 
-    assert [(f.kind, f.severity, f.node_key, f.kept_node_key) for f in report.flags] == [
-        (FlagKind.AMBIGUOUS, FlagSeverity.REVIEW_LATER, None, "problem-1")
-    ]
-    assert report.flags[0].message == (
-        "The correct answers of problem problem-1 come from formatting that does not single them out: "
-        "check them in Studio."
-    )
-    assert [r.element_id for r in report.flags[0].references] == ["12.20", "12.21", "12.22"]
-    assert report.errors == ()
+    assert report.errors == (_get_formatting_error(),)
+    assert report.flags == ()
 
 
-def test_a_correct_choice_of_another_colour_is_flagged() -> None:
+def test_a_correct_choice_of_another_colour_is_an_error() -> None:
     """FC6: a highlight colour is a mark of its own, so a second colour on the others is not the same mark."""
-    data = _use_select_answered_by(True, True, False, kind="multiple_select")
+    data = _create_select_outline_data(True, True, False, kind="multiple_select")
 
     report = _get_report(data, _STEM, *_create_choice_elements(_HIGHLIGHT, {"highlight_color": "#00ff00"}, {}))
 
-    assert [f.kept_node_key for f in report.flags] == ["problem-1"]
+    assert report.errors == (_get_formatting_error(),)
 
 
 def test_bold_on_every_choice_singles_out_none() -> None:
     """FC6: a mark that every choice has says nothing about which is correct."""
-    data = _use_select_answered_by(True, False, False)
+    data = _create_select_outline_data(True, False, False)
 
     report = _get_report(data, _STEM, *_create_choice_elements({"bold": True}, {"bold": True}, {"bold": True}))
 
-    assert [(f.kind, f.kept_node_key) for f in report.flags] == [(FlagKind.AMBIGUOUS, "problem-1")]
+    assert report.errors == (_get_formatting_error(),)
 
 
-def test_a_correct_choice_with_no_formatting_at_all_is_flagged() -> None:
-    data = _use_select_answered_by(True, False, False)
+def test_a_correct_choice_with_no_formatting_at_all_is_an_error() -> None:
+    data = _create_select_outline_data(True, False, False)
 
     report = _get_report(data, _STEM, *_create_choice_elements({}, {}, {}))
 
-    assert [(f.kind, f.kept_node_key) for f in report.flags] == [(FlagKind.AMBIGUOUS, "problem-1")]
+    assert report.errors == (_get_formatting_error(),)
+
+
+def test_the_same_problem_with_no_correct_choice_is_flagged_not_refused() -> None:
+    """FC6: the fix the error asks for. Sparkth builds the problem with no answer and flags it, once."""
+    data = _create_select_outline_data(False, False, False)
+
+    report = _get_report(data, _STEM, *_create_choice_elements(_HIGHLIGHT, _HIGHLIGHT, {}))
+
+    assert report.errors == ()
+    assert [(f.kind, f.severity, f.kept_node_key) for f in report.flags] == [
+        (FlagKind.MISSING, FlagSeverity.REVIEW_LATER, "problem-1")
+    ]
+    assert report.flags[0].message == (
+        "The problem problem-1 has no correct option that the storyboard makes clear: "
+        "Sparkth builds it with none marked; mark the answer in Studio."
+    )
+
+
+def test_one_choice_singled_out_of_a_multiple_select_is_an_error() -> None:
+    """FC5: formatting that singles out one choice gives a single select, not checkboxes."""
+    data = _create_select_outline_data(True, False, False, kind="multiple_select")
+
+    report = _get_report(data, _STEM, *_create_choice_elements(_HIGHLIGHT, {}, {}))
+
+    assert report.errors == (
+        "Formatting singles out one choice of problem problem-1: build it as a single select problem.",
+    )
+
+
+def test_choices_cited_from_formatting_and_from_text_are_an_error() -> None:
+    """FC6: a correct choice cited from an answer key would join the marks the others are compared with."""
+    data = _create_select_outline_data(True, True, False, kind="multiple_select")
+    component = next(c for c in get_first_unit(data)["components"] if c["key"] == "problem-1")
+    option = component["problem"]["options"][1]
+    option["correct_source"] = create_reference_data("12.30")
+
+    report = _get_report(
+        data, _STEM, *_create_choice_elements(_HIGHLIGHT, _HIGHLIGHT, {}), create_element("12.30", "B.")
+    )
+
+    assert report.errors == (
+        "The correct choices of problem problem-1 are cited from their own formatting and from other text: "
+        "cite the formatting of every correct choice, or the text that says which are correct.",
+    )
 
 
 def test_answers_cited_from_an_answer_key_are_not_checked_for_marks() -> None:
-    """The positive control of the tests above: the same unmarked choices raise no flag when an answer key says."""
-    data = _use_select_answered_by(True, False, False, source_id="12.30")
+    """The positive control of the tests above: the same unmarked choices raise no error when an answer key says."""
+    data = _create_select_outline_data(True, False, False, source_id="12.30")
     key = create_element("12.30", "The answer is choice 0.")
 
     report = _get_report(data, _STEM, *_create_choice_elements({}, {}, {}), key)
@@ -1361,23 +1405,79 @@ def test_answers_cited_from_an_answer_key_are_not_checked_for_marks() -> None:
     assert report == FidelityReport((), ())
 
 
-def test_a_problem_the_agent_leaves_out_gets_no_flag_about_its_formatting() -> None:
-    data = _use_select_answered_by(True, False, False)
+def test_a_problem_the_agent_leaves_out_gets_no_error_about_its_formatting() -> None:
+    data = _create_select_outline_data(True, False, False)
     data["flags"] = [{"kind": "unsupported", "message": "Unclear problem.", "node_key": "problem-1"}]
 
     report = _get_report(data, _STEM, *_create_choice_elements({}, {}, {}))
 
+    assert report.errors == ()
     assert report.flags == ()
 
 
-def test_a_choice_that_cannot_be_read_gets_no_flag_about_its_formatting() -> None:
+def test_a_choice_that_cannot_be_read_gets_no_error_about_its_formatting() -> None:
     """The unknown element has its own error; the formatting rule does not crash on it."""
-    data = _use_select_answered_by(True, False, False)
+    data = _create_select_outline_data(True, False, False)
 
     report = _get_report(data, _STEM, *_create_choice_elements(_HIGHLIGHT, {}))
 
     assert report.errors != ()
-    assert [f for f in report.flags if f.kind == FlagKind.AMBIGUOUS] == []
+    assert _get_formatting_error() not in report.errors
+
+
+def _create_ticked_elements(*ticked: bool) -> list[StoryboardElement]:
+    return [
+        create_element(element_id, f"✓ Choice {index}" if is_ticked else f"Choice {index}")
+        for index, (element_id, is_ticked) in enumerate(zip(_CHOICE_IDS, ticked, strict=False))
+    ]
+
+
+def test_a_tick_that_marks_the_answer_is_flagged_as_removed_and_names_the_choice() -> None:
+    """R30, FC1: Sparkth takes the tick out of the choice, so the flag says so and names the choice as it is built."""
+    data = _create_select_outline_data(True, False, False)
+
+    report = _get_report(data, _STEM, *_create_ticked_elements(True, False, False))
+
+    assert report.errors == ()
+    assert [(f.kind, f.severity, f.node_key, f.kept_node_key) for f in report.flags] == [
+        (FlagKind.UNSUPPORTED, FlagSeverity.REVIEW_LATER, None, "problem-1")
+    ]
+    assert report.flags[0].message == (
+        'Sparkth removed the tick that marked the answer from the choice "Choice 0" of problem problem-1: '
+        "the choice is built without it."
+    )
+    assert [r.element_id for r in report.flags[0].references] == ["12.20"]
+
+
+def test_every_ticked_choice_of_a_multiple_select_is_named() -> None:
+    data = _create_select_outline_data(True, True, False, kind="multiple_select")
+
+    report = _get_report(data, _STEM, *_create_ticked_elements(True, True, False))
+
+    assert report.flags[0].message == (
+        'Sparkth removed the tick that marked the answer from the choices "Choice 0" and "Choice 1" of problem '
+        "problem-1: the choices are built without it."
+    )
+    assert [r.element_id for r in report.flags[0].references] == ["12.20", "12.21"]
+
+
+def test_a_tick_on_every_choice_marks_no_answer_and_is_not_flagged() -> None:
+    """R30: the positive control of the tests above: a tick every choice has is text, kept as written."""
+    data = _create_select_outline_data(True, False, False, source_id="12.30")
+    key = create_element("12.30", "The answer is choice 0.")
+
+    report = _get_report(data, _STEM, *_create_ticked_elements(True, True, True), key)
+
+    assert report == FidelityReport((), ())
+
+
+def test_a_ticked_choice_the_agent_leaves_out_is_not_flagged_as_changed() -> None:
+    data = _create_select_outline_data(True, False, False)
+    data["flags"] = [{"kind": "unsupported", "message": "Unclear problem.", "node_key": "problem-1"}]
+
+    report = _get_report(data, _STEM, *_create_ticked_elements(True, False, False))
+
+    assert report.flags == ()
 
 
 def test_an_input_problem_without_an_answer_is_flagged_and_kept() -> None:

@@ -494,7 +494,7 @@ def test_a_correct_option_carries_the_text_that_says_it_is_correct() -> None:
 
 
 def _get_select_options(source_id: str | None) -> list[ResolvedOption]:
-    """Build a select whose first choice is bold and underlined and correct, citing `source_id` or its own element."""
+    """Create a select whose first choice is bold and underlined and correct, citing `source_id` or its own element."""
     elements = [
         create_element("12.20", runs=(TextRun("Carbon dioxide", bold=True, underline=True, italic=True),)),
         create_element("12.21", "Oxygen"),
@@ -507,15 +507,27 @@ def _get_select_options(source_id: str | None) -> list[ResolvedOption]:
         "correct_source": create_reference_data(source_id or "12.20"),
         "feedback": [create_reference_data("12.22")],
     }
+    return _get_options_built_from(option, elements)
+
+
+def _get_select_change(first: dict[str, Any], elements: list[StoryboardElement], kind: str) -> CourseChange:
+    """Build the change of a problem of the given first choice and a plain second choice, element 12.21."""
     problem = {
-        "kind": "single_select",
+        "kind": kind,
         "stem": [create_reference_data("12.7")],
-        "options": [option, {"text": create_reference_data("12.21"), "correct": False}],
+        "options": [first, {"text": create_reference_data("12.21"), "correct": False}],
     }
     data = create_outline_data()
     get_first_unit(data)["components"] = [{"key": "problem-1", "type": "problem", "problem": problem}]
+    stem = [element for element in create_problem_elements() if element.id == "12.7"]
 
-    change = {c.node_key: c for c in _get_changes(data, (), *create_problem_elements(), *elements)}["problem-1"]
+    return {c.node_key: c for c in _get_changes(data, (), *stem, *elements)}["problem-1"]
+
+
+def _get_options_built_from(
+    first: dict[str, Any], elements: list[StoryboardElement], kind: str = "single_select"
+) -> list[ResolvedOption]:
+    change = _get_select_change(first, elements, kind)
 
     assert change.problem is not None
     return change.problem.options
@@ -527,16 +539,107 @@ def test_choices_answered_from_formatting_lose_their_bold_and_underline() -> Non
 
     assert first.html == "<em>Carbon dioxide</em>"
     assert first.text == "Carbon dioxide"
-    assert first.feedback_html == "Right!"
     assert second.html == "Oxygen"
 
 
-def test_choices_answered_from_an_answer_key_keep_their_bold() -> None:
-    """The positive control of the test above: the same choices keep their styles when a text says the answer."""
+def test_the_feedback_of_a_choice_keeps_its_bold() -> None:
+    """FC1: feedback is shown only after an answer, so its bold marks nothing and stays."""
+    first, _ = _get_select_options(None)
+
+    assert first.feedback_html == "<strong>Right!</strong>"
+
+
+def test_choices_answered_from_an_answer_key_lose_the_bold_that_singles_them_out() -> None:
+    """R7: the decision follows the marks on the choices, so how the answer is cited does not matter."""
     first, _ = _get_select_options("12.23")
 
-    assert first.html == "<strong><em><u>Carbon dioxide</u></em></strong>"
-    assert first.feedback_html == "<strong>Right!</strong>"
+    assert first.html == "<em>Carbon dioxide</em>"
+
+
+def test_choices_with_no_correct_option_lose_the_bold_that_singles_one_out() -> None:
+    """R7: an unanswered problem must not show the choice the storyboard marked either."""
+    elements = [
+        create_element("12.20", runs=(TextRun("Carbon dioxide", bold=True),)),
+        create_element("12.21", "Oxygen"),
+    ]
+    first = {"text": create_reference_data("12.20"), "correct": False}
+
+    options = _get_options_built_from(first, elements)
+
+    assert [option.html for option in options] == ["Carbon dioxide", "Oxygen"]
+
+
+def test_choices_that_are_all_bold_keep_their_bold() -> None:
+    """FC1: the positive control of the tests above: bold on every choice marks nothing, so it is text."""
+    elements = [
+        create_element("12.20", runs=(TextRun("Carbon dioxide", bold=True, italic=True),)),
+        create_element("12.21", runs=(TextRun("Oxygen", bold=True),)),
+    ]
+    first = {"text": create_reference_data("12.20"), "correct": False}
+
+    options = _get_options_built_from(first, elements)
+
+    assert [option.html for option in options] == [
+        "<strong><em>Carbon dioxide</em></strong>",
+        "<strong>Oxygen</strong>",
+    ]
+
+
+def _create_ticked_option(text: str) -> tuple[dict[str, Any], list[StoryboardElement]]:
+    first = {
+        "text": create_reference_data("12.20"),
+        "correct": True,
+        "correct_source": create_reference_data("12.20"),
+    }
+    return first, [create_element("12.20", text), create_element("12.21", "Oxygen")]
+
+
+def test_a_tick_that_marks_the_answer_is_taken_out_of_the_choice_learners_see() -> None:
+    """R30, FC1: the built choice has no tick, so it does not give the answer away."""
+    first, elements = _create_ticked_option("✓ Carbon dioxide")
+
+    built, second = _get_options_built_from(first, elements)
+
+    assert (built.text, built.html) == ("Carbon dioxide", "Carbon dioxide")
+    assert (second.text, second.html) == ("Oxygen", "Oxygen")
+
+
+def test_the_source_text_of_a_ticked_choice_keeps_the_tick_as_written() -> None:
+    """R30: the change keeps the storyboard text as written; only the built choice differs."""
+    first, elements = _create_ticked_option("✓ Carbon dioxide")
+
+    built, _ = _get_options_built_from(first, elements)
+
+    assert built.correct is True
+    assert built.correct_source_text == "✓ Carbon dioxide"
+
+
+def test_a_tick_is_taken_out_of_a_dropdown_choice_too() -> None:
+    first, elements = _create_ticked_option("✔️ Carbon dioxide")
+
+    built, _ = _get_options_built_from(first, elements, "dropdown")
+
+    assert built.text == "Carbon dioxide"
+
+
+def test_a_tick_on_every_choice_stays_in_the_text() -> None:
+    """R30: the positive control: a tick that marks no answer is text, kept as written."""
+    first, elements = _create_ticked_option("✓ Carbon dioxide")
+    elements[1] = create_element("12.21", "✓ Oxygen")
+
+    built, second = _get_options_built_from(first, elements)
+
+    assert (built.text, second.text) == ("✓ Carbon dioxide", "✓ Oxygen")
+
+
+def test_a_tick_in_the_stem_stays_in_the_text() -> None:
+    """R30: a tick that is not on a choice is kept."""
+    first, elements = _create_ticked_option("✓ Carbon dioxide")
+
+    change = _get_select_change(first, [*elements, create_element("12.7", "✓ Pick the gas")], "single_select")
+
+    assert change.problem is not None
+    assert "✓ Pick the gas" in change.problem.stem_html
 
 
 def test_a_tolerance_carries_the_text_it_was_read_from() -> None:

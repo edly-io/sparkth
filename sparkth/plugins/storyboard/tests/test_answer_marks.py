@@ -4,24 +4,28 @@ import pytest
 
 from sparkth.plugins.storyboard.answer_marks import (
     get_answer_marks,
+    get_answer_tick_indexes,
+    get_element_without_tick,
     get_elements_without_answer_marks,
+    get_marked_text_color_or_none,
+    get_marks_singling_out_answers,
+    has_marked_underline,
     is_answer_from_formatting,
+    is_marked_by_bold_or_underline,
 )
 from sparkth.plugins.storyboard.enums import ElementKind
 from sparkth.plugins.storyboard.lib.schemas import ProblemOption
 from sparkth.plugins.storyboard.lib.types import StoryboardElement, TextRun
-from sparkth.plugins.storyboard.tests.helpers import create_element, create_reference
-
-_YELLOW = "#ffff00"
+from sparkth.plugins.storyboard.tests.helpers import YELLOW, create_element, create_reference
 
 
-def _index(*elements: StoryboardElement) -> dict[str, StoryboardElement]:
+def _create_elements_by_id(*elements: StoryboardElement) -> dict[str, StoryboardElement]:
     return {element.id: element for element in elements}
 
 
 def _get_marks(*runs: TextRun) -> frozenset[str]:
     element = create_element("1.1", runs=runs)
-    return get_answer_marks(create_reference("1.1"), _index(element))
+    return get_answer_marks(create_reference("1.1"), _create_elements_by_id(element))
 
 
 def test_a_bold_choice_has_the_bold_mark() -> None:
@@ -45,7 +49,7 @@ def test_a_link_with_formatting_beyond_its_default_style_has_that_mark() -> None
     """The positive control of the test above: what differs from a plain link still marks the choice."""
     default: dict[str, Any] = {"link": "https://e.org", "underline": True, "text_color": "#1155cc"}
 
-    assert _get_marks(TextRun("Oxygen", highlight_color=_YELLOW, **default)) == {f"highlight {_YELLOW}"}
+    assert _get_marks(TextRun("Oxygen", highlight_color=YELLOW, **default)) == {f"highlight {YELLOW}"}
     assert _get_marks(TextRun("Oxygen", bold=True, **default)) == {"bold"}
     assert _get_marks(TextRun("Oxygen", link="https://e.org", underline=True, text_color="#ff0000")) == {
         "colour #ff0000"
@@ -59,7 +63,7 @@ def test_the_blue_of_a_link_colour_on_text_that_links_nowhere_is_a_mark() -> Non
 
 def test_a_highlight_names_its_colour() -> None:
     """FC6: two highlight colours are two marks, so a different colour does not single a choice out."""
-    assert _get_marks(TextRun("Oxygen", highlight_color=_YELLOW)) == {f"highlight {_YELLOW}"}
+    assert _get_marks(TextRun("Oxygen", highlight_color=YELLOW)) == {f"highlight {YELLOW}"}
     assert _get_marks(TextRun("Oxygen", highlight_color="#00ff00")) == {"highlight #00ff00"}
 
 
@@ -75,8 +79,8 @@ def test_a_mark_on_part_of_a_choice_is_not_a_mark() -> None:
 
 def test_a_highlight_on_trailing_whitespace_alone_is_not_a_mark() -> None:
     """FC6, Review Focus 1: a highlighted space after the choice does not mark it."""
-    assert _get_marks(TextRun("Oxygen"), TextRun(" ", highlight_color=_YELLOW)) == frozenset()
-    assert _get_marks(TextRun("Oxygen", highlight_color=_YELLOW), TextRun(" ")) == {f"highlight {_YELLOW}"}
+    assert _get_marks(TextRun("Oxygen"), TextRun(" ", highlight_color=YELLOW)) == frozenset()
+    assert _get_marks(TextRun("Oxygen", highlight_color=YELLOW), TextRun(" ")) == {f"highlight {YELLOW}"}
 
 
 def test_a_choice_with_only_whitespace_has_no_marks() -> None:
@@ -96,8 +100,8 @@ def test_the_marks_of_an_excerpt_are_those_of_its_runs() -> None:
     """FC6: a reference to an excerpt reads only the runs of that excerpt."""
     element = create_element("1.1", runs=(TextRun("Oxygen", bold=True), TextRun(" or Carbon dioxide")))
 
-    marks = get_answer_marks(create_reference("1.1", "Oxygen"), _index(element))
-    whole = get_answer_marks(create_reference("1.1"), _index(element))
+    marks = get_answer_marks(create_reference("1.1", "Oxygen"), _create_elements_by_id(element))
+    whole = get_answer_marks(create_reference("1.1"), _create_elements_by_id(element))
 
     assert marks == {"bold"}
     assert whole == frozenset()
@@ -107,14 +111,14 @@ def test_the_marks_of_a_choice_in_a_cell_are_those_of_its_paragraph() -> None:
     paragraph = create_element("1.1.p", runs=(TextRun("Oxygen", bold=True),))
     cell = create_element("1.1", kind=ElementKind.TABLE_CELL, children=(paragraph,))
 
-    assert get_answer_marks(create_reference("1.1"), _index(cell, paragraph)) == {"bold"}
+    assert get_answer_marks(create_reference("1.1"), _create_elements_by_id(cell, paragraph)) == {"bold"}
 
 
 def test_an_excerpt_of_an_element_that_holds_other_elements_has_no_marks() -> None:
     paragraph = create_element("1.1.p", runs=(TextRun("Oxygen", bold=True),))
     cell = create_element("1.1", kind=ElementKind.TABLE_CELL, children=(paragraph,))
 
-    assert get_answer_marks(create_reference("1.1", "Oxygen"), _index(cell, paragraph)) == frozenset()
+    assert get_answer_marks(create_reference("1.1", "Oxygen"), _create_elements_by_id(cell, paragraph)) == frozenset()
 
 
 def test_an_unknown_element_has_no_marks_to_read() -> None:
@@ -135,18 +139,186 @@ def _create_option(
 
 def test_an_option_citing_its_own_element_is_answered_from_formatting() -> None:
     """FC6: the option's own element is the source, so the answer comes from how the element looks."""
-    assert is_answer_from_formatting(_create_option("1.1", "1.1")) is True
-    assert is_answer_from_formatting(_create_option("1.1", "1.2")) is False
+    elements = _create_elements_by_id(create_element("1.1", "Oxygen"), create_element("1.2", "Water"))
+
+    assert is_answer_from_formatting(_create_option("1.1", "1.1"), elements) is True
+    assert is_answer_from_formatting(_create_option("1.1", "1.2"), elements) is False
 
 
-def test_an_option_citing_its_own_excerpt_or_its_whole_element_is_answered_from_formatting() -> None:
-    assert is_answer_from_formatting(_create_option("1.1", "1.1", "Oxygen", "Oxygen")) is True
-    assert is_answer_from_formatting(_create_option("1.1", "1.1", "Oxygen")) is True
-    assert is_answer_from_formatting(_create_option("1.1", "1.1", "Oxygen", "Water")) is False
+def test_an_option_citing_its_own_text_by_any_reference_is_answered_from_formatting() -> None:
+    """FC6, R7: two references that resolve to the same text are the same text, however they are written."""
+    elements = _create_elements_by_id(create_element("1.1", "Oxygen"))
+
+    assert is_answer_from_formatting(_create_option("1.1", "1.1", "Oxygen", "Oxygen"), elements) is True
+    assert is_answer_from_formatting(_create_option("1.1", "1.1", "Oxygen"), elements) is True
+    assert is_answer_from_formatting(_create_option("1.1", "1.1", None, "Oxygen"), elements) is True
+    assert is_answer_from_formatting(_create_option("1.1", "1.1", "Oxygen", "Oxygen "), elements) is True
+
+
+def test_an_option_citing_other_text_of_its_own_element_is_not_answered_from_formatting() -> None:
+    """FC6: the positive control of the test above: an excerpt that is not the choice's text is text evidence."""
+    elements = _create_elements_by_id(create_element("1.1", "Oxygen (correct)"))
+
+    assert is_answer_from_formatting(_create_option("1.1", "1.1", "Oxygen", "(correct)"), elements) is False
+    assert is_answer_from_formatting(_create_option("1.1", "1.1", "Oxygen", "Oxygen (correct)"), elements) is False
 
 
 def test_an_option_that_is_not_correct_is_not_answered_from_formatting() -> None:
-    assert is_answer_from_formatting(_create_option("1.1", None)) is False
+    elements = _create_elements_by_id(create_element("1.1", "Oxygen"))
+
+    assert is_answer_from_formatting(_create_option("1.1", None), elements) is False
+
+
+def _create_options(*styles: tuple[bool, dict[str, Any]]) -> tuple[list[ProblemOption], dict[str, StoryboardElement]]:
+    """Create choices 1.1, 1.2 ... each correct or not, citing its own element, with the run style given."""
+    elements = [
+        create_element(f"1.{index}", runs=(TextRun(f"Choice {index}", **style),))
+        for index, (_, style) in enumerate(styles, start=1)
+    ]
+    options = [
+        _create_option(f"1.{index}", f"1.{index}" if is_correct else None)
+        for index, (is_correct, _) in enumerate(styles, start=1)
+    ]
+    return options, _create_elements_by_id(*elements)
+
+
+def test_the_marks_that_single_out_the_answers_are_those_only_the_correct_choices_have() -> None:
+    """FC6: the one highlighted choice is singled out; highlighting a second choice takes the mark away."""
+    options, elements = _create_options((True, {"highlight_color": YELLOW}), (False, {}), (False, {}))
+    unsure, elements_unsure = _create_options(
+        (True, {"highlight_color": YELLOW}), (False, {"highlight_color": YELLOW}), (False, {})
+    )
+
+    assert get_marks_singling_out_answers(options, elements) == {f"highlight {YELLOW}"}
+    assert get_marks_singling_out_answers(unsure, elements_unsure) == frozenset()
+
+
+def test_a_mark_every_choice_has_singles_out_nothing() -> None:
+    options, elements = _create_options((True, {"bold": True}), (False, {"bold": True}))
+
+    assert get_marks_singling_out_answers(options, elements) == frozenset()
+
+
+def test_no_correct_choice_has_nothing_to_single_out() -> None:
+    options, elements = _create_options((False, {"bold": True}), (False, {}))
+
+    assert get_marks_singling_out_answers(options, elements) == frozenset()
+
+
+def test_bold_or_underline_on_some_choices_marks_them() -> None:
+    """FC1, R7: the decision follows the marks, so it holds however the answer is cited."""
+    bold, bold_elements = _create_options((False, {"bold": True}), (False, {}))
+    underline, underline_elements = _create_options((False, {}), (False, {"underline": True}))
+
+    assert is_marked_by_bold_or_underline(bold, bold_elements) is True
+    assert is_marked_by_bold_or_underline(underline, underline_elements) is True
+
+
+def test_bold_on_every_choice_or_none_marks_nothing() -> None:
+    """The positive control of the test above: a style every choice has, or none, singles nothing out."""
+    every, every_elements = _create_options((False, {"bold": True}), (False, {"bold": True}))
+    none, none_elements = _create_options((False, {}), (False, {}))
+    highlight, highlight_elements = _create_options((False, {"highlight_color": YELLOW}), (False, {}))
+
+    assert is_marked_by_bold_or_underline(every, every_elements) is False
+    assert is_marked_by_bold_or_underline(none, none_elements) is False
+    assert is_marked_by_bold_or_underline(highlight, highlight_elements) is False
+
+
+def _create_ticked_options(*ticked: bool) -> tuple[list[ProblemOption], dict[str, StoryboardElement]]:
+    elements = [
+        create_element(f"1.{index}", f"✓ Choice {index}" if is_ticked else f"Choice {index}")
+        for index, is_ticked in enumerate(ticked, start=1)
+    ]
+    options = [_create_option(f"1.{index}", f"1.{index}" if t else None) for index, t in enumerate(ticked, start=1)]
+    return options, _create_elements_by_id(*elements)
+
+
+def test_a_tick_that_marks_the_answers_is_found_on_each_ticked_choice() -> None:
+    """R30: the tick singles out the correct choices, so each ticked choice is listed by its index."""
+    options, elements = _create_ticked_options(True, False, True)
+
+    assert get_answer_tick_indexes(options, elements) == [0, 2]
+
+
+def test_a_tick_on_every_choice_marks_no_answer() -> None:
+    """R30: a tick that every choice has says nothing about the answer, so it stays in the text."""
+    options, elements = _create_ticked_options(True, True)
+    options[1] = _create_option("1.2", None)
+
+    assert get_answer_tick_indexes(options, elements) == []
+
+
+def test_a_tick_is_not_an_answer_mark_when_the_answer_is_cited_from_other_text() -> None:
+    """R30: the positive control of the tests above: a ticked choice whose answer an answer key gives keeps its tick."""
+    options, elements = _create_ticked_options(True, False)
+    options[0] = _create_option("1.1", "1.3")
+
+    assert get_answer_tick_indexes(options, elements) == []
+
+
+def test_an_element_without_its_tick_keeps_its_text_and_styles() -> None:
+    """R30, FC1: only the tick and the whitespace after it go; the runs keep their styles."""
+    element = create_element("1.1", runs=(TextRun("  ✔️ Car", bold=True), TextRun("bon", italic=True)))
+
+    stripped = get_element_without_tick(create_reference("1.1"), _create_elements_by_id(element), "1.1#0")
+
+    assert stripped.id == "1.1#0"
+    assert stripped.runs == (TextRun("Car", bold=True), TextRun("bon", italic=True))
+
+
+def test_a_tick_with_no_space_after_it_leaves_the_spaces_of_the_text_alone() -> None:
+    element = create_element("1.1", "✓Carbon dioxide")
+
+    stripped = get_element_without_tick(create_reference("1.1"), _create_elements_by_id(element), "1.1#0")
+
+    assert stripped.text == "Carbon dioxide"
+
+
+def test_an_element_whose_tick_is_a_run_of_its_own_loses_that_run() -> None:
+    element = create_element("1.1", runs=(TextRun("✓", text_color="#00ff00"), TextRun(" Oxygen")))
+
+    stripped = get_element_without_tick(create_reference("1.1"), _create_elements_by_id(element), "1.1#0")
+
+    assert stripped.runs == (TextRun("Oxygen"),)
+
+
+def test_an_excerpt_without_its_tick_leaves_the_rest_of_the_element_out() -> None:
+    element = create_element("1.1", "✓ Oxygen or Water")
+
+    stripped = get_element_without_tick(create_reference("1.1", "✓ Oxygen"), _create_elements_by_id(element), "1.1#0")
+
+    assert stripped.text == "Oxygen"
+
+
+def test_a_cell_without_its_tick_loses_it_from_its_paragraph() -> None:
+    paragraph = create_element("1.1.p", "✓ Oxygen")
+    cell = create_element("1.1", kind=ElementKind.TABLE_CELL, children=(paragraph,))
+
+    stripped = get_element_without_tick(create_reference("1.1"), _create_elements_by_id(cell, paragraph), "1.1#0")
+
+    assert [child.text for child in stripped.children] == ["Oxygen"]
+
+
+def test_a_text_that_starts_with_no_tick_is_left_as_it_is() -> None:
+    """The positive control of the tests above."""
+    element = create_element("1.1", "Oxygen ✓")
+
+    stripped = get_element_without_tick(create_reference("1.1"), _create_elements_by_id(element), "1.1#0")
+
+    assert stripped.runs == element.runs
+
+
+def test_a_link_underline_and_a_text_colour_are_marks_only_beyond_a_links_default() -> None:
+    """FC6: one rule says what a mark is, for the check and for the listing the agent reads."""
+    link = TextRun("Oxygen", link="https://e.org", underline=True, text_color="#1155cc")
+
+    assert has_marked_underline(TextRun("Oxygen", underline=True)) is True
+    assert has_marked_underline(link) is False
+    assert get_marked_text_color_or_none(TextRun("Oxygen", text_color="#1155cc")) == "#1155cc"
+    assert get_marked_text_color_or_none(link) is None
+    assert get_marked_text_color_or_none(TextRun("Oxygen", link="https://e.org", text_color="#ff0000")) == "#ff0000"
+    assert get_marked_text_color_or_none(TextRun("Oxygen")) is None
 
 
 def test_the_elements_without_answer_marks_lose_bold_and_underline() -> None:
@@ -154,7 +326,7 @@ def test_the_elements_without_answer_marks_lose_bold_and_underline() -> None:
     paragraph = create_element("1.1.p", runs=(TextRun("Oxygen", bold=True, underline=True, italic=True),))
     cell = create_element("1.1", kind=ElementKind.TABLE_CELL, children=(paragraph,))
     other = create_element("1.2", runs=(TextRun("Water", bold=True),))
-    elements = _index(cell, paragraph, other)
+    elements = _create_elements_by_id(cell, paragraph, other)
 
     stripped = get_elements_without_answer_marks(elements, ["1.1"])
 

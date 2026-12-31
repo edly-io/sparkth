@@ -8,7 +8,12 @@ from datetime import time
 from zoneinfo import ZoneInfo
 
 from sparkth.lib.time_zone import get_time_zone_or_none
-from sparkth.plugins.storyboard.answer_marks import get_elements_without_answer_marks, is_answer_from_formatting
+from sparkth.plugins.storyboard.answer_marks import (
+    get_answer_tick_indexes,
+    get_element_without_tick,
+    get_elements_without_answer_marks,
+    is_marked_by_bold_or_underline,
+)
 from sparkth.plugins.storyboard.constants import COURSE_DETAILS_NODE_KEY, GRADING_POLICY_NODE_KEY
 from sparkth.plugins.storyboard.dates import END_OF_DAY, START_OF_DAY, get_zoned_date_or_none
 from sparkth.plugins.storyboard.enums import ChangeAction, CourseNodeKind
@@ -202,19 +207,21 @@ def _get_kept_components(components: Sequence[OutlineComponent], scope: _Scope) 
     return [component for component in components if component.key not in scope.left_out]
 
 
-def _create_option(option: ProblemOption, scope: _Scope) -> ResolvedOption:
+def _create_option(option: ProblemOption, text: ElementReference, shown: _Scope, scope: _Scope) -> ResolvedOption:
     """Create a problem's choice with its text and feedback copied from the storyboard.
 
     Args:
         option: The problem option.
+        text: The reference to the text learners see for the choice.
+        shown: The scope the choices are shown in.
         scope: The storyboard elements by id, and the keys of the components a flag leaves out.
 
     Returns:
-        The option with its text, HTML and feedback.
+        The option with its text, HTML and feedback, and the storyboard text that says it is correct as written.
     """
     return ResolvedOption(
-        text=scope.get_text(option.text),
-        html=get_rendered_inline_html(option.text, scope.elements),
+        text=shown.get_text(text),
+        html=get_rendered_inline_html(text, shown.elements),
         correct=option.correct,
         correct_source_text=None if option.correct_source is None else scope.get_text(option.correct_source),
         feedback_html=scope.get_inline_html(option.feedback),
@@ -224,21 +231,41 @@ def _create_option(option: ProblemOption, scope: _Scope) -> ResolvedOption:
 def _get_option_scope(spec: ProblemSpec, scope: _Scope) -> _Scope:
     """Get the scope the choices of a problem are rendered in.
 
-    The bold and underline that mark the answer are taken off every choice and its feedback, so learners do not see
-    which choice is correct.
+    The bold and underline that set some choices apart are taken off every choice, so learners do not see which
+    choice is marked.
 
     Args:
         spec: The problem.
         scope: The storyboard elements by id, and the keys of the components a flag leaves out.
 
     Returns:
-        The scope, or a copy whose choice elements have no bold or underline when a choice is answered from formatting.
+        The scope, or a copy whose choice elements have no bold or underline when bold or underline marks some choices.
     """
-    if not any(is_answer_from_formatting(option) for option in spec.options):
+    if not is_marked_by_bold_or_underline(spec.options, scope.elements):
         return scope
-    references = [reference for option in spec.options for reference in (option.text, *option.feedback)]
-    element_ids = {reference.element_id for reference in references}
+    element_ids = {option.text.element_id for option in spec.options}
     return replace(scope, elements=get_elements_without_answer_marks(scope.elements, element_ids))
+
+
+def _create_options(spec: ProblemSpec, scope: _Scope) -> list[ResolvedOption]:
+    """Create a problem's choices, without the formatting and the tick that mark the answer.
+
+    Args:
+        spec: The problem.
+        scope: The storyboard elements by id, and the keys of the components a flag leaves out.
+
+    Returns:
+        The choices in order. A choice's source text keeps the tick as the storyboard writes it.
+    """
+    shown = _get_option_scope(spec, scope)
+    elements = dict(shown.elements)
+    texts = [option.text for option in spec.options]
+    for index in get_answer_tick_indexes(spec.options, scope.elements):
+        tick_free = get_element_without_tick(texts[index], elements, f"{texts[index].element_id}#choice-{index}")
+        elements[tick_free.id] = tick_free
+        texts[index] = ElementReference(element_id=tick_free.id)
+    shown = replace(shown, elements=elements)
+    return [_create_option(option, text, shown, scope) for option, text in zip(spec.options, texts, strict=True)]
 
 
 def _create_resolved_problem(spec: ProblemSpec, scope: _Scope) -> ResolvedProblem:
@@ -252,11 +279,10 @@ def _create_resolved_problem(spec: ProblemSpec, scope: _Scope) -> ResolvedProble
         The problem with its stem, options, answers, zones, items, hints, explanation and settings.
     """
     explanation = scope.get_html(spec.explanation).html if spec.explanation else None
-    option_scope = _get_option_scope(spec, scope)
     return ResolvedProblem(
         kind=spec.kind,
         stem_html=scope.get_html(spec.stem).html,
-        options=[_create_option(option, option_scope) for option in spec.options],
+        options=_create_options(spec, scope),
         answers=[ResolvedAnswer(text=scope.get_text(answer.text)) for answer in spec.answers],
         tolerance=None if spec.tolerance is None else spec.tolerance.value,
         tolerance_source_text=None if spec.tolerance is None else scope.get_text(spec.tolerance.source),

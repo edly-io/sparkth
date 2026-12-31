@@ -7,6 +7,7 @@ from sparkth.plugins.storyboard.references import (
     get_excerpt_span,
     get_normalised_text,
     get_reference_text,
+    get_self_and_descendants,
 )
 from sparkth.plugins.storyboard.tests.helpers import (
     create_cell,
@@ -85,3 +86,12 @@ def test_an_excerpt_that_avoids_the_character_xml_cannot_hold_is_kept() -> None:
     element = create_element("12.7", "Page\x0cbreak and more")
 
     assert get_reference_text(create_reference("12.7", "and more"), {"12.7": element}) == "and more"
+
+
+def test_an_element_and_everything_nested_in_it_are_listed_depth_first() -> None:
+    first = create_element("1.1.a", "First")
+    second = create_element("1.1.b", "Second")
+    cell = create_element("1.1", kind=ElementKind.TABLE_CELL, children=(first, second))
+
+    assert [element.id for element in get_self_and_descendants(cell)] == ["1.1", "1.1.a", "1.1.b"]
+    assert [element.id for element in get_self_and_descendants(first)] == ["1.1.a"]

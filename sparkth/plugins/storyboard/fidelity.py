@@ -12,7 +12,12 @@ from pydantic import BaseModel
 
 from sparkth.lib.log import get_logger
 from sparkth.lib.time_zone import get_time_zone_or_none
-from sparkth.plugins.storyboard.answer_marks import get_answer_marks, is_answer_from_formatting
+from sparkth.plugins.storyboard.answer_marks import (
+    get_answer_tick_indexes,
+    get_element_without_tick,
+    get_marks_singling_out_answers,
+    is_answer_from_formatting,
+)
 from sparkth.plugins.storyboard.changes import create_resolved_problem
 from sparkth.plugins.storyboard.dates import (
     END_OF_DAY,
@@ -52,6 +57,7 @@ from sparkth.plugins.storyboard.references import (
     get_excerpt_span,
     get_normalised_text,
     get_reference_text,
+    get_self_and_descendants,
     is_storable_run_text,
     is_storable_text,
 )
@@ -343,21 +349,6 @@ def _create_context(outline: CourseOutline, storyboards: Sequence[Storyboard], w
     )
 
 
-def _get_self_and_descendants(element: StoryboardElement) -> list[StoryboardElement]:
-    """Get an element followed by everything nested in it, depth first.
-
-    Args:
-        element: The element.
-
-    Returns:
-        The element, then everything nested in it.
-    """
-    found = [element]
-    for child in element.children:
-        found.extend(_get_self_and_descendants(child))
-    return found
-
-
 def _get_covered(reference: ElementReference, elements: Mapping[str, StoryboardElement]) -> list[tuple[str, _Span]]:
     """Get the elements a reference covers, and the part of each.
 
@@ -373,7 +364,7 @@ def _get_covered(reference: ElementReference, elements: Mapping[str, StoryboardE
     if element is None:
         return []
     if reference.excerpt is None:
-        return [(part.id, None) for part in _get_self_and_descendants(element)]
+        return [(part.id, None) for part in get_self_and_descendants(element)]
     span = get_excerpt_span(element.text, reference.excerpt)
     return [] if span is None else [(element.id, span)]
 
@@ -734,7 +725,7 @@ def _get_unaccounted_ids(element: StoryboardElement, accounted: set[str]) -> lis
     """
     if not _has_content(element) or element.id in accounted:
         return []
-    nested = _get_self_and_descendants(element)[1:]
+    nested = get_self_and_descendants(element)[1:]
     if not any(part.id in accounted for part in nested):
         return [element.id]
     return [missing for child in element.children for missing in _get_unaccounted_ids(child, accounted)]
@@ -1007,7 +998,7 @@ def _holds_image(reference: ElementReference, elements: Mapping[str, StoryboardE
     element = elements.get(reference.element_id)
     if element is None or reference.excerpt is not None:
         return False
-    return any(part.kind == ElementKind.IMAGE for part in _get_self_and_descendants(element))
+    return any(part.kind == ElementKind.IMAGE for part in get_self_and_descendants(element))
 
 
 def _get_problem_flags(
@@ -1057,7 +1048,7 @@ def _get_unanswered_select_flags(component: ProblemComponent) -> list[Storyboard
     if problem.kind not in _SELECT_KINDS or any(option.correct for option in problem.options):
         return []
     message = (
-        f"The problem {key} has no correct option in the storyboard: "
+        f"The problem {key} has no correct option that the storyboard makes clear: "
         "Sparkth builds it with none marked; mark the answer in Studio."
     )
     return [_create_flag(FlagKind.MISSING, message, problem.stem, kept_node_key=key)]
@@ -1232,58 +1223,133 @@ def _get_all_problem_flags(context: _Context) -> list[StoryboardFlag]:
     return flags
 
 
-def _get_option_marks_or_none(
-    component: ProblemComponent, context: _Context
-) -> list[tuple[ProblemOption, frozenset[str]]] | None:
-    """Get each option of a select problem with the formatting that marks its text.
-
-    Args:
-        component: The outline component.
-        context: What the rules read.
-
-    Returns:
-        The options in order, each with its marks; None when an option's text cannot be read.
-    """
-    try:
-        return [(option, get_answer_marks(option.text, context.elements)) for option in component.problem.options]
-    except ValueError as err:
-        # An unknown element or a bad excerpt has its own rule.
-        logger.warning("Fidelity check: problem %s cannot be read for answer marks: %s", component.key, err)
-        return None
-
-
-def _get_formatting_answer_flags(context: _Context) -> list[StoryboardFlag]:
-    """Get a flag for each select problem whose correct options the formatting does not single out.
-
-    A problem is checked when a correct option cites its own text as the source. Its correct options must share a
-    mark that none of the other options has.
+def _get_select_components(context: _Context) -> list[ProblemComponent]:
+    """Get each select problem component that the course keeps.
 
     Args:
         context: What the rules read.
 
     Returns:
-        An `ambiguous` flag for each such problem, which keeps the problem; none for a problem that is left out.
+        The select problem components no flag leaves out, in outline order.
     """
     left_out = _get_left_out_keys(context)
-    flags: list[StoryboardFlag] = []
-    for node in get_nodes(context.outline.sections):
-        if not isinstance(node, ProblemComponent) or node.key in left_out or node.problem.kind not in _SELECT_KINDS:
-            continue
-        if not any(is_answer_from_formatting(option) for option in node.problem.options):
-            continue
-        marked = _get_option_marks_or_none(node, context)
-        if marked is None:
-            continue
-        correct = [marks for option, marks in marked if option.correct]
-        others = [marks for option, marks in marked if not option.correct]
-        if correct and not frozenset.intersection(*correct) - frozenset().union(*others):
-            message = (
-                f"The correct answers of problem {node.key} come from formatting that does not single them out: "
-                "check them in Studio."
+    return [
+        node
+        for node in get_nodes(context.outline.sections)
+        if isinstance(node, ProblemComponent) and node.key not in left_out and node.problem.kind in _SELECT_KINDS
+    ]
+
+
+def _get_formatting_answer_error_or_none(component: ProblemComponent, context: _Context) -> str | None:
+    """Get the error for a select problem whose correct choices its formatting does not single out.
+
+    The correct choices are checked when one of them cites its own text as the source. They must share a mark that no
+    other choice has, and formatting that singles out one choice gives a single select problem.
+
+    Args:
+        component: The select problem component.
+        context: What the rules read.
+
+    Returns:
+        The error; None when the problem takes no answer from formatting, its choices cannot be read, or it is fine.
+    """
+    options, key = component.problem.options, component.key
+    try:
+        formatted = [option for option in options if is_answer_from_formatting(option, context.elements)]
+        if not formatted:
+            return None
+        if len(formatted) < sum(option.correct for option in options):
+            return (
+                f"The correct choices of problem {key} are cited from their own formatting and from other text: "
+                "cite the formatting of every correct choice, or the text that says which are correct."
             )
-            references = [option.text for option, _ in marked]
-            flags.append(_create_flag(FlagKind.AMBIGUOUS, message, references, kept_node_key=node.key))
-    return flags
+        if not get_marks_singling_out_answers(options, context.elements):
+            return (
+                f"The formatting of problem {key} does not single out the choices marked correct: "
+                "mark no choice correct, and Sparkth flags it. If text says which choice is correct, cite that text "
+                "instead."
+            )
+    except ValueError as err:
+        # An unknown element or a bad excerpt has its own rule.
+        logger.warning("Fidelity check: problem %s cannot be read for answer marks: %s", key, err)
+        return None
+    if component.problem.kind == ProblemKind.MULTIPLE_SELECT and len(formatted) == 1:
+        return f"Formatting singles out one choice of problem {key}: build it as a single select problem."
+    return None
+
+
+def _get_formatting_answer_errors(context: _Context) -> list[str]:
+    """Get an error for each select problem whose correct choices its formatting does not single out.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        The errors, which ask the agent to mark no choice correct or to cite text.
+    """
+    errors = (_get_formatting_answer_error_or_none(component, context) for component in _get_select_components(context))
+    return [error for error in errors if error is not None]
+
+
+def _get_choice_names(component: ProblemComponent, indexes: Sequence[int], context: _Context) -> list[str]:
+    """Get the text of some choices as learners see it, quoted.
+
+    Args:
+        component: The select problem component.
+        indexes: The positions of the choices.
+        context: What the rules read.
+
+    Returns:
+        The quoted text of each choice, without its tick.
+    """
+    names = []
+    for index in indexes:
+        text = get_element_without_tick(component.problem.options[index].text, context.elements, "choice")
+        names.append(f'"{get_normalised_text(text.text)}"')
+    return names
+
+
+def _get_answer_tick_flag_or_none(component: ProblemComponent, context: _Context) -> StoryboardFlag | None:
+    """Get the flag for a select problem whose choices lose the tick that marks the answer.
+
+    Args:
+        component: The select problem component.
+        context: What the rules read.
+
+    Returns:
+        The flag, which keeps the component; None when no tick marks an answer or the choices cannot be read.
+    """
+    options, key = component.problem.options, component.key
+    try:
+        indexes = get_answer_tick_indexes(options, context.elements)
+        names = _get_choice_names(component, indexes, context)
+    except ValueError as err:
+        # An unknown element or a bad excerpt has its own rule.
+        logger.warning("Fidelity check: problem %s cannot be read for answer ticks: %s", key, err)
+        return None
+    if not indexes:
+        return None
+    many = len(indexes) > 1
+    shown = f"{', '.join(names[:-1])} and {names[-1]}" if many else names[0]
+    message = (
+        f"Sparkth removed the tick that marked the answer from the {'choices' if many else 'choice'} {shown} "
+        f"of problem {key}: the {'choices are' if many else 'choice is'} built without it."
+    )
+    references = [options[index].text for index in indexes]
+    return _create_flag(FlagKind.UNSUPPORTED, message, references, kept_node_key=key)
+
+
+def _get_answer_tick_flags(context: _Context) -> list[StoryboardFlag]:
+    """Get a flag for each select problem whose choices lose the tick that marks the answer.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        The flags, one for each kept select problem whose answer a tick marks.
+    """
+    flags = (_get_answer_tick_flag_or_none(component, context) for component in _get_select_components(context))
+    return [flag for flag in flags if flag is not None]
 
 
 def _get_dated_values(outline: CourseOutline) -> list[tuple[CitedDate, time]]:
@@ -1608,6 +1674,7 @@ _ERROR_RULES = (
     _get_unstorable_title_errors,
     _get_cited_value_errors,
     _get_uncited_option_errors,
+    _get_formatting_answer_errors,
     _get_duplicate_errors,
     _get_coverage_errors,
     _get_dropped_link_errors,
@@ -1620,7 +1687,7 @@ _FLAG_RULES = (
     _get_unstorable_text_flags,
     _get_instructed_out_of_order_flags,
     _get_all_problem_flags,
-    _get_formatting_answer_flags,
+    _get_answer_tick_flags,
     _get_naive_date_flags,
     _get_placeholder_title_flags,
     _get_suggestion_flags,
@@ -1639,10 +1706,11 @@ def get_fidelity_report(
 
     - Errors are what the agent must fix: stale revisions, unknown elements, text that is not verbatim, values
       their source does not write, duplicates, content that nothing accounts for, dropped links, flags that leave a
-      section, subsection or unit out, nodes out of order that cite no instruction, and section, subsection or unit
-      titles the LMS cannot store.
+      section, subsection or unit out, nodes out of order that cite no instruction, section, subsection or unit
+      titles the LMS cannot store, and select problems whose formatting does not single out the choices marked
+      correct.
     - Flags are what the author reviews later: placements out of order by instruction,
-      problems that lack an answer, whose answers formatting does not single out, or that the writer cannot grade,
+      problems that lack an answer or that the writer cannot grade, choices that lose the tick that marks the answer,
       empty units, dates without a time zone, placeholder titles, unaccepted suggestions, links that are not web
       links, and parts the reader could not read.
       A flag that names a component with `node_key` leaves that component out: a problem kind the writer cannot

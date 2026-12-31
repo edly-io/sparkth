@@ -150,6 +150,21 @@ def get_element_or_raise(reference: ElementReference, elements: Mapping[str, Sto
     return element
 
 
+def get_self_and_descendants(element: StoryboardElement) -> list[StoryboardElement]:
+    """Get an element followed by everything nested in it, depth first.
+
+    Args:
+        element: The element.
+
+    Returns:
+        The element, then everything nested in it.
+    """
+    found = [element]
+    for child in element.children:
+        found.extend(get_self_and_descendants(child))
+    return found
+
+
 def _get_sliced_runs(runs: tuple[TextRun, ...], start: int, end: int) -> tuple[TextRun, ...]:
     """Get the part of some runs between two offsets of their joined text, keeping each run's style.
 
