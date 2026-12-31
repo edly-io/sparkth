@@ -543,6 +543,8 @@ def _get_stem_kind(*texts: str) -> ProblemKind | None:
         "Select the correct choice(s).",
         "Select the correct response(s).",
         "Select one or two answers.",
+        "Choose one or two.",
+        "Pick one or two of the following.",
         "Choose one (or more).",
         "Choose one, or more.",
         "Select one answer or more.",
@@ -582,11 +584,13 @@ def test_a_stem_that_asks_for_one_choice_names_a_single_select(text: str) -> Non
         ("Choose one.", "Select all that apply."),
         ("Choose the correct answers.",),
         ("At least one correct answer is a gas.",),
+        ("In one or two words, which gas is most common in air?",),
+        ("Spend one or two minutes on the chart. Which line rises fastest?",),
     ],
-    ids=["no words", "plural question", "both kinds", "plural answers", "at least one"],
+    ids=["no words", "plural question", "both kinds", "plural answers", "at least one", "words", "minutes"],
 )
 def test_a_stem_that_does_not_say_how_many_to_pick_names_no_kind(texts: tuple[str, ...]) -> None:
-    """The positive control of the tests above: a stem without the words, or with both, names no kind."""
+    """The positive control of the tests above: a stem without the words, with both, or with another "one or two"."""
     assert _get_stem_kind(*texts) is None
 
 

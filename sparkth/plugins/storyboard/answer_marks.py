@@ -45,20 +45,27 @@ _STYLE_MARKS = ("bold", "underline")
 # The nouns a stem uses for a choice.
 _CHOICE_NOUNS = r"(?:answer|option|choice|response)"
 
+# The words after "one" that lead into "or more" or "or two", with a choice noun allowed between.
+_ONE_OR = rf"(?:\s+{_CHOICE_NOUNS}s?)?[\s,(]+or\s+"
+
 # The words after "one" that make it "one or more" or "one or two".
-_OR_MORE = rf"(?:\s+{_CHOICE_NOUNS}s?)?[\s,(]+or\s+(?:more|two)\b"
+_OR_MORE = rf"{_ONE_OR}(?:more|two)\b"
+
+# The verbs a stem uses to ask for choices.
+_SELECTION_VERBS = r"(?:select|choose|pick|check|mark|tick)"
 
 # The words of a stem that ask for every correct choice.
 _ASKS_FOR_ALL = re.compile(
-    r"\b(?:(?:select|choose|pick|check|mark|tick)\s+all|all\s+(?:that|which)\s+apply|all\s+(?:of\s+)?the\s+correct"
-    rf"|all\s+correct|one{_OR_MORE}|two\s+or\s+more|(?<!\bno )(?<!\bnot )more\s+than\s+one)\b"
+    rf"\b(?:{_SELECTION_VERBS}\s+all|all\s+(?:that|which)\s+apply|all\s+(?:of\s+)?the\s+correct"
+    rf"|all\s+correct|one{_ONE_OR}more\b|{_SELECTION_VERBS}\s+one{_ONE_OR}two\b|one\s+or\s+two\s+{_CHOICE_NOUNS}s?"
+    r"|two\s+or\s+more|(?<!\bno )(?<!\bnot )more\s+than\s+one)\b"
     rf"|\b{_CHOICE_NOUNS}\(s\)",
     re.IGNORECASE,
 )
 
 # The words of a stem that ask for one choice.
 _ASKS_FOR_ONE = re.compile(
-    rf"\b(?:(?:select|choose|pick|check|mark|tick)\s+(?:only\s+)?(?:one|1)(?!{_OR_MORE})"
+    rf"\b(?:{_SELECTION_VERBS}\s+(?:only\s+)?(?:one|1)(?!{_OR_MORE})"
     rf"|(?:select|choose|pick)\s+the\s+(?:single\s+)?(?:best|correct|right)\s+{_CHOICE_NOUNS}(?!\(s\))"
     r"|only\s+one|at\s+most\s+one|(?:no|not)\s+more\s+than\s+one|(?<!more than )(?<!least )one\s+correct)\b",
     re.IGNORECASE,
