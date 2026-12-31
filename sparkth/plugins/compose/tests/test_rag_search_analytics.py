@@ -39,20 +39,20 @@ async def _author_is_requesting() -> None:
     bind_current_user_id(1)
 
 
-def _selecting_turn(section_selection: SectionSelection) -> partial[AsyncGenerator[dict[str, Any], None]]:
-    """Replay a step that selects sections, then the reply.
+def _create_selecting_turn(section_selection: SectionSelection) -> partial[AsyncGenerator[dict[str, Any], None]]:
+    """Create a turn whose step selects sections, then replies.
 
     Args:
-        section_selection: The selection the step replies with.
+        section_selection: What the step's tool searched and selected.
 
     Returns:
-        The stand-in for the streamed turn.
+        A stand-in for the turn, which replays its events.
     """
     return partial(
         replay_turn,
         [
             routed(STUB_AGENT.name),
-            {"type": "structured_reply", "agent": STUB_AGENT.name, "reply": section_selection},
+            {"type": "documents_searched", "section_selection": section_selection},
             {"type": "token", "content": "Hello"},
         ],
     )
@@ -101,7 +101,7 @@ async def _stream(
     section_selection: SectionSelection = NOTHING_MATCHED,
     turn: Callable[..., AsyncGenerator[dict[str, Any], None]] | None = None,
 ) -> None:
-    with patch(STREAM_TURN, turn or _selecting_turn(section_selection)):
+    with patch(STREAM_TURN, turn or _create_selecting_turn(section_selection)):
         async for _ in ComposeStreamProcessor(
             _provider(),
             [{"role": "user", "content": "Create a course"}],
@@ -151,7 +151,7 @@ async def test_a_step_selection_that_found_sections_records_a_search(analytics_s
 
 
 async def test_a_selection_that_names_no_document_records_no_search(analytics_session: SQLAlchemyAsyncSession) -> None:
-    await _stream(section_selection=SectionSelection(unavailable="No document is attached."))
+    await _stream(section_selection=SectionSelection())
 
     assert await _rows(analytics_session) == []
 
@@ -161,7 +161,7 @@ async def test_a_turn_that_fails_after_its_search_records_the_search(
 ) -> None:
     async def failing_turn(*_args: Any, **_kwargs: Any) -> AsyncGenerator[dict[str, Any], None]:
         yield routed(STUB_AGENT.name)
-        yield {"type": "structured_reply", "agent": STUB_AGENT.name, "reply": NOTHING_MATCHED}
+        yield {"type": "documents_searched", "section_selection": NOTHING_MATCHED}
         raise RuntimeError("provider down")
 
     await _stream(turn=failing_turn)

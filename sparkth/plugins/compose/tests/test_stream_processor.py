@@ -313,12 +313,12 @@ async def _failing_mid_reply(
     raise httpx.RemoteProtocolError("connection reset by peer")
 
 
-class TestCollectStreamResponse:
+class TestCollectReply:
     @pytest.mark.asyncio
     async def test_returns_full_response_and_empty_tool_calls(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(STREAM_TURN, HELLO_WORLD_TURN)
         processor = _make_processor()
-        result = await processor._collect_stream_response(MagicMock())
+        result = await processor._collect_reply(MagicMock())
         assert result is not None
         assert result.text == "Hello world"
         assert result.tool_calls == []
@@ -333,7 +333,7 @@ class TestCollectStreamResponse:
         ]
         monkeypatch.setattr(STREAM_TURN, partial(replay_turn, events))
         processor = _make_processor()
-        result = await processor._collect_stream_response(MagicMock())
+        result = await processor._collect_reply(MagicMock())
         assert result is not None
         assert result.tool_calls == [{"name": "search_web", "failure": None}]
         assert result.stopped is False
@@ -344,14 +344,14 @@ class TestCollectStreamResponse:
 
         monkeypatch.setattr(STREAM_TURN, partial(_failing_turn, httpx.RemoteProtocolError("connection reset by peer")))
         processor = _make_processor()
-        result = await processor._collect_stream_response(MagicMock())
+        result = await processor._collect_reply(MagicMock())
         assert result is None
 
     @pytest.mark.asyncio
     async def test_returns_none_on_os_error(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(STREAM_TURN, partial(_failing_turn, OSError("connection reset")))
         processor = _make_processor()
-        result = await processor._collect_stream_response(MagicMock())
+        result = await processor._collect_reply(MagicMock())
         assert result is None
 
     @pytest.mark.asyncio
@@ -360,7 +360,7 @@ class TestCollectStreamResponse:
 
         monkeypatch.setattr(STREAM_TURN, partial(_failing_turn, OutputParserException("parse failed")))
         processor = _make_processor()
-        result = await processor._collect_stream_response(MagicMock())
+        result = await processor._collect_reply(MagicMock())
         assert result is None
 
 
@@ -791,11 +791,13 @@ SECTION_SELECTION = SectionSelection(
         DocumentSections(document_id=12, sections=[SectionRef(chapter="Drafts")]),
     ]
 )
+# The selection of a search that found nothing in the one document it read.
+NOTHING_FOUND = SectionSelection(documents=[DocumentSections(document_id=10, sections=[])])
 SELECTING_TURN = partial(
     replay_turn,
     [
         routed(STUB_AGENT.name),
-        {"type": "structured_reply", "agent": STUB_AGENT.name, "reply": SECTION_SELECTION},
+        {"type": "documents_searched", "section_selection": SECTION_SELECTION},
         {"type": "token", "content": "Here is the lesson."},
     ],
 )
@@ -880,6 +882,68 @@ class TestADocumentSelection:
             True,
             "found",
         )
+
+    @pytest.mark.asyncio
+    async def test_a_selection_sends_the_generating_status_after_the_documents(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(STREAM_TURN, SELECTING_TURN)
+        processor = _make_processor(context=_context_with_the_nucleus())
+
+        payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
+
+        statuses = [p["status"] for p in payloads if p.get("status") in ("context_updated", "generating")]
+        assert statuses == ["context_updated", "context_updated", "generating"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "searched",
+        [
+            {"type": "documents_searched", "section_selection": NOTHING_FOUND},
+            {"type": "structured_reply", "agent": STUB_AGENT.name, "reply": NOTHING_FOUND},
+        ],
+        ids=["tool", "structured_reply"],
+    )
+    async def test_a_search_that_found_nothing_sends_the_generating_status_and_no_documents(
+        self, searched: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(STREAM_TURN, partial(replay_turn, [routed(STUB_AGENT.name), searched]))
+        processor = _make_processor(context=_context_with_the_nucleus())
+
+        payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
+
+        statuses = [p["status"] for p in payloads if p.get("status") in ("context_updated", "generating")]
+        assert statuses == ["context_updated", "generating"]
+
+    @pytest.mark.asyncio
+    async def test_a_turn_without_a_search_sends_no_generating_status_and_records_no_search(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(STREAM_TURN, HELLO_WORLD_TURN)
+        processor = _make_processor()
+        processor.analytics = AnalyticsAttribution("conv-1", "openai", "gpt-4o", "1")
+
+        payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
+        await join_live_tasks()
+
+        assert not [p for p in payloads if p.get("status") == "generating"]
+        assert processor.completed_searches == []
+
+    @pytest.mark.asyncio
+    async def test_each_search_is_recorded_on_its_own(
+        self, monkeypatch: pytest.MonkeyPatch, analytics_session: SQLAlchemyAsyncSession
+    ) -> None:
+        searched = {"type": "documents_searched", "section_selection": SECTION_SELECTION}
+        monkeypatch.setattr(STREAM_TURN, partial(replay_turn, [routed(STUB_AGENT.name), searched, dict(searched)]))
+        processor = _make_processor()
+        processor.analytics = AnalyticsAttribution("conv-1", "openai", "gpt-4o", "1")
+
+        async for _ in processor.stream():
+            pass
+        await join_live_tasks()
+
+        rows = (await analytics_session.execute(select(raw_events))).mappings().all()
+        assert [row["event_type"] for row in rows].count("compose.rag_search_completed") == 2
 
 
 class TestPersistAndEmitDone:

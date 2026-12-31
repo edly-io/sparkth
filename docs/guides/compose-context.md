@@ -98,7 +98,8 @@ give better results.
 
 ## What Compose does with the selected sections
 
-1. **It adds their text to the context.** The planner and every agent read the context until the reply is finished.
+1. **It adds their text to the context.** This happens when the step of the agent that selected them ends. The planner
+   and the agents of the next steps then read them until the reply is finished.
 2. **It keeps the context small.** `COMPOSE_CONTEXT_TOKEN_CAP` sets how many tokens the sections can take. A token is a
    piece of a word, the unit that AI models count text in. When there is too much, the oldest sections are removed
    first. Uploaded files have a separate limit of the same size.
@@ -144,6 +145,10 @@ async def select_foo_chapter(document_id: int, chapter: str) -> str:
 
 - The tool works only while Compose answers a message.
 - When the call fails, the agent reads the failure and can select again.
+- The agent does not read the text of the sections during the step that selects them. The agents of the next steps do.
+- Compose drops the selection when the step fails, or when the agent returns the message to the planner.
+- Compose records each selection it adds as a document search for analytics. When sections were selected, it also shows
+  the user the updated list. The plugin needs no code for this.
 
 The [reference](../reference/plugins.md#compose-context) says what the function returns and when it fails.
 

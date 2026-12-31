@@ -55,4 +55,5 @@ class TurnEventType(StrEnum):
     USAGE = "usage"
     FINAL = "final"
     STRUCTURED_REPLY = "structured_reply"
+    DOCUMENTS_SEARCHED = "documents_searched"
     STEP_STATUS_UPDATED = "step_status_updated"

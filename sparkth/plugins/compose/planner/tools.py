@@ -9,6 +9,7 @@ from langchain.agents.middleware import AgentState
 from langchain.tools import ToolRuntime
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
 from langchain_core.tools import BaseTool, StructuredTool
+from langgraph.types import StreamWriter
 from pydantic import BaseModel, Field, create_model
 
 from sparkth.lib.audit.callbacks import AUDIT_SKIP_TAG
@@ -143,33 +144,60 @@ def _get_agent_proposed_call_or_none(messages: Sequence[AnyMessage]) -> AgentPro
     return next(proposed_call, None)
 
 
-def _graph_runner(
+async def _add_pending_selections(context: Context, stream_writer: StreamWriter) -> None:
+    """Add the sections that a step's tools selected to the context, and report each selection.
+
+    Args:
+        context: The turn's context, which holds the pending selections.
+        stream_writer: Writes the ``documents_searched`` events to the turn's stream.
+    """
+    for section_selection in context.pending_selections:
+        await context.documents.add_selected_sections(section_selection)
+        stream_writer({"type": TurnEventType.DOCUMENTS_SEARCHED, "section_selection": section_selection})
+
+
+def _create_agent_runner(
     agent: AgentGraph, context: Context
 ) -> Callable[[str, ToolRuntime[AuditModelInfo, AgentState[Any]], int | None], Awaitable[tuple[str, StepResult]]]:
     """Create the tool coroutine that runs the LangGraph agent as the planner's step.
 
-    The coroutine reports the agent as answering the turn before the graph runs, so a turn stopped
-    mid-reply still records who was answering it. The graph runs only once the reader of the stream
-    asks for the next event, so a reader that stops there keeps the step from ever starting. Outside a
-    plan, an agent without a structured reply is told how to carry out the request and report its
-    outcome. A structured response is reported as a ``structured_reply`` event. One that selects sections of the
-    attached documents adds them to ``context`` and replies with their summary, and any other replies
-    nothing, as does a graph that gives none. How the step stands once the graph has run is reported as
-    a ``step_status_updated`` event, with the call that waits for the author's approval when there is
-    one. A step has failed and returns ``STEP_FAILED_NOTE`` before its reply when its agent's last tool
-    call failed, when its agent reported it failed, or when its agent was to give a structured response
-    and gave none. A step whose agent proposed a call is in progress. A report of finished or failed
-    made in the same reply does not count, because the change has not been made yet. A step whose agent
-    proposed a call has failed, and nothing is proposed, when another call of the same reply failed. A
-    step whose approved call failed is in progress too. A step whose agent returned the message to the
-    planner has no reply, and the text returned for it says so.
+    How the coroutine runs the step:
+
+    - It reports the agent as answering first, so a turn stopped mid-reply still records who was answering.
+    - The graph runs only once the next event is asked for, so a reader that stops there keeps it from starting.
+    - Outside a plan, an agent without a structured reply is told to carry out the request and report its outcome.
+
+    How the step stands, reported as a ``step_status_updated`` event. The first line that applies wins:
+
+    - Returned to the planner: the agent returned the author's message.
+    - In progress: a call that the author approved has failed.
+    - Failed: another call failed in the reply that proposed a call. Nothing is proposed.
+    - In progress: the agent proposed a call, which waits for the author's approval, whatever the agent reported.
+    - Failed: the last tool call failed, or a structured reply is missing.
+    - As the agent reported it, when it did.
+    - Otherwise: finished when the agent gave a structured reply, and in progress when it did not.
+
+    What happens to the document sections that the agent's tools selected:
+
+    - The step failed or was returned to the planner: they are dropped.
+    - Otherwise: they are added to ``context``, and each selection is reported as a ``documents_searched`` event.
+
+    What happens to a structured reply, reported as a ``structured_reply`` event:
+
+    - It selects document sections: they are added to ``context``, and the step replies with their summary.
+    - Otherwise: the step has no reply.
+
+    What the planner reads:
+
+    - The step was returned to the planner: a note that says so.
+    - Otherwise: the end of the agent's reply, marked as data, after ``STEP_FAILED_NOTE`` when the step has failed.
 
     Args:
         agent: The agent that carries out the step.
-        context: The turn's context, which a selection of document sections is added to.
+        context: The turn's context, which the selected document sections are added to.
 
     Returns:
-        A coroutine returning the end of the agent's reply, marked as data, and the step's result.
+        A coroutine returning the text for the planner and the step's result.
     """
 
     async def run(
@@ -223,6 +251,10 @@ def _graph_runner(
         )
         if approved_call_failed and outcome is not StepOutcome.RETURNED_TO_PLANNER:
             outcome = StepOutcome.IN_PROGRESS
+        if outcome not in (StepOutcome.FAILED, StepOutcome.RETURNED_TO_PLANNER):
+            await _add_pending_selections(context, runtime.stream_writer)
+        # A later step must not add the selections of this one.
+        context.pending_selections = []
         update: dict[str, Any] = {
             "type": TurnEventType.STEP_STATUS_UPDATED,
             "agent": agent.spec.name,
@@ -273,7 +305,7 @@ def build_handoff_tool(agent: AgentGraph, context: Context) -> BaseTool:
         The tool, named after the agent.
     """
     return StructuredTool.from_function(
-        coroutine=_graph_runner(agent, context),
+        coroutine=_create_agent_runner(agent, context),
         name=agent.spec.name,
         description=agent.spec.description,
         args_schema=HandOff,
