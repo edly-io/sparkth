@@ -1,6 +1,6 @@
 "use client";
 
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { useEffect, useId, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -10,9 +10,11 @@ import type { ProposedCallViewProps } from "@/plugins/compose/lib";
 import { getChangeSet } from "@/plugins/storyboard/src/client";
 import type { ChangeSetPreview } from "@/plugins/storyboard/src/client";
 import { HtmlPreview } from "@/plugins/storyboard/src/components/ui/HtmlPreview";
+import { Caption, Line } from "@/plugins/storyboard/src/components/ui/PreviewParts";
+import { ProblemPreview } from "@/plugins/storyboard/src/components/ui/ProblemPreview";
+import { useDateText } from "@/plugins/storyboard/src/dates";
 
 type Change = ChangeSetPreview["changes"][number];
-type Problem = NonNullable<Change["problem"]>;
 type Details = NonNullable<Change["course_details"]>;
 type Grading = NonNullable<Change["grading"]>;
 type Reference = ChangeSetPreview["flags"][number]["references"][number];
@@ -20,8 +22,6 @@ type LoadState =
   | { status: "loading" }
   | { status: "failed" }
   | { status: "loaded"; preview: ChangeSetPreview };
-
-const UTC_OFFSET = /(Z|[+-]\d{2}:?\d{2})$/i;
 
 /** The text of a storyboard element a reference points to: its stored text, else its excerpt, else nothing. */
 function getReferenceText(texts: Record<string, string>, reference: Reference): string | null {
@@ -36,26 +36,6 @@ function getChildren(changes: Change[], parentKey: string | null): Change[] {
     )
     .filter((change) => change.kind !== "grading_policy")
     .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
-}
-
-/**
- * The wall-clock time of an ISO date and the UTC offset it was written with.
- *
- * @param value The ISO 8601 date and time.
- * @returns The time as written, held as if it were UTC, and the offset such as `UTC+05:00`; a date written
- * without an offset has no zone.
- */
-function getWallClock(value: string): { date: Date; zone: string | null } {
-  const offset = UTC_OFFSET.exec(value)?.[1].toUpperCase();
-  if (!offset) return { date: new Date(`${value}Z`), zone: null };
-  if (offset === "Z") return { date: new Date(value), zone: "UTC" };
-  const digits = offset.slice(1).replace(":", "");
-  const minutes =
-    (offset[0] === "-" ? -1 : 1) * (Number(digits.slice(0, 2)) * 60 + Number(digits.slice(2)));
-  return {
-    date: new Date(new Date(value).getTime() + minutes * 60_000),
-    zone: `UTC${offset[0]}${digits.slice(0, 2)}:${digits.slice(2)}`,
-  };
 }
 
 /** How one block stands once the course is created; nothing before then. */
@@ -82,14 +62,6 @@ function StatusBadge({
   );
 }
 
-/** The text of the element a value was read from, beside the value. */
-function Source({ text }: { text: string }) {
-  const t = useTranslations("storyboard.preview");
-  return (
-    <span className="text-xs text-neutral-500 dark:text-neutral-400">{t("source", { text })}</span>
-  );
-}
-
 /** A titled part of the preview. */
 function PreviewSection({ title, children }: { title: string; children: ReactNode }) {
   const titleId = useId();
@@ -100,146 +72,6 @@ function PreviewSection({ title, children }: { title: string; children: ReactNod
       </h4>
       {children}
     </section>
-  );
-}
-
-/** A small caption above a part of a block, such as the hints of a problem. */
-function Caption({ children }: { children: ReactNode }) {
-  return <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">{children}</p>;
-}
-
-/** One `label: value` line, with the text the value was read from beside it when there is some. */
-function Line({
-  label,
-  value,
-  source,
-}: {
-  label: string;
-  value: string | number;
-  source?: string;
-}) {
-  const t = useTranslations("storyboard.preview");
-  return (
-    <p className="text-sm">
-      {t("labelled", { label, value })}
-      {source && (
-        <>
-          {" "}
-          <Source text={source} />
-        </>
-      )}
-    </p>
-  );
-}
-
-/** A list of the elements' html. */
-function HtmlList({ items }: { items: string[] }) {
-  return (
-    <ul className="list-disc space-y-1 pl-5">
-      {items.map((html, index) => (
-        <li key={index}>
-          <HtmlPreview html={html} />
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** A problem's question, answers and settings. */
-function ProblemView({ problem }: { problem: Problem }) {
-  const t = useTranslations("storyboard.preview");
-  // Keys must stay literal t("...") calls: i18n-check only traces literal calls.
-  const showAnswerTexts = {
-    always: t("showAnswerAlways"),
-    after_attempt: t("showAnswerAfterAttempt"),
-    after_due: t("showAnswerAfterDue"),
-    after_all_attempts: t("showAnswerAfterAllAttempts"),
-    never: t("showAnswerNever"),
-  };
-  return (
-    <div className="space-y-2">
-      <HtmlPreview html={problem.stem_html} />
-      {problem.options.length > 0 && (
-        <ul className="space-y-1 pl-5">
-          {problem.options.map((option, index) => (
-            <li key={index} className="list-disc">
-              <HtmlPreview html={option.html} />
-              {option.correct && (
-                <span className="text-xs font-medium text-success-700 dark:text-success-300">
-                  {t("correct")}
-                </span>
-              )}
-              {option.feedback_html && (
-                <div className="ml-2 border-l border-neutral-300 pl-2 dark:border-neutral-600">
-                  <Caption>{t("feedback")}</Caption>
-                  <HtmlPreview html={option.feedback_html} />
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {problem.answers.length > 0 && (
-        <div>
-          <Caption>{t("answers")}</Caption>
-          <ul className="list-disc pl-5 text-sm">
-            {problem.answers.map((answer, index) => (
-              <li key={index}>{answer.text}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {problem.tolerance && <Line label={t("tolerance")} value={problem.tolerance} />}
-      {problem.zones.length > 0 && (
-        <div>
-          <Caption>{t("zones")}</Caption>
-          <ul className="list-disc pl-5 text-sm">
-            {problem.zones.map((zone) => (
-              <li key={zone.key}>{zone.title}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {problem.items.length > 0 && (
-        <div>
-          <Caption>{t("items")}</Caption>
-          <ul className="list-disc pl-5 text-sm">
-            {problem.items.map((item, index) => (
-              <li key={index}>{item.text}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {problem.hints_html.length > 0 && (
-        <div>
-          <Caption>{t("hints")}</Caption>
-          <HtmlList items={problem.hints_html} />
-        </div>
-      )}
-      {problem.explanation_html && (
-        <div>
-          <Caption>{t("explanation")}</Caption>
-          <HtmlPreview html={problem.explanation_html} />
-        </div>
-      )}
-      {problem.weight && (
-        <Line
-          label={t("weight")}
-          value={problem.weight.value}
-          source={problem.weight.source_text}
-        />
-      )}
-      {problem.attempts && (
-        <Line
-          label={t("attempts")}
-          value={problem.attempts.value}
-          source={problem.attempts.source_text}
-        />
-      )}
-      {problem.show_answer && (
-        <Line label={t("showAnswer")} value={showAnswerTexts[problem.show_answer]} />
-      )}
-    </div>
   );
 }
 
@@ -262,7 +94,7 @@ function OutlineNode({ change, changes, statuses }: OutlineProps & { change: Cha
       {isComponent ? (
         <div className="pl-3">
           {change.problem ? (
-            <ProblemView problem={change.problem} />
+            <ProblemPreview problem={change.problem} />
           ) : change.html ? (
             <HtmlPreview html={change.html} />
           ) : null}
@@ -289,23 +121,6 @@ function OutlineList({
       ))}
     </ol>
   );
-}
-
-/** A function that writes a date with the time zone it was written in, or a note when it has none. */
-function useDateText(): (value: string) => string {
-  const t = useTranslations("storyboard.preview");
-  const format = useFormatter();
-  return (value) => {
-    const { date, zone } = getWallClock(value);
-    const formatted = format.dateTime(date, {
-      dateStyle: "medium",
-      timeStyle: "short",
-      timeZone: "UTC",
-    });
-    return zone
-      ? t("dateWithZone", { date: formatted, zone })
-      : t("dateNoZone", { date: formatted });
-  };
 }
 
 /** The course's own details, each with the text it was read from. */
