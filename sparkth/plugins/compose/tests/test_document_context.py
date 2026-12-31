@@ -15,7 +15,7 @@ from sparkth.lib.rag import (
     bind_readable_document_ids,
     get_section_chunks,
 )
-from sparkth.plugins.compose.constants import NO_SECTION_ADDED, SECTIONS_ADDED_HEADING
+from sparkth.plugins.compose.constants import NO_SECTION_FOUND, SECTIONS_FOUND_HEADING
 from sparkth.plugins.compose.context import documents
 from sparkth.plugins.compose.context.documents import ContextDocument, ContextSection, DocumentContext
 from sparkth.plugins.compose.tests.helpers import cap_context_tokens, seed_biology_document
@@ -90,7 +90,7 @@ async def test_only_the_selected_sections_are_added() -> None:
 async def test_the_summary_lists_the_headings_not_the_text() -> None:
     summary = await _add_and_summarize(DocumentContext(), _select(MEMBRANES, NUCLEUS))
 
-    assert summary == f"{SECTIONS_ADDED_HEADING}\n- Biology.pdf: Cells / Membranes\n- Biology.pdf: Cells / Nucleus"
+    assert summary == f"{SECTIONS_FOUND_HEADING}\n- Biology.pdf: Cells / Membranes\n- Biology.pdf: Cells / Nucleus"
 
 
 async def test_a_section_already_in_the_context_is_listed_but_not_fetched_again(
@@ -111,25 +111,25 @@ async def test_a_section_already_in_the_context_is_listed_but_not_fetched_again(
 
 
 async def test_an_empty_selection_returns_nothing_matched() -> None:
-    assert await _add_and_summarize(DocumentContext(), SectionSelection()) == NO_SECTION_ADDED
+    assert await _add_and_summarize(DocumentContext(), SectionSelection()) == NO_SECTION_FOUND
 
 
 async def test_a_section_the_document_lacks_returns_nothing_matched() -> None:
-    assert await _add_and_summarize(DocumentContext(), _select(SectionRef(chapter="Plants"))) == NO_SECTION_ADDED
+    assert await _add_and_summarize(DocumentContext(), _select(SectionRef(chapter="Plants"))) == NO_SECTION_FOUND
 
 
 async def test_a_document_outside_the_readable_ones_adds_nothing() -> None:
     bind_readable_document_ids([])
     context = DocumentContext()
 
-    assert await _add_and_summarize(context, _select(NUCLEUS)) == NO_SECTION_ADDED
+    assert await _add_and_summarize(context, _select(NUCLEUS)) == NO_SECTION_FOUND
     assert context.format() == ""
 
 
 async def test_why_a_document_couldnt_be_read_follows_what_was_added() -> None:
     summary = await _add_and_summarize(DocumentContext(), _select(NUCLEUS, unavailable=STILL_PROCESSING))
 
-    assert summary.startswith(SECTIONS_ADDED_HEADING)
+    assert summary.startswith(SECTIONS_FOUND_HEADING)
     assert summary.endswith(f"\n\n{STILL_PROCESSING}")
 
 
