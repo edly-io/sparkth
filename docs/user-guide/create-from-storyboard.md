@@ -67,8 +67,9 @@ this comment with: ![The course preview card](../img/user-guide/storyboard-previ
 
 Once the course is created, the preview shows how each part stands, and Compose gives you the link to the course.
 
-If you edit a storyboard after the preview was made, Sparkth does not create the course from the older version.
-Compose reads the storyboard again and shows a new preview. If it does not, ask it to plan the course again.
+If you edit a storyboard after the preview was made, Sparkth does not create the course from the older version, even
+after you click **Confirm**. Compose tells you the storyboard changed since the check. Ask it to plan the course again
+to see a new preview.
 
 ## Finish the course in Studio
 
