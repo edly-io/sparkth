@@ -57,8 +57,7 @@ from sparkth.plugins.storyboard.rendering import (
     get_file_element_ids,
     get_rendered_html,
     get_rendered_inline_html,
-    get_video_url_or_none,
-    get_youtube_embed_url_or_none,
+    get_video_embed_url_or_none,
 )
 
 
@@ -349,10 +348,10 @@ def _create_component_change(
         kind = CourseNodeKind.TEXT
     elif isinstance(component, VideoComponent):
         rendered = scope.get_html([component.video])
-        video_url = get_video_url_or_none(get_element_or_raise(component.video, scope.elements))
+        element = get_element_or_raise(component.video, scope.elements)
         fields = {
             "html": rendered.html,
-            "video_url": None if video_url is None else get_youtube_embed_url_or_none(video_url),
+            "video_url": get_video_embed_url_or_none(element),
             "files": list(rendered.file_element_ids),
         }
         kind = CourseNodeKind.VIDEO

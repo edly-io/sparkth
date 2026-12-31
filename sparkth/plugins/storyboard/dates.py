@@ -40,12 +40,31 @@ _WORD_TIMES = {"midnight": (0, 0), "noon": (12, 0)}
 # A date written in numbers, such as 2026-03-01, 01/03/2026 or 3/1/2026.
 _NUMERIC_DATE = re.compile(r"(?<!\d)(\d{1,4})[-/.](\d{1,2})[-/.](\d{1,4})(?!\d)")
 
+# A day followed by the word that should be its month, such as 1 March or 1st of March.
+_DAY_THEN_MONTH = re.compile(r"\b\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?([a-z]+)", re.IGNORECASE)
+
+# A word that should be a month followed by its day, such as March 1 or Mar. 1st.
+_MONTH_THEN_DAY = re.compile(r"\b([a-z]+)\.?\s+\d{1,2}(?:st|nd|rd|th)?\b", re.IGNORECASE)
+
 _WORD = re.compile(r"[a-z]+")
 _NUMBER = re.compile(r"(?<!\d)\d{1,4}(?!\d)")
 
 
+def _is_time_of_day(hour: int, minute: int) -> bool:
+    """Check whether an hour and a minute are a time on a 24-hour clock.
+
+    Args:
+        hour: The hour.
+        minute: The minute.
+
+    Returns:
+        True when the hour is from 0 to 23 and the minute from 0 to 59.
+    """
+    return 0 <= hour <= 23 and 0 <= minute <= 59
+
+
 def _get_times_written(text: str) -> set[tuple[int, int]]:
-    """Get the hour and minute of each time a text writes.
+    """Get the hour and minute of each time a text writes, leaving out numbers that are not a time of day.
 
     Args:
         text: The text.
@@ -55,9 +74,14 @@ def _get_times_written(text: str) -> set[tuple[int, int]]:
     """
     times = {_WORD_TIMES[word] for word in _WORD.findall(text.lower()) if word in _WORD_TIMES}
     for hour, minute, meridiem in _TWELVE_HOUR.findall(text):
-        if 1 <= int(hour) <= 12:
-            times.add((int(hour) % 12 + (12 if meridiem.lower() == "p" else 0), int(minute or 0)))
-    times.update((int(hour), int(minute)) for hour, minute in _TWENTY_FOUR_HOUR.findall(text))
+        clock = (int(hour) % 12 + (12 if meridiem.lower() == "p" else 0), int(minute or 0))
+        if 1 <= int(hour) <= 12 and _is_time_of_day(*clock):
+            times.add(clock)
+    times.update(
+        (int(hour), int(minute))
+        for hour, minute in _TWENTY_FOUR_HOUR.findall(text)
+        if _is_time_of_day(int(hour), int(minute))
+    )
     return times
 
 
@@ -131,18 +155,34 @@ def is_time_written(value: date, text: str) -> bool:
     return not isinstance(value, datetime) or (value.hour, value.minute) in _get_times_written(text)
 
 
+def _count_dates_written(text: str) -> int:
+    """Count the dates a text writes, in numbers or with the name of the month.
+
+    Args:
+        text: The text.
+
+    Returns:
+        The number of numeric dates and of dates written as a day and a month name.
+    """
+    words = [*_DAY_THEN_MONTH.findall(text), *_MONTH_THEN_DAY.findall(text)]
+    named = sum(1 for word in words if _get_month_of_word_or_none(word.lower()) is not None)
+    return len(_NUMERIC_DATE.findall(text)) + named
+
+
 def get_only_time_written_or_none(value: date, text: str) -> time | None:
     """Get the one time a text writes, for a date that is given without a time.
+
+    A text that writes more than one date does not tell which date the time belongs to.
 
     Args:
         value: The date, or a date and time.
         text: The text.
 
     Returns:
-        The time when the value is a date alone and the text writes exactly one time; otherwise None.
+        The time when the value is a date alone and the text writes exactly one date and one time; otherwise None.
     """
     written = _get_times_written(text)
-    if isinstance(value, datetime) or len(written) != 1:
+    if isinstance(value, datetime) or len(written) != 1 or _count_dates_written(text) != 1:
         return None
     hour, minute = next(iter(written))
     return time(hour, minute)

@@ -56,8 +56,8 @@ from sparkth.plugins.storyboard.references import (
     is_storable_text,
 )
 from sparkth.plugins.storyboard.rendering import (
+    get_video_embed_url_or_none,
     get_video_url_or_none,
-    get_youtube_embed_url_or_none,
     is_web_link,
 )
 
@@ -516,7 +516,7 @@ def _get_cited_value_errors(context: _Context) -> list[str]:
     """Get an error for each cited text, number or date that its source does not write.
 
     A date and time is also an error when its source writes the date but not the hour and minute, and a date alone is
-    an error when its source writes exactly one time.
+    an error when its source writes exactly one date and one time.
     The show-answer rule and the pacing are the only cited values left to the preview, because their wording in a
     storyboard cannot be listed.
 
@@ -545,7 +545,8 @@ def _get_cited_value_errors(context: _Context) -> list[str]:
         ):
             errors.append(
                 f"{_get_shown_value(model)} gives only the date, but element {model.source.element_id} writes the "
-                f"time {written:%H:%M}: give the date and that time."
+                f"time {written:%H:%M}: give the date and that time, or cite an excerpt that holds only this date "
+                "if the time belongs to something else."
             )
     return errors
 
@@ -1116,11 +1117,15 @@ def _get_lost_references(spec: ProblemSpec) -> list[ElementReference]:
         spec: The problem.
 
     Returns:
-        The answers' elements, then the tolerance's, weight's, attempts' and show-answer rule's.
+        The answers' elements, then the tolerance's, weight's, attempts' and show-answer rule's, each element once.
     """
     references = [answer.text for answer in spec.answers]
     cited = [spec.tolerance, spec.weight, spec.attempts, spec.show_answer]
-    return references + [part.source for part in cited if part is not None]
+    references += [part.source for part in cited if part is not None]
+    once: dict[tuple[str, str | None], ElementReference] = {}
+    for reference in references:
+        once.setdefault((reference.element_id, reference.excerpt), reference)
+    return list(once.values())
 
 
 def _get_lost_names(parts: list[tuple[str, str | None]]) -> str:
@@ -1433,7 +1438,7 @@ def _get_link_flags(context: _Context) -> list[StoryboardFlag]:
 
 
 def _get_unembeddable_video_flags(context: _Context) -> list[StoryboardFlag]:
-    """Get a flag for each video component whose element is not a YouTube video, which Sparkth inserts as a link.
+    """Get a flag for each video component whose element is not a YouTube video, so Sparkth inserts a link or text.
 
     A video component that another flag leaves out of the course gets no flag here.
 
@@ -1449,9 +1454,13 @@ def _get_unembeddable_video_flags(context: _Context) -> list[StoryboardFlag]:
         element = context.elements.get(node.video.element_id) if isinstance(node, VideoComponent) else None
         if not isinstance(node, VideoComponent) or element is None or node.key in left_out:
             continue
-        url = get_video_url_or_none(element) if element.kind == ElementKind.VIDEO_LINK else None
-        if url is None or get_youtube_embed_url_or_none(url) is None:
-            message = f"The video {element.text} is not a YouTube video: Sparkth inserts it as a link, as written."
+        if get_video_embed_url_or_none(element) is None:
+            url = get_video_url_or_none(element)
+            message = f"The video {element.text} is not a YouTube video"
+            if url is not None and is_web_link(url):
+                message += ": Sparkth inserts it as a link, as written."
+            else:
+                message += " and has no web link: Sparkth inserts its text, as written."
             flags.append(_create_flag(FlagKind.UNSUPPORTED, message, [node.video], kept_node_key=node.key))
     return flags
 
@@ -1638,7 +1647,7 @@ def get_fidelity_report(
       links, and parts the reader could not read.
       A flag that names a component with `node_key` leaves that component out: a problem kind the writer cannot
       create, a drag and drop problem with images, or text the LMS cannot store. A video that is not on YouTube is
-      kept as a link.
+      kept as a link, or as its text when it has no web link.
 
     Args:
         outline: The outline to check.

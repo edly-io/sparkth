@@ -384,6 +384,52 @@ def test_a_cited_date_alone_is_not_an_error_when_its_source_writes_no_time_or_tw
         assert _get_report(data, storyboards=[_create_storyboard_dating(written)]).errors == ()
 
 
+@pytest.mark.parametrize(
+    "written",
+    [
+        "Starts 1 March 2026. Video length 25:30.",
+        "Starts 1 March 2026, 9:75 marks.",
+        "Starts 1 March 2026, 9.75 pm marks.",
+    ],
+)
+def test_a_time_out_of_range_in_the_source_is_not_a_time(written: str) -> None:
+    """FC7: a number that looks like a time but is not one is ignored, and never crashes the check."""
+    data = create_outline_data()
+    data["sections"][0]["start"]["value"] = "2026-03-01"
+
+    assert _get_report(data, storyboards=[_create_storyboard_dating(written)]).errors == ()
+
+
+def test_a_time_in_range_in_the_source_is_still_a_time() -> None:
+    """The positive control of the test above: the same sentence with a real time asks for it."""
+    data = create_outline_data()
+    data["sections"][0]["start"]["value"] = "2026-03-01"
+    storyboard = _create_storyboard_dating("Starts 1 March 2026 at 14:30.")
+
+    errors = _get_report(data, storyboards=[storyboard]).errors
+
+    assert len(errors) == 1 and "writes the time 14:30" in errors[0]
+
+
+def test_the_time_of_another_date_in_the_source_is_not_asked_for() -> None:
+    """FC7: the one time belongs to the second date, so the first is not forced to take it."""
+    data = create_outline_data()
+    data["sections"][0]["start"]["value"] = "2026-03-01"
+    storyboard = _create_storyboard_dating("Opens 1 March 2026; closes 8 March 2026 at 5:00 PM.")
+
+    assert _get_report(data, storyboards=[storyboard]).errors == ()
+
+
+def test_the_error_for_a_date_alone_names_the_excerpt_that_leaves_the_time_out() -> None:
+    data = create_outline_data()
+    data["sections"][0]["start"]["value"] = "2026-03-01"
+    storyboard = _create_storyboard_dating("Due on 1 March 2026, 11:59 PM.")
+
+    errors = _get_report(data, storyboards=[storyboard]).errors
+
+    assert "or cite an excerpt that holds only this date if the time belongs to something else." in errors[0]
+
+
 def test_a_cited_date_whose_numbers_the_source_writes_apart_from_a_date_is_an_error() -> None:
     data = create_outline_data()
     data["sections"][0]["start"]["value"] = "2026-07-06"
@@ -1331,7 +1377,7 @@ def test_the_settings_a_text_build_drops_are_named_in_the_flag_of_a_problem_with
         "attempts and show-answer setting; add the answer and set them in Studio: "
         "weight 2, attempts 3, show answer after_attempt."
     ]
-    assert [r.element_id for r in report.flags[0].references] == ["12.7", "12.9", "12.9", "12.9"]
+    assert [r.element_id for r in report.flags[0].references] == ["12.7", "12.9"]
 
 
 def test_a_text_input_problem_with_an_answer_is_not_flagged() -> None:
@@ -1454,7 +1500,7 @@ def test_the_settings_a_text_build_drops_are_named_in_the_flag() -> None:
         "Sparkth builds its question as text without its answers, weight and show-answer setting; "
         "add them in Studio: 'about three', weight 2, show answer after_attempt."
     )
-    assert [r.element_id for r in report.flags[0].references] == ["12.8", "12.9", "12.9"]
+    assert [r.element_id for r in report.flags[0].references] == ["12.8", "12.9"]
 
 
 def test_the_course_writers_own_rule_decides_which_problems_are_flagged() -> None:
@@ -1607,11 +1653,25 @@ def test_a_video_link_element_that_is_not_on_youtube_is_kept_and_flagged() -> No
     ]
 
 
-def test_a_video_component_that_points_at_a_paragraph_is_kept_and_flagged() -> None:
+def test_a_video_component_that_points_at_a_paragraph_without_a_link_is_inserted_as_its_text() -> None:
+    """The flag says what is built: there is no link to insert."""
     flags = _get_video_flags(create_element("12.7", "Just text"))
 
-    assert [(f[2], f[3], f[4]) for f in flags] == [
-        (None, "video-1", "The video Just text is not a YouTube video: Sparkth inserts it as a link, as written.")
+    assert [(node_key, kept_key, message) for _, _, node_key, kept_key, message in flags] == [
+        (
+            None,
+            "video-1",
+            "The video Just text is not a YouTube video and has no web link: Sparkth inserts its text, as written.",
+        )
+    ]
+
+
+def test_a_video_link_element_that_is_not_a_web_link_is_inserted_as_its_text() -> None:
+    video = create_element("12.7", "Watch", ElementKind.VIDEO_LINK, url="ftp://example.com/v.mp4")
+
+    kept = [(kept_key, message) for _, _, _, kept_key, message in _get_video_flags(video) if kept_key is not None]
+    assert [message for _, message in kept] == [
+        "The video Watch is not a YouTube video and has no web link: Sparkth inserts its text, as written."
     ]
 
 
@@ -1649,6 +1709,23 @@ def test_two_videos_with_the_same_link_are_not_a_duplicate() -> None:
     again = create_element("12.8", "Watch", ElementKind.VIDEO_LINK, url=_DRIVE_VIDEO)
 
     assert _get_report(data, first, again).errors == ()
+
+
+def test_two_videos_citing_the_same_element_are_a_duplicate() -> None:
+    """The positive control of the test above: the same setup with one element cited twice is an error."""
+    data = _with_video()
+    second = {
+        "key": "unit-2",
+        "title": None,
+        "placeholder_title": "Unit 2",
+        "components": [{"key": "video-2", "type": "video", "video": create_reference_data("12.7")}],
+    }
+    data["sections"][0]["subsections"][0]["units"].append(second)
+    video = create_element("12.7", "Watch", ElementKind.VIDEO_LINK, url=_DRIVE_VIDEO)
+
+    assert [e for e in _get_report(data, video).errors if "12.7" in e] == [
+        "Element 12.7 is placed twice: place it once, or cite the instruction that asks for reuse."
+    ]
 
 
 def test_a_video_link_that_is_not_a_web_link_is_flagged_as_one() -> None:

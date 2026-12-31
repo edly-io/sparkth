@@ -218,6 +218,19 @@ def get_video_url_or_none(element: StoryboardElement) -> str | None:
     return next((run.link for run in element.runs if run.link is not None), None)
 
 
+def get_video_embed_url_or_none(element: StoryboardElement) -> str | None:
+    """Get the address that embeds the YouTube video of a video link element.
+
+    Args:
+        element: The element.
+
+    Returns:
+        The embed address when the element is a video link whose address is a YouTube video; otherwise None.
+    """
+    url = get_video_url_or_none(element) if element.kind == ElementKind.VIDEO_LINK else None
+    return None if url is None else get_youtube_embed_url_or_none(url)
+
+
 def _get_image_html(element: StoryboardElement) -> str:
     """Get an image element as an `img` whose `src` is the placeholder of its file.
 
@@ -241,7 +254,7 @@ def _get_video_html(element: StoryboardElement) -> str:
         An `iframe` for a YouTube video; otherwise a paragraph with the link.
     """
     url = get_video_url_or_none(element)
-    embed_url = None if url is None else get_youtube_embed_url_or_none(url)
+    embed_url = get_video_embed_url_or_none(element)
     if embed_url is not None:
         return (
             f'<iframe src="{escape(embed_url, quote=True)}" title="{escape(element.text, quote=True)}" '

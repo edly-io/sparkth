@@ -390,6 +390,18 @@ def test_a_video_that_is_not_on_youtube_becomes_its_link_as_written() -> None:
     assert change.html == f'<p><a href="{link}">Video Link: {link}</a></p>'
 
 
+def test_a_video_component_citing_a_paragraph_with_a_youtube_link_has_no_embed_url() -> None:
+    """The change holds no embed address that its HTML does not have."""
+    paragraph = create_element("12.7", runs=(TextRun("Watch", link="https://youtu.be/abc123"),))
+    data = create_outline_data()
+    get_first_unit(data)["components"] = [{"key": "video-1", "type": "video", "video": {"element_id": "12.7"}}]
+
+    change = {c.node_key: c for c in _get_changes(data, (), paragraph)}["video-1"]
+
+    assert change.video_url is None
+    assert change.html is not None and "iframe" not in change.html
+
+
 def test_a_text_component_lists_the_files_of_its_images() -> None:
     image = create_element("12.7", kind=ElementKind.IMAGE, alt_text="Leaf")
     data = create_outline_data()
