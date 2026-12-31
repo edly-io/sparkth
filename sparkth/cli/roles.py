@@ -110,14 +110,22 @@ async def _revoke_role(identifier: str, role: str, scope: str, scope_object_id: 
                 )
 
 
-@app.command("replace-permission-cache-token")
-def replace_permission_cache_token_command() -> None:
+@app.command("clear-permission-cache")
+def clear_permission_cache_command() -> None:
     """Replace the permission cache token, so permission grants cached in Redis are no longer used.
 
     Use it after a direct database edit of the permission grant tables. A session that already loaded permission grants
-    keeps them until it ends. The command exits non-zero when Redis did not store the token.
+    keeps them until it ends. The command deletes no entry from Redis: each entry expires on its own. It exits non-zero
+    when Redis did not store the token.
     """
     if not asyncio.run(replace_permission_cache_token()):
-        typer.secho("Permission cache token not replaced: Redis did not store it.", fg=typer.colors.RED)
+        typer.secho(
+            "Permission cache token not replaced: Redis did not store it. "
+            "Permission grants cached in Redis can stay in use until they expire.",
+            fg=typer.colors.RED,
+        )
         raise typer.Exit(code=1)
-    typer.secho("Replaced the permission cache token.", fg=typer.colors.GREEN)
+    typer.secho(
+        "Replaced the permission cache token: permission grants cached in Redis are no longer used.",
+        fg=typer.colors.GREEN,
+    )

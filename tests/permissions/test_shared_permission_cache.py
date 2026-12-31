@@ -425,14 +425,14 @@ async def test_an_entry_under_an_older_token_is_not_used(session: AsyncSession, 
     assert result.answer is False
 
 
-async def test_a_direct_edit_is_seen_after_the_replace_command(session: AsyncSession, shared_cache: FakeRedis) -> None:
+async def test_a_direct_edit_is_seen_after_the_clear_command(session: AsyncSession, shared_cache: FakeRedis) -> None:
     user = await make_user_with_permissions(session, [GROUP_READ.name])
     await _get_check_on_new_session(user)
     assert user.id is not None
     await _revoke_outside_sparkth(user.id)
     before = await _get_check_on_new_session(user)
 
-    await asyncio.to_thread(roles.replace_permission_cache_token_command)
+    await asyncio.to_thread(roles.clear_permission_cache_command)
     after = await _get_check_on_new_session(user)
 
     assert before == CheckResult(True, 0)

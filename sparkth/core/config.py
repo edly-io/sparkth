@@ -123,7 +123,7 @@ class Settings(BaseSettings):
     REDIS_KEY_TTL: int = 3600
 
     # How long a user's permission grants stay in the shared permission cache. A direct database edit of the permission
-    # grants goes unseen until `make cli -- roles replace-permission-cache-token` runs or the entry expires. 0 stops
+    # grants goes unseen until `make cli -- roles clear-permission-cache` runs or the entry expires. 0 stops
     # reading and storing entries, but a permission grant write still replaces the permission cache token.
     PERMISSION_CACHE_TTL_SECONDS: int = 60
 
