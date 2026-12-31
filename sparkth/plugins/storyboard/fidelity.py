@@ -1108,7 +1108,7 @@ def _get_lost_references(spec: ProblemSpec) -> list[ElementReference]:
         spec: The problem.
 
     Returns:
-        The answers' elements, then the tolerance's, weight's, attempts' and show-answer rule's, each element once.
+        The answers' elements, then the tolerance's, weight's, attempts' and show-answer rule's, each reference once.
     """
     references = [answer.text for answer in spec.answers]
     cited = [spec.tolerance, spec.weight, spec.attempts, spec.show_answer]

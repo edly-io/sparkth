@@ -282,6 +282,29 @@ def test_the_prompt_never_asks_for_a_flag_the_check_raises_itself() -> None:
     assert "with no answer marked, and flag it" not in prompt
 
 
+def test_the_prompt_builds_no_answer_when_the_formatting_does_not_single_one_out() -> None:
+    """FC6: the check refuses a guess, and Sparkth flags the unanswered problem, so the prompt asks for no flag."""
+    prompt = _get_prompt()
+
+    assert (
+        "or the formatting is not consistent, build the problem with no choice marked correct. Sparkth flags it. "
+        "Never guess."
+    ) in prompt
+    assert "no choice marked correct and flag it" not in prompt
+
+
+def test_the_prompt_places_a_ticked_choice_whole_and_says_sparkth_removes_the_tick() -> None:
+    """R30: the tick stays in the placed text, and Sparkth takes it out of the built choice and flags it."""
+    assert (
+        "Place a ticked choice whole, with its tick, and cite the choice's own element. "
+        "Sparkth removes the tick from the choice and flags it."
+    ) in _get_prompt()
+
+
+def test_the_prompt_says_how_the_listing_marks_bold() -> None:
+    assert "The listing marks bold as `**…**`" in _get_prompt()
+
+
 def test_the_prompt_never_flags_numbering_the_course_does_not_keep() -> None:
     assert "Never flag a heading or list number that the course does not keep." in _get_prompt()
 

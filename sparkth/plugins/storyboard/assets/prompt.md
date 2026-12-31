@@ -47,14 +47,17 @@ The storyboard is approved. Translate it into the course as it is written, and b
 #### How to read answers from formatting
 
 - A choice that formatting singles out is correct: it is highlighted, bold, coloured, underlined or ticked,
-  and the other choices are not. The listing marks a highlight as `[highlight #rrggbb]…[/highlight]`, a text
-  colour as `[colour #rrggbb]…[/colour]` and an underline as `[underlined]…[/underlined]`.
+  and the other choices are not. The listing marks bold as `**…**`, a highlight as
+  `[highlight #rrggbb]…[/highlight]`, a text colour as `[colour #rrggbb]…[/colour]` and an underline as
+  `[underlined]…[/underlined]`.
 - Highlights of different colours are different marks. A mark counts only when it covers the whole choice.
 - When exactly one choice is singled out, build a single select problem with that choice correct. When several
   are singled out, build a multiple select problem with each of them correct. Cite the choice's own element as
   the source that marks it correct.
+- Place a ticked choice whole, with its tick, and cite the choice's own element. Sparkth removes the tick from
+  the choice and flags it.
 - When the question says to choose one but several choices are singled out, or the formatting is not
-  consistent, build the problem with no choice marked correct and flag it as review later. Never guess.
+  consistent, build the problem with no choice marked correct. Sparkth flags it. Never guess.
 
 #### What to flag
 

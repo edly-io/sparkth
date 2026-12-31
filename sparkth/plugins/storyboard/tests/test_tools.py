@@ -334,6 +334,17 @@ async def test_reading_does_not_mark_the_default_style_of_a_link(session: AsyncS
     assert f"[{document_id}.7] paragraph: {expected}" in lines
 
 
+@pytest.mark.usefixtures("stub_reader", "course_writer")
+async def test_reading_marks_the_blue_of_text_that_links_nowhere(session: AsyncSession, source: StubSource) -> None:
+    """FC6: the positive control of the test above: the same blue on text that links nowhere is a mark."""
+    document_id = await attach_storyboard(session)
+    source.extra_elements = (create_element(f"{document_id}.7", runs=(TextRun("Paris", text_color="#1155cc"),)),)
+
+    lines = (await storyboard_read_documents([document_id])).splitlines()
+
+    assert f"[{document_id}.7] paragraph: [colour #1155cc]Paris[/colour]" in lines
+
+
 @pytest.mark.usefixtures("stub_reader")
 async def test_reading_names_the_writers_and_their_problem_kinds(
     session: AsyncSession, course_writer: StubCourseWriter

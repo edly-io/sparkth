@@ -14,6 +14,7 @@ from sparkth.lib.log import get_logger
 from sparkth.lib.mcp.exceptions import ToolFailure
 from sparkth.lib.mcp.hooks import Tool
 from sparkth.lib.time_zone import get_user_time_zone_or_none
+from sparkth.plugins.storyboard.answer_marks import get_marked_text_color_or_none, has_marked_underline
 from sparkth.plugins.storyboard.change_sets import (
     create_change_set,
     create_storyboard_course,
@@ -21,7 +22,7 @@ from sparkth.plugins.storyboard.change_sets import (
     set_change_set_status,
 )
 from sparkth.plugins.storyboard.changes import get_create_changes
-from sparkth.plugins.storyboard.constants import LINK_TEXT_COLOR, MISSING_COURSE_IDENTITY_REPLY
+from sparkth.plugins.storyboard.constants import MISSING_COURSE_IDENTITY_REPLY
 from sparkth.plugins.storyboard.enums import (
     AppliedChangeStatus,
     ChangeSetKind,
@@ -90,16 +91,16 @@ def _get_run_text(run: TextRun) -> str:
         The text, as `*italic*`, `**bold**`, `[underlined]…[/underlined]`, `[colour #rrggbb]…[/colour]`,
         `[highlight #rrggbb]…[/highlight]` or `[text](url)` where the run has them.
     """
-    is_link = run.link is not None
     text = run.text
     if run.italic:
         text = f"*{text}*"
     if run.bold:
         text = f"**{text}**"
-    if run.underline and not is_link:
+    if has_marked_underline(run):
         text = f"[underlined]{text}[/underlined]"
-    if run.text_color is not None and not (is_link and run.text_color == LINK_TEXT_COLOR):
-        text = f"[colour {run.text_color}]{text}[/colour]"
+    text_color = get_marked_text_color_or_none(run)
+    if text_color is not None:
+        text = f"[colour {text_color}]{text}[/colour]"
     if run.highlight_color is not None:
         text = f"[highlight {run.highlight_color}]{text}[/highlight]"
     if run.link is not None:
