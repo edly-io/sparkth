@@ -100,6 +100,20 @@ def test_a_choice_that_ends_with_a_tick_has_the_tick_mark(text: str) -> None:
     assert _get_marks(TextRun(text)) == {"tick"}
 
 
+@pytest.mark.parametrize(
+    "text", ["Oxygen ✓.", "Oxygen ✓ !", "Oxygen (✓).", "Oxygen ✓;", "Oxygen \u2714\ufe0e", "Oxygen ✓)"]
+)
+def test_a_tick_followed_by_punctuation_at_the_end_is_the_tick_mark(text: str) -> None:
+    """R30, FC6: a full stop or other punctuation after the tick does not hide that the choice is ticked."""
+    assert _get_marks(TextRun(text)) == {"tick"}
+
+
+@pytest.mark.parametrize("text", ["Oxygen ( ✓", "Oxygen [ ✓", "Oxygen(✓", "Oxygen ( ✓."])
+def test_a_tick_after_an_open_bracket_and_space_is_not_the_tick_mark(text: str) -> None:
+    """R30: the bracket is open whether or not a space follows it, so the choice would keep half a bracket."""
+    assert _get_marks(TextRun(text)) == frozenset()
+
+
 def test_a_tick_in_the_middle_of_a_choice_is_not_the_tick_mark() -> None:
     """R30: the positive control of the tests above: the same tick with text after it marks nothing."""
     assert _get_marks(TextRun("Press ✓ to confirm")) == frozenset()
@@ -318,6 +332,23 @@ def test_a_choice_placed_without_its_trailing_tick_is_found(excerpt: str) -> Non
     assert get_choice_indexes_leaving_out_tick(options, elements) == [0]
 
 
+def test_a_choice_placed_without_a_tick_followed_by_punctuation_is_found() -> None:
+    options, elements = _create_ticked_options(True, False)
+    elements["1.1"] = create_element("1.1", "Choice 1 ✓.")
+    options[0] = _create_option("1.1", "1.1", "Choice 1")
+
+    assert get_choice_indexes_leaving_out_tick(options, elements) == [0]
+
+
+def test_a_choice_placed_without_what_follows_an_open_bracket_leaves_out_no_tick() -> None:
+    """The positive control of the test above: there the tick is not one, so nothing is left out."""
+    options, elements = _create_ticked_options(True, False)
+    elements["1.1"] = create_element("1.1", "Choice 1 ( ✓")
+    options[0] = _create_option("1.1", "1.1", "Choice 1 (")
+
+    assert get_choice_indexes_leaving_out_tick(options, elements) == []
+
+
 def test_a_choice_placed_with_its_trailing_tick_or_with_text_after_its_excerpt_does_not_leave_out_a_tick() -> None:
     """R30, F6: the positive control of the test above."""
     options, elements = _create_ticked_options(True, False)
@@ -382,7 +413,16 @@ def test_a_cell_without_its_tick_loses_it_from_its_paragraph() -> None:
 
 @pytest.mark.parametrize(
     ("text", "expected"),
-    [("Oxygen ✓", "Oxygen"), ("Oxygen (✓)", "Oxygen"), ("Oxygen [✔️]  ", "Oxygen"), ("Oxygen✓", "Oxygen")],
+    [
+        ("Oxygen ✓", "Oxygen"),
+        ("Oxygen (✓)", "Oxygen"),
+        ("Oxygen [✔️]  ", "Oxygen"),
+        ("Oxygen✓", "Oxygen"),
+        ("Oxygen ✓.", "Oxygen"),
+        ("Oxygen (✓).", "Oxygen"),
+        ("Oxygen \u2714\ufe0e", "Oxygen"),
+        ("Oxygen ( ✓", "Oxygen ( ✓"),
+    ],
 )
 def test_an_element_without_its_trailing_tick_keeps_the_text_before_it(text: str, expected: str) -> None:
     """R30, FC1: the tick, its brackets and the space before it go; the text before it is as written."""

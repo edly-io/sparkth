@@ -26,12 +26,13 @@ from sparkth.plugins.storyboard.references import (
 # The characters a choice starts or ends with when the author ticks it.
 _TICKS = ("✓", "✔", "☑", "✅")
 
-# What follows a tick and goes with it: whitespace and the variation selector that makes a tick an emoji.
-_AFTER_TICK = re.compile(r"^[\s\ufe0f]+")
+# What follows a tick and goes with it: whitespace and the variation selector that makes a tick an emoji or a symbol.
+_AFTER_TICK = re.compile(r"^[\s\ufe0e\ufe0f]+")
 
-# What a choice ends with when the author ticks it: a tick, alone or in round or square brackets, and the space before.
+# What a choice ends with when the author ticks it: a tick, alone or in round or square brackets, with the space before
+# it and any punctuation after it.
 _TRAILING_TICK = re.compile(
-    rf"[\s\ufe0f]*(?:[(\[]\s*[{''.join(_TICKS)}]\ufe0f?\s*[)\]]|(?<![(\[])[{''.join(_TICKS)}]\ufe0f?)\s*$"
+    rf"[\s\ufe0e\ufe0f]*(?:[(\[]\s*[{''.join(_TICKS)}][\ufe0e\ufe0f]?\s*[)\]]|(?P<bare>[{''.join(_TICKS)}][\ufe0e\ufe0f]?))\W*$"
 )
 
 # The mark of a choice that starts or ends with a tick.
@@ -170,6 +171,24 @@ def _get_run_marks(run: TextRun) -> frozenset[str]:
     return frozenset(marks)
 
 
+def _get_trailing_tick_or_none(text: str) -> re.Match[str] | None:
+    """Get the tick a text ends with, with the space before it and the punctuation after it.
+
+    Args:
+        text: The text of a choice.
+
+    Returns:
+        The match, or None when the text does not end with a tick, or the tick follows an open bracket, which the
+        choice would keep half of.
+    """
+    match = _TRAILING_TICK.search(text)
+    if match is None:
+        return None
+    if match["bare"] is not None and text[: match.start()].rstrip().endswith(("(", "[")):
+        return None
+    return match
+
+
 def _has_tick(text: str) -> bool:
     """Check whether a text starts or ends with a tick.
 
@@ -180,7 +199,7 @@ def _has_tick(text: str) -> bool:
         True when the text starts with a tick, or ends with one, alone or in brackets. A tick with text on both sides
         is not one.
     """
-    return text.strip().startswith(_TICKS) or _TRAILING_TICK.search(text) is not None
+    return text.strip().startswith(_TICKS) or _get_trailing_tick_or_none(text) is not None
 
 
 def get_answer_marks(reference: ElementReference, elements: Mapping[str, StoryboardElement]) -> frozenset[str]:
@@ -333,7 +352,8 @@ def get_choice_indexes_leaving_out_tick(
         text = get_reference_text(ElementReference(element_id=option.text.element_id), elements)
         span = get_excerpt_span(text, option.text.excerpt)
         if span is not None and (
-            text[: span[0]].strip().rstrip("\ufe0f") in _TICKS or _TRAILING_TICK.fullmatch(text[span[1] :])
+            text[: span[0]].strip().rstrip("\ufe0f") in _TICKS
+            or (_TRAILING_TICK.fullmatch(text[span[1] :]) and _get_trailing_tick_or_none(text))
         ):
             indexes.append(index)
     return indexes
@@ -375,7 +395,7 @@ def _get_runs_without_trailing_tick(runs: tuple[TextRun, ...]) -> tuple[TextRun,
     Returns:
         The runs cut where the tick starts; a run left empty is dropped and every style stays.
     """
-    match = _TRAILING_TICK.search("".join(run.text for run in runs))
+    match = _get_trailing_tick_or_none("".join(run.text for run in runs))
     if match is None:
         return runs
     kept: list[TextRun] = []
