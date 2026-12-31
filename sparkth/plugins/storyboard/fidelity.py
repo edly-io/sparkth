@@ -24,6 +24,7 @@ from sparkth.plugins.storyboard.changes import create_resolved_problem
 from sparkth.plugins.storyboard.dates import (
     END_OF_DAY,
     START_OF_DAY,
+    count_dates_written,
     get_only_time_written_or_none,
     get_zoned_date_or_none,
     is_date_written,
@@ -1597,6 +1598,66 @@ def _get_long_label_errors(context: _Context) -> list[str]:
     return errors
 
 
+def _get_cited_dates(spec: OpenResponseSpec) -> list[CitedDate]:
+    """Get the dates an open response cites: its submission dates, then the start and due of each step.
+
+    Args:
+        spec: The open response.
+
+    Returns:
+        The dates that are set.
+    """
+    dates = [spec.submission_start, spec.submission_due]
+    for step in spec.steps:
+        dates.extend([step.start, step.due])
+    return [date for date in dates if date is not None]
+
+
+def _is_element_flagged(element_id: str, context: _Context) -> bool:
+    """Check whether a flag of the outline names an element in its references.
+
+    Args:
+        element_id: The element's id.
+        context: What the rules read.
+
+    Returns:
+        True when some flag references the element, whole or in part.
+    """
+    return any(reference.element_id == element_id for flag in context.outline.flags for reference in flag.references)
+
+
+def _get_unset_step_date_errors(context: _Context) -> list[str]:
+    """Get an error for each assessment step whose source writes a date that nothing carries or flags.
+
+    A date is carried when the open response cites it as a start or due from the step's source element. A staff step
+    has no dates, so a deadline its source writes must be flagged.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        The errors, which ask for the date to be cited or flagged as review later.
+    """
+    errors: list[str] = []
+    for component in _get_open_response_components(context):
+        spec = component.problem.open_response
+        if spec is None:
+            continue
+        cited_from = [date.source.element_id for date in _get_cited_dates(spec)]
+        for step in spec.steps:
+            element_id = step.source.element_id
+            text = _get_text_or_none(step.source, context.elements)
+            if text is None or count_dates_written(text) <= cited_from.count(element_id):
+                continue
+            if _is_element_flagged(element_id, context):
+                continue
+            errors.append(
+                f"Element {element_id} writes a date for the {step.kind.value} step of {component.key}: cite it as "
+                "the step's start or due, or flag it as review later when ORA has no such date (a staff step)."
+            )
+    return errors
+
+
 def _get_long_label_flags(context: _Context) -> list[StoryboardFlag]:
     """Get a flag for each rubric label over the length ORA accepts, which Sparkth cuts.
 
@@ -1971,6 +2032,7 @@ _ERROR_RULES = (
     _get_cited_value_errors,
     _get_uncited_option_errors,
     _get_long_label_errors,
+    _get_unset_step_date_errors,
     _get_formatting_answer_errors,
     _get_stem_kind_errors,
     _get_duplicate_errors,
@@ -2008,8 +2070,9 @@ def get_fidelity_report(
       their source does not write, duplicates, content that nothing accounts for, dropped links, flags that leave a
       section, subsection or unit out, nodes out of order that cite no instruction, section, subsection or unit
       titles the LMS cannot store, select problems whose formatting does not single out the choices marked
-      correct, select problems of another kind than their stem asks for, and open response rubric labels that are too
-      long for ORA when the agent did not flag them.
+      correct, select problems of another kind than their stem asks for, open response rubric labels that are too
+      long for ORA when the agent did not flag them, and open response steps whose source writes a date that no
+      cited date carries and no flag names.
     - Flags are what the author reviews later: placements out of order by instruction,
       problems that lack an answer or that the writer cannot grade, open responses that name no file types,
       rubric labels Sparkth cuts, choices that lose the tick that marks the answer, empty units, dates without a

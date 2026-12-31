@@ -24,6 +24,7 @@ from sparkth.plugins.storyboard.tests.helpers import (
     create_merged_table,
     create_open_response_elements,
     create_open_response_outline_data,
+    create_open_response_step_data,
     create_outline,
     create_outline_data,
     create_problem_data,
@@ -2915,6 +2916,99 @@ def test_a_link_in_a_section_title_is_flagged_as_kept_as_text_only() -> None:
     assert [f.message for f in report.flags] == [
         "The link 'style guide' of element 12.7 is kept as text only: https://e.org/style"
     ]
+
+
+def _get_step_date_report(
+    steps: list[dict[str, Any]], text: str, flagged: bool = False, **open_response: Any
+) -> FidelityReport:
+    """Check an open response whose steps cite the element 12.17, which holds ``text``."""
+    data = create_open_response_outline_data()
+    get_open_response_data(data).update({"steps": steps, **open_response})
+    if flagged:
+        data["flags"] = [
+            {"kind": "unsupported", "message": "No staff dates", "references": [create_reference_data("12.17")]}
+        ]
+    return _get_report(data, *_create_open_response_elements_with(create_element("12.17", text)))
+
+
+def _get_step_date_error(kind: str) -> str:
+    return (
+        f"Element 12.17 writes a date for the {kind} step of open-response-1: cite it as the step's start or due, "
+        "or flag it as review later when ORA has no such date (a staff step)."
+    )
+
+
+def test_a_staff_step_whose_source_writes_a_date_is_an_error_when_nothing_flags_it() -> None:
+    """FC9, F1: a staff step has no dates, so a deadline the source writes would be lost with no word to the author."""
+    steps = [create_open_response_step_data("staff")]
+
+    report = _get_step_date_report(steps, "Course staff grade the submissions by 20 July 2026.")
+
+    assert report.errors == (_get_step_date_error("staff"),)
+
+
+def test_a_staff_step_whose_source_writes_a_date_is_accounted_for_by_a_flag_naming_the_element() -> None:
+    """FC9, F1: the positive control of the test above: a flag on the element tells the author about the deadline."""
+    steps = [create_open_response_step_data("staff")]
+
+    report = _get_step_date_report(steps, "Course staff grade the submissions by 20 July 2026.", flagged=True)
+
+    assert report.errors == ()
+
+
+def test_a_step_whose_source_writes_no_date_is_no_error() -> None:
+    """FC9, F1: the positive control of the tests above."""
+    assert _get_step_date_report([create_open_response_step_data("staff")], "Course staff grade it.").errors == ()
+
+
+def test_a_peer_step_whose_source_date_is_cited_as_its_due_is_no_error() -> None:
+    """F1: the positive control: a date the step carries is not lost."""
+    peer = create_open_response_step_data(
+        "peer",
+        must_grade=create_cited_data(3, "12.17"),
+        must_be_graded_by=create_cited_data(2, "12.17"),
+        due=create_cited_data("2026-07-20T23:59:00+00:00", "12.17"),
+    )
+    text = "Peer assessment: grade 3, graded by 2, due 20 July 2026, 11:59 PM UTC."
+
+    assert _get_step_date_report([peer, create_open_response_step_data("staff")], text).errors == ()
+
+
+def test_a_peer_step_whose_source_writes_a_second_date_it_does_not_carry_is_an_error() -> None:
+    """FC9, F1: one date is cited as the due, the other is lost."""
+    peer = create_open_response_step_data(
+        "peer",
+        must_grade=create_cited_data(3, "12.17"),
+        must_be_graded_by=create_cited_data(2, "12.17"),
+        due=create_cited_data("2026-07-20T23:59:00+00:00", "12.17"),
+    )
+    text = "Peer assessment: grade 3, graded by 2, opens 10 July 2026, due 20 July 2026, 11:59 PM UTC."
+
+    report = _get_step_date_report([peer, create_open_response_step_data("staff")], text)
+
+    assert _get_step_date_error("peer") in report.errors
+
+
+def test_a_step_source_date_that_the_submission_carries_is_no_error() -> None:
+    """F1: a date cited as the submission's own is not lost, even though a step cites the same element."""
+    data = create_open_response_outline_data()
+    open_response = get_open_response_data(data)
+    open_response["steps"] = [create_open_response_step_data("staff")]
+    open_response["submission_due"] = create_cited_data("2026-07-06T23:59:00+00:00", "12.17")
+    text = "Staff grade the work submitted by 6 July 2026, 11:59 PM UTC."
+    elements = [create_element("12.17", text), *_create_open_response_elements_without("12.17", "12.18")]
+
+    assert _get_report(data, *elements).errors == ()
+
+
+def test_a_step_source_date_of_an_open_response_that_is_left_out_is_not_checked() -> None:
+    """F1: nothing of a left-out component is written, so its dates are not lost."""
+    data = create_open_response_outline_data()
+    get_open_response_data(data)["steps"] = [create_open_response_step_data("staff")]
+    data["flags"] = [{"kind": "unsupported", "message": "Left out", "node_key": "open-response-1"}]
+    elements = _create_open_response_elements_with(create_element("12.17", "Staff grade by 20 July 2026."))
+
+    assert _get_report(data, *elements).errors == ()
 
 
 def test_a_points_value_the_source_does_not_write_is_an_error() -> None:

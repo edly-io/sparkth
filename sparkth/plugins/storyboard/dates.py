@@ -155,7 +155,7 @@ def is_time_written(value: date, text: str) -> bool:
     return not isinstance(value, datetime) or (value.hour, value.minute) in _get_times_written(text)
 
 
-def _count_dates_written(text: str) -> int:
+def count_dates_written(text: str) -> int:
     """Count the dates a text writes, in numbers or with the name of the month.
 
     Args:
@@ -182,7 +182,7 @@ def get_only_time_written_or_none(value: date, text: str) -> time | None:
         The time when the value is a date alone and the text writes exactly one date and one time; otherwise None.
     """
     written = _get_times_written(text)
-    if isinstance(value, datetime) or len(written) != 1 or _count_dates_written(text) != 1:
+    if isinstance(value, datetime) or len(written) != 1 or count_dates_written(text) != 1:
         return None
     hour, minute = next(iter(written))
     return time(hour, minute)
