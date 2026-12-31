@@ -876,7 +876,7 @@ class Unit(TitledNode):
 
     Attributes:
         components: The unit's components, in order.
-        discussion: The element that asks for a discussion in this unit, or None when the storyboard does not ask.
+        discussion: The element that asks for a discussion in this unit, when the storyboard asks for one.
     """
 
     components: list[OutlineComponent] = Field(description="The unit's components, in order.")

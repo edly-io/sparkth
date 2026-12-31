@@ -254,9 +254,18 @@ def _get_schedule_metadata(change: CourseChange) -> dict[str, Any]:
 
 
 def _get_discussion_metadata(change: CourseChange) -> dict[str, Any]:
-    """Get the Studio setting that opens a unit's in-context discussion.
+    """Get the Studio setting that opens or closes a unit's in-context discussion.
 
     A discussion is a setting of a unit only; asking for it on another node is refused, never left out.
+
+    Args:
+        change: The change that creates the node.
+
+    Returns:
+        The setting, or nothing when the change does not set a discussion.
+
+    Raises:
+        ValueError: The change sets a discussion on a node that is not a unit.
     """
     if change.discussion_enabled is None:
         return {}
@@ -297,7 +306,15 @@ async def _write_component(
 
 
 async def _apply_container(change: CourseChange, run: _Run) -> _Written:
-    """Create a section, subsection or unit under its parent, with its schedule or discussion."""
+    """Create a section, subsection or unit under its parent, with its schedule or discussion.
+
+    Args:
+        change: The change that creates the node.
+        run: The course run the node is written to.
+
+    Returns:
+        What was written: the node's block, its category and its settings.
+    """
     title = _get_title_or_raise(change)
     settings = _get_schedule_metadata(change) | _get_discussion_metadata(change)
     category = _CONTAINER_CATEGORIES[change.kind]
