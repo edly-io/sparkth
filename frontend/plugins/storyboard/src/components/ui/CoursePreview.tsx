@@ -28,6 +28,11 @@ function getReferenceText(texts: Record<string, string>, reference: Reference): 
   return texts[reference.element_id] ?? reference.excerpt ?? null;
 }
 
+/** The wording the course is written with for a reference: its excerpt, else the whole element's text, else nothing. */
+function getWrittenText(texts: Record<string, string>, reference: Reference): string | null {
+  return reference.excerpt ?? texts[reference.element_id] ?? null;
+}
+
 /** The changes whose parent is `parentKey`, in the order of their positions. */
 function getChildren(changes: Change[], parentKey: string | null): Change[] {
   return changes
@@ -261,11 +266,11 @@ function PreviewBody({ preview }: { preview: ChangeSetPreview }) {
   const t = useTranslations("storyboard.preview");
   const details = preview.changes.find((change) => change.course_details);
   const grading = preview.changes.find((change) => change.grading);
-  const title = getReferenceText(preview.element_texts, preview.outline.settings.title);
+  const title = getWrittenText(preview.element_texts, preview.outline.settings.title);
   return (
     <div className="space-y-4">
       <div>
-        <h3 className="text-base font-semibold">{title}</h3>
+        <h3 className="text-base font-semibold">{title ?? t("untitled")}</h3>
         <p className="text-sm text-neutral-500 dark:text-neutral-400">
           {t("destination", { lms: preview.destination_lms })}
         </p>

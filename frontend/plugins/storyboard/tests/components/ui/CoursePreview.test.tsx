@@ -168,13 +168,35 @@ describe("CoursePreview", () => {
     expect(await screen.findByRole("heading", { name: "Intro to Chess" })).toBeInTheDocument();
   });
 
-  it("falls back to the excerpt for a title the texts do not hold", async () => {
+  it("shows the part of the title element the course is created with", async () => {
     const preview = createPreview();
-    preview.outline.settings.title = { element_id: "9.9", excerpt: "Chess for all" };
+    preview.outline.settings.title = { element_id: "1.1", excerpt: "Intro to Chess" };
+    preview.element_texts["1.1"] = "Course: Intro to Chess (draft)";
     reply(preview);
     renderPreview();
 
-    expect(await screen.findByRole("heading", { name: "Chess for all" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Intro to Chess" })).toBeInTheDocument();
+    expect(screen.queryByText("Course: Intro to Chess (draft)")).toBeNull();
+  });
+
+  it("shows the whole title element when no excerpt is cited", async () => {
+    const preview = createPreview();
+    preview.element_texts["1.1"] = "Course: Intro to Chess (draft)";
+    reply(preview);
+    renderPreview();
+
+    expect(
+      await screen.findByRole("heading", { name: "Course: Intro to Chess (draft)" }),
+    ).toBeInTheDocument();
+  });
+
+  it("says the course is untitled when the title element has no text", async () => {
+    const preview = createPreview();
+    preview.outline.settings.title = { element_id: "9.9" };
+    reply(preview);
+    renderPreview();
+
+    expect(await screen.findByRole("heading", { name: "Untitled" })).toBeInTheDocument();
   });
 
   it("shows the outline with each component's text", async () => {
