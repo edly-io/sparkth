@@ -567,6 +567,40 @@ def test_a_deleted_table_row_is_kept_and_counted() -> None:
     assert storyboard.unaccepted_suggestions == 1
 
 
+def _read_first_run(**style: Any) -> TextRun:
+    """Read a paragraph holding one run of the given text style and get that run."""
+    document = _create_document([_create_paragraph([_create_text_part("Paris\n", **style)])])
+
+    return get_storyboard_from_google_doc(document, DOCUMENT_ID).elements[0].runs[0]
+
+
+def test_a_highlighted_run_keeps_its_highlight() -> None:
+    """FC6: a highlight can mark an answer, so it reaches the agent."""
+    run = _read_first_run(backgroundColor={"color": {"rgbColor": {"red": 1, "green": 1}}})
+
+    assert run.highlight_color == "#ffff00"
+
+
+def test_a_transparent_background_is_no_highlight() -> None:
+    """FC6: a background with no colour marks nothing, so no answer is read from it."""
+    assert _read_first_run(backgroundColor={}).highlight_color is None
+    assert _read_first_run().highlight_color is None
+
+
+def test_a_coloured_run_keeps_its_text_colour() -> None:
+    """FC6: a text colour can mark an answer, so it reaches the agent."""
+    run = _read_first_run(foregroundColor={"color": {"rgbColor": {"red": 1}}})
+
+    assert run.text_color == "#ff0000"
+
+
+def test_black_text_is_the_default_colour() -> None:
+    """FC6: black is the colour of unmarked text, so it does not single a choice out."""
+    run = _read_first_run(foregroundColor={"color": {"rgbColor": {}}})
+
+    assert run.text_color is None
+
+
 def test_a_youtube_link_split_across_styled_runs_is_one_video_link() -> None:
     link = "https://www.youtube.com/watch?v=abc123"
     paragraph = _create_paragraph(

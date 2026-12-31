@@ -78,19 +78,28 @@ def get_lms_name(writer_name: str) -> str:
 
 
 def _get_run_text(run: TextRun) -> str:
-    """Get a run's text with its bold, italic and link marked up.
+    """Get a run's text with its formatting marked up.
+
+    The text is wrapped, innermost first, in italic, bold, underline, text colour, highlight and link.
 
     Args:
         run: The run.
 
     Returns:
-        The text, as `**bold**`, `*italic*` or `[text](url)` where the run has them.
+        The text, as `*italic*`, `**bold**`, `[underlined]…[/underlined]`, `[colour #rrggbb]…[/colour]`,
+        `[highlighted]…[/highlighted]` or `[text](url)` where the run has them.
     """
     text = run.text
     if run.italic:
         text = f"*{text}*"
     if run.bold:
         text = f"**{text}**"
+    if run.underline:
+        text = f"[underlined]{text}[/underlined]"
+    if run.text_color is not None:
+        text = f"[colour {run.text_color}]{text}[/colour]"
+    if run.highlight_color is not None:
+        text = f"[highlighted]{text}[/highlighted]"
     if run.link is not None:
         text = f"[{text}]({run.link})"
     return text
@@ -259,8 +268,9 @@ async def storyboard_read_documents(document_ids: list[int]) -> str:
     """Read the attached storyboards afresh and list every element with its id, then the course writers.
 
     Give it the ids of every document the conversation lists as a storyboard, in the order listed. Each element is
-    one line, `[<id>] <kind>: <text>`, with bold, italic and links marked up and children indented. Place elements
-    by id, and cite excerpts without the markup. Unaccepted suggestions are left out and counted.
+    one line, `[<id>] <kind>: <text>`, with bold, italic, underline, highlight, text colour and links marked up and
+    children indented. Place elements by id, and cite excerpts without the markup. Unaccepted suggestions are left
+    out and counted.
     """
     async with session_scope() as session:
         read = await _get_storyboards_or_raise(document_ids, session)

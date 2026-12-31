@@ -56,6 +56,8 @@ _HEADING_LEVELS = {
     "HEADING_5": 5,
     "HEADING_6": 6,
 }
+# The text colour of a run that has no colour of its own.
+_BLACK = "#000000"
 _UNORDERED_GLYPH_TYPES = (None, "", "GLYPH_TYPE_UNSPECIFIED")
 # The keys that place a paragraph part or a block in its tab, which say nothing about what it is.
 _POSITION_KEYS = ("startIndex", "endIndex")
@@ -658,6 +660,24 @@ def _get_kind(node: dict[str, Any]) -> str:
     return ", ".join(sorted(key for key in node if key not in _POSITION_KEYS))
 
 
+def _get_hex_color_or_none(optional_color: dict[str, Any]) -> str | None:
+    """Get an optional Docs API colour as `#rrggbb`.
+
+    - A colour with no `color` is transparent, and has no hex form.
+    - A missing red, green or blue component is read as 0.
+
+    Args:
+        optional_color: The Docs API's JSON for the `OptionalColor`.
+
+    Returns:
+        The colour as `#rrggbb`, or None when it is transparent.
+    """
+    rgb = optional_color.get("color", {}).get("rgbColor")
+    if rgb is None:
+        return None
+    return "#" + "".join(f"{round(rgb.get(name, 0) * 255):02x}" for name in ("red", "green", "blue"))
+
+
 def _create_run(text_run: dict[str, Any]) -> TextRun:
     """Create a run from a text run.
 
@@ -665,9 +685,10 @@ def _create_run(text_run: dict[str, Any]) -> TextRun:
         text_run: The Docs API's JSON for the text run.
 
     Returns:
-        The run with its text, styles and link.
+        The run with its text, styles, colours and link; black text has no text colour.
     """
     style = text_run.get("textStyle", {})
+    text_color = _get_hex_color_or_none(style.get("foregroundColor", {}))
     return TextRun(
         text_run.get("content", ""),
         bold=style.get("bold", False),
@@ -677,6 +698,8 @@ def _create_run(text_run: dict[str, Any]) -> TextRun:
         superscript=style.get("baselineOffset") == "SUPERSCRIPT",
         subscript=style.get("baselineOffset") == "SUBSCRIPT",
         link=style.get("link", {}).get("url"),
+        highlight_color=_get_hex_color_or_none(style.get("backgroundColor", {})),
+        text_color=None if text_color == _BLACK else text_color,
     )
 
 

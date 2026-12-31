@@ -272,6 +272,19 @@ async def test_reading_lists_every_element_of_the_attached_storyboards_in_order(
     assert f"[{document_id}.12] video link: https://youtu.be/x" in lines
 
 
+@pytest.mark.usefixtures("stub_reader", "course_writer")
+async def test_reading_marks_up_highlight_colour_and_underline(session: AsyncSession, source: StubSource) -> None:
+    """FC6, FC1: the formatting that marks an answer is listed around the text, which is never changed."""
+    document_id = await attach_storyboard(session)
+    run = TextRun("Paris", bold=True, underline=True, text_color="#ff0000", highlight_color="#ffff00")
+    source.extra_elements = (create_element(f"{document_id}.7", runs=(run, TextRun(" is [red]"))),)
+
+    lines = (await storyboard_read_documents([document_id])).splitlines()
+
+    marked = "[highlighted][colour #ff0000][underlined]**Paris**[/underlined][/colour][/highlighted]"
+    assert f"[{document_id}.7] paragraph: {marked} is [red]" in lines
+
+
 @pytest.mark.usefixtures("stub_reader")
 async def test_reading_names_the_writers_and_their_problem_kinds(
     session: AsyncSession, course_writer: StubCourseWriter
