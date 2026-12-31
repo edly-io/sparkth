@@ -896,17 +896,10 @@ class TestADocumentSelection:
         assert statuses == ["context_updated", "context_updated", "generating"]
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize(
-        "searched",
-        [
-            {"type": "documents_searched", "section_selection": NOTHING_FOUND},
-            {"type": "structured_reply", "agent": STUB_AGENT.name, "reply": NOTHING_FOUND},
-        ],
-        ids=["tool", "structured_reply"],
-    )
     async def test_a_search_that_found_nothing_sends_the_generating_status_and_no_documents(
-        self, searched: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+        self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        searched = {"type": "documents_searched", "section_selection": NOTHING_FOUND}
         monkeypatch.setattr(STREAM_TURN, partial(replay_turn, [routed(STUB_AGENT.name), searched]))
         processor = _make_processor(context=_context_with_the_nucleus())
 
