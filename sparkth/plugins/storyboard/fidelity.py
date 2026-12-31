@@ -1287,6 +1287,25 @@ def _get_select_components(context: _Context) -> list[ProblemComponent]:
     ]
 
 
+def _is_answer_marked_by_tick(options: Sequence[ProblemOption], context: _Context) -> bool:
+    """Check whether a tick on some of the choices, read on each whole choice, marks the answer.
+
+    Args:
+        options: The choices of a select problem.
+        context: What the rules read.
+
+    Returns:
+        True when some choices are ticked and not all; a tick that every choice has marks nothing.
+
+    Raises:
+        ValueError: A choice's element is unknown.
+    """
+    whole = [
+        option.model_copy(update={"text": ElementReference(element_id=option.text.element_id)}) for option in options
+    ]
+    return bool(get_answer_tick_indexes(whole, context.elements))
+
+
 def _get_formatting_answer_error_or_none(component: ProblemComponent, context: _Context) -> str | None:
     """Get the error for a select problem whose correct choices its formatting does not single out.
 
@@ -1309,9 +1328,10 @@ def _get_formatting_answer_error_or_none(component: ProblemComponent, context: _
     try:
         leaving_out_tick = get_choice_indexes_leaving_out_tick(options, context.elements)
         if leaving_out_tick:
+            removed = ", and Sparkth removes the tick" if _is_answer_marked_by_tick(options, context) else ""
             return (
                 f"Choice {leaving_out_tick[0] + 1} of problem {key} leaves out its tick: place the ticked choice "
-                "whole, with its tick, and Sparkth removes the tick."
+                f"whole, with its tick{removed}."
             )
         formatted = [option for option in options if is_answer_from_formatting(option, context.elements)]
         if not formatted:

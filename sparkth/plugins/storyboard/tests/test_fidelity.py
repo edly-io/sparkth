@@ -1723,6 +1723,19 @@ def test_a_tick_on_every_choice_marks_no_answer_and_is_not_flagged() -> None:
     assert report == FidelityReport((), ())
 
 
+def test_a_choice_placed_without_a_tick_every_choice_has_is_asked_for_whole_without_saying_it_is_removed() -> None:
+    """R30, S4: a tick on every choice marks no answer, so it stays in the text and Sparkth removes nothing."""
+    data = _create_select_outline_data(True, False, False)
+    component = next(c for c in get_first_unit(data)["components"] if c["key"] == "problem-1")
+    component["problem"]["options"][0]["text"] = {"element_id": "12.20", "excerpt": "Choice 0"}
+
+    report = _get_report(data, _STEM, *_create_ticked_elements(True, True, True))
+
+    assert report.errors == (
+        "Choice 1 of problem problem-1 leaves out its tick: place the ticked choice whole, with its tick.",
+    )
+
+
 def test_a_ticked_choice_the_agent_leaves_out_is_not_flagged_as_changed() -> None:
     data = _create_select_outline_data(True, False, False)
     data["flags"] = [{"kind": "unsupported", "message": "Unclear problem.", "node_key": "problem-1"}]
