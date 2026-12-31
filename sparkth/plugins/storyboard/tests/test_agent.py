@@ -332,6 +332,14 @@ def test_the_prompt_builds_an_open_response_assignment_as_an_open_response_probl
     ) in _get_prompt()
 
 
+def test_the_prompt_places_a_discussions_prompt_as_text_and_cites_the_request_in_the_units_discussion() -> None:
+    """FC7, FC9: a discussion is set only from the element that asks for it, and its prompt is kept as text."""
+    assert (
+        "When the storyboard asks for a discussion in a unit, place its prompt as text and cite the element that "
+        "asks for it in the unit's discussion."
+    ) in _get_prompt()
+
+
 def test_the_prompt_asks_for_a_short_rubric_label_and_a_flag_when_the_storyboard_has_none() -> None:
     """FC1, R32: the agent can do what the check asks for a rubric label that is too long."""
     prompt = _get_prompt()

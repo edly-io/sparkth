@@ -555,7 +555,10 @@ def _create_unit_changes(units: Sequence[Unit], parent_key: str, scope: _Scope) 
     """
     changes: list[CourseChange] = []
     for position, unit in enumerate(units):
-        changes.append(_create_node_change(unit, CourseNodeKind.UNIT, parent_key, position, scope))
+        change = _create_node_change(unit, CourseNodeKind.UNIT, parent_key, position, scope)
+        if unit.discussion is not None:
+            change = change.model_copy(update={"discussion_enabled": True})
+        changes.append(change)
         for index, component in enumerate(_get_kept_components(unit.components, scope)):
             changes.append(_create_component_change(component, unit.key, index, scope))
     return changes

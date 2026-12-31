@@ -2929,6 +2929,7 @@ export interface components {
          *         video_url: The embed URL of a video component, inside the HTML.
          *         problem: The problem of a problem component.
          *         schedule: The release, due date and grading of a section or subsection.
+         *         discussion_enabled: Whether the unit opens its in-context discussion, when the storyboard asks for one.
          *         course_details: The course's own details.
          *         grading: The course's grading policy.
          *         files: The element ids of the images the HTML carries as placeholders.
@@ -2939,6 +2940,8 @@ export interface components {
         CourseChange: {
             action: components["schemas"]["ChangeAction"];
             course_details?: components["schemas"]["ResolvedCourseDetails"] | null;
+            /** Discussion Enabled */
+            discussion_enabled?: boolean | null;
             /**
              * Files
              * @default []
@@ -5128,6 +5131,7 @@ export interface components {
          *
          *     Attributes:
          *         components: The unit's components, in order.
+         *         discussion: The element that asks for a discussion in this unit, or None when the storyboard does not ask.
          */
         Unit: {
             /**
@@ -5135,6 +5139,8 @@ export interface components {
              * @description The unit's components, in order.
              */
             components: (components["schemas"]["TextComponent"] | components["schemas"]["VideoComponent"] | components["schemas"]["ProblemComponent"])[];
+            /** @description The element that asks for a discussion in this unit, when the storyboard asks for one. */
+            discussion?: components["schemas"]["ElementReference"] | null;
             /**
              * Instruction Id
              * @description The id of the instruction element that asks for this node's reuse or order.

@@ -876,9 +876,14 @@ class Unit(TitledNode):
 
     Attributes:
         components: The unit's components, in order.
+        discussion: The element that asks for a discussion in this unit, or None when the storyboard does not ask.
     """
 
     components: list[OutlineComponent] = Field(description="The unit's components, in order.")
+    discussion: ElementReference | None = Field(
+        default=None,
+        description="The element that asks for a discussion in this unit, when the storyboard asks for one.",
+    )
 
 
 class Subsection(TitledNode):
@@ -1452,6 +1457,7 @@ class CourseChange(BaseModel):
         video_url: The embed URL of a video component, inside the HTML.
         problem: The problem of a problem component.
         schedule: The release, due date and grading of a section or subsection.
+        discussion_enabled: Whether the unit opens its in-context discussion, when the storyboard asks for one.
         course_details: The course's own details.
         grading: The course's grading policy.
         files: The element ids of the images the HTML carries as placeholders.
@@ -1470,6 +1476,7 @@ class CourseChange(BaseModel):
     video_url: str | None = None
     problem: ResolvedProblem | None = None
     schedule: NodeSchedule | None = None
+    discussion_enabled: bool | None = None
     course_details: ResolvedCourseDetails | None = None
     grading: ResolvedGradingPolicy | None = None
     files: list[str] = []

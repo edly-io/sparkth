@@ -373,6 +373,30 @@ async def test_a_problem_is_written_with_its_olx_and_settings(studio: FakeStudio
     assert block["metadata"] == {"display_name": "Check", "weight": 2.0, "max_attempts": 3}
 
 
+async def test_a_unit_discussion_is_written_and_read_back(studio: FakeStudio) -> None:
+    changes = [
+        *create_unit_changes()[:2],
+        create_change(CourseNodeKind.UNIT, "u1", "ss1", title="Light", discussion_enabled=True),
+        create_change(CourseNodeKind.UNIT, "u2", "ss1", title="Dark"),
+    ]
+
+    applied = await apply_openedx_changes(KEY, changes, [])
+
+    assert get_statuses(applied)["u1"] == AppliedChangeStatus.APPLIED
+    assert studio.blocks[applied[2].locator or ""]["metadata"] == {"display_name": "Light", "discussion_enabled": True}
+    assert studio.blocks[applied[3].locator or ""]["metadata"] == {"display_name": "Dark"}
+
+
+async def test_a_discussion_on_a_node_that_is_not_a_unit_is_not_created_with_it_dropped(studio: FakeStudio) -> None:
+    changes = [create_change(CourseNodeKind.SECTION, "s1", title="Plants", discussion_enabled=True)]
+
+    applied = await apply_openedx_changes(KEY, changes, [])
+
+    assert applied[0].status == AppliedChangeStatus.FAILED
+    assert "discussion" in (applied[0].message or "")
+    assert studio.find_creations() == []
+
+
 async def test_a_unit_without_components_is_created(studio: FakeStudio) -> None:
     applied = await apply_openedx_changes(KEY, create_unit_changes(), [])
 

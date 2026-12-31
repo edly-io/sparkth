@@ -251,6 +251,18 @@ def _get_schedule_metadata(change: CourseChange) -> dict[str, Any]:
     return metadata
 
 
+def _get_discussion_metadata(change: CourseChange) -> dict[str, Any]:
+    """Get the Studio setting that opens a unit's in-context discussion.
+
+    A discussion is a setting of a unit only; asking for it on another node is refused, never left out.
+    """
+    if change.discussion_enabled is None:
+        return {}
+    if change.kind != CourseNodeKind.UNIT:
+        raise ValueError(f"The {change.kind.value} {change.node_key} cannot have a discussion; only a unit can")
+    return {"discussion_enabled": change.discussion_enabled}
+
+
 def _get_parent_locator(change: CourseChange, run: _Run) -> str:
     """Get the block the change's block is created under: the course for a node with no parent."""
     if change.parent_key is None:
@@ -278,14 +290,14 @@ async def _write_component(
 
 
 async def _apply_container(change: CourseChange, run: _Run) -> _Written:
-    """Create a section, subsection or unit under its parent, with its schedule."""
+    """Create a section, subsection or unit under its parent, with its schedule or discussion."""
     title = _get_title_or_raise(change)
-    schedule = _get_schedule_metadata(change)
+    settings = _get_schedule_metadata(change) | _get_discussion_metadata(change)
     category = _CONTAINER_CATEGORIES[change.kind]
     locator = await _create_block(change, run, category, title)
-    if schedule:
-        await update_xblock_content(run.client, run.course_key, locator, None, schedule)
-    return _Written(locator, category, None, {"display_name": title} | schedule)
+    if settings:
+        await update_xblock_content(run.client, run.course_key, locator, None, settings)
+    return _Written(locator, category, None, {"display_name": title} | settings)
 
 
 def _check_no_placeholder_left(content: str, change: CourseChange) -> None:

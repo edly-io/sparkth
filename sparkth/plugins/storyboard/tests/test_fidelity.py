@@ -667,6 +667,17 @@ def test_an_element_cited_as_a_source_is_accounted_for() -> None:
     assert _get_report(None).errors == ()  # 12.6 is only the source of the section's date
 
 
+def test_the_discussion_request_accounts_for_its_element() -> None:
+    data = create_outline_data()
+    asks = create_element("12.7", "Add a discussion here.")
+
+    assert _get_report(data, asks).errors == ("Element 12.7 is not placed, read as an instruction, or flagged.",)
+
+    get_first_unit(data)["discussion"] = create_reference_data("12.7")
+
+    assert _get_report(data, asks).errors == ()
+
+
 def test_an_element_named_by_a_nodes_instruction_is_accounted_for() -> None:
     data = create_outline_data()
     data["instructions"] = [{"element_id": "12.7", "instructs": "Reuse"}]

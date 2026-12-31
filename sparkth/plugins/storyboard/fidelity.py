@@ -216,7 +216,7 @@ def get_referenced_element_ids(outline: CourseOutline) -> set[str]:
 
 
 def _get_cited_sources(outline: CourseOutline) -> list[ElementReference]:
-    """Get the source of every cited value and assessment step, and of every correct option.
+    """Get the source of every cited value and assessment step, of every correct option and of every unit discussion.
 
     Args:
         outline: The outline.
@@ -230,6 +230,8 @@ def _get_cited_sources(outline: CourseOutline) -> list[ElementReference]:
             sources.append(model.source)
         elif isinstance(model, ProblemOption) and model.correct_source is not None:
             sources.append(model.correct_source)
+        elif isinstance(model, Unit) and model.discussion is not None:
+            sources.append(model.discussion)
     return sources
 
 

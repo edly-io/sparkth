@@ -79,6 +79,22 @@ def test_a_placeholder_title_is_used_when_the_storyboard_gives_none() -> None:
     assert {c.node_key: c.title for c in _get_changes(data)}["unit-1"] == "Unit 3"
 
 
+def test_a_unit_that_asks_for_a_discussion_opens_it() -> None:
+    data = create_outline_data()
+    get_first_unit(data)["discussion"] = create_reference_data("12.7")
+
+    changes = {c.node_key: c for c in _get_changes(data, (), create_element("12.7", "Add a discussion here."))}
+
+    assert changes["unit-1"].discussion_enabled is True
+    assert {key for key, change in changes.items() if change.discussion_enabled is not None} == {"unit-1"}
+
+
+def test_a_unit_that_does_not_ask_sets_nothing() -> None:
+    changes = _get_changes(None, (), create_element("12.7", "Add a discussion here."))
+
+    assert [c.discussion_enabled for c in changes] == [None] * len(changes)
+
+
 def test_a_section_change_carries_its_start_date_and_where_it_comes_from() -> None:
     schedule = _get_changes()[0].schedule
 
