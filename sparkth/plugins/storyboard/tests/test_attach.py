@@ -13,7 +13,11 @@ from sparkth.lib.models import User
 from sparkth.lib.permissions import PLUGIN_USE
 from sparkth.lib.testing import create_plugin, grant_global_permission, login_as, make_user, restrict_plugin_use
 from sparkth.plugins.storyboard.constants import STORYBOARD_PLUGIN_NAME
-from sparkth.plugins.storyboard.lib.exceptions import StoryboardNotReadable, StoryboardSourceNotConnected
+from sparkth.plugins.storyboard.lib.exceptions import (
+    StoryboardFormatNotSupported,
+    StoryboardNotReadable,
+    StoryboardSourceNotConnected,
+)
 from sparkth.plugins.storyboard.models import StoryboardDocument
 from sparkth.plugins.storyboard.tests.helpers import create_stub_reader, register_stub_reader
 
@@ -48,6 +52,7 @@ LINK_A = "https://stub.example/doc/a"
 LINK_B = "https://stub.example/doc/b"
 LINK_LOCKED = "https://stub.example/doc/locked"
 LINK_OFFLINE = "https://stub.example/doc/offline"
+LINK_WORD = "https://stub.example/doc/word"
 LINK_SHAREPOINT = "https://contoso.sharepoint.example/doc/a"
 ATTACH_URL = "/api/v1/storyboard/documents"
 
@@ -60,6 +65,8 @@ def get_stub_external_id(link: str) -> str | None:
 async def get_stub_title(external_id: str) -> str:
     if external_id == "offline":
         raise StoryboardSourceNotConnected(STUB_READER_NAME)
+    if external_id == "word":
+        raise StoryboardFormatNotSupported(external_id)
     if external_id not in STUB_TITLES:
         raise StoryboardNotReadable(external_id)
     return STUB_TITLES[external_id]
@@ -155,13 +162,14 @@ async def test_a_second_author_gets_their_own_document_for_the_same_doc(
 async def test_each_link_reports_its_own_error_without_failing_the_others(client: AsyncClient) -> None:
     other = "https://other.example/x"
 
-    response = await client.post(ATTACH_URL, json={"links": [LINK_A, other, LINK_LOCKED, LINK_OFFLINE]})
+    response = await client.post(ATTACH_URL, json={"links": [LINK_A, other, LINK_LOCKED, LINK_WORD, LINK_OFFLINE]})
 
     body = response.json()
     assert [d["name"] for d in body["documents"]] == ["Storyboard A"]
     assert [(e["link"], e["error"], e["source"]) for e in body["errors"]] == [
         (other, "not_recognised", None),
         (LINK_LOCKED, "not_readable", STUB_READER_LABEL),
+        (LINK_WORD, "format_not_supported", STUB_READER_LABEL),
         (LINK_OFFLINE, "source_not_connected", STUB_READER_LABEL),
     ]
 

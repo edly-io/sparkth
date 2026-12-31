@@ -10,7 +10,11 @@ from sparkth.lib.i18n import _
 from sparkth.lib.log import get_logger
 from sparkth.plugins.storyboard.constants import STORYBOARD_PLUGIN_NAME
 from sparkth.plugins.storyboard.enums import AttachLinkError
-from sparkth.plugins.storyboard.lib.exceptions import StoryboardNotReadable, StoryboardSourceNotConnected
+from sparkth.plugins.storyboard.lib.exceptions import (
+    StoryboardFormatNotSupported,
+    StoryboardNotReadable,
+    StoryboardSourceNotConnected,
+)
 from sparkth.plugins.storyboard.lib.hooks import StoryboardReader, get_usable_readers
 from sparkth.plugins.storyboard.models import StoryboardDocument
 from sparkth.plugins.storyboard.schemas import (
@@ -121,6 +125,11 @@ async def _attach_link(
     except StoryboardNotReadable:
         logger.warning("Storyboard '%s' of reader '%s' is not readable for user %s", external_id, reader.name, user_id)
         return StoryboardLinkError(link=link, error=AttachLinkError.NOT_READABLE, source=_(reader.label))
+    except StoryboardFormatNotSupported:
+        logger.warning(
+            "Storyboard '%s' of reader '%s' is not in a supported format for user %s", external_id, reader.name, user_id
+        )
+        return StoryboardLinkError(link=link, error=AttachLinkError.FORMAT_NOT_SUPPORTED, source=_(reader.label))
     document = await _attach_storyboard(user_id, reader, external_id, title, session)
     return AttachedStoryboard(id=cast(int, document.id), name=document.name, source=STORYBOARD_PLUGIN_NAME)
 

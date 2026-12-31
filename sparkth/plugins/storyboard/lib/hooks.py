@@ -38,6 +38,7 @@ class StoryboardReader:
     """The way one source of storyboard documents is read.
 
     - Every function but get_external_id_or_none raises StoryboardSourceNotConnected or StoryboardNotReadable.
+    - get_title also raises StoryboardFormatNotSupported when the link opens a file the reader cannot read.
     - A frozen dataclass, so copies from repeated plugin constructions compare equal when they hold the same functions.
 
     Attributes:

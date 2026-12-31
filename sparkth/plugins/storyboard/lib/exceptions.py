@@ -41,11 +41,19 @@ class StoryboardSourceNotConnected(Exception):
 
 
 class StoryboardNotReadable(Exception):
-    """Raised by a reader when the caller cannot open the document, or it is not a storyboard the reader reads."""
+    """Raised by a reader when the caller cannot open the document."""
 
     def __init__(self, external_id: str) -> None:
         self.external_id = external_id
         super().__init__(f"Storyboard '{external_id}' cannot be read")
+
+
+class StoryboardFormatNotSupported(Exception):
+    """Raised by a reader when the link opens a file that it cannot read as a storyboard, such as a Word file."""
+
+    def __init__(self, external_id: str) -> None:
+        self.external_id = external_id
+        super().__init__(f"Storyboard '{external_id}' is not in a format the reader supports")
 
 
 class CourseNotCreated(Exception):

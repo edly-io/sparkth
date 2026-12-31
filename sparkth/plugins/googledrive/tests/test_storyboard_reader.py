@@ -27,7 +27,11 @@ from sparkth.plugins.googledrive.storyboard_reader import (
     get_storyboard_from_google_doc,
 )
 from sparkth.plugins.storyboard.lib import ElementKind
-from sparkth.plugins.storyboard.lib.exceptions import StoryboardNotReadable, StoryboardSourceNotConnected
+from sparkth.plugins.storyboard.lib.exceptions import (
+    StoryboardFormatNotSupported,
+    StoryboardNotReadable,
+    StoryboardSourceNotConnected,
+)
 from sparkth.plugins.storyboard.lib.hooks import STORYBOARD_READERS
 from sparkth.plugins.storyboard.lib.types import Storyboard, StoryboardElement, TextRun
 
@@ -753,15 +757,22 @@ async def test_the_title_of_a_google_doc_is_its_drive_name(connected_user: User)
     assert title == "Biology"
 
 
-async def test_a_drive_file_that_is_not_a_google_doc_is_not_readable(connected_user: User) -> None:
+WORD_MIME_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+
+@pytest.mark.parametrize("mime_type", [WORD_MIME_TYPE, "application/vnd.google-apps.spreadsheet"])
+async def test_a_drive_file_that_is_not_a_google_doc_is_not_a_supported_format(
+    connected_user: User, mime_type: str
+) -> None:
     _bind_caller(connected_user)
-    get_file = AsyncMock(
-        return_value={"id": DOC_ID, "name": "Sheet", "mimeType": "application/vnd.google-apps.spreadsheet"}
-    )
+    get_file = AsyncMock(return_value={"id": DOC_ID, "name": "Sheet", "mimeType": mime_type})
 
     with patch.object(GoogleDriveClient, "get_file", get_file):
-        with pytest.raises(StoryboardNotReadable):
+        with pytest.raises(StoryboardFormatNotSupported) as error:
             await get_google_doc_title(DOC_ID)
+
+    assert error.value.external_id == DOC_ID
+    assert not isinstance(error.value, StoryboardNotReadable)
 
 
 async def test_a_title_the_author_cannot_open_is_not_readable(connected_user: User) -> None:

@@ -28,7 +28,11 @@ from sparkth.plugins.googledrive.client import GoogleDriveClient
 from sparkth.plugins.googledrive.exceptions import GoogleDriveAPIError, GoogleDriveNotConnected
 from sparkth.plugins.googledrive.oauth import get_valid_access_token
 from sparkth.plugins.storyboard.lib import ElementKind
-from sparkth.plugins.storyboard.lib.exceptions import StoryboardNotReadable, StoryboardSourceNotConnected
+from sparkth.plugins.storyboard.lib.exceptions import (
+    StoryboardFormatNotSupported,
+    StoryboardNotReadable,
+    StoryboardSourceNotConnected,
+)
 from sparkth.plugins.storyboard.lib.hooks import StoryboardReader
 from sparkth.plugins.storyboard.lib.types import CourseFile, Storyboard, StoryboardElement, TextRun
 
@@ -97,13 +101,14 @@ async def get_google_doc_title(external_id: str) -> str:
 
     Raises:
         StoryboardSourceNotConnected: The caller has not connected Google Drive.
-        StoryboardNotReadable: The caller cannot open the file, or it is not a Google Doc.
+        StoryboardNotReadable: The caller cannot open the file.
+        StoryboardFormatNotSupported: The file is not a Google Doc.
     """
     _check_external_id(external_id)
     async with _open_client(external_id) as client:
         drive_file = await client.get_file(external_id)
     if drive_file.get("mimeType") != GOOGLE_DOC_MIME_TYPE:
-        raise StoryboardNotReadable(external_id)
+        raise StoryboardFormatNotSupported(external_id)
     return str(drive_file["name"])
 
 

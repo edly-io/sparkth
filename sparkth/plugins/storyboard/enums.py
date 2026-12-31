@@ -118,3 +118,4 @@ class AttachLinkError(StrEnum):
     NOT_RECOGNISED = "not_recognised"
     SOURCE_NOT_CONNECTED = "source_not_connected"
     NOT_READABLE = "not_readable"
+    FORMAT_NOT_SUPPORTED = "format_not_supported"
