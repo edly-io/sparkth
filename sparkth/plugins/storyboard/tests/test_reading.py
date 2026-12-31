@@ -5,16 +5,14 @@ import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.auth import bind_current_user_id
-from sparkth.lib.documents import create_document
 from sparkth.lib.rag import bind_readable_document_ids
 from sparkth.lib.testing import make_user, restrict_plugin_use
 from sparkth.plugins.storyboard.constants import STORYBOARD_PLUGIN_NAME
 from sparkth.plugins.storyboard.exceptions import StoryboardNotAttached, StoryboardReaderUnavailable
 from sparkth.plugins.storyboard.lib.hooks import StoryboardReader
 from sparkth.plugins.storyboard.lib.types import Storyboard
-from sparkth.plugins.storyboard.models import StoryboardDocument
-from sparkth.plugins.storyboard.reading import get_attached_storyboards
-from sparkth.plugins.storyboard.tests.helpers import create_stub_reader, register_stub_reader
+from sparkth.plugins.storyboard.reading import get_attached_storyboard_ids, get_attached_storyboards
+from sparkth.plugins.storyboard.tests.helpers import create_attached_document, create_stub_reader, register_stub_reader
 
 pytestmark = pytest.mark.usefixtures("default_user_roles")
 
@@ -53,42 +51,14 @@ def stub_reader(recorder: ReadRecorder) -> Iterator[StoryboardReader]:
         yield reader
 
 
-async def create_attached_document(
-    session: AsyncSession,
-    user_id: int,
-    external_id: str,
-    source: str = STORYBOARD_PLUGIN_NAME,
-    reader: str | None = READER_NAME,
-) -> int:
-    """Create a document of the user and, when a reader is named, the row that ties it to a storyboard.
-
-    Args:
-        session: The database session; it is committed.
-        user_id: The document's owner.
-        external_id: The storyboard's id in its source.
-        source: The document's source.
-        reader: The reader of the storyboard row, or None for a document with no row.
-
-    Returns:
-        The document's id.
-    """
-    document_id = cast(int, (await create_document(session, user_id, external_id, None, source)).id)
-    if reader is not None:
-        session.add(
-            StoryboardDocument(user_id=user_id, document_id=document_id, reader=reader, external_id=external_id)
-        )
-    await session.commit()
-    return document_id
-
-
 @pytest.mark.usefixtures("stub_reader")
 async def test_attached_storyboards_are_read_through_their_reader_in_order(
     session: AsyncSession, recorder: ReadRecorder, stub_reader: StoryboardReader
 ) -> None:
     """Each document is read by the reader of its row, in the order the ids were given."""
     user_id = cast(int, (await make_user(session, "author")).id)
-    first = await create_attached_document(session, user_id, "doc-a")
-    second = await create_attached_document(session, user_id, "doc-b")
+    first = await create_attached_document(session, user_id, "doc-a", READER_NAME)
+    second = await create_attached_document(session, user_id, "doc-b", READER_NAME)
     bind_current_user_id(user_id)
 
     read = await get_attached_storyboards([second, first], session)
@@ -103,8 +73,8 @@ async def test_attached_storyboards_are_read_through_their_reader_in_order(
 async def test_a_document_not_attached_to_the_chat_is_refused(session: AsyncSession) -> None:
     """A document outside the chat's readable set reads as missing, and reads once it is in the set."""
     user_id = cast(int, (await make_user(session, "author")).id)
-    attached = await create_attached_document(session, user_id, "doc-a")
-    other = await create_attached_document(session, user_id, "doc-b")
+    attached = await create_attached_document(session, user_id, "doc-a", READER_NAME)
+    other = await create_attached_document(session, user_id, "doc-b", READER_NAME)
     bind_current_user_id(user_id)
     bind_readable_document_ids([attached])
 
@@ -122,8 +92,8 @@ async def test_a_document_that_is_not_a_storyboard_is_refused(
 ) -> None:
     """A document of another source, or one with no storyboard row, is refused; a storyboard one is read."""
     user_id = cast(int, (await make_user(session, "author")).id)
-    storyboard = await create_attached_document(session, user_id, "doc-a")
-    refused = await create_attached_document(session, user_id, "doc-b", source, reader)
+    storyboard = await create_attached_document(session, user_id, "doc-a", READER_NAME)
+    refused = await create_attached_document(session, user_id, "doc-b", reader, source)
     bind_current_user_id(user_id)
 
     assert len(await get_attached_storyboards([storyboard], session)) == 1  # positive control
@@ -140,7 +110,7 @@ async def test_a_storyboard_of_a_reader_the_author_cannot_use_is_refused(
     """A reader whose plugin the author may not use is unavailable, and is not called."""
     user_id = cast(int, (await make_user(session, "author")).id)
     assert user_id == 1  # restrict_plugin_use acts on user 1
-    document_id = await create_attached_document(session, user_id, "doc-a")
+    document_id = await create_attached_document(session, user_id, "doc-a", READER_NAME)
     bind_current_user_id(user_id)
     assert len(await get_attached_storyboards([document_id], session)) == 1  # positive control
     recorder.calls.clear()
@@ -158,7 +128,7 @@ async def test_a_second_user_never_reads_another_users_storyboards(session: Asyn
     """Another author's storyboard document reads as missing, even when the chat names its id."""
     owner_id = cast(int, (await make_user(session, "owner")).id)
     other_id = cast(int, (await make_user(session, "other")).id)
-    document_id = await create_attached_document(session, owner_id, "doc-a")
+    document_id = await create_attached_document(session, owner_id, "doc-a", READER_NAME)
     bind_readable_document_ids([document_id])
 
     bind_current_user_id(owner_id)
@@ -168,3 +138,23 @@ async def test_a_second_user_never_reads_another_users_storyboards(session: Asyn
         await get_attached_storyboards([document_id], session)
 
     assert raised.value.document_id == document_id
+
+
+@pytest.mark.usefixtures("stub_reader")
+async def test_the_attached_storyboard_ids_are_the_readable_storyboards_of_the_author(session: AsyncSession) -> None:
+    """Only readable documents that are storyboards with a row count, in id order; unbound, none are named."""
+    user_id = cast(int, (await make_user(session, "author")).id)
+    other_id = cast(int, (await make_user(session, "other")).id)
+    second = await create_attached_document(session, user_id, "doc-b", READER_NAME)
+    first = await create_attached_document(session, user_id, "doc-a", READER_NAME)
+    not_a_storyboard = await create_attached_document(session, user_id, "doc-c", READER_NAME, "rag")
+    no_row = await create_attached_document(session, user_id, "doc-d", None)
+    foreign = await create_attached_document(session, other_id, "doc-e", READER_NAME)
+    outside = await create_attached_document(session, user_id, "doc-f", READER_NAME)
+    bind_current_user_id(user_id)
+
+    assert await get_attached_storyboard_ids(session) == []  # unbound: nothing is attached to a chat
+    bind_readable_document_ids([second, first, not_a_storyboard, no_row, foreign])
+
+    assert await get_attached_storyboard_ids(session) == sorted([first, second])
+    assert outside not in await get_attached_storyboard_ids(session)

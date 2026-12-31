@@ -25,6 +25,11 @@ def bind_readable_document_ids(document_ids: Iterable[int]) -> None:
     _readable_document_ids.set(frozenset(document_ids))
 
 
+def get_readable_document_ids() -> frozenset[int] | None:
+    """Return the documents RAG is limited to in this context, or None when it is not limited."""
+    return _readable_document_ids.get()
+
+
 async def get_readable_document(session: AsyncSession, document_id: int) -> Document | None:
     """Return the document if the requesting user owns it, it is not deleted, and it is one of the
     readable documents when they are bound; else None, so any other document reads as missing."""

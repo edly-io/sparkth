@@ -3,7 +3,7 @@
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.lib.rag import get_readable_document
+from sparkth.lib.rag import get_readable_document, get_readable_document_ids
 from sparkth.plugins.storyboard.constants import STORYBOARD_PLUGIN_NAME
 from sparkth.plugins.storyboard.exceptions import StoryboardNotAttached, StoryboardReaderUnavailable
 from sparkth.plugins.storyboard.lib.hooks import get_usable_readers
@@ -61,3 +61,25 @@ async def get_attached_storyboards(document_ids: list[int], session: AsyncSessio
             raise StoryboardReaderUnavailable(row.reader)
         read.append(ReadStoryboard(await reader.get_storyboard(row.external_id, document_id), reader))
     return read
+
+
+async def get_attached_storyboard_ids(session: AsyncSession) -> list[int]:
+    """Get the ids of the storyboards attached to the chat that the author may read.
+
+    - Nothing is attached when the context is not limited to a chat's documents.
+    - A bound document that is not a storyboard of the author is left out.
+
+    Args:
+        session: The database session.
+
+    Returns:
+        The ids, in ascending order.
+    """
+    attached: list[int] = []
+    for document_id in sorted(get_readable_document_ids() or ()):
+        try:
+            await _get_storyboard_row_or_raise(document_id, session)
+        except StoryboardNotAttached:
+            continue
+        attached.append(document_id)
+    return attached

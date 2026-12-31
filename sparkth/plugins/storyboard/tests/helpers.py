@@ -3,13 +3,18 @@
 import gc
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
-from typing import Any
+from typing import Any, cast
 
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from sparkth.lib.documents import create_document
 from sparkth.lib.plugins import SparkthPlugin
+from sparkth.plugins.storyboard.constants import STORYBOARD_PLUGIN_NAME
 from sparkth.plugins.storyboard.enums import ElementKind
 from sparkth.plugins.storyboard.lib.hooks import StoryboardReader, register_storyboard_reader
 from sparkth.plugins.storyboard.lib.schemas import CourseOutline, ElementReference
 from sparkth.plugins.storyboard.lib.types import CourseFile, Storyboard, StoryboardElement, TextRun
+from sparkth.plugins.storyboard.models import StoryboardDocument
 
 
 def get_stub_external_id(link: str) -> str | None:
@@ -38,6 +43,7 @@ def create_stub_reader(
     get_external_id_or_none: Callable[[str], str | None] = get_stub_external_id,
     get_title: Callable[[str], Awaitable[str]] = get_stub_title,
     get_storyboard: Callable[[str, int], Awaitable[Storyboard]] = get_stub_storyboard,
+    get_course_file: Callable[[StoryboardElement], Awaitable[CourseFile]] = get_stub_course_file,
 ) -> StoryboardReader:
     """Create a storyboard reader whose functions are stubs.
 
@@ -47,11 +53,12 @@ def create_stub_reader(
         get_external_id_or_none: Takes a link; returns the document's id, or None when it is not recognised.
         get_title: Takes a document id; returns its title, or raises as a reader does.
         get_storyboard: Takes an external id and the attached document's id; returns the storyboard.
+        get_course_file: Takes an image element; returns its file, or raises as a reader does.
 
     Returns:
         The stub reader.
     """
-    return StoryboardReader(name, label, get_external_id_or_none, get_title, get_storyboard, get_stub_course_file)
+    return StoryboardReader(name, label, get_external_id_or_none, get_title, get_storyboard, get_course_file)
 
 
 @contextmanager
@@ -122,28 +129,32 @@ def create_storyboard(*extra_elements: StoryboardElement, document_id: int = 12,
     return Storyboard(document_id, "Plants", "rev-1", elements + extra_elements, **fields)
 
 
-def create_outline_data() -> dict[str, Any]:
+def create_outline_data(document_id: int = 12) -> dict[str, Any]:
     """Create the outline data of the plants course, which holds every storyboard element of `create_storyboard`.
+
+    Args:
+        document_id: The id of the attached document the outline cites.
 
     Returns:
         The data, to change and then validate with `create_outline`.
     """
+    prefix = f"{document_id}."
     unit = {
         "key": "unit-1",
-        "title": {"element_id": "12.4"},
-        "components": [{"key": "text-1", "type": "text", "content": [{"element_id": "12.5"}]}],
+        "title": {"element_id": f"{prefix}4"},
+        "components": [{"key": "text-1", "type": "text", "content": [{"element_id": f"{prefix}5"}]}],
     }
-    subsection = {"key": "subsection-1", "title": {"element_id": "12.3"}, "units": [unit]}
+    subsection = {"key": "subsection-1", "title": {"element_id": f"{prefix}3"}, "units": [unit]}
     section = {
         "key": "section-1",
-        "title": {"element_id": "12.2"},
+        "title": {"element_id": f"{prefix}2"},
         "subsections": [subsection],
-        "start": {"value": "2026-03-01T00:00:00+00:00", "source": {"element_id": "12.6"}},
+        "start": {"value": "2026-03-01T00:00:00+00:00", "source": {"element_id": f"{prefix}6"}},
     }
     return {
         "writer": "openedx",
-        "storyboard_revisions": [{"document_id": 12, "revision": "rev-1"}],
-        "settings": {"title": {"element_id": "12.1"}},
+        "storyboard_revisions": [{"document_id": document_id, "revision": "rev-1"}],
+        "settings": {"title": {"element_id": f"{prefix}1"}},
         "sections": [section],
     }
 
@@ -281,3 +292,31 @@ def create_cell(element_id: str, row: int, column: int, text: str, **fields: Any
     return create_element(
         element_id, kind=ElementKind.TABLE_CELL, children=(paragraph,), row=row, column=column, **fields
     )
+
+
+async def create_attached_document(
+    session: AsyncSession,
+    user_id: int,
+    external_id: str,
+    reader: str | None,
+    source: str = STORYBOARD_PLUGIN_NAME,
+) -> int:
+    """Create a document of the user and, when a reader is named, the row that ties it to a storyboard.
+
+    Args:
+        session: The database session; it is committed.
+        user_id: The document's owner.
+        external_id: The storyboard's id in its source.
+        reader: The reader of the storyboard row, or None for a document with no row.
+        source: The document's source.
+
+    Returns:
+        The document's id.
+    """
+    document_id = cast(int, (await create_document(session, user_id, external_id, None, source)).id)
+    if reader is not None:
+        session.add(
+            StoryboardDocument(user_id=user_id, document_id=document_id, reader=reader, external_id=external_id)
+        )
+    await session.commit()
+    return document_id

@@ -1099,6 +1099,18 @@ class AppliedChange(BaseModel):
     message: str | None = None
 
 
+class FailedNode(BaseModel):
+    """A part of the course whose change failed.
+
+    Attributes:
+        key: The key of the outline node.
+        reason: Why the writer could not build it, or None when it gave no reason.
+    """
+
+    key: str = Field(min_length=1, description="The key of the outline node whose change failed.")
+    reason: str | None = Field(default=None, description="Why the writer could not build it, when it said.")
+
+
 class StoryboardResult(BaseModel):
     """What a storyboard tool reports back to the agent.
 
@@ -1109,13 +1121,16 @@ class StoryboardResult(BaseModel):
         subsections: How many subsections were created.
         units: How many units were created.
         components: How many components were created.
-        not_created: The node keys whose change failed.
+        not_created: The nodes whose change failed, each with its reason when the writer gave one.
         differs: The node keys created, but whose draft was changed in the authoring app.
+        not_verified: The node keys written, but whose block could not be read back to be checked.
         open_flags: The flags still open.
         missing_course_identity: The identity parts the author has not given.
         requested_lms: The LMS the author named, when no usable course writer builds in it.
         supported_lms: The LMSs storyboards can be built in for this author, when the agent must choose one.
         needs_attached_storyboards: Whether no storyboard is attached.
+        update_requested: Whether the author asked to update a course from a storyboard, which is not available yet.
+        problem: Why no course was built, in a sentence, when no other field says it.
     """
 
     course_key: str | None = None
@@ -1124,10 +1139,13 @@ class StoryboardResult(BaseModel):
     subsections: int = 0
     units: int = 0
     components: int = 0
-    not_created: list[str] = []
+    not_created: list[FailedNode] = []
     differs: list[str] = []
+    not_verified: list[str] = []
     open_flags: list[StoryboardFlag] = []
     missing_course_identity: list[Literal["org", "number", "run"]] = []
     requested_lms: str | None = None
     supported_lms: list[str] = []
     needs_attached_storyboards: bool = False
+    update_requested: bool = False
+    problem: str | None = None
