@@ -52,3 +52,7 @@ guide](../guides/backend-plugins.md) for the how-to; this page is the generated 
 ## Compose agent exceptions
 
 ::: sparkth.plugins.compose.lib.exceptions
+
+## Compose context
+
+::: sparkth.plugins.compose.lib.context

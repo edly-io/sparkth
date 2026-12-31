@@ -119,10 +119,33 @@ somebody else, even if it sends the right id.
 
 ## Use the documents in an agent
 
-An agent of a plugin needs no code for this. When its step starts, the sections are already in its context. Do not add
-tools that search the documents, and do not ask for the content of a document in the prompt.
+An agent that only uses the documents needs no code for this. When its step starts, the sections are already in its
+context. Do not add tools that search the documents, and do not ask for the content of a document in the prompt.
 
 To write an agent, see [Compose agents](backend-plugins.md#compose-agents).
+
+## Select sections from a plugin's tool
+
+Most agents do not need this, because the `rag` agent already finds the sections. Use it only for a tool that picks
+sections in its own way. The tool calls `select_sections` with a `SectionSelection`, which names each document by id
+and each section by its headings:
+
+```python
+# sparkth/plugins/foo/tools.py
+from sparkth.lib.rag import SectionRef
+from sparkth.plugins.compose.lib.context import DocumentSections, SectionSelection, select_sections
+
+
+async def select_foo_chapter(document_id: int, chapter: str) -> str:
+    """Select the chapter of an attached document that a foo needs."""
+    document = DocumentSections(document_id=document_id, sections=[SectionRef(chapter=chapter)])
+    return await select_sections(SectionSelection(documents=[document]))
+```
+
+- The tool works only while Compose answers a message.
+- When the call fails, the agent reads the failure and can select again.
+
+The [reference](../reference/plugins.md#compose-context) says what the function returns and when it fails.
 
 ## Add documents from a plugin
 
@@ -170,14 +193,15 @@ To let users pick these documents in the chat, add a
 
 ## Where the code lives
 
-| Path                               | What it holds                                                    |
-|------------------------------------|------------------------------------------------------------------|
-| `sparkth/plugins/rag/`             | The `rag` agent and its prompt.                                  |
-| `sparkth/plugins/compose/context/` | The context: the sections and the uploaded files.                |
-| `sparkth/plugins/compose/planner/` | The planner.                                                     |
-| `sparkth/rag/`                     | Ingestion, storage and search of documents.                      |
-| `sparkth/lib/rag.py`               | The public library for `sparkth/rag/`. Plugins import from here. |
-| `sparkth/lib/documents.py`         | The public library for documents and their status.               |
+| Path                                     | What it holds                                                    |
+|------------------------------------------|------------------------------------------------------------------|
+| `sparkth/plugins/rag/`                   | The `rag` agent and its prompt.                                  |
+| `sparkth/plugins/compose/context/`       | The context: the sections and the uploaded files.                |
+| `sparkth/plugins/compose/lib/context.py` | The public library for the context. Plugins import from here.    |
+| `sparkth/plugins/compose/planner/`       | The planner.                                                     |
+| `sparkth/rag/`                           | Ingestion, storage and search of documents.                      |
+| `sparkth/lib/rag.py`                     | The public library for `sparkth/rag/`. Plugins import from here. |
+| `sparkth/lib/documents.py`               | The public library for documents and their status.               |
 
 ## Where to add code
 

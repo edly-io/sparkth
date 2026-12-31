@@ -1,6 +1,6 @@
-"""Domain exceptions raised when plugins contribute Compose agents.
+"""Domain exceptions of Compose's public library.
 
-Each is a programming error raised from a plugin's ``__init__``.
+Those about an agent are programming errors raised from a plugin's ``__init__``.
 """
 
 
@@ -41,3 +41,10 @@ class DuplicateAgentTool(Exception):
         self.agent_name = agent_name
         self.tool_name = tool_name
         super().__init__(f"Agent '{agent_name}' has more than one tool named '{tool_name}'")
+
+
+class NoRunningTurn(Exception):
+    """Raised when sections are selected and no Compose turn is running."""
+
+    def __init__(self) -> None:
+        super().__init__("No Compose turn is running")
