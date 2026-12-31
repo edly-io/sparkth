@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sparkth 0.1.11\n"
 "Report-Msgid-Bugs-To: https://github.com/edly-io/sparkth/issues\n"
-"POT-Creation-Date: 2026-12-30 13:04+0500\n"
+"POT-Creation-Date: 2026-12-31 14:44+0500\n"
 "PO-Revision-Date: 2026-08-14 07:25+0500\n"
 "Last-Translator: Hamza Shafique <hamza.shafique1@arbisoft.com>\n"
 "Language: fr\n"
@@ -55,13 +55,13 @@ msgstr "Tous les fichiers importés depuis vos plugins connectés"
 msgid "Resources"
 msgstr "Ressources"
 
-#: sparkth/plugins/googledrive/storyboard_reader.py:557
+#: sparkth/plugins/googledrive/storyboard_reader.py:751
 msgid "Google Docs"
 msgstr "Google Docs"
 
 #: sparkth/plugins/googledrive/utils.py:237
 msgid "Unsupported file type"
-msgstr ""
+msgstr "Type de fichier non pris en charge"
 
 #: sparkth/plugins/googledrive/utils.py:247
 msgid "Google Drive error"
