@@ -5,6 +5,7 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
+from sparkth.plugins.storyboard.constants import COURSE_DETAILS_NODE_KEY, GRADING_POLICY_NODE_KEY
 from sparkth.plugins.storyboard.enums import ChangeAction, CourseNodeKind
 from sparkth.plugins.storyboard.lib.schemas import (
     CitedDate,
@@ -432,7 +433,7 @@ def _create_course_details_change_or_none(settings: CourseSettings, scope: _Scop
         return None
     return CourseChange(
         action=ChangeAction.ADD,
-        node_key="course_details",
+        node_key=COURSE_DETAILS_NODE_KEY,
         kind=CourseNodeKind.COURSE_DETAILS,
         course_details=details,
         files=[] if overview is None else list(overview.file_element_ids),
@@ -463,7 +464,7 @@ def _create_grading_change(grading: GradingPolicy, scope: _Scope) -> CourseChang
         ],
     )
     return CourseChange(
-        action=ChangeAction.ADD, node_key="grading_policy", kind=CourseNodeKind.GRADING_POLICY, grading=policy
+        action=ChangeAction.ADD, node_key=GRADING_POLICY_NODE_KEY, kind=CourseNodeKind.GRADING_POLICY, grading=policy
     )
 
 
