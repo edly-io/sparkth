@@ -160,7 +160,7 @@ def create_storyboard(*extra_elements: StoryboardElement, document_id: int = 12,
     """Create the storyboard of the plants course, with any further elements after its own.
 
     It holds the course title (12.1), the titles of a section, a subsection and a unit (12.2 to 12.4), one
-    paragraph of text (12.5) and the sentence that dates the section (12.6).
+    paragraph of text (12.5) and the sentence that dates the section, with its time (12.6).
 
     Args:
         *extra_elements: The elements to put after the storyboard's own.
@@ -177,7 +177,7 @@ def create_storyboard(*extra_elements: StoryboardElement, document_id: int = 12,
         create_element(f"{prefix}3", "Leaves", ElementKind.HEADING, level=2),
         create_element(f"{prefix}4", "Light", ElementKind.HEADING, level=3),
         create_element(f"{prefix}5", "Plants make glucose."),
-        create_element(f"{prefix}6", "Week 1 starts on 1 March 2026."),
+        create_element(f"{prefix}6", "Week 1 starts on 1 March 2026 at 00:00 UTC."),
     )
     return Storyboard(document_id, "Plants", "rev-1", elements + extra_elements, **fields)
 

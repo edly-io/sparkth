@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from datetime import date, datetime
 from typing import Any
 
 import pytest
@@ -442,9 +443,41 @@ def test_a_course_identity_refuses_a_space_in_its_org() -> None:
 
 
 def test_a_date_without_a_time_zone_is_kept_naive() -> None:
-    date = CitedDate.model_validate(_create_cited("2027-01-10T09:00"))
+    cited = CitedDate.model_validate(_create_cited("2027-01-10T09:00"))
 
-    assert date.value.tzinfo is None
+    assert isinstance(cited.value, datetime) and cited.value.tzinfo is None
+
+
+def test_a_date_without_a_time_is_kept_as_a_date() -> None:
+    cited = CitedDate.model_validate(_create_cited("2026-07-06"))
+
+    assert cited.value == date(2026, 7, 6)
+    assert not isinstance(cited.value, datetime)
+
+
+def test_a_date_with_a_time_is_kept_as_a_date_and_time() -> None:
+    cited = CitedDate.model_validate(_create_cited("2026-07-06T00:00:00"))
+
+    assert cited.value == datetime(2026, 7, 6, 0, 0)
+
+
+def test_a_date_without_a_time_is_still_a_date_after_the_outline_is_stored() -> None:
+    data = create_outline_data()
+    data["sections"][0]["start"]["value"] = "2026-07-06"
+    outline = CourseOutline.model_validate(data)
+
+    stored = CourseOutline.model_validate(outline.model_dump(mode="json"))
+
+    assert stored.sections[0].start is not None
+    assert stored.sections[0].start.value == date(2026, 7, 6)
+    assert not isinstance(stored.sections[0].start.value, datetime)
+
+
+def test_the_agent_may_give_a_date_without_a_time() -> None:
+    schema = CitedDate.model_json_schema()["properties"]["value"]
+
+    assert {"type": "string", "format": "date"} in schema["anyOf"]
+    assert {"type": "string", "format": "date-time"} in schema["anyOf"]  # positive control
 
 
 def test_an_outline_stored_without_an_author_time_zone_loads_without_one() -> None:

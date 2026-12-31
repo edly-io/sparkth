@@ -439,19 +439,19 @@ def create_outline_with_naive_start(document_id: int, **changes: Any) -> CourseO
         **changes: Top-level fields that replace the outline's own.
 
     Returns:
-        The outline, with 1 March 2026 at 23:59 as the section's start.
+        The outline, with 1 March 2026 and no time as the section's start.
     """
     data = create_outline_data(document_id)
     data["writer"] = TOOLS_WRITER_NAME
     data["identity"] = IDENTITY
-    data["sections"][0]["start"]["value"] = "2026-03-01T23:59:00"
+    data["sections"][0]["start"]["value"] = "2026-03-01"
     data.update(changes)
     return create_outline(data)
 
 
 @pytest.mark.usefixtures("stub_reader", "course_writer")
 async def test_checking_reads_a_date_without_a_time_zone_in_the_zone_the_turn_names(session: AsyncSession) -> None:
-    """The date is set in UTC, the zone is kept on the outline and the flag names it."""
+    """The date gets its time, in the turn's zone, the zone is kept on the outline and the flag shows the value set."""
     document_id = await attach_storyboard(session)
     bind_user_time_zone("Asia/Karachi")
 
@@ -461,8 +461,11 @@ async def test_checking_reads_a_date_without_a_time_zone_in_the_zone_the_turn_na
     assert change_set.outline["author_time_zone"] == "Asia/Karachi"
     section = CourseChange.model_validate(change_set.changes[0])
     assert section.schedule is not None and section.schedule.start is not None
-    assert section.schedule.start.value.isoformat() == "2026-03-01T23:59:00+05:00"
-    assert "- review_later, ambiguous: Date without a time zone, read as Asia/Karachi time:" in reply
+    assert section.schedule.start.value.isoformat() == "2026-03-01T00:00:00+05:00"
+    assert (
+        "- review_later, ambiguous: Date without a time or a time zone, set as 1 Mar 2026 00:00, Asia/Karachi time:"
+        in reply
+    )
 
 
 @pytest.mark.usefixtures("stub_reader", "course_writer")
@@ -477,8 +480,8 @@ async def test_checking_leaves_a_date_without_a_time_zone_unset_when_the_turn_na
     change_set = (await session.exec(select(StoryboardChangeSet))).one()
     assert change_set.outline["author_time_zone"] is None
     assert CourseChange.model_validate(change_set.changes[0]).schedule is None
-    assert "- review_later, ambiguous: Date without a time zone: " in reply
-    assert "read as" not in reply
+    assert "- review_later, ambiguous: Date without a time or a time zone: " in reply
+    assert "set as" not in reply
 
 
 @pytest.mark.usefixtures("stub_reader", "course_writer")

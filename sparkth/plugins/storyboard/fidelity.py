@@ -5,12 +5,21 @@
 import re
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime, time, timezone
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
 
 from sparkth.lib.log import get_logger
 from sparkth.lib.time_zone import get_time_zone_or_none
 from sparkth.plugins.storyboard.changes import create_resolved_problem
+from sparkth.plugins.storyboard.dates import (
+    END_OF_DAY,
+    START_OF_DAY,
+    get_zoned_date_or_none,
+    is_date_written,
+    is_time_written,
+)
 from sparkth.plugins.storyboard.enums import ElementKind, FlagKind, FlagSeverity, ProblemKind
 from sparkth.plugins.storyboard.lib.hooks import CourseWriter
 from sparkth.plugins.storyboard.lib.schemas import (
@@ -477,14 +486,13 @@ def _is_written(model: CitedText | CitedNumber | CitedDate, source: str) -> bool
 
     Returns:
         For a text, whether the source holds it; for a number, whether the source writes it; for a date, whether the
-        source writes both its year and its day of the month.
+        source writes its year, its month and its day of the month.
     """
     if isinstance(model, CitedText):
         return get_normalised_text(model.value) in get_normalised_text(source)
-    numbers = _get_numbers_written(source)
     if isinstance(model, CitedNumber):
-        return model.value in numbers
-    return model.value.year in numbers and model.value.day in numbers
+        return model.value in _get_numbers_written(source)
+    return is_date_written(model.value, source)
 
 
 def _get_shown_value(model: CitedText | CitedNumber | CitedDate) -> str:
@@ -504,6 +512,7 @@ def _get_shown_value(model: CitedText | CitedNumber | CitedDate) -> str:
 def _get_cited_value_errors(context: _Context) -> list[str]:
     """Get an error for each cited text, number or date that its source does not write.
 
+    A date and time is also an error when its source writes the date but not the hour and minute.
     The show-answer rule and the pacing are the only cited values left to the preview, because their wording in a
     storyboard cannot be listed.
 
@@ -518,8 +527,15 @@ def _get_cited_value_errors(context: _Context) -> list[str]:
         if not isinstance(model, CitedText | CitedNumber | CitedDate):
             continue
         source = _get_text_or_none(model.source, context.elements)
-        if source is not None and not _is_written(model, source):
+        if source is None:
+            continue
+        if not _is_written(model, source):
             errors.append(f"{_get_shown_value(model)} is not written in element {model.source.element_id}.")
+        elif isinstance(model, CitedDate) and not is_time_written(model.value, source):
+            errors.append(
+                f"The time of {_get_shown_value(model)} is not written in element {model.source.element_id}: "
+                "give only the date when the storyboard writes no time."
+            )
     return errors
 
 
@@ -1082,10 +1098,49 @@ def _get_all_problem_flags(context: _Context) -> list[StoryboardFlag]:
     return flags
 
 
-def _get_naive_date_flags(context: _Context) -> list[StoryboardFlag]:
-    """Get a flag for each date written without a time zone.
+def _get_dated_values(outline: CourseOutline) -> list[tuple[CitedDate, time]]:
+    """Get each cited date of an outline with the time Sparkth sets when it is written without one.
 
-    The flag names the author's time zone when the outline has a known one, which the date is read in.
+    Args:
+        outline: The outline.
+
+    Returns:
+        The dates of the course settings, then of the sections and subsections, each with its time of day.
+    """
+    settings = outline.settings
+    dated = [
+        (settings.start, START_OF_DAY),
+        (settings.end, END_OF_DAY),
+        (settings.enrollment_start, START_OF_DAY),
+        (settings.enrollment_end, END_OF_DAY),
+    ]
+    for node in get_nodes(outline.sections):
+        if isinstance(node, Section | Subsection):
+            dated.append((node.start, START_OF_DAY))
+        if isinstance(node, Subsection):
+            dated.append((node.due, END_OF_DAY))
+    return [(cited, time_of_day) for cited, time_of_day in dated if cited is not None]
+
+
+def _get_shown_moment(moment: datetime, time_zone: ZoneInfo) -> str:
+    """Get a moment as the author reads it in their time zone, such as `6 Jul 2026 23:59`.
+
+    Args:
+        moment: The moment.
+        time_zone: The author's time zone.
+
+    Returns:
+        The day, month, year, hour and minute in the author's zone.
+    """
+    # Through UTC, so a time in the hour a clock skips shows the time it is set at.
+    local = moment.astimezone(timezone.utc).astimezone(time_zone)
+    return f"{local.day} {local:%b %Y %H:%M}"
+
+
+def _get_naive_date_flags(context: _Context) -> list[StoryboardFlag]:
+    """Get a flag for each date written without a time zone, or without a time.
+
+    The flag shows the value Sparkth sets, in the author's time zone, when the outline has a known one.
 
     Args:
         context: What the rules read.
@@ -1094,14 +1149,17 @@ def _get_naive_date_flags(context: _Context) -> list[StoryboardFlag]:
         An `ambiguous` flag for each such date, which leaves nothing out.
     """
     time_zone = get_time_zone_or_none(context.outline.author_time_zone)
-    prefix = (
-        "Date without a time zone" if time_zone is None else f"Date without a time zone, read as {time_zone.key} time"
-    )
     flags: list[StoryboardFlag] = []
-    for model in _get_models(context.outline):
-        if isinstance(model, CitedDate) and model.value.tzinfo is None:
-            text = _get_text_or_none(model.source, context.elements) or model.source.element_id
-            flags.append(_create_flag(FlagKind.AMBIGUOUS, f"{prefix}: {text}", [model.source]))
+    for cited, time_of_day in _get_dated_values(context.outline):
+        has_time = isinstance(cited.value, datetime)
+        if isinstance(cited.value, datetime) and cited.value.tzinfo is not None:
+            continue
+        missing = "a time zone" if has_time else "a time or a time zone"
+        moment = get_zoned_date_or_none(cited.value, time_of_day, time_zone)
+        setting = "" if moment is None or time_zone is None else f", set as {_get_shown_moment(moment, time_zone)}"
+        zone = "" if time_zone is None else f", {time_zone.key} time"
+        text = _get_text_or_none(cited.source, context.elements) or cited.source.element_id
+        flags.append(_create_flag(FlagKind.AMBIGUOUS, f"Date without {missing}{setting}{zone}: {text}", [cited.source]))
     return flags
 
 

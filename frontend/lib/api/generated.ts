@@ -2571,7 +2571,7 @@ export interface components {
          * @description A date and time together with the storyboard element it comes from.
          *
          *     Attributes:
-         *         value: The date and time; one without a time zone is kept as given.
+         *         value: The date and time, or the date alone; one without a time zone is kept as given.
          *         source: The element that states the date.
          */
         CitedDate: {
@@ -2579,8 +2579,7 @@ export interface components {
             source: components["schemas"]["ElementReference"];
             /**
              * Value
-             * Format: date-time
-             * @description The date and time in ISO 8601. Leave out the time zone when the source gives none.
+             * @description The date and time in ISO 8601, such as 2026-07-06T23:59:00. Leave out the time zone when the source gives none. When the source writes no time, give only the date, such as 2026-07-06: Sparkth sets the time. Never write a time the source does not.
              */
             value: string;
         };
@@ -2963,7 +2962,7 @@ export interface components {
          *         sections: The course's sections, in order.
          *         instructions: The storyboard elements that instruct Sparkth.
          *         flags: What needs the author's attention.
-         *         author_time_zone: The IANA name of the author's time zone, which dates written without one are read in.
+         *         author_time_zone: The IANA name of the author's time zone, set from the author's request and never by the agent.
          */
         CourseOutline: {
             /**

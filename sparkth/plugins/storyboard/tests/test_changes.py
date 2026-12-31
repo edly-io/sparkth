@@ -2,9 +2,12 @@ from collections.abc import Sequence
 from datetime import timezone
 from typing import Any
 
+import pytest
+
 from sparkth.plugins.storyboard.changes import get_create_changes
+from sparkth.plugins.storyboard.constants import COURSE_DETAILS_NODE_KEY
 from sparkth.plugins.storyboard.enums import ChangeAction, CourseNodeKind, ElementKind, FlagKind, ProblemKind
-from sparkth.plugins.storyboard.lib.schemas import CourseChange, StoryboardFlag
+from sparkth.plugins.storyboard.lib.schemas import CourseChange, SourcedDate, StoryboardFlag
 from sparkth.plugins.storyboard.lib.types import StoryboardElement
 from sparkth.plugins.storyboard.tests.helpers import (
     create_element,
@@ -58,7 +61,7 @@ def test_a_section_change_carries_its_start_date_and_where_it_comes_from() -> No
 
     assert schedule is not None and schedule.start is not None
     assert schedule.start.value.isoformat() == "2026-03-01T00:00:00+00:00"
-    assert schedule.start.source_text == "Week 1 starts on 1 March 2026."
+    assert schedule.start.source_text == "Week 1 starts on 1 March 2026 at 00:00 UTC."
 
 
 def test_a_subsection_change_carries_its_grading_and_due_date() -> None:
@@ -81,7 +84,7 @@ def test_a_subsection_change_carries_its_grading_and_due_date() -> None:
     assert schedule is not None and schedule.due is not None and schedule.graded_as is not None
     assert schedule.graded_as.value == "Homework"
     assert schedule.graded_as.source_text == "glucose"
-    assert schedule.due.source_text == "Week 1 starts on 1 March 2026."
+    assert schedule.due.source_text == "Week 1 starts on 1 March 2026 at 00:00 UTC."
 
 
 def test_a_section_without_a_date_has_no_schedule() -> None:
@@ -108,7 +111,7 @@ def test_a_naive_date_is_read_in_the_authors_time_zone_and_keeps_its_offset() ->
     assert schedule is not None and schedule.start is not None
     assert schedule.start.value.isoformat() == "2026-07-06T23:59:00+05:00"
     assert schedule.start.value.astimezone(timezone.utc).isoformat() == "2026-07-06T18:59:00+00:00"
-    assert schedule.start.source_text == "Week 1 starts on 1 March 2026."
+    assert schedule.start.source_text == "Week 1 starts on 1 March 2026 at 00:00 UTC."
 
 
 def test_a_naive_subsection_due_date_is_read_in_the_authors_time_zone() -> None:
@@ -166,6 +169,91 @@ def test_a_naive_course_start_is_read_in_the_authors_time_zone() -> None:
     assert details.start.value.isoformat() == "2026-07-06T23:59:00+05:00"
 
 
+def _set_date(data: dict[str, Any], setting: str, value: str) -> None:
+    scope, name = setting.split(".")
+    cited = {"value": value, "source": {"element_id": "12.6"}}
+    if scope == "section":
+        data["sections"][0][name] = cited
+    elif scope == "subsection":
+        data["sections"][0]["subsections"][0][name] = cited
+    else:
+        data["settings"][name] = cited
+
+
+def _get_date(changes: Sequence[CourseChange], setting: str) -> SourcedDate | None:
+    scope, name = setting.split(".")
+    by_key = {change.node_key: change for change in changes}
+    holder = by_key[COURSE_DETAILS_NODE_KEY].course_details if scope == "course" else by_key[f"{scope}-1"].schedule
+    return None if holder is None else getattr(holder, name)
+
+
+# The time Sparkth sets for a date written without one, by the date's setting, written as scope.name.
+_TIME_BY_SETTING = {
+    "section.start": "00:00",
+    "subsection.start": "00:00",
+    "subsection.due": "23:59",
+    "course.start": "00:00",
+    "course.end": "23:59",
+    "course.enrollment_start": "00:00",
+    "course.enrollment_end": "23:59",
+}
+
+
+@pytest.mark.parametrize(("setting", "time"), _TIME_BY_SETTING.items())
+def test_a_date_without_a_time_is_set_at_the_start_or_the_end_of_that_day_in_the_authors_zone(
+    setting: str, time: str
+) -> None:
+    data = create_outline_data()
+    _set_date(data, setting, "2026-07-06")
+    data["author_time_zone"] = "Asia/Karachi"
+
+    sourced = _get_date(_get_changes(data), setting)
+
+    assert sourced is not None
+    assert sourced.value.isoformat() == f"2026-07-06T{time}:00+05:00"
+
+
+@pytest.mark.parametrize("setting", _TIME_BY_SETTING)
+def test_a_date_with_a_time_keeps_its_time_whatever_the_setting(setting: str) -> None:
+    data = create_outline_data()
+    _set_date(data, setting, "2026-07-06T12:30:00")
+    data["author_time_zone"] = "Asia/Karachi"
+
+    sourced = _get_date(_get_changes(data), setting)
+
+    assert sourced is not None
+    assert sourced.value.isoformat() == "2026-07-06T12:30:00+05:00"
+
+
+def test_a_date_without_a_time_is_left_out_when_the_authors_time_zone_is_not_known() -> None:
+    data = create_outline_data()
+    _set_date(data, "section.start", "2026-07-06")
+
+    assert _get_changes(data)[0].schedule is None
+
+
+def test_a_time_in_the_hour_a_clock_skips_is_set_an_hour_later() -> None:
+    data = create_outline_data()
+    _set_date(data, "section.start", "2026-03-08T02:30:00")
+    data["author_time_zone"] = "America/New_York"
+
+    start = _get_date(_get_changes(data), "section.start")
+
+    assert start is not None
+    assert start.value.astimezone(timezone.utc).isoformat() == "2026-03-08T07:30:00+00:00"
+
+
+def test_a_time_in_the_hour_a_clock_repeats_is_set_at_its_first_occurrence() -> None:
+    data = create_outline_data()
+    _set_date(data, "section.start", "2026-11-01T01:30:00")
+    data["author_time_zone"] = "America/New_York"
+
+    start = _get_date(_get_changes(data), "section.start")
+
+    assert start is not None
+    assert start.value.astimezone(timezone.utc).isoformat() == "2026-11-01T05:30:00+00:00"
+
+
 def test_a_component_a_flag_names_is_left_out_and_its_unit_stays() -> None:
     """FC2: only a component is left out of the course; its unit is still built."""
     flag = StoryboardFlag(kind=FlagKind.UNSUPPORTED, message="No", node_key="text-1")
@@ -218,7 +306,7 @@ def test_course_details_are_a_change_only_when_a_setting_besides_the_title_is_se
     assert details.short_description == "Plants"
     assert details.overview_html == "<p>Plants make glucose.</p>"
     assert details.language is not None and details.language.value == "en"
-    assert details.start is not None and details.start.source_text == "Week 1 starts on 1 March 2026."
+    assert details.start is not None and details.start.source_text == "Week 1 starts on 1 March 2026 at 00:00 UTC."
 
 
 def test_a_naive_course_start_is_left_out_of_the_details() -> None:
@@ -407,7 +495,7 @@ def test_the_pacing_carries_the_text_it_was_read_from() -> None:
     details = _get_changes(data)[0].course_details
 
     assert details is not None
-    assert details.pacing_source_text == "Week 1 starts on 1 March 2026."
+    assert details.pacing_source_text == "Week 1 starts on 1 March 2026 at 00:00 UTC."
 
 
 def test_each_grading_value_carries_the_text_it_was_read_from() -> None:
@@ -430,5 +518,5 @@ def test_each_grading_value_carries_the_text_it_was_read_from() -> None:
     grading = _get_changes(data)[0].grading
 
     assert grading is not None
-    assert [a.weight_source_text for a in grading.assignment_types] == ["Week 1 starts on 1 March 2026."]
-    assert [c.minimum_source_text for c in grading.cutoffs] == ["Week 1 starts on 1 March 2026."]
+    assert [a.weight_source_text for a in grading.assignment_types] == ["Week 1 starts on 1 March 2026 at 00:00 UTC."]
+    assert [c.minimum_source_text for c in grading.cutoffs] == ["Week 1 starts on 1 March 2026 at 00:00 UTC."]

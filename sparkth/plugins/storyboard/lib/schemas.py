@@ -2,7 +2,8 @@
 
 # This file was generated with LLM assistance.
 
-from datetime import datetime
+import re
+from datetime import date, datetime
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
@@ -22,6 +23,9 @@ from sparkth.plugins.storyboard.enums import (
 # The characters an Open edX course key part may hold.
 _KEY_PART_PATTERN = r"^[A-Za-z0-9._~-]+$"
 
+# A date written as year, month and day only, with no time.
+_DATE_ONLY = re.compile(r"\d{4}-\d{2}-\d{2}")
+
 _OPTION_KINDS = frozenset({ProblemKind.SINGLE_SELECT, ProblemKind.MULTIPLE_SELECT, ProblemKind.DROPDOWN})
 _ANSWER_KINDS = frozenset({ProblemKind.TEXT_INPUT, ProblemKind.NUMERICAL_INPUT})
 _SINGLE_ANSWER_KINDS = frozenset({ProblemKind.SINGLE_SELECT, ProblemKind.DROPDOWN})
@@ -30,20 +34,22 @@ _SINGLE_ANSWER_KINDS = frozenset({ProblemKind.SINGLE_SELECT, ProblemKind.DROPDOW
 _ALWAYS_CRITICAL_KINDS = frozenset({FlagKind.CONFLICT, FlagKind.DESTRUCTIVE})
 
 
-def _refuse_non_text_date(value: object) -> str:
-    """Refuse a date that is not written as text, so no time zone is invented for it.
+def _read_date_text(value: object) -> date | str:
+    """Read a date written as text, so no time zone is invented for a value that is not text.
 
     Args:
         value: The date as it was given.
 
     Returns:
-        The value, unchanged.
+        A date when the text holds only a date, else the text unchanged.
 
     Raises:
         ValueError: The value is not a string.
     """
     if not isinstance(value, str):
         raise ValueError("give the date as ISO 8601 text")
+    if _DATE_ONLY.fullmatch(value):
+        return date.fromisoformat(value)
     return value
 
 
@@ -100,14 +106,18 @@ class CitedDate(BaseModel):
     """A date and time together with the storyboard element it comes from.
 
     Attributes:
-        value: The date and time; one without a time zone is kept as given.
+        value: The date and time, or the date alone; one without a time zone is kept as given.
         source: The element that states the date.
     """
 
     model_config = ConfigDict(extra="forbid")
 
-    value: Annotated[datetime, BeforeValidator(_refuse_non_text_date)] = Field(
-        description="The date and time in ISO 8601. Leave out the time zone when the source gives none."
+    value: Annotated[datetime | date, BeforeValidator(_read_date_text)] = Field(
+        description=(
+            "The date and time in ISO 8601, such as 2026-07-06T23:59:00. Leave out the time zone when the source "
+            "gives none. When the source writes no time, give only the date, such as 2026-07-06: Sparkth sets "
+            "the time. Never write a time the source does not."
+        )
     )
     source: ElementReference = Field(description="The element that states the date.")
 
@@ -784,7 +794,7 @@ class CourseOutline(BaseModel):
         sections: The course's sections, in order.
         instructions: The storyboard elements that instruct Sparkth.
         flags: What needs the author's attention.
-        author_time_zone: The IANA name of the author's time zone, which dates written without one are read in.
+        author_time_zone: The IANA name of the author's time zone, set from the author's request and never by the agent.
     """
 
     model_config = ConfigDict(extra="forbid")

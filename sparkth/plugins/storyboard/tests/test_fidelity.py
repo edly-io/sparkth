@@ -1,3 +1,4 @@
+import dataclasses
 import re
 from collections.abc import Callable, Sequence
 from typing import Any
@@ -63,6 +64,24 @@ def _get_report(
     outline = create_outline(data)
     storyboards = [create_storyboard(*extra)] if storyboards is None else storyboards
     return get_fidelity_report(outline, storyboards, writer or _create_writer(kinds))
+
+
+def _create_storyboard_dating(text: str) -> Storyboard:
+    """Create the plants storyboard with `text` as the sentence that dates the section."""
+    storyboard = create_storyboard()
+    elements = tuple(create_element(e.id, text) if e.id == "12.6" else e for e in storyboard.elements)
+    return dataclasses.replace(storyboard, elements=elements)
+
+
+def _set_date(data: dict[str, Any], setting: str, value: str) -> None:
+    scope, name = setting.split(".")
+    cited = {"value": value, "source": create_reference_data("12.6")}
+    if scope == "section":
+        data["sections"][0][name] = cited
+    elif scope == "subsection":
+        data["sections"][0]["subsections"][0][name] = cited
+    else:
+        data["settings"][name] = cited
 
 
 def _use_problem(data: dict[str, Any], problem: dict[str, Any]) -> None:
@@ -267,8 +286,8 @@ def test_a_cited_number_that_is_not_written_in_a_source_with_other_numbers_is_an
     assert _get_report(data, *elements).errors == ("20 is not written in element 12.12.",)
 
 
-def test_a_cited_date_whose_year_and_day_the_source_writes_passes() -> None:
-    assert _get_report().errors == ()  # the section starts on 1 March 2026, written in 12.6
+def test_a_cited_date_whose_year_day_month_and_time_the_source_writes_passes() -> None:
+    assert _get_report().errors == ()  # the section starts on 1 March 2026 at 00:00, written in 12.6
 
 
 def test_a_cited_date_whose_year_the_source_does_not_write_is_an_error() -> None:
@@ -290,6 +309,99 @@ def test_a_cited_date_without_a_time_zone_is_checked_against_its_source_too() ->
     data["sections"][0]["start"]["value"] = "2031-03-01T00:00:00"
 
     assert _get_report(data).errors == ("2031-03-01T00:00:00 is not written in element 12.6.",)
+
+
+def test_a_cited_date_whose_month_the_source_does_not_write_is_an_error() -> None:
+    data = create_outline_data()
+    data["sections"][0]["start"]["value"] = "2026-07-01"
+    storyboard = _create_storyboard_dating("Week 1 starts on 1 March 2026.")
+
+    assert _get_report(data, storyboards=[storyboard]).errors == ("2026-07-01 is not written in element 12.6.",)
+
+
+@pytest.mark.parametrize(
+    ("written", "date_value"),
+    [
+        ("Week 1 starts on 1 March 2026.", "2026-03-01"),
+        ("Week 1 starts on 1st of March, 2026.", "2026-03-01"),
+        ("Week 1 starts on 1 Mar 2026.", "2026-03-01"),
+        ("Week 1 starts on MARCH 1, 2026.", "2026-03-01"),
+        ("Week 1 starts on 1 Sept 2026.", "2026-09-01"),
+        ("Week 1 starts on 01/03/2026.", "2026-03-01"),
+        ("Week 1 starts on 3/1/2026.", "2026-03-01"),
+        ("Week 1 starts on 2026-03-01.", "2026-03-01"),
+    ],
+)
+def test_a_cited_date_whose_month_the_source_writes_as_a_name_an_abbreviation_or_a_number_passes(
+    written: str, date_value: str
+) -> None:
+    data = create_outline_data()
+    data["sections"][0]["start"]["value"] = date_value
+
+    assert _get_report(data, storyboards=[_create_storyboard_dating(written)]).errors == ()
+
+
+def test_a_cited_date_whose_numbers_the_source_writes_apart_from_a_date_is_an_error() -> None:
+    data = create_outline_data()
+    data["sections"][0]["start"]["value"] = "2026-07-06"
+    storyboard = _create_storyboard_dating("Week 7 starts on 6 2026.")
+
+    assert _get_report(data, storyboards=[storyboard]).errors == ("2026-07-06 is not written in element 12.6.",)
+
+
+def test_a_day_the_source_writes_only_as_an_hour_is_not_written() -> None:
+    data = create_outline_data()
+    data["sections"][0]["start"]["value"] = "2026-07-11T23:59:00+05:00"
+    storyboard = _create_storyboard_dating("Due at 11:59 PM in July 2026.")
+
+    assert _get_report(data, storyboards=[storyboard]).errors == (
+        "2026-07-11T23:59:00+05:00 is not written in element 12.6.",
+    )
+
+
+@pytest.mark.parametrize(
+    ("written", "value"),
+    [
+        ("Due on 1 March 2026, 11:59 PM.", "2026-03-01T23:59:00+05:00"),
+        ("Due on 1 March 2026 at 23:59.", "2026-03-01T23:59:00+05:00"),
+        ("Due on March 1, 2026 11:59pm.", "2026-03-01T23:59:00+05:00"),
+        ("Due on 1 Mar 2026 11:59 p.m.", "2026-03-01T23:59:00+05:00"),
+        ("Due on 1 March 2026 by 11 PM.", "2026-03-01T23:00:00+05:00"),
+        ("Due on 1 March 2026 at 9:30 AM.", "2026-03-01T09:30:00"),
+        ("Due on 1 March 2026 at 12:00 AM.", "2026-03-01T00:00:00"),
+        ("Due on 1 March 2026 at 12:15 PM.", "2026-03-01T12:15:00"),
+        ("Due at midnight on 1 March 2026.", "2026-03-01T00:00:00"),
+        ("Due at noon on 1 March 2026.", "2026-03-01T12:00:00"),
+    ],
+)
+def test_a_cited_time_the_source_writes_in_12_or_24_hour_form_passes(written: str, value: str) -> None:
+    data = create_outline_data()
+    data["sections"][0]["start"]["value"] = value
+
+    assert _get_report(data, storyboards=[_create_storyboard_dating(written)]).errors == ()
+
+
+@pytest.mark.parametrize(
+    ("written", "value"),
+    [
+        ("Week 1 starts on 1 March 2026.", "2026-03-01T23:59:00+05:00"),
+        ("Week 1 starts on 1 March 2026.", "2026-03-01T00:00:00+05:00"),
+        ("Week 1 starts on 1 March 2026.", "2026-03-01T00:00:00"),
+        ("Due on 1 March 2026, 11:59 PM.", "2026-03-01T23:00:00+05:00"),
+        ("Due on 1 March 2026, 11:59 PM.", "2026-03-01T11:59:00+05:00"),
+    ],
+)
+def test_a_cited_time_the_source_does_not_write_is_an_error_that_asks_for_the_date_alone(
+    written: str, value: str
+) -> None:
+    data = create_outline_data()
+    data["sections"][0]["start"]["value"] = value
+
+    errors = _get_report(data, storyboards=[_create_storyboard_dating(written)]).errors
+
+    assert len(errors) == 1
+    assert f"The time of {value} is not written in element 12.6" in errors[0]
+    assert "give only the date" in errors[0]
 
 
 def test_a_cited_number_that_the_source_does_not_write_is_an_error() -> None:
@@ -1232,11 +1344,11 @@ def test_a_date_without_a_time_zone_is_flagged_ambiguous() -> None:
     assert len(report.flags) == 1
     flag = report.flags[0]
     assert (flag.kind, flag.node_key) == (FlagKind.AMBIGUOUS, None)
-    assert flag.message == "Date without a time zone: Week 1 starts on 1 March 2026."
+    assert flag.message == "Date without a time zone: Week 1 starts on 1 March 2026 at 00:00 UTC."
     assert [r.element_id for r in flag.references] == ["12.6"]
 
 
-def test_a_date_without_a_time_zone_is_flagged_for_review_with_the_authors_zone_named() -> None:
+def test_a_date_without_a_time_zone_is_flagged_for_review_with_the_value_set_in_the_authors_zone() -> None:
     data = create_outline_data()
     data["sections"][0]["start"]["value"] = "2026-03-01T00:00:00"
     data["author_time_zone"] = "Asia/Karachi"
@@ -1246,16 +1358,77 @@ def test_a_date_without_a_time_zone_is_flagged_for_review_with_the_authors_zone_
     assert len(report.flags) == 1
     flag = report.flags[0]
     assert (flag.kind, flag.severity, flag.node_key) == (FlagKind.AMBIGUOUS, FlagSeverity.REVIEW_LATER, None)
-    assert flag.message == "Date without a time zone, read as Asia/Karachi time: Week 1 starts on 1 March 2026."
+    assert flag.message == (
+        "Date without a time zone, set as 1 Mar 2026 00:00, Asia/Karachi time: "
+        "Week 1 starts on 1 March 2026 at 00:00 UTC."
+    )
     assert [r.element_id for r in flag.references] == ["12.6"]
 
 
-def test_a_date_is_flagged_as_having_no_zone_when_the_authors_zone_is_not_known() -> None:
+_DATE_FLAG_PREFIX = "Date without a time or a time zone, set as"
+
+
+@pytest.mark.parametrize(
+    ("setting", "shown"),
+    [
+        ("section.start", "6 Jul 2026 00:00"),
+        ("subsection.start", "6 Jul 2026 00:00"),
+        ("subsection.due", "6 Jul 2026 23:59"),
+        ("course.start", "6 Jul 2026 00:00"),
+        ("course.end", "6 Jul 2026 23:59"),
+        ("course.enrollment_start", "6 Jul 2026 00:00"),
+        ("course.enrollment_end", "6 Jul 2026 23:59"),
+    ],
+)
+def test_a_date_without_a_time_is_flagged_with_the_time_sparkth_sets_for_its_setting(setting: str, shown: str) -> None:
     data = create_outline_data()
-    data["sections"][0]["start"]["value"] = "2026-03-01T00:00:00"
+    del data["sections"][0]["start"]
+    _set_date(data, setting, "2026-07-06")
+    data["author_time_zone"] = "Asia/Karachi"
+    storyboard = _create_storyboard_dating("Week 1 starts on 6 July 2026 at 00:00 UTC.")
+
+    report = _get_report(data, storyboards=[storyboard])
+
+    assert [f.message for f in report.flags] == [
+        f"{_DATE_FLAG_PREFIX} {shown}, Asia/Karachi time: Week 1 starts on 6 July 2026 at 00:00 UTC."
+    ]
+
+
+def test_a_date_without_a_time_or_a_time_zone_is_flagged_without_a_value_when_the_zone_is_not_known() -> None:
+    data = create_outline_data()
+    data["sections"][0]["start"]["value"] = "2026-03-01"
     data["author_time_zone"] = "Mars/Olympus"
 
-    assert [f.message for f in _get_report(data).flags] == ["Date without a time zone: Week 1 starts on 1 March 2026."]
+    assert [f.message for f in _get_report(data).flags] == [
+        "Date without a time or a time zone: Week 1 starts on 1 March 2026 at 00:00 UTC."
+    ]
+
+
+def test_a_flagged_date_in_a_skipped_hour_shows_the_time_it_is_set_at() -> None:
+    data = create_outline_data()
+    data["sections"][0]["start"]["value"] = "2026-03-08T02:30:00"
+    data["author_time_zone"] = "America/New_York"
+    storyboard = _create_storyboard_dating("Starts on 8 March 2026 at 2:30 AM.")
+
+    flags = _get_report(data, storyboards=[storyboard]).flags
+
+    assert [f.message for f in flags] == [
+        "Date without a time zone, set as 8 Mar 2026 03:30, America/New_York time: Starts on 8 March 2026 at 2:30 AM."
+    ]
+
+
+def test_a_flagged_date_in_a_repeated_hour_shows_its_first_occurrence() -> None:
+    data = create_outline_data()
+    data["sections"][0]["start"]["value"] = "2026-11-01T01:30:00"
+    data["author_time_zone"] = "America/New_York"
+    storyboard = _create_storyboard_dating("Starts on 1 November 2026 at 1:30 AM.")
+
+    flags = _get_report(data, storyboards=[storyboard]).flags
+
+    assert [f.message for f in flags] == [
+        "Date without a time zone, set as 1 Nov 2026 01:30, America/New_York time: "
+        "Starts on 1 November 2026 at 1:30 AM."
+    ]
 
 
 def test_a_date_with_a_time_zone_is_not_flagged_whatever_the_authors_zone() -> None:
