@@ -69,9 +69,12 @@ delete the course in Studio.
 
 ### Steps
 
-1. Call `storyboard_read_documents` with the ids of every attached storyboard, in the order the conversation lists
+1. When the request does not give the course's organisation, course number and run, end at once with
+   `missing_course_identity`, which lists the parts the author has not given. Read and write nothing first, because the
+   outline cannot be saved without them. The author's reply hands the request back to you.
+2. Call `storyboard_read_documents` with the ids of every attached storyboard, in the order the conversation lists
    them. Keep that order in the outline's `storyboard_revisions`. Read every element before you write.
-2. Write the outline.
+3. Write the outline, with the course's identity as the author gave it.
    - Storyboards come in many forms, such as screens in a table, narration and on-screen text in separate columns,
      author notes in the margin and an answer key at the end. Place the columns that a learner sees, in the order
      the storyboard gives. A table cell holds its own paragraphs, so cite those elements.
@@ -82,11 +85,12 @@ delete the course in Studio.
      no stated answer.
    - Flag what only the author can settle, such as a missing answer, an unclear date, an unsupported activity or an
      unclear order.
-3. Call `storyboard_check_outline` with the outline. Fix every error it returns, and check again until it saves a
+4. Call `storyboard_check_outline` with the outline. Fix every error it returns, and check again until it saves a
    change set.
-4. When the check asks for the course identity, end with `missing_course_identity`, which lists the parts the author
-   has not given. Check the outline again when the author replies.
-5. Call `storyboard_create_course` with the change set's id. The author approves the call first.
+5. When `storyboard_check_outline` says the outline has no course identity, end with `missing_course_identity`, which
+   lists the parts the author has not given. The author's reply hands the request back to you, and you write the
+   outline again with the identity.
+6. Call `storyboard_create_course` with the change set's id. The author approves the call first.
 
 ### Output
 

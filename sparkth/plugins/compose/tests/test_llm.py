@@ -750,6 +750,29 @@ async def test_a_structured_reply_after_a_failed_tool_call_leaves_the_step_faile
     assert outcomes == [StepOutcome.FAILED]
 
 
+@pytest.mark.parametrize(
+    ("failing", "notice_shown", "outcome"),
+    [(True, True, StepOutcome.FAILED), (False, False, StepOutcome.FINISHED)],
+    ids=["tool_failed", "tool_succeeded"],
+)
+async def test_a_failed_step_of_a_structured_agent_shows_the_author_the_notice(
+    failing: bool, notice_shown: bool, outcome: StepOutcome, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The structured reply is data for the planner, which never reads it once the step has failed."""
+    provider = _provider(
+        ScriptedChatModel(messages=iter([_calls(1), create_picked_message()])),
+        monkeypatch,
+        provider_and_model=TOOL_CALL_PROVIDER,
+    )
+
+    turn = stream_turn(TURN, provider, 50, planner_setup=_create_picking_planner(failing=failing))
+    events = [event async for event in turn]
+
+    shown = "".join(event["content"] for event in events if event["type"] == "token")
+    assert (shown == STEP_NOT_FINISHED_NOTICE) is notice_shown
+    assert [event["outcome"] for event in events if event["type"] == "step_status_updated"] == [outcome]
+
+
 @pytest.mark.usefixtures("session")
 async def test_a_turn_returns_the_document_sections_its_steps_selected(monkeypatch: pytest.MonkeyPatch) -> None:
     bind_current_user_id(1)

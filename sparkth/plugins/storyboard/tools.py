@@ -19,6 +19,7 @@ from sparkth.plugins.storyboard.change_sets import (
     set_change_set_status,
 )
 from sparkth.plugins.storyboard.changes import get_create_changes
+from sparkth.plugins.storyboard.constants import MISSING_COURSE_IDENTITY_REPLY
 from sparkth.plugins.storyboard.enums import (
     AppliedChangeStatus,
     ChangeSetKind,
@@ -347,7 +348,10 @@ async def storyboard_check_outline(outline: CourseOutline) -> str:
 
     Returns the change set's id and the flags the author will see. When the check finds errors, it returns
     them all, one per line: fix each one and check again. Nothing is saved until the outline has no errors.
+    An outline without the course identity is not checked: the reply asks the author for it.
     """
+    if outline.identity is None:
+        return MISSING_COURSE_IDENTITY_REPLY
     writer = await _get_outline_writer_or_raise(outline.writer)
     async with session_scope() as session:
         document_ids = [revision.document_id for revision in outline.storyboard_revisions]
@@ -357,11 +361,6 @@ async def storyboard_check_outline(outline: CourseOutline) -> str:
         report = get_fidelity_report(outline, storyboards, writer.problem_kinds)
         if report.errors:
             raise ToolFailure("\n".join(report.errors))
-        if outline.identity is None:
-            raise ToolFailure(
-                "Ask the author for the course's organisation, course number and run: end your step with a "
-                "structured reply that lists them in missing_course_identity."
-            )
         flags = [*outline.flags, *report.flags]
         changes = get_create_changes(outline, storyboards, flags)
         texts = _get_element_texts(outline, storyboards)

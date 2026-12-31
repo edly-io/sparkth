@@ -189,6 +189,15 @@ def test_the_prompt_says_links_in_the_message_are_not_read() -> None:
     assert "links pasted in the chat message are never attached or read" in STORYBOARD_AGENT.prompt
 
 
+def test_the_prompt_asks_for_the_course_identity_before_reading_anything() -> None:
+    steps = STORYBOARD_AGENT.prompt.split("### Steps")[1].split("### Output")[0]
+    first_step, second_step = steps.split("\n2. ")[0], steps.split("\n2. ")[1]
+
+    assert "missing_course_identity" in first_step
+    assert "Read and write nothing first" in first_step
+    assert "storyboard_read_documents" in second_step
+
+
 def test_only_the_create_tool_needs_approval() -> None:
     assert [tool.name for tool in STORYBOARD_AGENT.tools if tool.approval_required] == ["storyboard_create_course"]
 

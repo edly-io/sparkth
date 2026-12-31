@@ -172,7 +172,7 @@ def _graph_runner(
     ``structured_reply`` event, and the step replies as follows:
     - A section selection: its sections are added to ``context`` and the reply is their summary.
     - Another structured reply: the reply is its ``describe`` text, or its JSON without one.
-    - No structured reply from the graph: the reply is empty.
+    - No structured reply from the graph, or a failed step: the reply is empty.
 
     How the step stands once the graph has run is reported as a ``step_status_updated`` event, with the call that
     waits for the author's approval when there is one. A step has failed and returns ``STEP_FAILED_NOTE`` before its
@@ -269,6 +269,10 @@ def _graph_runner(
                 runtime.stream_writer(
                     {"type": TurnEventType.STRUCTURED_REPLY, "agent": agent.spec.name, "reply": structured}
                 )
+            # The reply is data for the planner, which never reads it once the step has failed, so the author is
+            # told by the notice that ends the turn instead.
+            if outcome is StepOutcome.FAILED:
+                reply = ""
 
         note = f"{STEP_FAILED_NOTE}\n" if outcome is StepOutcome.FAILED else ""
 

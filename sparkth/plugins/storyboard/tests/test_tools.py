@@ -370,15 +370,35 @@ async def test_checking_returns_every_fidelity_error_for_the_agent_to_fix(sessio
 
 
 @pytest.mark.usefixtures("stub_reader", "course_writer")
-async def test_checking_without_a_course_identity_asks_for_it(session: AsyncSession) -> None:
-    """An outline with no identity is refused with the instruction to ask for it, and saves nothing."""
+async def test_checking_without_a_course_identity_asks_for_it_before_reading_anything(
+    session: AsyncSession, source: StubSource
+) -> None:
+    """The ask is a normal result, not a failure, and comes before any storyboard is read or checked."""
     document_id = await attach_storyboard(session)
+    source.error = RuntimeError("The storyboard was read.")
+    with pytest.raises(RuntimeError):  # positive control: with an identity, the storyboard is read
+        await storyboard_check_outline(create_checked_outline(document_id))
 
-    with pytest.raises(ToolFailure) as raised:
-        await storyboard_check_outline(create_checked_outline(document_id, identity=None))
-    assert "missing_course_identity" in str(raised.value)
+    reply = await storyboard_check_outline(create_checked_outline(document_id, identity=None))
 
+    assert "Nothing was saved" in reply
+    assert "missing_course_identity" in reply
     assert (await session.exec(select(StoryboardChangeSet))).all() == []
+
+
+@pytest.mark.usefixtures("stub_reader", "course_writer")
+async def test_checking_without_a_course_identity_asks_for_it_even_when_the_outline_has_errors(
+    session: AsyncSession,
+) -> None:
+    """The fidelity errors wait until the identity is given, so the author is asked at once."""
+    document_id = await attach_storyboard(session)
+    data = create_outline_data(document_id)
+    data["writer"] = TOOLS_WRITER_NAME
+    data["settings"] = {"title": {"element_id": f"{document_id}.99"}}
+
+    reply = await storyboard_check_outline(create_outline(data))
+
+    assert "missing_course_identity" in reply
 
 
 @pytest.mark.usefixtures("stub_reader", "course_writer")
