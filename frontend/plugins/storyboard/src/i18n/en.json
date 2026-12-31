@@ -47,6 +47,7 @@
       "image": "Image: {alt}",
       "imageUnnamed": "Image",
       "video": "YouTube video",
+      "videoTitled": "YouTube video: {title}",
       "untitled": "Untitled",
       "labelled": "{label}: {value}",
       "zones": "Zones",

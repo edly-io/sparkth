@@ -111,10 +111,36 @@ describe("HtmlPreview", () => {
     expect(document.querySelector("iframe")).toBeNull();
   });
 
-  it("shows a video whose source is not a web address as a label without a link", () => {
-    renderHtml('<iframe src="javascript:alert(1)"></iframe>');
+  it("names a video by the title the renderer writes", () => {
+    renderHtml(
+      '<iframe src="https://www.youtube.com/embed/abc?start=90" title="Opening moves"></iframe>',
+    );
 
-    expect(screen.getByText("YouTube video")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "YouTube video: Opening moves" })).toHaveAttribute(
+      "href",
+      "https://www.youtube.com/embed/abc?start=90",
+    );
+  });
+
+  it.each([
+    ["another host", "https://evil.test/embed/x"],
+    ["a plain http address", "http://www.youtube.com/embed/x"],
+    ["a YouTube page that is not an embed", "https://www.youtube.com/watch?v=x"],
+    ["a data address", "data:text/html,<p>hi</p>"],
+    ["a script address", "javascript:alert(1)"],
+  ])("shows an iframe with %s as nothing", (_name, src) => {
+    renderHtml(`<p>before</p><iframe src="${src}" title="Opening moves"></iframe>`);
+
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.queryByText(/YouTube video/)).toBeNull();
+    expect(document.querySelector("iframe")).toBeNull();
+    expect(screen.getByText("before")).toBeInTheDocument();
+  });
+
+  it("shows a link to a data address as text only", () => {
+    renderHtml('<p><a href="data:text/html,<p>hi</p>">open</a></p>');
+
+    expect(screen.getByText("open")).toBeInTheDocument();
     expect(screen.queryByRole("link")).toBeNull();
   });
 

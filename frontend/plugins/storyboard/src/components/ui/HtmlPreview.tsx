@@ -36,7 +36,23 @@ function getSpanOrUndefined(value: string | null): number | undefined {
 }
 
 const LINK_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
-const VIDEO_PROTOCOLS = new Set(["http:", "https:"]);
+const YOUTUBE_HOST = "www.youtube.com";
+const YOUTUBE_EMBED_PATH = "/embed/";
+
+/** The address when it is a YouTube embed over https, the only video address the renderer writes; else null. */
+function getYouTubeEmbedOrNull(address: string | null): string | null {
+  if (!address) return null;
+  try {
+    const url = new URL(address);
+    const isEmbed =
+      url.protocol === "https:" &&
+      url.hostname === YOUTUBE_HOST &&
+      url.pathname.startsWith(YOUTUBE_EMBED_PATH);
+    return isEmbed ? address : null;
+  } catch {
+    return null;
+  }
+}
 
 /** The address as the URL parser reads it, or null when it has none of `protocols`. */
 function getSafeAddressOrNull(address: string | null, protocols: Set<string>): string | null {
@@ -97,13 +113,13 @@ function PreviewNode({ node }: NodeProps): ReactNode {
       );
     }
     case "iframe": {
-      const src = getSafeAddressOrNull(node.getAttribute("src"), VIDEO_PROTOCOLS);
-      return src ? (
+      const src = getYouTubeEmbedOrNull(node.getAttribute("src"));
+      if (!src) return <Children node={node} />;
+      const title = node.getAttribute("title")?.trim();
+      return (
         <a href={src} target="_blank" rel="noopener noreferrer" className="underline">
-          {t("video")}
+          {title ? t("videoTitled", { title }) : t("video")}
         </a>
-      ) : (
-        <span>{t("video")}</span>
       );
     }
     default:
@@ -114,7 +130,7 @@ function PreviewNode({ node }: NodeProps): ReactNode {
 /**
  * Course html shown as React elements, keeping only the tags the course renderer writes.
  *
- * An image becomes a chip with its description and a video becomes a link to its source. Any other tag
+ * An image becomes a chip with its description and a YouTube embed becomes a link to it. Any other tag
  * shows its text only. No attribute is kept except a web or mail address on a link and the spans of a cell.
  */
 export function HtmlPreview({ html }: { html: string }) {
