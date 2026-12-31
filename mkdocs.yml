@@ -69,7 +69,8 @@ nav:
       - Guides:
           - Core:
               - Configuration: guides/configuration.md
-              - User management: guides/user-management.md
+              - Users:
+                  - Managing users in Sparkth: guides/user-management.md
               - Permissions: guides/permissions.md
               - Analytics events: guides/analytics-events.md
               - Audit events: guides/audit-events.md

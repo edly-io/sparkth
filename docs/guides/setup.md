@@ -141,4 +141,4 @@ The [README](https://github.com/edly-io/sparkth#end-to-end-tests) explains how t
 
 - [Backend plugin development](backend-plugins.md): create a plugin and add its routes, tools and settings.
 - [Frontend plugin development](frontend-plugins.md): add the plugin's page to the web app.
-- [User management](user-management.md): the other ways to create a user.
+- [Managing users in Sparkth](user-management.md): the other ways to create a user.
