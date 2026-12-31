@@ -1,10 +1,11 @@
 """The Open edX course writer, against a recorded fake Studio."""
 
+import json
 import logging
 import urllib.parse
 from collections.abc import Callable, Generator
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -23,11 +24,13 @@ from sparkth.plugins.openedx.course_writer import (
 )
 from sparkth.plugins.openedx.plugin import OpenEdxPlugin
 from sparkth.plugins.openedx.studio.blocks import BlockDraft, get_fingerprint
+from sparkth.plugins.openedx.studio.open_response import get_open_response_metadata
 from sparkth.plugins.openedx.studio.problems import get_drag_and_drop_fields, get_problem_metadata
 from sparkth.plugins.openedx.tests.conftest import OPENEDX_CONFIG, STUDIO_URL
-from sparkth.plugins.openedx.tests.helpers import create_problem
+from sparkth.plugins.openedx.tests.helpers import create_date, create_open_response_problem, create_problem
 from sparkth.plugins.storyboard.lib import (
     AppliedChangeStatus,
+    AssessmentStepKind,
     ChangeAction,
     CourseNodeKind,
     CoursePacing,
@@ -41,6 +44,7 @@ from sparkth.plugins.storyboard.lib.schemas import (
     CourseIdentity,
     NodeSchedule,
     ResolvedAnswer,
+    ResolvedAssessmentStep,
     ResolvedAssignmentType,
     ResolvedCourseDetails,
     ResolvedGradeCutoff,
@@ -240,11 +244,6 @@ def create_outline_changes() -> list[CourseChange]:
         create_change(CourseNodeKind.TEXT, "t1", "u1", title="Intro", html="<p>Plants eat light.</p>"),
         create_change(CourseNodeKind.PROBLEM, "p1", "u1", title="Check", problem=problem),
     ]
-
-
-def create_date(day: int) -> SourcedDate:
-    """Create a sourced date, at 9:00 UTC on ``day`` January 2027."""
-    return SourcedDate(value=datetime(2027, 1, day, 9, 0, tzinfo=UTC), source_text=f"{day} Jan")
 
 
 def create_unit_changes() -> list[CourseChange]:
@@ -1016,11 +1015,10 @@ def test_the_plugin_registers_the_open_edx_course_writer() -> None:
     assert OPENEDX_COURSE_WRITER.apply_changes is apply_openedx_changes
 
 
-def test_the_writer_builds_every_kind_but_open_response() -> None:
-    """FC5: open response is built only by a writer that declares it, and this writer does not yet."""
+def test_the_writer_builds_open_responses() -> None:
+    """FC5: the writer declares every kind it builds, so the check lets an open response through."""
     assert OPENEDX_COURSE_WRITER.problem_kinds == OPENEDX_PROBLEM_KINDS
-    assert ProblemKind.OPEN_RESPONSE not in OPENEDX_PROBLEM_KINDS
-    assert OPENEDX_PROBLEM_KINDS == frozenset(ProblemKind) - {ProblemKind.OPEN_RESPONSE}
+    assert OPENEDX_PROBLEM_KINDS == frozenset(ProblemKind)
 
 
 def test_the_course_writer_says_why_a_numerical_problem_with_a_bad_tolerance_cannot_be_graded() -> None:
@@ -1229,3 +1227,60 @@ async def test_a_grader_studio_stored_with_another_weight_is_reported_as_differs
     applied = await apply_openedx_changes(KEY, changes, [])
 
     assert applied[-1].message == "Studio changed graders"
+
+
+def get_unit_changes_with(problem: ResolvedProblem, title: str = "Notebook") -> list[CourseChange]:
+    """Get the unit changes followed by one problem change holding ``problem``."""
+    return [*create_unit_changes(), create_change(CourseNodeKind.PROBLEM, "o1", "u1", title=title, problem=problem)]
+
+
+async def test_an_open_response_is_written_as_an_openassessment_block(studio: FakeStudio) -> None:
+    """FC5, FC8: one openassessment block with its fields in one request, nothing published, not verified."""
+    problem = create_open_response_problem()
+
+    applied = await apply_openedx_changes(KEY, get_unit_changes_with(problem), [])
+
+    expected = get_open_response_metadata(problem, "Notebook")
+    locator = applied[3].locator or ""
+    assert [(r.body or {})["category"] for r in studio.find_creations()][-1] == "openassessment"
+    patches = studio.find("PATCH", f"{XBLOCK_ENDPOINT}/{urllib.parse.quote(locator, safe='')}")
+    assert [r.body for r in patches] == [{"metadata": expected}]
+    assert studio.blocks[locator]["metadata"] == expected
+    assert all("publish" not in (r.body or {}) for r in studio.requests)
+    assert applied[3].status == AppliedChangeStatus.NOT_VERIFIED
+    assert applied[3].fingerprint == get_fingerprint(BlockDraft(locator, None, expected), KEY)
+    assert studio.find("GET", f"{XBLOCK_ENDPOINT}/{urllib.parse.quote(locator, safe='')}") == []
+
+
+async def test_an_open_response_image_becomes_its_static_path(studio: FakeStudio) -> None:
+    """FC1: an image in the prompt is written as the static path of its uploaded file."""
+    file = CourseFile("12.4", "diagram.png", "image/png", b"png")
+    problem = create_open_response_problem().model_copy(update={"stem_html": f'<p><img src="{file.placeholder}"/></p>'})
+    change = create_change(CourseNodeKind.PROBLEM, "o1", "u1", title="Notebook", problem=problem, files=["12.4"])
+
+    applied = await apply_openedx_changes(KEY, [*create_unit_changes(), change], [file])
+
+    sent = studio.blocks[applied[3].locator or ""]["metadata"]["prompt"]
+    assert json.loads(sent) == [{"description": '<p><img src="/static/diagram.png"/></p>'}]
+
+
+async def test_a_refused_open_response_fails_its_change_alone(studio: FakeStudio) -> None:
+    """Review Focus 3: dates ORA would break on fail the change, and the next change is still written."""
+    steps = [ResolvedAssessmentStep(kind=AssessmentStepKind.SELF, start=create_date(20), due=create_date(15))]
+    refused = create_open_response_problem(steps=steps, submission_due=None)
+    changes = [
+        *get_unit_changes_with(refused),
+        create_change(CourseNodeKind.PROBLEM, "p1", "u1", title="Check", problem=create_outline_problem()),
+    ]
+
+    applied = await apply_openedx_changes(KEY, changes, [])
+
+    assert get_statuses(applied)["o1"] == AppliedChangeStatus.FAILED
+    assert "o1" in (applied[3].message or "") and "start before" in (applied[3].message or "")
+    assert get_statuses(applied)["p1"] == AppliedChangeStatus.APPLIED
+    assert [(r.body or {})["category"] for r in studio.find_creations()] == [
+        "chapter",
+        "sequential",
+        "vertical",
+        "problem",
+    ]

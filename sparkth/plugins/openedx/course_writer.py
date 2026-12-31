@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import datetime
 from html import escape
 from typing import Any
 
@@ -38,7 +38,9 @@ from sparkth.plugins.openedx.studio.courses import (
     create_course_run,
     update_course_details,
 )
+from sparkth.plugins.openedx.studio.dates import get_date_text
 from sparkth.plugins.openedx.studio.grading import update_grading_policy
+from sparkth.plugins.openedx.studio.open_response import get_open_response_metadata
 from sparkth.plugins.openedx.studio.problems import (
     OLX_PROBLEM_KINDS,
     get_drag_and_drop_fields,
@@ -56,7 +58,6 @@ from sparkth.plugins.storyboard.lib.schemas import (
     CourseIdentity,
     ResolvedCourseDetails,
     ResolvedProblem,
-    SourcedDate,
 )
 from sparkth.plugins.storyboard.lib.types import CourseFile, CreatedCourse
 
@@ -64,9 +65,6 @@ logger = get_logger(__name__)
 
 # Studio's own default; the storyboard's pacing is written by the course-details change.
 _COURSE_PACING = "instructor_paced"
-
-# The format Studio writes a date in, always in UTC.
-_DATE_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
 # The Studio category each kind of outline container becomes.
 _CONTAINER_CATEGORIES = {
@@ -104,7 +102,7 @@ _PARENT_FAILED = "Its parent failed"
 _IMAGE_NOT_FETCHED = "An image could not be fetched"
 
 # The blocks whose content Studio cannot return, so a write to them cannot be read back.
-_UNREADABLE_CATEGORIES = frozenset({Component.DRAG_AND_DROP.value})
+_UNREADABLE_CATEGORIES = frozenset({Component.DRAG_AND_DROP.value, Component.OPEN_RESPONSE.value})
 
 
 @dataclass(frozen=True)
@@ -223,11 +221,6 @@ async def create_openedx_course(identity: CourseIdentity, title: str) -> Created
         return CreatedCourse(course_key, f"{client.studio_url}/course/{course_key}", hidden)
 
 
-def _get_date_text(date: SourcedDate) -> str:
-    """Format a date as Studio writes it, in UTC."""
-    return date.value.astimezone(UTC).strftime(_DATE_FORMAT)
-
-
 def _get_title_or_raise(change: CourseChange) -> str:
     """Get the title of a node that must have one, or raise ``ValueError``."""
     if not change.title:
@@ -246,10 +239,10 @@ def _get_schedule_metadata(change: CourseChange) -> dict[str, Any]:
         return {}
     metadata: dict[str, Any] = {}
     if schedule.start is not None:
-        metadata["start"] = _get_date_text(schedule.start)
+        metadata["start"] = get_date_text(schedule.start)
     if change.kind == CourseNodeKind.SUBSECTION:
         if schedule.due is not None:
-            metadata["due"] = _get_date_text(schedule.due)
+            metadata["due"] = get_date_text(schedule.due)
         if schedule.graded_as is not None:
             metadata["format"] = schedule.graded_as.value
             metadata["graded"] = True
@@ -357,11 +350,20 @@ async def _write_drag_and_drop(change: CourseChange, run: _Run, problem: Resolve
     return await _write_component(change, run, Component.DRAG_AND_DROP, None, metadata)
 
 
+async def _write_open_response(change: CourseChange, run: _Run, problem: ResolvedProblem, title: str) -> _Written:
+    """Write an open response problem as an open response assessment component, with every field it sets."""
+    stem_html = _get_content_with_static_paths(problem.stem_html, change, run)
+    metadata = get_open_response_metadata(problem.model_copy(update={"stem_html": stem_html}), title)
+    return await _write_component(change, run, Component.OPEN_RESPONSE, None, metadata)
+
+
 async def _apply_problem(change: CourseChange, run: _Run) -> _Written:
     """Write a problem as the component its kind needs."""
     if change.problem is None:
         raise ValueError(f"The problem {change.node_key} has no problem")
     title = change.title or "Problem"
+    if change.problem.kind == ProblemKind.OPEN_RESPONSE:
+        return await _write_open_response(change, run, change.problem, title)
     reason = get_ungradable_reason_or_none(change.problem)
     if reason is not None:
         logger.info(
@@ -381,7 +383,7 @@ def _get_course_details_fields(details: ResolvedCourseDetails) -> dict[str, Any]
         "enrollment_start": details.enrollment_start,
         "enrollment_end": details.enrollment_end,
     }
-    fields: dict[str, Any] = {name: _get_date_text(date) for name, date in dates.items() if date is not None}
+    fields: dict[str, Any] = {name: get_date_text(date) for name, date in dates.items() if date is not None}
     if details.short_description is not None:
         fields["short_description"] = details.short_description
     if details.overview_html is not None:
@@ -707,6 +709,7 @@ OPENEDX_PROBLEM_KINDS = frozenset(
         ProblemKind.TEXT_INPUT,
         ProblemKind.NUMERICAL_INPUT,
         ProblemKind.DRAG_AND_DROP,
+        ProblemKind.OPEN_RESPONSE,
     }
 )
 
