@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mockFetch, sentRequest } from "@/lib/testing/fetch";
-import { attachStoryboards } from "@/plugins/storyboard/src/client";
+import { attachStoryboards, getChangeSet } from "@/plugins/storyboard/src/client";
 
 beforeEach(() => {
   vi.restoreAllMocks();
@@ -45,5 +45,37 @@ describe("attachStoryboards", () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValue(networkError);
 
     await expect(attachStoryboards("tok", ["a"])).rejects.toBe(networkError);
+  });
+});
+
+describe("getChangeSet", () => {
+  it("GETs the change set with the bearer token", async () => {
+    const spy = mockFetch({ id: 7, destination_lms: "Open edX" });
+
+    const preview = await getChangeSet("tok", 7);
+
+    const request = sentRequest(spy);
+    expect(request.method).toBe("GET");
+    expect(new URL(request.url).pathname).toBe("/api/v1/storyboard/change-sets/7");
+    expect(request.headers.get("Authorization")).toBe("Bearer tok");
+    expect(preview).toEqual({ id: 7, destination_lms: "Open edX" });
+  });
+
+  it("throws a plain Error with the backend detail", async () => {
+    mockFetch({ detail: "Change set not found" }, 404);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const failure = await getChangeSet("tok", 7).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(Error);
+    expect((failure as Error).message).toContain("Failed to load the change set");
+    expect((failure as Error).message).toContain("Change set not found");
+  });
+
+  it("lets a network failure propagate untouched", async () => {
+    const networkError = new TypeError("Failed to fetch");
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(networkError);
+
+    await expect(getChangeSet("tok", 7)).rejects.toBe(networkError);
   });
 });
