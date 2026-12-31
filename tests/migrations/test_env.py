@@ -1,4 +1,4 @@
-"""Tests for the Alembic environment file of the app database."""
+"""Tests for the Alembic environment files of the app and analytics databases."""
 
 import logging
 from collections.abc import Generator
@@ -26,9 +26,12 @@ def restore_logging() -> Generator[None]:
         logger.disabled = disabled
 
 
+@pytest.mark.parametrize("config_file", ["alembic.ini", "alembic_analytics.ini"])
 @pytest.mark.usefixtures("restore_logging", "refuse_redis_writes")
-async def test_a_refused_token_is_logged_after_the_app_environment_ran(capsys: pytest.CaptureFixture[str]) -> None:
-    config = Config("alembic.ini", output_buffer=StringIO())
+async def test_a_refused_token_is_logged_after_the_environment_ran(
+    config_file: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = Config(config_file, output_buffer=StringIO())
     script = ScriptDirectory.from_config(config)
     # Offline mode with no revision to run: the environment file runs in full and opens no database.
     with EnvironmentContext(config, script, fn=lambda revision, migration_context: [], as_sql=True):
