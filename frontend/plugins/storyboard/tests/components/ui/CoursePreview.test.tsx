@@ -123,11 +123,12 @@ function createPreview(overrides: Partial<ChangeSetPreview> = {}): ChangeSetPrev
     flags: [
       {
         kind: "missing",
+        severity: "review_later",
         message: "No due date for the unit",
         references: [{ element_id: "3.1" }],
         node_key: "u1",
       },
-      { kind: "ambiguous", message: ANSWERS_ARE_LOST, references: [] },
+      { kind: "ambiguous", severity: "review_later", message: ANSWERS_ARE_LOST, references: [] },
     ],
     ...overrides,
   };

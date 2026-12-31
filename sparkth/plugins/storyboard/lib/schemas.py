@@ -189,7 +189,8 @@ class StoryboardFlag(BaseModel):
         description=(
             "critical only when the author must choose between alternatives that change what learners get and no "
             "choice is reasonable; the course waits for the answer. review_later for everything else: Sparkth "
-            "builds the part and lists the flag for the author to check later."
+            "builds the part and lists the flag for the author to check later. A conflict or destructive flag is "
+            "always critical."
         ),
     )
     message: str = Field(min_length=1, description="What the author needs to know, in your words.")

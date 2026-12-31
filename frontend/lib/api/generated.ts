@@ -4669,7 +4669,7 @@ export interface components {
              */
             references: components["schemas"]["ElementReference"][];
             /**
-             * @description critical only when the author must choose between alternatives that change what learners get and no choice is reasonable; the course waits for the answer. review_later for everything else: Sparkth builds the part and lists the flag for the author to check later.
+             * @description critical only when the author must choose between alternatives that change what learners get and no choice is reasonable; the course waits for the answer. review_later for everything else: Sparkth builds the part and lists the flag for the author to check later. A conflict or destructive flag is always critical.
              * @default review_later
              */
             severity: components["schemas"]["FlagSeverity"];
