@@ -79,20 +79,48 @@ def test_a_placeholder_title_is_used_when_the_storyboard_gives_none() -> None:
     assert {c.node_key: c.title for c in _get_changes(data)}["unit-1"] == "Unit 3"
 
 
-def test_a_unit_that_asks_for_a_discussion_opens_it() -> None:
+def _create_data_with_two_units(asks: str | None) -> dict[str, Any]:
+    """Create the plants outline with a second unit, where the first unit cites the element `asks` as its discussion."""
     data = create_outline_data()
-    get_first_unit(data)["discussion"] = create_reference_data("12.7")
+    subsection = data["sections"][0]["subsections"][0]
+    subsection["units"].append({"key": "unit-2", "title": {"element_id": "12.4"}, "components": []})
+    if asks is not None:
+        get_first_unit(data)["discussion"] = create_reference_data(asks)
+    return data
+
+
+def test_a_unit_that_asks_for_a_discussion_opens_it_and_every_other_unit_closes_its_own() -> None:
+    """R36: Open edX opens a discussion in every unit by default, so the units that do not ask are set off."""
+    data = _create_data_with_two_units("12.7")
 
     changes = {c.node_key: c for c in _get_changes(data, (), create_element("12.7", "Add a discussion here."))}
 
-    assert changes["unit-1"].discussion_enabled is True
-    assert {key for key, change in changes.items() if change.discussion_enabled is not None} == {"unit-1"}
+    assert [changes["unit-1"].discussion_enabled, changes["unit-2"].discussion_enabled] == [True, False]
 
 
-def test_a_unit_that_does_not_ask_sets_nothing() -> None:
-    changes = _get_changes(None, (), create_element("12.7", "Add a discussion here."))
+def test_only_a_unit_has_a_discussion_setting() -> None:
+    """R36: the positive control: a section, a subsection and a component hold no discussion setting."""
+    changes = _get_changes(_create_data_with_two_units("12.7"), (), create_element("12.7", "Add a discussion here."))
 
-    assert [c.discussion_enabled for c in changes] == [None] * len(changes)
+    assert {c.node_key for c in changes if c.discussion_enabled is not None} == {"unit-1", "unit-2"}
+
+
+def test_a_unit_discussion_carries_the_text_that_asks_for_it() -> None:
+    """L105: every cited setting keeps its source text, so the author sees where the discussion comes from."""
+    data = _create_data_with_two_units("12.7")
+
+    changes = {c.node_key: c for c in _get_changes(data, (), create_element("12.7", "Add a discussion here."))}
+
+    assert [changes["unit-1"].discussion_source_text, changes["unit-2"].discussion_source_text] == [
+        "Add a discussion here.",
+        None,
+    ]
+
+
+def test_every_unit_closes_its_discussion_when_none_asks() -> None:
+    changes = _get_changes(_create_data_with_two_units(None))
+
+    assert [c.discussion_enabled for c in changes if c.kind == CourseNodeKind.UNIT] == [False, False]
 
 
 def test_a_section_change_carries_its_start_date_and_where_it_comes_from() -> None:

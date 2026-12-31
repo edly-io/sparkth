@@ -1457,7 +1457,8 @@ class CourseChange(BaseModel):
         video_url: The embed URL of a video component, inside the HTML.
         problem: The problem of a problem component.
         schedule: The release, due date and grading of a section or subsection.
-        discussion_enabled: Whether the unit opens its in-context discussion, when the storyboard asks for one.
+        discussion_enabled: Whether a unit opens its in-context discussion; true only when the storyboard asks for one.
+        discussion_source_text: The storyboard text that asks for the unit's discussion, or None.
         course_details: The course's own details.
         grading: The course's grading policy.
         files: The element ids of the images the HTML carries as placeholders.
@@ -1477,6 +1478,7 @@ class CourseChange(BaseModel):
     problem: ResolvedProblem | None = None
     schedule: NodeSchedule | None = None
     discussion_enabled: bool | None = None
+    discussion_source_text: str | None = None
     course_details: ResolvedCourseDetails | None = None
     grading: ResolvedGradingPolicy | None = None
     files: list[str] = []

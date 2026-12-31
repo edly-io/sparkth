@@ -15,6 +15,7 @@ from sparkth.plugins.storyboard.lib.schemas import (
     ProblemComponent,
     ProblemOption,
     ResolvedProblem,
+    StoryboardFlag,
 )
 from sparkth.plugins.storyboard.lib.types import FidelityReport, Storyboard, StoryboardElement, TextRun
 from sparkth.plugins.storyboard.tests.helpers import (
@@ -665,6 +666,57 @@ def test_an_element_in_a_flags_references_is_accounted_for() -> None:
 
 def test_an_element_cited_as_a_source_is_accounted_for() -> None:
     assert _get_report(None).errors == ()  # 12.6 is only the source of the section's date
+
+
+_DISCUSSION_CAVEAT = (
+    "Unit unit-1 asks for a discussion, which Open edX shows only when the course uses the new discussion provider "
+    "(the `discussions.enable_new_structure_discussions` flag): Sparkth turns the unit's discussion on."
+)
+_GRADED_CAVEAT = (
+    " The unit is in a graded subsection, so `enable_graded_units` must also be on in the course's discussion settings."
+)
+
+
+def _create_discussion_data(graded: bool) -> dict[str, Any]:
+    """Create the plants outline whose first unit cites 12.7 as its discussion, in a subsection that may be graded."""
+    data = create_outline_data()
+    get_first_unit(data)["discussion"] = create_reference_data("12.7")
+    get_first_component(data)["content"].append(create_reference_data("12.7"))
+    if graded:
+        data["sections"][0]["subsections"][0]["graded_as"] = create_cited_data("Homework", "12.5")
+        name, weight = create_cited_data("Homework", "12.5"), create_cited_data(100, "12.5")
+        data["grading"] = {"assignment_types": [{"name": name, "weight": weight}], "cutoffs": []}
+    return data
+
+
+def _get_discussion_flags(graded: bool) -> list[StoryboardFlag]:
+    report = _get_report(_create_discussion_data(graded), create_element("12.7", "Discussion: describe a plant."))
+    return [f for f in report.flags if "asks for a discussion" in f.message]
+
+
+def test_a_discussion_request_is_flagged_for_the_provider_it_needs() -> None:
+    """R36: the course does not exist at check time, so the provider is a caveat the author reviews later."""
+    (flag,) = _get_discussion_flags(graded=False)
+
+    assert (flag.kind, flag.severity, flag.node_key, flag.kept_node_key) == (
+        FlagKind.UNSUPPORTED,
+        FlagSeverity.REVIEW_LATER,
+        None,
+        "unit-1",
+    )
+    assert flag.message == _DISCUSSION_CAVEAT
+    assert [r.element_id for r in flag.references] == ["12.7"]
+
+
+def test_a_discussion_request_in_a_graded_subsection_is_flagged_for_graded_units_too() -> None:
+    (flag,) = _get_discussion_flags(graded=True)
+
+    assert flag.message == _DISCUSSION_CAVEAT + _GRADED_CAVEAT
+
+
+def test_a_unit_that_does_not_ask_for_a_discussion_has_no_discussion_flag() -> None:
+    """R36: the positive control of the tests above."""
+    assert [f for f in _get_report(None).flags if "discussion" in f.message] == []
 
 
 _UNACCOUNTED_12_7 = ("Element 12.7 is not placed, read as an instruction, or flagged.",)

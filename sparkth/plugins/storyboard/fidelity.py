@@ -2061,6 +2061,39 @@ def _get_left_out_keys(context: _Context) -> frozenset[str]:
     return _get_left_out_keys_apart_from_problems(context) | problem_keys
 
 
+_DISCUSSION_CAVEAT = (
+    "Unit {key} asks for a discussion, which Open edX shows only when the course uses the new discussion provider "
+    "(the `discussions.enable_new_structure_discussions` flag): Sparkth turns the unit's discussion on."
+)
+_GRADED_DISCUSSION_CAVEAT = (
+    " The unit is in a graded subsection, so `enable_graded_units` must also be on in the course's discussion settings."
+)
+
+
+def _get_discussion_flags(context: _Context) -> list[StoryboardFlag]:
+    """Get a flag for each unit that asks for a discussion, saying what the course needs to show it.
+
+    The course does not exist yet, so the discussion provider and its settings cannot be read, and the author reviews
+    them later.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        An `unsupported` flag for each such unit, which keeps the unit and references the element that asks.
+    """
+    flags: list[StoryboardFlag] = []
+    for subsection in (node for node in get_nodes(context.outline.sections) if isinstance(node, Subsection)):
+        for unit in subsection.units:
+            if unit.discussion is None:
+                continue
+            message = _DISCUSSION_CAVEAT.format(key=unit.key)
+            if subsection.graded_as is not None:
+                message += _GRADED_DISCUSSION_CAVEAT
+            flags.append(_create_flag(FlagKind.UNSUPPORTED, message, [unit.discussion], kept_node_key=unit.key))
+    return flags
+
+
 def _get_empty_unit_flags(context: _Context) -> list[StoryboardFlag]:
     """Get a flag for each unit that is built with no component, unless the agent already flagged it.
 
@@ -2124,6 +2157,7 @@ _FLAG_RULES = (
     _get_plain_link_flags,
     _get_unread_part_flags,
     _get_empty_unit_flags,
+    _get_discussion_flags,
 )
 
 
@@ -2143,9 +2177,10 @@ def get_fidelity_report(
       cited date carries and no flag names.
     - Flags are what the author reviews later: placements out of order by instruction,
       problems that lack an answer or that the writer cannot grade, open responses that name no file types,
-      rubric labels Sparkth cuts, rubric criteria that use their label as the prompt, choices that lose the tick
-      that marks the answer, empty units, dates without a time zone, placeholder titles, unaccepted suggestions,
-      links that are not web links, links in text kept as plain text, and parts the reader could not read.
+      rubric labels Sparkth cuts, rubric criteria that use their label as the prompt, unit discussions that need
+      course settings, choices that lose the tick that marks the answer, empty units, dates without a time zone,
+      placeholder titles, unaccepted suggestions, links that are not web links, links in text kept as plain text, and
+      parts the reader could not read.
       A flag that names a component with `node_key` leaves that component out: a problem kind the writer cannot
       create, a drag and drop problem with images, or text the LMS cannot store. A video that is not on YouTube is
       kept as a link, or as its text when it has no web link.

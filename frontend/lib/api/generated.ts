@@ -2929,7 +2929,8 @@ export interface components {
          *         video_url: The embed URL of a video component, inside the HTML.
          *         problem: The problem of a problem component.
          *         schedule: The release, due date and grading of a section or subsection.
-         *         discussion_enabled: Whether the unit opens its in-context discussion, when the storyboard asks for one.
+         *         discussion_enabled: Whether a unit opens its in-context discussion; true only when the storyboard asks for one.
+         *         discussion_source_text: The storyboard text that asks for the unit's discussion, or None.
          *         course_details: The course's own details.
          *         grading: The course's grading policy.
          *         files: The element ids of the images the HTML carries as placeholders.
@@ -2942,6 +2943,8 @@ export interface components {
             course_details?: components["schemas"]["ResolvedCourseDetails"] | null;
             /** Discussion Enabled */
             discussion_enabled?: boolean | null;
+            /** Discussion Source Text */
+            discussion_source_text?: string | null;
             /**
              * Files
              * @default []
