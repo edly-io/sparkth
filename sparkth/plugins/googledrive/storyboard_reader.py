@@ -3,7 +3,7 @@
 The reader keeps the Doc's wording, text styles, links, tables, images and order. A suggested edit that
 is not accepted yet is left out when it adds text and kept when it removes text, and each is counted.
 A table keeps its merged cells: a merged cell is one element with its spans, and the covered cells inside its
-span are not elements.
+span are not elements. A table row that fits neither way Docs writes a table's cells is returned as unread.
 Parts of a Doc that a storyboard cannot represent are named on the storyboard, never silently merged or dropped.
 """
 
@@ -13,7 +13,7 @@ import mimetypes
 import re
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from functools import partial
 from itertools import groupby
 from typing import Any, NamedTuple
@@ -289,6 +289,112 @@ class _Span(NamedTuple):
         )
 
 
+@dataclass
+class _PlacedCell:
+    """A table cell at its place on the grid, with the cells that sit at positions it covers.
+
+    Attributes:
+        row: The row of the cell's first position, from 0, counting every row the Docs API lists.
+        column: The column of the cell's first position, from 0, counting every cell the Docs API lists.
+        cell: The Docs API's JSON for the cell.
+        covered: The cells the Doc lists at positions this cell covers, in reading order.
+    """
+
+    row: int
+    column: int
+    cell: dict[str, Any]
+    covered: list["_PlacedCell"] = field(default_factory=list)
+
+    @property
+    def span(self) -> _Span:
+        """The grid positions the cell takes up."""
+        return _Span(self.row, self.column, *_get_cell_spans(self.cell))
+
+
+class _Placement(NamedTuple):
+    """Where every cell of a table sits on its grid.
+
+    Attributes:
+        cells: The cells that no other cell covers, in reading order.
+        unmatched_rows: The rows, from 0, whose cells fit neither way Docs writes a table's cells.
+    """
+
+    cells: list[_PlacedCell]
+    unmatched_rows: list[int]
+
+
+class _InsertedParts(NamedTuple):
+    """The rows and cells of a table that an unaccepted suggestion inserts.
+
+    Attributes:
+        rows: The inserted rows, from 0.
+        cells: The row and column of each inserted cell.
+    """
+
+    rows: frozenset[int]
+    cells: frozenset[tuple[int, int]]
+
+    def has(self, placed: _PlacedCell) -> bool:
+        """Check whether a cell is inserted, or sits in an inserted row.
+
+        Args:
+            placed: The cell and its place.
+
+        Returns:
+            True when the cell is left out.
+        """
+        return placed.row in self.rows or (placed.row, placed.column) in self.cells
+
+    def get_row(self, row: int) -> int:
+        """Get a row's number once the inserted rows are left out.
+
+        Args:
+            row: The row, from 0, counting every row the Docs API lists.
+
+        Returns:
+            The row, from 0, among the rows that are kept.
+        """
+        return row - sum(1 for inserted in self.rows if inserted < row)
+
+    def get_column(self, row: int, column: int) -> int:
+        """Get a column's number once the inserted cells of its row are left out.
+
+        Args:
+            row: The cell's row, from 0, counting every row the Docs API lists.
+            column: The cell's column, from 0, counting every cell the Docs API lists.
+
+        Returns:
+            The column, from 0, among the cells that are kept.
+        """
+        return column - sum(1 for inserted_row, inserted in self.cells if inserted_row == row and inserted < column)
+
+    def get_row_span(self, row: int, row_span: int) -> int:
+        """Get how many rows a cell takes up once the inserted rows are left out.
+
+        Args:
+            row: The cell's row, from 0, counting every row the Docs API lists.
+            row_span: The cell's row span as the Docs API gives it.
+
+        Returns:
+            The number of kept rows the cell takes up.
+        """
+        return row_span - sum(1 for inserted in self.rows if row <= inserted < row + row_span)
+
+    def get_column_span(self, row: int, column: int, column_span: int) -> int:
+        """Get how many columns a cell takes up once the inserted cells of its row are left out.
+
+        Args:
+            row: The cell's row, from 0, counting every row the Docs API lists.
+            column: The cell's column, from 0, counting every cell the Docs API lists.
+            column_span: The cell's column span as the Docs API gives it.
+
+        Returns:
+            The number of kept columns the cell takes up.
+        """
+        inserted_columns = (inserted for inserted_row, inserted in self.cells if inserted_row == row)
+        return column_span - sum(1 for inserted in inserted_columns if column <= inserted < column + column_span)
+
+
 class _DocumentConverter:
     """Turns the tabs of one Docs API document into storyboard elements with running ids.
 
@@ -434,9 +540,12 @@ class _DocumentConverter:
     def _convert_table(self, table: dict[str, Any]) -> StoryboardElement:
         """Convert a table, with a child for each of its cells.
 
-        - A row or a cell a suggestion inserts is left out, and the cells after it move up.
+        - Cells are placed on the table as the Docs API lists it; then a row or a cell a suggestion inserts is
+          left out, and the cells after it move up.
         - A merged cell is one child that keeps its spans; the covered cells inside its span are not children.
         - A covered cell that holds content gives its content to the cell it is covered by, after that cell's own.
+        - A row that fits neither way Docs writes a table's cells is placed as if covered cells were left out, and
+          returned as unread.
 
         Args:
             table: The Docs API's JSON for the table.
@@ -445,57 +554,72 @@ class _DocumentConverter:
             The table element.
         """
         element = self._create_element(ElementKind.TABLE)
-        rows = [
-            [cell for cell in row.get("tableCells", []) if not self._is_inserted(cell)]
-            for row in table.get("tableRows", [])
-            if not self._is_inserted(row)
-        ]
-        cells: list[StoryboardElement] = []
-        spans: list[_Span] = []
-        for row, (row_cells, row_columns) in enumerate(zip(rows, _get_cell_columns(rows, table.get("columns", 0)))):
-            for index, (cell, column) in enumerate(zip(row_cells, row_columns)):
-                if column is None:
-                    # Only a row that lists its covered cells has one, and it sits at the column of its index.
-                    self._give_content_to_covering_cell(cells, _get_covering_index(spans, row, index), cell)
-                    continue
-                cells.append(self._convert_cell(row, column, cell))
-                spans.append(_Span(row, column, *_get_cell_spans(cell)))
+        raw_rows = table.get("tableRows", [])
+        placement = _get_placed_cells([row.get("tableCells", []) for row in raw_rows], table.get("columns", 0))
+        inserted = self._get_inserted_parts(raw_rows, placement.cells)
+        for row in placement.unmatched_rows:
+            if row not in inserted.rows:
+                self._record_unread(f"table row {row + 1} that does not match its merged cells in {element.id}")
+        cells = [self._convert_cell(head, inserted) for head in placement.cells if not inserted.has(head)]
         return replace(element, children=tuple(cells))
 
-    def _give_content_to_covering_cell(
-        self, cells: list[StoryboardElement], covering_index: int, covered_cell: dict[str, Any]
-    ) -> None:
-        """Convert the content of a covered cell and add it after the content of the cell that covers it.
-
-        A covered cell that holds only empty paragraphs adds nothing and takes no id.
+    def _get_inserted_parts(self, rows: list[dict[str, Any]], heads: list[_PlacedCell]) -> _InsertedParts:
+        """Get the rows and cells of a table that an unaccepted suggestion inserts, counting their suggestions.
 
         Args:
-            cells: The cells converted so far, of which the covering cell is one; it is replaced in place.
-            covering_index: The position in `cells` of the cell that covers the covered cell.
-            covered_cell: The Docs API's JSON for the covered cell.
+            rows: The Docs API's JSON for each row of the table.
+            heads: The cells of the table that no other cell covers, with the cells they cover.
+
+        Returns:
+            The inserted rows and cells.
         """
-        blocks = covered_cell.get("content", [])
-        if not _has_content(blocks):
-            return
-        covering = cells[covering_index]
-        cells[covering_index] = replace(covering, children=(*covering.children, *self._convert_blocks(blocks)))
+        inserted_rows = frozenset(index for index, row in enumerate(rows) if self._is_inserted(row))
+        placed = [cell for head in heads for cell in (head, *head.covered)]
+        inserted_cells = frozenset((cell.row, cell.column) for cell in placed if self._is_inserted(cell.cell))
+        return _InsertedParts(inserted_rows, inserted_cells)
 
-    def _convert_cell(self, row: int, column: int, cell: dict[str, Any]) -> StoryboardElement:
-        """Convert a table cell with the content inside it.
+    def _convert_cell(self, head: _PlacedCell, inserted: _InsertedParts) -> StoryboardElement:
+        """Convert a table cell with the content inside it, and the content of the cells it covers.
 
         Args:
-            row: The cell's row, from 0.
-            column: The cell's column, from 0.
-            cell: The Docs API's JSON for the cell.
+            head: The cell, its place and the cells it covers.
+            inserted: The rows and cells a suggestion inserts, which are left out.
 
         Returns:
             The cell element, holding its content as children, and the spans of a merged cell.
         """
-        row_span, column_span = _get_cell_spans(cell)
+        row_span, column_span = _get_cell_spans(head.cell)
         element = self._create_element(
-            ElementKind.TABLE_CELL, row=row, column=column, row_span=row_span, column_span=column_span
+            ElementKind.TABLE_CELL,
+            row=inserted.get_row(head.row),
+            column=inserted.get_column(head.row, head.column),
+            row_span=inserted.get_row_span(head.row, row_span),
+            column_span=inserted.get_column_span(head.row, head.column, column_span),
         )
-        return replace(element, children=tuple(self._convert_blocks(cell.get("content", []))))
+        children = self._convert_blocks(head.cell.get("content", []))
+        for covered in head.covered:
+            if not inserted.has(covered):
+                children.extend(self._convert_covered_content(covered.cell))
+        return replace(element, children=tuple(children))
+
+    def _convert_covered_content(self, covered_cell: dict[str, Any]) -> list[StoryboardElement]:
+        """Convert the content of a covered cell.
+
+        A covered cell that holds only empty paragraphs adds nothing and takes no id, but its suggestions are counted.
+
+        Args:
+            covered_cell: The Docs API's JSON for the covered cell.
+
+        Returns:
+            The elements of its content.
+        """
+        blocks = covered_cell.get("content", [])
+        if _has_content(blocks):
+            return self._convert_blocks(blocks)
+        for block in blocks:
+            for part in block.get("paragraph", {}).get("elements", []):
+                self._is_inserted(part.get(_get_kind(part), {}))
+        return []
 
     def _convert_paragraph(
         self, paragraph: dict[str, Any], carried: list[TextRun]
@@ -788,45 +912,49 @@ def _get_cell_spans(cell: dict[str, Any]) -> tuple[int, int]:
         The row span and the column span, each 1 for a cell that is not merged.
     """
     style = cell.get("tableCellStyle", {})
-    return style.get("rowSpan", 1), style.get("columnSpan", 1)
+    row_span: int = style.get("rowSpan", 1)
+    column_span: int = style.get("columnSpan", 1)
+    return row_span, column_span
 
 
-def _get_cell_columns(rows: list[list[dict[str, Any]]], column_count: int) -> list[list[int | None]]:
-    """Get the column of every listed cell of a table, or None for a cell at a covered position.
+def _get_placed_cells(rows: list[list[dict[str, Any]]], column_count: int) -> _Placement:
+    """Place the cells of a table on its grid, in either way Docs writes them.
 
     - A row that lists as many cells as the table has columns lists its covered cells too: cell `i` sits at column `i`.
-    - A row that lists fewer leaves its covered cells out: each cell takes the next column no earlier span covers.
+    - Any other row leaves its covered cells out: each cell takes the next column no earlier span covers. Such a
+      row must fill every column its cells and the earlier spans take up, or it is an unmatched row.
 
     Args:
-        rows: The cells each row lists, after the cells a suggestion inserts are left out.
+        rows: The cells each row lists, as the Docs API lists them.
         column_count: How many columns the table has, or 0 when the Doc does not say.
 
     Returns:
-        For each row, the column of each of its cells, in the order the row lists them.
+        The cells no other cell covers, each with the cells it covers, and the rows that fit neither way.
     """
-    spans: list[_Span] = []
-    placed: list[list[int | None]] = []
+    heads: list[_PlacedCell] = []
+    unmatched_rows: list[int] = []
     for row, cells in enumerate(rows):
-        columns: list[int | None] = []
-        next_column = 0
         lists_covered_cells = len(cells) == column_count
+        next_column = 0
         for index, cell in enumerate(cells):
-            column = index if lists_covered_cells else _get_free_column(spans, row, next_column)
-            if lists_covered_cells and any(span.covers(row, column) for span in spans):
-                columns.append(None)
-                continue
-            spans.append(_Span(row, column, *_get_cell_spans(cell)))
-            columns.append(column)
+            column = index if lists_covered_cells else _get_free_column(heads, row, next_column)
+            placed = _PlacedCell(row, column, cell)
+            covering = _get_covering_head_or_none(heads, row, column)
+            if covering is None:
+                heads.append(placed)
+            else:
+                covering.covered.append(placed)
             next_column = column + 1
-        placed.append(columns)
-    return placed
+        if column_count and not lists_covered_cells and _get_taken_columns(heads, row) != set(range(column_count)):
+            unmatched_rows.append(row)
+    return _Placement(heads, unmatched_rows)
 
 
-def _get_free_column(spans: list[_Span], row: int, first_column: int) -> int:
-    """Get the first column of a row, from a column on, that no span covers.
+def _get_free_column(heads: list[_PlacedCell], row: int, first_column: int) -> int:
+    """Get the first column of a row, from a column on, that no cell covers.
 
     Args:
-        spans: The spans of the cells placed so far.
+        heads: The cells placed so far that no other cell covers.
         row: The row, from 0.
         first_column: The column to start looking from.
 
@@ -834,23 +962,41 @@ def _get_free_column(spans: list[_Span], row: int, first_column: int) -> int:
         The column.
     """
     column = first_column
-    while any(span.covers(row, column) for span in spans):
+    while _get_covering_head_or_none(heads, row, column) is not None:
         column += 1
     return column
 
 
-def _get_covering_index(spans: list[_Span], row: int, column: int) -> int:
-    """Get which of the spans covers a grid position.
+def _get_covering_head_or_none(heads: list[_PlacedCell], row: int, column: int) -> _PlacedCell | None:
+    """Get the cell that covers a grid position.
 
     Args:
-        spans: The spans of the cells placed so far, in placement order.
+        heads: The cells placed so far that no other cell covers.
         row: The position's row, from 0.
         column: The position's column, from 0.
 
     Returns:
-        The index of the first span that covers the position.
+        The first cell whose span covers the position, or None when no cell does.
     """
-    return next(index for index, span in enumerate(spans) if span.covers(row, column))
+    return next((head for head in heads if head.span.covers(row, column)), None)
+
+
+def _get_taken_columns(heads: list[_PlacedCell], row: int) -> set[int]:
+    """Get the columns of a row that a cell sits at or covers.
+
+    Args:
+        heads: The cells placed so far that no other cell covers.
+        row: The row, from 0.
+
+    Returns:
+        The columns, including any past the end of the table.
+    """
+    return {
+        column
+        for head in heads
+        for column in range(head.span.column, head.span.column + head.span.column_span)
+        if head.span.row <= row < head.span.row + head.span.row_span
+    }
 
 
 def _has_content(blocks: list[dict[str, Any]]) -> bool:

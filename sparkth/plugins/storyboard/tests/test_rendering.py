@@ -13,6 +13,7 @@ from sparkth.plugins.storyboard.rendering import (
 from sparkth.plugins.storyboard.tests.helpers import (
     create_cell,
     create_element,
+    create_merged_table,
     create_reference,
 )
 
@@ -150,27 +151,47 @@ def test_a_table_keeps_its_rows_and_cells() -> None:
     )
 
 
+def _get_table_rows(table: StoryboardElement) -> list[list[tuple[str | None, str | None, str]]]:
+    """Get each `tr` of a rendered table as its cells' rowspan, colspan and text."""
+    root = ET.fromstring(f"<div>{_get_html(table)}</div>")
+    return [
+        [(td.get("rowspan"), td.get("colspan"), "".join(td.itertext())) for td in row.iter("td")]
+        for row in root.iter("tr")
+    ]
+
+
 def test_a_table_with_merged_cells_renders_one_cell_per_grid_position() -> None:
     """FC2, FC3: a merged table has no cell for a covered position, so no text appears twice."""
+    assert _get_table_rows(create_merged_table()) == [[(None, "2", "Header")], [(None, None, "A"), (None, None, "B")]]
+
+
+def test_a_fully_covered_row_keeps_its_place_so_later_cells_stay_in_their_columns() -> None:
+    """FC2, FC4: no cell starts in the row a merge covers, yet it keeps its `tr` so the next row sits below it."""
     cells = (
-        create_cell("12.8", 0, 0, "Header", column_span=2),
-        create_cell("12.9", 1, 0, "A"),
-        create_cell("12.10", 1, 1, "B"),
+        create_cell("12.8", 0, 0, "Group", row_span=2, column_span=2),
+        create_cell("12.9", 2, 0, "Left"),
+        create_cell("12.10", 2, 1, "Right"),
     )
     table = create_element("12.7", kind=ElementKind.TABLE, children=cells)
 
-    rows = list(ET.fromstring(f"<div>{_get_html(table)}</div>").iter("tr"))
-
-    assert [[(td.get("colspan"), "".join(td.itertext())) for td in row.iter("td")] for row in rows] == [
-        [("2", "Header")],
-        [(None, "A"), (None, "B")],
+    assert _get_table_rows(table) == [
+        [("2", "2", "Group")],
+        [],
+        [(None, None, "Left"), (None, None, "Right")],
     ]
+
+
+def test_a_merge_that_ends_a_table_keeps_the_rows_it_covers() -> None:
+    """FC2: the last row of a table can be a covered one."""
+    table = create_element("12.7", kind=ElementKind.TABLE, children=(create_cell("12.8", 0, 0, "A", row_span=3),))
+
+    assert _get_table_rows(table) == [[("3", None, "A")], [], []]
 
 
 def test_a_cell_spanning_rows_keeps_its_rowspan() -> None:
     table = create_element("12.7", kind=ElementKind.TABLE, children=(create_cell("12.8", 0, 0, "A", row_span=2),))
 
-    assert _get_html(table) == '<table><tbody><tr><td rowspan="2"><p>A</p></td></tr></tbody></table>'
+    assert _get_html(table) == '<table><tbody><tr><td rowspan="2"><p>A</p></td></tr><tr></tr></tbody></table>'
 
 
 def test_a_table_cell_referenced_alone_renders_its_children_without_a_table() -> None:

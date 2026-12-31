@@ -315,12 +315,16 @@ def _get_table_html(table: StoryboardElement) -> str:
         table: The table element, whose children are its cells.
 
     Returns:
-        The `table` tag; a cell that spans several rows or columns keeps its span.
+        The `table` tag; a cell that spans several rows or columns keeps its span. A row that no cell starts in,
+        because a cell above it spans it, is an empty `tr`, so the rows after it stay in place.
     """
     cells = sorted(table.children, key=lambda cell: (cell.row or 0, cell.column or 0))
-    rows: list[str] = []
-    for _, row in itertools.groupby(cells, lambda cell: cell.row or 0):
-        rows.append("<tr>" + "".join(_get_cell_html(cell) for cell in row) + "</tr>")
+    cells_by_row = {row: list(group) for row, group in itertools.groupby(cells, lambda cell: cell.row or 0)}
+    row_count = max(((cell.row or 0) + cell.row_span for cell in cells), default=0)
+    rows = [
+        "<tr>" + "".join(_get_cell_html(cell) for cell in cells_by_row.get(row, [])) + "</tr>"
+        for row in range(row_count)
+    ]
     return f"<table><tbody>{''.join(rows)}</tbody></table>"
 
 

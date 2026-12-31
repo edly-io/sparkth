@@ -350,6 +350,16 @@ def create_cell(element_id: str, row: int, column: int, text: str, **fields: Any
     )
 
 
+def create_merged_table() -> StoryboardElement:
+    """Create a table whose first row is one cell spanning both columns, above two cells of one row each."""
+    cells = (
+        create_cell("12.8", 0, 0, "Header", column_span=2),
+        create_cell("12.9", 1, 0, "A"),
+        create_cell("12.10", 1, 1, "B"),
+    )
+    return create_element("12.7", kind=ElementKind.TABLE, children=cells)
+
+
 async def create_attached_document(
     session: AsyncSession,
     user_id: int,

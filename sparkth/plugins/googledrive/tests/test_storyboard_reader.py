@@ -513,6 +513,217 @@ def test_a_table_without_merged_cells_has_one_span_and_no_unread_part() -> None:
     assert storyboard.unread_parts == ()
 
 
+# A cell of a grid: its text, row span and column span. A plain string is a cell at a position another cell covers.
+_GridCell = tuple[str, int, int] | str
+
+_BOTH_FORMS = pytest.mark.parametrize("lists_covered_cells", [True, False], ids=["listed", "left-out"])
+
+
+def _unmerged(text: str) -> _GridCell:
+    """Create the grid cell of a position no merge touches."""
+    return (text, 1, 1)
+
+
+def _create_grid_cell(start: int, cell: _GridCell) -> dict[str, Any]:
+    """Create a Docs API table cell that starts at an index, with one paragraph and the cell's spans."""
+    text, row_span, column_span = (cell, 1, 1) if isinstance(cell, str) else cell
+    end = start + 1 + len(text) + 1
+    part = {"startIndex": start + 1, "endIndex": end, "textRun": {"content": f"{text}\n", "textStyle": {}}}
+    paragraph = {"elements": [part], "paragraphStyle": {"namedStyleType": "NORMAL_TEXT"}}
+    return {
+        "startIndex": start,
+        "endIndex": end,
+        "content": [{"startIndex": start + 1, "endIndex": end, "paragraph": paragraph}],
+        "tableCellStyle": {"rowSpan": row_span, "columnSpan": column_span},
+    }
+
+
+def _create_grid_table(grid: list[list[_GridCell]], lists_covered_cells: bool) -> dict[str, Any]:
+    """Create a Docs API table block, with contiguous indices, from the cells of each row of a grid.
+
+    A row lists a cell for every column when ``lists_covered_cells`` is true; otherwise it leaves out the cells at
+    positions another cell covers. Either way the table's ``columns`` is the length of the first row of the grid.
+    """
+    position = 2
+    rows = []
+    for row in grid:
+        row_start, position, cells = position, position + 1, []
+        for cell in row:
+            if lists_covered_cells or not isinstance(cell, str):
+                cells.append(_create_grid_cell(position, cell))
+                position = cells[-1]["endIndex"]
+        rows.append({"startIndex": row_start, "endIndex": position, "tableCells": cells})
+    table = {"rows": len(grid), "columns": len(grid[0]), "tableRows": rows}
+    return {"startIndex": 1, "endIndex": position, "table": table}
+
+
+def _create_grid_document(grid: list[list[_GridCell]], lists_covered_cells: bool) -> dict[str, Any]:
+    """Create a one-tab Docs API document that holds a grid as a table and an empty paragraph after it."""
+    return _create_document(
+        [_create_grid_table(grid, lists_covered_cells), _create_paragraph([_create_text_part("\n")])]
+    )
+
+
+def _read_grid(grid: list[list[_GridCell]], lists_covered_cells: bool) -> Storyboard:
+    """Read a grid as a table of a Doc."""
+    return get_storyboard_from_google_doc(_create_grid_document(grid, lists_covered_cells), DOCUMENT_ID)
+
+
+def _get_head_texts(grid: list[list[_GridCell]]) -> list[str]:
+    """Get the text of each cell of a grid that no merge covers, row by row."""
+    return [cell[0] for row in grid for cell in row if not isinstance(cell, str)]
+
+
+_MERGED_GRIDS: dict[str, tuple[list[list[_GridCell]], list[tuple[int, int, int, int]]]] = {
+    "fully covered row": (
+        [[("Group", 2, 2), ""], ["", ""], [_unmerged("Left"), _unmerged("Right")]],
+        [(0, 0, 2, 2), (2, 0, 1, 1), (2, 1, 1, 1)],
+    ),
+    "block and column": (
+        [
+            [("Head", 2, 2), "", _unmerged("C")],
+            ["", "", _unmerged("D")],
+            [_unmerged("E"), _unmerged("F"), _unmerged("G")],
+        ],
+        [(0, 0, 2, 2), (0, 2, 1, 1), (1, 2, 1, 1), (2, 0, 1, 1), (2, 1, 1, 1), (2, 2, 1, 1)],
+    ),
+    "last row": (
+        [[_unmerged("A"), _unmerged("B"), _unmerged("C")], [("D", 1, 2), "", _unmerged("E")]],
+        [(0, 0, 1, 1), (0, 1, 1, 1), (0, 2, 1, 1), (1, 0, 1, 2), (1, 2, 1, 1)],
+    ),
+    "middle column over three rows": (
+        [
+            [_unmerged("A"), ("B", 3, 1), _unmerged("C")],
+            [_unmerged("D"), "", _unmerged("E")],
+            [_unmerged("F"), "", _unmerged("G")],
+        ],
+        [(0, 0, 1, 1), (0, 1, 3, 1), (0, 2, 1, 1), (1, 0, 1, 1), (1, 2, 1, 1), (2, 0, 1, 1), (2, 2, 1, 1)],
+    ),
+    "last column": (
+        [[_unmerged("A"), ("B", 2, 1)], [_unmerged("C"), ""]],
+        [(0, 0, 1, 1), (0, 1, 2, 1), (1, 0, 1, 1)],
+    ),
+}
+
+
+@_BOTH_FORMS
+@pytest.mark.parametrize("case", list(_MERGED_GRIDS), ids=list(_MERGED_GRIDS))
+def test_a_cell_stays_at_its_column_around_every_kind_of_merge(case: str, lists_covered_cells: bool) -> None:
+    """FC2, FC3, FC4: each merge, a fully covered row included, gives one cell per place, in either form."""
+    grid, places = _MERGED_GRIDS[case]
+
+    storyboard = _read_grid(grid, lists_covered_cells)
+
+    assert _get_cell_places(storyboard) == places
+    assert [e.text for e in storyboard.all_elements if e.kind == ElementKind.PARAGRAPH] == _get_head_texts(grid)
+    assert storyboard.unread_parts == ()
+
+
+def test_the_text_of_a_covered_cell_has_the_id_after_its_head_cells_text_and_before_the_next_cell() -> None:
+    """FC4: ids run in reading order, so the text a covered cell gives its head sits where the head ends."""
+    grid = [[("Group", 2, 1), _unmerged("Top")], ["Extra", _unmerged("Middle")]]
+
+    storyboard = _read_grid(grid, True)
+
+    ids = [int(element.id.split(".")[1]) for element in storyboard.all_elements]
+    assert [e.text for e in storyboard.all_elements if e.kind == ElementKind.PARAGRAPH] == [
+        "Group",
+        "Extra",
+        "Top",
+        "Middle",
+    ]
+    assert ids == sorted(ids)
+
+
+@_BOTH_FORMS
+def test_a_cell_a_suggestion_inserts_beside_a_covered_cell_leaves_the_others_in_their_columns(
+    lists_covered_cells: bool,
+) -> None:
+    """FC2, FC3: the Doc counts the inserted column, so the covered cell is found before it is left out."""
+    grid = [[("Head", 2, 1), _unmerged("B"), _unmerged("X")], ["", _unmerged("C"), _unmerged("Y")]]
+    document = _create_grid_document(grid, lists_covered_cells)
+    for row in _get_table_rows(document):
+        row["tableCells"][-1]["suggestedInsertionIds"] = ["s.1"]
+
+    storyboard = get_storyboard_from_google_doc(document, DOCUMENT_ID)
+    control = _read_grid([row[:2] for row in grid], lists_covered_cells)
+
+    assert _get_cell_places(storyboard) == [(0, 0, 2, 1), (0, 1, 1, 1), (1, 1, 1, 1)]
+    assert storyboard.elements == control.elements
+    assert storyboard.unaccepted_suggestions == 1
+    assert storyboard.unread_parts == ()
+
+
+@_BOTH_FORMS
+def test_a_row_a_suggestion_inserts_inside_a_merge_is_taken_off_the_cells_span(lists_covered_cells: bool) -> None:
+    """FC2, FC3: the Doc's row span counts the inserted row, which is left out, so the span shrinks by it."""
+    grid = [[("Head", 3, 1), _unmerged("A")], ["", _unmerged("X")], ["", _unmerged("B")]]
+    document = _create_grid_document(grid, lists_covered_cells)
+    _get_table_rows(document)[1]["suggestedInsertionIds"] = ["s.1"]
+
+    storyboard = get_storyboard_from_google_doc(document, DOCUMENT_ID)
+
+    assert _get_cell_places(storyboard) == [(0, 0, 2, 1), (0, 1, 1, 1), (1, 1, 1, 1)]
+    assert [e.text for e in storyboard.all_elements if e.kind == ElementKind.PARAGRAPH] == ["Head", "A", "B"]
+    assert storyboard.unaccepted_suggestions == 1
+    assert storyboard.unread_parts == ()
+
+
+@pytest.mark.parametrize(
+    ("short_row", "places"),
+    [
+        ([_unmerged("C")], [(1, 0, 1, 1)]),
+        ([_unmerged("C"), _unmerged("D"), _unmerged("E")], [(1, 0, 1, 1), (1, 1, 1, 1), (1, 2, 1, 1)]),
+    ],
+    ids=["too few cells", "too many cells"],
+)
+def test_a_row_that_fits_neither_form_is_placed_left_out_and_returned_as_unread(
+    short_row: list[_GridCell], places: list[tuple[int, int, int, int]]
+) -> None:
+    """FC2, FC4: a row of a table that the Doc did not shape as either form is guessed, so the author is told."""
+    grid = [[_unmerged("A"), _unmerged("B")], short_row]
+
+    storyboard = _read_grid(grid, True)
+    control = _read_grid([grid[0], [_unmerged("C"), _unmerged("D")]], True)
+
+    table = storyboard.elements[0]
+    assert _get_cell_places(storyboard)[2:] == places
+    assert storyboard.unread_parts == (f"table row 2 that does not match its merged cells in {table.id}",)
+    assert control.unread_parts == ()
+
+
+def test_a_suggestion_on_a_covered_cell_that_holds_nothing_is_counted() -> None:
+    """FC2: the covered cell adds no content, but the edit suggested in it is still one the author must review."""
+    grid = [[("Group", 2, 1), _unmerged("Top")], ["", _unmerged("Middle")]]
+    document = _create_grid_document(grid, True)
+    control = get_storyboard_from_google_doc(document, DOCUMENT_ID)
+    covered = _get_table_rows(document)[1]["tableCells"][0]
+    covered["content"][0]["paragraph"]["elements"][0]["textRun"]["suggestedInsertionIds"] = ["s.1"]
+
+    storyboard = get_storyboard_from_google_doc(document, DOCUMENT_ID)
+
+    assert control.unaccepted_suggestions == 0
+    assert storyboard.unaccepted_suggestions == 1
+    assert storyboard.elements == control.elements
+
+
+def test_a_nested_table_in_a_covered_cell_moves_to_the_head_cell_with_its_own_merge() -> None:
+    """FC2, FC3: the table a covered cell holds is content, so the head cell takes it and its merged cell."""
+    grid = [[("Group", 2, 1), _unmerged("Top")], ["", _unmerged("Middle")]]
+    document = _create_grid_document(grid, True)
+    nested = _create_grid_table([[("N", 1, 2), ""]], True)
+    _get_table_rows(document)[1]["tableCells"][0]["content"] = [nested, _create_paragraph([_create_text_part("\n")])]
+
+    storyboard = get_storyboard_from_google_doc(document, DOCUMENT_ID)
+
+    head = storyboard.elements[0].children[0]
+    assert [child.kind for child in head.children] == [ElementKind.PARAGRAPH, ElementKind.TABLE]
+    nested_cells = head.children[1].children
+    assert [(c.row, c.column, c.row_span, c.column_span) for c in nested_cells] == [(0, 0, 1, 2)]
+    assert [child.text for child in nested_cells[0].children] == ["N"]
+    assert storyboard.unread_parts == ()
+
+
 def _create_chip(kind: str) -> dict[str, Any]:
     """Create a Docs API paragraph part of ``kind`` that shows some text or a mark."""
     chips: dict[str, dict[str, Any]] = {
