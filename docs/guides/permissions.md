@@ -397,7 +397,10 @@ soon a change takes effect depends on how it was made:
   never raw SQL. Sparkth does not notice raw SQL, so users keep their old permissions for a while.
 - When Redis is down or slow, a check reads the database, so no request fails. A check waits up to one second for
   a Redis that does not answer.
-- Set `PERMISSION_CACHE_TTL_SECONDS=0` to turn the cache in Redis off.
+- Set `PERMISSION_CACHE_TTL_SECONDS=0` to make a process read permissions from the database only. The process still
+  needs Redis when it changes roles or groups, to tell the other processes to stop using the old permissions. Without
+  Redis the change is saved, but those processes can keep the old permissions until their
+  `PERMISSION_CACHE_TTL_SECONDS` passes.
 
 !!! warning "Protect Redis with a password in production"
     Anyone who can write to Redis can give any user any permission.

@@ -12,7 +12,7 @@ from sqlalchemy import text
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.db import get_engine
-from sparkth.core.permissions.cache import cache_shared_user_permission_grants
+from sparkth.core.permissions.cache import cache_shared_user_permission_grants, replace_permission_cache_token
 from sparkth.core.permissions.engine import _get_user_permission_grants_from_database
 from sparkth.core.permissions.grants import delete_grants_at_object
 from sparkth.core.permissions.groups import delete_group
@@ -52,13 +52,19 @@ TOKEN_KEY = "permissions:permission_cache_token"
 # A permission cache token that no session created.
 OTHER_TOKEN = "0" * 32
 
+# The error logged when Redis stored no new permission cache token.
+NOT_REPLACED_MESSAGE = (
+    "Permission cache token not replaced: Redis did not store it, entries stay valid until they expire"
+)
+
 
 class FailingRedis(FakeRedis):
-    """An in-memory Redis that raises a Redis error on a read or a write of a failing key.
+    """An in-memory Redis that raises a Redis error on the reads and writes it is told to fail.
 
     Attributes:
         failing_get_keys: The keys a read of raises.
         failing_set_keys: The keys a write to raises.
+        set_failures_left: How many of the next writes raise, whatever their key.
         failed_set_keys: The keys a write to raised for, in order.
     """
 
@@ -66,6 +72,7 @@ class FailingRedis(FakeRedis):
         super().__init__()
         self.failing_get_keys: set[str] = set()
         self.failing_set_keys: set[str] = set()
+        self.set_failures_left = 0
         self.failed_set_keys: list[str] = []
 
     async def get(self, key: str) -> str | None:
@@ -97,8 +104,12 @@ class FailingRedis(FakeRedis):
             True when stored, None when ``nx`` is on and the key holds a value.
 
         Raises:
-            RedisError: For a key in ``failing_set_keys``, after the key is added to ``failed_set_keys``.
+            RedisError: For a key in ``failing_set_keys``, or while ``set_failures_left`` is above 0.
         """
+        if self.set_failures_left > 0:
+            self.set_failures_left -= 1
+            self.failed_set_keys.append(key)
+            raise RedisError("set failed")
         if key in self.failing_set_keys:
             self.failed_set_keys.append(key)
             raise RedisError("set failed")
@@ -523,10 +534,11 @@ async def test_a_failing_store_falls_back_to_the_database(
     assert _get_entry_key(user.id) not in failing_redis.store
 
 
-async def test_no_redis_call_is_made_when_the_ttl_is_zero(
+async def test_a_check_makes_no_redis_call_when_the_ttl_is_zero(
     session: AsyncSession, recording_redis: RecordingRedis
 ) -> None:
     user = await make_user_with_permissions(session, [GROUP_READ.name])
+    recording_redis.calls.clear()
 
     first = await _get_check_on_new_session(user)
     second = await _get_check_on_new_session(user)
@@ -839,7 +851,8 @@ async def test_a_failing_token_replacement_does_not_fail_the_commit(
         await assign_role_to_user("reader", user.id, GLOBAL, None, writer)
         await writer.commit()
 
-    assert failing_redis.failed_set_keys == [TOKEN_KEY]
+    assert TOKEN_KEY in failing_redis.failed_set_keys
+    assert failing_redis.store[TOKEN_KEY] == OTHER_TOKEN
     assert (await _get_check_on_new_session(user)).answer is True
 
 
@@ -851,6 +864,7 @@ async def test_an_unreachable_redis_does_not_fail_the_commit(
     await make_role(session, "reader", [GROUP_READ.name])
     await session.commit()
     assert user.id is not None
+    caplog.clear()
 
     with caplog.at_level(logging.WARNING):
         async with session_scope() as writer:
@@ -858,20 +872,47 @@ async def test_an_unreachable_redis_does_not_fail_the_commit(
             await writer.commit()
     result = await _get_check_on_new_session(user)
 
-    assert any("Permission cache token not replaced" in message for message in caplog.messages)
+    assert caplog.messages.count(NOT_REPLACED_MESSAGE) == 1
     assert result.answer is True
 
 
-async def test_a_commit_makes_no_redis_call_when_the_ttl_is_zero(
-    session: AsyncSession, recording_redis: RecordingRedis
+async def test_a_token_replacement_is_tried_again_after_a_refused_write(failing_redis: FailingRedis) -> None:
+    failing_redis.store[TOKEN_KEY] = OTHER_TOKEN
+    failing_redis.set_failures_left = 2
+
+    replaced = await replace_permission_cache_token()
+
+    assert replaced is True
+    assert failing_redis.store[TOKEN_KEY] != OTHER_TOKEN
+
+
+async def test_a_token_replacement_gives_up_after_three_refused_writes(
+    failing_redis: FailingRedis, caplog: pytest.LogCaptureFixture
 ) -> None:
+    failing_redis.store[TOKEN_KEY] = OTHER_TOKEN
+    failing_redis.failing_set_keys = {TOKEN_KEY}
+
+    with caplog.at_level(logging.ERROR):
+        replaced = await replace_permission_cache_token()
+
+    assert replaced is False
+    assert failing_redis.failed_set_keys == [TOKEN_KEY] * 3
+    assert caplog.messages.count(NOT_REPLACED_MESSAGE) == 1
+
+
+@pytest.mark.parametrize("ttl", [0, -1], ids=["zero", "negative"])
+async def test_a_commit_that_wrote_permission_grants_replaces_the_token_when_the_ttl_is_zero_or_less(
+    session: AsyncSession, fake_redis: FakeRedis, monkeypatch: pytest.MonkeyPatch, ttl: int
+) -> None:
+    monkeypatch.setattr(get_settings(), "PERMISSION_CACHE_TTL_SECONDS", ttl)
     user = await make_user(session, "alice")
     await make_role(session, "reader", [GROUP_READ.name])
     await session.commit()
     assert user.id is not None
+    fake_redis.store[TOKEN_KEY] = OTHER_TOKEN
 
     async with session_scope() as writer:
         await assign_role_to_user("reader", user.id, GLOBAL, None, writer)
         await writer.commit()
 
-    assert recording_redis.calls == []
+    assert fake_redis.store[TOKEN_KEY] != OTHER_TOKEN
