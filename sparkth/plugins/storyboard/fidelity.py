@@ -1616,15 +1616,16 @@ def _get_long_label_flags(context: _Context) -> list[StoryboardFlag]:
     return flags
 
 
-def _get_dated_values(outline: CourseOutline) -> list[tuple[CitedDate, time]]:
+def _get_dated_values(outline: CourseOutline, left_out: frozenset[str]) -> list[tuple[CitedDate, time]]:
     """Get each cited date of an outline with the time Sparkth sets when it is written without one.
 
     Args:
         outline: The outline.
+        left_out: The keys of the components the course leaves out, whose dates are never written.
 
     Returns:
-        The dates of the course settings, then of the sections, subsections and open responses, each with its time of
-        day.
+        The dates of the course settings, then of the sections, subsections and kept open responses, each with its
+        time of day.
     """
     settings = outline.settings
     dated = [
@@ -1638,7 +1639,7 @@ def _get_dated_values(outline: CourseOutline) -> list[tuple[CitedDate, time]]:
             dated.append((node.start, START_OF_DAY))
         if isinstance(node, Subsection):
             dated.append((node.due, END_OF_DAY))
-        if isinstance(node, ProblemComponent) and node.problem.open_response is not None:
+        if isinstance(node, ProblemComponent) and node.key not in left_out and node.problem.open_response is not None:
             dated.extend(_get_open_response_dated_values(node.problem.open_response))
     return [(cited, time_of_day) for cited, time_of_day in dated if cited is not None]
 
@@ -1671,7 +1672,7 @@ def _get_naive_date_flags(context: _Context) -> list[StoryboardFlag]:
     """
     time_zone = get_time_zone_or_none(context.outline.author_time_zone)
     flags: list[StoryboardFlag] = []
-    for cited, time_of_day in _get_dated_values(context.outline):
+    for cited, time_of_day in _get_dated_values(context.outline, _get_left_out_keys(context)):
         has_time = isinstance(cited.value, datetime)
         if isinstance(cited.value, datetime) and cited.value.tzinfo is not None:
             continue

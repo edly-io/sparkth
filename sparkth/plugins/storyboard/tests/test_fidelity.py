@@ -2806,6 +2806,23 @@ def test_a_date_of_an_open_response_without_a_time_zone_is_flagged() -> None:
     assert report.flags[0].message.startswith("Date without a time zone")
 
 
+@pytest.mark.parametrize("left_out_by", ["the agent", "the writer"])
+def test_a_date_of_an_open_response_that_is_left_out_is_not_flagged(left_out_by: str) -> None:
+    """FC7, S3: nothing of a left-out component is written, so the author is not told how its date is set."""
+    data = create_open_response_outline_data()
+    get_open_response_data(data)["submission_due"]["value"] = "2026-07-06T23:59:00"
+    kinds = _ALL_KINDS
+    if left_out_by == "the agent":
+        data["flags"] = [{"kind": "unsupported", "message": "Left out", "node_key": "open-response-1"}]
+    else:
+        kinds = _ALL_KINDS - {ProblemKind.OPEN_RESPONSE}
+
+    report = _get_open_response_report(data, kinds=kinds)
+
+    assert [f.kind for f in report.flags] == ([] if left_out_by == "the agent" else [FlagKind.UNSUPPORTED])
+    assert all("Date without" not in f.message for f in report.flags)
+
+
 def test_the_date_of_an_assessment_step_without_a_time_zone_is_flagged() -> None:
     """FC7, R29: a step's start is set at the start of its day, in the author's zone, and the flag says so."""
     data = create_open_response_outline_data()
