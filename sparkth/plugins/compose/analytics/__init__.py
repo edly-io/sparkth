@@ -23,7 +23,7 @@ from sparkth.plugins.compose.analytics.events import (
 )
 from sparkth.plugins.compose.analytics.utils import (
     as_utc,
-    executed_tools_from,
+    record_tool_call,
     record_turn_failed,
     record_turn_served,
 )
@@ -49,7 +49,7 @@ __all__ = [
     "ToolOutcome",
     "TurnFailureCause",
     "as_utc",
-    "executed_tools_from",
+    "record_tool_call",
     "record_turn_failed",
     "record_turn_served",
 ]

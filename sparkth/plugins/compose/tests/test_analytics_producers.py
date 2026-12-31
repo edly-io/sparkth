@@ -4,12 +4,12 @@ Every test drives the real endpoint and asserts on rows that actually landed in 
 analytics database, rather than on a mocked emit helper — the thing worth protecting
 is that a real request produces a real row.
 
-Both response paths get their own tests: `turn_served` and `tool_invoked` are
-emitted from genuinely different seams reading differently shaped execution records,
-so one path passing proves nothing about the other.
+Both response paths get their own tests, because each records `turn_served` in its own
+place and writes `tool_invoked` with its own flush.
 """
 
-from collections.abc import AsyncGenerator
+import asyncio
+from collections.abc import AsyncGenerator, Callable, Iterable, Iterator, Sequence
 from dataclasses import replace
 from datetime import datetime, timezone
 from functools import partial
@@ -19,8 +19,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
-from httpx import AsyncClient
+from httpx import AsyncClient, Response
 from langchain_core.messages import AIMessage
+from langchain_core.messages.ai import UsageMetadata
 from sqlalchemy import select as sa_select
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
@@ -28,6 +29,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.analytics.models import raw_events
+from sparkth.lib.analytics import AnalyticsEventBuffer
 from sparkth.lib.encryption import get_encryption_service
 from sparkth.lib.llm import get_provider, small_model_for
 from sparkth.lib.mcp.hooks import Tool
@@ -51,6 +53,22 @@ from sparkth.plugins.compose.tests.helpers import (
     replay_turn,
     returned_to_planner_step,
 )
+
+
+@pytest.fixture(autouse=True)
+def _one_write_at_a_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Write one buffer at a time.
+
+    The test database has one connection, so a write that ends would roll back another that is not committed.
+    """
+    lock = asyncio.Lock()
+    flush = AnalyticsEventBuffer.flush
+
+    async def flush_alone(event_buffer: AnalyticsEventBuffer) -> None:
+        async with lock:
+            await flush(event_buffer)
+
+    monkeypatch.setattr(AnalyticsEventBuffer, "flush", flush_alone)
 
 
 async def _seed_llm_config(session: AsyncSession, user_id: int) -> int:
@@ -472,6 +490,8 @@ async def test_a_served_turn_records_a_proposed_call_and_the_answer_to_it(
     served = await _events(analytics_session, "compose.turn_served")
     assert [event["call_proposed"] for event in served] == [True, False]
     assert [event["approval_answer"] for event in served] == [None, approval_answer]
+    invoked = await _events(analytics_session, "compose.tool_invoked")
+    assert [event["tool_name"] for event in invoked] == (["_delete_page"] if approval_answer == "approved" else [])
 
 
 @pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
@@ -515,6 +535,7 @@ async def test_a_served_turn_records_a_message_returned_to_the_planner(
     (served,) = await _events(analytics_session, "compose.turn_served")
     assert served["returned_to_planner"] is True
     assert served["routed_to_agent_in_progress"] is False
+    assert await _events(analytics_session, "compose.tool_invoked") == []
 
 
 async def test_non_streaming_turn_emits_turn_served(
@@ -555,68 +576,6 @@ async def test_non_streaming_turn_emits_turn_served(
 
     # No executions → no authoring-output events.
     assert await _events(analytics_session, "compose.tool_invoked") == []
-
-
-async def test_non_streaming_tool_executions_emit_tool_invoked(
-    client: AsyncClient,
-    current_user: User,
-    session: AsyncSession,
-    analytics_session: SQLAlchemyAsyncSession,
-) -> None:
-    """The non-streaming path's tool executions are keyed "tool"."""
-    config_id = await _seed_llm_config(session, current_user.id or 1)
-
-    turn = AsyncMock(
-        return_value=NonStreamedReply(
-            "Created the course run and an xblock.",
-            metadata={},
-            routing=TurnRouting(),
-            agents=(),
-            tool_executions=[
-                {
-                    "tool": "openedx_create_course_run",
-                    "tool_input": {"title": "Data Privacy"},
-                    "output": "course-v1:X+Y+Z",
-                },
-                {
-                    "tool": "openedx_create_xblock",
-                    "tool_input": {"category": "html"},
-                    "output": "block-v1:...",
-                },
-            ],
-            section_selections=(),
-            returned_to_planner=False,
-        )
-    )
-
-    with (
-        patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_non_streaming_provider()),
-        patch("sparkth.plugins.compose.routes.utils.turn.complete_turn", new=turn),
-        patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
-    ):
-        response = await client.post(
-            START_CONVERSATION_URL,
-            json={
-                "llm_config_id": config_id,
-                "messages": [{"role": "user", "content": "Create a course on data privacy"}],
-                "stream": False,
-            },
-        )
-
-    assert response.status_code == 200
-
-    served = await _events(analytics_session, "compose.turn_served")
-    assert served[0]["tool_call_count"] == 2
-
-    invoked = await _events(analytics_session, "compose.tool_invoked")
-    assert [event["tool_name"] for event in invoked] == [
-        "openedx_create_course_run",
-        "openedx_create_xblock",
-    ]
-    # Tool arguments and outputs must never reach a payload.
-    for event in invoked:
-        assert set(event) == {"conversation_id", "tool_name", "tool_category", "outcome", "failure_kind"}
-        assert "Data Privacy" not in str(event)
 
 
 async def test_each_non_streamed_section_selection_that_names_a_document_emits_a_search(
@@ -728,18 +687,12 @@ async def _stopping_mid_answer(
     yield {"type": "token", "content": " that never arrives"}
 
 
-async def test_streaming_turn_emits_served_and_tool_invoked(
+async def test_streaming_turn_emits_turn_served(
     client: AsyncClient,
     current_user: User,
     session: AsyncSession,
     analytics_session: SQLAlchemyAsyncSession,
 ) -> None:
-    """The streaming seam reads tool_end records, keyed "name".
-
-    That is a different shape from the non-streaming path's {"tool", "tool_input",
-    "output"}, so this path gets its own end-to-end assertion rather than trusting
-    Task 3's.
-    """
     config_id = await _seed_llm_config(session, current_user.id or 1)
 
     provider = _streaming_provider()
@@ -784,11 +737,6 @@ async def test_streaming_turn_emits_served_and_tool_invoked(
     assert served[0]["provider"] == "openai"
     assert served[0]["model"] == "gpt-4o"
 
-    invoked = await _events(analytics_session, "compose.tool_invoked")
-    assert [event["tool_name"] for event in invoked] == [
-        "canvas_create_quiz",
-        "canvas_create_question",
-    ]
     assert await _actors(analytics_session, "compose.turn_served") == [str(current_user.id)]
 
 
@@ -944,7 +892,6 @@ async def test_a_streamed_turn_timestamps_its_events_in_the_order_they_happened(
     turn = partial(
         replay_turn,
         [
-            {"type": "tool_end", "name": "canvas_create_quiz"},
             {"type": "token", "content": "Quiz created."},
         ],
     )
@@ -969,9 +916,8 @@ async def test_a_streamed_turn_timestamps_its_events_in_the_order_they_happened(
     (started,) = await _occurred_at(analytics_session, "compose.conversation_started")
     (sent,) = await _occurred_at(analytics_session, "compose.message_sent")
     (served,) = await _occurred_at(analytics_session, "compose.turn_served")
-    (invoked,) = await _occurred_at(analytics_session, "compose.tool_invoked")
 
-    assert started <= sent < served <= invoked, (
+    assert started <= sent < served, (
         f"a conversation must not start after the reply it produced: started={started} sent={sent} served={served}"
     )
 
@@ -1029,34 +975,62 @@ async def delete_page(title: str) -> dict[str, Any]:
     raise ValueError("the LMS went away")
 
 
-def _tool_calling_model() -> ScriptedChatModel:
-    """Asks for one call of each tool, then answers once their results are in."""
-    calls = AIMessage(
+def _create_tool_call_reply(*handlers: Callable[..., Any]) -> AIMessage:
+    """Create a model reply that asks for one call of each tool.
+
+    Args:
+        handlers: The tools to call, in order.
+
+    Returns:
+        The reply.
+    """
+    return AIMessage(
         content="",
         tool_calls=[
             {"name": handler.__name__, "args": {"title": "Data Privacy"}, "id": f"call_{index}"}
-            for index, handler in enumerate((create_page, publish_page, delete_page))
+            for index, handler in enumerate(handlers)
         ],
     )
-    usage = {"input_tokens": 1, "output_tokens": 1, "total_tokens": 2}
-    return ScriptedChatModel(
-        messages=iter([calls, AIMessage(content="Done.", usage_metadata=usage)]), disable_streaming=True
-    )
 
 
-@pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
-async def test_tool_invoked_records_whether_each_call_succeeded(
-    stream: bool,
+def _call_a_tool_then_fail() -> Iterator[AIMessage]:
+    """Give the replies of a model that asks for one tool call, then fails.
+
+    Returns:
+        The replies, the second of which raises.
+    """
+    yield _create_tool_call_reply(create_page)
+    raise RuntimeError("the model went away")
+
+
+async def _run_tool_turn(
     client: AsyncClient,
     current_user: User,
     session: AsyncSession,
-    analytics_session: SQLAlchemyAsyncSession,
-) -> None:
-    """Real tools of an agent through the real provider: a success, a returned error, and a raise."""
+    replies: Iterable[AIMessage],
+    handlers: Sequence[Callable[..., Any]],
+    *,
+    stream: bool,
+    turn_id: str | None = None,
+) -> Response:
+    """Run one turn of an agent with real tools, and wait for its analytics.
+
+    Args:
+        client: The client that sends the turn.
+        current_user: The user who sends the turn.
+        session: The database session the AI key is saved with.
+        replies: The replies of the agent's model, in order.
+        handlers: The agent's tools.
+        stream: Whether the reply is streamed.
+        turn_id: The id the turn can be stopped by, or None.
+
+    Returns:
+        The response of the turn.
+    """
     config_id = await _seed_llm_config(session, current_user.id or 1)
     provider = get_provider("openai", api_key="sk-test", model="gpt-4o")
-    llm = _tool_calling_model()
-    agent = replace(STUB_AGENT, tools=tuple(Tool(handler) for handler in (create_page, publish_page, delete_page)))
+    llm = ScriptedChatModel(messages=iter(replies), disable_streaming=True)
+    agent = replace(STUB_AGENT, tools=tuple(Tool(handler) for handler in handlers))
 
     with (
         registered_agent("stub", agent),
@@ -1072,15 +1046,32 @@ async def test_tool_invoked_records_whether_each_call_succeeded(
                 "llm_config_id": config_id,
                 "messages": [{"role": "user", "content": "Create a page on data privacy"}],
                 "stream": stream,
+                "turn_id": turn_id,
             },
         )
         await join_live_tasks()
+    return response
+
+
+@pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
+async def test_tool_invoked_records_whether_each_call_succeeded(
+    stream: bool,
+    client: AsyncClient,
+    current_user: User,
+    session: AsyncSession,
+    analytics_session: SQLAlchemyAsyncSession,
+) -> None:
+    """Real tools of an agent through the real provider: a success, a returned error, and a raise."""
+    handlers = (create_page, publish_page, delete_page)
+    usage = UsageMetadata(input_tokens=1, output_tokens=1, total_tokens=2)
+    replies = [_create_tool_call_reply(*handlers), AIMessage(content="Done.", usage_metadata=usage)]
+
+    response = await _run_tool_turn(client, current_user, session, replies, handlers, stream=stream)
 
     assert response.status_code == 200
-
     rows = (await analytics_session.execute(sa_select(raw_events))).mappings().all()
     invoked = [row for row in rows if row["event_type"] == "compose.tool_invoked"]
-    assert {row["event_version"] for row in invoked} == {1}
+    assert {(row["event_version"], row["actor_id"]) for row in invoked} == {(1, str(current_user.id))}
     assert [
         (row["payload"]["tool_name"], row["payload"]["outcome"], row["payload"]["failure_kind"]) for row in invoked
     ] == [
@@ -1088,6 +1079,77 @@ async def test_tool_invoked_records_whether_each_call_succeeded(
         ("publish_page", "failed", "auth"),
         ("delete_page", "failed", "unknown"),
     ]
+    (served,) = await _events(analytics_session, "compose.turn_served")
+    assert served["tool_call_count"] == 3
     # The error message and the tool's arguments never reach a payload.
+    for row in invoked:
+        assert set(row["payload"]) == {"conversation_id", "tool_name", "tool_category", "outcome", "failure_kind"}
     assert "Invalid access token" not in str([row["payload"] for row in invoked])
     assert "Data Privacy" not in str([row["payload"] for row in invoked])
+
+
+@pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
+async def test_a_tool_event_is_timed_when_its_tool_finishes(
+    stream: bool,
+    client: AsyncClient,
+    current_user: User,
+    session: AsyncSession,
+    analytics_session: SQLAlchemyAsyncSession,
+) -> None:
+    second_tool_start_times: list[datetime] = []
+
+    async def update_page(title: str) -> str:
+        """Update a page."""
+        second_tool_start_times.append(datetime.now(timezone.utc))
+        return title
+
+    handlers = (create_page, update_page)
+
+    await _run_tool_turn(
+        client, current_user, session, [_create_tool_call_reply(*handlers), AIMessage("Done.")], handlers, stream=stream
+    )
+
+    first, second = await _occurred_at(analytics_session, "compose.tool_invoked")
+    (served,) = await _occurred_at(analytics_session, "compose.turn_served")
+    assert first <= second_tool_start_times[0] <= second <= served
+
+
+@pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
+async def test_a_failed_turn_records_the_tools_that_ran(
+    stream: bool,
+    client: AsyncClient,
+    current_user: User,
+    session: AsyncSession,
+    analytics_session: SQLAlchemyAsyncSession,
+) -> None:
+    await _run_tool_turn(client, current_user, session, _call_a_tool_then_fail(), [create_page], stream=stream)
+
+    assert [event["tool_name"] for event in await _events(analytics_session, "compose.tool_invoked")] == ["create_page"]
+    assert len(await _events(analytics_session, "compose.turn_failed")) == 1
+    assert await _events(analytics_session, "compose.turn_served") == []
+
+
+async def test_a_turn_stopped_while_a_tool_runs_records_that_tool_once(
+    client: AsyncClient,
+    current_user: User,
+    session: AsyncSession,
+    analytics_session: SQLAlchemyAsyncSession,
+) -> None:
+    turn_id = str(uuid4())
+
+    async def create_page_during_stop(title: str) -> str:
+        """Create a page while the author stops the turn."""
+        request_stop(turn_id, current_user.id or 1)
+        return title
+
+    replies = [_create_tool_call_reply(create_page_during_stop, create_page), AIMessage("Never written.")]
+
+    await _run_tool_turn(
+        client, current_user, session, replies, [create_page_during_stop, create_page], stream=True, turn_id=turn_id
+    )
+
+    assert [event["tool_name"] for event in await _events(analytics_session, "compose.tool_invoked")] == [
+        "create_page_during_stop"
+    ]
+    (served,) = await _events(analytics_session, "compose.turn_served")
+    assert (served["stopped_at"], served["tool_call_count"]) == ("streaming", 1)
