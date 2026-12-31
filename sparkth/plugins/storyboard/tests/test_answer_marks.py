@@ -9,11 +9,12 @@ from sparkth.plugins.storyboard.answer_marks import (
     get_elements_without_answer_marks,
     get_marked_text_color_or_none,
     get_marks_singling_out_answers,
+    get_stem_kind_or_none,
     has_marked_underline,
     is_answer_from_formatting,
     is_marked_by_bold_or_underline,
 )
-from sparkth.plugins.storyboard.enums import ElementKind
+from sparkth.plugins.storyboard.enums import ElementKind, ProblemKind
 from sparkth.plugins.storyboard.lib.schemas import ProblemOption
 from sparkth.plugins.storyboard.lib.types import StoryboardElement, TextRun
 from sparkth.plugins.storyboard.tests.helpers import YELLOW, create_element, create_reference
@@ -334,3 +335,49 @@ def test_the_elements_without_answer_marks_lose_bold_and_underline() -> None:
     assert stripped["1.1"].children[0].runs == (TextRun("Oxygen", italic=True),)
     assert stripped["1.2"] == other
     assert elements["1.1.p"].runs[0].bold is True
+
+
+def _get_stem_kind(*texts: str) -> ProblemKind | None:
+    elements = [create_element(f"1.{index}", text) for index, text in enumerate(texts)]
+    return get_stem_kind_or_none([create_reference(e.id) for e in elements], _create_elements_by_id(*elements))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Which of these are noble gases? Select all that apply.",
+        "Choose all correct statements.",
+        "Check all the correct options.",
+        "Pick all that apply",
+    ],
+)
+def test_a_stem_that_asks_for_all_the_correct_choices_names_a_multiple_select(text: str) -> None:
+    """FC5, R31: the words of the stem decide the kind, whatever the formatting singles out."""
+    assert _get_stem_kind(text) == ProblemKind.MULTIPLE_SELECT
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Choose one.", "Pick the best answer.", "Select the correct answer.", "Select only one of the following."],
+)
+def test_a_stem_that_asks_for_one_choice_names_a_single_select(text: str) -> None:
+    assert _get_stem_kind(text) == ProblemKind.SINGLE_SELECT
+
+
+@pytest.mark.parametrize(
+    "texts",
+    [
+        ("Which gas do plants take in?",),
+        ("Which of these are gases?",),
+        ("Choose one.", "Select all that apply."),
+        ("Choose the correct answers.",),
+    ],
+    ids=["no words", "plural question", "both kinds", "plural answers"],
+)
+def test_a_stem_that_does_not_say_how_many_to_pick_names_no_kind(texts: tuple[str, ...]) -> None:
+    """The positive control of the tests above: a stem without the words, or with both, names no kind."""
+    assert _get_stem_kind(*texts) is None
+
+
+def test_the_words_of_every_stem_element_count() -> None:
+    assert _get_stem_kind("A question.", "Select all that apply.") == ProblemKind.MULTIPLE_SELECT

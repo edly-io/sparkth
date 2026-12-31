@@ -1,4 +1,8 @@
-"""Reads the formatting and the tick that mark a choice of a select problem as correct, and takes them off a choice."""
+"""Reads what a select problem's choices and stem say about its answer.
+
+The formatting and the tick that mark a choice as correct are read and taken off the choice. The words of a stem that
+say how many choices to pick name the kind of select problem.
+"""
 
 # This file was generated with LLM assistance.
 
@@ -7,6 +11,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
 
 from sparkth.plugins.storyboard.constants import LINK_TEXT_COLOR
+from sparkth.plugins.storyboard.enums import ProblemKind
 from sparkth.plugins.storyboard.lib.schemas import ElementReference, ProblemOption
 from sparkth.plugins.storyboard.lib.types import StoryboardElement, TextRun
 from sparkth.plugins.storyboard.references import (
@@ -28,6 +33,22 @@ _TICK_MARK = "tick"
 
 # The marks that bold and underline give, which the author's text shows to learners.
 _STYLE_MARKS = ("bold", "underline")
+
+
+# The words of a stem that ask for every correct choice.
+_ASKS_FOR_ALL = re.compile(
+    r"\b(?:(?:select|choose|pick|check|mark|tick)\s+all|all\s+(?:that|which)\s+apply|all\s+(?:of\s+)?the\s+correct"
+    r"|all\s+correct)\b",
+    re.IGNORECASE,
+)
+
+# The words of a stem that ask for one choice.
+_ASKS_FOR_ONE = re.compile(
+    r"\b(?:(?:select|choose|pick|check|mark|tick)\s+(?:only\s+)?(?:one|1)"
+    r"|(?:select|choose|pick)\s+the\s+(?:single\s+)?(?:best|correct|right)\s+(?:answer|option|choice|response)"
+    r"|only\s+one|one\s+correct)\b",
+    re.IGNORECASE,
+)
 
 
 def _get_all_runs(element: StoryboardElement) -> tuple[TextRun, ...]:
@@ -61,6 +82,31 @@ def _get_referenced_runs(reference: ElementReference, elements: Mapping[str, Sto
     if element.runs or not element.children:
         return get_referenced_element(reference, elements).runs
     return () if reference.excerpt is not None else _get_all_runs(element)
+
+
+def get_stem_kind_or_none(
+    stem: Sequence[ElementReference], elements: Mapping[str, StoryboardElement]
+) -> ProblemKind | None:
+    """Get the kind of select problem a stem names by saying how many choices to pick.
+
+    Args:
+        stem: The references to the elements holding the question.
+        elements: The elements by id.
+
+    Returns:
+        A multiple select when the stem asks for every correct choice, a single select when it asks for one choice,
+        and none when it says neither or says both.
+
+    Raises:
+        ValueError: No element has a reference's id, or an element's text does not hold the excerpt.
+    """
+    text = " ".join(get_reference_text(reference, elements) for reference in stem)
+    asks_for_all, asks_for_one = _ASKS_FOR_ALL.search(text), _ASKS_FOR_ONE.search(text)
+    if asks_for_all and not asks_for_one:
+        return ProblemKind.MULTIPLE_SELECT
+    if asks_for_one and not asks_for_all:
+        return ProblemKind.SINGLE_SELECT
+    return None
 
 
 def has_marked_underline(run: TextRun) -> bool:

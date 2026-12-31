@@ -287,10 +287,22 @@ def test_the_prompt_builds_no_answer_when_the_formatting_does_not_single_one_out
     prompt = _get_prompt()
 
     assert (
-        "or the formatting is not consistent, build the problem with no choice marked correct. Sparkth flags it. "
-        "Never guess."
+        "or the formatting is not consistent, build the problem with no choice marked correct. Build a single select "
+        "problem when the question says to choose one. Sparkth flags it. Never guess."
     ) in prompt
     assert "no choice marked correct and flag it" not in prompt
+
+
+def test_the_prompt_lets_the_question_decide_single_or_multiple_select_and_the_marks_the_answers() -> None:
+    """FC5, R31: a stem that says how many to pick decides the kind, even with one choice singled out."""
+    prompt = _get_prompt()
+
+    assert (
+        'When the question says how many choices to pick, it decides the kind. "Select all that apply" or "choose all '
+        'correct" gives a multiple select problem, even when one choice is singled out.'
+    ) in prompt
+    assert "The singled-out choices are the correct ones." in prompt
+    assert "When exactly one choice is singled out, build a single select problem" not in prompt
 
 
 def test_the_prompt_places_a_ticked_choice_whole_and_says_sparkth_removes_the_tick() -> None:

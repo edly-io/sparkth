@@ -1368,6 +1368,114 @@ def test_one_choice_singled_out_of_a_multiple_select_is_an_error() -> None:
     )
 
 
+def _create_stem(text: str) -> StoryboardElement:
+    return create_element("12.7", text)
+
+
+def _get_stem_kind_error(key: str, asks_for: str, kind: str) -> str:
+    return f"The stem of problem {key} asks for {asks_for}: build it as a {kind} select problem."
+
+
+def test_a_stem_that_asks_for_all_correct_choices_makes_one_marked_choice_a_multiple_select() -> None:
+    """FC5, R31: the stem decides the kind and the mark decides the answer, so one mark in a multiple select is fine."""
+    data = _create_select_outline_data(True, False, False, kind="multiple_select")
+    stem = _create_stem("Which of these are gases? Select all that apply.")
+
+    report = _get_report(data, stem, *_create_choice_elements(_HIGHLIGHT, {}, {}))
+
+    assert report == FidelityReport((), ())
+
+
+def test_a_stem_that_asks_for_all_correct_choices_refuses_a_single_select() -> None:
+    """FC5, R31: the same single mark gives a single select only when the stem does not say otherwise."""
+    data = _create_select_outline_data(True, False, False)
+    stem = _create_stem("Which of these are gases? Select all that apply.")
+
+    report = _get_report(data, stem, *_create_choice_elements(_HIGHLIGHT, {}, {}))
+
+    assert report.errors == (_get_stem_kind_error("problem-1", "all the correct choices", "multiple"),)
+    assert report.flags == ()
+
+
+def test_a_stem_that_asks_for_one_choice_refuses_a_multiple_select() -> None:
+    """FC5, R31: a single select stem is never built as checkboxes, however many choices are marked."""
+    data = _create_select_outline_data(True, False, False, kind="multiple_select")
+    stem = _create_stem("Choose one.")
+
+    report = _get_report(data, stem, *_create_choice_elements(_HIGHLIGHT, {}, {}))
+
+    assert report.errors == (_get_stem_kind_error("problem-1", "one choice", "single"),)
+
+
+def test_a_stem_that_asks_for_one_choice_and_a_single_select_raise_no_error() -> None:
+    """The positive control of the tests above."""
+    data = _create_select_outline_data(True, False, False)
+
+    report = _get_report(data, _create_stem("Choose one."), *_create_choice_elements(_HIGHLIGHT, {}, {}))
+
+    assert report == FidelityReport((), ())
+
+
+def test_a_dropdown_is_a_single_choice_for_a_stem_that_asks_for_one() -> None:
+    """A dropdown picks one choice, so a stem that asks for one choice fits it and a stem that asks for all does not."""
+    one = _get_report(
+        _create_select_outline_data(True, False, False, kind="dropdown"),
+        _create_stem("Choose one."),
+        *_create_choice_elements(_HIGHLIGHT, {}, {}),
+    )
+    all_correct = _get_report(
+        _create_select_outline_data(True, False, False, kind="dropdown"),
+        _create_stem("Select all that apply."),
+        *_create_choice_elements(_HIGHLIGHT, {}, {}),
+    )
+
+    assert one == FidelityReport((), ())
+    assert all_correct.errors == (_get_stem_kind_error("problem-1", "all the correct choices", "multiple"),)
+
+
+def test_a_stem_that_asks_for_one_choice_with_several_singled_out_is_an_error() -> None:
+    """FC6, R31: the one contradiction, which is built with no answer and flagged, never with the guess."""
+    data = _create_select_outline_data(True, True, False, kind="multiple_select")
+    stem = _create_stem("Choose one.")
+
+    report = _get_report(data, stem, *_create_choice_elements(_HIGHLIGHT, _HIGHLIGHT, {}))
+
+    assert report.errors == (
+        "The stem of problem problem-1 asks for one choice but the formatting singles out several: build it as a "
+        "single select problem with no choice marked correct, and Sparkth flags it.",
+        _get_stem_kind_error("problem-1", "one choice", "single"),
+    )
+
+
+def test_a_contradiction_built_with_no_answer_is_flagged_not_refused() -> None:
+    """FC6, R31: the fix the error asks for: a single select with no choice marked, and the author is told."""
+    data = _create_select_outline_data(False, False, False)
+
+    report = _get_report(data, _create_stem("Choose one."), *_create_choice_elements(_HIGHLIGHT, _HIGHLIGHT, {}))
+
+    assert report.errors == ()
+    assert [(f.kind, f.kept_node_key) for f in report.flags] == [(FlagKind.MISSING, "problem-1")]
+
+
+def test_several_singled_out_choices_agree_with_a_stem_that_asks_for_all_correct_choices() -> None:
+    """The positive control of the contradiction: the same marks under a multiple select stem raise nothing."""
+    data = _create_select_outline_data(True, True, False, kind="multiple_select")
+    stem = _create_stem("Select all that apply.")
+
+    report = _get_report(data, stem, *_create_choice_elements(_HIGHLIGHT, _HIGHLIGHT, {}))
+
+    assert report == FidelityReport((), ())
+
+
+def test_the_stem_of_a_problem_the_agent_leaves_out_is_not_checked_for_its_kind() -> None:
+    data = _create_select_outline_data(True, False, False)
+    data["flags"] = [{"kind": "unsupported", "message": "Unclear problem.", "node_key": "problem-1"}]
+
+    report = _get_report(data, _create_stem("Select all that apply."), *_create_choice_elements(_HIGHLIGHT, {}, {}))
+
+    assert report.errors == ()
+
+
 def test_choices_cited_from_formatting_and_from_text_are_an_error() -> None:
     """FC6: a correct choice cited from an answer key would join the marks the others are compared with."""
     data = _create_select_outline_data(True, True, False, kind="multiple_select")

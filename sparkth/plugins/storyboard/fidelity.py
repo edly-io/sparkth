@@ -16,6 +16,7 @@ from sparkth.plugins.storyboard.answer_marks import (
     get_answer_tick_indexes,
     get_element_without_tick,
     get_marks_singling_out_answers,
+    get_stem_kind_or_none,
     is_answer_from_formatting,
 )
 from sparkth.plugins.storyboard.changes import create_resolved_problem
@@ -1244,7 +1245,8 @@ def _get_formatting_answer_error_or_none(component: ProblemComponent, context: _
     """Get the error for a select problem whose correct choices its formatting does not single out.
 
     The correct choices are checked when one of them cites its own text as the source. They must share a mark that no
-    other choice has, and formatting that singles out one choice gives a single select problem.
+    other choice has. Formatting that singles out one choice gives a single select problem, unless the stem asks for
+    every correct choice; a stem that asks for one choice with several singled out is a contradiction.
 
     Args:
         component: The select problem component.
@@ -1269,11 +1271,17 @@ def _get_formatting_answer_error_or_none(component: ProblemComponent, context: _
                 "mark no choice correct, and Sparkth flags it. If text says which choice is correct, cite that text "
                 "instead."
             )
+        stated_kind = get_stem_kind_or_none(component.problem.stem, context.elements)
     except ValueError as err:
         # An unknown element or a bad excerpt has its own rule.
         logger.warning("Fidelity check: problem %s cannot be read for answer marks: %s", key, err)
         return None
-    if component.problem.kind == ProblemKind.MULTIPLE_SELECT and len(formatted) == 1:
+    if stated_kind == ProblemKind.SINGLE_SELECT and len(formatted) > 1:
+        return (
+            f"The stem of problem {key} asks for one choice but the formatting singles out several: build it as a "
+            "single select problem with no choice marked correct, and Sparkth flags it."
+        )
+    if component.problem.kind == ProblemKind.MULTIPLE_SELECT and len(formatted) == 1 and stated_kind is None:
         return f"Formatting singles out one choice of problem {key}: build it as a single select problem."
     return None
 
@@ -1288,6 +1296,44 @@ def _get_formatting_answer_errors(context: _Context) -> list[str]:
         The errors, which ask the agent to mark no choice correct or to cite text.
     """
     errors = (_get_formatting_answer_error_or_none(component, context) for component in _get_select_components(context))
+    return [error for error in errors if error is not None]
+
+
+def _get_stem_kind_error_or_none(component: ProblemComponent, context: _Context) -> str | None:
+    """Get the error for a select problem whose kind is not the one its stem asks for.
+
+    Args:
+        component: The select problem component.
+        context: What the rules read.
+
+    Returns:
+        The error; None when the stem says nothing about how many choices to pick, its text cannot be read, or the
+        problem is of the kind it asks for.
+    """
+    key, kind = component.key, component.problem.kind
+    try:
+        stated_kind = get_stem_kind_or_none(component.problem.stem, context.elements)
+    except ValueError as err:
+        # An unknown element or a bad excerpt has its own rule.
+        logger.warning("Fidelity check: the stem of problem %s cannot be read for its kind: %s", key, err)
+        return None
+    if stated_kind == ProblemKind.MULTIPLE_SELECT and kind != ProblemKind.MULTIPLE_SELECT:
+        return f"The stem of problem {key} asks for all the correct choices: build it as a multiple select problem."
+    if stated_kind == ProblemKind.SINGLE_SELECT and kind == ProblemKind.MULTIPLE_SELECT:
+        return f"The stem of problem {key} asks for one choice: build it as a single select problem."
+    return None
+
+
+def _get_stem_kind_errors(context: _Context) -> list[str]:
+    """Get an error for each select problem whose kind is not the one its stem asks for.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        The errors, which ask the agent to build the problem as the kind the stem names.
+    """
+    errors = (_get_stem_kind_error_or_none(component, context) for component in _get_select_components(context))
     return [error for error in errors if error is not None]
 
 
@@ -1675,6 +1721,7 @@ _ERROR_RULES = (
     _get_cited_value_errors,
     _get_uncited_option_errors,
     _get_formatting_answer_errors,
+    _get_stem_kind_errors,
     _get_duplicate_errors,
     _get_coverage_errors,
     _get_dropped_link_errors,
@@ -1707,8 +1754,8 @@ def get_fidelity_report(
     - Errors are what the agent must fix: stale revisions, unknown elements, text that is not verbatim, values
       their source does not write, duplicates, content that nothing accounts for, dropped links, flags that leave a
       section, subsection or unit out, nodes out of order that cite no instruction, section, subsection or unit
-      titles the LMS cannot store, and select problems whose formatting does not single out the choices marked
-      correct.
+      titles the LMS cannot store, select problems whose formatting does not single out the choices marked
+      correct, and select problems of another kind than their stem asks for.
     - Flags are what the author reviews later: placements out of order by instruction,
       problems that lack an answer or that the writer cannot grade, choices that lose the tick that marks the answer,
       empty units, dates without a time zone, placeholder titles, unaccepted suggestions, links that are not web

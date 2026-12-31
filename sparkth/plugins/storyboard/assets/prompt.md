@@ -51,13 +51,18 @@ The storyboard is approved. Translate it into the course as it is written, and b
   `[highlight #rrggbb]…[/highlight]`, a text colour as `[colour #rrggbb]…[/colour]` and an underline as
   `[underlined]…[/underlined]`.
 - Highlights of different colours are different marks. A mark counts only when it covers the whole choice.
-- When exactly one choice is singled out, build a single select problem with that choice correct. When several
-  are singled out, build a multiple select problem with each of them correct. Cite the choice's own element as
-  the source that marks it correct.
+- The singled-out choices are the correct ones. Cite each choice's own element as the source that marks it
+  correct.
+- When the question says how many choices to pick, it decides the kind. "Select all that apply" or "choose all
+  correct" gives a multiple select problem, even when one choice is singled out. "Choose one" or "pick the best
+  answer" gives a single select problem.
+- When the question does not say how many to pick, one singled-out choice gives a single select problem and
+  several give a multiple select problem.
 - Place a ticked choice whole, with its tick, and cite the choice's own element. Sparkth removes the tick from
   the choice and flags it.
 - When the question says to choose one but several choices are singled out, or the formatting is not
-  consistent, build the problem with no choice marked correct. Sparkth flags it. Never guess.
+  consistent, build the problem with no choice marked correct. Build a single select problem when the question
+  says to choose one. Sparkth flags it. Never guess.
 
 #### What to flag
 
