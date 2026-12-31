@@ -370,4 +370,4 @@ def test_clear_permission_cache_exits_non_zero_when_redis_refuses() -> None:
 
     assert result.exit_code == 1
     assert "Redis did not store it" in result.output
-    assert "can stay in use until they expire" in result.output
+    assert "Cached permission grants stay valid until they expire" in result.output

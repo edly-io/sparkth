@@ -115,13 +115,13 @@ def clear_permission_cache_command() -> None:
     """Clear the permission cache, so permission grants cached in Redis are no longer used.
 
     The command replaces the permission cache token and deletes no entry from Redis: each entry expires on its own.
-    Use it after a direct database edit of the permission grant tables. A session that already loaded permission grants
-    keeps them until it ends. The command exits non-zero when Redis did not store the token.
+    Use it after a direct database edit of the permission grant tables. A request that is already running can keep the
+    old permission grants until it ends. The command exits non-zero when Redis did not store the token.
     """
     if not asyncio.run(replace_permission_cache_token()):
         typer.secho(
             "Permission cache token not replaced: Redis did not store it. "
-            "Permission grants cached in Redis can stay in use until they expire.",
+            "Cached permission grants stay valid until they expire.",
             fg=typer.colors.RED,
         )
         raise typer.Exit(code=1)
