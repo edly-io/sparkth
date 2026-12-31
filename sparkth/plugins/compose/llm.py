@@ -237,8 +237,9 @@ def _create_tool_start_event(request: ToolCallRequest, go: asyncio.Event) -> dic
         go: Set by the reader of the stream when the call may run.
 
     Returns:
-        The event. A tool with a status gives it, with the attempt: how many times the agent has called the tool,
-        a call whose arguments were rejected included.
+        The event. A tool with a status gives it, with the attempt: how many results the agent has had from the tool,
+        a call whose arguments were rejected and a call the limit blocked included. Two calls of one reply show the
+        same attempt, because neither has a result yet.
     """
     name = request.tool_call["name"]
     event: dict[str, Any] = {"type": TurnEventType.TOOL_START, "name": name, "go": go}
@@ -525,6 +526,13 @@ def _create_response_format(
     Never a raw schema: LangChain would pick the provider's native output schema on some models and a tool call on
     others. Anthropic refuses a native schema with many optional properties ("Schema is too complex."), and most
     Claude 5 models refuse the forced tool call, so the provider says which way the reply is asked for.
+
+    Args:
+        structured_reply_schema: The shape of the agent's structured reply, if it has one.
+        is_native: Whether the provider gives the structured reply natively as text, instead of by a tool call.
+
+    Returns:
+        The native output with every property required, a tool call, or None for an agent without a structured reply.
     """
     if structured_reply_schema is None:
         return None

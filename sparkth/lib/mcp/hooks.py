@@ -14,26 +14,21 @@ logger = get_logger(__name__)
 
 @dataclass
 class Tool:
-    """An MCP tool a plugin contributes to the :data:`MCP_TOOLS` hook.
+    """A tool a plugin contributes to the MCP server and to Compose's agents.
 
-    The plugin registers it from its ``__init__`` with
-    ``MCP_TOOLS.add_item(self, Tool(self.my_method, category="..."))``. The tool's
-    ``name`` and ``description`` are derived from the bound handler (its name and
-    docstring); the input schema is auto-generated from the handler signature.
+    The tool's name and description come from the handler (its name and docstring), and its input schema from the
+    handler's signature. The handler is wrapped for audit at construction, so every consumer records the tool call
+    without instrumenting itself.
+    - A tool without a status leaves the status the user reads as it is, or returns it to the agent's after the tool.
+    - The MCP server runs a tool that requires approval like any other, and ignores the statuses.
 
-    The handler is wrapped for audit at construction
-    (:func:`sparkth.lib.audit.audited_tool`), so every execution path
-    that consumes the hook (the FastMCP server and Compose's agents)
-    records the tool call without instrumenting each consumer. Wrapping
-    preserves the handler's name, docstring, and generated input schema.
-
-    ``approval_required`` marks a tool whose calls should wait for a person's approval. The MCP server
-    runs a marked tool like any other.
-
-    ``status`` is what the author reads while the tool runs in a Compose agent, ``status_after`` what the author
-    reads once it has run, and ``status_after_failure`` what the author reads once a call has failed or was
-    rejected. Each is marked for translation. A tool's missing status leaves the author's status as it is,
-    or returns it to the agent's after the tool. The MCP server ignores them.
+    Attributes:
+        handler: The function the tool runs.
+        category: The group the tool is listed under, or None for no group.
+        approval_required: Whether a call waits for a person's approval in Compose.
+        status: What the user reads while the tool runs in a Compose agent, marked for translation.
+        status_after: What the user reads once a call has run, marked for translation.
+        status_after_failure: What the user reads once a call has failed or was rejected, marked for translation.
     """
 
     handler: Callable[..., Any]

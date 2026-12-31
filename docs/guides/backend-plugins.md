@@ -356,9 +356,9 @@ MCP_TOOLS.add_items(self, FOO_TOOLS)
 |------------------------|------------------------------------------------------------------------------------------------------------------------------------------------|
 | `category`             | Groups tools. Optional.                                                                                                                        |
 | `approval_required`    | In Compose, the user has to confirm each call. Use it for a tool that creates a course or deletes something. The MCP server does not ask.      |
-| `status`               | In Compose, what the author reads while the tool runs. Mark it with `gettext_noop`. The attempt is added when the agent calls the tool again.  |
-| `status_after`         | In Compose, what the author reads once a call has run, while the agent works on its result. The agent's own status returns when it is not set. |
-| `status_after_failure` | In Compose, what the author reads once a call has failed or its arguments were rejected. The agent's own status returns when it is not set.    |
+| `status`               | In Compose, what the user reads while the tool runs. Mark it with `gettext_noop`. The attempt is added when the agent calls the tool again.    |
+| `status_after`         | In Compose, what the user reads once a call has run, while the agent works on its result. The agent's own status returns when it is not set.   |
+| `status_after_failure` | In Compose, what the user reads once a call has failed or its arguments were rejected. The agent's own status returns when it is not set.      |
 
 ### Who can use plugin MCP tools?
 
