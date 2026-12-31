@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 from sqlalchemy import select as sa_select
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -152,15 +153,34 @@ async def test_retry_times_from_the_sync_start(
     assert row["payload"]["seconds_to_final"] < 60
 
 
-async def test_emit_failure_leaves_document_status_final(session: AsyncSession) -> None:
-    """The emit runs after the final status is committed, so a failed write can't undo it."""
+async def test_an_event_is_timed_when_its_document_finishes(
+    session: AsyncSession, analytics_session: SQLAlchemyAsyncSession
+) -> None:
     await _seed(session)
-    with patch(
-        "sparkth.plugins.googledrive.utils.emit_event",
-        new=AsyncMock(side_effect=RuntimeError("analytics down")),
-    ):
-        await _run(AsyncMock(return_value=PDF))  # gather(return_exceptions=True) logs it
+    ingested_at: list[datetime] = []
 
+    async def ingest(*_args: Any, **_kwargs: Any) -> MagicMock:
+        ingested_at.append(datetime.now(timezone.utc))
+        return MagicMock(new_chunks=3, reused_chunks=2)
+
+    await _run(AsyncMock(return_value=PDF), AsyncMock(side_effect=ingest))
+
+    [row] = await _rows(analytics_session)
+    occurred_at = row["occurred_at"].replace(tzinfo=timezone.utc)
+    assert ingested_at[0] <= occurred_at <= datetime.now(timezone.utc)
+
+
+async def test_failed_write_leaves_document_status_final(
+    session: AsyncSession, analytics_session: SQLAlchemyAsyncSession, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The event is written after the final status is committed, so a failed write can't undo it."""
+    await _seed(session)
+    await analytics_session.execute(text("DROP TABLE raw_events"))
+    await analytics_session.commit()
+
+    await _run(AsyncMock(return_value=PDF))
+
+    assert "Failed to write 1 analytics events" in caplog.text
     session.expire_all()
     document = (await session.exec(select(Document).where(col(Document.id) == 10))).first()
     assert document is not None

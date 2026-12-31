@@ -12,7 +12,6 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core import security
-from sparkth.core.analytics.schemas.v1 import LoginMethod
 from sparkth.core.config import get_settings
 from sparkth.core.google_auth import (
     exchange_auth_code,
@@ -21,7 +20,13 @@ from sparkth.core.google_auth import (
 )
 from sparkth.core.models.base import utc_now
 from sparkth.core.models.user import User
-from sparkth.lib.analytics import emit_event
+from sparkth.lib.analytics import (
+    AnalyticsEventBuffer,
+    LoginMethod,
+    UserEmailVerified,
+    UserLoggedIn,
+    UserRegistered,
+)
 from sparkth.lib.audit import record_event, record_event_now
 from sparkth.lib.audit.context import AnonymousActor, UserActor
 from sparkth.lib.audit.events import (
@@ -118,14 +123,9 @@ async def register_user(
         name=db_user.name,
         raw_token=raw_token,
     )
-    background_tasks.add_task(
-        emit_event,
-        "user.registered",
-        1,
-        {"method": LoginMethod.PASSWORD},
-        actor_id=str(db_user.id),
-        occurred_at=db_user.created_at,
-    )
+    event_buffer = AnalyticsEventBuffer()
+    event_buffer.add(UserRegistered(actor_id=str(db_user.id), method=LoginMethod.PASSWORD))
+    background_tasks.add_task(event_buffer.flush)
     return db_user
 
 
@@ -141,28 +141,6 @@ def _registered_event(user: User, *, method: str) -> RegisteredAuditEvent:
         actor=actor,
         target=AuditTarget(type="user", id=str(user.id)),
         change=AuditChange(new=_create_audit_snapshot(method)),
-    )
-
-
-async def _emit_login_event(method: LoginMethod, user_id: str | None, logged_in_at: datetime) -> None:
-    """Emit a user.logged_in analytics event as a background task.
-
-    Runs after the login response has been sent, so a failed analytics write
-    surfaces as an unhandled background-task error in the logs rather than
-    changing the login outcome. Nothing is caught here: emit_event propagates,
-    and hiding an analytics failure is exactly what we do not want.
-
-    ``logged_in_at`` is read when the login succeeded rather than when this task runs.
-
-    Every login route queues this with its own ``LoginMethod``; a new login route
-    adds a member there, or its logins go uncounted.
-    """
-    await emit_event(
-        "user.logged_in",
-        1,
-        {"method": method},
-        actor_id=user_id,
-        occurred_at=logged_in_at,
     )
 
 
@@ -239,12 +217,9 @@ async def login_for_access_token(
         )
     )
 
-    background_tasks.add_task(
-        _emit_login_event,
-        method=LoginMethod.PASSWORD,
-        user_id=str(user.id) if user.id is not None else None,
-        logged_in_at=utc_now(),
-    )
+    event_buffer = AnalyticsEventBuffer()
+    event_buffer.add(UserLoggedIn(actor_id=str(user.id), method=LoginMethod.PASSWORD))
+    background_tasks.add_task(event_buffer.flush)
 
     return {"access_token": access_token, "token_type": "bearer", "expires_at": expires_at}
 
@@ -365,29 +340,20 @@ async def google_callback(
 
         jwt_token = security.create_access_token(data={"sub": user.username}, expires_delta=access_token_expires)
 
-        if created:
-            background_tasks.add_task(
-                emit_event,
-                "user.registered",
-                1,
-                {"method": LoginMethod.GOOGLE},
-                actor_id=str(user.id),
-                occurred_at=user.created_at,
-            )
-        background_tasks.add_task(
-            _emit_login_event,
-            method=LoginMethod.GOOGLE,
-            user_id=str(user.id) if user.id is not None else None,
-            logged_in_at=utc_now(),
-        )
-
-        # Redirect to frontend callback page with token
-        redirect_url = f"/login/callback?token={jwt_token}&expires_at={expires_at.isoformat()}"
-        return RedirectResponse(url=redirect_url, status_code=302)
-
     except ValueError as e:
         # Redirect to login page with error
         return RedirectResponse(url=f"/login?error={quote(str(e))}", status_code=302)
+
+    # Created outside the try, which would turn an invalid event into a redirect to the login page.
+    event_buffer = AnalyticsEventBuffer()
+    if created:
+        event_buffer.add(UserRegistered(actor_id=str(user.id), method=LoginMethod.GOOGLE))
+    event_buffer.add(UserLoggedIn(actor_id=str(user.id), method=LoginMethod.GOOGLE))
+    background_tasks.add_task(event_buffer.flush)
+
+    # Redirect to frontend callback page with token
+    redirect_url = f"/login/callback?token={jwt_token}&expires_at={expires_at.isoformat()}"
+    return RedirectResponse(url=redirect_url, status_code=302)
 
 
 @router.post("/verify-email", status_code=status.HTTP_204_NO_CONTENT)
@@ -410,14 +376,9 @@ async def verify_email(
         code = "expired_token" if isinstance(exc, TokenExpiredError) else "invalid_token"
         raise HTTPException(status_code=400, detail=code)  # i18n-exempt: machine-read code
     await session.commit()
-    background_tasks.add_task(
-        emit_event,
-        "user.email_verified",
-        1,
-        {},
-        actor_id=str(user.id),
-        occurred_at=user.email_verified_at,
-    )
+    event_buffer = AnalyticsEventBuffer()
+    event_buffer.add(UserEmailVerified(actor_id=str(user.id)))
+    background_tasks.add_task(event_buffer.flush)
 
 
 @asynccontextmanager

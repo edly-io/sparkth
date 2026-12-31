@@ -1,31 +1,27 @@
-"""Shared base for all analytics event payload schemas.
+"""Base class of every analytics event.
 
-An ``AnalyticsEventSchema`` is a Pydantic model that also declares its own
-identity — the ``event_type`` string and integer ``version`` — as class
-attributes. This lets registration take the class alone (``register(MyEvent)``):
-the type string and the payload shape live in one place and cannot drift apart.
-
-Namespacing convention: plugin events MUST prefix ``event_type`` with the plugin
-name (e.g. ``"slack.message_received"``) so they cannot collide with core events
-or with another plugin's events. Registration enforces this and rejects a
-duplicate ``(event_type, version)`` claimed by a different class.
+A subclass declares its ``event_type``, its ``version`` and one field for each value it stores. The type of a plugin's
+event starts with the name of the plugin. For example, a plugin named ``foo`` declares ``foo.created``.
 """
 
+from datetime import datetime
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+
+from sparkth.core.models.base import utc_now
 
 
 class AnalyticsEventSchema(BaseModel):
-    """Base class for analytics event payload schemas.
+    """Describe one version of an analytics event.
 
-    Subclasses set ``event_type`` and ``version`` as class attributes and declare
-    the payload as ordinary Pydantic fields. Those two are ``ClassVar`` — identity
-    metadata, not part of the validated payload — and are required: a subclass that
-    omits either fails at definition time (``__init_subclass__``).
+    A field that the event does not declare is rejected.
 
-    Extra fields are forbidden so a producer sending unexpected keys gets a
-    ``422`` rather than having those fields silently dropped from the stored row.
+    Attributes:
+        event_type: The name of the event.
+        version: The version of the event's fields.
+        actor_id: The id of the acting user.
+        occurred_at: The moment the event is created. It can not be passed.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -33,8 +29,38 @@ class AnalyticsEventSchema(BaseModel):
     event_type: ClassVar[str]
     version: ClassVar[int]
 
+    actor_id: str
+    # __init__ always sets the time. Without a default, mypy would ask every caller for it.
+    occurred_at: datetime = Field(default_factory=utc_now)
+
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
         missing = [attr for attr in ("event_type", "version") if not hasattr(cls, attr)]
         if missing:
             raise TypeError(f"{cls.__qualname__} must declare {missing} as class attributes")
+
+    def __init__(self, **kwargs: Any) -> None:
+        """Create the event at the current time.
+
+        Args:
+            **kwargs: The actor and the fields of the event.
+
+        Raises:
+            TypeError: A time is passed.
+            ValidationError: A field is missing, wrong or unknown.
+        """
+        super().__init__(**kwargs, occurred_at=utc_now())
+
+    def to_dict(self) -> dict[str, Any]:
+        """Turn the event into a dict, with the columns of the events table as keys.
+
+        Returns:
+            The time, type, version, actor and payload of the event.
+        """
+        return {
+            "occurred_at": self.occurred_at,
+            "event_type": self.event_type,
+            "event_version": self.version,
+            "actor_id": self.actor_id,
+            "payload": self.model_dump(mode="json", exclude={"actor_id", "occurred_at"}),
+        }

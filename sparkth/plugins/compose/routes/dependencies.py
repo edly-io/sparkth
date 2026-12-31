@@ -4,6 +4,7 @@ from uuid import UUID
 from fastapi import BackgroundTasks, Depends
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from sparkth.lib.analytics import AnalyticsEventBuffer
 from sparkth.lib.auth import get_current_user
 from sparkth.lib.db import get_async_session
 from sparkth.lib.llm import LLMConfigService, get_llm_service
@@ -28,6 +29,7 @@ class TurnDependencies:
         background_tasks: The queue for work that runs after the response.
         current_user: The user sending the turn.
         session: The database session of the request.
+        event_buffer: The analytics events of the request.
         service: The conversation store.
         llm_service: The resolver of the caller's AI key.
         config: The Compose settings.
@@ -37,6 +39,7 @@ class TurnDependencies:
     background_tasks: BackgroundTasks
     current_user: User = Depends(get_current_user)
     session: AsyncSession = Depends(get_async_session)
+    event_buffer: AnalyticsEventBuffer = Depends(AnalyticsEventBuffer)
     service: ComposeService = Depends(get_compose_service)
     llm_service: LLMConfigService = Depends(get_llm_service)
     config: ComposeSettings = Depends(get_compose_settings)

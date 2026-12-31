@@ -246,6 +246,7 @@ async def test_a_preview_token_cannot_borrow_the_lms_accounts_cached_answer(lms_
 async def test_an_answer_is_shared_for_sixty_seconds_and_read_again_once_it_expires(
     session: AsyncSession, lms_account: User, fake_redis: FakeRedis
 ) -> None:
+    fake_redis.ttls.clear()
     await require_launch_access(_lms_claims("mcq"))
     assert list(fake_redis.ttls.values()) == [60]
     lms_account.is_deleted = True

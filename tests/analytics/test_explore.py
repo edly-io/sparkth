@@ -22,7 +22,6 @@ from sparkth.lib.analytics import (
     UngroupableExploreField,
     UnknownExploreEvent,
     UnknownExploreField,
-    ingest_event,
     measure_raw_events,
 )
 from sparkth.lib.auth import get_current_user
@@ -74,6 +73,14 @@ def _at(day: str, hour: int = 12) -> datetime:
     return datetime.fromisoformat(day).replace(hour=hour, tzinfo=timezone.utc)
 
 
+async def _insert(
+    session: SQLAlchemyAsyncSession, event: AnalyticsEventSchema, occurred_at: datetime, actor: str | None
+) -> None:
+    row = {**event.to_dict(), "actor_id": actor, "occurred_at": occurred_at}
+    await session.execute(raw_events.insert().values(row))
+    await session.commit()
+
+
 async def _emit(
     session: SQLAlchemyAsyncSession,
     day: str,
@@ -82,7 +89,7 @@ async def _emit(
     **payload: Any,
 ) -> None:
     body = {"outcome": "succeeded", "flag": False, "reason": None, "name": "a", "size": 1, **payload}
-    await ingest_event(session, EVENT, 1, body, actor_id=actor, occurred_at=_at(day, hour))
+    await _insert(session, _Explore(actor_id="1", **body), _at(day, hour), actor)
 
 
 def _query(**params: Any) -> ExploreQuery:
@@ -99,7 +106,7 @@ async def test_counts_one_event_type_per_bucket(analytics_session: SQLAlchemyAsy
     await _emit(analytics_session, "2026-03-31", hour=23)
     await _emit(analytics_session, "2026-04-01", hour=0)  # after the range
     await _emit(analytics_session, "2026-02-28", hour=23)  # before the range
-    await ingest_event(analytics_session, "test.other", 1, {"name": "x"}, occurred_at=_at("2026-03-01"))
+    await _insert(analytics_session, _Other(actor_id="1", name="x"), _at("2026-03-01"), None)
 
     result = await measure_raw_events(analytics_session, _query())
 
@@ -185,8 +192,10 @@ async def test_group_by_a_field_only_the_newer_version_has_reads_older_rows_as_n
     analytics_session: SQLAlchemyAsyncSession,
 ) -> None:
     await _emit(analytics_session, "2026-03-02")
-    body = {"outcome": "succeeded", "flag": False, "reason": None, "name": "a", "size": 1, "agent": "course_design"}
-    await ingest_event(analytics_session, EVENT, 2, body, actor_id="1", occurred_at=_at("2026-03-02"))
+    event = _ExploreV2(
+        actor_id="1", outcome=_Outcome.SUCCEEDED, flag=False, reason=None, name="a", size=1, agent="course_design"
+    )
+    await _insert(analytics_session, event, _at("2026-03-02"), "1")
 
     result = await measure_raw_events(analytics_session, _query(group_by="agent"))
 

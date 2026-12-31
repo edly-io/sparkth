@@ -55,7 +55,7 @@ Taken from the guide's *Before adding one* — answer all four in the proposal i
 - **What question cannot be answered today?** If an existing event already answers it, propose
   nothing.
 - **Where is the denominator?** A count without one answers nothing.
-- **Is it derivable from an event we already emit?** If yes, prefer the one event.
+- **Is it derivable from an event we already record?** If yes, prefer the one event.
 - **What does it cost?** Say the volume out loud.
 
 ## Two rules you must not violate while building
@@ -65,7 +65,7 @@ Both are explained in the guide; neither is a judgement call.
 - **Payloads carry identifiers, lengths, flags and system-authored names only.** Never content,
   titles, filenames, prompts, model-authored reason strings, tool arguments or exception
   messages. If a human or a model wrote the string, it does not go in a payload.
-- **Never catch around an emit.** No `try`/`except` around an emit, no bare `except Exception` in
-  the write path. A failed analytics write propagates by design. Recording a *failure* is the
-  exception that proves this: the emit sits inside the handler that caught the user's error, so
-  it is handed to a detached task rather than awaited — see *Recording a failure* in the guide.
+- **Never catch around an event.** No `try`/`except` around creating or adding one event, no bare
+  `except Exception` in the write path. `flush()` logs a failed write and drops its events. An event about
+  a *failure* is recorded inside the handler that caught the user's error, so its flush is handed to a
+  detached task rather than awaited — see *Recording a failure* in the guide.

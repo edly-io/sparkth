@@ -25,7 +25,7 @@ from uuid6 import uuid7
 
 from sparkth.core.models.user import User
 from sparkth.lib.auth import bind_current_user_id
-from sparkth.lib.testing import AuditEventsFetcher, FakeRedis, grant_permissions
+from sparkth.lib.testing import AuditEventsFetcher, grant_permissions
 from sparkth.main import assemble_app
 from sparkth.plugins.pxc import builder
 from sparkth.plugins.pxc.activities import activity_dir, generated_activity_dir
@@ -142,12 +142,6 @@ def _empty_bus() -> Iterator[None]:
     EVENT_BUS._subscribers.clear()
     yield
     EVENT_BUS._subscribers.clear()
-
-
-@pytest.fixture(autouse=True)
-def _launch_answers_in_memory(fake_redis: FakeRedis) -> FakeRedis:
-    """Keep cached launch answers in a fresh in-memory store for every test, never in a running Redis."""
-    return fake_redis
 
 
 async def make_lms_account(session: AsyncSession, permissions: list[str], scope_object_id: str | None) -> User:

@@ -428,11 +428,16 @@ register_event_schemas(self, analytics)
 Here `analytics` is the module, from `from sparkth.plugins.foo import analytics`. `register_event_schemas` is in
 `sparkth.lib.analytics`. To register only one event, use `register_event_schema(self, FooCreated)`.
 
-**3. Record it** in a background task, so that a failure does not break the request:
+**3. Record it.** Add the event to a buffer and write the buffer in a background task, so that the request does not
+wait for the analytics database:
 
 ```python
-background_tasks.add_task(emit_event, FooCreated.event_type, FooCreated.version, {"title_length": len(title)})
+event_buffer = AnalyticsEventBuffer()
+event_buffer.add(FooCreated(actor_id=str(user.id), title_length=len(title)))
+background_tasks.add_task(event_buffer.flush)
 ```
+
+`AnalyticsEventBuffer` is in `sparkth.lib.analytics`.
 
 ### Show the numbers
 

@@ -1,5 +1,4 @@
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
 from typing import Any, Literal, assert_never, cast
 from uuid import UUID
 
@@ -8,6 +7,7 @@ from langchain_core.exceptions import LangChainException
 from pydantic import TypeAdapter, ValidationError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from sparkth.lib.analytics import AnalyticsEventBuffer
 from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.lib.i18n import _
 from sparkth.lib.llm import (
@@ -25,17 +25,24 @@ from sparkth.lib.permissions.scopes import USER, PermissionScopeObject
 from sparkth.lib.plugins import get_allowed_plugin_names
 from sparkth.lib.rag import DocumentSections, SectionSelection, bind_readable_document_ids
 from sparkth.plugins.compose.analytics import (
-    ComposeAttachmentAnalytics,
-    ComposeTurnAnalytics,
+    ComposeAttachmentUnusable,
+    ComposeConversationStarted,
+    ComposeDocumentAttached,
+    ComposeDocumentsSkipped,
+    ComposeMessageSent,
+    ComposeRagSearchCompleted,
+    SearchResult,
     TurnFailureCause,
     executed_tools_from,
     record_turn_failed,
+    record_turn_served,
 )
-from sparkth.plugins.compose.analytics.types import ServedTurn
+from sparkth.plugins.compose.analytics.types import AnalyticsAttribution, ServedTurn
 from sparkth.plugins.compose.constants import LLM_PROVIDER_API_ERRORS
 from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.context.files import FileContext
 from sparkth.plugins.compose.conversation_title import extract_title_from_messages, schedule_title_generation
+from sparkth.plugins.compose.detached import detach
 from sparkth.plugins.compose.enums import PlannerModel
 from sparkth.plugins.compose.exceptions import (
     AIKeyDeactivated,
@@ -106,8 +113,7 @@ class _Turn:
         provider_name: The AI provider that runs the turn.
         model: The model that answers the turn.
         api_key: The caller's decrypted key for the provider.
-        turn_analytics: Queues the turn's analytics events.
-        attachment_analytics: Queues the turn's attachment events.
+        attribution: What the turn's analytics events share.
     """
 
     request: ConversationTurnRequest
@@ -117,8 +123,7 @@ class _Turn:
     provider_name: str
     model: str
     api_key: str
-    turn_analytics: ComposeTurnAnalytics
-    attachment_analytics: ComposeAttachmentAnalytics
+    attribution: AnalyticsAttribution
 
     @property
     def user_id(self) -> int:
@@ -227,7 +232,7 @@ async def _open_turn(
 ) -> _Turn:
     """Find or start the conversation the turn goes into and return the turn's data.
 
-    A conversation started here also has its title and its started event queued.
+    A conversation started here also has its title queued and its started event recorded.
 
     Args:
         request: The turn's request.
@@ -263,16 +268,10 @@ async def _open_turn(
         provider_name=provider_name,
         model=model,
         api_key=api_key,
-        turn_analytics=ComposeTurnAnalytics(
-            background_tasks=dependencies.background_tasks,
+        attribution=AnalyticsAttribution(
             conversation_id=str(conversation.uuid),
             provider=provider_name,
             model=model,
-            actor_id=str(user_id),
-        ),
-        attachment_analytics=ComposeAttachmentAnalytics(
-            background_tasks=dependencies.background_tasks,
-            conversation_id=str(conversation.uuid),
             actor_id=str(user_id),
         ),
     )
@@ -282,7 +281,7 @@ async def _open_turn(
 
 
 def _schedule_new_conversation_tasks(turn: _Turn) -> None:
-    """Queue the generation of a new conversation's title and its started event.
+    """Schedule the generation of a new conversation's title and record its started event.
 
     Args:
         turn: The data of the turn that started the conversation.
@@ -298,17 +297,18 @@ def _schedule_new_conversation_tasks(turn: _Turn) -> None:
         model=turn.model,
         config=turn.dependencies.config,
     )
-    # Queued after the title task, not before. Starlette runs the background queue as a
-    # plain sequential loop with no per-task isolation, and analytics emits propagate
-    # their failures by design, so an emit queued first would let an analytics outage
-    # silently cost the conversation its title. Keep analytics last in this queue.
-    # Timed by the row, not by this call: this task runs only after the response has
-    # completed, which for a streamed turn is after the whole stream.
-    turn.turn_analytics.schedule_conversation_started(occurred_at=turn.conversation.created_at)
+    turn.dependencies.event_buffer.add(
+        ComposeConversationStarted(
+            actor_id=turn.attribution.actor_id,
+            conversation_id=turn.attribution.conversation_id,
+            provider=turn.attribution.provider,
+            model=turn.attribution.model,
+        )
+    )
 
 
 async def _attach_requested_documents(turn: _Turn, attachable_document_ids: list[int]) -> None:
-    """Attach the documents the request names to the conversation and queue what happened to them.
+    """Attach the documents the request names to the conversation and record what happened to them.
 
     Args:
         turn: The turn's data.
@@ -317,10 +317,13 @@ async def _attach_requested_documents(turn: _Turn, attachable_document_ids: list
     request = turn.request
     if request.document_ids and not attachable_document_ids:
         # The caller may not add documents here, so all of them are dropped and the turn runs without them.
-        turn.attachment_analytics.schedule_documents_skipped(
-            requested_count=len(set(request.document_ids)),
-            skipped_count=len(set(request.document_ids)),
-            occurred_at=datetime.now(timezone.utc),
+        turn.dependencies.event_buffer.add(
+            ComposeDocumentsSkipped(
+                actor_id=turn.attribution.actor_id,
+                conversation_id=turn.attribution.conversation_id,
+                requested_count=len(set(request.document_ids)),
+                skipped_count=len(set(request.document_ids)),
+            )
         )
     if not attachable_document_ids:
         return
@@ -328,19 +331,25 @@ async def _attach_requested_documents(turn: _Turn, attachable_document_ids: list
         turn.dependencies.session, turn.conversation_id, attachable_document_ids, turn.owner_id
     )
     for attachment in attached.created:
-        turn.attachment_analytics.schedule_document_attached(
-            document_id=attachment.document_id,
-            source="turn_request",
-            occurred_at=attachment.attached_at,
+        turn.dependencies.event_buffer.add(
+            ComposeDocumentAttached(
+                actor_id=turn.attribution.actor_id,
+                conversation_id=turn.attribution.conversation_id,
+                document_id=attachment.document_id,
+                source="turn_request",
+            )
         )
     if attached.skipped_count:
         # The instructor named documents that were dropped and the reply says nothing
         # about it, so this is the only record that their turn was not what they asked
-        # for. Nothing records the moment, so it is stamped here.
-        turn.attachment_analytics.schedule_documents_skipped(
-            requested_count=attached.requested_count,
-            skipped_count=attached.skipped_count,
-            occurred_at=datetime.now(timezone.utc),
+        # for.
+        turn.dependencies.event_buffer.add(
+            ComposeDocumentsSkipped(
+                actor_id=turn.attribution.actor_id,
+                conversation_id=turn.attribution.conversation_id,
+                requested_count=attached.requested_count,
+                skipped_count=attached.skipped_count,
+            )
         )
 
 
@@ -361,23 +370,31 @@ async def _store_incoming_turn(turn: _Turn) -> FileContext:
     incoming_messages = await turn.dependencies.service.add_incoming_messages(
         turn.dependencies.session, turn.conversation_id, turn.request.messages
     )
+    # Not the request's buffer, which is dropped when the turn fails. A failed turn still counts its message.
+    event_buffer = AnalyticsEventBuffer()
     for stored in incoming_messages:
         # Instructor turns only: an assistant turn in the request is history the client
         # replayed, and assistant output is counted by compose.turn_served instead.
         if stored.role != "user":
             continue
-        turn.turn_analytics.schedule_message_sent(
-            message_length=len(stored.content),
-            has_attachment=bool(turn.request.files),
-            occurred_at=stored.created_at,
+        event_buffer.add(
+            ComposeMessageSent(
+                actor_id=turn.attribution.actor_id,
+                conversation_id=turn.attribution.conversation_id,
+                provider=turn.attribution.provider,
+                model=turn.attribution.model,
+                message_length=len(stored.content),
+                has_attachment=bool(turn.request.files),
+            )
         )
+    detach(event_buffer.flush())
     return file_context
 
 
 async def _list_attached_documents(turn: _Turn) -> list[Document]:
     """Return the documents attached to the conversation, ready or not but not deleted.
 
-    Document retrieval is bound to these documents, and the ones that cannot be read have their analytics queued.
+    Document retrieval is bound to these documents, and the ones that cannot be read have their analytics recorded.
 
     Args:
         turn: The turn's data.
@@ -397,12 +414,14 @@ async def _list_attached_documents(turn: _Turn) -> list[Document]:
     bind_readable_document_ids(cast(int, document.id) for document in attached_documents)
     for unusable in conversation_documents.unusable:
         # Attached as far as the instructor is concerned, but not ingestible, so this
-        # turn runs as though it were not there. Stamped here: nothing records the
-        # moment a document was passed over.
-        turn.attachment_analytics.schedule_attachment_unusable(
-            document_id=cast(int, unusable.id),
-            status=_unusable_document_status(unusable),
-            occurred_at=datetime.now(timezone.utc),
+        # turn runs as though it were not there.
+        turn.dependencies.event_buffer.add(
+            ComposeAttachmentUnusable(
+                actor_id=turn.attribution.actor_id,
+                conversation_id=turn.attribution.conversation_id,
+                document_id=cast(int, unusable.id),
+                status=_unusable_document_status(unusable),
+            )
         )
     return attached_documents
 
@@ -483,7 +502,7 @@ def _build_stream_processor(
         planner_setup: The planner's inputs.
 
     Returns:
-        The processor, which stores the reply and queues its analytics once the stream ends.
+        The processor, which stores the reply and records its analytics once the stream ends.
     """
     # A turn is stoppable only if the caller named it; scripts and the MCP surface do not.
     # The stream task registers and releases it, so a request that never gets that far
@@ -495,7 +514,7 @@ def _build_stream_processor(
         turn.conversation,
         turn.dependencies.service,
         user_id=turn.user_id,
-        analytics=turn.turn_analytics.attribution,
+        analytics=turn.attribution,
         turn_id=turn_key,
         max_tool_executions=turn.dependencies.config.max_tool_executions,
         planner_setup=planner_setup,
@@ -534,7 +553,7 @@ async def _complete_reply(
         reply.metadata["context_documents"] = [document.model_dump() for document in context_documents]
     tokens_used = reply.metadata.get("usage_metadata", {}).get("total_tokens")
 
-    assistant_message = await turn.dependencies.service.add_message(
+    await turn.dependencies.service.add_message(
         session=turn.dependencies.session,
         conversation_id=turn.conversation_id,
         role="assistant",
@@ -542,7 +561,7 @@ async def _complete_reply(
         tokens_used=tokens_used,
         metadata=reply.metadata,
     )
-    _schedule_turn_served_analytics(turn.turn_analytics, reply, planner_setup, assistant_message.created_at)
+    _record_turn_served_analytics(turn, reply, planner_setup)
 
     return ConversationTurnResponse(
         message=ChatMessage(
@@ -558,24 +577,19 @@ async def _complete_reply(
     )
 
 
-def _schedule_turn_served_analytics(
-    turn_analytics: ComposeTurnAnalytics,
-    reply: NonStreamedReply,
-    planner_setup: PlannerSetup,
-    occurred_at: datetime,
-) -> None:
-    """Queue the analytics of a reply that was not streamed.
+def _record_turn_served_analytics(turn: _Turn, reply: NonStreamedReply, planner_setup: PlannerSetup) -> None:
+    """Record the analytics of a reply that was not streamed.
 
     Args:
-        turn_analytics: Queues the turn's analytics events.
+        turn: The turn's data.
         reply: What the turn returned.
         planner_setup: What the turn's planner and agents were built from.
-        occurred_at: When the reply was stored.
     """
-    turn_analytics.schedule_turn_served(
+    record_turn_served(
+        turn.dependencies.event_buffer,
+        turn.attribution,
         ServedTurn(
             executed_tools=executed_tools_from(list(reply.tool_executions)),
-            occurred_at=occurred_at,
             rag_used=bool(reply.section_selections),
             routing=reply.routing,
             agents=reply.agents,
@@ -583,17 +597,23 @@ def _schedule_turn_served_analytics(
             returned_to_planner=reply.returned_to_planner,
             call_proposed="agent_proposed_call" in reply.metadata,
             approval_answer=planner_setup.approval_answer,
-        )
+        ),
     )
-    # Nothing records when a step's search returned; the reply's is the nearest moment.
     for section_selection in reply.section_selections:
         # A selection that names no document searched nothing.
         if not section_selection.documents:
             continue
-        turn_analytics.schedule_rag_search_completed(
-            chunks_found=sum(len(document.sections) for document in section_selection.documents),
-            document_count=len(section_selection.documents),
-            occurred_at=occurred_at,
+        chunks_found = sum(len(document.sections) for document in section_selection.documents)
+        turn.dependencies.event_buffer.add(
+            ComposeRagSearchCompleted(
+                actor_id=turn.attribution.actor_id,
+                conversation_id=turn.attribution.conversation_id,
+                provider=turn.attribution.provider,
+                result=SearchResult.EMPTY if chunks_found == 0 else SearchResult.FOUND,
+                chunks_found=chunks_found,
+                document_count=len(section_selection.documents),
+                streamed=False,
+            )
         )
 
 
@@ -620,13 +640,15 @@ async def _record_unusable_key_failure(
         failure.__cause__,
     )
     await dependencies.service.record_error_message(dependencies.session, conversation_uuid, str(failure))
-    record_turn_failed(
-        conversation_id=str(conversation_uuid) if conversation_uuid else None,
-        provider=None,
-        model=None,
-        cause=TurnFailureCause.LLM_CONFIG_UNUSABLE,
-        streamed=request.stream,
-        actor_id=str(user_id),
+    detach(
+        record_turn_failed(
+            conversation_id=str(conversation_uuid) if conversation_uuid else None,
+            provider=None,
+            model=None,
+            cause=TurnFailureCause.LLM_CONFIG_UNUSABLE,
+            streamed=request.stream,
+            actor_id=str(user_id),
+        )
     )
 
 
@@ -651,13 +673,15 @@ async def _record_provider_failure(turn: _Turn, exc: Exception) -> str:
         content=detail,
         is_error=True,
     )
-    record_turn_failed(
-        conversation_id=str(turn.conversation.uuid),
-        provider=turn.provider_name,
-        model=turn.model,
-        cause=TurnFailureCause.PROVIDER_API_ERROR,
-        streamed=turn.request.stream,
-        actor_id=str(turn.user_id),
+    detach(
+        record_turn_failed(
+            conversation_id=str(turn.conversation.uuid),
+            provider=turn.provider_name,
+            model=turn.model,
+            cause=TurnFailureCause.PROVIDER_API_ERROR,
+            streamed=turn.request.stream,
+            actor_id=str(turn.user_id),
+        )
     )
     return detail
 
@@ -670,13 +694,15 @@ def _record_unexpected_failure(turn: _Turn, exc: Exception) -> None:
         exc: The error that failed the turn.
     """
     logger.error("Conversation %s failed unexpectedly on %s: %s", turn.conversation_id, type(exc).__name__, exc)
-    record_turn_failed(
-        conversation_id=str(turn.conversation.uuid),
-        provider=turn.provider_name,
-        model=turn.model,
-        cause=TurnFailureCause.UNEXPECTED,
-        streamed=turn.request.stream,
-        actor_id=str(turn.user_id),
+    detach(
+        record_turn_failed(
+            conversation_id=str(turn.conversation.uuid),
+            provider=turn.provider_name,
+            model=turn.model,
+            cause=TurnFailureCause.UNEXPECTED,
+            streamed=turn.request.stream,
+            actor_id=str(turn.user_id),
+        )
     )
 
 
@@ -720,6 +746,8 @@ async def run_turn(
     allowed_plugins = await get_allowed_plugin_names(dependencies.current_user, dependencies.session)
     agents = enabled_agents(dependencies.disabled_plugins, allowed_plugins)
     turn = await _open_turn(request, conversation_uuid, owner_id, llm_config, api_key, dependencies)
+    # Queued after the title task, so the title does not wait on the analytics database.
+    dependencies.background_tasks.add_task(dependencies.event_buffer.flush)
 
     if not claim_conversation(str(turn.conversation.uuid)):
         raise ConversationBusy(_("A reply is still being generated in this conversation. Wait for it to finish."))

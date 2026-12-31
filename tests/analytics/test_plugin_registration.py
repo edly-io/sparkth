@@ -14,12 +14,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sparkth.core.analytics import ANALYTICS_EVENTS
 from sparkth.core.analytics.models import raw_events
 from sparkth.lib.analytics import (
+    AnalyticsEventBuffer,
     AnalyticsEventSchema,
     DuplicateEventTypeError,
     EventNamespaceError,
     UnknownEventTypeError,
     get_event_schema,
-    ingest_event,
     register_event_schema,
     register_event_schemas,
 )
@@ -110,19 +110,13 @@ def test_register_event_schema_raises_on_duplicate_schema() -> None:
     assert get_event_schema(EVENT_TYPE, EVENT_VERSION) is _PluginEvent
 
 
-async def test_plugin_event_round_trips_through_gateway(analytics_session: AsyncSession) -> None:
-    # The whole point of the feature: a plugin-registered event validates and lands
-    # a row through the real gateway.
+async def test_plugin_event_is_written(analytics_session: AsyncSession) -> None:
     plugin = SparkthPlugin(PLUGIN_NAME)
     register_event_schema(plugin, _PluginEvent)
 
-    await ingest_event(
-        analytics_session,
-        EVENT_TYPE,
-        EVENT_VERSION,
-        {"detail": "hello"},
-        actor_id="7",
-    )
+    event_buffer = AnalyticsEventBuffer()
+    event_buffer.add(_PluginEvent(actor_id="7", detail="hello"))
+    await event_buffer.flush()
 
     row = (await analytics_session.execute(select(raw_events))).mappings().one()
     assert row["event_type"] == EVENT_TYPE

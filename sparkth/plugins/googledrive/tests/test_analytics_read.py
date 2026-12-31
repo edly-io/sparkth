@@ -6,33 +6,30 @@ from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.lib.analytics import ingest_event
+from sparkth.core.analytics.models import raw_events
 from sparkth.lib.models import User
 from sparkth.lib.permissions import PLUGIN_USER_ROLE, SPARKTH_USER_ROLE, revoke_role
 from sparkth.lib.permissions.scopes import GLOBAL, PLUGIN, USER
 from sparkth.lib.testing import AuditEventsFetcher, grant_global_permission, grant_permission_at_scope
-from sparkth.plugins.googledrive.analytics.events import GoogleDriveDocumentProcessed
+from sparkth.plugins.googledrive.analytics.events import DocumentOutcome, GoogleDriveDocumentProcessed
 from sparkth.plugins.googledrive.constants import GOOGLE_DRIVE_PLUGIN_NAME
 
 URL = f"/api/v1/{GOOGLE_DRIVE_PLUGIN_NAME}/analytics/documents"
 
 
 async def _seed(session: SQLAlchemyAsyncSession, outcome: str, seconds: int) -> None:
-    await ingest_event(
-        session,
-        GoogleDriveDocumentProcessed.event_type,
-        1,
-        {
-            "document_id": 1,
-            "outcome": outcome,
-            "mime_type": "application/pdf",
-            "size_bytes": 10,
-            "chunk_count": 0,
-            "seconds_to_final": seconds,
-        },
+    event = GoogleDriveDocumentProcessed(
         actor_id="1",
-        occurred_at=datetime(2026, 3, 2, 12, tzinfo=timezone.utc),
+        document_id=1,
+        outcome=DocumentOutcome(outcome),
+        mime_type="application/pdf",
+        size_bytes=10,
+        chunk_count=0,
+        seconds_to_final=seconds,
     )
+    at = datetime(2026, 3, 2, 12, tzinfo=timezone.utc)
+    await session.execute(raw_events.insert().values({**event.to_dict(), "occurred_at": at}))
+    await session.commit()
 
 
 async def test_counts_and_sums_per_outcome(
