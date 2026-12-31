@@ -44,8 +44,8 @@ delete the course in Studio.
      an `open_response` problem when the writer lists that kind. Its stem is the prompt. Cite the rubric, the
      response types, the file types, the assessment steps and the dates. When the storyboard gives no rubric or no
      assessment step, place its text as a text component and flag it as review later.
-   - When the storyboard asks for a discussion in a unit, place its prompt as text and cite the element that asks for
-     it in the unit's discussion.
+   - Place the prompt of a discussion the storyboard asks for in a unit as text, and cite the element that asks for
+     the discussion in the unit's `discussion`. List a line that only asks for the discussion as an instruction.
 4. Call `storyboard_check_outline` with the outline. Fix every error it returns, and check again until it saves a
    change set.
 5. When `storyboard_check_outline` says the outline has no course identity, end with `missing_course_identity`, which

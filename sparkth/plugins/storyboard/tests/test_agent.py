@@ -350,8 +350,9 @@ def test_the_prompt_builds_an_open_response_assignment_as_an_open_response_probl
 def test_the_prompt_places_a_discussions_prompt_as_text_and_cites_the_request_in_the_units_discussion() -> None:
     """FC7, FC9: a discussion is set only from the element that asks for it, and its prompt is kept as text."""
     assert (
-        "When the storyboard asks for a discussion in a unit, place its prompt as text and cite the element that "
-        "asks for it in the unit's discussion."
+        "Place the prompt of a discussion the storyboard asks for in a unit as text, and cite the element that asks "
+        "for the discussion in the unit's `discussion`. List a line that only asks for the discussion as an "
+        "instruction."
     ) in _get_prompt()
 
 
