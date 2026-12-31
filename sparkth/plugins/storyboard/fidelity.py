@@ -20,7 +20,7 @@ from sparkth.plugins.storyboard.answer_marks import (
     get_stem_kind_or_none,
     is_answer_from_formatting,
 )
-from sparkth.plugins.storyboard.changes import MAX_RUBRIC_LABEL_LENGTH, create_resolved_problem
+from sparkth.plugins.storyboard.changes import create_resolved_problem
 from sparkth.plugins.storyboard.dates import (
     END_OF_DAY,
     START_OF_DAY,
@@ -32,6 +32,7 @@ from sparkth.plugins.storyboard.dates import (
 from sparkth.plugins.storyboard.enums import ElementKind, FlagKind, FlagSeverity, ProblemKind
 from sparkth.plugins.storyboard.lib.hooks import CourseWriter
 from sparkth.plugins.storyboard.lib.schemas import (
+    MAX_RUBRIC_LABEL_LENGTH,
     AssessmentStep,
     CitedDate,
     CitedNumber,

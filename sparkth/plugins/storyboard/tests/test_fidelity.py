@@ -5,11 +5,17 @@ from typing import Any
 
 import pytest
 
-from sparkth.plugins.storyboard.changes import MAX_RUBRIC_LABEL_LENGTH, get_create_changes
+from sparkth.plugins.storyboard.changes import get_create_changes
 from sparkth.plugins.storyboard.enums import ElementKind, FlagKind, FlagSeverity, ProblemKind
 from sparkth.plugins.storyboard.fidelity import _create_context, get_fidelity_report, get_referenced_element_ids
 from sparkth.plugins.storyboard.lib.hooks import CourseWriter
-from sparkth.plugins.storyboard.lib.schemas import ElementReference, ProblemComponent, ProblemOption, ResolvedProblem
+from sparkth.plugins.storyboard.lib.schemas import (
+    MAX_RUBRIC_LABEL_LENGTH,
+    ElementReference,
+    ProblemComponent,
+    ProblemOption,
+    ResolvedProblem,
+)
 from sparkth.plugins.storyboard.lib.types import FidelityReport, Storyboard, StoryboardElement, TextRun
 from sparkth.plugins.storyboard.tests.helpers import (
     YELLOW,

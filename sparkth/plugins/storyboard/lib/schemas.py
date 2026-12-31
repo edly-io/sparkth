@@ -25,6 +25,9 @@ from sparkth.plugins.storyboard.enums import (
 # The characters an Open edX course key part may hold.
 _KEY_PART_PATTERN = r"^[A-Za-z0-9._~-]+$"
 
+# The most characters ORA accepts in the label of a rubric criterion or option and still assesses a response.
+MAX_RUBRIC_LABEL_LENGTH = 100
+
 # A date written as year, month and day only, with no time.
 _DATE_ONLY = re.compile(r"\d{4}-\d{2}-\d{2}")
 

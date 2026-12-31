@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from sparkth.plugins.storyboard.changes import MAX_RUBRIC_LABEL_LENGTH, get_create_changes
+from sparkth.plugins.storyboard.changes import get_create_changes
 from sparkth.plugins.storyboard.constants import COURSE_DETAILS_NODE_KEY
 from sparkth.plugins.storyboard.enums import (
     AssessmentStepKind,
@@ -16,6 +16,7 @@ from sparkth.plugins.storyboard.enums import (
     ResponseRequirement,
 )
 from sparkth.plugins.storyboard.lib.schemas import (
+    MAX_RUBRIC_LABEL_LENGTH,
     CourseChange,
     ResolvedAssessmentStep,
     ResolvedOpenResponse,

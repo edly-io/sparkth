@@ -18,6 +18,7 @@ from sparkth.plugins.storyboard.constants import COURSE_DETAILS_NODE_KEY, GRADIN
 from sparkth.plugins.storyboard.dates import END_OF_DAY, START_OF_DAY, get_zoned_date_or_none
 from sparkth.plugins.storyboard.enums import ChangeAction, CourseNodeKind
 from sparkth.plugins.storyboard.lib.schemas import (
+    MAX_RUBRIC_LABEL_LENGTH,
     AssessmentStep,
     CitedDate,
     CitedNumber,
@@ -72,9 +73,6 @@ from sparkth.plugins.storyboard.rendering import (
     get_rendered_inline_html,
     get_video_embed_url_or_none,
 )
-
-# The most characters ORA accepts in the label of a rubric criterion or option and still assesses a response.
-MAX_RUBRIC_LABEL_LENGTH = 100
 
 # What ends a label that was cut to fit.
 _ELLIPSIS = "…"
