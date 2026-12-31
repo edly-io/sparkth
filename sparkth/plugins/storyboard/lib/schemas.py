@@ -13,6 +13,7 @@ from sparkth.plugins.storyboard.enums import (
     CourseNodeKind,
     CoursePacing,
     FlagKind,
+    FlagSeverity,
     ProblemKind,
     ShowAnswerRule,
 )
@@ -23,6 +24,9 @@ _KEY_PART_PATTERN = r"^[A-Za-z0-9._~-]+$"
 _OPTION_KINDS = frozenset({ProblemKind.SINGLE_SELECT, ProblemKind.MULTIPLE_SELECT, ProblemKind.DROPDOWN})
 _ANSWER_KINDS = frozenset({ProblemKind.TEXT_INPUT, ProblemKind.NUMERICAL_INPUT})
 _SINGLE_ANSWER_KINDS = frozenset({ProblemKind.SINGLE_SELECT, ProblemKind.DROPDOWN})
+
+# The kinds of flag an update cannot apply without the author's decision.
+_ALWAYS_CRITICAL_KINDS = frozenset({FlagKind.CONFLICT, FlagKind.DESTRUCTIVE})
 
 
 def _refuse_non_text_date(value: object) -> str:
@@ -170,6 +174,7 @@ class StoryboardFlag(BaseModel):
 
     Attributes:
         kind: Why the flag is raised.
+        severity: Whether the course waits for the author's answer or the author checks the flag later.
         message: What the author needs to know, in the agent's words.
         references: The storyboard elements the flag is about.
         node_key: The key of the outline node the flag leaves out of the course, or None.
@@ -179,6 +184,14 @@ class StoryboardFlag(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     kind: FlagKind = Field(description="Why the flag is raised.")
+    severity: FlagSeverity = Field(
+        default=FlagSeverity.REVIEW_LATER,
+        description=(
+            "critical only when the author must choose between alternatives that change what learners get and no "
+            "choice is reasonable; the course waits for the answer. review_later for everything else: Sparkth "
+            "builds the part and lists the flag for the author to check later."
+        ),
+    )
     message: str = Field(min_length=1, description="What the author needs to know, in your words.")
     references: list[ElementReference] = Field(default=[], description="The elements the flag is about.")
     node_key: str | None = Field(
@@ -192,6 +205,21 @@ class StoryboardFlag(BaseModel):
         "one of node_key and kept_node_key.",
     )
 
+    @model_validator(mode="before")
+    @classmethod
+    def _set_critical_default(cls, data: object) -> object:
+        """Give a conflict or destructive flag that has no severity the critical severity.
+
+        Args:
+            data: The flag as it was given.
+
+        Returns:
+            A copy of the flag with the critical severity set, or the data unchanged.
+        """
+        if isinstance(data, dict) and data.get("kind") in _ALWAYS_CRITICAL_KINDS and "severity" not in data:
+            return {**data, "severity": FlagSeverity.CRITICAL}
+        return data
+
     @model_validator(mode="after")
     def _check_one_node_key(self) -> Self:
         """Check that the flag does not both leave a node out and keep a node.
@@ -204,6 +232,20 @@ class StoryboardFlag(BaseModel):
         """
         if self.node_key is not None and self.kept_node_key is not None:
             raise ValueError("set node_key or kept_node_key, not both")
+        return self
+
+    @model_validator(mode="after")
+    def _check_always_critical(self) -> Self:
+        """Check that a conflict or destructive flag is critical.
+
+        Returns:
+            The flag, unchanged.
+
+        Raises:
+            ValueError: The flag is a conflict or destructive flag that is not critical.
+        """
+        if self.kind in _ALWAYS_CRITICAL_KINDS and self.severity != FlagSeverity.CRITICAL:
+            raise ValueError("a conflict or destructive flag is always critical")
         return self
 
 

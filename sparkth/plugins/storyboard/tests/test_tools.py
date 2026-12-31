@@ -418,7 +418,7 @@ async def test_checking_saves_a_create_change_set_and_returns_its_flags(
     change_set = (await session.exec(select(StoryboardChangeSet))).one()
     assert reply.splitlines()[0] == f"Change set {change_set.id} saved."
     assert "Flags the author will see:" in reply
-    assert "- missing: No end date." in reply
+    assert "- review_later, missing: No end date." in reply
     assert change_set.user_id == user_id
     assert change_set.kind == ChangeSetKind.CREATE
     assert len(change_set.flags) == 2

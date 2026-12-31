@@ -7,6 +7,7 @@ from sparkth.plugins.storyboard.enums import (
     CoursePacing,
     ElementKind,
     FlagKind,
+    FlagSeverity,
     ProblemKind,
     ShowAnswerRule,
 )
@@ -18,6 +19,7 @@ __all__ = [
     "CoursePacing",
     "ElementKind",
     "FlagKind",
+    "FlagSeverity",
     "ProblemKind",
     "ShowAnswerRule",
 ]

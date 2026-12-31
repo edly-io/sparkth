@@ -62,7 +62,14 @@ async def test_a_change_set_is_saved_proposed_with_its_outline_changes_and_flags
     assert stored.outline == create_outline_of_two_components().model_dump(mode="json")
     assert [change["node_key"] for change in stored.changes] == ["u1", "c1", "c2"]
     assert stored.flags == [
-        {"kind": "missing", "message": "No end date.", "references": [], "node_key": None, "kept_node_key": None}
+        {
+            "kind": "missing",
+            "severity": "review_later",
+            "message": "No end date.",
+            "references": [],
+            "node_key": None,
+            "kept_node_key": None,
+        }
     ]
     assert stored.element_texts == {"12.5": "Plants make glucose."}
     assert stored.revisions == [{"document_id": 12, "revision": "rev-1"}]

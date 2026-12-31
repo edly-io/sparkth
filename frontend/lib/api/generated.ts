@@ -3328,6 +3328,12 @@ export interface components {
          */
         FlagKind: "missing" | "ambiguous" | "unsupported" | "conflict" | "destructive";
         /**
+         * FlagSeverity
+         * @description How urgently the author must act on a flag.
+         * @enum {string}
+         */
+        FlagSeverity: "critical" | "review_later";
+        /**
          * FolderRagStatusResponse
          * @description RAG processing status for all files in a folder.
          */
@@ -4632,6 +4638,7 @@ export interface components {
          *
          *     Attributes:
          *         kind: Why the flag is raised.
+         *         severity: Whether the course waits for the author's answer or the author checks the flag later.
          *         message: What the author needs to know, in the agent's words.
          *         references: The storyboard elements the flag is about.
          *         node_key: The key of the outline node the flag leaves out of the course, or None.
@@ -4661,6 +4668,11 @@ export interface components {
              * @default []
              */
             references: components["schemas"]["ElementReference"][];
+            /**
+             * @description critical only when the author must choose between alternatives that change what learners get and no choice is reasonable; the course waits for the answer. review_later for everything else: Sparkth builds the part and lists the flag for the author to check later.
+             * @default review_later
+             */
+            severity: components["schemas"]["FlagSeverity"];
         };
         /**
          * StoryboardLinkError

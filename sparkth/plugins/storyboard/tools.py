@@ -340,7 +340,7 @@ def _get_check_reply(change_set_id: int, flags: Sequence[StoryboardFlag]) -> str
     lines = [f"Change set {change_set_id} saved."]
     if not flags:
         return "\n".join([*lines, "No flags."])
-    flag_lines = [f"- {flag.kind.value}: {flag.message}" for flag in flags]
+    flag_lines = [f"- {flag.severity.value}, {flag.kind.value}: {flag.message}" for flag in flags]
     return "\n".join([*lines, "Flags the author will see:", *flag_lines])
 
 

@@ -54,6 +54,13 @@ class FlagKind(StrEnum):
     DESTRUCTIVE = "destructive"
 
 
+class FlagSeverity(StrEnum):
+    """How urgently the author must act on a flag."""
+
+    CRITICAL = "critical"
+    REVIEW_LATER = "review_later"
+
+
 class CourseNodeKind(StrEnum):
     """The kind of course part a change touches."""
 

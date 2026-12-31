@@ -4,6 +4,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
+from sparkth.plugins.storyboard.enums import FlagKind, FlagSeverity
 from sparkth.plugins.storyboard.lib.schemas import (
     AssignmentType,
     CitedDate,
@@ -13,6 +14,7 @@ from sparkth.plugins.storyboard.lib.schemas import (
     GradeCutoff,
     ProblemOption,
     ProblemSpec,
+    StoryboardFlag,
     Unit,
     VideoComponent,
 )
@@ -139,6 +141,38 @@ def test_a_flag_may_name_a_node_of_the_outline() -> None:
     flag = {"kind": "missing", "message": "No due date", "node_key": "u1"}
 
     assert _create_outline(flags=[flag]).flags[0].node_key == "u1"
+
+
+def test_a_flag_without_a_severity_is_reviewed_later() -> None:
+    flag = StoryboardFlag.model_validate({"kind": "ambiguous", "message": "Unclear unit."})
+
+    assert flag.severity == FlagSeverity.REVIEW_LATER
+
+
+def test_a_flag_can_be_critical() -> None:
+    flag = StoryboardFlag(kind=FlagKind.AMBIGUOUS, message="Two orders.", severity=FlagSeverity.CRITICAL)
+
+    assert flag.severity == FlagSeverity.CRITICAL
+
+
+@pytest.mark.parametrize("kind", ["conflict", "destructive"])
+def test_a_conflict_or_destructive_flag_without_a_severity_is_critical(kind: str) -> None:
+    assert StoryboardFlag.model_validate({"kind": kind, "message": "m"}).severity == FlagSeverity.CRITICAL
+
+
+@pytest.mark.parametrize("kind", ["conflict", "destructive"])
+def test_a_conflict_or_destructive_flag_reviewed_later_is_refused(kind: str) -> None:
+    refusal = _get_refusal(
+        lambda: StoryboardFlag.model_validate({"kind": kind, "message": "m", "severity": "review_later"})
+    )
+
+    assert "a conflict or destructive flag is always critical" in refusal
+
+
+def test_an_outline_saved_before_severities_existed_still_loads() -> None:
+    flag = {"kind": "missing", "message": "No title.", "kept_node_key": "u1"}
+
+    assert _create_outline(flags=[flag]).flags[0].severity == FlagSeverity.REVIEW_LATER
 
 
 def test_a_node_must_cite_an_instruction_the_outline_lists() -> None:
