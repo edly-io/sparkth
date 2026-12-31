@@ -1,45 +1,29 @@
-"""Emission helpers and the per-request scheduling surfaces.
+"""Record a turn's replies and failures as analytics events, and read the tools it executed.
 
 Order events by ``occurred_at`` (when it happened), not ``received_at`` (when the row
 landed).
 
-Known gap: events queued on ``background_tasks`` are dropped when the route raises, so
-those counts are lower bounds. ``compose.message_sent`` and ``compose.turn_failed`` go out on
-detached tasks instead, so a failed turn still counts both its message and its failure.
+Known gap: the events of a request are dropped when its route raises, because their flush is queued on
+``background_tasks``. Those counts are lower bounds. ``compose.message_sent`` and ``compose.turn_failed``
+are written on detached tasks instead, so a failed turn still counts both.
 """
 
-from collections.abc import Callable
-from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Literal
+from typing import Any
 
-from fastapi import BackgroundTasks
-
-from sparkth.lib.analytics import AnalyticsEventBuffer, AnalyticsEventSchema, emit_event
+from sparkth.lib.analytics import AnalyticsEventBuffer
 from sparkth.lib.log import get_logger
 from sparkth.plugins.compose.analytics.events import (
-    ComposeAttachmentUnusable,
-    ComposeConversationStarted,
-    ComposeDocumentAttached,
-    ComposeDocumentDetached,
-    ComposeDocumentsSkipped,
-    ComposeMessageSent,
-    ComposeRagSearchCompleted,
     ComposeToolInvoked,
     ComposeTurnFailed,
     ComposeTurnServedV3,
-    SearchResult,
     ToolOutcome,
     TurnFailureCause,
 )
 from sparkth.plugins.compose.analytics.types import AnalyticsAttribution, ExecutedTool, ServedTurn, StreamedTurn
-from sparkth.plugins.compose.detached import detach
 from sparkth.plugins.compose.tools import tool_category
 
 logger = get_logger(__name__)
-
-
-AnalyticsEventBuilder = Callable[[], AnalyticsEventSchema]
 
 
 # The two completion paths report executions under different keys: the streaming
@@ -81,40 +65,9 @@ def executed_tools_from(records: list[dict[str, Any]]) -> list[ExecutedTool]:
     return executed
 
 
-async def _emit(build: AnalyticsEventBuilder, actor_id: str, occurred_at: datetime) -> None:
-    """Build one event and hand it to the emission primitive.
-
-    ``occurred_at`` is required, not defaulted: defaulting would stamp a whole turn's
-    events at the end of it and lose their order.
-    """
-    event = build()
-    await emit_event(
-        event.event_type,
-        event.version,
-        event.to_dict()["payload"],
-        actor_id=actor_id,
-        occurred_at=occurred_at,
-    )
-
-
 def as_utc(value: datetime) -> datetime:
     """Read a stored timestamp as UTC-aware; SQLite returns a ``timezone=True`` column naive."""
     return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
-
-
-def rag_search_event(
-    conversation_id: str, provider: str, actor_id: str, *, chunks_found: int, document_count: int, streamed: bool
-) -> ComposeRagSearchCompleted:
-    """Build ``compose.rag_search_completed``; ``result`` follows from ``chunks_found``."""
-    return ComposeRagSearchCompleted(
-        actor_id=actor_id,
-        conversation_id=conversation_id,
-        provider=provider,
-        result=SearchResult.EMPTY if chunks_found == 0 else SearchResult.FOUND,
-        chunks_found=chunks_found,
-        document_count=document_count,
-        streamed=streamed,
-    )
 
 
 def record_turn_served(
@@ -159,170 +112,7 @@ def record_turn_served(
         )
 
 
-@dataclass(frozen=True)
-class ComposeTurnAnalytics:
-    """The scheduling surface for one request's compose events.
-
-    Built once from the facts a turn's events share; each ``schedule_*`` sends exactly
-    one event and never awaits. All but ``schedule_message_sent`` queue it on
-    ``background_tasks``; that one detaches it.
-
-    **Queue analytics after functional background work.** Starlette runs the queue as one
-    sequential loop, so an emit queued ahead of real work lets an analytics outage stop
-    that work. Only the calling order can enforce this.
-    """
-
-    background_tasks: BackgroundTasks
-    conversation_id: str
-    provider: str
-    model: str
-    actor_id: str
-
-    def schedule_conversation_started(self, *, occurred_at: datetime) -> None:
-        """Queue ``compose.conversation_started`` — the create branch only, or every continued
-        turn would look like a new conversation."""
-        self.background_tasks.add_task(
-            _emit,
-            lambda: ComposeConversationStarted(
-                actor_id=self.actor_id,
-                conversation_id=self.conversation_id,
-                provider=self.provider,
-                model=self.model,
-            ),
-            self.actor_id,
-            occurred_at,
-        )
-
-    def schedule_message_sent(self, *, message_length: int, has_attachment: bool, occurred_at: datetime) -> None:
-        """Send ``compose.message_sent`` for one stored instructor turn, on a detached task.
-
-        Not ``background_tasks``: the turn's route can still raise after the message is
-        stored, which discards that queue, and a failed turn must count its message for the
-        failure rate to mean anything. The message is already committed, so the event is
-        true either way. Nothing awaits or catches it.
-        """
-        detach(
-            _emit(
-                lambda: ComposeMessageSent(
-                    actor_id=self.actor_id,
-                    conversation_id=self.conversation_id,
-                    provider=self.provider,
-                    model=self.model,
-                    message_length=message_length,
-                    has_attachment=has_attachment,
-                ),
-                self.actor_id,
-                occurred_at,
-            )
-        )
-
-    def schedule_turn_served(self, served_turn: ServedTurn) -> None:
-        """Queue the served turn and its tool events as one write."""
-        event_buffer = AnalyticsEventBuffer()
-        record_turn_served(event_buffer, self.attribution, served_turn)
-        self.background_tasks.add_task(event_buffer.flush)
-
-    def schedule_rag_search_completed(self, *, chunks_found: int, document_count: int, occurred_at: datetime) -> None:
-        """Queue ``compose.rag_search_completed`` for a non-streamed search that returned."""
-        self.background_tasks.add_task(
-            _emit,
-            lambda: rag_search_event(
-                self.conversation_id,
-                self.provider,
-                self.actor_id,
-                chunks_found=chunks_found,
-                document_count=document_count,
-                streamed=False,
-            ),
-            self.actor_id,
-            occurred_at,
-        )
-
-    @property
-    def attribution(self) -> AnalyticsAttribution:
-        """What every event of the request shares; the streaming seam takes these."""
-        return AnalyticsAttribution(self.conversation_id, self.provider, self.model, self.actor_id)
-
-
-@dataclass(frozen=True)
-class ComposeAttachmentAnalytics:
-    """The scheduling surface for one conversation's document events.
-
-    A sibling to :class:`ComposeTurnAnalytics`: these describe what happened to a
-    conversation's *documents*, not to a turn, so they carry no provider or model. Same
-    contract — every method queues and takes the moment its event happened.
-    """
-
-    background_tasks: BackgroundTasks
-    conversation_id: str
-    actor_id: str
-
-    def schedule_document_attached(
-        self, *, document_id: int, source: Literal["explicit", "turn_request"], occurred_at: datetime
-    ) -> None:
-        """Queue ``compose.document_attached``. Only for a row that was actually created."""
-        self.background_tasks.add_task(
-            _emit,
-            lambda: ComposeDocumentAttached(
-                actor_id=self.actor_id,
-                conversation_id=self.conversation_id,
-                document_id=document_id,
-                source=source,
-            ),
-            self.actor_id,
-            occurred_at,
-        )
-
-    def schedule_document_detached(self, *, document_id: int, seconds_attached: int, occurred_at: datetime) -> None:
-        """Queue ``compose.document_detached``. Only when a row was actually removed."""
-        self.background_tasks.add_task(
-            _emit,
-            lambda: ComposeDocumentDetached(
-                actor_id=self.actor_id,
-                conversation_id=self.conversation_id,
-                document_id=document_id,
-                seconds_attached=seconds_attached,
-            ),
-            self.actor_id,
-            occurred_at,
-        )
-
-    def schedule_documents_skipped(self, *, requested_count: int, skipped_count: int, occurred_at: datetime) -> None:
-        """Queue ``compose.documents_skipped``. Only when something was actually skipped."""
-        self.background_tasks.add_task(
-            _emit,
-            lambda: ComposeDocumentsSkipped(
-                actor_id=self.actor_id,
-                conversation_id=self.conversation_id,
-                requested_count=requested_count,
-                skipped_count=skipped_count,
-            ),
-            self.actor_id,
-            occurred_at,
-        )
-
-    def schedule_attachment_unusable(
-        self,
-        *,
-        document_id: int,
-        status: Literal["queued", "processing", "failed", "deleted"],
-        occurred_at: datetime,
-    ) -> None:
-        """Queue ``compose.attachment_unusable`` for one document this turn could not use."""
-        self.background_tasks.add_task(
-            _emit,
-            lambda: ComposeAttachmentUnusable(
-                actor_id=self.actor_id,
-                conversation_id=self.conversation_id,
-                document_id=document_id,
-                status=status,
-            ),
-            self.actor_id,
-            occurred_at,
-        )
-
-
-def record_turn_failed(
+async def record_turn_failed(
     *,
     conversation_id: str | None,
     provider: str | None,
@@ -331,25 +121,25 @@ def record_turn_failed(
     streamed: bool,
     actor_id: str,
 ) -> None:
-    """Record a failed turn from a seam that is about to raise.
+    """Write one failed turn with a buffer of its own.
 
-    On a detached task, not ``background_tasks``: that queue hangs off a response the
-    endpoint returns, and these seams raise instead, so a queued emit would be discarded on
-    exactly the paths this event exists for. Nothing awaits or catches it.
-
-    ``occurred_at`` is stamped here — the failure leaves no row that records when it happened.
+    Args:
+        conversation_id: The conversation of the turn, or None when there is none.
+        provider: The provider of the turn's model, or None when it is not known.
+        model: The model of the turn, or None when it is not known.
+        cause: Why the turn failed.
+        streamed: Whether the reply was to be streamed.
+        actor_id: The author.
     """
-    detach(
-        _emit(
-            lambda: ComposeTurnFailed(
-                actor_id=actor_id,
-                conversation_id=conversation_id,
-                provider=provider,
-                model=model,
-                cause=cause,
-                streamed=streamed,
-            ),
-            actor_id,
-            datetime.now(timezone.utc),
+    event_buffer = AnalyticsEventBuffer()
+    event_buffer.add(
+        ComposeTurnFailed(
+            actor_id=actor_id,
+            conversation_id=conversation_id,
+            provider=provider,
+            model=model,
+            cause=cause,
+            streamed=streamed,
         )
     )
+    await event_buffer.flush()

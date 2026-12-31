@@ -22,7 +22,7 @@ import pytest
 from httpx import AsyncClient
 from langchain_core.messages import AIMessage
 from sqlalchemy import select as sa_select
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -666,7 +666,7 @@ async def test_each_non_streamed_section_selection_that_names_a_document_emits_a
     assert all(event["streamed"] is False for event in searches)
 
 
-async def test_a_turn_succeeds_when_its_served_event_is_not_written(
+async def test_a_turn_succeeds_when_the_analytics_write_fails(
     client: AsyncClient,
     current_user: User,
     session: AsyncSession,
@@ -674,14 +674,18 @@ async def test_a_turn_succeeds_when_its_served_event_is_not_written(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     config_id = await _seed_llm_config(session, current_user.id or 1)
+    await analytics_session.execute(text("DROP TABLE raw_events"))
+    await analytics_session.commit()
 
     with (
         patch(
             "sparkth.plugins.compose.routes.utils.turn.get_provider",
             return_value=_non_streaming_provider("Outline ready."),
         ),
-        patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
-        patch("sparkth.core.analytics.buffer.insert", side_effect=SQLAlchemyError("analytics down")),
+        patch(
+            "sparkth.plugins.compose.conversation_title.get_provider",
+            return_value=_non_streaming_provider("Data privacy course"),
+        ),
     ):
         response = await client.post(
             START_CONVERSATION_URL,
@@ -691,11 +695,14 @@ async def test_a_turn_succeeds_when_its_served_event_is_not_written(
                 "stream": False,
             },
         )
+        await join_live_tasks()
 
     assert response.status_code == 200
     assert response.json()["message"]["content"] == "Outline ready."
+    assert (await session.exec(select(Conversation.title))).one() == "Data privacy course"
+    # The request's events are the started conversation and the served turn. The sent message is written alone.
+    assert "Failed to write 2 analytics events" in caplog.text
     assert "Failed to write 1 analytics events" in caplog.text
-    assert await _events(analytics_session, "compose.turn_served") == []
 
 
 def _streaming_provider() -> MagicMock:
@@ -928,8 +935,8 @@ async def test_a_streamed_turn_timestamps_its_events_in_the_order_they_happened(
     row was stamped at write time, so a conversation appeared to start after the reply it
     produced.
 
-    The assertion is on ordering rather than exact values because the seams read their
-    times from the rows they just wrote, and those are the times under test.
+    Each event takes its time when it is created, so the order holds however late the
+    request's events are written.
     """
     config_id = await _seed_llm_config(session, current_user.id or 1)
 
@@ -969,14 +976,12 @@ async def test_a_streamed_turn_timestamps_its_events_in_the_order_they_happened(
     )
 
 
-async def test_event_times_come_from_the_rows_they_describe(
+async def test_event_times_are_not_before_the_rows_they_describe(
     client: AsyncClient,
     current_user: User,
     session: AsyncSession,
     analytics_session: SQLAlchemyAsyncSession,
 ) -> None:
-    """Not `now()` at the emit site: the conversation and message rows already know when
-    they were created, and those are the authoritative times."""
     config_id = await _seed_llm_config(session, current_user.id or 1)
 
     with (
@@ -1003,8 +1008,8 @@ async def test_event_times_come_from_the_rows_they_describe(
     (started,) = await _occurred_at(analytics_session, "compose.conversation_started")
     (sent,) = await _occurred_at(analytics_session, "compose.message_sent")
 
-    assert started == _as_utc(conversation.created_at)
-    assert sent == _as_utc(instructor_turn.created_at)
+    assert _as_utc(conversation.created_at) <= started
+    assert _as_utc(instructor_turn.created_at) <= sent
 
 
 async def create_page(title: str) -> dict[str, Any]:

@@ -7,12 +7,10 @@ constructing a second ComposePlugin (which would raise DuplicateEventTypeError).
 
 import logging
 from dataclasses import FrozenInstanceError
-from datetime import datetime, timezone
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 import pytest
-from fastapi import BackgroundTasks
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,17 +22,17 @@ from sparkth.plugins.compose.analytics import (
     ComposeConversationStarted,
     ComposeMessageSent,
     ComposeToolInvoked,
-    ComposeTurnAnalytics,
     ComposeTurnServed,
     ComposeTurnServedV2,
     ComposeTurnServedV3,
     StopPoint,
     ToolOutcome,
+    TurnFailureCause,
     executed_tools_from,
+    record_turn_failed,
     record_turn_served,
 )
 from sparkth.plugins.compose.analytics.types import AnalyticsAttribution, ExecutedTool, ServedTurn, StreamedTurn
-from sparkth.plugins.compose.detached import join_live_tasks, live_tasks
 from sparkth.plugins.compose.enums import ApprovalAnswer
 from sparkth.plugins.compose.planner import TurnRouting
 
@@ -331,73 +329,26 @@ class TestExecutedToolsFrom:
         assert executed_tools_from(records) == [ExecutedTool("canvas_create_question", None)] * 2
 
 
-MOMENT = datetime(2026, 9, 18, 12, 30, tzinfo=timezone.utc)
-
-
-def _turn_seam(background_tasks: BackgroundTasks) -> ComposeTurnAnalytics:
-    return ComposeTurnAnalytics(
-        background_tasks=background_tasks,
-        conversation_id="conv-1",
-        provider="openai",
-        model="gpt-4o",
-        actor_id="7",
-    )
-
-
-class TestSchedulingATurnEvent:
-    """A seam sends one event and builds its payload when the task runs, not at the seam.
-
-    ``schedule_message_sent`` detaches its task; every other seam queues it on
-    ``background_tasks``.
-
-    Driven through the seam rather than a per-event emit helper: the seam is the only
-    surface a call site touches, and building inside the task is the property that keeps
-    a bad payload from reaching the request. Both are only visible from here.
-
-    Every event carries ``occurred_at`` rather than letting the write path default it:
-    these all run from tasks that fire after the turn they describe, so a defaulted time
-    would stamp a whole turn at the end of it.
-    """
-
-    async def test_conversation_started_is_emitted_when_the_queue_runs(self) -> None:
-        background_tasks = BackgroundTasks()
-        with patch("sparkth.plugins.compose.analytics.utils.emit_event", new_callable=AsyncMock) as emit:
-            _turn_seam(background_tasks).schedule_conversation_started(occurred_at=MOMENT)
-            emit.assert_not_awaited()  # queued, not awaited: nothing happens until the response is flushed
-            await background_tasks()
-
-        emit.assert_awaited_once_with(
-            "compose.conversation_started",
-            1,
-            {"conversation_id": "conv-1", "provider": "openai", "model": "gpt-4o"},
+class TestRecordingATurnEvent:
+    async def test_record_turn_failed_writes_the_failed_turn(self, analytics_session: AsyncSession) -> None:
+        await record_turn_failed(
+            conversation_id="conv-1",
+            provider="openai",
+            model="gpt-4o",
+            cause=TurnFailureCause.PROVIDER_API_ERROR,
+            streamed=True,
             actor_id="7",
-            occurred_at=MOMENT,
         )
 
-    async def test_message_sent_lands_without_the_response(self) -> None:
-        """Detached rather than queued, so it lands even when the turn's route raises and
-        the response that would run the queue never goes out."""
-        background_tasks = BackgroundTasks()
-        with patch("sparkth.plugins.compose.analytics.utils.emit_event", new_callable=AsyncMock) as emit:
-            _turn_seam(background_tasks).schedule_message_sent(
-                message_length=12, has_attachment=True, occurred_at=MOMENT
-            )
-            assert background_tasks.tasks == []
-            await join_live_tasks()
-
-        emit.assert_awaited_once_with(
-            "compose.message_sent",
-            1,
-            {
-                "conversation_id": "conv-1",
-                "provider": "openai",
-                "model": "gpt-4o",
-                "message_length": 12,
-                "has_attachment": True,
-            },
-            actor_id="7",
-            occurred_at=MOMENT,
-        )
+        row = (await analytics_session.execute(select(raw_events))).mappings().one()
+        assert (row["event_type"], row["event_version"], row["actor_id"]) == ("compose.turn_failed", 1, "7")
+        assert row["payload"] == {
+            "conversation_id": "conv-1",
+            "provider": "openai",
+            "model": "gpt-4o",
+            "cause": "provider_api_error",
+            "streamed": True,
+        }
 
     async def test_record_turn_served_records_the_served_turn_then_every_tool(
         self, analytics_session: AsyncSession
@@ -408,7 +359,6 @@ class TestSchedulingATurnEvent:
                 ExecutedTool("openedx_create_xblock", None),
                 ExecutedTool("canvas_create_quiz", ToolFailureKind.UPSTREAM),
             ],
-            occurred_at=MOMENT,
             rag_used=True,
             routing=TurnRouting(agent="course_design"),
             agents=["canvas", "course_design"],
@@ -472,7 +422,6 @@ class TestSchedulingATurnEvent:
         attribution = AnalyticsAttribution("conv-4", "openai", "gpt-4o", "7")
         served_turn = ServedTurn(
             executed_tools=[],
-            occurred_at=MOMENT,
             rag_used=False,
             routing=TurnRouting(refused=True),
             agents=[],
@@ -492,24 +441,3 @@ class TestSchedulingATurnEvent:
             False,
             None,
         )
-
-    async def test_a_negative_count_raises_in_the_task_and_not_at_the_seam(self) -> None:
-        """The non-negative guard fires at the producer, so no skewed row can be written —
-        but it must fire in the detached task, not while the request is still running.
-
-        The schema is built by the task rather than by ``schedule_*``, so scheduling a bad
-        count is silent and the ``ValidationError`` surfaces in the task, where asyncio logs
-        it as an unretrieved task exception, as for ``record_turn_failed``. Were the event
-        built at the seam, a skewed count would destroy the turn it only measures.
-        """
-        background_tasks = BackgroundTasks()
-        with patch("sparkth.plugins.compose.analytics.utils.emit_event", new_callable=AsyncMock) as emit:
-            _turn_seam(background_tasks).schedule_message_sent(
-                message_length=-1, has_attachment=False, occurred_at=MOMENT
-            )
-            # join_live_tasks swallows task errors, so await the task itself to see this one.
-            (task,) = live_tasks
-            with pytest.raises(ValidationError):
-                await task
-
-        emit.assert_not_awaited()
