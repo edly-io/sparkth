@@ -13,13 +13,13 @@ from langchain.agents import create_agent
 from langchain.agents.middleware import (
     AgentMiddleware,
     AgentState,
-    ToolCallLimitMiddleware,
     ToolCallRequest,
     after_model,
     before_model,
     wrap_tool_call,
 )
 from langchain.agents.middleware.tool_call_limit import ToolCallLimitState
+from langchain.agents.structured_output import ToolStrategy
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from langchain_core.messages.ai import UsageMetadata, add_usage
@@ -59,7 +59,7 @@ from sparkth.plugins.compose.planner import (
     build_planner,
 )
 from sparkth.plugins.compose.planner.callbacks import STEP_CALLBACKS
-from sparkth.plugins.compose.planner.middleware import append_context
+from sparkth.plugins.compose.planner.middleware import AgentToolCallLimiter, append_context
 from sparkth.plugins.compose.planner.middleware.messages import with_calls
 from sparkth.plugins.compose.planner.turn_activity import TurnActivity
 from sparkth.plugins.compose.planner.types import AgentProposedCall, NonStreamedReply, OnToolFinished
@@ -263,8 +263,9 @@ def truncate_calls_at_first_approval_required(
     Returns:
         The reply with the calls after that one left out, or None when it has none to leave out.
     """
-    reply = state["messages"][-1]
-    if not isinstance(reply, AIMessage):
+    # The reply that gives a structured reply is followed by the result of that call.
+    reply = next((message for message in reversed(state["messages"]) if isinstance(message, AIMessage)), None)
+    if reply is None:
         return None
     for position, call in enumerate(reply.tool_calls, start=1):
         if call["name"] in tools_requiring_approval and position < len(reply.tool_calls):
@@ -341,7 +342,7 @@ def _update_events(node: str, update: dict[str, Any] | None, max_tool_executions
     logged.
     """
     messages = (update or {}).get("messages", [])
-    if node == f"{ToolCallLimitMiddleware.__name__}.after_model" and messages:
+    if node == f"{AgentToolCallLimiter.__name__}.after_model" and messages:
         logger.warning("Tool call limit (%s) reached; blocked %d call(s)", max_tool_executions, len(messages))
         return [{"type": TurnEventType.LIMIT_REACHED}]
     if node not in ("model", f"{_END_HOOK}.after_model"):
@@ -451,7 +452,8 @@ def build_turn_agent(
     are blocked and the model is told to answer instead; a model that asks for tools again after
     that ends the turn with a notice instead of an answer (see :func:`_end_after_a_block`). The
     run's context is the :class:`AuditModelInfo` of the model the turn runs on. With
-    ``structured_reply_schema``, the agent ends with a structured reply of that shape. Each of its
+    ``structured_reply_schema``, the agent ends with a structured reply of that shape, given by a tool call
+    that is not counted against ``max_tool_executions``. Each of its
     model calls reads ``context`` on its last user message. Next to ``tools``, an agent without a
     structured reply can report its step's outcome and return the author's message to the planner.
     The run ends at the agent's first call to a tool that requires approval, and the calls after it in
@@ -461,7 +463,7 @@ def build_turn_agent(
     Args:
         on_tool_finished: Called after each tool call with the tool's name and its failure, if any. None calls nothing.
     """
-    limiter = ToolCallLimitMiddleware(run_limit=max_tool_executions, exit_behavior="continue")
+    limiter = AgentToolCallLimiter(max_tool_executions, structured_reply_schema)
     # The hook is listed after the limiter so that it runs first for each reply.
     ender = after_model(can_jump_to=["end"], name=_END_HOOK, state_schema=ToolCallLimitState)(
         partial(_end_after_a_block, max_tool_executions)
@@ -487,13 +489,16 @@ def build_turn_agent(
         trimmer,
         append_context(context),
     ]
+    # A tool call gives the reply, whatever the model: a raw schema would use the provider's native output schema
+    # on some models, and a provider refuses one that is too complex (Anthropic: "Schema is too complex.").
+    response_format = ToolStrategy(schema=structured_reply_schema) if structured_reply_schema is not None else None
     return create_agent(
         llm,
         # An agent with a structured reply ends its step by giving that reply, so it gets no other way to end.
         [*tools] if structured_reply_schema is not None else [*tools, *STEP_CALLBACKS],
         system_prompt=system_prompt,
         middleware=middleware,
-        response_format=structured_reply_schema,
+        response_format=response_format,
         context_schema=AuditModelInfo,
         name=name,
     )

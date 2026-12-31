@@ -579,6 +579,75 @@ async def test_a_structured_reply_is_reported_on_the_stream(monkeypatch: pytest.
     assert replies == [{"type": "structured_reply", "agent": PICKING_AGENT.name, "reply": Picked(sections=["1.2"])}]
 
 
+def _create_picking_planner(failing: bool = False) -> PlannerSetup:
+    """Create a turn whose planner hands every message to the picking agent, which has the ``record`` tool.
+
+    Args:
+        failing: Whether the ``record`` tool fails.
+
+    Returns:
+        The planner.
+    """
+
+    async def record(step: int) -> dict[str, int]:
+        """Record a step."""
+        if failing:
+            raise ToolFailure("The step could not be recorded.")
+        return {"step": step}
+
+    return handing_off_to(replace(PICKING_AGENT, tools=(Tool(record),)))
+
+
+async def test_a_structured_reply_is_never_shown_as_a_tool_call(monkeypatch: pytest.MonkeyPatch) -> None:
+    provider = _provider(ScriptedChatModel(messages=iter([_calls(1), create_picked_message()])), monkeypatch)
+
+    turn = stream_turn(TURN, provider, 50, planner_setup=_create_picking_planner())
+    tool_events = [event async for event in turn if event["type"] in ("tool_start", "tool_end")]
+
+    assert tool_events == [TOOL_START, TOOL_END]
+
+
+async def test_a_structured_reply_is_not_one_of_the_turns_tool_executions(monkeypatch: pytest.MonkeyPatch) -> None:
+    provider = _provider(ScriptedChatModel(messages=iter([_calls(1), create_picked_message()])), monkeypatch)
+
+    response = await complete_turn(TURN, provider, 50, planner_setup=_create_picking_planner())
+
+    assert [execution["tool"] for execution in response.metadata["tool_executions"]] == ["record"]
+    assert response.metadata["num_executions"] == 1
+
+
+async def test_a_structured_reply_after_the_last_allowed_tool_call_is_not_over_the_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    provider = _provider(ScriptedChatModel(messages=iter([_calls(1), create_picked_message()])), monkeypatch)
+
+    response = await complete_turn(TURN, provider, 1, planner_setup=_create_picking_planner())
+
+    assert response.metadata["limit_reached"] is False
+
+
+async def test_a_structured_agent_still_has_its_other_tool_calls_blocked_past_the_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    provider = _provider(ScriptedChatModel(messages=iter([_calls(1, 2), create_picked_message()])), monkeypatch)
+
+    response = await complete_turn(TURN, provider, 1, planner_setup=_create_picking_planner())
+
+    assert response.metadata["limit_reached"] is True
+    assert response.metadata["num_executions"] == 1
+
+
+async def test_a_structured_reply_after_a_failed_tool_call_leaves_the_step_failed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    provider = _provider(ScriptedChatModel(messages=iter([_calls(1), create_picked_message()])), monkeypatch)
+
+    turn = stream_turn(TURN, provider, 50, planner_setup=_create_picking_planner(failing=True))
+    outcomes = [event["outcome"] async for event in turn if event["type"] == "step_status_updated"]
+
+    assert outcomes == [StepOutcome.FAILED]
+
+
 @pytest.mark.usefixtures("session")
 async def test_a_turn_returns_the_document_sections_its_steps_selected(monkeypatch: pytest.MonkeyPatch) -> None:
     bind_current_user_id(1)

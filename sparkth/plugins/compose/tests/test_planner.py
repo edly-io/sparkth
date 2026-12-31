@@ -339,6 +339,17 @@ class TestHandOff:
         assert result.artifact == StepResult('{"sections":["1.2"]}', StepOutcome.FINISHED)
         assert _step_results(messages) == [_step('{"sections":["1.2"]}')]
 
+    async def test_a_structured_reply_is_a_tool_call_on_a_model_that_supports_native_structured_output(self) -> None:
+        """Providers refuse a native output schema that is too complex, so the reply is always a tool call."""
+        model = ScriptedChatModel(messages=iter([create_picked_message()]), profile={"structured_output": True})
+        graph = _create_picking_agent_graph(AgentStructuredReply(Picked), model)
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
+
+        messages = await _run(planner_model, graph)
+
+        result = next(m for m in messages if isinstance(m, ToolMessage))
+        assert result.artifact == StepResult('{"sections":["1.2"]}', StepOutcome.FINISHED)
+
     async def test_a_structured_reply_reaches_the_planner_as_its_describe_text(self) -> None:
         graph = _create_picking_agent_graph(AgentStructuredReply(Picked, describe_picked))
         planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
@@ -1068,6 +1079,24 @@ async def test_a_step_stops_at_the_call_its_agent_proposed_and_stays_in_progress
     assert next(replies).text == "It is deleted."
     status = next(event for event in reported if event["type"] == TurnEventType.STEP_STATUS_UPDATED)
     assert status["agent_proposed_call"] == AgentProposedCall("delete_page", DELETION)
+
+
+async def test_a_structured_reply_in_the_same_reply_does_not_let_calls_after_a_proposed_call_run() -> None:
+    """The reply that proposes a call also gives the structured reply, and the calls after the proposed one are
+    still left out."""
+    ran: list[str] = []
+    deleting = _deleting_a_page()
+    reply = deleting.model_copy(update={"tool_calls": [*deleting.tool_calls, *create_picked_message().tool_calls]})
+    other = _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([])))
+    graph = _create_proposing_agent(ran, iter([reply]), AgentStructuredReply(Picked))
+
+    messages = await _run(_planner_model(*_planned_step()), graph, other)
+
+    result = next(m for m in messages if isinstance(m, ToolMessage) and m.name == STUB_AGENT.name)
+    assert isinstance(result.artifact, StepResult)
+    assert result.artifact.outcome is StepOutcome.IN_PROGRESS
+    assert result.artifact.agent_proposed_call == AgentProposedCall("delete_page", DELETION)
+    assert ran == ["get_page intro"]
 
 
 def _replacing_agent(*calls_before_deletion: dict[str, Any]) -> AgentGraph:

@@ -1,10 +1,11 @@
-"""The calls an agent makes to say how its step stands: its outcome, or that the message is not its work."""
+"""The calls an agent makes to say how its step stands: its outcome, or that the message is not its work, and
+the call that gives its structured reply."""
 
 from typing import Final, Literal
 
 from langchain_core.messages import AnyMessage, ToolMessage
 from langchain_core.tools import BaseTool, StructuredTool
-from pydantic import create_model
+from pydantic import BaseModel, create_model
 
 from sparkth.lib.audit.callbacks import AUDIT_SKIP_TAG
 from sparkth.plugins.compose.constants import (
@@ -39,6 +40,18 @@ STEP_CALLBACKS: Final[tuple[BaseTool, ...]] = (
         tags=[AUDIT_SKIP_TAG],
     ),
 )
+
+
+def get_structured_reply_tool_name(schema: type[BaseModel]) -> str:
+    """Get the name of the tool call that gives a structured reply of ``schema``.
+
+    Args:
+        schema: The shape of the structured reply.
+
+    Returns:
+        The name of the schema's class, which the tool call is named after.
+    """
+    return schema.__name__
 
 
 def get_step_outcome(messages: list[AnyMessage], has_structured_reply: bool) -> StepOutcome:

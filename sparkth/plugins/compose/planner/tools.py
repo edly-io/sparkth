@@ -34,7 +34,7 @@ from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.enums import StepOutcome, TurnEventType
 from sparkth.plugins.compose.lib.constants import DROP_PLAN_TOOL_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
 from sparkth.plugins.compose.lib.hooks import AgentStructuredReply
-from sparkth.plugins.compose.planner.callbacks import get_step_outcome
+from sparkth.plugins.compose.planner.callbacks import get_step_outcome, get_structured_reply_tool_name
 from sparkth.plugins.compose.planner.types import (
     AgentGraph,
     AgentProposedCall,
@@ -103,21 +103,22 @@ def create_agent_input(messages: Sequence[AnyMessage], request: str) -> list[Any
     return [*kept, HumanMessage(content=request)] if request else kept
 
 
-def _get_tool_results(messages: Sequence[AnyMessage]) -> list[ToolMessage]:
-    """Get the results of the tools an agent called in its run, leaving out its callbacks.
+def _get_tool_results(
+    messages: Sequence[AnyMessage], structured_reply: AgentStructuredReply[Any] | None
+) -> list[ToolMessage]:
+    """Get the results of the tools an agent called in its run, leaving out its callbacks and its structured reply.
 
     Args:
         messages: the messages of the agent's run
+        structured_reply: how the agent replies with data, if it does
 
     Returns:
         The results in the order the tools were called
     """
-    return [
-        message
-        for message in messages
-        if isinstance(message, ToolMessage)
-        and message.name not in [REPORT_STEP_OUTCOME_CALLBACK_NAME, RETURN_MESSAGE_TO_PLANNER_CALLBACK_NAME]
-    ]
+    left_out = [REPORT_STEP_OUTCOME_CALLBACK_NAME, RETURN_MESSAGE_TO_PLANNER_CALLBACK_NAME]
+    if structured_reply is not None:
+        left_out.append(get_structured_reply_tool_name(structured_reply.schema))
+    return [message for message in messages if isinstance(message, ToolMessage) and message.name not in left_out]
 
 
 def _get_agent_proposed_call_or_none(messages: Sequence[AnyMessage]) -> AgentProposedCall | None:
@@ -213,7 +214,7 @@ def _graph_runner(
 
         messages: list[AnyMessage] = result["messages"]
         outcome = get_step_outcome(messages, agent.spec.structured_reply is not None)
-        tool_results = _get_tool_results(messages)
+        tool_results = _get_tool_results(messages, agent.spec.structured_reply)
         # When the agent's last tool call failed, the step has failed. This holds even if the agent reported
         # the step finished, because the work could not be carried out.
         tool_failed = bool(tool_results) and TOOL_FAILURE_METADATA_KEY in tool_results[-1].response_metadata
