@@ -7,12 +7,16 @@ from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from sparkth.core.analytics.models import raw_events
 from sparkth.core.models.user import User
 from sparkth.lib.analytics import (
     SUMMARY_FIGURES,
+    AnalyticsEventSchema,
+    LoginMethod,
     SummaryCount,
     SummaryFigure,
-    ingest_event,
+    UserLoggedIn,
+    UserRegistered,
     register_summary_figure,
     summarize,
 )
@@ -28,12 +32,20 @@ def _at(day: str, hour: int = 12, minute: int = 0) -> datetime:
     return datetime.fromisoformat(day).replace(hour=hour, minute=minute, tzinfo=timezone.utc)
 
 
+async def _insert(
+    session: SQLAlchemyAsyncSession, event: AnalyticsEventSchema, occurred_at: datetime, actor: str | None
+) -> None:
+    row = {**event.to_dict(), "actor_id": actor, "occurred_at": occurred_at}
+    await session.execute(raw_events.insert().values(row))
+    await session.commit()
+
+
 async def _login(session: SQLAlchemyAsyncSession, actor: str | None, at: datetime) -> None:
-    await ingest_event(session, "user.logged_in", 1, {"method": "password"}, actor_id=actor, occurred_at=at)
+    await _insert(session, UserLoggedIn(actor_id="1", method=LoginMethod.PASSWORD), at, actor)
 
 
 async def _signup(session: SQLAlchemyAsyncSession, actor: str, at: datetime) -> None:
-    await ingest_event(session, "user.registered", 1, {"method": "password"}, actor_id=actor, occurred_at=at)
+    await _insert(session, UserRegistered(actor_id="1", method=LoginMethod.PASSWORD), at, actor)
 
 
 def _core(rows: list[SummaryCount]) -> dict[str, tuple[int, int]]:

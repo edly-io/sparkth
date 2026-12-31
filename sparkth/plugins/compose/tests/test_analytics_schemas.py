@@ -7,31 +7,32 @@ constructing a second ComposePlugin (which would raise DuplicateEventTypeError).
 
 import logging
 from dataclasses import FrozenInstanceError
-from datetime import datetime, timezone
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 import pytest
-from fastapi import BackgroundTasks
 from pydantic import ValidationError
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from sparkth.lib.analytics import AnalyticsEventSchema, get_event_schema
+from sparkth.core.analytics.models import raw_events
+from sparkth.lib.analytics import AnalyticsEventBuffer, AnalyticsEventSchema, get_event_schema
 from sparkth.lib.audit import ToolFailureKind
 from sparkth.plugins.compose.analytics import (
     ComposeConversationStarted,
     ComposeMessageSent,
     ComposeToolInvoked,
-    ComposeTurnAnalytics,
     ComposeTurnServed,
     ComposeTurnServedV2,
     ComposeTurnServedV3,
     StopPoint,
     ToolOutcome,
-    emit_turn_served,
+    TurnFailureCause,
     executed_tools_from,
+    record_turn_failed,
+    record_turn_served,
 )
 from sparkth.plugins.compose.analytics.types import AnalyticsAttribution, ExecutedTool, ServedTurn, StreamedTurn
-from sparkth.plugins.compose.detached import join_live_tasks, live_tasks
 from sparkth.plugins.compose.enums import ApprovalAnswer
 from sparkth.plugins.compose.planner import TurnRouting
 
@@ -50,6 +51,7 @@ def _schema_id(schema: type[AnalyticsEventSchema]) -> str:
 
 
 TURN_SERVED = {
+    "actor_id": "7",
     "conversation_id": "abc",
     "provider": "openai",
     "model": "gpt-4o",
@@ -65,10 +67,11 @@ TURN_SERVED = {
 # One fully valid payload per schema, so the extra="forbid" test can fail on the
 # unexpected key alone rather than on missing required fields.
 VALID_PAYLOADS: list[tuple[type[AnalyticsEventSchema], dict[str, Any]]] = [
-    (ComposeConversationStarted, {"conversation_id": "abc", "provider": "openai", "model": "gpt-4o"}),
+    (ComposeConversationStarted, {"actor_id": "7", "conversation_id": "abc", "provider": "openai", "model": "gpt-4o"}),
     (
         ComposeMessageSent,
         {
+            "actor_id": "7",
             "conversation_id": "abc",
             "provider": "openai",
             "model": "gpt-4o",
@@ -82,6 +85,7 @@ VALID_PAYLOADS: list[tuple[type[AnalyticsEventSchema], dict[str, Any]]] = [
     (
         ComposeToolInvoked,
         {
+            "actor_id": "7",
             "conversation_id": "abc",
             "tool_name": "openedx_create_xblock",
             "tool_category": "openedx-course",
@@ -103,8 +107,8 @@ def test_event_types_are_namespaced_compose(schema: type[AnalyticsEventSchema]) 
 
 
 def test_conversation_started_payload() -> None:
-    event = ComposeConversationStarted(conversation_id="abc", provider="openai", model="gpt-4o")
-    assert event.model_dump(mode="json") == {
+    event = ComposeConversationStarted(actor_id="7", conversation_id="abc", provider="openai", model="gpt-4o")
+    assert event.to_dict()["payload"] == {
         "conversation_id": "abc",
         "provider": "openai",
         "model": "gpt-4o",
@@ -113,6 +117,7 @@ def test_conversation_started_payload() -> None:
 
 def test_message_sent_payload() -> None:
     event = ComposeMessageSent(
+        actor_id="7",
         conversation_id="abc",
         provider="openai",
         model="gpt-4o",
@@ -125,6 +130,7 @@ def test_message_sent_payload() -> None:
 
 def test_turn_served_payload() -> None:
     event = ComposeTurnServed(
+        actor_id="7",
         conversation_id="abc",
         provider="openai",
         model="gpt-4o",
@@ -157,6 +163,7 @@ def test_a_version_2_served_turn_is_a_valid_version_3_served_turn() -> None:
 
 def test_tool_invoked_payload() -> None:
     event = ComposeToolInvoked(
+        actor_id="7",
         conversation_id="abc",
         tool_name="openedx_create_xblock",
         tool_category="openedx-course",
@@ -187,6 +194,7 @@ def test_message_length_rejects_a_negative_count() -> None:
     """A producer bug must fail validation rather than silently skew aggregates."""
     with pytest.raises(ValidationError) as exc_info:
         ComposeMessageSent(
+            actor_id="7",
             conversation_id="abc",
             provider="openai",
             model="gpt-4o",
@@ -205,6 +213,7 @@ def _turn_served_payload(**overrides: Any) -> dict[str, Any]:
 def test_tool_invoked_requires_its_outcome_fields(field: str) -> None:
     """New writes must carry the keys, so a missing one is a producer bug."""
     payload: dict[str, Any] = {
+        "actor_id": "7",
         "conversation_id": "abc",
         "tool_name": "openedx_create_xblock",
         "tool_category": "openedx-course",
@@ -245,6 +254,7 @@ def test_tool_call_count_rejects_a_negative_count() -> None:
     """A producer bug must fail validation rather than silently skew aggregates."""
     with pytest.raises(ValidationError) as exc_info:
         ComposeTurnServed(
+            actor_id="7",
             conversation_id="abc",
             provider="openai",
             model="gpt-4o",
@@ -319,83 +329,36 @@ class TestExecutedToolsFrom:
         assert executed_tools_from(records) == [ExecutedTool("canvas_create_question", None)] * 2
 
 
-MOMENT = datetime(2026, 9, 18, 12, 30, tzinfo=timezone.utc)
-
-
-def _turn_seam(background_tasks: BackgroundTasks) -> ComposeTurnAnalytics:
-    return ComposeTurnAnalytics(
-        background_tasks=background_tasks,
-        conversation_id="conv-1",
-        provider="openai",
-        model="gpt-4o",
-        actor_id="7",
-    )
-
-
-class TestSchedulingATurnEvent:
-    """A seam sends one event and builds its payload when the task runs, not at the seam.
-
-    ``schedule_message_sent`` detaches its task; every other seam queues it on
-    ``background_tasks``.
-
-    Driven through the seam rather than a per-event emit helper: the seam is the only
-    surface a call site touches, and building inside the task is the property that keeps
-    a bad payload from reaching the request. Both are only visible from here.
-
-    Every event carries ``occurred_at`` rather than letting the write path default it:
-    these all run from tasks that fire after the turn they describe, so a defaulted time
-    would stamp a whole turn at the end of it.
-    """
-
-    async def test_conversation_started_is_emitted_when_the_queue_runs(self) -> None:
-        background_tasks = BackgroundTasks()
-        with patch("sparkth.plugins.compose.analytics.utils.emit_event", new_callable=AsyncMock) as emit:
-            _turn_seam(background_tasks).schedule_conversation_started(occurred_at=MOMENT)
-            emit.assert_not_awaited()  # queued, not awaited: nothing happens until the response is flushed
-            await background_tasks()
-
-        emit.assert_awaited_once_with(
-            "compose.conversation_started",
-            1,
-            {"conversation_id": "conv-1", "provider": "openai", "model": "gpt-4o"},
+class TestRecordingATurnEvent:
+    async def test_record_turn_failed_writes_the_failed_turn(self, analytics_session: AsyncSession) -> None:
+        await record_turn_failed(
+            conversation_id="conv-1",
+            provider="openai",
+            model="gpt-4o",
+            cause=TurnFailureCause.PROVIDER_API_ERROR,
+            streamed=True,
             actor_id="7",
-            occurred_at=MOMENT,
         )
 
-    async def test_message_sent_lands_without_the_response(self) -> None:
-        """Detached rather than queued, so it lands even when the turn's route raises and
-        the response that would run the queue never goes out."""
-        background_tasks = BackgroundTasks()
-        with patch("sparkth.plugins.compose.analytics.utils.emit_event", new_callable=AsyncMock) as emit:
-            _turn_seam(background_tasks).schedule_message_sent(
-                message_length=12, has_attachment=True, occurred_at=MOMENT
-            )
-            assert background_tasks.tasks == []
-            await join_live_tasks()
+        row = (await analytics_session.execute(select(raw_events))).mappings().one()
+        assert (row["event_type"], row["event_version"], row["actor_id"]) == ("compose.turn_failed", 1, "7")
+        assert row["payload"] == {
+            "conversation_id": "conv-1",
+            "provider": "openai",
+            "model": "gpt-4o",
+            "cause": "provider_api_error",
+            "streamed": True,
+        }
 
-        emit.assert_awaited_once_with(
-            "compose.message_sent",
-            1,
-            {
-                "conversation_id": "conv-1",
-                "provider": "openai",
-                "model": "gpt-4o",
-                "message_length": 12,
-                "has_attachment": True,
-            },
-            actor_id="7",
-            occurred_at=MOMENT,
-        )
-
-    async def test_emit_turn_served_lands_the_served_turn_and_every_tool_in_one_call(self) -> None:
-        """One emit_events call, so the group shares a session and cannot half-queue."""
+    async def test_record_turn_served_records_the_served_turn_then_every_tool(
+        self, analytics_session: AsyncSession
+    ) -> None:
         attribution = AnalyticsAttribution("conv-2", "anthropic", "claude-sonnet-5", "9")
         served_turn = StreamedTurn(
             executed_tools=[
                 ExecutedTool("openedx_create_xblock", None),
                 ExecutedTool("canvas_create_quiz", ToolFailureKind.UPSTREAM),
             ],
-            occurred_at=MOMENT,
             rag_used=True,
             routing=TurnRouting(agent="course_design"),
             agents=["canvas", "course_design"],
@@ -404,22 +367,22 @@ class TestSchedulingATurnEvent:
             call_proposed=True,
             approval_answer=ApprovalAnswer.APPROVED,
         )
-        with (
-            patch("sparkth.plugins.compose.analytics.utils.emit_events", new_callable=AsyncMock) as emit,
-            patch("sparkth.plugins.compose.analytics.utils.tool_category", return_value="openedx-course"),
-        ):
-            await emit_turn_served(attribution, served_turn)
+        event_buffer = AnalyticsEventBuffer()
+        with patch("sparkth.plugins.compose.analytics.utils.tool_category", return_value="openedx-course"):
+            record_turn_served(event_buffer, attribution, served_turn)
+        await event_buffer.flush()
 
-        emit.assert_awaited_once()
-        assert emit.await_args is not None
-        landed = emit.await_args.args[0]
-        assert [event.event_type for event in landed] == [
+        rows = (await analytics_session.execute(select(raw_events))).mappings().all()
+        assert [row["event_type"] for row in rows] == [
             "compose.turn_served",
             "compose.tool_invoked",
             "compose.tool_invoked",
         ]
-        assert {event.actor_id for event in landed} == {"9"}
-        assert landed[0].payload == {
+        assert {row["actor_id"] for row in rows} == {"9"}
+        times = [row["occurred_at"] for row in rows]
+        assert times == sorted(times)
+        assert rows[0]["event_version"] == 3
+        assert rows[0]["payload"] == {
             "conversation_id": "conv-2",
             "provider": "anthropic",
             "model": "claude-sonnet-5",
@@ -436,24 +399,29 @@ class TestSchedulingATurnEvent:
             "call_proposed": True,
             "approval_answer": "approved",
         }
-        assert [event.payload["tool_name"] for event in landed[1:]] == [
-            "openedx_create_xblock",
-            "canvas_create_quiz",
+        assert [row["payload"] for row in rows[1:]] == [
+            {
+                "conversation_id": "conv-2",
+                "tool_name": "openedx_create_xblock",
+                "tool_category": "openedx-course",
+                "outcome": "succeeded",
+                "failure_kind": None,
+            },
+            {
+                "conversation_id": "conv-2",
+                "tool_name": "canvas_create_quiz",
+                "tool_category": "openedx-course",
+                "outcome": "failed",
+                "failure_kind": "upstream",
+            },
         ]
-        assert landed[1].payload["tool_category"] == "openedx-course"
-        assert [(event.payload["outcome"], event.payload["failure_kind"]) for event in landed[1:]] == [
-            ("succeeded", None),
-            ("failed", "upstream"),
-        ]
-        # The tools ran during the turn and neither path times them individually,
-        # so the whole group shares the moment the reply was delivered.
-        assert {event.occurred_at for event in landed} == {MOMENT}
 
-    async def test_emit_turn_served_without_tools_emits_only_the_served_turn(self) -> None:
+    async def test_record_turn_served_without_tools_records_only_the_served_turn(
+        self, analytics_session: AsyncSession
+    ) -> None:
         attribution = AnalyticsAttribution("conv-4", "openai", "gpt-4o", "7")
         served_turn = ServedTurn(
             executed_tools=[],
-            occurred_at=MOMENT,
             rag_used=False,
             routing=TurnRouting(refused=True),
             agents=[],
@@ -462,35 +430,14 @@ class TestSchedulingATurnEvent:
             call_proposed=False,
             approval_answer=None,
         )
-        with patch("sparkth.plugins.compose.analytics.utils.emit_events", new_callable=AsyncMock) as emit:
-            await emit_turn_served(attribution, served_turn)
+        event_buffer = AnalyticsEventBuffer()
+        record_turn_served(event_buffer, attribution, served_turn)
+        await event_buffer.flush()
 
-        emit.assert_awaited_once()
-        assert emit.await_args is not None
-        landed = emit.await_args.args[0]
-        assert [event.event_type for event in landed] == ["compose.turn_served"]
-        assert landed[0].payload["tool_call_count"] == 0
-        assert landed[0].payload["streamed"] is False
-        assert landed[0].payload["stopped_at"] is None
-        assert landed[0].occurred_at == MOMENT
-
-    async def test_a_negative_count_raises_in_the_task_and_not_at_the_seam(self) -> None:
-        """The non-negative guard fires at the producer, so no skewed row can be written —
-        but it must fire in the detached task, not while the request is still running.
-
-        The schema is built by the task rather than by ``schedule_*``, so scheduling a bad
-        count is silent and the ``ValidationError`` surfaces in the task, where asyncio logs
-        it as an unretrieved task exception, as for ``record_turn_failed``. Were the event
-        built at the seam, a skewed count would destroy the turn it only measures.
-        """
-        background_tasks = BackgroundTasks()
-        with patch("sparkth.plugins.compose.analytics.utils.emit_event", new_callable=AsyncMock) as emit:
-            _turn_seam(background_tasks).schedule_message_sent(
-                message_length=-1, has_attachment=False, occurred_at=MOMENT
-            )
-            # join_live_tasks swallows task errors, so await the task itself to see this one.
-            (task,) = live_tasks
-            with pytest.raises(ValidationError):
-                await task
-
-        emit.assert_not_awaited()
+        row = (await analytics_session.execute(select(raw_events))).mappings().one()
+        assert row["event_type"] == "compose.turn_served"
+        assert (row["payload"]["tool_call_count"], row["payload"]["streamed"], row["payload"]["stopped_at"]) == (
+            0,
+            False,
+            None,
+        )

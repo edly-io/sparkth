@@ -10,13 +10,16 @@ from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.analytics.models import raw_events
+from sparkth.core.analytics.schemas.v1 import AssessmentSubmitted
 from sparkth.core.models.user import User
 from sparkth.lib.analytics import (
+    AnalyticsEventSchema,
     Bucket,
+    LoginMethod,
     LoginsPoint,
     RangeQuery,
+    UserLoggedIn,
     get_logins,
-    ingest_event,
     read_rollup,
 )
 from sparkth.lib.auth import get_current_user
@@ -26,17 +29,15 @@ URL = "/api/v1/analytics/login-activity"
 LOGINS_URL = "/api/v1/analytics/logins"
 
 
+async def _insert(session: SQLAlchemyAsyncSession, event: AnalyticsEventSchema, occurred_at: datetime) -> None:
+    await session.execute(raw_events.insert().values({**event.to_dict(), "occurred_at": occurred_at}))
+    await session.commit()
+
+
 async def _seed_login(
     session: SQLAlchemyAsyncSession, username: str, occurred_at: datetime, method: str = "password"
 ) -> None:
-    await ingest_event(
-        session,
-        "user.logged_in",
-        1,
-        {"method": method},
-        actor_id=username,
-        occurred_at=occurred_at,
-    )
+    await _insert(session, UserLoggedIn(actor_id=username, method=LoginMethod(method)), occurred_at)
 
 
 def _login_as(client: AsyncClient, user: User) -> None:
@@ -57,14 +58,7 @@ async def test_get_logins_buckets_by_day_and_method(analytics_session: SQLAlchem
     await _seed_login(analytics_session, "b", _at("2026-03-02", 23), method="google")
     await _seed_login(analytics_session, "c", _at("2026-03-02"), method="google")
     await _seed_login(analytics_session, "d", _at("2026-03-04"))
-    await ingest_event(
-        analytics_session,
-        "assessment.submitted",
-        1,
-        {"learner_id": "x", "competency_id": "y", "score": 1.0, "passed": True},
-        actor_id="x",
-        occurred_at=_at("2026-03-02"),
-    )
+    await _seed_assessment(analytics_session, _at("2026-03-02"))
 
     result = await get_logins(analytics_session, date(2026, 3, 1), date(2026, 3, 31), Bucket.day)
 
@@ -239,14 +233,8 @@ async def test_login_activity_endpoint_is_gone(
 
 
 async def _seed_assessment(session: SQLAlchemyAsyncSession, occurred_at: datetime) -> None:
-    await ingest_event(
-        session,
-        "assessment.submitted",
-        1,
-        {"learner_id": "x", "competency_id": "y", "score": 1.0, "passed": True},
-        actor_id="x",
-        occurred_at=occurred_at,
-    )
+    event = AssessmentSubmitted(actor_id="x", learner_id="x", competency_id="y", score=1.0, passed=True)
+    await _insert(session, event, occurred_at)
 
 
 async def _rollup(session: SQLAlchemyAsyncSession, **kwargs: Any) -> list[dict[str, Any]]:
@@ -334,14 +322,8 @@ def test_range_query_rejects_inverted_and_overlong_ranges() -> None:
 
 async def test_read_rollup_sums_a_payload_key_per_group(analytics_session: SQLAlchemyAsyncSession) -> None:
     for learner, score in (("a", 2.0), ("a", 3.0), ("b", 4.0)):
-        await ingest_event(
-            analytics_session,
-            "assessment.submitted",
-            1,
-            {"learner_id": learner, "competency_id": "y", "score": score, "passed": True},
-            actor_id=learner,
-            occurred_at=_at("2026-03-02"),
-        )
+        event = AssessmentSubmitted(actor_id=learner, learner_id=learner, competency_id="y", score=score, passed=True)
+        await _insert(analytics_session, event, _at("2026-03-02"))
 
     rows = await _rollup(
         analytics_session,

@@ -1,8 +1,6 @@
 """Analytics event schema: ``assessment.submitted`` (v1).
 
-A representative event that proves the registry + versioning + gateway path. It is
-not yet emitted by any producer — producer wiring is a later phase. Emitted
-server-side via ``ingest_event`` like every analytics event.
+Records a learner's score on a competency's assessment, and whether they passed. Nothing records it yet.
 """
 
 from sparkth.core.analytics.schemas import AnalyticsEventSchema

@@ -6,7 +6,7 @@ from sparkth.cli.audit_context import cli_audit_context
 from sparkth.cli.scope_lookup import resolve_scope, validate_scope_object
 from sparkth.cli.user_lookup import resolve_user
 from sparkth.lib.db import session_scope
-from sparkth.lib.permissions import assign_role_to_user, revoke_role
+from sparkth.lib.permissions import assign_role_to_user, replace_permission_cache_token, revoke_role
 from sparkth.lib.permissions.exceptions import (
     InvalidScopeObjectId,
     PermissionNotGrantableAtScope,
@@ -108,3 +108,24 @@ async def _revoke_role(identifier: str, role: str, scope: str, scope_object_id: 
                     f"{user.username} holds no '{role}' assignment at {where}; nothing revoked.",
                     fg=typer.colors.YELLOW,
                 )
+
+
+@app.command("clear-permission-cache")
+def clear_permission_cache_command() -> None:
+    """Clear the permission cache, so permission grants cached in Redis are no longer used.
+
+    The command replaces the permission cache token and deletes no entry from Redis: each entry expires on its own.
+    Use it after a direct database edit of the permission grant tables. A request that is already running can keep the
+    old permission grants until it ends. The command exits non-zero when Redis did not store the token.
+    """
+    if not asyncio.run(replace_permission_cache_token()):
+        typer.secho(
+            "Permission cache token not replaced: Redis did not store it. "
+            "Cached permission grants stay valid until they expire.",
+            fg=typer.colors.RED,
+        )
+        raise typer.Exit(code=1)
+    typer.secho(
+        "Replaced the permission cache token: permission grants cached in Redis are no longer used.",
+        fg=typer.colors.GREEN,
+    )

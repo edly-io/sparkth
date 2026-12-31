@@ -72,7 +72,7 @@ async def test_password_registration_emits_user_registered(
     assert rows[0]["event_version"] == 1
     assert rows[0]["actor_id"] == str(user.id)
     assert rows[0]["payload"] == {"method": "password"}
-    assert _utc(rows[0]["occurred_at"]) == _utc(user.created_at)
+    assert _utc(user.created_at) <= _utc(rows[0]["occurred_at"]) <= datetime.now(timezone.utc)
 
 
 async def test_failed_registration_emits_nothing(
@@ -112,7 +112,7 @@ async def test_email_verification_emits_user_email_verified(
     assert rows[0]["event_version"] == 1
     assert rows[0]["actor_id"] == str(user.id)
     assert rows[0]["payload"] == {}
-    assert _utc(rows[0]["occurred_at"]) == _utc(user.email_verified_at)
+    assert _utc(user.email_verified_at) <= _utc(rows[0]["occurred_at"]) <= datetime.now(timezone.utc)
 
 
 async def test_rejected_verification_emits_nothing(
@@ -138,7 +138,7 @@ async def test_google_first_sign_in_emits_user_registered(
     assert len(rows) == 1
     assert rows[0]["actor_id"] == str(user.id)
     assert rows[0]["payload"] == {"method": "google"}
-    assert _utc(rows[0]["occurred_at"]) == _utc(user.created_at)
+    assert _utc(user.created_at) <= _utc(rows[0]["occurred_at"]) <= datetime.now(timezone.utc)
     assert len(await _rows(analytics_session, "user.logged_in")) == 1
 
 

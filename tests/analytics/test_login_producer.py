@@ -1,11 +1,10 @@
-from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -39,6 +38,7 @@ async def test_successful_login_emits_user_logged_in_event(
     client: AsyncClient, session: AsyncSession, analytics_session: SQLAlchemyAsyncSession
 ) -> None:
     user = await _make_verified_user(session, "loginproducer", "testpassword")
+    before = datetime.now(timezone.utc)
 
     response = await client.post(LOGIN_URL, json={"username": "loginproducer", "password": "testpassword"})
     assert response.status_code == 200
@@ -49,71 +49,24 @@ async def test_successful_login_emits_user_logged_in_event(
     assert rows[0]["event_version"] == 1
     assert rows[0]["actor_id"] == str(user.id)
     assert rows[0]["payload"] == {"method": "password"}
+    assert before <= rows[0]["occurred_at"].replace(tzinfo=timezone.utc) <= datetime.now(timezone.utc)
 
 
-async def test_analytics_write_failure_propagates_from_the_login_background_task(
-    client: AsyncClient, session: AsyncSession
+async def test_login_succeeds_when_the_analytics_write_fails(
+    client: AsyncClient,
+    session: AsyncSession,
+    analytics_session: SQLAlchemyAsyncSession,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """A failed analytics write is not hidden — it reaches the caller.
+    await _make_verified_user(session, "stilllogsin", "testpassword")
+    await analytics_session.execute(text("DROP TABLE raw_events"))
+    await analytics_session.commit()
 
-    _emit_login_event runs as a Starlette BackgroundTask. In production those run
-    after the response is flushed, so this surfaces as a logged unhandled task
-    error and the user still gets their token. Under the httpx ASGI test transport
-    the background task runs inside the request, so the exception is re-raised here
-    — which is exactly what lets us assert it was not swallowed.
-    """
-    await _make_verified_user(session, "resilientlogin", "testpassword")
+    response = await client.post(LOGIN_URL, json={"username": "stilllogsin", "password": "testpassword"})
 
-    with (
-        patch("sparkth.lib.analytics.ingest_event", side_effect=SQLAlchemyError("boom")),
-        pytest.raises(SQLAlchemyError, match="boom"),
-    ):
-        await client.post(LOGIN_URL, json={"username": "resilientlogin", "password": "testpassword"})
-
-
-async def test_unexpected_analytics_error_propagates_from_the_login_background_task(
-    client: AsyncClient, session: AsyncSession
-) -> None:
-    """An error type outside the analytics-specific trio propagates just the same.
-
-    emit_event catches nothing at all — not just UnknownEventTypeError,
-    ValidationError, and SQLAlchemyError — so a RuntimeError from the gateway
-    reaches the caller exactly like any other failure. As in the case above, this
-    only surfaces inside the request because of the httpx ASGI test transport; in
-    production the background task raises after the response has already been sent.
-    """
-    await _make_verified_user(session, "unexpectederrorlogin", "testpassword")
-
-    with (
-        patch("sparkth.lib.analytics.ingest_event", side_effect=RuntimeError("unexpected internal error")),
-        pytest.raises(RuntimeError),
-    ):
-        await client.post(LOGIN_URL, json={"username": "unexpectederrorlogin", "password": "testpassword"})
-
-
-async def test_analytics_session_acquisition_failure_propagates_from_the_login_background_task(
-    client: AsyncClient, session: AsyncSession
-) -> None:
-    """A dead analytics database is not hidden either — it reaches the caller too.
-
-    emit_event opens its own analytics session and catches nothing, so a failure to
-    acquire that session (e.g. the analytics database is unprovisioned or
-    unreachable) propagates exactly like a write failure. As above, this only
-    surfaces inside the request because of the httpx ASGI test transport; in
-    production the background task raises after the response has already been sent.
-    """
-    await _make_verified_user(session, "analyticsdownlogin", "testpassword")
-
-    @asynccontextmanager
-    async def _failing_scope(*args: Any, **kwargs: Any) -> Any:
-        raise SQLAlchemyError("analytics database unreachable")
-        yield  # pragma: no cover -- unreachable, makes this a generator
-
-    with (
-        patch("sparkth.lib.analytics.analytics_session_scope", _failing_scope),
-        pytest.raises(SQLAlchemyError, match="analytics database unreachable"),
-    ):
-        await client.post(LOGIN_URL, json={"username": "analyticsdownlogin", "password": "testpassword"})
+    assert response.status_code == 200
+    assert "access_token" in response.json()
+    assert "Failed to write 1 analytics events" in caplog.text
 
 
 def _google_patches(google_id: str, email: str) -> tuple[Any, Any]:
@@ -175,3 +128,17 @@ async def test_refused_google_login_emits_nothing(
     assert response.headers["location"].startswith("/login?error=")
 
     assert (await analytics_session.execute(select(raw_events))).mappings().all() == []
+
+
+async def test_an_invalid_event_is_raised_by_the_google_callback(client: AsyncClient, session: AsyncSession) -> None:
+    """An invalid event is a ValueError, and the callback must not turn it into a login page redirect."""
+    user = await _make_verified_user(session, "googleinvalid", "testpassword")
+    exchange, user_info = _google_patches("gid-invalid", user.email)
+
+    with (
+        exchange,
+        user_info,
+        patch("sparkth.api.v1.auth.UserLoggedIn", side_effect=ValueError("wrong fields")),
+        pytest.raises(ValueError, match="wrong fields"),
+    ):
+        await client.get(GOOGLE_CALLBACK_URL)

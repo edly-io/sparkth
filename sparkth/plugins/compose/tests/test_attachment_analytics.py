@@ -11,8 +11,9 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 from uuid import UUID
 
+import pytest
 from httpx import AsyncClient
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -121,6 +122,24 @@ async def test_attaching_a_document_emits_document_attached(
     assert await _events(analytics_session, "compose.document_attached") == [
         {"conversation_id": conversation_uuid, "document_id": document_id, "source": "explicit"}
     ]
+
+
+async def test_attaching_succeeds_when_the_analytics_write_fails(
+    client: AsyncClient,
+    current_user: User,
+    session: AsyncSession,
+    analytics_session: SQLAlchemyAsyncSession,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _, conversation_uuid = await _seed_conversation(session, current_user.id or 1)
+    document_id = await _seed_document(session, current_user.id or 1)
+    await analytics_session.execute(text("DROP TABLE raw_events"))
+    await analytics_session.commit()
+
+    response = await client.post(_attachments_url(conversation_uuid), json={"document_id": document_id})
+
+    assert response.status_code == 201
+    assert "Failed to write 1 analytics events" in caplog.text
 
 
 async def test_re_attaching_the_same_document_emits_nothing(
@@ -314,7 +333,7 @@ async def test_attachment_events_are_timed_when_they_happened(
     session: AsyncSession,
     analytics_session: SQLAlchemyAsyncSession,
 ) -> None:
-    """occurred_at comes from the attachment row, not from whenever the task ran."""
+    """occurred_at is when the event was created, not when it was written."""
     _, conversation_uuid = await _seed_conversation(session, current_user.id or 1)
     document_id = await _seed_document(session, current_user.id or 1)
 
