@@ -39,7 +39,8 @@ class AppSession(AsyncSession):
     - A rollback awaits no handler.
     - The session keeps its handlers, so every later commit awaits them again.
     - A handler must not raise: it handles and logs its own errors.
-    - A before-commit handler that raises makes the commit raise that error, with nothing committed.
+    - A before-commit handler that raises makes the commit raise that error, with nothing committed. The flushed rows
+      stay in the open transaction, so the caller must roll back, or the next commit saves them.
     - An after-commit handler that raises makes the commit raise that error, although the data is already committed.
     - The handlers added after the one that raised are not awaited for that commit.
 
