@@ -212,46 +212,65 @@ class TestTheAttachedDocuments:
 class TestTheUsersTimeZone:
     """A turn carries the time zone of the browser it was sent from, for the tools to read."""
 
-    async def _read_time_zone_during_turn(
-        self, client: AsyncClient, current_user: User, session: AsyncSession, time_zone: str | None
+    async def _read_time_zones_during_turns(
+        self, client: AsyncClient, current_user: User, session: AsyncSession, *time_zones: str | None
     ) -> list[ZoneInfo | None]:
         config_id = await _seed_llm_config(session, current_user.id or 1)
         conversation_uuid = await _seed_conversation(session, current_user.id or 1)
         read: list[ZoneInfo | None] = []
 
-        async def reading_turn(*args: Any, **kwargs: Any) -> AsyncGenerator[dict[str, Any], None]:
+        async def record_time_zone(*args: Any, **kwargs: Any) -> AsyncGenerator[dict[str, Any], None]:
             read.append(get_user_time_zone_or_none())
             yield {"type": "token", "content": "Done."}
 
         with (
             patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_provider()),
-            patch(STREAM_TURN, reading_turn),
+            patch(STREAM_TURN, record_time_zone),
         ):
-            response = await _turn(client, config_id, conversation_uuid, stream=True, time_zone=time_zone)
-
-        assert response.status_code == 200
+            for time_zone in time_zones:
+                response = await _turn(client, config_id, conversation_uuid, stream=True, time_zone=time_zone)
+                assert response.status_code == 200
         return read
 
     async def test_the_tools_of_the_turn_read_the_time_zone_the_request_names(
         self, client: AsyncClient, current_user: User, session: AsyncSession
     ) -> None:
-        read = await self._read_time_zone_during_turn(client, current_user, session, "Asia/Karachi")
+        read = await self._read_time_zones_during_turns(client, current_user, session, "Asia/Karachi")
 
         assert read == [ZoneInfo("Asia/Karachi")]
 
     async def test_a_request_without_a_time_zone_leaves_the_turn_without_one(
         self, client: AsyncClient, current_user: User, session: AsyncSession
     ) -> None:
-        read = await self._read_time_zone_during_turn(client, current_user, session, None)
+        read = await self._read_time_zones_during_turns(client, current_user, session, None)
 
         assert read == [None]
 
     async def test_a_time_zone_the_server_does_not_know_is_treated_as_absent_and_the_turn_still_runs(
         self, client: AsyncClient, current_user: User, session: AsyncSession
     ) -> None:
-        read = await self._read_time_zone_during_turn(client, current_user, session, "Mars/Olympus")
+        read = await self._read_time_zones_during_turns(client, current_user, session, "Mars/Olympus")
 
         assert read == [None]
+
+    async def test_a_turn_without_a_time_zone_does_not_keep_the_one_of_the_turn_before(
+        self, client: AsyncClient, current_user: User, session: AsyncSession
+    ) -> None:
+        read = await self._read_time_zones_during_turns(client, current_user, session, "Asia/Karachi", None)
+
+        assert read == [ZoneInfo("Asia/Karachi"), None]
+
+    @pytest.mark.parametrize("time_zone", ["a" * 65, ""])
+    async def test_a_time_zone_name_that_is_empty_or_too_long_is_refused(
+        self, client: AsyncClient, current_user: User, session: AsyncSession, time_zone: str
+    ) -> None:
+        config_id = await _seed_llm_config(session, current_user.id or 1)
+        body = {"llm_config_id": config_id, "messages": [{"role": "user", "content": "Build it"}], "stream": True}
+
+        refused = await client.post(START_CONVERSATION_URL, json={**body, "time_zone": time_zone})
+
+        assert refused.status_code == 422
+        assert refused.json()["detail"][0]["loc"] == ["body", "time_zone"]
 
 
 class TestAnUnfinishedPlan:

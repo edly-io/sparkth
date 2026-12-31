@@ -207,11 +207,12 @@ async def attach_storyboard(session: AsyncSession, username: str = "author") -> 
     return document_id
 
 
-def create_checked_outline(document_id: int, **changes: Any) -> CourseOutline:
+def create_checked_outline(document_id: int, start: str | None = None, **changes: Any) -> CourseOutline:
     """Create the plants outline of a document for the stub writer, with a course identity.
 
     Args:
         document_id: The attached document the outline cites.
+        start: The value of the first section's start date, or None to keep the outline's own.
         **changes: Top-level fields that replace the outline's own.
 
     Returns:
@@ -220,6 +221,8 @@ def create_checked_outline(document_id: int, **changes: Any) -> CourseOutline:
     data = create_outline_data(document_id)
     data["writer"] = TOOLS_WRITER_NAME
     data["identity"] = IDENTITY
+    if start is not None:
+        data["sections"][0]["start"]["value"] = start
     data.update(changes)
     return create_outline(data)
 
@@ -431,31 +434,13 @@ async def test_checking_saves_a_create_change_set_and_returns_its_flags(
     assert change_set.revisions == [{"document_id": document_id, "revision": "rev-1"}]
 
 
-def create_outline_with_naive_start(document_id: int, **changes: Any) -> CourseOutline:
-    """Create the plants outline of a document whose first section starts at a date written without a time zone.
-
-    Args:
-        document_id: The attached document the outline cites.
-        **changes: Top-level fields that replace the outline's own.
-
-    Returns:
-        The outline, with 1 March 2026 and no time as the section's start.
-    """
-    data = create_outline_data(document_id)
-    data["writer"] = TOOLS_WRITER_NAME
-    data["identity"] = IDENTITY
-    data["sections"][0]["start"]["value"] = "2026-03-01"
-    data.update(changes)
-    return create_outline(data)
-
-
 @pytest.mark.usefixtures("stub_reader", "course_writer")
 async def test_checking_reads_a_date_without_a_time_zone_in_the_zone_the_turn_names(session: AsyncSession) -> None:
     """The date gets its time, in the turn's zone, the zone is kept on the outline and the flag shows the value set."""
     document_id = await attach_storyboard(session)
     bind_user_time_zone("Asia/Karachi")
 
-    reply = await storyboard_check_outline(create_outline_with_naive_start(document_id))
+    reply = await storyboard_check_outline(create_checked_outline(document_id, start="2026-03-01"))
 
     change_set = (await session.exec(select(StoryboardChangeSet))).one()
     assert change_set.outline["author_time_zone"] == "Asia/Karachi"
@@ -475,7 +460,7 @@ async def test_checking_leaves_a_date_without_a_time_zone_unset_when_the_turn_na
     """Without a zone the date is left out of the change and flagged as having none."""
     document_id = await attach_storyboard(session)
 
-    reply = await storyboard_check_outline(create_outline_with_naive_start(document_id))
+    reply = await storyboard_check_outline(create_checked_outline(document_id, start="2026-03-01"))
 
     change_set = (await session.exec(select(StoryboardChangeSet))).one()
     assert change_set.outline["author_time_zone"] is None
@@ -488,7 +473,7 @@ async def test_checking_leaves_a_date_without_a_time_zone_unset_when_the_turn_na
 async def test_checking_ignores_a_time_zone_the_agent_writes_into_the_outline(session: AsyncSession) -> None:
     """The zone comes from the turn, so one the agent supplies is replaced, and dropped when the turn has none."""
     document_id = await attach_storyboard(session)
-    outline = create_outline_with_naive_start(document_id, author_time_zone="Pacific/Auckland")
+    outline = create_checked_outline(document_id, start="2026-03-01", author_time_zone="Pacific/Auckland")
     bind_user_time_zone("Asia/Karachi")
 
     await storyboard_check_outline(outline)  # positive control: the turn's zone is used

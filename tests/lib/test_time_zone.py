@@ -9,7 +9,27 @@ def test_a_known_time_zone_name_gives_that_zone() -> None:
     assert get_time_zone_or_none("Asia/Karachi") == ZoneInfo("Asia/Karachi")
 
 
-@pytest.mark.parametrize("name", [None, "", "Mars/Olympus", "America", "../etc/passwd", "Asia/Karachi\x00", "a" * 500])
+@pytest.mark.parametrize("name", ["UTC", "Europe/London", "America/Argentina/Buenos_Aires"])
+def test_a_canonical_time_zone_name_is_known(name: str) -> None:
+    assert get_time_zone_or_none(name) == ZoneInfo(name)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        None,
+        "",
+        "Mars/Olympus",
+        "America",
+        "../etc/passwd",
+        "Asia/Karachi\x00",
+        "a" * 500,
+        "a" * 65,
+        "asia/karachi",
+        "posixrules",
+        "Factory",
+    ],
+)
 def test_a_name_that_is_not_a_time_zone_is_treated_as_absent(name: str | None) -> None:
     assert get_time_zone_or_none(name) is None
 

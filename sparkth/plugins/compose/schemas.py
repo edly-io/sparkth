@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from sparkth.lib.time_zone import MAX_TIME_ZONE_NAME_LENGTH
 from sparkth.plugins.compose.constants import MAX_UPLOADED_FILE_TEXT_CHARS
 from sparkth.plugins.compose.context.documents import ContextDocument
 from sparkth.plugins.compose.context.files import FileUsage
@@ -105,6 +106,8 @@ class ConversationTurnRequest(BaseModel):
     )
     time_zone: str | None = Field(
         default=None,
+        min_length=1,
+        max_length=MAX_TIME_ZONE_NAME_LENGTH,
         description="The IANA name of the time zone the turn was sent from, such as Asia/Karachi. "
         "A name the server does not know is treated as absent.",
     )
