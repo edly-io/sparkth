@@ -65,7 +65,9 @@ this comment with: ![The course preview card](../img/user-guide/storyboard-previ
 1. Check the preview, including every flag.
 2. Click **Confirm** to create the course, or **Cancel** to stop. Nothing is created when you cancel.
 
-Once the course is created, the preview shows how each part stands, and Compose gives you the link to the course.
+Once the course is created, Compose's reply gives you the course's key and its link in Studio, and names the parts that
+were not created, were changed in Studio or could not be verified. Open the conversation again, and the preview shows
+how each part stands.
 
 If you edit a storyboard after the preview was made, Sparkth does not create the course from the older version, even
 after you click **Confirm**. Compose tells you the storyboard changed since the check. Ask it to plan the course again
@@ -81,7 +83,8 @@ Sparkth creates a new course run in Open edX. It is a draft that nothing has pub
 
 1. Open the link Compose gives you. It opens the course in Studio, the Open edX place where you edit courses.
 2. Settle each flagged item, and add the parts the preview listed under **Left out of the course**.
-3. Check every part marked **Written, not verified**, **Created, differs from the plan** or **Failed**.
+3. Check every part Compose's reply names. When you open the conversation again, the preview marks them
+   **Written, not verified**, **Created, differs from the plan** or **Failed**.
 4. Publish the course in Studio when you are ready for learners.
 
 <!-- TODO(screenshot): docs/img/user-guide/storyboard-studio.png. Capture the new course's outline in Studio, showing
@@ -92,6 +95,8 @@ Each request creates a new course. Sparkth cannot update a course from a revised
 comments in a Google Doc.
 
 ## What you see
+
+The statuses of the parts show on the preview when you open the conversation again after the course is created.
 
 | Message or status                                                                                                      | What to do                                                                    |
 |------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------|
