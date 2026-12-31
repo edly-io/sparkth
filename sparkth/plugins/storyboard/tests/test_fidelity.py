@@ -1541,8 +1541,8 @@ def test_a_tick_that_marks_the_answer_is_flagged_as_removed_and_names_the_choice
         (FlagKind.UNSUPPORTED, FlagSeverity.REVIEW_LATER, None, "problem-1")
     ]
     assert report.flags[0].message == (
-        'Sparkth removed the tick that marked the answer from the choice "Choice 0" of problem problem-1: '
-        "the choice is built without it."
+        'Sparkth removed the tick that marks the choice "Choice 0" as correct in the storyboard from problem '
+        "problem-1: the choice is built without it."
     )
     assert [r.element_id for r in report.flags[0].references] == ["12.20"]
 
@@ -1553,10 +1553,59 @@ def test_every_ticked_choice_of_a_multiple_select_is_named() -> None:
     report = _get_report(data, _STEM, *_create_ticked_elements(True, True, False))
 
     assert report.flags[0].message == (
-        'Sparkth removed the tick that marked the answer from the choices "Choice 0" and "Choice 1" of problem '
-        "problem-1: the choices are built without it."
+        'Sparkth removed the tick that marks the choices "Choice 0" and "Choice 1" as correct in the storyboard from '
+        "problem problem-1: the choices are built without it."
     )
     assert [r.element_id for r in report.flags[0].references] == ["12.20", "12.21"]
+
+
+def test_a_tick_is_flagged_when_an_answer_key_gives_the_answer() -> None:
+    """R30, FC6: the tick is removed from the choice whoever the answer is cited from, and the author is told."""
+    data = _create_select_outline_data(True, False, False, source_id="12.30")
+    key = create_element("12.30", "The answer is choice 0.")
+
+    report = _get_report(data, _STEM, *_create_ticked_elements(True, False, False), key)
+
+    assert report.errors == ()
+    assert [f.kept_node_key for f in report.flags] == ["problem-1"]
+    assert 'the choice "Choice 0" as correct' in report.flags[0].message
+
+
+def test_a_ticked_problem_built_with_no_answer_has_the_missing_flag_and_the_tick_flag() -> None:
+    """R30, FC6: the problem is built unanswered, yet the tick it had is still removed and the author is told."""
+    data = _create_select_outline_data(False, False, False)
+
+    report = _get_report(data, _STEM, *_create_ticked_elements(True, False, False))
+
+    assert report.errors == ()
+    assert sorted(f.kind for f in report.flags) == [FlagKind.MISSING, FlagKind.UNSUPPORTED]
+
+
+def _get_tick_error(choice: int) -> str:
+    return (
+        f"Choice {choice} of problem problem-1 leaves out its tick: place the ticked choice whole, with its tick, "
+        "and Sparkth removes the tick."
+    )
+
+
+def test_a_ticked_choice_placed_without_its_tick_is_an_error_that_asks_for_the_whole_choice() -> None:
+    """R30, FC6: the clear answer is kept; the agent is asked to place the choice whole, not to drop the answer."""
+    data = _create_select_outline_data(True, False, False)
+    component = next(c for c in get_first_unit(data)["components"] if c["key"] == "problem-1")
+    component["problem"]["options"][0]["text"] = {"element_id": "12.20", "excerpt": "Choice 0"}
+
+    report = _get_report(data, _STEM, *_create_ticked_elements(True, False, False))
+
+    assert report.errors == (_get_tick_error(1),)
+
+
+def test_a_ticked_choice_placed_whole_raises_no_error() -> None:
+    """The positive control of the test above."""
+    data = _create_select_outline_data(True, False, False)
+
+    report = _get_report(data, _STEM, *_create_ticked_elements(True, False, False))
+
+    assert report.errors == ()
 
 
 def test_a_tick_on_every_choice_marks_no_answer_and_is_not_flagged() -> None:

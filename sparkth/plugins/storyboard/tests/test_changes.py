@@ -622,6 +622,35 @@ def test_a_tick_is_taken_out_of_a_dropdown_choice_too() -> None:
     assert built.text == "Carbon dioxide"
 
 
+def test_a_tick_is_taken_out_whoever_the_answer_is_cited_from() -> None:
+    """R30, FC6: the answer key gives the answer, and the tick must still not reach learners."""
+    first, elements = _create_ticked_option("✓ Carbon dioxide")
+    first["correct_source"] = create_reference_data("12.30")
+
+    built, _ = _get_options_built_from(first, [*elements, create_element("12.30", "The answer is the first.")])
+
+    assert (built.text, built.html, built.correct) == ("Carbon dioxide", "Carbon dioxide", True)
+
+
+def test_a_tick_is_taken_out_of_a_problem_built_with_no_answer() -> None:
+    """R30, FC6: a problem with no correct choice must not show the choice the storyboard ticked."""
+    first, elements = _create_ticked_option("✓ Carbon dioxide")
+    first.update({"correct": False, "correct_source": None})
+
+    built, _ = _get_options_built_from(first, elements)
+
+    assert (built.text, built.html, built.correct) == ("Carbon dioxide", "Carbon dioxide", False)
+
+
+def test_a_tick_is_taken_out_when_only_the_tick_is_cited_as_the_source() -> None:
+    first, elements = _create_ticked_option("✓ Carbon dioxide")
+    first["correct_source"] = {"element_id": "12.20", "excerpt": "✓"}
+
+    built, _ = _get_options_built_from(first, elements)
+
+    assert built.text == "Carbon dioxide"
+
+
 def test_a_tick_on_every_choice_stays_in_the_text() -> None:
     """R30: the positive control: a tick that marks no answer is text, kept as written."""
     first, elements = _create_ticked_option("✓ Carbon dioxide")

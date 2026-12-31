@@ -14,6 +14,7 @@ from sparkth.lib.log import get_logger
 from sparkth.lib.time_zone import get_time_zone_or_none
 from sparkth.plugins.storyboard.answer_marks import (
     get_answer_tick_indexes,
+    get_choice_indexes_leaving_out_tick,
     get_element_without_tick,
     get_marks_singling_out_answers,
     get_stem_kind_or_none,
@@ -1244,9 +1245,13 @@ def _get_select_components(context: _Context) -> list[ProblemComponent]:
 def _get_formatting_answer_error_or_none(component: ProblemComponent, context: _Context) -> str | None:
     """Get the error for a select problem whose correct choices its formatting does not single out.
 
-    The correct choices are checked when one of them cites its own text as the source. They must share a mark that no
-    other choice has. Formatting that singles out one choice gives a single select problem, unless the stem asks for
-    every correct choice; a stem that asks for one choice with several singled out is a contradiction.
+    The correct choices are checked when one of them cites its own text as the source.
+
+    - They must share a mark that no other choice has.
+    - Formatting that singles out one choice gives a single select problem, unless the stem asks for every correct
+      choice.
+    - A stem that asks for one choice with several singled out is a contradiction.
+    - A ticked choice placed as an excerpt that leaves out its tick must be placed whole.
 
     Args:
         component: The select problem component.
@@ -1264,6 +1269,12 @@ def _get_formatting_answer_error_or_none(component: ProblemComponent, context: _
             return (
                 f"The correct choices of problem {key} are cited from their own formatting and from other text: "
                 "cite the formatting of every correct choice, or the text that says which are correct."
+            )
+        leaving_out_tick = get_choice_indexes_leaving_out_tick(options, context.elements)
+        if leaving_out_tick:
+            return (
+                f"Choice {leaving_out_tick[0] + 1} of problem {key} leaves out its tick: place the ticked choice "
+                "whole, with its tick, and Sparkth removes the tick."
             )
         if not get_marks_singling_out_answers(options, context.elements):
             return (
@@ -1378,8 +1389,8 @@ def _get_answer_tick_flag_or_none(component: ProblemComponent, context: _Context
     many = len(indexes) > 1
     shown = f"{', '.join(names[:-1])} and {names[-1]}" if many else names[0]
     message = (
-        f"Sparkth removed the tick that marked the answer from the {'choices' if many else 'choice'} {shown} "
-        f"of problem {key}: the {'choices are' if many else 'choice is'} built without it."
+        f"Sparkth removed the tick that marks the {'choices' if many else 'choice'} {shown} as correct in the "
+        f"storyboard from problem {key}: the {'choices are' if many else 'choice is'} built without it."
     )
     references = [options[index].text for index in indexes]
     return _create_flag(FlagKind.UNSUPPORTED, message, references, kept_node_key=key)

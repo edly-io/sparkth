@@ -16,6 +16,7 @@ from sparkth.plugins.storyboard.lib.schemas import ElementReference, ProblemOpti
 from sparkth.plugins.storyboard.lib.types import StoryboardElement, TextRun
 from sparkth.plugins.storyboard.references import (
     get_element_or_raise,
+    get_excerpt_span,
     get_normalised_text,
     get_reference_text,
     get_referenced_element,
@@ -268,24 +269,47 @@ def is_marked_by_bold_or_underline(options: Sequence[ProblemOption], elements: M
 def get_answer_tick_indexes(options: Sequence[ProblemOption], elements: Mapping[str, StoryboardElement]) -> list[int]:
     """Get the position of each choice whose tick marks it as a correct answer.
 
-    A tick marks the answer when the answer comes from the choices' own formatting and no choice without the tick is
-    correct.
+    A tick marks the answer when some choices have it and others do not, whoever the answer is cited from. A tick that
+    every choice has says nothing about the answer.
 
     Args:
         options: The choices of a problem.
         elements: The elements by id.
 
     Returns:
-        The positions, in order; none when the tick marks no answer.
+        The positions of the ticked choices, in order; none when no choice is ticked or every choice is.
 
     Raises:
         ValueError: A choice's element is unknown or its excerpt is not in its text.
     """
-    if not any(is_answer_from_formatting(option, elements) for option in options):
-        return []
-    if _TICK_MARK not in get_marks_singling_out_answers(options, elements):
-        return []
-    return [index for index, mark in enumerate(_get_option_marks(options, elements)) if _TICK_MARK in mark]
+    ticked = [index for index, marks in enumerate(_get_option_marks(options, elements)) if _TICK_MARK in marks]
+    return [] if len(ticked) == len(options) else ticked
+
+
+def get_choice_indexes_leaving_out_tick(
+    options: Sequence[ProblemOption], elements: Mapping[str, StoryboardElement]
+) -> list[int]:
+    """Get the position of each choice that is placed as an excerpt that leaves out the tick before it.
+
+    Args:
+        options: The choices of a problem.
+        elements: The elements by id.
+
+    Returns:
+        The positions, in order; none when every choice is placed whole or its excerpt has other text before it.
+
+    Raises:
+        ValueError: A choice's element is unknown or its excerpt is not in its text.
+    """
+    indexes = []
+    for index, option in enumerate(options):
+        if option.text.excerpt is None:
+            continue
+        text = get_reference_text(ElementReference(element_id=option.text.element_id), elements)
+        span = get_excerpt_span(text, option.text.excerpt)
+        if span is not None and text[: span[0]].strip().rstrip("\ufe0f") in _TICKS:
+            indexes.append(index)
+    return indexes
 
 
 def _get_runs_without_tick(runs: tuple[TextRun, ...]) -> tuple[TextRun, ...]:

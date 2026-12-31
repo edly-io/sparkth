@@ -5,6 +5,7 @@ import pytest
 from sparkth.plugins.storyboard.answer_marks import (
     get_answer_marks,
     get_answer_tick_indexes,
+    get_choice_indexes_leaving_out_tick,
     get_element_without_tick,
     get_elements_without_answer_marks,
     get_marked_text_color_or_none,
@@ -250,12 +251,45 @@ def test_a_tick_on_every_choice_marks_no_answer() -> None:
     assert get_answer_tick_indexes(options, elements) == []
 
 
-def test_a_tick_is_not_an_answer_mark_when_the_answer_is_cited_from_other_text() -> None:
-    """R30: the positive control of the tests above: a ticked choice whose answer an answer key gives keeps its tick."""
+def test_a_tick_is_found_whoever_the_answer_is_cited_from() -> None:
+    """R30, FC6: what leaks is the tick, so a ticked choice is listed when an answer key is cited."""
     options, elements = _create_ticked_options(True, False)
     options[0] = _create_option("1.1", "1.3")
 
-    assert get_answer_tick_indexes(options, elements) == []
+    assert get_answer_tick_indexes(options, elements) == [0]
+
+
+def test_a_tick_is_found_when_the_problem_has_no_correct_choice() -> None:
+    """R30, FC6: a problem built with no answer must not show which choice the storyboard ticked."""
+    options, elements = _create_ticked_options(True, False)
+    options[0] = _create_option("1.1", None)
+
+    assert get_answer_tick_indexes(options, elements) == [0]
+
+
+def test_a_tick_is_found_when_only_the_tick_is_cited_as_the_source() -> None:
+    """R30, FC6: the excerpt "✓" is not the choice's text, yet the ticked choice is still found."""
+    options, elements = _create_ticked_options(True, False)
+    options[0] = _create_option("1.1", "1.1", None, "✓")
+
+    assert get_answer_tick_indexes(options, elements) == [0]
+
+
+def test_a_choice_placed_without_its_tick_is_found_when_the_tick_comes_before_the_excerpt() -> None:
+    """R30, F6: a ticked choice placed as an excerpt that leaves out its tick is named, so the agent places it whole."""
+    options, elements = _create_ticked_options(True, False)
+    options[0] = _create_option("1.1", "1.1", "Choice 1")
+
+    assert get_choice_indexes_leaving_out_tick(options, elements) == [0]
+
+
+def test_a_choice_placed_whole_or_with_text_before_its_excerpt_does_not_leave_out_a_tick() -> None:
+    """R30, F6: the positive control of the test above."""
+    options, elements = _create_ticked_options(True, False)
+    elements["1.2"] = create_element("1.2", "Is Choice 1 right?")
+    whole = [options[0], _create_option("1.2", None, "Choice 1")]
+
+    assert get_choice_indexes_leaving_out_tick(whole, elements) == []
 
 
 def test_an_element_without_its_tick_keeps_its_text_and_styles() -> None:
