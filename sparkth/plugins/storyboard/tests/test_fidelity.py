@@ -352,6 +352,38 @@ def test_a_cited_date_whose_month_the_source_writes_as_a_name_an_abbreviation_or
     assert _get_report(data, storyboards=[_create_storyboard_dating(written)]).errors == ()
 
 
+def test_a_cited_date_in_iso_form_with_its_day_and_month_swapped_is_an_error() -> None:
+    data = create_outline_data()
+    data["sections"][0]["start"]["value"] = "2026-01-03"
+    storyboard = _create_storyboard_dating("Week 1 starts on 2026-03-01.")
+
+    assert _get_report(data, storyboards=[storyboard]).errors == ("2026-01-03 is not written in element 12.6.",)
+
+
+def test_a_cited_date_alone_whose_source_writes_one_time_is_an_error_that_asks_for_that_time() -> None:
+    data = create_outline_data()
+    data["sections"][0]["start"]["value"] = "2026-03-01"
+    storyboard = _create_storyboard_dating("Due on 1 March 2026, 11:59 PM.")
+
+    errors = _get_report(data, storyboards=[storyboard]).errors
+
+    assert len(errors) == 1
+    assert "2026-03-01 gives only the date, but element 12.6 writes the time 23:59" in errors[0]
+    assert "give the date and that time" in errors[0]
+
+
+def test_a_cited_date_alone_is_not_an_error_when_its_source_writes_no_time_or_two_times() -> None:
+    """The positive control: no time to give, or two times so that none can be told to belong to the date."""
+    data = create_outline_data()
+    data["sections"][0]["start"]["value"] = "2026-03-01"
+
+    for written in (
+        "Week 1 starts on 1 March 2026.",
+        "Opens 1 March 2026 at 9:00 AM and closes 8 March 2026 at 5:00 PM.",
+    ):
+        assert _get_report(data, storyboards=[_create_storyboard_dating(written)]).errors == ()
+
+
 def test_a_cited_date_whose_numbers_the_source_writes_apart_from_a_date_is_an_error() -> None:
     data = create_outline_data()
     data["sections"][0]["start"]["value"] = "2026-07-06"
@@ -1149,6 +1181,27 @@ def test_an_input_problem_without_an_answer_is_flagged_and_kept() -> None:
     assert report.flags[0].message == (
         "The problem p has no answer in the storyboard: Sparkth builds its question as text; add the answer in Studio."
     )
+
+
+def test_the_settings_a_text_build_drops_are_named_in_the_flag_of_a_problem_with_no_answer() -> None:
+    data = create_outline_data()
+    problem = {
+        "kind": "text_input",
+        "stem": [create_reference_data("12.7")],
+        "weight": {"value": 2, "source": create_reference_data("12.9")},
+        "attempts": {"value": 3, "source": create_reference_data("12.9")},
+        "show_answer": {"value": "after_attempt", "source": create_reference_data("12.9")},
+    }
+    _use_problem(data, {"key": "p", "type": "problem", "problem": problem})
+
+    report = _get_report(data, create_element("12.7", "Name the gas."), create_element("12.9", "Worth 2, 3 tries."))
+
+    assert [f.message for f in report.flags] == [
+        "The problem p has no answer in the storyboard: Sparkth builds its question as text without its weight, "
+        "attempts and show-answer setting; add the answer and set them in Studio: "
+        "weight 2, attempts 3, show answer after_attempt."
+    ]
+    assert [r.element_id for r in report.flags[0].references] == ["12.7", "12.9", "12.9", "12.9"]
 
 
 def test_a_text_input_problem_with_an_answer_is_not_flagged() -> None:

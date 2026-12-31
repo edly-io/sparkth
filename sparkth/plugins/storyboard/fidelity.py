@@ -16,6 +16,7 @@ from sparkth.plugins.storyboard.changes import create_resolved_problem
 from sparkth.plugins.storyboard.dates import (
     END_OF_DAY,
     START_OF_DAY,
+    get_only_time_written_or_none,
     get_zoned_date_or_none,
     is_date_written,
     is_time_written,
@@ -513,7 +514,8 @@ def _get_shown_value(model: CitedText | CitedNumber | CitedDate) -> str:
 def _get_cited_value_errors(context: _Context) -> list[str]:
     """Get an error for each cited text, number or date that its source does not write.
 
-    A date and time is also an error when its source writes the date but not the hour and minute.
+    A date and time is also an error when its source writes the date but not the hour and minute, and a date alone is
+    an error when its source writes exactly one time.
     The show-answer rule and the pacing are the only cited values left to the preview, because their wording in a
     storyboard cannot be listed.
 
@@ -536,6 +538,13 @@ def _get_cited_value_errors(context: _Context) -> list[str]:
             errors.append(
                 f"The time of {_get_shown_value(model)} is not written in element {model.source.element_id}: "
                 "give only the date when the storyboard writes no time."
+            )
+        elif (
+            isinstance(model, CitedDate) and (written := get_only_time_written_or_none(model.value, source)) is not None
+        ):
+            errors.append(
+                f"{_get_shown_value(model)} gives only the date, but element {model.source.element_id} writes the "
+                f"time {written:%H:%M}: give the date and that time."
             )
     return errors
 
@@ -1023,7 +1032,9 @@ def _get_problem_flags(
     flags: list[StoryboardFlag] = []
     if key not in left_out:
         flags.extend(_get_unanswered_select_flags(component))
-        flags.extend(_get_ungradable_problem_flags(component, context) or _get_unanswered_input_flags(component))
+        flags.extend(
+            _get_ungradable_problem_flags(component, context) or _get_unanswered_input_flags(component, context)
+        )
     images = [reference for reference in _get_problem_references(problem) if _holds_image(reference, context.elements)]
     if problem.kind == ProblemKind.DRAG_AND_DROP and images:
         message = f"Images in the drag and drop problem {key} are not supported yet: Sparkth leaves it out."
@@ -1050,23 +1061,28 @@ def _get_unanswered_select_flags(component: ProblemComponent) -> list[Storyboard
     return [_create_flag(FlagKind.MISSING, message, problem.stem, kept_node_key=key)]
 
 
-def _get_unanswered_input_flags(component: ProblemComponent) -> list[StoryboardFlag]:
-    """Get the flag for an input problem with no answer.
+def _get_unanswered_input_flags(component: ProblemComponent, context: _Context) -> list[StoryboardFlag]:
+    """Get the flag for an input problem with no answer, which names the settings the text build drops.
 
     Args:
         component: The outline component.
+        context: What the rules read.
 
     Returns:
         The flag, which keeps the component; nothing when the problem has an answer or is not an input problem.
     """
-    problem, key = component.problem, component.key
-    if problem.kind not in _INPUT_KINDS or problem.answers:
+    spec, key = component.problem, component.key
+    if spec.kind not in _INPUT_KINDS or spec.answers:
         return []
-    message = (
-        f"The problem {key} has no answer in the storyboard: "
-        "Sparkth builds its question as text; add the answer in Studio."
-    )
-    return [_create_flag(FlagKind.MISSING, message, problem.stem, kept_node_key=key)]
+    message = f"The problem {key} has no answer in the storyboard: Sparkth builds its question as text"
+    problem = _get_resolved_problem_or_none(component, context)
+    parts = [] if problem is None else _get_lost_parts(problem)
+    if not parts:
+        return [_create_flag(FlagKind.MISSING, f"{message}; add the answer in Studio.", spec.stem, kept_node_key=key)]
+    lost = _get_lost_names(parts)
+    shown = _get_lost_values(parts)
+    message = f"{message} without its {lost}; add the answer and set them in Studio: {shown}."
+    return [_create_flag(FlagKind.MISSING, message, [*spec.stem, *_get_lost_references(spec)], kept_node_key=key)]
 
 
 def _get_lost_parts(problem: ResolvedProblem) -> list[tuple[str, str | None]]:
@@ -1106,6 +1122,49 @@ def _get_lost_references(spec: ProblemSpec) -> list[ElementReference]:
     return references + [part.source for part in cited if part is not None]
 
 
+def _get_lost_names(parts: list[tuple[str, str | None]]) -> str:
+    """Get the names of the parts a text build drops, as one phrase.
+
+    Args:
+        parts: The parts, each with its name and the quoted value.
+
+    Returns:
+        The names joined with commas and a final "and".
+    """
+    names = [name for name, _ in parts]
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def _get_lost_values(parts: list[tuple[str, str | None]]) -> str:
+    """Get the quoted values of the parts a text build drops, as the author reads them.
+
+    Args:
+        parts: The parts, each with its name and the quoted value.
+
+    Returns:
+        The values joined with commas, leaving out a part that has none.
+    """
+    return ", ".join(value for _, value in parts if value is not None)
+
+
+def _get_resolved_problem_or_none(component: ProblemComponent, context: _Context) -> ResolvedProblem | None:
+    """Get a problem component as the course writer reads it, with its text from the storyboard.
+
+    Args:
+        component: The outline component.
+        context: What the rules read.
+
+    Returns:
+        The resolved problem, or None when it cannot be read.
+    """
+    try:
+        return create_resolved_problem(component.problem, context.elements)
+    except ValueError as err:
+        # An unknown element, a bad excerpt or text the LMS cannot store has its own rule.
+        logger.warning("Fidelity check: problem %s cannot be read to resolve its text: %s", component.key, err)
+        return None
+
+
 def _get_ungradable_problem_flags(component: ProblemComponent, context: _Context) -> list[StoryboardFlag]:
     """Get the flag for a problem the course writer cannot grade, which it builds as text without its answers.
 
@@ -1119,21 +1178,15 @@ def _get_ungradable_problem_flags(component: ProblemComponent, context: _Context
     Returns:
         The flag, which quotes the reason and every part the text build drops; nothing when the writer can grade it.
     """
-    try:
-        problem = create_resolved_problem(component.problem, context.elements)
-    except ValueError as err:
-        # An unknown element, a bad excerpt or text the LMS cannot store has its own rule.
-        logger.warning(
-            "Fidelity check: problem %s cannot be read to ask the writer if it grades: %s", component.key, err
-        )
+    problem = _get_resolved_problem_or_none(component, context)
+    if problem is None:
         return []
     reason = context.writer.get_ungradable_reason_or_none(problem)
     if reason is None or not (problem.answers or problem.tolerance is not None):
         return []
     parts = _get_lost_parts(problem)
-    names = [name for name, _ in parts]
-    lost = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
-    shown = ", ".join(value for _, value in parts if value is not None)
+    lost = _get_lost_names(parts)
+    shown = _get_lost_values(parts)
     message = (
         f"The problem {component.key} cannot be graded: {reason}. "
         f"Sparkth builds its question as text without its {lost}; add them in Studio: {shown}."

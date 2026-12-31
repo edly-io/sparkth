@@ -79,6 +79,9 @@ def _get_month_of_word_or_none(word: str) -> int | None:
 def _get_months_written(text: str, year: int) -> set[int]:
     """Get the months a text writes, as a name, an abbreviation, or as a number in a date that holds the year.
 
+    A numeric date that starts with the year is read as year, month, day. Any other numeric date may hold the month
+    in either of its two other numbers.
+
     Args:
         text: The text.
         year: The year the date is in, to tell which numbers of a numeric date are not the year.
@@ -89,7 +92,10 @@ def _get_months_written(text: str, year: int) -> set[int]:
     months = {_get_month_of_word_or_none(word) for word in _WORD.findall(text.lower())}
     for match in _NUMERIC_DATE.findall(text):
         numbers = [int(number) for number in match]
-        if year in numbers:
+        if len(match[0]) == 4:
+            # A date in ISO form is read strictly as year, month, day.
+            months.add(numbers[1] if numbers[0] == year and 1 <= numbers[1] <= 12 else None)
+        elif year in numbers:
             numbers.remove(year)
             months.update(number for number in numbers if 1 <= number <= 12)
     return {month for month in months if month is not None}
@@ -123,6 +129,23 @@ def is_time_written(value: date, text: str) -> bool:
         True when the value has no time, or the text writes its hour and minute in 12-hour or 24-hour form.
     """
     return not isinstance(value, datetime) or (value.hour, value.minute) in _get_times_written(text)
+
+
+def get_only_time_written_or_none(value: date, text: str) -> time | None:
+    """Get the one time a text writes, for a date that is given without a time.
+
+    Args:
+        value: The date, or a date and time.
+        text: The text.
+
+    Returns:
+        The time when the value is a date alone and the text writes exactly one time; otherwise None.
+    """
+    written = _get_times_written(text)
+    if isinstance(value, datetime) or len(written) != 1:
+        return None
+    hour, minute = next(iter(written))
+    return time(hour, minute)
 
 
 def get_zoned_date_or_none(value: date, time_of_day: time, time_zone: ZoneInfo | None) -> datetime | None:

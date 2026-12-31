@@ -82,6 +82,7 @@ class StubSource:
         error: An exception every read raises, or None.
         extra_elements: Elements that follow the plants storyboard's own.
         suggestions: The unaccepted suggestions every read reports.
+        start_sentence: The text of the sentence that dates the first section, or None to keep the storyboard's own.
         fetched: The element id of each file fetched.
         file_error: An exception every file fetch raises, or None.
     """
@@ -93,6 +94,7 @@ class StubSource:
         self.error: Exception | None = None
         self.extra_elements: tuple[StoryboardElement, ...] = ()
         self.suggestions = 0
+        self.start_sentence: str | None = None
 
     async def get_storyboard(self, external_id: str, document_id: int) -> Storyboard:
         """Get the plants storyboard at the current revision, or raise the set error."""
@@ -101,9 +103,13 @@ class StubSource:
         storyboard = create_storyboard(
             *self.extra_elements, document_id=document_id, unaccepted_suggestions=self.suggestions
         )
-        return Storyboard(
-            document_id, storyboard.title, self.revision, storyboard.elements, storyboard.unaccepted_suggestions
+        elements = tuple(
+            create_element(e.id, self.start_sentence)
+            if self.start_sentence is not None and e.id == f"{document_id}.6"
+            else e
+            for e in storyboard.elements
         )
+        return Storyboard(document_id, storyboard.title, self.revision, elements, storyboard.unaccepted_suggestions)
 
     async def get_course_file(self, element: StoryboardElement) -> CourseFile:
         """Get a small image file of the element, or raise the set error."""
@@ -435,12 +441,15 @@ async def test_checking_saves_a_create_change_set_and_returns_its_flags(
 
 
 @pytest.mark.usefixtures("stub_reader", "course_writer")
-async def test_checking_reads_a_date_without_a_time_zone_in_the_zone_the_turn_names(session: AsyncSession) -> None:
+async def test_checking_reads_a_date_without_a_time_zone_in_the_zone_the_turn_names(
+    session: AsyncSession, source: StubSource
+) -> None:
     """The date gets its time, in the turn's zone, the zone is kept on the outline and the flag shows the value set."""
     document_id = await attach_storyboard(session)
+    source.start_sentence = "Week 1 starts on 1 March 2026."
     bind_user_time_zone("Asia/Karachi")
 
-    reply = await storyboard_check_outline(create_checked_outline(document_id, start="2026-03-01"))
+    reply = await storyboard_check_outline(create_checked_outline(document_id, "2026-03-01"))
 
     change_set = (await session.exec(select(StoryboardChangeSet))).one()
     assert change_set.outline["author_time_zone"] == "Asia/Karachi"
@@ -455,12 +464,13 @@ async def test_checking_reads_a_date_without_a_time_zone_in_the_zone_the_turn_na
 
 @pytest.mark.usefixtures("stub_reader", "course_writer")
 async def test_checking_leaves_a_date_without_a_time_zone_unset_when_the_turn_names_no_zone(
-    session: AsyncSession,
+    session: AsyncSession, source: StubSource
 ) -> None:
     """Without a zone the date is left out of the change and flagged as having none."""
     document_id = await attach_storyboard(session)
+    source.start_sentence = "Week 1 starts on 1 March 2026."
 
-    reply = await storyboard_check_outline(create_checked_outline(document_id, start="2026-03-01"))
+    reply = await storyboard_check_outline(create_checked_outline(document_id, "2026-03-01"))
 
     change_set = (await session.exec(select(StoryboardChangeSet))).one()
     assert change_set.outline["author_time_zone"] is None
@@ -470,10 +480,13 @@ async def test_checking_leaves_a_date_without_a_time_zone_unset_when_the_turn_na
 
 
 @pytest.mark.usefixtures("stub_reader", "course_writer")
-async def test_checking_ignores_a_time_zone_the_agent_writes_into_the_outline(session: AsyncSession) -> None:
+async def test_checking_ignores_a_time_zone_the_agent_writes_into_the_outline(
+    session: AsyncSession, source: StubSource
+) -> None:
     """The zone comes from the turn, so one the agent supplies is replaced, and dropped when the turn has none."""
     document_id = await attach_storyboard(session)
-    outline = create_checked_outline(document_id, start="2026-03-01", author_time_zone="Pacific/Auckland")
+    source.start_sentence = "Week 1 starts on 1 March 2026."
+    outline = create_checked_outline(document_id, "2026-03-01", author_time_zone="Pacific/Auckland")
     bind_user_time_zone("Asia/Karachi")
 
     await storyboard_check_outline(outline)  # positive control: the turn's zone is used

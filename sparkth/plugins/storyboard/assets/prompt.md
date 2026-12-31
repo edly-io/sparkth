@@ -15,6 +15,7 @@ learners cannot see.
   and flag it.
 - Cite the element that states each correct answer, grading value, date and setting. Never guess a value that no
   element states.
+- Give only the date when the storyboard writes a date with no time.
 
 #### How to tell content from instructions
 

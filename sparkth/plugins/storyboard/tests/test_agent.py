@@ -286,6 +286,10 @@ def test_the_prompt_never_flags_numbering_the_course_does_not_keep() -> None:
     assert "Never flag a heading or list number that the course does not keep." in _get_prompt()
 
 
+def test_the_prompt_asks_for_the_date_alone_when_the_storyboard_writes_no_time() -> None:
+    assert "Give only the date when the storyboard writes a date with no time." in _get_prompt()
+
+
 def test_the_prompt_gives_the_order_rule_one_home() -> None:
     prompt = _get_prompt()
 
