@@ -1253,8 +1253,8 @@ async def test_a_grader_studio_stored_with_another_weight_is_reported_as_differs
     assert applied[-1].message == "Studio changed graders"
 
 
-def get_unit_changes_with(problem: ResolvedProblem, title: str = "Notebook") -> list[CourseChange]:
-    """Get the unit changes followed by one problem change holding ``problem``."""
+def create_unit_changes_with(problem: ResolvedProblem, title: str = "Notebook") -> list[CourseChange]:
+    """Create the unit changes followed by one problem change holding ``problem``."""
     return [*create_unit_changes(), create_change(CourseNodeKind.PROBLEM, "o1", "u1", title=title, problem=problem)]
 
 
@@ -1262,7 +1262,7 @@ async def test_an_open_response_is_written_as_an_openassessment_block(studio: Fa
     """FC5, FC8: one openassessment block with its fields in one request, nothing published, not verified."""
     problem = create_open_response_problem()
 
-    applied = await apply_openedx_changes(KEY, get_unit_changes_with(problem), [])
+    applied = await apply_openedx_changes(KEY, create_unit_changes_with(problem), [])
 
     expected = get_open_response_metadata(problem, "Notebook")
     locator = applied[3].locator or ""
@@ -1293,7 +1293,7 @@ async def test_a_refused_open_response_fails_its_change_alone(studio: FakeStudio
     steps = [ResolvedAssessmentStep(kind=AssessmentStepKind.SELF, start=create_date(20), due=create_date(15))]
     refused = create_open_response_problem(steps=steps, submission_due=None)
     changes = [
-        *get_unit_changes_with(refused),
+        *create_unit_changes_with(refused),
         create_change(CourseNodeKind.PROBLEM, "p1", "u1", title="Check", problem=create_outline_problem()),
     ]
 
