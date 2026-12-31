@@ -362,7 +362,11 @@ async def _apply_problem(change: CourseChange, run: _Run) -> _Written:
     if change.problem is None:
         raise ValueError(f"The problem {change.node_key} has no problem")
     title = change.title or "Problem"
-    if get_ungradable_reason_or_none(change.problem) is not None:
+    reason = get_ungradable_reason_or_none(change.problem)
+    if reason is not None:
+        logger.info(
+            "Open edX course writer: problem %s of %s is written as text: %s", change.node_key, run.course_key, reason
+        )
         return await _write_problem_as_text(change, run, change.problem, title)
     if change.problem.kind in OLX_PROBLEM_KINDS:
         return await _write_olx_problem(change, run, change.problem, title)
@@ -664,6 +668,8 @@ async def apply_openedx_changes(
     go on; nothing is published. The files hold image bytes the caller fetched for this call; none is kept.
 
     - A text or video becomes a raw html component, with each image placeholder replaced by its static path.
+    - A problem capa cannot grade becomes a raw html component holding its question, hints and explanation; its
+      answers and grading settings are not written.
     - A drag and drop problem cannot be read back, so it is reported applied with a "not verified" message.
     - A block Studio changed is reported as differing, with the fingerprint of what Studio holds.
 

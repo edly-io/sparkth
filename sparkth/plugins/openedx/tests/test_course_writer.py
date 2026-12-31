@@ -1,5 +1,6 @@
 """The Open edX course writer, against a recorded fake Studio."""
 
+import logging
 import urllib.parse
 from collections.abc import Callable, Generator
 from dataclasses import dataclass
@@ -404,6 +405,37 @@ async def test_an_input_problem_without_an_answer_is_written_as_html_holding_its
     assert [(r.body or {})["category"] for r in studio.find_creations()][-1] == "html"
     assert block["data"] == "<p>Name it.</p><p>Hint</p><p>Why</p>"
     assert block["metadata"] == {"display_name": "Name", "editor": "raw"}
+
+
+async def test_a_problem_written_as_text_logs_the_reason_naming_the_block_and_the_course(
+    studio: FakeStudio, caplog: pytest.LogCaptureFixture
+) -> None:
+    problem = create_problem(ProblemKind.TEXT_INPUT)
+    changes = [
+        *create_unit_changes(),
+        create_change(CourseNodeKind.PROBLEM, "p1", "u1", title="Name", problem=problem),
+    ]
+
+    with caplog.at_level(logging.INFO, logger="sparkth.plugins.openedx.course_writer"):
+        await apply_openedx_changes(KEY, changes, [])
+
+    assert f"problem p1 of {KEY} is written as text: it has no answer" in caplog.text
+
+
+async def test_a_problem_written_as_a_problem_logs_no_reason(
+    studio: FakeStudio, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Positive control of the test above: giving one answer is the only difference."""
+    problem = create_problem(ProblemKind.TEXT_INPUT, answers=["x"])
+    changes = [
+        *create_unit_changes(),
+        create_change(CourseNodeKind.PROBLEM, "p1", "u1", title="Name", problem=problem),
+    ]
+
+    with caplog.at_level(logging.INFO, logger="sparkth.plugins.openedx.course_writer"):
+        await apply_openedx_changes(KEY, changes, [])
+
+    assert "is written as text" not in caplog.text
 
 
 async def test_a_numerical_problem_with_an_answer_that_is_not_a_number_is_written_as_html(
@@ -1068,11 +1100,16 @@ async def test_a_block_is_refused_under_a_parent_of_the_wrong_kind(
     assert len(studio.find_creations()) == len(changes) - 1
 
 
-async def test_an_image_in_a_problem_becomes_its_static_path(studio: FakeStudio) -> None:
+@pytest.mark.parametrize(
+    ("kind", "options", "category"),
+    [(ProblemKind.SINGLE_SELECT, [("Light", True, None)], "problem"), (ProblemKind.TEXT_INPUT, [], "html")],
+    ids=["written-as-a-problem", "written-as-text"],
+)
+async def test_an_image_in_a_problem_becomes_its_static_path(
+    studio: FakeStudio, kind: ProblemKind, options: list[tuple[str, bool, str | None]], category: str
+) -> None:
     file = CourseFile("12.4", "diagram.png", "image/png", b"png")
-    problem = create_problem(
-        ProblemKind.SINGLE_SELECT, [("Light", True, None)], stem_html=f'<p><img src="{file.placeholder}"/></p>'
-    )
+    problem = create_problem(kind, options, stem_html=f'<p><img src="{file.placeholder}"/></p>')
     changes = [
         *create_unit_changes(),
         create_change(CourseNodeKind.PROBLEM, "p1", "u1", title="Check", problem=problem, files=["12.4"]),
@@ -1084,6 +1121,7 @@ async def test_an_image_in_a_problem_becomes_its_static_path(studio: FakeStudio)
     assert "/static/diagram.png" in data
     assert "sparkth-file" not in data
     assert applied[3].status == AppliedChangeStatus.APPLIED
+    assert [(r.body or {})["category"] for r in studio.find_creations()][-1] == category
 
 
 @pytest.mark.parametrize("kind", [CourseNodeKind.TEXT, CourseNodeKind.PROBLEM])
