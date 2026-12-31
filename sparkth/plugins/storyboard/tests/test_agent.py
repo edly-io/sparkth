@@ -1,0 +1,220 @@
+from typing import cast
+
+import pytest
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from sparkth.core.models.plugin import UserPluginPreference
+from sparkth.lib.auth import bind_current_user_id
+from sparkth.lib.plugins import PluginAccess, get_caller_plugin_access
+from sparkth.lib.testing import create_plugin, make_user
+from sparkth.plugins.compose.lib.hooks import enabled_agents
+from sparkth.plugins.storyboard.agent import RESULT_TEXT_LIMIT, STORYBOARD_AGENT, get_storyboard_result_text
+from sparkth.plugins.storyboard.constants import STORYBOARD_PLUGIN_NAME
+from sparkth.plugins.storyboard.lib.schemas import FailedNode, StoryboardResult
+from sparkth.plugins.storyboard.plugin import StoryboardPlugin
+
+pytestmark = pytest.mark.usefixtures("default_user_roles")
+
+COURSE_KEY = "course-v1:Org+N1+2027"
+
+
+def create_created_result(**fields: object) -> StoryboardResult:
+    """Create the result of a course of 2 sections, 4 subsections, 9 units and 20 components."""
+    values: dict[str, object] = {
+        "course_key": COURSE_KEY,
+        "studio_url": f"https://studio.example/course/{COURSE_KEY}",
+        "sections": 2,
+        "subsections": 4,
+        "units": 9,
+        "components": 20,
+    }
+    return StoryboardResult.model_validate(values | fields)
+
+
+def test_the_plugin_contributes_the_storyboard_agent_once() -> None:
+    plugin = StoryboardPlugin()
+
+    assert enabled_agents(PluginAccess(frozenset(), None)).count(STORYBOARD_AGENT) == 1
+    assert plugin.name == STORYBOARD_PLUGIN_NAME
+
+
+async def test_the_agent_is_not_offered_when_the_author_switched_its_plugin_off(session: AsyncSession) -> None:
+    plugin = StoryboardPlugin()
+    row = await create_plugin(session, STORYBOARD_PLUGIN_NAME)
+    user = await make_user(session, "author")
+    assert user.id == 1  # the roles fixture grants user 1
+    bind_current_user_id(user.id)
+    assert STORYBOARD_AGENT in enabled_agents(await get_caller_plugin_access(session))  # positive control
+
+    session.add(UserPluginPreference(user_id=user.id, plugin_id=cast(int, row.id), enabled=False))
+    await session.commit()
+
+    assert STORYBOARD_AGENT not in enabled_agents(await get_caller_plugin_access(session))
+    assert plugin.name == STORYBOARD_PLUGIN_NAME
+
+
+def test_the_planner_is_told_the_agent_reads_documents_listed_as_storyboards() -> None:
+    assert "documents listed as storyboards" in STORYBOARD_AGENT.description
+
+
+def test_the_description_claims_a_pasted_link_even_next_to_attached_storyboards() -> None:
+    assert "with or without attached storyboards" in STORYBOARD_AGENT.description
+
+
+def test_a_created_course_is_described_in_a_few_words() -> None:
+    text = get_storyboard_result_text(create_created_result())
+
+    assert text.startswith(f"Created {COURSE_KEY} as an unpublished, staff-only draft: 2 sections, 4 subsections")
+    assert "9 units, 20 components. Studio: https://studio.example/course/" in text
+    assert text.endswith(" The author publishes it in Studio.")
+    assert "Not created" not in text
+
+
+def test_what_was_not_created_changed_or_unverified_is_named() -> None:
+    text = get_storyboard_result_text(
+        create_created_result(
+            not_created=[FailedNode(key="problem-3", reason="The problem problem-3 was not built: no answer.")],
+            differs=["unit-2"],
+            not_verified=["problem-1", "problem-2"],
+            open_flags=[{"kind": "missing", "message": "No end date."}],
+        )
+    )
+
+    assert " Not created: problem-3: The problem problem-3 was not built: no answer." in text
+    assert " Changed by Studio: unit-2." in text
+    assert " Not verified: problem-1, problem-2." in text
+    assert " 1 flagged items were left out for the author to resolve." in text
+
+
+def test_the_description_of_a_result_fits_the_planners_tail() -> None:
+    keys = [f"problem-{number}" for number in range(200)]
+    failed = [FailedNode(key=key, reason="No answer.") for key in keys]
+
+    text = get_storyboard_result_text(create_created_result(not_created=failed, differs=keys, not_verified=keys))
+
+    assert len(text) <= RESULT_TEXT_LIMIT
+    assert "problem-0" in text
+    assert " more." in text
+    assert text.endswith(" The author publishes it in Studio.")
+
+
+def test_a_failed_block_is_named_with_its_reason_beside_the_other_lists() -> None:
+    reason = "The problem problem-3 was not built: " + "x" * 110
+    text = get_storyboard_result_text(
+        create_created_result(
+            not_created=[FailedNode(key="problem-3", reason=reason)], differs=["unit-2"], not_verified=["problem-1"]
+        )
+    )
+
+    assert f" Not created: problem-3: {reason}." in text
+    assert " Changed by Studio: unit-2. Not verified: problem-1." in text
+    assert " items" not in text
+
+
+def test_a_failed_block_is_named_even_when_its_reason_does_not_fit() -> None:
+    long_reason = "y" * 590
+    text = get_storyboard_result_text(
+        create_created_result(not_created=[FailedNode(key="problem-3", reason=long_reason)], differs=["unit-2"])
+    )
+
+    assert " Not created: problem-3." in text
+    assert long_reason not in text
+    assert len(text) <= RESULT_TEXT_LIMIT
+
+
+def test_a_long_list_never_hides_every_key_while_one_fits() -> None:
+    keys = [f"a-rather-long-block-key-number-{number}" for number in range(200)]
+
+    text = get_storyboard_result_text(create_created_result(not_created=[FailedNode(key=key) for key in keys]))
+
+    assert "a-rather-long-block-key-number-0" in text
+    assert " items" not in text
+
+
+def test_what_one_list_leaves_unused_goes_to_the_next() -> None:
+    keys = [f"problem-{number}" for number in range(200)]
+
+    text = get_storyboard_result_text(create_created_result(differs=["unit-2"], not_verified=keys))
+
+    assert " Changed by Studio: unit-2. Not verified: problem-0, problem-1, problem-2" in text
+    assert len(text) > RESULT_TEXT_LIMIT - 120
+
+
+def test_a_missing_course_identity_asks_the_planner_to_ask_the_author() -> None:
+    text = get_storyboard_result_text(StoryboardResult(missing_course_identity=["org", "run"]))
+
+    assert "ask the author for the course's organisation, run" in text
+    assert "hand the request back to this agent" in text
+
+
+def test_an_lms_without_a_writer_is_refused_naming_the_supported_lms() -> None:
+    text = get_storyboard_result_text(StoryboardResult(requested_lms="Moodle", supported_lms=["Open edX"]))
+
+    assert "can't be built in Moodle yet. They can be built in: Open edX." in text
+
+
+def test_an_lms_without_a_writer_and_none_usable_says_so() -> None:
+    text = get_storyboard_result_text(StoryboardResult(requested_lms="Moodle"))
+
+    assert "They can be built in: no LMS the author can use." in text
+
+
+def test_several_usable_lms_make_the_planner_ask_which_one() -> None:
+    assert "which LMS" in get_storyboard_result_text(StoryboardResult(supported_lms=["Open edX", "Canvas"]))
+
+
+def test_no_attached_storyboard_asks_for_the_links_through_create_from_storyboard() -> None:
+    assert "Create from storyboard" in get_storyboard_result_text(StoryboardResult(needs_attached_storyboards=True))
+
+
+def test_an_update_request_is_told_to_wait_for_a_later_phase() -> None:
+    assert "comes in a later phase" in get_storyboard_result_text(StoryboardResult(update_requested=True))
+
+
+def test_a_problem_the_agent_reports_reaches_the_planner() -> None:
+    text = get_storyboard_result_text(StoryboardResult(problem="Google Docs is not connected."))
+
+    assert text == "No course was created: Google Docs is not connected."
+
+
+def test_an_empty_result_says_no_course_was_created() -> None:
+    assert get_storyboard_result_text(StoryboardResult()) == "No course was created."
+
+
+def test_the_prompt_never_switches_lms_on_its_own() -> None:
+    assert "never switch LMS on your own" in STORYBOARD_AGENT.prompt
+
+
+def test_the_prompt_says_links_in_the_message_are_not_read() -> None:
+    assert "links pasted in the chat message are never attached or read" in STORYBOARD_AGENT.prompt
+
+
+def test_only_the_create_tool_needs_approval() -> None:
+    assert [tool.name for tool in STORYBOARD_AGENT.tools if tool.approval_required] == ["storyboard_create_course"]
+
+
+@pytest.mark.parametrize(
+    ("winner", "loser"),
+    [
+        ({"needs_attached_storyboards": True}, {"update_requested": True, "requested_lms": "Moodle"}),
+        ({"update_requested": True}, {"requested_lms": "Moodle", "supported_lms": ["Open edX"]}),
+        ({"requested_lms": "Moodle", "supported_lms": ["Open edX"]}, {"missing_course_identity": ["org"]}),
+        ({"supported_lms": ["Open edX"]}, {"missing_course_identity": ["org"], "problem": "Broken."}),
+        ({"missing_course_identity": ["org"]}, {"problem": "Broken."}),
+    ],
+)
+def test_the_first_case_that_applies_decides_the_text(winner: dict[str, object], loser: dict[str, object]) -> None:
+    both = get_storyboard_result_text(StoryboardResult.model_validate(winner | loser))
+
+    assert both == get_storyboard_result_text(StoryboardResult.model_validate(winner))
+    assert both != get_storyboard_result_text(StoryboardResult.model_validate(loser))
+
+
+def test_a_course_that_exists_is_never_described_as_not_created() -> None:
+    text = get_storyboard_result_text(
+        create_created_result(problem="The course is visible to learners, so nothing was written to it.")
+    )
+
+    assert text.startswith(f"{COURSE_KEY} exists in Studio but was not built: The course is visible")
+    assert "No course was created" not in text
+    assert f"Studio: https://studio.example/course/{COURSE_KEY}." in text

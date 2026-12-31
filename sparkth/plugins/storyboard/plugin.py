@@ -7,7 +7,9 @@ from sparkth.lib.permissions import PLUGIN_USE
 from sparkth.lib.permissions.scopes import PLUGIN
 from sparkth.lib.plugins import SparkthPlugin
 from sparkth.lib.routes import register_router
+from sparkth.plugins.compose.lib.hooks import register_agent
 from sparkth.plugins.storyboard import models  # noqa: F401 — registers tables in SQLModel metadata for Alembic
+from sparkth.plugins.storyboard.agent import STORYBOARD_AGENT
 from sparkth.plugins.storyboard.constants import STORYBOARD_PLUGIN_NAME
 from sparkth.plugins.storyboard.routes import router
 from sparkth.plugins.storyboard.service import delete_storyboard_document
@@ -25,6 +27,7 @@ class StoryboardPlugin(SparkthPlugin):
         super().__init__(STORYBOARD_PLUGIN_NAME)
         register_router(self, storyboard_router)
         DOCUMENT_DELETED.add_item(self, delete_storyboard_document)
+        register_agent(self, STORYBOARD_AGENT)
         DISPLAY_INFO.add_item(
             self,
             DisplayInfo(
