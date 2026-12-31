@@ -1380,9 +1380,12 @@ def _with_video() -> dict[str, Any]:
     return data
 
 
-def _get_video_flags(element: StoryboardElement) -> list[tuple[FlagKind, str | None, str]]:
+_DRIVE_VIDEO = "https://drive.google.com/file/d/abc/view"
+
+
+def _get_video_flags(element: StoryboardElement) -> list[tuple[FlagKind, FlagSeverity, str | None, str | None, str]]:
     report = _get_report(_with_video(), element)
-    return [(f.kind, f.node_key, f.message) for f in report.flags]
+    return [(f.kind, f.severity, f.node_key, f.kept_node_key, f.message) for f in report.flags]
 
 
 def test_a_video_component_with_a_youtube_link_is_not_flagged() -> None:
@@ -1391,26 +1394,78 @@ def test_a_video_component_with_a_youtube_link_is_not_flagged() -> None:
     assert _get_video_flags(video) == []
 
 
-def test_a_video_component_with_a_video_that_is_not_youtube_is_flagged() -> None:
+def test_a_video_that_is_not_on_youtube_is_kept_and_flagged_for_review() -> None:
+    video = create_element(
+        "12.7", f"Video Link: {_DRIVE_VIDEO}", runs=(TextRun(f"Video Link: {_DRIVE_VIDEO}", link=_DRIVE_VIDEO),)
+    )
+
+    assert _get_video_flags(video) == [
+        (
+            FlagKind.UNSUPPORTED,
+            FlagSeverity.REVIEW_LATER,
+            None,
+            "video-1",
+            f"The video Video Link: {_DRIVE_VIDEO} is not a YouTube video: Sparkth inserts it as a link, as written.",
+        )
+    ]
+
+
+def test_a_video_link_element_that_is_not_on_youtube_is_kept_and_flagged() -> None:
     video = create_element("12.7", "Watch", ElementKind.VIDEO_LINK, url="https://vimeo.com/123")
 
     assert _get_video_flags(video) == [
-        (FlagKind.UNSUPPORTED, "video-1", "The video Watch is not a YouTube video: Sparkth cannot embed it")
+        (
+            FlagKind.UNSUPPORTED,
+            FlagSeverity.REVIEW_LATER,
+            None,
+            "video-1",
+            "The video Watch is not a YouTube video: Sparkth inserts it as a link, as written.",
+        )
     ]
 
 
-def test_a_video_component_that_points_at_a_paragraph_is_flagged() -> None:
+def test_a_video_component_that_points_at_a_paragraph_is_kept_and_flagged() -> None:
     flags = _get_video_flags(create_element("12.7", "Just text"))
 
-    assert flags == [
-        (FlagKind.UNSUPPORTED, "video-1", "The video Just text is not a YouTube video: Sparkth cannot embed it")
+    assert [(f[2], f[3], f[4]) for f in flags] == [
+        (None, "video-1", "The video Just text is not a YouTube video: Sparkth inserts it as a link, as written.")
     ]
 
 
-def test_a_video_component_that_points_at_a_paragraph_with_a_youtube_link_is_flagged() -> None:
+def test_a_video_component_that_points_at_a_paragraph_with_a_youtube_link_is_kept_and_flagged() -> None:
     paragraph = create_element("12.7", runs=(TextRun("Watch", link="https://youtu.be/abc123"),))
 
-    assert [(f.node_key) for f in _get_report(_with_video(), paragraph).flags] == ["video-1"]
+    assert [(f.node_key, f.kept_node_key) for f in _get_report(_with_video(), paragraph).flags] == [(None, "video-1")]
+
+
+def test_a_video_that_the_agent_leaves_out_is_not_also_flagged_as_kept() -> None:
+    data = _with_video()
+    data["flags"] = [{"kind": "unsupported", "message": "Left out.", "node_key": "video-1"}]
+    video = create_element("12.7", "Watch", ElementKind.VIDEO_LINK, url="https://vimeo.com/123")
+
+    assert _get_report(data, video).flags == ()
+
+
+def test_a_video_whose_text_the_lms_cannot_store_is_not_also_flagged_as_kept() -> None:
+    video = create_element("12.7", "Wa\x0ctch", ElementKind.VIDEO_LINK, url="https://vimeo.com/123")
+
+    assert [(f.node_key, f.kept_node_key) for f in _get_report(_with_video(), video).flags] == [("video-1", None)]
+
+
+def test_two_videos_with_the_same_link_are_not_a_duplicate() -> None:
+    data = _with_video()
+    subsection = data["sections"][0]["subsections"][0]
+    second = {
+        "key": "unit-2",
+        "title": None,
+        "placeholder_title": "Unit 2",
+        "components": [{"key": "video-2", "type": "video", "video": create_reference_data("12.8")}],
+    }
+    subsection["units"].append(second)
+    first = create_element("12.7", "Watch", ElementKind.VIDEO_LINK, url=_DRIVE_VIDEO)
+    again = create_element("12.8", "Watch", ElementKind.VIDEO_LINK, url=_DRIVE_VIDEO)
+
+    assert _get_report(data, first, again).errors == ()
 
 
 def test_a_video_link_that_is_not_a_web_link_is_flagged_as_one() -> None:
@@ -1811,12 +1866,12 @@ def test_a_unit_whose_only_text_the_lms_cannot_store_is_flagged_as_empty() -> No
     assert len(_get_empty_unit_flags(report)) == 1
 
 
-def test_a_unit_whose_only_video_is_not_a_youtube_video_is_flagged_as_empty() -> None:
+def test_a_unit_whose_only_video_is_not_a_youtube_video_is_not_empty() -> None:
     data = _with_video()
     get_first_unit(data)["components"].pop(0)
     video = create_element("12.7", "Watch", ElementKind.VIDEO_LINK, url="https://vimeo.com/123")
 
-    assert len(_get_empty_unit_flags(_get_report(data, video))) == 1
+    assert _get_empty_unit_flags(_get_report(data, video)) == []
 
 
 def test_a_unit_that_keeps_one_of_two_components_is_not_flagged_as_empty() -> None:

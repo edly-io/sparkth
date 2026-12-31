@@ -1152,7 +1152,7 @@ def _get_left_out_keys_apart_from_problems(context: _Context) -> frozenset[str]:
     Returns:
         The keys named by a `node_key`, apart from those of the problem flags.
     """
-    flags = [*context.outline.flags, *_get_unstorable_text_flags(context), *_get_unembeddable_video_flags(context)]
+    flags = [*context.outline.flags, *_get_unstorable_text_flags(context)]
     return frozenset(flag.node_key for flag in flags if flag.node_key is not None)
 
 
@@ -1325,23 +1325,26 @@ def _get_link_flags(context: _Context) -> list[StoryboardFlag]:
 
 
 def _get_unembeddable_video_flags(context: _Context) -> list[StoryboardFlag]:
-    """Get a flag for each video component whose element is not a YouTube video, which Sparkth cannot embed.
+    """Get a flag for each video component whose element is not a YouTube video, which Sparkth inserts as a link.
+
+    A video component that another flag leaves out of the course gets no flag here.
 
     Args:
         context: What the rules read.
 
     Returns:
-        An `unsupported` flag, leaving the component out, for each video component that would degrade to a link.
+        An `unsupported` flag, keeping the component, for each video component that degrades to a link.
     """
+    left_out = _get_left_out_keys_apart_from_problems(context)
     flags: list[StoryboardFlag] = []
     for node in get_nodes(context.outline.sections):
         element = context.elements.get(node.video.element_id) if isinstance(node, VideoComponent) else None
-        if not isinstance(node, VideoComponent) or element is None:
+        if not isinstance(node, VideoComponent) or element is None or node.key in left_out:
             continue
         url = get_video_url_or_none(element) if element.kind == ElementKind.VIDEO_LINK else None
         if url is None or get_youtube_embed_url_or_none(url) is None:
-            message = f"The video {element.text} is not a YouTube video: Sparkth cannot embed it"
-            flags.append(_create_flag(FlagKind.UNSUPPORTED, message, [node.video], node_key=node.key))
+            message = f"The video {element.text} is not a YouTube video: Sparkth inserts it as a link, as written."
+            flags.append(_create_flag(FlagKind.UNSUPPORTED, message, [node.video], kept_node_key=node.key))
     return flags
 
 
@@ -1524,7 +1527,8 @@ def get_fidelity_report(
       problems that lack an answer or that the writer cannot grade, empty units, dates without a time zone,
       placeholder titles, unaccepted suggestions, links that are not web links, and parts the reader could not read.
       A flag that names a component with `node_key` leaves that component out: a problem kind the writer cannot
-      create, a drag and drop problem with images, a video that cannot be embedded, or text the LMS cannot store.
+      create, a drag and drop problem with images, or text the LMS cannot store. A video that is not on YouTube is
+      kept as a link.
 
     Args:
         outline: The outline to check.

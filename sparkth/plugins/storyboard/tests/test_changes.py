@@ -8,7 +8,7 @@ from sparkth.plugins.storyboard.changes import get_create_changes
 from sparkth.plugins.storyboard.constants import COURSE_DETAILS_NODE_KEY
 from sparkth.plugins.storyboard.enums import ChangeAction, CourseNodeKind, ElementKind, FlagKind, ProblemKind
 from sparkth.plugins.storyboard.lib.schemas import CourseChange, SourcedDate, StoryboardFlag
-from sparkth.plugins.storyboard.lib.types import StoryboardElement
+from sparkth.plugins.storyboard.lib.types import StoryboardElement, TextRun
 from sparkth.plugins.storyboard.tests.helpers import (
     create_element,
     create_outline,
@@ -376,6 +376,18 @@ def test_a_video_that_is_not_youtube_has_no_embed_url() -> None:
 
     assert change.video_url is None
     assert change.html == '<p><a href="https://vimeo.com/1">Watch</a></p>'
+
+
+def test_a_video_that_is_not_on_youtube_becomes_its_link_as_written() -> None:
+    link = "https://drive.google.com/file/d/abc/view"
+    paragraph = create_element("12.7", runs=(TextRun(f"Video Link: {link}", link=link),))
+    data = create_outline_data()
+    get_first_unit(data)["components"] = [{"key": "video-1", "type": "video", "video": {"element_id": "12.7"}}]
+
+    change = {c.node_key: c for c in _get_changes(data, (), paragraph)}["video-1"]
+
+    assert change.video_url is None
+    assert change.html == f'<p><a href="{link}">Video Link: {link}</a></p>'
 
 
 def test_a_text_component_lists_the_files_of_its_images() -> None:
