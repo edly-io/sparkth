@@ -14,7 +14,7 @@ plugins). The following table explains the directories for backend:
 | `sparkth/plugins`    | Built-in backend plugins of Sparkth.                                                        |
 | `sparkth/api`        | The REST API routes, served under `/api/`.                                                  |
 | `sparkth/mcp`        | The MCP server, served under `/ai/mcp`.                                                     |
-| `sparkth/services`   | Service classes for features such as accounts, users, email whitelist and verification etc  |
+| `sparkth/services`   | Service classes for features such as accounts, email whitelist and verification etc         |
 | `sparkth/llm`        | LLM providers and the service that calls them.                                              |
 | `sparkth/rag`        | RAG: document ingestion, storage and retrieval.                                             |
 | `sparkth/cli`        | The `sparkth` command line interface.                                                       |

@@ -230,12 +230,13 @@ The preferred language does not change two things:
 | Path                                            | What it holds                                                                                     |
 |-------------------------------------------------|---------------------------------------------------------------------------------------------------|
 | `sparkth/core/models/user.py`                   | The database model of a user.                                                                     |
+| `sparkth/core/users/`                           | The user lookups. Import them from `sparkth.lib.users`.                                           |
 | `sparkth/lib/auth.py`                           | The public library for finding out who sent a request.                                            |
 | `sparkth/api/v1/auth.py`                        | The routes for sign-up, sign-in, email verification and password reset.                           |
 | `sparkth/api/v1/user/`                          | The routes a user calls on their own account.                                                     |
 | `sparkth/api/v1/users/`                         | The routes for listing and reading other users.                                                   |
 | `sparkth/api/v1/whitelist/`                     | The routes for the whitelist.                                                                     |
-| `sparkth/services/`                             | The logic behind those routes, in `account/`, `users/`, `whitelist/` and `email_verification.py`. |
+| `sparkth/services/`                             | The logic behind those routes, in `account/`, `whitelist/` and `email_verification.py`.           |
 | `sparkth/cli/users.py`                          | The `create-user` and `reset-password` commands.                                                  |
 | `frontend/core/auth/`                           | The sign-in state and forms of the web app.                                                       |
 | `frontend/app/login/`, `frontend/app/register/` | The sign-in and sign-up pages.                                                                    |
@@ -248,6 +249,7 @@ The preferred language does not change two things:
 | A route for a user's own account | `sparkth/api/v1/user/routes.py`, with its tests in `tests/api/v1/`                           |
 | A route for managing other users | `sparkth/api/v1/users/routes.py`, gated with a permission, with its tests in `tests/api/v1/` |
 | Logic that a route needs         | `sparkth/services/`, with its tests in `tests/services/`                                     |
+| A user lookup                    | `sparkth/core/users/`, with its tests in `tests/core/users/`                                 |
 | A user command                   | `sparkth/cli/users.py`, with its tests in `tests/cli/`                                       |
 
 A new way to create a user must also give the user the default roles, with `assign_default_roles()` from

@@ -28,7 +28,7 @@ from sparkth.lib.analytics import (
 from sparkth.lib.db import get_analytics_session, get_async_session
 from sparkth.lib.permissions import ANALYTICS_READ, USER_READ
 from sparkth.lib.permissions.scopes import GLOBAL
-from sparkth.services.users import get_usernames
+from sparkth.lib.users import get_usernames
 
 router = APIRouter()
 

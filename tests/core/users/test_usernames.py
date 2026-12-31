@@ -1,7 +1,7 @@
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.models.user import User
-from sparkth.services.users import get_usernames
+from sparkth.core.users.lookups import get_usernames
 
 
 async def _users(session: AsyncSession) -> None:
