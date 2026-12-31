@@ -100,7 +100,15 @@ Up to two short paragraphs on how the pieces relate.
 
 ### a. Adding Documentation for a new Feature
 - Adding documentation for a new features requires adding a markdown file in `docs/guides/` directory.
-- An entry has to be added to the `nav` of `mkdocs.yml`, under **Developer docs** for the page to render.
+- An entry has to be added to the `nav` of `mkdocs.yml`, under **Developer docs**, for the page to show in the
+  sidebar. Put it in the group that matches the page:
+
+| Group                   | What goes in it                                                                                                          |
+|-------------------------|--------------------------------------------------------------------------------------------------------------------------|
+| **Getting started**     | A page that a new developer reads first, such as the setup guide.                                                        |
+| **Guides**, **Core**    | A guide about a part of core, such as permissions.                                                                       |
+| **Guides**, **Plugins** | A guide about building any plugin. A guide about one plugin goes in a group with the plugin's name, such as **Compose**. |
+| **Reference**           | A page that is generated from the code, such as the public library.                                                      |
 
 ### b. Updating Documentation
 - ALWAYS update a Markdown file in the same commit as the code change. This covers the guide pages, `CLAUDE.md`,

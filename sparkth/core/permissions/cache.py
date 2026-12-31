@@ -5,10 +5,21 @@
 - An entry holds the permission cache token it was stored under, and is used only while Redis still holds that token.
 - A missing token is replaced by a new one, which matches no stored entry.
 - A session that writes permission grants is marked: it reads the database only, and its checks make no Redis call.
-- A session that has written permission grants replaces the token after each of its commits, so every entry misses.
+- Before each of its commits, a session that carries the mark stores the write-in-progress value at the key of the
+  token, for a few seconds. While the key holds it, a session gets no token, reads the database and stores no entry.
+- After each of its commits, a session that carries the mark replaces the token, whatever the TTL setting is. The new
+  token overwrites the write-in-progress value, so every entry misses.
+- When the writer stops, or Redis rejects every replacement attempt, while the key holds the write-in-progress value,
+  that value expires. The next reader creates a new token, which matches no stored entry.
 - The mark is never cleared, not by a savepoint rollback, a rollback or a commit.
 - A failed read from Redis, or an entry in another form or under another token, leaves the answer to the database.
-- When Redis refuses a new token after a commit, the old entries stay valid until they expire.
+
+An old entry stays usable until it expires only when all three hold for one commit of a session that carries the mark:
+
+- The key lacks the write-in-progress value when the commit ends: refused, expired, or overwritten by another session
+  or by a replacement of the permission cache token made outside a session.
+- An entry stored under the token then in Redis holds permission grants read before the commit.
+- The writer stops before its replacement, or Redis rejects every replacement attempt.
 
 Authored with LLM (Claude) assistance.
 """
@@ -25,9 +36,12 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.cache import CacheService, get_cache_service
 from sparkth.core.config import get_settings
-from sparkth.core.db import add_after_commit_handler
+from sparkth.core.db import add_after_commit_handler, add_before_commit_handler
 from sparkth.core.permissions.constants import (
     PERMISSION_CACHE_TOKEN_CACHE_KEY,
+    PERMISSION_CACHE_TOKEN_REPLACE_ATTEMPTS,
+    PERMISSION_CACHE_WRITE_IN_PROGRESS_TTL_SECONDS,
+    PERMISSION_CACHE_WRITE_IN_PROGRESS_VALUE,
     PERMISSION_GRANTS_WRITTEN_MARK_KEY,
     SESSION_PERMISSION_CACHE_KEY,
     USER_PERMISSION_GRANTS_CACHE_PREFIX,
@@ -61,15 +75,18 @@ async def _get_or_create_permission_cache_token_or_none(cache: CacheService) -> 
     """Get the permission cache token from Redis, creating one when it is missing.
 
     A token is created only when Redis holds none. A read that fails while Redis holds a token gives no token and
-    leaves that token in place, so the entries stored under it stay valid.
+    leaves that token in place, so the entries stored under it stay valid. There is no token while its key holds the
+    write-in-progress value, and none is created then.
 
     Args:
         cache: The Redis cache to read the token from and to store a new one in.
 
     Returns:
-        The token, or None when the read gave none and Redis did not store a new one.
+        The token, or None when a write is in progress, or when the read gave none and Redis did not store a new one.
     """
     token = await cache.get(PERMISSION_CACHE_TOKEN_CACHE_KEY)
+    if token == PERMISSION_CACHE_WRITE_IN_PROGRESS_VALUE:
+        return None
     if token is None:
         new_token = secrets.token_hex(16)
         if await cache.set(PERMISSION_CACHE_TOKEN_CACHE_KEY, new_token, only_if_missing=True):
@@ -113,6 +130,7 @@ async def get_permission_cache_token_or_none(session: AsyncSession) -> str | Non
     - There is no token when the session carries the mark.
     - There is no token when the session holds an unflushed permission grant write.
     - There is no token when the read gives none and no new one is stored. A token Redis still holds stays in place.
+    - There is no token while its key holds the write-in-progress value, and none is created then.
 
     Args:
         session: The database session that wants to use the shared permission cache.
@@ -179,21 +197,42 @@ async def cache_shared_user_permission_grants(
     )
 
 
-async def replace_permission_cache_token() -> None:
+async def replace_permission_cache_token() -> bool:
     """Store a new permission cache token in Redis, which turns every entry into a miss.
 
-    - Nothing happens when the TTL setting is 0 or less.
-    - A write that Redis refuses, or a Redis that cannot be reached, is logged and nothing is raised.
-    - The entries then stay valid until they expire.
+    - The token is replaced whatever the TTL setting is.
+    - A write that Redis refuses, or a Redis that cannot be reached, is tried again at once, up to a fixed number of
+      attempts.
+    - When Redis refuses every attempt, that is logged once, nothing is raised and what the key holds stays as it is.
+    - A token left at the key keeps its entries valid until they expire. A write-in-progress value left there expires.
+
+    Returns:
+        True when Redis stored a new token, False when it refused every attempt.
     """
     settings = get_settings()
-    if settings.PERMISSION_CACHE_TTL_SECONDS <= 0:
-        return
     cache = get_cache_service(settings.REDIS_URL, settings.REDIS_KEY_TTL)
-    if not await cache.set(PERMISSION_CACHE_TOKEN_CACHE_KEY, secrets.token_hex(16)):
-        logger.error(
-            "Permission cache token not replaced: Redis did not store it, entries stay valid until they expire"
-        )
+    for _ in range(PERMISSION_CACHE_TOKEN_REPLACE_ATTEMPTS):
+        if await cache.set(PERMISSION_CACHE_TOKEN_CACHE_KEY, secrets.token_hex(16)):
+            return True
+    logger.error("Permission cache token not replaced: Redis did not store it, entries stay valid until they expire")
+    return False
+
+
+async def create_permission_cache_write_in_progress_value() -> bool:
+    """Store the write-in-progress value at the key of the permission cache token, for a few seconds.
+
+    The write is tried once, and a Redis error is never raised.
+
+    Returns:
+        True when Redis stored the value, else False.
+    """
+    settings = get_settings()
+    cache = get_cache_service(settings.REDIS_URL, settings.REDIS_KEY_TTL)
+    return await cache.set(
+        PERMISSION_CACHE_TOKEN_CACHE_KEY,
+        PERMISSION_CACHE_WRITE_IN_PROGRESS_VALUE,
+        PERMISSION_CACHE_WRITE_IN_PROGRESS_TTL_SECONDS,
+    )
 
 
 def get_cached_user_permission_grants_or_none(
@@ -237,9 +276,23 @@ def cache_user_permission_grants(
     session.info.setdefault(SESSION_PERMISSION_CACHE_KEY, {})[user_id] = permission_grants
 
 
+def _mark_session_as_permission_grant_writer(session: BaseSession) -> None:
+    """Mark a session as one that has written permission grants and add its commit handlers.
+
+    - Before each of its commits, the session stores the write-in-progress value at the key of the token.
+    - After each of its commits, the session replaces the token.
+
+    Args:
+        session: The session that has written permission grants, which gets the mark.
+    """
+    session.info[PERMISSION_GRANTS_WRITTEN_MARK_KEY] = True
+    add_before_commit_handler(create_permission_cache_write_in_progress_value, session)
+    add_after_commit_handler(replace_permission_cache_token, session)
+
+
 @event.listens_for(Session, "before_flush")
 def _mark_session_on_permission_grant_flush(session: BaseSession, _flush_context: object, _instances: object) -> None:
-    """Mark the session when a flush writes a row of a permission grant table, and replace the token after its commits.
+    """Mark a session whose flush writes permission grants and add its commit handlers.
 
     The flush passes the last two parameters, and this code does not read them.
 
@@ -249,13 +302,12 @@ def _mark_session_on_permission_grant_flush(session: BaseSession, _flush_context
         _instances: The objects the flush was limited to.
     """
     if _has_pending_permission_grant_write(session):
-        session.info[PERMISSION_GRANTS_WRITTEN_MARK_KEY] = True
-        add_after_commit_handler(replace_permission_cache_token, session)
+        _mark_session_as_permission_grant_writer(session)
 
 
 @event.listens_for(Session, "do_orm_execute")
 def _mark_session_on_permission_grant_statement(orm_execute_state: ORMExecuteState) -> None:
-    """Mark the session when a statement writes a permission grant table, and replace the token after its commits.
+    """Mark a session whose statement writes permission grants and add its commit handlers.
 
     A statement on a table object, or in raw SQL text, does not mark the session.
 
@@ -265,5 +317,4 @@ def _mark_session_on_permission_grant_statement(orm_execute_state: ORMExecuteSta
     mapper = orm_execute_state.bind_mapper
     is_write = orm_execute_state.is_insert or orm_execute_state.is_update or orm_execute_state.is_delete
     if is_write and mapper is not None and issubclass(mapper.class_, PERMISSION_GRANT_MODELS):
-        orm_execute_state.session.info[PERMISSION_GRANTS_WRITTEN_MARK_KEY] = True
-        add_after_commit_handler(replace_permission_cache_token, orm_execute_state.session)
+        _mark_session_as_permission_grant_writer(orm_execute_state.session)

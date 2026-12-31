@@ -13,7 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.lib.analytics import emit_event
+from sparkth.lib.analytics import AnalyticsEventBuffer
 from sparkth.lib.db import session_scope
 from sparkth.lib.documents import (
     Document,
@@ -288,25 +288,21 @@ async def _process_single_file(
         session.expunge_all()
         gc.collect()
 
-    # Nothing records when the final status landed; the seam's clock is that moment.
     finished_at = datetime.now(timezone.utc)
-    event = GoogleDriveDocumentProcessed(
-        document_id=document_id,
-        outcome=ingested.outcome,
-        mime_type=mime_type,
-        size_bytes=ingested.size_bytes,
-        chunk_count=ingested.chunk_count,
-        seconds_to_final=max(0, round((finished_at - started_at).total_seconds())),
+    event_buffer = AnalyticsEventBuffer()
+    # Written outside every guard and after the final status commit, so it can't change the status.
+    event_buffer.add(
+        GoogleDriveDocumentProcessed(
+            actor_id=str(user_id),
+            document_id=document_id,
+            outcome=ingested.outcome,
+            mime_type=mime_type,
+            size_bytes=ingested.size_bytes,
+            chunk_count=ingested.chunk_count,
+            seconds_to_final=max(0, round((finished_at - started_at).total_seconds())),
+        )
     )
-    # Awaited outside every guard and after the final status commit: a failed write propagates
-    # to process_folder_rag's gather log (its traceback names the emit) and can't change the status.
-    await emit_event(
-        event.event_type,
-        event.version,
-        event.model_dump(mode="json"),
-        actor_id=str(user_id),
-        occurred_at=finished_at,
-    )
+    await event_buffer.flush()
 
 
 async def _process_with_semaphore(
