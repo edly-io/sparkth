@@ -4,9 +4,9 @@ Authored with LLM (Claude) assistance."""
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from sparkth.core.users.exceptions import UserNotFound
 from sparkth.lib.models import User
 from sparkth.lib.testing import make_user
-from sparkth.services.users.exceptions import UserNotFound
 from sparkth.services.users.service import get_user, list_users
 
 
