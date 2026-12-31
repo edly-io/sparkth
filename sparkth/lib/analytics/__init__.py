@@ -22,11 +22,8 @@ Plugins:
 """
 
 import inspect
-from collections.abc import Sequence
-from dataclasses import dataclass, replace
-from datetime import datetime
+from dataclasses import replace
 from types import ModuleType
-from typing import Any
 
 from sparkth.core.analytics import ANALYTICS_EVENTS, get_event_schema
 from sparkth.core.analytics.buffer import AnalyticsEventBuffer
@@ -76,7 +73,6 @@ from sparkth.core.analytics.reads import (
 from sparkth.core.analytics.schemas.base import AnalyticsEventSchema
 from sparkth.core.analytics.schemas.v1 import LoginMethod, UserEmailVerified, UserLoggedIn, UserRegistered
 from sparkth.core.analytics.types import Count, SummaryFigure
-from sparkth.lib.db import analytics_session_scope
 from sparkth.lib.log import get_logger
 from sparkth.lib.plugins import SparkthPlugin
 
@@ -129,10 +125,7 @@ __all__ = [
     "UnknownEventTypeError",
     "backfill_continuous_aggregates",
     "catalog_entry",
-    "emit_event",
     "event_catalog",
-    "emit_events",
-    "PendingEvent",
     "get_event_schema",
     "LoginsPoint",
     "get_logins",
@@ -140,107 +133,6 @@ __all__ = [
     "register_event_schema",
     "register_event_schemas",
 ]
-
-
-async def emit_event(
-    event_type: str,
-    version: int,
-    payload: dict[str, Any],
-    actor_id: str | None = None,
-    occurred_at: datetime | None = None,
-) -> None:
-    """Validate and land an analytics event, propagating any failure.
-
-    The producer-facing counterpart to :func:`ingest_event`: it opens its own
-    analytics session, so callers need no session plumbing. That is the *only*
-    thing it adds. It catches nothing — ``UnknownEventTypeError``,
-    ``ValidationError``, ``SQLAlchemyError`` and anything else reach the caller
-    unchanged, so a broken analytics write is never silently hidden.
-
-    Producers call this from FastAPI background tasks and detached asyncio tasks,
-    which run after the response has been sent; a failure there surfaces as an
-    unhandled task error in the logs rather than affecting the request that was
-    being measured.
-
-    Prefer ``ingest_event`` where the caller already holds an analytics session.
-
-    Args:
-        event_type: The registered event name, e.g. ``"compose.message_sent"``.
-        version: The schema version, e.g. ``1``.
-        payload: The event body, validated against the registered schema.
-        actor_id: The acting user's id as a string, stored for provenance.
-        occurred_at: When the event happened — producers emit from background
-            tasks that run after the response, so a turn's events would otherwise
-            all be stamped at the end of it and lose their order. Pass the
-            moment the thing being recorded actually happened. Defaults to now,
-            which is only right for an event emitted where it happened.
-
-    Raises:
-        UnknownEventTypeError: No schema is registered for this type and version.
-        ValidationError: The payload does not match the registered schema.
-        SQLAlchemyError: The analytics database could not be reached or written.
-    """
-    async with analytics_session_scope() as session:
-        await ingest_event(session, event_type, version, payload, actor_id=actor_id, occurred_at=occurred_at)
-
-
-@dataclass(frozen=True)
-class PendingEvent:
-    """One event waiting to be landed, for :func:`emit_events`.
-
-    The same values :func:`emit_event` takes, bundled so a caller can hand over a group
-    at once. ``occurred_at`` is per-event rather than per-group: events landed together
-    did not necessarily happen together.
-    """
-
-    event_type: str
-    version: int
-    payload: dict[str, Any]
-    actor_id: str | None = None
-    occurred_at: datetime | None = None
-
-
-async def emit_events(events: Sequence[PendingEvent]) -> None:
-    """Land a group of related events, sharing one analytics session.
-
-    :func:`emit_event` opens a session per call, so a producer with a variable number
-    of related events — a completion and one event per tool it executed, say — pays
-    one session acquisition per event, and, because emitting them in sequence stops
-    at the first failure, loses every event behind a failed one.
-
-    This acquires the session once and lands the whole group in one transaction,
-    committed once at the end. Ordering is preserved, and an empty sequence is a
-    no-op.
-
-    The group is therefore all-or-nothing: a failure on any event — an unregistered
-    type, an invalid payload, a database error — leaves none of them landed, so a
-    completion never appears without the tool events that belong to it.
-
-    Catches nothing, exactly like :func:`emit_event`: the failure propagates to the
-    caller.
-
-    Args:
-        events: The events to land, in the order they should appear.
-
-    Raises:
-        UnknownEventTypeError: No schema is registered for one of the events.
-        ValidationError: One payload does not match its registered schema.
-        SQLAlchemyError: The analytics database could not be reached or written.
-    """
-    if not events:
-        return
-    async with analytics_session_scope() as session:
-        for event in events:
-            await ingest_event(
-                session,
-                event.event_type,
-                event.version,
-                event.payload,
-                actor_id=event.actor_id,
-                occurred_at=event.occurred_at,
-                commit=False,
-            )
-        await session.commit()
 
 
 def register_event_schema(plugin: SparkthPlugin, schema: type[AnalyticsEventSchema]) -> None:
@@ -251,7 +143,7 @@ def register_event_schema(plugin: SparkthPlugin, schema: type[AnalyticsEventSche
     against.
 
     Two startup-fatal guards, enforced here so a misconfigured plugin crashes the
-    process at import rather than at first emit (a third — that the schema declares
+    process at import rather than when the first event is created (a third — that the schema declares
     ``event_type``/``version`` — is enforced on ``AnalyticsEventSchema`` itself, at
     class-definition time, via ``__init_subclass__``):
 
