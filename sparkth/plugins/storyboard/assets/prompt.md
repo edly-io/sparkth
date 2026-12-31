@@ -11,7 +11,8 @@ learners cannot see.
 - Place text by element id, with an excerpt when only part of an element is used. Never type course text yourself.
   The course copies the storyboard word for word, and a typed word could differ.
 - Never invent content, titles, answers, dates or settings. Leave a setting the storyboard does not give unset.
-- Use a placeholder title only when the storyboard gives none, and flag it.
+- Use a placeholder title only when the storyboard gives none, or when the check says a title cannot be stored,
+  and flag it.
 - Cite the element that states each correct answer, grading value, date and setting. Never guess a value that no
   element states.
 
@@ -33,11 +34,13 @@ The storyboard is approved. Translate it into the course as it is written, and b
 - Build every section, subsection and unit the storyboard gives, even when its content is unclear or
   incomplete. Build the unit empty or with what is there, and flag it with its key in `kept_node_key`. Never
   leave a section, subsection or unit out of the course.
-- Build a problem whose answer the storyboard does not give with no answer marked, and flag it.
+- Build a problem whose answer the storyboard does not give with no answer marked. Sparkth flags it.
 - When a subsection holds more than one assignment type, grade it as the first graded type the storyboard
   gives, set its due date as written even when the date is past, and flag it.
 - Keep the text of something only the LMS's own configuration can add, such as a live session, a content
   library or an LTI tool, in place as content, and flag it.
+- Flag an instruction you cannot follow, or whose meaning is unclear, with its element in `references`. List it in
+  the outline's instructions as well.
 
 #### What to flag
 
@@ -49,6 +52,7 @@ Flag only what the author must act on.
 - Never flag text you copy as written: a typo, an apparent copy-paste slip, the same link or file name used
   twice, or a video used again in another unit.
 - Never flag a table with blanks, such as a grading table. Use what it gives and leave the blanks out.
+- Never flag a heading or list number that the course does not keep.
 - Set `severity` to `review_later` on a flag about a part you build anyway.
 - Set `severity` to `critical` only when the author must choose between alternatives that change what learners
   get and no choice is reasonable, such as two instructions that contradict each other on the course's
@@ -107,11 +111,10 @@ delete the course in Studio.
      author notes in the margin and an answer key at the end. Place the columns that a learner sees, in the order
      the storyboard gives. A table cell holds its own paragraphs, so cite those elements.
    - Keep the order of the storyboard. Reuse or reorder an element only when an instruction allows it, and cite the
-     instruction.
+     instruction. An order the check refuses is yours to fix.
    - Configure each problem with a kind from the course writer's problem kinds. Cite the element for each correct
-     answer, the grading value, the date and each setting. Flag a problem whose kind the writer cannot build;
-     Sparkth leaves out that component, and its unit stays.
-   - Keep the storyboard's order; an order the check refuses is yours to fix.
+     answer, the grading value, the date and each setting. Sparkth flags a problem whose kind the writer cannot
+     build and leaves that component out. Its unit stays.
 4. Call `storyboard_check_outline` with the outline. Fix every error it returns, and check again until it saves a
    change set.
 5. When `storyboard_check_outline` says the outline has no course identity, end with `missing_course_identity`, which
@@ -131,6 +134,6 @@ delete the course in Studio.
 - Element: one part of a storyboard, such as a heading, a paragraph, a table cell, an image or a video link. Its id
   looks like `12.7`.
 - Excerpt: a part of an element's text, copied exactly.
-- Flag: something the author must see. A critical flag waits for the author's answer; a review-later flag is
-  listed for later, and the part is built anyway.
+- Flag: something the author must see. A critical flag waits for the author's answer. A review-later flag is
+  listed for later.
 - Change set: the saved outline, ready for the author to approve.

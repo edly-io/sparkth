@@ -249,3 +249,57 @@ def test_the_prompt_never_leaves_out_a_unit() -> None:
 
     assert "Never leave a section, subsection or unit out of the course." in prompt
     assert "Flag only what the author must act on." in prompt
+
+
+def _get_prompt() -> str:
+    return " ".join(STORYBOARD_AGENT.prompt.split())  # The prompt wraps its lines, so a sentence may span two.
+
+
+def test_the_prompt_asks_for_a_flag_on_an_instruction_it_cannot_follow() -> None:
+    assert (
+        "Flag an instruction you cannot follow, or whose meaning is unclear, with its element in `references`. "
+        "List it in the outline's instructions as well."
+    ) in _get_prompt()
+
+
+def test_the_prompt_allows_a_placeholder_title_when_the_check_says_a_title_cannot_be_stored() -> None:
+    assert (
+        "Use a placeholder title only when the storyboard gives none, or when the check says a title cannot be "
+        "stored, and flag it."
+    ) in _get_prompt()
+
+
+def test_the_prompt_never_asks_for_a_flag_the_check_raises_itself() -> None:
+    prompt = _get_prompt()
+
+    assert (
+        "Build a problem whose answer the storyboard does not give with no answer marked. Sparkth flags it." in prompt
+    )
+    assert (
+        "Sparkth flags a problem whose kind the writer cannot build and leaves that component out. Its unit stays."
+    ) in prompt
+    assert "Flag a problem whose kind the writer cannot build" not in prompt
+    assert "with no answer marked, and flag it" not in prompt
+
+
+def test_the_prompt_never_flags_numbering_the_course_does_not_keep() -> None:
+    assert "Never flag a heading or list number that the course does not keep." in _get_prompt()
+
+
+def test_the_prompt_gives_the_order_rule_one_home() -> None:
+    prompt = _get_prompt()
+
+    assert prompt.count("order of the storyboard") == 1
+    assert "An order the check refuses is yours to fix." in prompt
+    assert "Keep the storyboard's order" not in prompt
+
+
+def test_the_prompt_joins_no_clauses_with_a_semicolon() -> None:
+    assert ";" not in _get_prompt()
+
+
+def test_the_prompt_defines_a_review_later_flag_without_saying_the_part_is_built() -> None:
+    assert (
+        "Flag: something the author must see. A critical flag waits for the author's answer. "
+        "A review-later flag is listed for later."
+    ) in _get_prompt()
