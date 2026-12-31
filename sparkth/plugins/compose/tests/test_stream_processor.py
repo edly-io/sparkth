@@ -30,7 +30,8 @@ from sparkth.plugins.compose.analytics import StopPoint
 from sparkth.plugins.compose.analytics.types import AnalyticsAttribution
 from sparkth.plugins.compose.constants import SSE_HEARTBEAT
 from sparkth.plugins.compose.context import Context
-from sparkth.plugins.compose.context.documents import ContextSection, DocumentContext
+from sparkth.plugins.compose.context.documents import DocumentContext
+from sparkth.plugins.compose.context.documents.types import ContextSection
 from sparkth.plugins.compose.context.files import FileContext, FileUsage
 from sparkth.plugins.compose.detached import join_live_tasks
 from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep
