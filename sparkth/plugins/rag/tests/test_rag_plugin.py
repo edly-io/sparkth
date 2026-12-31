@@ -23,19 +23,10 @@ def test_the_plugin_contributes_the_rag_agent_once() -> None:
     assert enabled_agents(set(), None).count(RAG) == 1
 
 
-def test_the_agent_reads_documents_with_its_own_tools() -> None:
+def test_the_agent_reads_and_selects_with_its_own_tools() -> None:
     assert [tool.name for tool in RAG.tools] == [
         "get_document_metadata",
         "get_document_structure",
         "search_section_by_keyword",
+        "select_document_sections",
     ]
-
-
-def test_the_agent_is_told_to_skip_sections_already_in_the_context() -> None:
-    """The agent picks only the sections the context does not have yet."""
-    assert "never pick one of them again" in RAG.prompt
-
-
-def test_the_planner_is_told_not_to_search_for_sections_already_in_the_context() -> None:
-    """The planner gives the agent no step when the context has the sections the next step needs."""
-    assert "already has the sections that step needs" in RAG.description

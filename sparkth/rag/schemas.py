@@ -28,7 +28,3 @@ class SectionSelection(BaseModel):
     """The sections of the attached documents that a request needs."""
 
     documents: list[DocumentSections] = Field(default_factory=list, description="The documents the request draws on.")
-    unavailable: str | None = Field(
-        default=None,
-        description="Which document couldn't be read and why, such as one still processing, in one sentence.",
-    )
