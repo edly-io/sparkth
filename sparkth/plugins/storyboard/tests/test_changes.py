@@ -7,7 +7,7 @@ import pytest
 from sparkth.plugins.storyboard.changes import get_create_changes
 from sparkth.plugins.storyboard.constants import COURSE_DETAILS_NODE_KEY
 from sparkth.plugins.storyboard.enums import ChangeAction, CourseNodeKind, ElementKind, FlagKind, ProblemKind
-from sparkth.plugins.storyboard.lib.schemas import CourseChange, SourcedDate, StoryboardFlag
+from sparkth.plugins.storyboard.lib.schemas import CourseChange, ResolvedOption, SourcedDate, StoryboardFlag
 from sparkth.plugins.storyboard.lib.types import StoryboardElement, TextRun
 from sparkth.plugins.storyboard.tests.helpers import (
     create_element,
@@ -478,7 +478,53 @@ def test_a_correct_option_carries_the_text_that_says_it_is_correct() -> None:
     problem = {c.node_key: c for c in _get_changes(data, (), *create_problem_elements())}["problem-1"].problem
 
     assert problem is not None
-    assert [o.correct_source_text for o in problem.options] == ["Carbon dioxide", None]
+    assert [o.correct_source_text for o in problem.options] == ["Right!", None]
+
+
+def _get_select_options(source_id: str | None) -> list[ResolvedOption]:
+    """Build a select whose first choice is bold and underlined and correct, citing `source_id` or its own element."""
+    elements = [
+        create_element("12.20", runs=(TextRun("Carbon dioxide", bold=True, underline=True, italic=True),)),
+        create_element("12.21", "Oxygen"),
+        create_element("12.22", runs=(TextRun("Right!", bold=True),)),
+        create_element("12.23", "The answer is Carbon dioxide."),
+    ]
+    option = {
+        "text": create_reference_data("12.20"),
+        "correct": True,
+        "correct_source": create_reference_data(source_id or "12.20"),
+        "feedback": [create_reference_data("12.22")],
+    }
+    problem = {
+        "kind": "single_select",
+        "stem": [create_reference_data("12.7")],
+        "options": [option, {"text": create_reference_data("12.21"), "correct": False}],
+    }
+    data = create_outline_data()
+    get_first_unit(data)["components"] = [{"key": "problem-1", "type": "problem", "problem": problem}]
+
+    change = {c.node_key: c for c in _get_changes(data, (), *create_problem_elements(), *elements)}["problem-1"]
+
+    assert change.problem is not None
+    return change.problem.options
+
+
+def test_choices_answered_from_formatting_lose_their_bold_and_underline() -> None:
+    """FC1, R7: the formatting that marks the answer is not shown to learners; the text and other styles stay."""
+    first, second = _get_select_options(None)
+
+    assert first.html == "<em>Carbon dioxide</em>"
+    assert first.text == "Carbon dioxide"
+    assert first.feedback_html == "Right!"
+    assert second.html == "Oxygen"
+
+
+def test_choices_answered_from_an_answer_key_keep_their_bold() -> None:
+    """The positive control of the test above: the same choices keep their styles when a text says the answer."""
+    first, _ = _get_select_options("12.23")
+
+    assert first.html == "<strong><em><u>Carbon dioxide</u></em></strong>"
+    assert first.feedback_html == "<strong>Right!</strong>"
 
 
 def test_a_tolerance_carries_the_text_it_was_read_from() -> None:

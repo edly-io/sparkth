@@ -297,7 +297,7 @@ def create_problem_data() -> dict[str, Any]:
                 {
                     "text": create_reference_data("12.8"),
                     "correct": True,
-                    "correct_source": create_reference_data("12.8"),
+                    "correct_source": create_reference_data("12.10"),
                     "feedback": [create_reference_data("12.10")],
                 },
                 {

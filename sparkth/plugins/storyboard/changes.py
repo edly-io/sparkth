@@ -3,11 +3,12 @@
 # This file was generated with LLM assistance.
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import time
 from zoneinfo import ZoneInfo
 
 from sparkth.lib.time_zone import get_time_zone_or_none
+from sparkth.plugins.storyboard.answer_marks import get_elements_without_answer_marks, is_answer_from_formatting
 from sparkth.plugins.storyboard.constants import COURSE_DETAILS_NODE_KEY, GRADING_POLICY_NODE_KEY
 from sparkth.plugins.storyboard.dates import END_OF_DAY, START_OF_DAY, get_zoned_date_or_none
 from sparkth.plugins.storyboard.enums import ChangeAction, CourseNodeKind
@@ -221,6 +222,26 @@ def _create_option(option: ProblemOption, scope: _Scope) -> ResolvedOption:
     )
 
 
+def _get_option_scope(spec: ProblemSpec, scope: _Scope) -> _Scope:
+    """Get the scope the choices of a problem are rendered in.
+
+    The bold and underline that mark the answer are taken off every choice and its feedback, so learners do not see
+    which choice is correct.
+
+    Args:
+        spec: The problem.
+        scope: The storyboard elements by id, and the keys of the components a flag leaves out.
+
+    Returns:
+        The scope, or a copy whose choice elements have no bold or underline when a choice is answered from formatting.
+    """
+    if not any(is_answer_from_formatting(option) for option in spec.options):
+        return scope
+    references = [reference for option in spec.options for reference in (option.text, *option.feedback)]
+    element_ids = {reference.element_id for reference in references}
+    return replace(scope, elements=get_elements_without_answer_marks(scope.elements, element_ids))
+
+
 def _create_resolved_problem(spec: ProblemSpec, scope: _Scope) -> ResolvedProblem:
     """Create a problem with every part rendered or copied from the storyboard.
 
@@ -232,10 +253,11 @@ def _create_resolved_problem(spec: ProblemSpec, scope: _Scope) -> ResolvedProble
         The problem with its stem, options, answers, zones, items, hints, explanation and settings.
     """
     explanation = scope.get_html(spec.explanation).html if spec.explanation else None
+    option_scope = _get_option_scope(spec, scope)
     return ResolvedProblem(
         kind=spec.kind,
         stem_html=scope.get_html(spec.stem).html,
-        options=[_create_option(option, scope) for option in spec.options],
+        options=[_create_option(option, option_scope) for option in spec.options],
         answers=[ResolvedAnswer(text=scope.get_text(answer.text)) for answer in spec.answers],
         tolerance=None if spec.tolerance is None else spec.tolerance.value,
         tolerance_source_text=None if spec.tolerance is None else scope.get_text(spec.tolerance.source),

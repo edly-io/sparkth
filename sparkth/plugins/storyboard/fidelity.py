@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 from sparkth.lib.log import get_logger
 from sparkth.lib.time_zone import get_time_zone_or_none
+from sparkth.plugins.storyboard.answer_marks import get_answer_marks, is_answer_from_formatting
 from sparkth.plugins.storyboard.changes import create_resolved_problem
 from sparkth.plugins.storyboard.dates import (
     END_OF_DAY,
@@ -1226,6 +1227,60 @@ def _get_all_problem_flags(context: _Context) -> list[StoryboardFlag]:
     return flags
 
 
+def _get_option_marks_or_none(
+    component: ProblemComponent, context: _Context
+) -> list[tuple[ProblemOption, frozenset[str]]] | None:
+    """Get each option of a select problem with the formatting that marks its text.
+
+    Args:
+        component: The outline component.
+        context: What the rules read.
+
+    Returns:
+        The options in order, each with its marks; None when an option's text cannot be read.
+    """
+    try:
+        return [(option, get_answer_marks(option.text, context.elements)) for option in component.problem.options]
+    except ValueError as err:
+        # An unknown element or a bad excerpt has its own rule.
+        logger.warning("Fidelity check: problem %s cannot be read for answer marks: %s", component.key, err)
+        return None
+
+
+def _get_formatting_answer_flags(context: _Context) -> list[StoryboardFlag]:
+    """Get a flag for each select problem whose correct options the formatting does not single out.
+
+    A problem is checked when a correct option cites its own text as the source. Its correct options must share a
+    mark that none of the other options has.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        An `ambiguous` flag for each such problem, which keeps the problem; none for a problem that is left out.
+    """
+    left_out = _get_left_out_keys(context)
+    flags: list[StoryboardFlag] = []
+    for node in get_nodes(context.outline.sections):
+        if not isinstance(node, ProblemComponent) or node.key in left_out or node.problem.kind not in _SELECT_KINDS:
+            continue
+        if not any(is_answer_from_formatting(option) for option in node.problem.options):
+            continue
+        marked = _get_option_marks_or_none(node, context)
+        if marked is None:
+            continue
+        correct = [marks for option, marks in marked if option.correct]
+        others = [marks for option, marks in marked if not option.correct]
+        if correct and not frozenset.intersection(*correct) - frozenset().union(*others):
+            message = (
+                f"The correct answers of problem {node.key} come from formatting that does not single them out: "
+                "check them in Studio."
+            )
+            references = [option.text for option, _ in marked]
+            flags.append(_create_flag(FlagKind.AMBIGUOUS, message, references, kept_node_key=node.key))
+    return flags
+
+
 def _get_dated_values(outline: CourseOutline) -> list[tuple[CitedDate, time]]:
     """Get each cited date of an outline with the time Sparkth sets when it is written without one.
 
@@ -1556,6 +1611,7 @@ _FLAG_RULES = (
     _get_unstorable_text_flags,
     _get_instructed_out_of_order_flags,
     _get_all_problem_flags,
+    _get_formatting_answer_flags,
     _get_naive_date_flags,
     _get_placeholder_title_flags,
     _get_suggestion_flags,
@@ -1577,8 +1633,9 @@ def get_fidelity_report(
       section, subsection or unit out, nodes out of order that cite no instruction, and section, subsection or unit
       titles the LMS cannot store.
     - Flags are what the author reviews later: placements out of order by instruction,
-      problems that lack an answer or that the writer cannot grade, empty units, dates without a time zone,
-      placeholder titles, unaccepted suggestions, links that are not web links, and parts the reader could not read.
+      problems that lack an answer, whose answers formatting does not single out, or that the writer cannot grade,
+      empty units, dates without a time zone, placeholder titles, unaccepted suggestions, links that are not web
+      links, and parts the reader could not read.
       A flag that names a component with `node_key` leaves that component out: a problem kind the writer cannot
       create, a drag and drop problem with images, or text the LMS cannot store. A video that is not on YouTube is
       kept as a link.

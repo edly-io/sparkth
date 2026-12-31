@@ -1165,6 +1165,136 @@ def test_a_problem_no_flag_leaves_out_is_still_flagged_for_its_missing_answer() 
     assert [(f.kind, f.kept_node_key) for f in report.flags] == [(FlagKind.MISSING, "problem-1")]
 
 
+_YELLOW = "#ffff00"
+_CHOICE_IDS = ("12.20", "12.21", "12.22")
+
+
+def _create_choice_elements(*styles: dict[str, Any]) -> list[StoryboardElement]:
+    """Create the elements 12.20, 12.21 ... of choices, each text one run in the given style."""
+    return [
+        create_element(element_id, runs=(TextRun(f"Choice {index}", **style),))
+        for index, (element_id, style) in enumerate(zip(_CHOICE_IDS, styles, strict=False))
+    ]
+
+
+def _use_select_answered_by(
+    *correct: bool, kind: str = "single_select", source_id: str | None = None
+) -> dict[str, Any]:
+    """Use a select problem of one choice per flag, each correct choice citing its own element or `source_id`."""
+    options = [
+        {
+            "text": create_reference_data(element_id),
+            "correct": is_correct,
+            **({"correct_source": create_reference_data(source_id or element_id)} if is_correct else {}),
+        }
+        for element_id, is_correct in zip(_CHOICE_IDS, correct, strict=False)
+    ]
+    data = create_outline_data()
+    _use_problem(
+        data,
+        {
+            "key": "problem-1",
+            "type": "problem",
+            "problem": {"kind": kind, "stem": [create_reference_data("12.7")], "options": options},
+        },
+    )
+    return data
+
+
+_STEM = create_element("12.7", "Which gas do plants take in?")
+_HIGHLIGHT = {"highlight_color": _YELLOW}
+
+
+def test_one_highlighted_choice_marked_correct_raises_no_flag() -> None:
+    """FC6: formatting that singles out the one correct choice is a clear answer."""
+    data = _use_select_answered_by(True, False, False)
+
+    report = _get_report(data, _STEM, *_create_choice_elements(_HIGHLIGHT, {}, {}))
+
+    assert report == FidelityReport((), ())
+
+
+def test_two_highlighted_choices_in_a_multiple_select_raise_no_flag() -> None:
+    """FC6: several choices singled out by the same mark are a clear set."""
+    data = _use_select_answered_by(True, True, False, kind="multiple_select")
+
+    report = _get_report(data, _STEM, *_create_choice_elements(_HIGHLIGHT, _HIGHLIGHT, {}))
+
+    assert report == FidelityReport((), ())
+
+
+def test_a_correct_choice_without_the_mark_the_others_lack_is_flagged() -> None:
+    """FC6: two choices are highlighted but one is marked correct, so the formatting does not single it out."""
+    data = _use_select_answered_by(True, False, False)
+
+    report = _get_report(data, _STEM, *_create_choice_elements(_HIGHLIGHT, _HIGHLIGHT, {}))
+
+    assert [(f.kind, f.severity, f.node_key, f.kept_node_key) for f in report.flags] == [
+        (FlagKind.AMBIGUOUS, FlagSeverity.REVIEW_LATER, None, "problem-1")
+    ]
+    assert report.flags[0].message == (
+        "The correct answers of problem problem-1 come from formatting that does not single them out: "
+        "check them in Studio."
+    )
+    assert [r.element_id for r in report.flags[0].references] == ["12.20", "12.21", "12.22"]
+    assert report.errors == ()
+
+
+def test_a_correct_choice_of_another_colour_is_flagged() -> None:
+    """FC6: a highlight colour is a mark of its own, so a second colour on the others is not the same mark."""
+    data = _use_select_answered_by(True, True, False, kind="multiple_select")
+
+    report = _get_report(data, _STEM, *_create_choice_elements(_HIGHLIGHT, {"highlight_color": "#00ff00"}, {}))
+
+    assert [f.kept_node_key for f in report.flags] == ["problem-1"]
+
+
+def test_bold_on_every_choice_singles_out_none() -> None:
+    """FC6: a mark that every choice has says nothing about which is correct."""
+    data = _use_select_answered_by(True, False, False)
+
+    report = _get_report(data, _STEM, *_create_choice_elements({"bold": True}, {"bold": True}, {"bold": True}))
+
+    assert [(f.kind, f.kept_node_key) for f in report.flags] == [(FlagKind.AMBIGUOUS, "problem-1")]
+
+
+def test_a_correct_choice_with_no_formatting_at_all_is_flagged() -> None:
+    data = _use_select_answered_by(True, False, False)
+
+    report = _get_report(data, _STEM, *_create_choice_elements({}, {}, {}))
+
+    assert [(f.kind, f.kept_node_key) for f in report.flags] == [(FlagKind.AMBIGUOUS, "problem-1")]
+
+
+def test_answers_cited_from_an_answer_key_are_not_checked_for_marks() -> None:
+    """The positive control of the tests above: the same unmarked choices raise no flag when an answer key says."""
+    data = _use_select_answered_by(True, False, False, source_id="12.30")
+    key = create_element("12.30", "The answer is choice 0.")
+
+    report = _get_report(data, _STEM, *_create_choice_elements({}, {}, {}), key)
+
+    assert report == FidelityReport((), ())
+
+
+def test_a_problem_the_agent_leaves_out_gets_no_flag_about_its_formatting() -> None:
+    data = _use_select_answered_by(True, False, False)
+    data["flags"] = [{"kind": "unsupported", "message": "Unclear problem.", "node_key": "problem-1"}]
+
+    report = _get_report(data, _STEM, *_create_choice_elements({}, {}, {}))
+
+    assert report.flags == ()
+
+
+def test_a_choice_that_cannot_be_read_gets_no_flag_about_its_formatting() -> None:
+    """The unknown element has its own error; the formatting rule does not crash on it."""
+    data = _use_select_answered_by(True, False, False)
+
+    report = _get_report(data, _STEM, *_create_choice_elements(_HIGHLIGHT, {}))
+
+    assert report.errors != ()
+    assert [f for f in report.flags if f.kind == FlagKind.AMBIGUOUS] == []
+
+
 def test_an_input_problem_without_an_answer_is_flagged_and_kept() -> None:
     """FC2: the writer builds the question as text, so the flag keeps the author informed."""
     data = create_outline_data()
