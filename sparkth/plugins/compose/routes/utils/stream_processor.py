@@ -2,7 +2,8 @@ import asyncio
 import json
 from collections.abc import AsyncGenerator, AsyncIterator, Sequence
 from contextlib import aclosing
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
+from functools import partial
 from typing import Any, cast
 
 import aiohttp
@@ -27,7 +28,7 @@ from sparkth.plugins.compose.analytics import (
     SearchResult,
     StopPoint,
     TurnFailureCause,
-    executed_tools_from,
+    record_tool_call,
     record_turn_failed,
     record_turn_served,
 )
@@ -118,8 +119,16 @@ def _get_tool_call_status(failure: ToolFailureKind | None) -> ToolExecutionStatu
 
 
 def _get_stored_tool_calls(tool_calls: list[dict[str, Any]]) -> list[dict[str, str]]:
-    """The stored and streamed shape of a turn's tool calls: each one's name, and whether it was done or
-    failed. How it failed reaches analytics through the executed-tools list, not through the reply."""
+    """Get the stored and streamed shape of a turn's tool calls.
+
+    Each call has its name, and whether it was done or failed. How it failed is left out.
+
+    Args:
+        tool_calls: The tool calls made in the turn.
+
+    Returns:
+        The name and status of each call.
+    """
     return [{"name": call["name"], "status": _get_tool_call_status(call.get("failure"))} for call in tool_calls]
 
 
@@ -274,7 +283,13 @@ class ComposeStreamProcessor:
         planner_setup: PlannerSetup,
     ) -> None:
         self.provider = provider
-        self.planner_setup = planner_setup
+        self.event_buffer = AnalyticsEventBuffer()
+        # Without analytics there is no one to attribute a tool call to, so none is recorded.
+        self.planner_setup = (
+            replace(planner_setup, on_tool_finished=partial(record_tool_call, self.event_buffer, analytics))
+            if analytics is not None
+            else planner_setup
+        )
         self.messages = messages
         self.service = service
         self.user_id = user_id
@@ -596,9 +611,7 @@ class ComposeStreamProcessor:
             agent_proposed_call: The call that waits for the author's approval, or None.
 
         Returns:
-            The tools this streamed turn executed and when the reply was stored, for the
-            caller to emit once the stream is closed. See :meth:`_process_and_stream` for
-            why they are returned rather than emitted here.
+            What happened in this streamed turn.
         """
         tool_calls = _get_stored_tool_calls(completed_tool_calls)
         stopped = stopped_at is not None
@@ -641,14 +654,10 @@ class ComposeStreamProcessor:
                 },
             }
         )
-        # Returned, not emitted here. Everything in this method runs inside _run(), which
-        # _process_and_stream wraps in `except BaseException` — a failed analytics write
-        # there would be turned into an is_error assistant row and an error SSE, so a
-        # successful reply would render as a failure and permanently pollute the
-        # transcript. _process_and_stream emits these after that guard, and after the
-        # stream has closed.
+        # The served turn is returned and not recorded here. An error raised here is saved as an
+        # error message, so a sent reply would show as failed.
         return StreamedTurn(
-            executed_tools=executed_tools_from(completed_tool_calls),
+            tool_call_count=len(completed_tool_calls),
             rag_used=bool(self.completed_searches),
             routing=routing,
             agents=agents,
@@ -662,7 +671,7 @@ class ComposeStreamProcessor:
     async def _run_llm_phase(self, bg_session: AsyncSession) -> StreamedTurn | None:
         """The streamed turn, or None after a handled streaming error.
 
-        A streamed turn with no executed tools is not the same thing, and is not None.
+        A streamed turn with no tool calls is not the same thing, and is not None.
         """
         reply = await self._collect_stream_response(bg_session)
         if reply is None:
@@ -707,18 +716,21 @@ class ComposeStreamProcessor:
     async def _process_and_stream(self) -> None:
         """Run the turn, close the stream, then write the turn's analytics.
 
-        - Every error is caught, so the stream always closes. If it is not an ``Exception``,
-          it is raised again afterwards.
+        - The stream always closes. A turn's error is caught and saved. One that is not an ``Exception``
+          is raised again.
         - A turn that can be stopped is registered first and released before the stream
           closes. A closed stream can not be stopped.
-        - Analytics are created after the stream closes, so a failure cannot turn a delivered reply
-          into an error, and the connection does not wait on the write.
-        - The served turn, its tool events and the RAG searches are written together. An event that
-          can not be created loses the ones after it. RAG searches are written even when the turn failed.
+        - The served turn and the RAG searches are created after the stream closes, so they can not fail a sent reply.
+        - A served turn or RAG search that can not be created loses the ones after it.
+        - A tool event is created when its tool finishes. One that can not be created fails the turn.
+        - All events are written after the stream closes, so the connection does not wait on the write.
+        - Tool events and RAG searches are written when the turn failed.
+        - A failure that can not be saved, or is not an ``Exception``, leaves only the tool events to write.
         """
         if self.stoppable_turn:
             self.stop_requested = register_turn(*self.stoppable_turn)
         streamed_turn: StreamedTurn | None = None
+        turn_completed = False
         try:
             async with session_scope() as bg_session:
                 try:
@@ -728,20 +740,22 @@ class ComposeStreamProcessor:
                     await self._persist_and_emit_error("An unexpected error occurred. Please try again.", bg_session)
                     if not isinstance(exc, Exception):
                         raise
+            turn_completed = True
         finally:
             if self.stoppable_turn:
                 release_turn(*self.stoppable_turn)
             release_conversation(self.conversation_uuid)
             await self._put(None)
+            if not turn_completed:
+                detach(self.event_buffer.flush())
 
         if self.analytics is None:
             return
-        event_buffer = AnalyticsEventBuffer()
         try:
             if streamed_turn is not None:
-                record_turn_served(event_buffer, self.analytics, streamed_turn)
+                record_turn_served(self.event_buffer, self.analytics, streamed_turn)
             for search in self.completed_searches:
-                event_buffer.add(
+                self.event_buffer.add(
                     ComposeRagSearchCompleted(
                         actor_id=self.analytics.actor_id,
                         conversation_id=self.conversation_uuid,
@@ -753,7 +767,7 @@ class ComposeStreamProcessor:
                     )
                 )
         finally:
-            await event_buffer.flush()
+            await self.event_buffer.flush()
 
     async def stream(self) -> AsyncGenerator[str, None]:
         """Processing runs on a detached task so a client disconnect (CancelledError on the generator)

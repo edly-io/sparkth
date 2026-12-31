@@ -2,9 +2,7 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import NamedTuple
 
-from sparkth.lib.audit import ToolFailureKind
 from sparkth.plugins.compose.analytics.events import StopPoint
 from sparkth.plugins.compose.enums import ApprovalAnswer
 from sparkth.plugins.compose.planner import TurnRouting
@@ -27,19 +25,12 @@ class AnalyticsAttribution:
     actor_id: str
 
 
-class ExecutedTool(NamedTuple):
-    """One tool execution: its name and how it failed, or ``None`` if it succeeded."""
-
-    name: str
-    failure: ToolFailureKind | None
-
-
 @dataclass(frozen=True)
 class ServedTurn:
     """What happened in one served turn, to record in analytics.
 
     Attributes:
-        executed_tools: The tools the turn executed.
+        tool_call_count: How many tool calls the turn made.
         rag_used: Whether a step searched the attached documents.
         routing: Which agent gave the latest answer, if any, and whether the message was refused.
         agents: The agents that worked on the turn, in order.
@@ -49,7 +40,7 @@ class ServedTurn:
         approval_answer: How the author's message answered the question about a proposed call, or None.
     """
 
-    executed_tools: list[ExecutedTool]
+    tool_call_count: int
     rag_used: bool
     routing: TurnRouting
     agents: Sequence[str]

@@ -41,7 +41,8 @@ whenever a route raises (see the "Known gap" note in `sparkth/plugins/compose/an
 event that cannot tolerate that is audit-grade — route it to audit rather than hardening
 analytics. The exception is an event a rate divides by: `compose.message_sent` goes out on a
 detached task, like `compose.turn_failed`, so a turn that fails after storing its message still
-counts on both sides of the failure rate.
+counts on both sides of the failure rate. `compose.tool_invoked` is flushed on its own too, so the
+tools of a failed turn are counted.
 
 ## Recording an event
 
@@ -112,6 +113,7 @@ field holds course content.
 |---|---|
 | Creating an event, in a route | The request fails and its flush never runs, so none of its events are written |
 | Creating an event, outside a route | That event and the ones after it. The ones before it are flushed |
+| Creating a tool event, while the agent runs | The reply fails and that event is lost. The ones before it are flushed |
 | The write | Every event of that buffer. The error is logged with its traceback |
 
 - One bad row loses the whole batch, because the batch is one insert.
