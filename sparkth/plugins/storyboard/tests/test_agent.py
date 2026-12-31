@@ -253,11 +253,26 @@ def test_the_prompt_never_leaves_out_a_unit() -> None:
     assert "Flag only what the author must act on." in prompt
 
 
-def test_the_prompt_holds_the_prompt_file_then_the_activities_file() -> None:
-    prompt_file = read_asset(storyboard_agent.__file__, "prompt.md")
-    activities_file = read_asset(storyboard_agent.__file__, "activities.md")
+def test_the_prompt_holds_the_prompt_file_then_the_activities_file_then_the_reference_file() -> None:
+    names = ("prompt.md", "activities.md", "reference.md")
+    files = [read_asset(storyboard_agent.__file__, name) for name in names]
 
-    assert STORYBOARD_AGENT.prompt == f"{prompt_file}\n\n{activities_file}"
+    assert STORYBOARD_AGENT.prompt == "\n\n".join(files)
+
+
+def test_the_prompt_ends_with_its_reference_section() -> None:
+    """The system prompt skill puts the reference last, after the rules, the cases, the steps and the output."""
+    headings = [line for line in STORYBOARD_AGENT.prompt.splitlines() if line.startswith("### ")]
+
+    assert headings == [
+        "### Role",
+        "### Rules",
+        "### How to build each kind of activity",
+        "### Requests you cannot complete",
+        "### Steps",
+        "### Output",
+        "### Storyboard terms",
+    ]
 
 
 def _get_prompt() -> str:

@@ -18,7 +18,7 @@ LIST_RESERVE = 20
 PROBLEM_TEXT_LIMIT = 400
 
 # The prompt files, in the order the agent's prompt joins them.
-PROMPT_FILES = ("prompt.md", "activities.md")
+PROMPT_FILES = ("prompt.md", "activities.md", "reference.md")
 
 
 def _join_within(items: Sequence[str], limit: int) -> str:
