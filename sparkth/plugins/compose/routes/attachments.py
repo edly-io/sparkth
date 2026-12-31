@@ -4,11 +4,12 @@ from typing import cast
 from fastapi import APIRouter, BackgroundTasks, Depends, status
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from sparkth.lib.analytics import AnalyticsEventBuffer
 from sparkth.lib.auth import get_current_user
 from sparkth.lib.db import get_async_session
 from sparkth.lib.models import User
 from sparkth.lib.permissions.scopes import USER
-from sparkth.plugins.compose.analytics import ComposeAttachmentAnalytics, as_utc
+from sparkth.plugins.compose.analytics import ComposeDocumentAttached, ComposeDocumentDetached, as_utc
 from sparkth.plugins.compose.models import Conversation
 from sparkth.plugins.compose.permissions import CONVERSATION, CONVERSATION_READ, CONVERSATION_WRITE
 from sparkth.plugins.compose.routes.dependencies import get_conversation, get_conversation_owner_id
@@ -95,13 +96,17 @@ async def attach_document_to_conversation(
         document_id=cast(int, document.id),
     )
     if was_created:
-        # Attaching is upsert-safe, so a repeat returns the existing row and is not an
-        # action. Timed by that row, which is the only record of when it happened.
-        _analytics(background_tasks, conversation, current_user).schedule_document_attached(
-            document_id=cast(int, document.id),
-            source="explicit",
-            occurred_at=attachment.attached_at,
+        # Attaching is upsert-safe, so a repeat returns the existing row and is not an action.
+        event_buffer = AnalyticsEventBuffer()
+        event_buffer.add(
+            ComposeDocumentAttached(
+                actor_id=str(current_user.id),
+                conversation_id=str(conversation.uuid),
+                document_id=cast(int, document.id),
+                source="explicit",
+            )
         )
+        background_tasks.add_task(event_buffer.flush)
     return ConversationAttachmentResponse(
         id=cast(int, attachment.id),
         conversation_id=attachment.conversation_id,
@@ -130,23 +135,14 @@ async def detach_document_from_conversation(
         document_id=document_id,
     )
     if attached_at is not None:
-        # The row is gone, so there is nothing left recording when this happened: the
-        # removal is stamped here, and how long the document had been in play is measured
-        # from the attachment that no longer exists.
         removed_at = datetime.now(timezone.utc)
-        _analytics(background_tasks, conversation, current_user).schedule_document_detached(
-            document_id=document_id,
-            seconds_attached=max(int((removed_at - as_utc(attached_at)).total_seconds()), 0),
-            occurred_at=removed_at,
+        event_buffer = AnalyticsEventBuffer()
+        event_buffer.add(
+            ComposeDocumentDetached(
+                actor_id=str(current_user.id),
+                conversation_id=str(conversation.uuid),
+                document_id=document_id,
+                seconds_attached=max(int((removed_at - as_utc(attached_at)).total_seconds()), 0),
+            )
         )
-
-
-def _analytics(
-    background_tasks: BackgroundTasks, conversation: Conversation, current_user: User
-) -> ComposeAttachmentAnalytics:
-    """The attachment events' scheduling seam for this request."""
-    return ComposeAttachmentAnalytics(
-        background_tasks=background_tasks,
-        conversation_id=str(conversation.uuid),
-        actor_id=str(cast(int, current_user.id)),
-    )
+        background_tasks.add_task(event_buffer.flush)

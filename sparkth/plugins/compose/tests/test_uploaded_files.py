@@ -162,6 +162,7 @@ async def test_a_file_outside_its_limits_is_refused_before_the_turn_starts(
 ) -> None:
     config_id = await seed_llm_config(session, current_user.id or 1)
     conversation_uuid = await seed_conversation(session, current_user.id or 1)
+    fake_redis.store.clear()
 
     response = await client.post(
         build_conversation_turn_url(conversation_uuid),

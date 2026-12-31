@@ -2,7 +2,6 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
 from typing import NamedTuple
 
 from sparkth.lib.audit import ToolFailureKind
@@ -41,7 +40,6 @@ class ServedTurn:
 
     Attributes:
         executed_tools: The tools the turn executed.
-        occurred_at: When the reply was saved.
         rag_used: Whether a step searched the attached documents.
         routing: Which agent gave the latest answer, if any, and whether the message was refused.
         agents: The agents that worked on the turn, in order.
@@ -52,7 +50,6 @@ class ServedTurn:
     """
 
     executed_tools: list[ExecutedTool]
-    occurred_at: datetime
     rag_used: bool
     routing: TurnRouting
     agents: Sequence[str]

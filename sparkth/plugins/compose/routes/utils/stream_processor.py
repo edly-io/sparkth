@@ -3,7 +3,6 @@ import json
 from collections.abc import AsyncGenerator, AsyncIterator, Sequence
 from contextlib import aclosing
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
 from typing import Any, cast
 
 import aiohttp
@@ -16,6 +15,7 @@ from langchain_core.exceptions import LangChainException
 from langchain_google_genai.chat_models import ChatGoogleGenerativeAIError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from sparkth.lib.analytics import AnalyticsEventBuffer
 from sparkth.lib.audit import ToolFailureKind
 from sparkth.lib.db import session_scope
 from sparkth.lib.i18n import _, gettext
@@ -24,13 +24,12 @@ from sparkth.lib.log import get_logger
 from sparkth.lib.rag import SectionSelection
 from sparkth.plugins.compose.analytics import (
     ComposeRagSearchCompleted,
+    SearchResult,
     StopPoint,
     TurnFailureCause,
-    emit_rag_search_completed,
-    emit_turn_served,
     executed_tools_from,
-    rag_search_event,
     record_turn_failed,
+    record_turn_served,
 )
 from sparkth.plugins.compose.analytics.types import AnalyticsAttribution, StreamedTurn
 from sparkth.plugins.compose.config import get_compose_settings
@@ -155,13 +154,15 @@ class CollectedReply:
 
 @dataclass(frozen=True)
 class CompletedSearch:
-    """A document search the turn ran, recorded inside the guard and emitted after it.
+    """A document search the turn ran, kept until the stream closes.
 
-    ``occurred_at`` is when retrieval returned; nothing else records that moment.
+    Attributes:
+        chunks_found: How many sections the search found.
+        document_count: How many documents were searched.
     """
 
-    event: ComposeRagSearchCompleted
-    occurred_at: datetime
+    chunks_found: int
+    document_count: int
 
 
 def streaming_error_message(exc: Exception) -> str:
@@ -296,19 +297,6 @@ class ComposeStreamProcessor:
         self.queue: asyncio.Queue[str | None] = asyncio.Queue()
         self.disconnected: asyncio.Event = asyncio.Event()
 
-    def _record_document_search(self, chunks_found: int, document_count: int) -> None:
-        """Record a document search that returned, for its analytics to be emitted once the stream closes."""
-        if self.analytics is None:
-            return
-        event = rag_search_event(
-            self.conversation_uuid,
-            self.analytics.provider,
-            chunks_found=chunks_found,
-            document_count=document_count,
-            streamed=True,
-        )
-        self.completed_searches.append(CompletedSearch(event, datetime.now(timezone.utc)))
-
     async def _put(self, payload: str | None) -> None:
         """Skips enqueue once the consumer disconnects to avoid unbounded queue accumulation."""
         if not self.disconnected.is_set():
@@ -374,13 +362,15 @@ class ComposeStreamProcessor:
         )
         await self._emit({"error": error_text, "done": True})
         if self.analytics is not None:
-            record_turn_failed(
-                conversation_id=self.conversation_uuid,
-                provider=self.analytics.provider,
-                model=self.provider.model,
-                cause=cause,
-                streamed=True,
-                actor_id=self.analytics.actor_id,
+            detach(
+                record_turn_failed(
+                    conversation_id=self.conversation_uuid,
+                    provider=self.analytics.provider,
+                    model=self.provider.model,
+                    cause=cause,
+                    streamed=True,
+                    actor_id=self.analytics.actor_id,
+                )
             )
 
     async def _emit_context_documents(self) -> None:
@@ -465,9 +455,13 @@ class ComposeStreamProcessor:
                         section_selection = event["reply"]
                         # A selection that names no document searched nothing.
                         if section_selection.documents:
-                            self._record_document_search(
-                                sum(len(document.sections) for document in section_selection.documents),
-                                len(section_selection.documents),
+                            self.completed_searches.append(
+                                CompletedSearch(
+                                    chunks_found=sum(
+                                        len(document.sections) for document in section_selection.documents
+                                    ),
+                                    document_count=len(section_selection.documents),
+                                )
                             )
                             await self._emit_context_documents()
                         await self._emit_status(ResponseGenerationEvent(status=ResponseGenerationStatus.GENERATING))
@@ -653,10 +647,8 @@ class ComposeStreamProcessor:
         # successful reply would render as a failure and permanently pollute the
         # transcript. _process_and_stream emits these after that guard, and after the
         # stream has closed.
-        # The time is the assistant message's own, not the time the emit runs, which is after the stream closed.
         return StreamedTurn(
             executed_tools=executed_tools_from(completed_tool_calls),
-            occurred_at=assistant_message.created_at,
             rag_used=bool(self.completed_searches),
             routing=routing,
             agents=agents,
@@ -713,16 +705,16 @@ class ComposeStreamProcessor:
         return await self._run_llm_phase(bg_session)
 
     async def _process_and_stream(self) -> None:
-        """Run the turn, close the stream, then emit the turn's analytics.
+        """Run the turn, close the stream, then write the turn's analytics.
 
         - Every error is caught, so the stream always closes. If it is not an ``Exception``,
           it is raised again afterwards.
         - A turn that can be stopped is registered first and released before the stream
           closes. A closed stream can not be stopped.
-        - Analytics are emitted after the stream closes, so a failed write cannot turn a delivered reply
-          into an error, and the connection does not wait on the writes.
-        - RAG searches are emitted after the streamed turn, so a failed search write cannot lose its events.
-          They are emitted even when the turn left no streamed turn.
+        - Analytics are created after the stream closes, so a failure cannot turn a delivered reply
+          into an error, and the connection does not wait on the write.
+        - The served turn, its tool events and the RAG searches are written together. An event that
+          can not be created loses the ones after it. RAG searches are written even when the turn failed.
         """
         if self.stoppable_turn:
             self.stop_requested = register_turn(*self.stoppable_turn)
@@ -744,10 +736,24 @@ class ComposeStreamProcessor:
 
         if self.analytics is None:
             return
-        if streamed_turn is not None:
-            await emit_turn_served(self.analytics, streamed_turn)
-        for search in self.completed_searches:
-            await emit_rag_search_completed(search.event, self.analytics.actor_id, search.occurred_at)
+        event_buffer = AnalyticsEventBuffer()
+        try:
+            if streamed_turn is not None:
+                record_turn_served(event_buffer, self.analytics, streamed_turn)
+            for search in self.completed_searches:
+                event_buffer.add(
+                    ComposeRagSearchCompleted(
+                        actor_id=self.analytics.actor_id,
+                        conversation_id=self.conversation_uuid,
+                        provider=self.analytics.provider,
+                        result=SearchResult.EMPTY if search.chunks_found == 0 else SearchResult.FOUND,
+                        chunks_found=search.chunks_found,
+                        document_count=search.document_count,
+                        streamed=True,
+                    )
+                )
+        finally:
+            await event_buffer.flush()
 
     async def stream(self) -> AsyncGenerator[str, None]:
         """Processing runs on a detached task so a client disconnect (CancelledError on the generator)

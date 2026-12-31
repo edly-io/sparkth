@@ -13,6 +13,7 @@ theme:
   features:
     - navigation.tabs
     - navigation.sections
+    - navigation.expand
     - navigation.top
     - content.code.copy
   palette:
@@ -62,19 +63,25 @@ nav:
       - Analytics: user-guide/analytics.md
       - For administrators: user-guide/whitelist.md
   - Developer docs:
+      - Getting started:
+          - Overview: guides/overview.md
+          - Setup guide: guides/setup.md
       - Guides:
-          - Configuration: guides/configuration.md
-          - Users:
-              - Managing users in Sparkth: guides/user-management.md
-              - Performing actions in LMSes via Sparkth: guides/lms-user-mapping.md
-          - Backend plugin development: guides/backend-plugins.md
-          - Frontend plugin development: guides/frontend-plugins.md
-          - Giving Context to Compose: guides/compose-context.md
-          - Analytics events: guides/analytics-events.md
-          - Audit events: guides/audit-events.md
-          - Permissions: guides/permissions.md
-          - Translations: guides/translations.md
-          - Test coverage: guides/test-coverage.md
+          - Core:
+              - Configuration: guides/configuration.md
+              - Users:
+                  - Managing users in Sparkth: guides/user-management.md
+                  - Performing actions in LMSes via Sparkth: guides/lms-user-mapping.md
+              - Permissions: guides/permissions.md
+              - Analytics events: guides/analytics-events.md
+              - Audit events: guides/audit-events.md
+              - Translations: guides/translations.md
+              - Test coverage: guides/test-coverage.md
+          - Plugins:
+              - Backend plugin development: guides/backend-plugins.md
+              - Frontend plugin development: guides/frontend-plugins.md
+              - Compose:
+                  - Giving Context to Compose: guides/compose-context.md
       - Reference:
           - Configuration: reference/configuration.md
           - Python API:

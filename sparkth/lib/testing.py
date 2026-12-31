@@ -25,7 +25,7 @@ os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///:memory:")
 os.environ.setdefault("ANALYTICS_DATABASE_URL", "sqlite+aiosqlite:///:memory:")
 os.environ.setdefault("SECRET_KEY", "test-secret-key")
 os.environ.setdefault("ENCRYPTION_KEY", "QL9oJuLxl0gKCbJpQgkzrdlsZUmvIVR3Cp0gSPcVLvQ=")
-# The suite never reaches a real Redis, so the shared permission cache is off unless a test turns it on.
+# The shared permission cache is off by default, so a check reads no entry unless a test turns the cache on.
 os.environ.setdefault("PERMISSION_CACHE_TTL_SECONDS", "0")
 
 from collections.abc import AsyncGenerator, Awaitable, Callable, Generator, Iterator, Sequence
@@ -46,6 +46,7 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import Runnable
 from langchain_core.tools import BaseTool
+from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy import create_engine, event
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
@@ -707,10 +708,30 @@ def shared_cache_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(get_settings(), "PERMISSION_CACHE_TTL_SECONDS", 60)
 
 
-@pytest.fixture
+@pytest.fixture(autouse=True)
 def fake_redis(monkeypatch: pytest.MonkeyPatch) -> FakeRedis:
-    """Route the shared ``CacheService`` to an in-memory ``FakeRedis`` for this test."""
+    """Route the shared cache service to an in-memory Redis, for every test.
+
+    A test that installs its own Redis afterwards wins.
+
+    Args:
+        monkeypatch: The patcher that restores the previous client after the test.
+
+    Returns:
+        The in-memory Redis the shared cache service reads and writes.
+    """
     settings = get_settings()
     fake = FakeRedis()
     monkeypatch.setattr(get_cache_service(settings.REDIS_URL, settings.REDIS_KEY_TTL), "_redis", fake)
     return fake
+
+
+@pytest.fixture
+def refuse_redis_writes(fake_redis: FakeRedis, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make the in-memory Redis refuse every value it is asked to store.
+
+    Args:
+        fake_redis: The in-memory Redis that refuses the values.
+        monkeypatch: The patcher that restores the write after the test.
+    """
+    monkeypatch.setattr(fake_redis, "set", AsyncMock(side_effect=RedisConnectionError("Connection refused")))
