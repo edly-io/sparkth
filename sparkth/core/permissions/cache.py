@@ -16,7 +16,8 @@
 
 An old entry stays usable until it expires only when all three hold for one commit of a session that carries the mark:
 
-- The key lacks the write-in-progress value when the commit ends: refused, expired or overwritten by another session.
+- The key lacks the write-in-progress value when the commit ends: refused, expired, or overwritten by another session
+  or by a replacement of the permission cache token made outside a session.
 - An entry stored under the token then in Redis holds permission grants read before the commit.
 - The writer stops before its replacement, or Redis rejects every replacement attempt.
 
