@@ -429,6 +429,23 @@ describe("useChatStream — stopping", () => {
     expect(body.turn_id.length).toBeGreaterThan(0);
   });
 
+  it("sends the time zone of the browser with the turn", async () => {
+    const dateTimeFormat = vi
+      .spyOn(Intl, "DateTimeFormat")
+      .mockImplementation(
+        () => ({ resolvedOptions: () => ({ timeZone: "Asia/Karachi" }) }) as Intl.DateTimeFormat,
+      );
+    const stream = runStream([{ token: "", done: true, conversation_id: "conv-1" }]);
+    try {
+      await act(async () => {
+        await stream.send();
+      });
+    } finally {
+      dateTimeFormat.mockRestore();
+    }
+    expect(requestConversationTurnStream.mock.calls[0][2].time_zone).toBe("Asia/Karachi");
+  });
+
   it("stops the turn it sent, by the same turn id", async () => {
     const stream = runStream([{ token: "", done: true, conversation_id: "conv-1" }]);
     await act(async () => {
