@@ -84,6 +84,15 @@ _INPUT_KINDS = frozenset({ProblemKind.TEXT_INPUT, ProblemKind.NUMERICAL_INPUT})
 _CITED_VALUES = (CitedText, CitedNumber, CitedDate, CitedShowAnswer, CitedPacing, CitedRequirement)
 
 # A number as a source writes it: digits with thousands separators and a decimal part, or a decimal part alone.
+# The words of a line that asks for a discussion: discuss, discussion, forum, or a post with a reply or response.
+_ASKS_FOR_DISCUSSION = re.compile(
+    r"\bdiscuss\w*|\bforum\b|\bpost\b.*\b(?:repl(?:y|ies)|respon(?:d|se))|\b(?:repl(?:y|ies)|respon(?:d|se))\b.*\bpost\b",
+    re.IGNORECASE,
+)
+
+# The words that turn a discussion down: "no discussion", "without a forum".
+_REFUSES_DISCUSSION = re.compile(r"\b(?:no|not|without)\s+(?:\w+\s+){0,2}(?:discuss\w*|forum)", re.IGNORECASE)
+
 _WRITTEN_NUMBER = re.compile(r"(?<![\d.])[-+]?(?:\d[\d,]*(?:\.\d+)?|\.\d+)")
 
 
@@ -569,6 +578,29 @@ def _get_cited_value_errors(context: _Context) -> list[str]:
                 f"time {written:%H:%M}: give the date and that time, or cite an excerpt that holds only this date "
                 "if the time belongs to something else."
             )
+    return errors
+
+
+def _get_discussion_request_errors(context: _Context) -> list[str]:
+    """Get an error for each unit whose discussion cites text that does not ask for a discussion.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        An error for each such unit, which asks for the element that does ask, or for the discussion to be left out.
+    """
+    errors: list[str] = []
+    for node in get_nodes(context.outline.sections):
+        if not isinstance(node, Unit) or node.discussion is None:
+            continue
+        text = _get_text_or_none(node.discussion, context.elements)
+        if text is None or (_ASKS_FOR_DISCUSSION.search(text) and not _REFUSES_DISCUSSION.search(text)):
+            continue
+        errors.append(
+            f"Element {node.discussion.element_id} does not ask for a discussion: cite the element that does, or "
+            "leave the unit's discussion out."
+        )
     return errors
 
 
@@ -2130,6 +2162,7 @@ _ERROR_RULES = (
     _get_out_of_order_errors,
     _get_unstorable_title_errors,
     _get_cited_value_errors,
+    _get_discussion_request_errors,
     _get_uncited_option_errors,
     _get_long_label_errors,
     _get_unset_step_date_errors,
@@ -2173,8 +2206,8 @@ def get_fidelity_report(
       section, subsection or unit out, nodes out of order that cite no instruction, section, subsection or unit
       titles the LMS cannot store, select problems whose formatting does not single out the choices marked
       correct, select problems of another kind than their stem asks for, open response rubric labels that are too
-      long for ORA when the agent did not flag them, and open response steps whose source writes a date that no
-      cited date carries and no flag names.
+      long for ORA when the agent did not flag them, open response steps whose source writes a date that no cited
+      date carries and no flag names, and unit discussions whose source does not ask for a discussion.
     - Flags are what the author reviews later: placements out of order by instruction,
       problems that lack an answer or that the writer cannot grade, open responses that name no file types,
       rubric labels Sparkth cuts, rubric criteria that use their label as the prompt, unit discussions that need

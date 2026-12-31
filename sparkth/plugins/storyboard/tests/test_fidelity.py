@@ -719,6 +719,56 @@ def test_a_unit_that_does_not_ask_for_a_discussion_has_no_discussion_flag() -> N
     assert [f for f in _get_report(None).flags if "discussion" in f.message] == []
 
 
+def _get_discussion_request_errors(text: str, excerpt: str | None = None) -> list[str]:
+    """Check the plants outline whose first unit cites the element 12.7, which holds `text`, as its discussion."""
+    data = create_outline_data()
+    get_first_unit(data)["discussion"] = {"element_id": "12.7", "excerpt": excerpt}
+    get_first_component(data)["content"].append(create_reference_data("12.7"))
+    return [e for e in _get_report(data, create_element("12.7", text)).errors if "discussion" in e]
+
+
+def _get_no_discussion_error() -> str:
+    return "Element 12.7 does not ask for a discussion: cite the element that does, or leave the unit's discussion out."
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Plants make sugar from light.",
+        "No discussion this week.",
+        "There is no forum for this unit.",
+        "Post your answer on the worksheet.",
+        "Reply to the email.",
+    ],
+)
+def test_a_discussion_cited_from_an_element_that_does_not_ask_for_one_is_an_error(text: str) -> None:
+    """FC7, L86: the discussion is a setting turned on by its source, so the source must ask for a discussion."""
+    assert _get_discussion_request_errors(text) == [_get_no_discussion_error()]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Add a discussion here.",
+        "Discuss how a plant gets light.",
+        "Join the course forum.",
+        "Post a reply to two classmates.",
+        "Respond to a classmate's post.",
+    ],
+)
+def test_a_discussion_cited_from_an_element_that_asks_for_one_is_no_error(text: str) -> None:
+    """FC7, L86: the positive control of the test above."""
+    assert _get_discussion_request_errors(text) == []
+
+
+def test_a_discussion_cited_from_an_excerpt_is_checked_on_the_excerpt() -> None:
+    """FC7, L86: the element asks elsewhere, but the cited part does not."""
+    text = "Add a discussion here. Plants make sugar."
+
+    assert _get_discussion_request_errors(text, "Plants make sugar.") == [_get_no_discussion_error()]
+    assert _get_discussion_request_errors(text, "Add a discussion here.") == []
+
+
 _UNACCOUNTED_12_7 = ("Element 12.7 is not placed, read as an instruction, or flagged.",)
 
 
