@@ -4,6 +4,7 @@ import type { Locale } from "@/lib/i18n/config";
 import { STORYBOARD_PLUGIN_NAME } from "@/plugins/storyboard/src/constants";
 // This plugin's contributions to the slots of core and of other plugins.
 import "@/plugins/storyboard/src/slots/attachments";
+import "@/plugins/storyboard/src/slots/proposedCalls";
 
 // Dynamic imports so each locale becomes its own chunk and only the active one is fetched.
 const messageCatalogs: Record<Locale, () => Promise<{ default: Record<string, unknown> }>> = {
