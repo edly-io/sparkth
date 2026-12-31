@@ -30,7 +30,7 @@ from sparkth.plugins.compose.constants import (
     PLAN_WAITING_NOTICE,
     REFUSAL_MESSAGE,
     REPORT_STEP_OUTCOME_CALLBACK_NAME,
-    SECTIONS_ADDED_HEADING,
+    SECTIONS_FOUND_HEADING,
     STEP_NOT_FINISHED_NOTICE,
     STEP_RESULT_HEADING,
 )
@@ -544,7 +544,7 @@ async def test_selected_sections_never_show_and_the_planner_reads_them_in_the_co
         shown = (await complete_turn(TURN, provider, 50, planner_setup=planner)).content
 
     assert shown == "Found one section."
-    assert planner_model.seen[1][-1].text == f"{STEP_RESULT_HEADING}\n{SECTIONS_ADDED_HEADING}\n- Biology.pdf: Cells"
+    assert planner_model.seen[1][-1].text == f"{STEP_RESULT_HEADING}\n{SECTIONS_FOUND_HEADING}\n- Biology.pdf: Cells"
     document_text = "[Document: Biology.pdf, section: Cells]\n\nCells divide."
     assert any(document_text in message.text for message in planner_model.seen[1])
 
