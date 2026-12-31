@@ -81,8 +81,8 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     Args:
         application: The app being started.
 
-    Returns:
-        A context manager that the app serves requests inside.
+    Yields:
+        Nothing, once the app is ready to serve requests.
     """
     await replace_permission_cache_token()
 
