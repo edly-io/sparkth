@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
+from pydantic.json_schema import SkipJsonSchema
 
 from sparkth.plugins.storyboard.enums import (
     AppliedChangeStatus,
@@ -783,6 +784,7 @@ class CourseOutline(BaseModel):
         sections: The course's sections, in order.
         instructions: The storyboard elements that instruct Sparkth.
         flags: What needs the author's attention.
+        author_time_zone: The IANA name of the author's time zone, which dates written without one are read in.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -801,6 +803,8 @@ class CourseOutline(BaseModel):
     sections: list[Section] = Field(description="The course's sections, in order.")
     instructions: list[Instruction] = Field(default=[], description="The elements that instruct Sparkth.")
     flags: list[StoryboardFlag] = Field(default=[], description="What needs the author's attention.")
+    # Set from the author's request, never by the agent, so it stays out of the schema the agent is shown.
+    author_time_zone: SkipJsonSchema[str | None] = None
 
     @model_validator(mode="after")
     def _check_references(self) -> Self:

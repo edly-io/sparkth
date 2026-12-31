@@ -14,6 +14,7 @@ from sparkth.lib.permissions import PLUGIN_USE
 from sparkth.lib.plugins import SparkthPlugin
 from sparkth.lib.rag import bind_readable_document_ids
 from sparkth.lib.testing import create_plugin, grant_global_permission, make_user, restrict_plugin_use
+from sparkth.lib.time_zone import bind_user_time_zone
 from sparkth.plugins.storyboard.change_sets import create_change_set
 from sparkth.plugins.storyboard.enums import (
     AppliedChangeStatus,
@@ -425,6 +426,72 @@ async def test_checking_saves_a_create_change_set_and_returns_its_flags(
     assert change_set.changes != []
     assert change_set.element_texts[f"{document_id}.5"] == "Plants make glucose."
     assert change_set.revisions == [{"document_id": document_id, "revision": "rev-1"}]
+
+
+def create_outline_with_naive_start(document_id: int, **changes: Any) -> CourseOutline:
+    """Create the plants outline of a document whose first section starts at a date written without a time zone.
+
+    Args:
+        document_id: The attached document the outline cites.
+        **changes: Top-level fields that replace the outline's own.
+
+    Returns:
+        The outline, with 1 March 2026 at 23:59 as the section's start.
+    """
+    data = create_outline_data(document_id)
+    data["writer"] = TOOLS_WRITER_NAME
+    data["identity"] = IDENTITY
+    data["sections"][0]["start"]["value"] = "2026-03-01T23:59:00"
+    data.update(changes)
+    return create_outline(data)
+
+
+@pytest.mark.usefixtures("stub_reader", "course_writer")
+async def test_checking_reads_a_date_without_a_time_zone_in_the_zone_the_turn_names(session: AsyncSession) -> None:
+    """The date is set in UTC, the zone is kept on the outline and the flag names it."""
+    document_id = await attach_storyboard(session)
+    bind_user_time_zone("Asia/Karachi")
+
+    reply = await storyboard_check_outline(create_outline_with_naive_start(document_id))
+
+    change_set = (await session.exec(select(StoryboardChangeSet))).one()
+    assert change_set.outline["author_time_zone"] == "Asia/Karachi"
+    section = CourseChange.model_validate(change_set.changes[0])
+    assert section.schedule is not None and section.schedule.start is not None
+    assert section.schedule.start.value.isoformat() == "2026-03-01T18:59:00+00:00"
+    assert "- review_later, ambiguous: Date without a time zone, read as Asia/Karachi time:" in reply
+
+
+@pytest.mark.usefixtures("stub_reader", "course_writer")
+async def test_checking_leaves_a_date_without_a_time_zone_unset_when_the_turn_names_no_zone(
+    session: AsyncSession,
+) -> None:
+    """Without a zone the date is left out of the change and flagged as having none."""
+    document_id = await attach_storyboard(session)
+
+    reply = await storyboard_check_outline(create_outline_with_naive_start(document_id))
+
+    change_set = (await session.exec(select(StoryboardChangeSet))).one()
+    assert change_set.outline["author_time_zone"] is None
+    assert CourseChange.model_validate(change_set.changes[0]).schedule is None
+    assert "- review_later, ambiguous: Date without a time zone: " in reply
+    assert "read as" not in reply
+
+
+@pytest.mark.usefixtures("stub_reader", "course_writer")
+async def test_checking_ignores_a_time_zone_the_agent_writes_into_the_outline(session: AsyncSession) -> None:
+    """The zone comes from the turn, so one the agent supplies is replaced, and dropped when the turn has none."""
+    document_id = await attach_storyboard(session)
+    outline = create_outline_with_naive_start(document_id, author_time_zone="Pacific/Auckland")
+    bind_user_time_zone("Asia/Karachi")
+
+    await storyboard_check_outline(outline)  # positive control: the turn's zone is used
+    bind_user_time_zone(None)
+    await storyboard_check_outline(outline)
+
+    stored = (await session.exec(select(StoryboardChangeSet).order_by(StoryboardChangeSet.id))).all()  # type: ignore[arg-type]
+    assert [change_set.outline["author_time_zone"] for change_set in stored] == ["Asia/Karachi", None]
+    assert CourseChange.model_validate(stored[1].changes[0]).schedule is None
 
 
 @pytest.mark.usefixtures("stub_reader", "course_writer")

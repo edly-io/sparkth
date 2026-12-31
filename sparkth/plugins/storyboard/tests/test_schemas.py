@@ -18,6 +18,7 @@ from sparkth.plugins.storyboard.lib.schemas import (
     Unit,
     VideoComponent,
 )
+from sparkth.plugins.storyboard.tests.helpers import create_outline_data
 
 
 def _create_reference(element_id: str) -> dict[str, str]:
@@ -444,6 +445,18 @@ def test_a_date_without_a_time_zone_is_kept_naive() -> None:
     date = CitedDate.model_validate(_create_cited("2027-01-10T09:00"))
 
     assert date.value.tzinfo is None
+
+
+def test_an_outline_stored_without_an_author_time_zone_loads_without_one() -> None:
+    data = create_outline_data()
+    assert "author_time_zone" not in data
+
+    assert CourseOutline.model_validate(data).author_time_zone is None
+
+
+def test_the_agent_is_not_shown_the_author_time_zone_field() -> None:
+    assert "author_time_zone" not in CourseOutline.model_json_schema()["properties"]
+    assert "writer" in CourseOutline.model_json_schema()["properties"]  # positive control
 
 
 def test_a_date_given_as_a_number_is_refused() -> None:

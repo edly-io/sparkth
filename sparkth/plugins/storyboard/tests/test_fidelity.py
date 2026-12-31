@@ -4,7 +4,7 @@ from typing import Any
 import pytest
 
 from sparkth.plugins.storyboard.changes import get_create_changes
-from sparkth.plugins.storyboard.enums import ElementKind, FlagKind, ProblemKind
+from sparkth.plugins.storyboard.enums import ElementKind, FlagKind, FlagSeverity, ProblemKind
 from sparkth.plugins.storyboard.fidelity import get_fidelity_report, get_referenced_element_ids
 from sparkth.plugins.storyboard.lib.schemas import ElementReference, ProblemComponent, ProblemOption
 from sparkth.plugins.storyboard.lib.types import FidelityReport, Storyboard, StoryboardElement, TextRun
@@ -1109,6 +1109,36 @@ def test_a_date_without_a_time_zone_is_flagged_ambiguous() -> None:
     assert (flag.kind, flag.node_key) == (FlagKind.AMBIGUOUS, None)
     assert flag.message == "Date without a time zone: Week 1 starts on 1 March 2026."
     assert [r.element_id for r in flag.references] == ["12.6"]
+
+
+def test_a_date_without_a_time_zone_is_flagged_for_review_with_the_authors_zone_named() -> None:
+    data = create_outline_data()
+    data["sections"][0]["start"]["value"] = "2026-03-01T00:00:00"
+    data["author_time_zone"] = "Asia/Karachi"
+
+    report = _get_report(data)
+
+    assert len(report.flags) == 1
+    flag = report.flags[0]
+    assert (flag.kind, flag.severity, flag.node_key) == (FlagKind.AMBIGUOUS, FlagSeverity.REVIEW_LATER, None)
+    assert flag.message == "Date without a time zone, read as Asia/Karachi time: Week 1 starts on 1 March 2026."
+    assert [r.element_id for r in flag.references] == ["12.6"]
+
+
+def test_a_date_is_flagged_as_having_no_zone_when_the_authors_zone_is_not_known() -> None:
+    data = create_outline_data()
+    data["sections"][0]["start"]["value"] = "2026-03-01T00:00:00"
+    data["author_time_zone"] = "Mars/Olympus"
+
+    assert [f.message for f in _get_report(data).flags] == ["Date without a time zone: Week 1 starts on 1 March 2026."]
+
+
+def test_a_date_with_a_time_zone_is_not_flagged_whatever_the_authors_zone() -> None:
+    data = create_outline_data()
+    data["sections"][0]["start"]["value"] = "2026-03-01T00:00:00+05:00"
+    data["author_time_zone"] = "Asia/Karachi"
+
+    assert _get_report(data).flags == ()
 
 
 def test_a_date_with_a_time_zone_is_not_flagged() -> None:

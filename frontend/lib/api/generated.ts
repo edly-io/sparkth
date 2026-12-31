@@ -2963,6 +2963,7 @@ export interface components {
          *         sections: The course's sections, in order.
          *         instructions: The storyboard elements that instruct Sparkth.
          *         flags: What needs the author's attention.
+         *         author_time_zone: The IANA name of the author's time zone, which dates written without one are read in.
          */
         CourseOutline: {
             /**

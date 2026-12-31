@@ -13,6 +13,7 @@ from sparkth.lib.i18n import gettext_noop
 from sparkth.lib.log import get_logger
 from sparkth.lib.mcp.exceptions import ToolFailure
 from sparkth.lib.mcp.hooks import Tool
+from sparkth.lib.time_zone import get_user_time_zone_or_none
 from sparkth.plugins.storyboard.change_sets import (
     create_change_set,
     create_storyboard_course,
@@ -344,6 +345,21 @@ def _get_check_reply(change_set_id: int, flags: Sequence[StoryboardFlag]) -> str
     return "\n".join([*lines, "Flags the author will see:", *flag_lines])
 
 
+def _create_outline_in_author_time_zone(outline: CourseOutline) -> CourseOutline:
+    """Create a copy of an outline that holds the time zone of the turn's author.
+
+    The zone always comes from the turn, so one the agent wrote into the outline is replaced.
+
+    Args:
+        outline: The outline.
+
+    Returns:
+        The outline with the author's time zone, or with none when the turn named none.
+    """
+    time_zone = get_user_time_zone_or_none()
+    return outline.model_copy(update={"author_time_zone": None if time_zone is None else time_zone.key})
+
+
 async def storyboard_check_outline(outline: CourseOutline) -> str:
     """Check a course outline against the attached storyboards and save it as a change set for approval.
 
@@ -353,6 +369,7 @@ async def storyboard_check_outline(outline: CourseOutline) -> str:
     """
     if outline.identity is None:
         return MISSING_COURSE_IDENTITY_REPLY
+    outline = _create_outline_in_author_time_zone(outline)
     writer = await _get_outline_writer_or_raise(outline.writer)
     async with session_scope() as session:
         document_ids = [revision.document_id for revision in outline.storyboard_revisions]

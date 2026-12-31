@@ -97,6 +97,59 @@ def test_a_naive_date_is_left_out_of_its_change() -> None:
     assert _get_changes(data)[0].schedule is None
 
 
+def test_a_naive_date_is_read_in_the_authors_time_zone_and_set_in_utc() -> None:
+    data = create_outline_data()
+    data["sections"][0]["start"]["value"] = "2026-07-06T23:59:00"
+    data["author_time_zone"] = "Asia/Karachi"
+
+    schedule = _get_changes(data)[0].schedule
+
+    assert schedule is not None and schedule.start is not None
+    assert schedule.start.value.isoformat() == "2026-07-06T18:59:00+00:00"
+    assert schedule.start.source_text == "Week 1 starts on 1 March 2026."
+
+
+def test_a_naive_subsection_due_date_is_read_in_the_authors_time_zone() -> None:
+    data = create_outline_data()
+    data["sections"][0]["subsections"][0]["due"] = {"value": "2026-07-06T23:59:00", "source": {"element_id": "12.6"}}
+    data["author_time_zone"] = "America/New_York"
+
+    schedule = {c.node_key: c for c in _get_changes(data)}["subsection-1"].schedule
+
+    assert schedule is not None and schedule.due is not None
+    assert schedule.due.value.isoformat() == "2026-07-07T03:59:00+00:00"
+
+
+def test_a_date_with_an_offset_ignores_the_authors_time_zone() -> None:
+    data = create_outline_data()
+    data["sections"][0]["start"]["value"] = "2026-07-06T23:59:00+01:00"
+    data["author_time_zone"] = "Asia/Karachi"
+
+    schedule = _get_changes(data)[0].schedule
+
+    assert schedule is not None and schedule.start is not None
+    assert schedule.start.value.isoformat() == "2026-07-06T22:59:00+00:00"
+
+
+def test_a_naive_date_is_left_out_when_the_authors_time_zone_is_not_known() -> None:
+    data = create_outline_data()
+    data["sections"][0]["start"]["value"] = "2026-07-06T23:59:00"
+    data["author_time_zone"] = "Mars/Olympus"
+
+    assert _get_changes(data)[0].schedule is None
+
+
+def test_a_naive_course_start_is_read_in_the_authors_time_zone() -> None:
+    data = create_outline_data()
+    data["settings"]["start"] = {"value": "2026-07-06T23:59:00", "source": {"element_id": "12.6"}}
+    data["author_time_zone"] = "Asia/Karachi"
+
+    details = _get_changes(data)[0].course_details
+
+    assert details is not None and details.start is not None
+    assert details.start.value.isoformat() == "2026-07-06T18:59:00+00:00"
+
+
 def test_a_flagged_node_and_its_children_are_left_out() -> None:
     flag = StoryboardFlag(kind=FlagKind.UNSUPPORTED, message="No", node_key="unit-1")
 

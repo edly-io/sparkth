@@ -4,7 +4,10 @@
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
+from sparkth.lib.time_zone import get_time_zone_or_none
 from sparkth.plugins.storyboard.constants import COURSE_DETAILS_NODE_KEY, GRADING_POLICY_NODE_KEY
 from sparkth.plugins.storyboard.enums import ChangeAction, CourseNodeKind
 from sparkth.plugins.storyboard.lib.schemas import (
@@ -64,10 +67,12 @@ class _Scope:
     Attributes:
         elements: The storyboard elements by id.
         left_out: The keys of the nodes a flag leaves out of the course.
+        time_zone: The author's time zone, or None when it is not known.
     """
 
     elements: Mapping[str, StoryboardElement]
     left_out: frozenset[str]
+    time_zone: ZoneInfo | None
 
     def get_text(self, reference: ElementReference) -> str:
         """Get the plain text of a reference.
@@ -147,19 +152,41 @@ def _get_sourced_number_or_none(cited: CitedNumber | None, scope: _Scope) -> Sou
     return SourcedNumber(value=cited.value, source_text=scope.get_text(cited.source))
 
 
+def _get_utc_date_or_none(value: datetime, time_zone: ZoneInfo | None) -> datetime | None:
+    """Get a date and time in UTC, reading one without a time zone in the given zone.
+
+    Args:
+        value: The date and time.
+        time_zone: The zone a date without one is read in, or None when it is not known.
+
+    Returns:
+        The date and time in UTC, or None when it has no time zone and none is given.
+    """
+    if value.tzinfo is None:
+        if time_zone is None:
+            return None
+        value = value.replace(tzinfo=time_zone)
+    return value.astimezone(timezone.utc)
+
+
 def _get_sourced_date_or_none(cited: CitedDate | None, scope: _Scope) -> SourcedDate | None:
-    """Get a cited date with the storyboard text that states it; a date with no time zone is left out.
+    """Get a cited date in UTC with the storyboard text that states it.
+
+    A date written without a time zone is read in the author's, and left out when that is not known.
 
     Args:
         cited: The cited value, or None when there is none.
-        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+        scope: The storyboard elements by id, the keys of the nodes a flag leaves out, and the author's time zone.
 
     Returns:
-        The date with its source text, or None when nothing is cited or the date has no time zone.
+        The date with its source text, or None when nothing is cited or the date has no usable time zone.
     """
-    if cited is None or cited.value.tzinfo is None:
+    if cited is None:
         return None
-    return SourcedDate(value=cited.value, source_text=scope.get_text(cited.source))
+    value = _get_utc_date_or_none(cited.value, scope.time_zone)
+    if value is None:
+        return None
+    return SourcedDate(value=value, source_text=scope.get_text(cited.source))
 
 
 def _get_title_or_none(node: OutlineNode, scope: _Scope) -> str | None:
@@ -483,7 +510,7 @@ def get_create_changes(
     """Get the changes that create a course from an outline, parents before their children.
 
     - A node a flag names with `node_key`, and everything under it, is left out.
-    - A date with no time zone is left out of its change.
+    - A date with no time zone is read in the outline's author time zone, and left out of its change when there is none.
 
     Args:
         outline: The outline that passed the fidelity check.
@@ -497,7 +524,11 @@ def get_create_changes(
     Raises:
         ValueError: A reference names no element, or an excerpt is not in its element's text.
     """
-    scope = _Scope(get_elements_by_id(storyboards), frozenset(flag.node_key for flag in flags if flag.node_key))
+    scope = _Scope(
+        get_elements_by_id(storyboards),
+        frozenset(flag.node_key for flag in flags if flag.node_key),
+        get_time_zone_or_none(outline.author_time_zone),
+    )
     changes: list[CourseChange] = []
     details = _create_course_details_change_or_none(outline.settings, scope)
     if details is not None:

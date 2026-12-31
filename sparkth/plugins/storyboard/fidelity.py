@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 from pydantic import BaseModel
 
+from sparkth.lib.time_zone import get_time_zone_or_none
 from sparkth.plugins.storyboard.enums import ElementKind, FlagKind, ProblemKind
 from sparkth.plugins.storyboard.lib.schemas import (
     CitedDate,
@@ -1004,17 +1005,23 @@ def _get_all_problem_flags(context: _Context) -> list[StoryboardFlag]:
 def _get_naive_date_flags(context: _Context) -> list[StoryboardFlag]:
     """Get a flag for each date written without a time zone.
 
+    The flag names the author's time zone when the outline has a known one, which the date is read in.
+
     Args:
         context: What the rules read.
 
     Returns:
         An `ambiguous` flag for each such date, which leaves nothing out.
     """
+    time_zone = get_time_zone_or_none(context.outline.author_time_zone)
+    prefix = (
+        "Date without a time zone" if time_zone is None else f"Date without a time zone, read as {time_zone.key} time"
+    )
     flags: list[StoryboardFlag] = []
     for model in _get_models(context.outline):
         if isinstance(model, CitedDate) and model.value.tzinfo is None:
             text = _get_text_or_none(model.source, context.elements) or model.source.element_id
-            flags.append(_create_flag(FlagKind.AMBIGUOUS, f"Date without a time zone: {text}", [model.source]))
+            flags.append(_create_flag(FlagKind.AMBIGUOUS, f"{prefix}: {text}", [model.source]))
     return flags
 
 
