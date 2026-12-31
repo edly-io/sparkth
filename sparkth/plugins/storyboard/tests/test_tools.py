@@ -461,7 +461,7 @@ async def test_checking_reads_a_date_without_a_time_zone_in_the_zone_the_turn_na
     assert change_set.outline["author_time_zone"] == "Asia/Karachi"
     section = CourseChange.model_validate(change_set.changes[0])
     assert section.schedule is not None and section.schedule.start is not None
-    assert section.schedule.start.value.isoformat() == "2026-03-01T18:59:00+00:00"
+    assert section.schedule.start.value.isoformat() == "2026-03-01T23:59:00+05:00"
     assert "- review_later, ambiguous: Date without a time zone, read as Asia/Karachi time:" in reply
 
 

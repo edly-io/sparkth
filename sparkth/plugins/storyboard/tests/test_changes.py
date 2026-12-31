@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from datetime import timezone
 from typing import Any
 
 from sparkth.plugins.storyboard.changes import get_create_changes
@@ -97,7 +98,7 @@ def test_a_naive_date_is_left_out_of_its_change() -> None:
     assert _get_changes(data)[0].schedule is None
 
 
-def test_a_naive_date_is_read_in_the_authors_time_zone_and_set_in_utc() -> None:
+def test_a_naive_date_is_read_in_the_authors_time_zone_and_keeps_its_offset() -> None:
     data = create_outline_data()
     data["sections"][0]["start"]["value"] = "2026-07-06T23:59:00"
     data["author_time_zone"] = "Asia/Karachi"
@@ -105,7 +106,8 @@ def test_a_naive_date_is_read_in_the_authors_time_zone_and_set_in_utc() -> None:
     schedule = _get_changes(data)[0].schedule
 
     assert schedule is not None and schedule.start is not None
-    assert schedule.start.value.isoformat() == "2026-07-06T18:59:00+00:00"
+    assert schedule.start.value.isoformat() == "2026-07-06T23:59:00+05:00"
+    assert schedule.start.value.astimezone(timezone.utc).isoformat() == "2026-07-06T18:59:00+00:00"
     assert schedule.start.source_text == "Week 1 starts on 1 March 2026."
 
 
@@ -117,7 +119,21 @@ def test_a_naive_subsection_due_date_is_read_in_the_authors_time_zone() -> None:
     schedule = {c.node_key: c for c in _get_changes(data)}["subsection-1"].schedule
 
     assert schedule is not None and schedule.due is not None
-    assert schedule.due.value.isoformat() == "2026-07-07T03:59:00+00:00"
+    assert schedule.due.value.isoformat() == "2026-07-06T23:59:00-04:00"
+
+
+def test_a_naive_date_takes_the_offset_the_authors_zone_has_on_that_day() -> None:
+    data = create_outline_data()
+    data["author_time_zone"] = "Europe/London"
+
+    offsets = []
+    for written in ("2026-07-06T12:00:00", "2026-12-06T12:00:00"):
+        data["sections"][0]["start"]["value"] = written
+        schedule = _get_changes(data)[0].schedule
+        assert schedule is not None and schedule.start is not None
+        offsets.append(schedule.start.value.isoformat())
+
+    assert offsets == ["2026-07-06T12:00:00+01:00", "2026-12-06T12:00:00+00:00"]
 
 
 def test_a_date_with_an_offset_ignores_the_authors_time_zone() -> None:
@@ -128,7 +144,7 @@ def test_a_date_with_an_offset_ignores_the_authors_time_zone() -> None:
     schedule = _get_changes(data)[0].schedule
 
     assert schedule is not None and schedule.start is not None
-    assert schedule.start.value.isoformat() == "2026-07-06T22:59:00+00:00"
+    assert schedule.start.value.isoformat() == "2026-07-06T23:59:00+01:00"
 
 
 def test_a_naive_date_is_left_out_when_the_authors_time_zone_is_not_known() -> None:
@@ -147,7 +163,7 @@ def test_a_naive_course_start_is_read_in_the_authors_time_zone() -> None:
     details = _get_changes(data)[0].course_details
 
     assert details is not None and details.start is not None
-    assert details.start.value.isoformat() == "2026-07-06T18:59:00+00:00"
+    assert details.start.value.isoformat() == "2026-07-06T23:59:00+05:00"
 
 
 def test_a_component_a_flag_names_is_left_out_and_its_unit_stays() -> None:

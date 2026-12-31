@@ -4,7 +4,7 @@
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from sparkth.lib.time_zone import get_time_zone_or_none
@@ -152,25 +152,27 @@ def _get_sourced_number_or_none(cited: CitedNumber | None, scope: _Scope) -> Sou
     return SourcedNumber(value=cited.value, source_text=scope.get_text(cited.source))
 
 
-def _get_utc_date_or_none(value: datetime, time_zone: ZoneInfo | None) -> datetime | None:
-    """Get a date and time in UTC, reading one without a time zone in the given zone.
+def _get_zoned_date_or_none(value: datetime, time_zone: ZoneInfo | None) -> datetime | None:
+    """Get a date and time with a time zone, reading one without a zone in the given zone.
+
+    A date that has a zone is returned as written. One without a zone takes the offset the given zone has on that day.
 
     Args:
         value: The date and time.
         time_zone: The zone a date without one is read in, or None when it is not known.
 
     Returns:
-        The date and time in UTC, or None when it has no time zone and none is given.
+        The date and time with its offset, or None when it has no time zone and none is given.
     """
-    if value.tzinfo is None:
-        if time_zone is None:
-            return None
-        value = value.replace(tzinfo=time_zone)
-    return value.astimezone(timezone.utc)
+    if value.tzinfo is not None:
+        return value
+    if time_zone is None:
+        return None
+    return value.replace(tzinfo=time_zone)
 
 
 def _get_sourced_date_or_none(cited: CitedDate | None, scope: _Scope) -> SourcedDate | None:
-    """Get a cited date in UTC with the storyboard text that states it.
+    """Get a cited date with a time zone and the storyboard text that states it.
 
     A date written without a time zone is read in the author's, and left out when that is not known.
 
@@ -183,7 +185,7 @@ def _get_sourced_date_or_none(cited: CitedDate | None, scope: _Scope) -> Sourced
     """
     if cited is None:
         return None
-    value = _get_utc_date_or_none(cited.value, scope.time_zone)
+    value = _get_zoned_date_or_none(cited.value, scope.time_zone)
     if value is None:
         return None
     return SourcedDate(value=value, source_text=scope.get_text(cited.source))
