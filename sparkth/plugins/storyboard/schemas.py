@@ -4,7 +4,14 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints
 
-from sparkth.plugins.storyboard.enums import AttachLinkError
+from sparkth.plugins.storyboard.enums import (
+    AppliedChangeStatus,
+    AttachLinkError,
+    ChangeDecision,
+    ChangeSetKind,
+    ChangeSetStatus,
+)
+from sparkth.plugins.storyboard.lib.schemas import CourseChange, CourseOutline, StoryboardFlag
 
 
 class AttachStoryboardsRequest(BaseModel):
@@ -59,3 +66,33 @@ class AttachStoryboardsResponse(BaseModel):
 
     documents: list[AttachedStoryboard]
     errors: list[StoryboardLinkError]
+
+
+class ChangeSetPreview(BaseModel):
+    """A proposed change set as the author reviews it, with how its blocks stand once it is applied.
+
+    Attributes:
+        id: The change set's id.
+        kind: Whether the changes create a course or update one.
+        status: Where the change set stands between its proposal and its application.
+        outline: The proposed course outline.
+        changes: The proposed course changes.
+        flags: What needs the author's attention.
+        element_texts: The text of each storyboard element the outline cites, by element id.
+        decisions: The author's decision for each change, by node key.
+        destination_lms: The name of the LMS the course is built in, translated.
+        course_key: The key of the storyboard course in the LMS once applied, or None.
+        block_statuses: How each created block stands, by node key; empty until the change set is applied.
+    """
+
+    id: int
+    kind: ChangeSetKind
+    status: ChangeSetStatus
+    outline: CourseOutline
+    changes: list[CourseChange]
+    flags: list[StoryboardFlag]
+    element_texts: dict[str, str]
+    decisions: dict[str, ChangeDecision]
+    destination_lms: str
+    course_key: str | None
+    block_statuses: dict[str, AppliedChangeStatus]

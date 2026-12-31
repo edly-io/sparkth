@@ -1,0 +1,152 @@
+from typing import cast
+
+import pytest
+from httpx import AsyncClient
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from sparkth.lib.models import User
+from sparkth.lib.testing import make_user, restrict_plugin_use
+from sparkth.plugins.storyboard.change_sets import create_change_set, create_storyboard_course
+from sparkth.plugins.storyboard.constants import COURSE_DETAILS_NODE_KEY, STORYBOARD_PLUGIN_NAME
+from sparkth.plugins.storyboard.enums import (
+    AppliedChangeStatus,
+    ChangeAction,
+    ChangeSetKind,
+    ChangeSetStatus,
+    CourseNodeKind,
+    FlagKind,
+)
+from sparkth.plugins.storyboard.lib.schemas import AppliedChange, CourseChange, StoryboardFlag
+from sparkth.plugins.storyboard.models import StoryboardChangeSet
+from sparkth.plugins.storyboard.tests.helpers import create_outline
+
+pytestmark = pytest.mark.usefixtures("default_user_roles")
+
+URL = "/api/v1/storyboard/change-sets"
+COURSE_KEY = "course-v1:Edly+P101+2026"
+
+
+@pytest.fixture
+async def author(session: AsyncSession, current_user: User) -> User:
+    """Create and commit the author row that the logged-in user stands for."""
+    author = await make_user(session, "author")
+    assert author.id == current_user.id  # the roles fixture and the logged-in user are user 1
+    await session.commit()
+    return author
+
+
+async def create_stored_change_set(session: AsyncSession, user_id: int) -> StoryboardChangeSet:
+    """Create a proposed change set of the plants course, with one flag and the cited text of element 12.3."""
+    changes = [
+        CourseChange(action=ChangeAction.ADD, node_key=key, kind=kind, parent_key=parent_key)
+        for key, kind, parent_key in (
+            (COURSE_DETAILS_NODE_KEY, CourseNodeKind.COURSE_DETAILS, None),
+            ("s1", CourseNodeKind.SECTION, None),
+            ("ss1", CourseNodeKind.SUBSECTION, "s1"),
+            ("u1", CourseNodeKind.UNIT, "ss1"),
+            ("c1", CourseNodeKind.TEXT, "u1"),
+        )
+    ]
+    flags = [StoryboardFlag(kind=FlagKind.MISSING, message="No end date.")]
+    return await create_change_set(
+        ChangeSetKind.CREATE, create_outline(), changes, flags, {"12.3": "Plants make glucose."}, user_id, session
+    )
+
+
+@pytest.mark.usefixtures("author")
+async def test_the_owner_reads_a_change_sets_preview(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    change_set = await create_stored_change_set(session, cast(int, current_user.id))
+
+    response = await client.get(f"{URL}/{change_set.id}")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["id"] == change_set.id
+    assert (body["kind"], body["status"]) == ("create", "proposed")
+    assert [c["node_key"] for c in body["changes"]] == [COURSE_DETAILS_NODE_KEY, "s1", "ss1", "u1", "c1"]
+    assert [(f["kind"], f["message"]) for f in body["flags"]] == [("missing", "No end date.")]
+    assert body["element_texts"]["12.3"] == "Plants make glucose."
+    assert body["outline"]["writer"] == "openedx"
+    assert body["decisions"] == {}
+    assert body["destination_lms"] == "Open edX"
+    assert body["course_key"] is None
+    assert body["block_statuses"] == {}
+
+
+@pytest.mark.usefixtures("author")
+async def test_an_applied_change_set_carries_its_course_key_and_each_blocks_status(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    change_set = await create_stored_change_set(session, cast(int, current_user.id))
+    applied = [
+        AppliedChange(node_key=key, status=status, locator=f"block-{key}", fingerprint=f"fp-{key}")
+        for key, status in (
+            (COURSE_DETAILS_NODE_KEY, AppliedChangeStatus.APPLIED),
+            ("s1", AppliedChangeStatus.APPLIED),
+            ("ss1", AppliedChangeStatus.APPLIED),
+            ("u1", AppliedChangeStatus.DIFFERS),
+            ("c1", AppliedChangeStatus.NOT_VERIFIED),
+        )
+    ]
+    await create_storyboard_course(change_set, COURSE_KEY, applied, session)
+
+    body = (await client.get(f"{URL}/{change_set.id}")).json()
+
+    assert body["status"] == ChangeSetStatus.APPLIED
+    assert body["course_key"] == COURSE_KEY
+    assert body["block_statuses"] == {
+        COURSE_DETAILS_NODE_KEY: "applied",
+        "s1": "applied",
+        "ss1": "applied",
+        "u1": "differs",
+        "c1": "not_verified",
+    }
+
+
+@pytest.mark.usefixtures("author")
+async def test_another_authors_change_set_is_not_found(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    other_id = cast(int, (await make_user(session, "other")).id)
+    own = await create_stored_change_set(session, cast(int, current_user.id))
+    others = await create_stored_change_set(session, other_id)
+    assert (await client.get(f"{URL}/{own.id}")).status_code == 200  # positive control: the owner reads theirs
+
+    response = await client.get(f"{URL}/{others.id}")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": f"Change set {others.id} not found"}
+
+
+@pytest.mark.usefixtures("author")
+async def test_an_unknown_change_set_is_not_found(client: AsyncClient) -> None:
+    response = await client.get(f"{URL}/999")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Change set 999 not found"}
+
+
+@pytest.mark.usefixtures("author")
+async def test_an_author_without_plugin_use_cannot_read_a_change_set(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    change_set = await create_stored_change_set(session, cast(int, current_user.id))
+    await restrict_plugin_use(session, None)
+
+    response = await client.get(f"{URL}/{change_set.id}")
+
+    assert response.status_code == 403
+
+
+@pytest.mark.usefixtures("author")
+async def test_an_author_granted_plugin_use_for_storyboard_can_read_a_change_set(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    change_set = await create_stored_change_set(session, cast(int, current_user.id))
+    await restrict_plugin_use(session, STORYBOARD_PLUGIN_NAME)
+
+    response = await client.get(f"{URL}/{change_set.id}")
+
+    assert response.status_code == 200
