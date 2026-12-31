@@ -20,7 +20,7 @@ from sparkth.plugins.storyboard.answer_marks import (
     get_stem_kind_or_none,
     is_answer_from_formatting,
 )
-from sparkth.plugins.storyboard.changes import create_resolved_problem
+from sparkth.plugins.storyboard.changes import MAX_RUBRIC_LABEL_LENGTH, create_resolved_problem
 from sparkth.plugins.storyboard.dates import (
     END_OF_DAY,
     START_OF_DAY,
@@ -32,14 +32,17 @@ from sparkth.plugins.storyboard.dates import (
 from sparkth.plugins.storyboard.enums import ElementKind, FlagKind, FlagSeverity, ProblemKind
 from sparkth.plugins.storyboard.lib.hooks import CourseWriter
 from sparkth.plugins.storyboard.lib.schemas import (
+    AssessmentStep,
     CitedDate,
     CitedNumber,
     CitedPacing,
+    CitedRequirement,
     CitedShowAnswer,
     CitedText,
     CourseOutline,
     ElementReference,
     Instruction,
+    OpenResponseSpec,
     OutlineNode,
     ProblemComponent,
     ProblemOption,
@@ -76,7 +79,7 @@ type _Span = tuple[int, int] | None
 
 _SELECT_KINDS = frozenset({ProblemKind.SINGLE_SELECT, ProblemKind.MULTIPLE_SELECT, ProblemKind.DROPDOWN})
 _INPUT_KINDS = frozenset({ProblemKind.TEXT_INPUT, ProblemKind.NUMERICAL_INPUT})
-_CITED_VALUES = (CitedText, CitedNumber, CitedDate, CitedShowAnswer, CitedPacing)
+_CITED_VALUES = (CitedText, CitedNumber, CitedDate, CitedShowAnswer, CitedPacing, CitedRequirement)
 
 # A number as a source writes it: digits with thousands separators and a decimal part, or a decimal part alone.
 _WRITTEN_NUMBER = re.compile(r"(?<![\d.])[-+]?(?:\d[\d,]*(?:\.\d+)?|\.\d+)")
@@ -211,7 +214,7 @@ def get_referenced_element_ids(outline: CourseOutline) -> set[str]:
 
 
 def _get_cited_sources(outline: CourseOutline) -> list[ElementReference]:
-    """Get the source of every cited value, and the element that says each correct option is correct.
+    """Get the source of every cited value and assessment step, and of every correct option.
 
     Args:
         outline: The outline.
@@ -221,11 +224,31 @@ def _get_cited_sources(outline: CourseOutline) -> list[ElementReference]:
     """
     sources: list[ElementReference] = []
     for model in _get_models(outline):
-        if isinstance(model, _CITED_VALUES):
+        if isinstance(model, (*_CITED_VALUES, AssessmentStep)):
             sources.append(model.source)
         elif isinstance(model, ProblemOption) and model.correct_source is not None:
             sources.append(model.correct_source)
     return sources
+
+
+def _get_rubric_references(problem: ProblemSpec) -> list[ElementReference]:
+    """Get the references that place the text of an open response's rubric.
+
+    Args:
+        problem: The problem.
+
+    Returns:
+        The label and prompt of each criterion, each followed by the label and explanation of its options; nothing for
+        a problem that is not an open response.
+    """
+    if problem.open_response is None:
+        return []
+    references: list[ElementReference] = []
+    for criterion in problem.open_response.criteria:
+        references.extend([criterion.label, *criterion.prompt])
+        for option in criterion.options:
+            references.extend([option.label, *option.explanation])
+    return references
 
 
 def _get_problem_references(problem: ProblemSpec) -> list[ElementReference]:
@@ -243,6 +266,7 @@ def _get_problem_references(problem: ProblemSpec) -> list[ElementReference]:
     references.extend(answer.text for answer in problem.answers)
     references.extend(zone.title for zone in problem.zones)
     references.extend(item.text for item in problem.items)
+    references.extend(_get_rubric_references(problem))
     references.extend([*problem.hints, *problem.explanation])
     return references
 
@@ -267,29 +291,30 @@ def _get_node_references(node: OutlineNode) -> list[ElementReference]:
 
 
 def _get_unordered_references(node: OutlineNode) -> list[ElementReference]:
-    """Get the references of a problem's answer key, which may sit anywhere in the storyboard.
+    """Get the references of a problem's answer key and rubric, which may sit anywhere in the storyboard.
 
     Args:
         node: An outline node.
 
     Returns:
-        The feedback, answers, hints and explanation of a problem; nothing for any other node.
+        The feedback, answers, rubric, hints and explanation of a problem; nothing for any other node.
     """
     if not isinstance(node, ProblemComponent):
         return []
     problem = node.problem
     feedback = [reference for option in problem.options for reference in option.feedback]
-    return [*feedback, *(answer.text for answer in problem.answers), *problem.hints, *problem.explanation]
+    answers = [answer.text for answer in problem.answers]
+    return [*feedback, *answers, *_get_rubric_references(problem), *problem.hints, *problem.explanation]
 
 
 def _get_plain_references(node: OutlineNode) -> list[ElementReference]:
-    """Get the references the course holds as plain text, such as a title, an answer, a zone or an item.
+    """Get the references the course holds as plain text, such as a title, an answer, a zone, an item or a rubric text.
 
     Args:
         node: An outline node.
 
     Returns:
-        The node's title and, for a problem, its answers, zone titles and item texts.
+        The node's title and, for a problem, its answers, zone titles, item texts and rubric texts.
     """
     references = [] if node.title is None else [node.title]
     if isinstance(node, ProblemComponent):
@@ -297,6 +322,7 @@ def _get_plain_references(node: OutlineNode) -> list[ElementReference]:
         references += [answer.text for answer in problem.answers]
         references += [zone.title for zone in problem.zones]
         references += [item.text for item in problem.items]
+        references += _get_rubric_references(problem)
     return references
 
 
@@ -510,8 +536,8 @@ def _get_cited_value_errors(context: _Context) -> list[str]:
 
     A date and time is also an error when its source writes the date but not the hour and minute, and a date alone is
     an error when its source writes exactly one date and one time.
-    The show-answer rule and the pacing are the only cited values left to the preview, because their wording in a
-    storyboard cannot be listed.
+    The show-answer rule, the pacing, the requirement of a response and the kind of an assessment step are the only
+    values left to the preview, because their wording in a storyboard cannot be listed.
 
     Args:
         context: What the rules read.
@@ -1015,8 +1041,8 @@ def _get_problem_flags(
 
     Returns:
         A flag that leaves the component out for an unsupported kind and for drag and drop images. Otherwise the
-        flags for a missing answer and for a problem the writer cannot grade, which keep the component and are not
-        raised for a component another flag leaves out.
+        flags for a missing answer, for an open response with no file types and for a problem the writer cannot grade,
+        which keep the component and are not raised for a component another flag leaves out.
     """
     problem, key = component.problem, component.key
     if problem.kind not in context.writer.problem_kinds:
@@ -1027,6 +1053,7 @@ def _get_problem_flags(
     flags: list[StoryboardFlag] = []
     if key not in left_out:
         flags.extend(_get_unanswered_select_flags(component))
+        flags.extend(_get_open_response_flags(component))
         flags.extend(
             _get_ungradable_problem_flags(component, context) or _get_unanswered_input_flags(component, context)
         )
@@ -1035,6 +1062,23 @@ def _get_problem_flags(
         message = f"Images in the drag and drop problem {key} are not supported yet: Sparkth leaves it out."
         flags.append(_create_flag(FlagKind.UNSUPPORTED, message, images, node_key=key))
     return flags
+
+
+def _get_open_response_flags(component: ProblemComponent) -> list[StoryboardFlag]:
+    """Get the flag for an open response that takes a file upload and names no file types.
+
+    Args:
+        component: The outline component.
+
+    Returns:
+        The flag, which keeps the component; nothing when the problem is not an open response, takes no file upload or
+        names file types.
+    """
+    spec, key = component.problem.open_response, component.key
+    if spec is None or spec.file_upload_response is None or spec.file_types:
+        return []
+    message = f"The open response {key} names no file types: Studio allows PDF and image files until you set the types."
+    return [_create_flag(FlagKind.MISSING, message, component.problem.stem, kept_node_key=key)]
 
 
 def _get_unanswered_select_flags(component: ProblemComponent) -> list[StoryboardFlag]:
@@ -1409,6 +1453,148 @@ def _get_answer_tick_flags(context: _Context) -> list[StoryboardFlag]:
     return [flag for flag in flags if flag is not None]
 
 
+def _get_open_response_dated_values(spec: OpenResponseSpec) -> list[tuple[CitedDate | None, time]]:
+    """Get each date of an open response with the time Sparkth sets when it is written without one.
+
+    Args:
+        spec: The open response.
+
+    Returns:
+        The submission dates, then the start and due date of each assessment step, each with its time of day.
+    """
+    dated = [(spec.submission_start, START_OF_DAY), (spec.submission_due, END_OF_DAY)]
+    for step in spec.steps:
+        dated.extend([(step.start, START_OF_DAY), (step.due, END_OF_DAY)])
+    return dated
+
+
+@dataclass(frozen=True)
+class _LongLabel:
+    """The label of a rubric criterion or option that is longer than ORA accepts.
+
+    Attributes:
+        name: Where the label is, such as `criterion 1` or `option 2 of criterion 1`.
+        reference: The reference to the label.
+        text: The label's text.
+        detail: What the course holds the full text as once the label is cut: `prompt` or `explanation`.
+    """
+
+    name: str
+    reference: ElementReference
+    text: str
+    detail: str
+
+
+def _get_long_labels(component: ProblemComponent, context: _Context) -> list[_LongLabel]:
+    """Get the labels of an open response's criteria and options that are longer than ORA accepts.
+
+    Args:
+        component: The open response component.
+        context: What the rules read.
+
+    Returns:
+        The labels, criteria and their options in order; nothing for a label that cannot be read.
+    """
+    spec = component.problem.open_response
+    parts: list[tuple[str, ElementReference, str]] = []
+    for number, criterion in enumerate([] if spec is None else spec.criteria, start=1):
+        parts.append((f"criterion {number}", criterion.label, "prompt"))
+        parts.extend(
+            (f"option {index} of criterion {number}", option.label, "explanation")
+            for index, option in enumerate(criterion.options, start=1)
+        )
+    texts = [
+        (name, reference, _get_text_or_none(reference, context.elements), detail) for name, reference, detail in parts
+    ]
+    return [
+        _LongLabel(name, reference, text, detail)
+        for name, reference, text, detail in texts
+        if text is not None and len(text) > MAX_RUBRIC_LABEL_LENGTH
+    ]
+
+
+def _get_open_response_components(context: _Context) -> list[ProblemComponent]:
+    """Get each open response component that the course keeps.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        The open response components no flag leaves out, in outline order.
+    """
+    left_out = _get_left_out_keys(context)
+    return [
+        node
+        for node in get_nodes(context.outline.sections)
+        if isinstance(node, ProblemComponent)
+        and node.key not in left_out
+        and node.problem.kind == ProblemKind.OPEN_RESPONSE
+    ]
+
+
+def _is_flagged_by_agent(label: _LongLabel, component: ProblemComponent, context: _Context) -> bool:
+    """Check whether the agent flagged a label's element on the component that holds the label.
+
+    Args:
+        label: The label.
+        component: The open response component.
+        context: What the rules read.
+
+    Returns:
+        True when a flag keeps the component and names the label's element.
+    """
+    return any(
+        flag.kept_node_key == component.key and any(r.element_id == label.reference.element_id for r in flag.references)
+        for flag in context.outline.flags
+    )
+
+
+def _get_long_label_errors(context: _Context) -> list[str]:
+    """Get an error for each rubric label over the length ORA accepts that the agent did not flag.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        The errors, which ask for a short label from the storyboard, or a flag when it has none.
+    """
+    errors: list[str] = []
+    for component in _get_open_response_components(context):
+        key = component.key
+        for label in _get_long_labels(component, context):
+            if _is_flagged_by_agent(label, component, context):
+                continue
+            errors.append(
+                f"The label of {label.name} of the open response {key} has {len(label.text)} characters, but ORA "
+                f"allows {MAX_RUBRIC_LABEL_LENGTH}: cite a short label the storyboard writes for it, such as a "
+                f"heading or a name, and place the long text as its {label.detail}. When the storyboard has no short "
+                f"form, flag it with kept_node_key {key} and the label's element in references: Sparkth cuts the "
+                f"label and keeps the long text as its {label.detail}."
+            )
+    return errors
+
+
+def _get_long_label_flags(context: _Context) -> list[StoryboardFlag]:
+    """Get a flag for each rubric label over the length ORA accepts, which Sparkth cuts.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        The flags, which keep the component and quote the full label.
+    """
+    flags: list[StoryboardFlag] = []
+    for component in _get_open_response_components(context):
+        for label in _get_long_labels(component, context):
+            message = (
+                f"Sparkth cut the label of {label.name} of the open response {component.key} to "
+                f"{MAX_RUBRIC_LABEL_LENGTH} characters, as ORA allows no more: the full label is its {label.detail}: "
+                f"{label.text!r}."
+            )
+            flags.append(_create_flag(FlagKind.UNSUPPORTED, message, [label.reference], kept_node_key=component.key))
+    return flags
+
+
 def _get_dated_values(outline: CourseOutline) -> list[tuple[CitedDate, time]]:
     """Get each cited date of an outline with the time Sparkth sets when it is written without one.
 
@@ -1416,7 +1602,8 @@ def _get_dated_values(outline: CourseOutline) -> list[tuple[CitedDate, time]]:
         outline: The outline.
 
     Returns:
-        The dates of the course settings, then of the sections and subsections, each with its time of day.
+        The dates of the course settings, then of the sections, subsections and open responses, each with its time of
+        day.
     """
     settings = outline.settings
     dated = [
@@ -1430,6 +1617,8 @@ def _get_dated_values(outline: CourseOutline) -> list[tuple[CitedDate, time]]:
             dated.append((node.start, START_OF_DAY))
         if isinstance(node, Subsection):
             dated.append((node.due, END_OF_DAY))
+        if isinstance(node, ProblemComponent) and node.problem.open_response is not None:
+            dated.extend(_get_open_response_dated_values(node.problem.open_response))
     return [(cited, time_of_day) for cited, time_of_day in dated if cited is not None]
 
 
@@ -1731,6 +1920,7 @@ _ERROR_RULES = (
     _get_unstorable_title_errors,
     _get_cited_value_errors,
     _get_uncited_option_errors,
+    _get_long_label_errors,
     _get_formatting_answer_errors,
     _get_stem_kind_errors,
     _get_duplicate_errors,
@@ -1746,6 +1936,7 @@ _FLAG_RULES = (
     _get_instructed_out_of_order_flags,
     _get_all_problem_flags,
     _get_answer_tick_flags,
+    _get_long_label_flags,
     _get_naive_date_flags,
     _get_placeholder_title_flags,
     _get_suggestion_flags,
@@ -1766,11 +1957,13 @@ def get_fidelity_report(
       their source does not write, duplicates, content that nothing accounts for, dropped links, flags that leave a
       section, subsection or unit out, nodes out of order that cite no instruction, section, subsection or unit
       titles the LMS cannot store, select problems whose formatting does not single out the choices marked
-      correct, and select problems of another kind than their stem asks for.
+      correct, select problems of another kind than their stem asks for, and open response rubric labels that are too
+      long for ORA when the agent did not flag them.
     - Flags are what the author reviews later: placements out of order by instruction,
-      problems that lack an answer or that the writer cannot grade, choices that lose the tick that marks the answer,
-      empty units, dates without a time zone, placeholder titles, unaccepted suggestions, links that are not web
-      links, and parts the reader could not read.
+      problems that lack an answer or that the writer cannot grade, open responses that name no file types,
+      rubric labels Sparkth cuts, choices that lose the tick that marks the answer, empty units, dates without a
+      time zone, placeholder titles, unaccepted suggestions, links that are not web links, and parts the reader
+      could not read.
       A flag that names a component with `node_key` leaves that component out: a problem kind the writer cannot
       create, a drag and drop problem with images, or text the LMS cannot store. A video that is not on YouTube is
       kept as a link, or as its text when it has no web link.

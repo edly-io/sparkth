@@ -18,6 +18,7 @@ from sparkth.plugins.storyboard.constants import COURSE_DETAILS_NODE_KEY, GRADIN
 from sparkth.plugins.storyboard.dates import END_OF_DAY, START_OF_DAY, get_zoned_date_or_none
 from sparkth.plugins.storyboard.enums import ChangeAction, CourseNodeKind
 from sparkth.plugins.storyboard.lib.schemas import (
+    AssessmentStep,
     CitedDate,
     CitedNumber,
     CitedText,
@@ -27,20 +28,27 @@ from sparkth.plugins.storyboard.lib.schemas import (
     ElementReference,
     GradingPolicy,
     NodeSchedule,
+    OpenResponseSpec,
     OutlineComponent,
     OutlineNode,
     ProblemComponent,
     ProblemOption,
     ProblemSpec,
     ResolvedAnswer,
+    ResolvedAssessmentStep,
     ResolvedAssignmentType,
     ResolvedCourseDetails,
     ResolvedGradeCutoff,
     ResolvedGradingPolicy,
     ResolvedItem,
+    ResolvedOpenResponse,
     ResolvedOption,
     ResolvedProblem,
+    ResolvedRubricCriterion,
+    ResolvedRubricOption,
     ResolvedZone,
+    RubricCriterion,
+    RubricOption,
     Section,
     SourcedDate,
     SourcedNumber,
@@ -64,6 +72,12 @@ from sparkth.plugins.storyboard.rendering import (
     get_rendered_inline_html,
     get_video_embed_url_or_none,
 )
+
+# The most characters ORA accepts in the label of a rubric criterion or option and still assesses a response.
+MAX_RUBRIC_LABEL_LENGTH = 100
+
+# What ends a label that was cut to fit.
+_ELLIPSIS = "…"
 
 
 @dataclass(frozen=True)
@@ -268,6 +282,131 @@ def _create_options(spec: ProblemSpec, scope: _Scope) -> list[ResolvedOption]:
     return [_create_option(option, text, shown, scope) for option, text in zip(spec.options, texts, strict=True)]
 
 
+@dataclass(frozen=True)
+class _LabelledText:
+    """The label of a rubric part and the text that describes it, as the course holds them.
+
+    Attributes:
+        label: The label, within the length ORA accepts.
+        text: The text that describes the part, one element to a line, starting with the full label when it was cut.
+    """
+
+    label: str
+    text: str
+
+
+def _get_label_within_limit(label: str) -> str:
+    """Get a label cut at a word boundary so that it, with an ellipsis, is no longer than the limit.
+
+    Args:
+        label: The label as the storyboard writes it.
+
+    Returns:
+        The label itself when it fits; otherwise its first words followed by an ellipsis, or its first characters
+        when it has no word boundary to cut at.
+    """
+    if len(label) <= MAX_RUBRIC_LABEL_LENGTH:
+        return label
+    room = MAX_RUBRIC_LABEL_LENGTH - len(_ELLIPSIS)
+    kept = label[:room]
+    if not label[room].isspace() and not kept[-1].isspace() and any(character.isspace() for character in kept):
+        kept = kept.rsplit(maxsplit=1)[0]
+    return kept.rstrip() + _ELLIPSIS
+
+
+def _create_labelled_text(label: ElementReference, details: Sequence[ElementReference], scope: _Scope) -> _LabelledText:
+    """Create the label of a rubric part and its description from the storyboard.
+
+    A label over the limit is cut, and its full text goes before the description so nothing is lost.
+
+    Args:
+        label: The reference to the label.
+        details: The references to the text that describes the part.
+        scope: The storyboard elements by id, and the keys of the components a flag leaves out.
+
+    Returns:
+        The label within the limit, and the description joined by new lines.
+    """
+    written = scope.get_text(label)
+    shown = _get_label_within_limit(written)
+    texts = [scope.get_text(detail) for detail in details]
+    return _LabelledText(shown, "\n".join(texts if shown == written else [written, *texts]))
+
+
+def _create_rubric_option(option: RubricOption, scope: _Scope) -> ResolvedRubricOption:
+    """Create a rubric option with its texts copied from the storyboard.
+
+    Args:
+        option: The rubric option.
+        scope: The storyboard elements by id, and the keys of the components a flag leaves out.
+
+    Returns:
+        The option with its label, points and explanation.
+    """
+    labelled = _create_labelled_text(option.label, option.explanation, scope)
+    return ResolvedRubricOption(label=labelled.label, points=int(option.points.value), explanation=labelled.text)
+
+
+def _create_rubric_criterion(criterion: RubricCriterion, scope: _Scope) -> ResolvedRubricCriterion:
+    """Create a rubric criterion with its texts copied from the storyboard.
+
+    Args:
+        criterion: The rubric criterion.
+        scope: The storyboard elements by id, and the keys of the components a flag leaves out.
+
+    Returns:
+        The criterion with its label, prompt and options.
+    """
+    labelled = _create_labelled_text(criterion.label, criterion.prompt, scope)
+    return ResolvedRubricCriterion(
+        label=labelled.label,
+        prompt=labelled.text,
+        options=[_create_rubric_option(option, scope) for option in criterion.options],
+    )
+
+
+def _create_assessment_step(step: AssessmentStep, scope: _Scope) -> ResolvedAssessmentStep:
+    """Create an assessment step with its numbers and dates as values.
+
+    Args:
+        step: The assessment step.
+        scope: The storyboard elements by id, the keys of the components a flag leaves out, and the author's time zone.
+
+    Returns:
+        The step; a date with no usable time zone is left unset.
+    """
+    return ResolvedAssessmentStep(
+        kind=step.kind,
+        must_grade=None if step.must_grade is None else int(step.must_grade.value),
+        must_be_graded_by=None if step.must_be_graded_by is None else int(step.must_be_graded_by.value),
+        start=_get_sourced_date_or_none(step.start, START_OF_DAY, scope),
+        due=_get_sourced_date_or_none(step.due, END_OF_DAY, scope),
+    )
+
+
+def _create_open_response_or_none(spec: OpenResponseSpec | None, scope: _Scope) -> ResolvedOpenResponse | None:
+    """Create an open response with every part copied from the storyboard.
+
+    Args:
+        spec: The open response, or None when the problem is not an open response.
+        scope: The storyboard elements by id, the keys of the components a flag leaves out, and the author's time zone.
+
+    Returns:
+        The open response with its response parts, file types, rubric, steps and dates, or None when there is none.
+    """
+    if spec is None:
+        return None
+    return ResolvedOpenResponse(
+        text_response=None if spec.text_response is None else spec.text_response.value,
+        file_upload_response=None if spec.file_upload_response is None else spec.file_upload_response.value,
+        file_types=[file_type.value for file_type in spec.file_types],
+        criteria=[_create_rubric_criterion(criterion, scope) for criterion in spec.criteria],
+        steps=[_create_assessment_step(step, scope) for step in spec.steps],
+        submission_start=_get_sourced_date_or_none(spec.submission_start, START_OF_DAY, scope),
+        submission_due=_get_sourced_date_or_none(spec.submission_due, END_OF_DAY, scope),
+    )
+
+
 def _create_resolved_problem(spec: ProblemSpec, scope: _Scope) -> ResolvedProblem:
     """Create a problem with every part rendered or copied from the storyboard.
 
@@ -276,7 +415,7 @@ def _create_resolved_problem(spec: ProblemSpec, scope: _Scope) -> ResolvedProble
         scope: The storyboard elements by id, and the keys of the components a flag leaves out.
 
     Returns:
-        The problem with its stem, options, answers, zones, items, hints, explanation and settings.
+        The problem with its stem, options, answers, zones, items, open response, hints, explanation and settings.
     """
     explanation = scope.get_html(spec.explanation).html if spec.explanation else None
     return ResolvedProblem(
@@ -288,6 +427,7 @@ def _create_resolved_problem(spec: ProblemSpec, scope: _Scope) -> ResolvedProble
         tolerance_source_text=None if spec.tolerance is None else scope.get_text(spec.tolerance.source),
         zones=[ResolvedZone(key=zone.key, title=scope.get_text(zone.title)) for zone in spec.zones],
         items=[ResolvedItem(text=scope.get_text(item.text), zone_keys=item.zone_keys) for item in spec.items],
+        open_response=_create_open_response_or_none(spec.open_response, scope),
         hints_html=[scope.get_html([hint]).html for hint in spec.hints],
         explanation_html=explanation,
         weight=_get_sourced_number_or_none(spec.weight, scope),
@@ -304,7 +444,7 @@ def create_resolved_problem(spec: ProblemSpec, elements: Mapping[str, Storyboard
         elements: The storyboard elements by id.
 
     Returns:
-        The problem with its stem, options, answers, zones, items, hints, explanation and settings.
+        The problem with its stem, options, answers, zones, items, open response, hints, explanation and settings.
 
     Raises:
         ValueError: A reference names no element, or an excerpt is not in its element's text.

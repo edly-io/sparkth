@@ -318,6 +318,133 @@ def create_problem_data() -> dict[str, Any]:
     }
 
 
+def create_cited_data(value: Any, element_id: str = "12.4") -> dict[str, Any]:
+    """Create the data of a cited value.
+
+    Args:
+        value: The value.
+        element_id: The id of the element that states it.
+
+    Returns:
+        The data, with the value and a reference to the element.
+    """
+    return {"value": value, "source": create_reference_data(element_id)}
+
+
+def create_open_response_elements() -> list[StoryboardElement]:
+    """Create the elements 12.7 to 12.18 that the open response of `create_open_response_problem_data` is made of.
+
+    Returns:
+        The elements, to put after the storyboard's own.
+    """
+    return [
+        create_element("12.7", "Submit your analysis notebook."),
+        create_element("12.8", "Learners must upload a file."),
+        create_element("12.9", "Accepted file types: .ipynb or .pdf."),
+        create_element("12.10", "Clarity"),
+        create_element("12.11", "Is the analysis easy to follow?"),
+        create_element("12.12", "Unclear"),
+        create_element("12.13", "0 points"),
+        create_element("12.14", "The reader cannot follow the analysis."),
+        create_element("12.15", "Clear"),
+        create_element("12.16", "2 points"),
+        create_element("12.17", "Course staff grade the submission."),
+        create_element("12.18", "Submit by 6 July 2026, 11:59 PM UTC."),
+    ]
+
+
+def create_open_response_step_data(kind: str, **changes: Any) -> dict[str, Any]:
+    """Create the data of an assessment step, which cites the element 12.17.
+
+    Args:
+        kind: Who assesses the response: `peer`, `self` or `staff`.
+        **changes: Any field to set or replace.
+
+    Returns:
+        The step's data.
+    """
+    return {"kind": kind, "source": create_reference_data("12.17"), **changes}
+
+
+def create_rubric_option_data(points: float = 1, **changes: Any) -> dict[str, Any]:
+    """Create the data of a rubric option, which cites the elements 12.12 and 12.13.
+
+    Args:
+        points: The points the option earns.
+        **changes: Any field to set or replace.
+
+    Returns:
+        The option's data.
+    """
+    return {"label": create_reference_data("12.12"), "points": create_cited_data(points, "12.13"), **changes}
+
+
+def create_rubric_criterion_data(**changes: Any) -> dict[str, Any]:
+    """Create the data of a rubric criterion of two options, which cites the elements 12.10 to 12.16.
+
+    Args:
+        **changes: Any field to set or replace.
+
+    Returns:
+        The criterion's data.
+    """
+    unclear = create_rubric_option_data(0, explanation=[create_reference_data("12.14")])
+    clear = {"label": create_reference_data("12.15"), "points": create_cited_data(2, "12.16")}
+    return {
+        "label": create_reference_data("12.10"),
+        "prompt": [create_reference_data("12.11")],
+        "options": [unclear, clear],
+        **changes,
+    }
+
+
+def create_open_response_data(**changes: Any) -> dict[str, Any]:
+    """Create the data of a staff graded open response with a required file upload and one criterion.
+
+    Args:
+        **changes: Any field to set or replace.
+
+    Returns:
+        The open response's data, which cites the elements 12.8 and 12.10 to 12.17.
+    """
+    return {
+        "file_upload_response": create_cited_data("required", "12.8"),
+        "criteria": [create_rubric_criterion_data()],
+        "steps": [create_open_response_step_data("staff")],
+        **changes,
+    }
+
+
+def create_open_response_problem_data(**changes: Any) -> dict[str, Any]:
+    """Create the data of an open response problem: a staff graded file upload of `.ipynb` and `.pdf` files.
+
+    Args:
+        **changes: Any field of the problem to set or replace.
+
+    Returns:
+        The problem's data, which cites the elements 12.7 to 12.18 and has a due date with a time zone.
+    """
+    open_response = create_open_response_data(
+        file_types=[create_cited_data(".ipynb", "12.9"), create_cited_data(".pdf", "12.9")],
+        submission_due=create_cited_data("2026-07-06T23:59:00+00:00", "12.18"),
+    )
+    return {
+        "kind": "open_response",
+        "stem": [create_reference_data("12.7")],
+        "open_response": open_response,
+        **changes,
+    }
+
+
+def create_open_response_component_data() -> dict[str, Any]:
+    """Create the data of the problem component `open-response-1`, which holds an open response problem.
+
+    Returns:
+        The component's data.
+    """
+    return {"key": "open-response-1", "type": "problem", "problem": create_open_response_problem_data()}
+
+
 def create_reference(element_id: str, excerpt: str | None = None) -> ElementReference:
     """Create a reference to an element, or to an excerpt of it.
 

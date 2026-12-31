@@ -20,15 +20,19 @@ from sparkth.plugins.storyboard.lib.schemas import (
     Unit,
     VideoComponent,
 )
-from sparkth.plugins.storyboard.tests.helpers import create_outline_data
+from sparkth.plugins.storyboard.tests.helpers import (
+    create_cited_data,
+    create_open_response_data,
+    create_open_response_problem_data,
+    create_open_response_step_data,
+    create_outline_data,
+    create_rubric_criterion_data,
+    create_rubric_option_data,
+)
 
 
 def _create_reference(element_id: str) -> dict[str, str]:
     return {"element_id": element_id}
-
-
-def _create_cited(value: Any, element_id: str = "12.4") -> dict[str, Any]:
-    return {"value": value, "source": _create_reference(element_id)}
 
 
 def _create_unit(key: str, **changes: Any) -> dict[str, Any]:
@@ -70,46 +74,11 @@ def _create_zone(key: str) -> dict[str, Any]:
 
 
 def _create_assignment_type(name: str = "Homework", **changes: Any) -> dict[str, Any]:
-    return {"name": _create_cited(name), "weight": _create_cited(50), **changes}
+    return {"name": create_cited_data(name), "weight": create_cited_data(50), **changes}
 
 
 def _create_grading(**changes: Any) -> dict[str, Any]:
     return {"assignment_types": [_create_assignment_type()], "cutoffs": [], **changes}
-
-
-def _create_open_response_step(kind: str, **changes: Any) -> dict[str, Any]:
-    return {"kind": kind, "source": _create_reference("12.9"), **changes}
-
-
-def _create_rubric_option(points: float = 1, **changes: Any) -> dict[str, Any]:
-    return {"label": _create_reference("12.7"), "points": _create_cited(points), **changes}
-
-
-def _create_rubric_criterion(**changes: Any) -> dict[str, Any]:
-    return {
-        "label": _create_reference("12.6"),
-        "options": [_create_rubric_option(0), _create_rubric_option(2)],
-        **changes,
-    }
-
-
-def _create_open_response(**changes: Any) -> dict[str, Any]:
-    return {
-        "file_upload_response": _create_cited("required"),
-        "criteria": [_create_rubric_criterion()],
-        "steps": [_create_open_response_step("staff")],
-        **changes,
-    }
-
-
-def create_open_response_problem_data(**changes: Any) -> dict[str, Any]:
-    """Create the data of a valid staff graded open response problem with a required file upload."""
-    return {
-        "kind": "open_response",
-        "stem": [_create_reference("12.5")],
-        "open_response": _create_open_response(),
-        **changes,
-    }
 
 
 def _get_refusal(validate: Callable[[], object]) -> str:
@@ -231,7 +200,7 @@ def test_a_node_may_cite_an_instruction_the_outline_lists() -> None:
 
 
 def test_a_subsection_must_be_graded_as_an_assignment_type_the_grading_defines() -> None:
-    graded = _create_subsection("ss1", [_create_unit("u1")], graded_as=_create_cited("Quiz"))
+    graded = _create_subsection("ss1", [_create_unit("u1")], graded_as=create_cited_data("Quiz"))
 
     refusal = _get_refusal(
         lambda: _create_outline(sections=[_create_section("s1", [graded])], grading=_create_grading())
@@ -241,7 +210,7 @@ def test_a_subsection_must_be_graded_as_an_assignment_type_the_grading_defines()
 
 
 def test_a_graded_subsection_needs_a_grading_policy() -> None:
-    graded = _create_subsection("ss1", [_create_unit("u1")], graded_as=_create_cited("Homework"))
+    graded = _create_subsection("ss1", [_create_unit("u1")], graded_as=create_cited_data("Homework"))
 
     refusal = _get_refusal(lambda: _create_outline(sections=[_create_section("s1", [graded])]))
 
@@ -249,7 +218,7 @@ def test_a_graded_subsection_needs_a_grading_policy() -> None:
 
 
 def test_a_subsection_may_be_graded_as_a_defined_assignment_type() -> None:
-    graded = _create_subsection("ss1", [_create_unit("u1")], graded_as=_create_cited("Homework"))
+    graded = _create_subsection("ss1", [_create_unit("u1")], graded_as=create_cited_data("Homework"))
 
     outline = _create_outline(sections=[_create_section("s1", [graded])], grading=_create_grading())
 
@@ -337,7 +306,7 @@ def test_answers_belong_only_to_input_problems() -> None:
 
 
 def test_a_tolerance_belongs_only_to_numerical_input_problems() -> None:
-    problem = _create_problem(kind="text_input", tolerance=_create_cited("5"))
+    problem = _create_problem(kind="text_input", tolerance=create_cited_data("5"))
 
     refusal = _get_refusal(lambda: ProblemSpec.model_validate(problem))
 
@@ -423,7 +392,7 @@ def test_an_incorrect_option_needs_no_citation() -> None:
 
 @pytest.mark.parametrize("attempts", [0, 2.5])
 def test_attempts_are_a_whole_number_of_at_least_one(attempts: float) -> None:
-    problem = _create_problem(attempts=_create_cited(attempts))
+    problem = _create_problem(attempts=create_cited_data(attempts))
 
     refusal = _get_refusal(lambda: ProblemSpec.model_validate(problem))
 
@@ -431,7 +400,7 @@ def test_attempts_are_a_whole_number_of_at_least_one(attempts: float) -> None:
 
 
 def test_a_problem_weight_cannot_be_negative() -> None:
-    problem = _create_problem(weight=_create_cited(-3))
+    problem = _create_problem(weight=create_cited_data(-3))
 
     refusal = _get_refusal(lambda: ProblemSpec.model_validate(problem))
 
@@ -440,7 +409,7 @@ def test_a_problem_weight_cannot_be_negative() -> None:
 
 @pytest.mark.parametrize("weight", [-1, 101])
 def test_an_assignment_type_weight_is_a_percentage(weight: float) -> None:
-    assignment_type = _create_assignment_type(weight=_create_cited(weight))
+    assignment_type = _create_assignment_type(weight=create_cited_data(weight))
 
     refusal = _get_refusal(lambda: AssignmentType.model_validate(assignment_type))
 
@@ -449,7 +418,7 @@ def test_an_assignment_type_weight_is_a_percentage(weight: float) -> None:
 
 @pytest.mark.parametrize("drop_count", [-1, 1.5])
 def test_an_assignment_type_drops_a_whole_number_of_scores(drop_count: float) -> None:
-    assignment_type = _create_assignment_type(drop_count=_create_cited(drop_count))
+    assignment_type = _create_assignment_type(drop_count=create_cited_data(drop_count))
 
     refusal = _get_refusal(lambda: AssignmentType.model_validate(assignment_type))
 
@@ -458,7 +427,7 @@ def test_an_assignment_type_drops_a_whole_number_of_scores(drop_count: float) ->
 
 @pytest.mark.parametrize("minimum", [-1, 250])
 def test_a_grade_cutoff_minimum_is_a_percentage(minimum: float) -> None:
-    cutoff = {"label": _create_cited("Pass"), "minimum": _create_cited(minimum)}
+    cutoff = {"label": create_cited_data("Pass"), "minimum": create_cited_data(minimum)}
 
     refusal = _get_refusal(lambda: GradeCutoff.model_validate(cutoff))
 
@@ -479,20 +448,20 @@ def test_a_course_identity_refuses_a_space_in_its_org() -> None:
 
 
 def test_a_date_without_a_time_zone_is_kept_naive() -> None:
-    cited = CitedDate.model_validate(_create_cited("2027-01-10T09:00"))
+    cited = CitedDate.model_validate(create_cited_data("2027-01-10T09:00"))
 
     assert isinstance(cited.value, datetime) and cited.value.tzinfo is None
 
 
 def test_a_date_without_a_time_is_kept_as_a_date() -> None:
-    cited = CitedDate.model_validate(_create_cited("2026-07-06"))
+    cited = CitedDate.model_validate(create_cited_data("2026-07-06"))
 
     assert cited.value == date(2026, 7, 6)
     assert not isinstance(cited.value, datetime)
 
 
 def test_a_date_with_a_time_is_kept_as_a_date_and_time() -> None:
-    cited = CitedDate.model_validate(_create_cited("2026-07-06T00:00:00"))
+    cited = CitedDate.model_validate(create_cited_data("2026-07-06T00:00:00"))
 
     assert cited.value == datetime(2026, 7, 6, 0, 0)
 
@@ -529,21 +498,21 @@ def test_the_agent_is_not_shown_the_author_time_zone_field() -> None:
 
 
 def test_a_date_given_as_a_number_is_refused() -> None:
-    refusal = _get_refusal(lambda: CitedDate.model_validate(_create_cited(1700000000)))
+    refusal = _get_refusal(lambda: CitedDate.model_validate(create_cited_data(1700000000)))
 
     assert "give the date as ISO 8601 text" in refusal
 
 
 @pytest.mark.parametrize("number", [float("inf"), float("nan")])
 def test_a_cited_number_refuses_infinity_and_nan(number: float) -> None:
-    problem = _create_problem(attempts=_create_cited(number))
+    problem = _create_problem(attempts=create_cited_data(number))
 
     with pytest.raises(ValidationError):
         ProblemSpec.model_validate(problem)
 
 
 def _get_open_response_refusal(**changes: Any) -> str:
-    return _get_refusal(lambda: OpenResponseSpec.model_validate(_create_open_response(**changes)))
+    return _get_refusal(lambda: OpenResponseSpec.model_validate(create_open_response_data(**changes)))
 
 
 def test_an_open_response_problem_with_a_staff_graded_file_upload_is_valid() -> None:
@@ -567,7 +536,7 @@ def test_an_open_response_problem_needs_its_open_response() -> None:
 @pytest.mark.parametrize("kind", ["single_select", "text_input"])
 def test_open_response_belongs_only_to_open_response_problems(kind: str) -> None:
     """FC5: an open response is its own kind, never a part of another kind."""
-    data = _create_problem(kind=kind, open_response=_create_open_response())
+    data = _create_problem(kind=kind, open_response=create_open_response_data())
 
     refusal = _get_refusal(lambda: ProblemSpec.model_validate(data))
 
@@ -579,14 +548,14 @@ def test_open_response_belongs_only_to_open_response_problems(kind: str) -> None
     [
         ("options", [_create_option(True)]),
         ("answers", [{"text": _create_reference("12.6")}]),
-        ("tolerance", _create_cited("5")),
+        ("tolerance", create_cited_data("5")),
         ("zones", [_create_zone("z1")]),
         ("items", [{"text": _create_reference("12.6"), "zone_keys": ["z1"]}]),
         ("hints", [_create_reference("12.6")]),
         ("explanation", [_create_reference("12.6")]),
-        ("weight", _create_cited(2)),
-        ("attempts", _create_cited(3)),
-        ("show_answer", _create_cited("never")),
+        ("weight", create_cited_data(2)),
+        ("attempts", create_cited_data(3)),
+        ("show_answer", create_cited_data("never")),
     ],
 )
 def test_an_open_response_problem_refuses_the_parts_of_other_kinds(part: str, value: object) -> None:
@@ -607,14 +576,14 @@ def test_an_open_response_needs_a_response_part() -> None:
 
 def test_an_open_response_without_text_needs_a_required_file_upload() -> None:
     """FC7: ORA (studio_mixin) refuses an optional file upload when text is disabled."""
-    refusal = _get_open_response_refusal(file_upload_response=_create_cited("optional"))
+    refusal = _get_open_response_refusal(file_upload_response=create_cited_data("optional"))
 
     assert "with no text response the file upload response must be required" in refusal
 
 
 def test_an_open_response_without_file_upload_needs_a_required_text_response() -> None:
     """FC7: ORA (studio_mixin) refuses an optional text response when file upload is disabled."""
-    refusal = _get_open_response_refusal(file_upload_response=None, text_response=_create_cited("optional"))
+    refusal = _get_open_response_refusal(file_upload_response=None, text_response=create_cited_data("optional"))
 
     assert "with no file upload response the text response must be required" in refusal
 
@@ -622,11 +591,11 @@ def test_an_open_response_without_file_upload_needs_a_required_text_response() -
 @pytest.mark.parametrize(("text", "upload"), [("required", None), ("optional", "required"), ("required", "optional")])
 def test_an_open_response_keeps_the_response_parts_ora_accepts(text: str, upload: str | None) -> None:
     """FC7: the positive control of the response part refusals."""
-    changes: dict[str, Any] = {"text_response": _create_cited(text), "file_upload_response": None}
+    changes: dict[str, Any] = {"text_response": create_cited_data(text), "file_upload_response": None}
     if upload is not None:
-        changes["file_upload_response"] = _create_cited(upload)
+        changes["file_upload_response"] = create_cited_data(upload)
 
-    spec = OpenResponseSpec.model_validate(_create_open_response(**changes))
+    spec = OpenResponseSpec.model_validate(create_open_response_data(**changes))
 
     assert spec.text_response is not None
 
@@ -634,21 +603,23 @@ def test_an_open_response_keeps_the_response_parts_ora_accepts(text: str, upload
 def test_an_open_response_refuses_file_types_without_a_file_upload() -> None:
     """FC7: file types are a setting of the file upload response."""
     refusal = _get_open_response_refusal(
-        file_upload_response=None, text_response=_create_cited("required"), file_types=[_create_cited("pdf")]
+        file_upload_response=None, text_response=create_cited_data("required"), file_types=[create_cited_data("pdf")]
     )
 
     assert "file types belong only to a file upload response" in refusal
 
 
 def test_an_open_response_keeps_file_types_with_a_file_upload() -> None:
-    spec = OpenResponseSpec.model_validate(_create_open_response(file_types=[_create_cited("pdf")]))
+    spec = OpenResponseSpec.model_validate(create_open_response_data(file_types=[create_cited_data("pdf")]))
 
     assert spec.file_types[0].value == "pdf"
 
 
 def test_an_open_response_refuses_a_step_kind_used_twice() -> None:
     """FC7: ORA keeps one step of each kind."""
-    refusal = _get_open_response_refusal(steps=[_create_open_response_step("self"), _create_open_response_step("self")])
+    refusal = _get_open_response_refusal(
+        steps=[create_open_response_step_data("self"), create_open_response_step_data("self")]
+    )
 
     assert "step kind 'self' is used twice" in refusal
 
@@ -656,7 +627,7 @@ def test_an_open_response_refuses_a_step_kind_used_twice() -> None:
 def test_an_open_response_refuses_a_staff_step_that_is_not_last() -> None:
     """FC7: ORA (validation.py) refuses a staff step before another step."""
     refusal = _get_open_response_refusal(
-        steps=[_create_open_response_step("staff"), _create_open_response_step("self")]
+        steps=[create_open_response_step_data("staff"), create_open_response_step_data("self")]
     )
 
     assert "the staff step must be last" in refusal
@@ -664,7 +635,9 @@ def test_an_open_response_refuses_a_staff_step_that_is_not_last() -> None:
 
 def test_an_open_response_keeps_a_staff_step_after_a_self_step() -> None:
     spec = OpenResponseSpec.model_validate(
-        _create_open_response(steps=[_create_open_response_step("self"), _create_open_response_step("staff")])
+        create_open_response_data(
+            steps=[create_open_response_step_data("self"), create_open_response_step_data("staff")]
+        )
     )
 
     assert [step.kind for step in spec.steps] == ["self", "staff"]
@@ -683,7 +656,7 @@ def test_an_open_response_needs_a_criterion() -> None:
 
 
 def test_a_criterion_needs_an_option() -> None:
-    refusal = _get_open_response_refusal(criteria=[_create_rubric_criterion(options=[])])
+    refusal = _get_open_response_refusal(criteria=[create_rubric_criterion_data(options=[])])
 
     assert "options" in refusal
 
@@ -691,14 +664,16 @@ def test_a_criterion_needs_an_option() -> None:
 @pytest.mark.parametrize("points", [1.5, -1])
 def test_a_rubric_option_has_whole_points_of_at_least_zero(points: float) -> None:
     """FC7: ORA points are whole numbers."""
-    refusal = _get_open_response_refusal(criteria=[_create_rubric_criterion(options=[_create_rubric_option(points)])])
+    refusal = _get_open_response_refusal(
+        criteria=[create_rubric_criterion_data(options=[create_rubric_option_data(points)])]
+    )
 
     assert "points must be a whole number of at least 0" in refusal
 
 
 def test_a_rubric_option_keeps_zero_points() -> None:
     spec = OpenResponseSpec.model_validate(
-        _create_open_response(criteria=[_create_rubric_criterion(options=[_create_rubric_option(0)])])
+        create_open_response_data(criteria=[create_rubric_criterion_data(options=[create_rubric_option_data(0)])])
     )
 
     assert spec.criteria[0].options[0].points.value == 0
@@ -706,14 +681,20 @@ def test_a_rubric_option_keeps_zero_points() -> None:
 
 def test_a_peer_step_needs_both_numbers() -> None:
     """FC7: ORA's peer step has a number to grade and a number of graders."""
-    refusal = _get_open_response_refusal(steps=[_create_open_response_step("peer", must_grade=_create_cited(2))])
+    refusal = _get_open_response_refusal(
+        steps=[create_open_response_step_data("peer", must_grade=create_cited_data(2))]
+    )
 
     assert "a peer step needs must_grade and must_be_graded_by" in refusal
 
 
 def test_a_peer_step_refuses_must_grade_below_must_be_graded_by() -> None:
     refusal = _get_open_response_refusal(
-        steps=[_create_open_response_step("peer", must_grade=_create_cited(1), must_be_graded_by=_create_cited(3))]
+        steps=[
+            create_open_response_step_data(
+                "peer", must_grade=create_cited_data(1), must_be_graded_by=create_cited_data(3)
+            )
+        ]
     )
 
     assert "must_grade cannot be below must_be_graded_by" in refusal
@@ -722,29 +703,37 @@ def test_a_peer_step_refuses_must_grade_below_must_be_graded_by() -> None:
 @pytest.mark.parametrize("number", [0, 1.5])
 @pytest.mark.parametrize("field", ["must_grade", "must_be_graded_by"])
 def test_a_peer_step_numbers_are_whole_numbers_of_at_least_one(field: str, number: float) -> None:
-    numbers = {"must_grade": _create_cited(3), "must_be_graded_by": _create_cited(2), field: _create_cited(number)}
+    numbers = {
+        "must_grade": create_cited_data(3),
+        "must_be_graded_by": create_cited_data(2),
+        field: create_cited_data(number),
+    }
 
-    refusal = _get_open_response_refusal(steps=[_create_open_response_step("peer", **numbers)])
+    refusal = _get_open_response_refusal(steps=[create_open_response_step_data("peer", **numbers)])
 
     assert f"{field} must be a whole number of at least 1" in refusal
 
 
 def test_a_peer_step_keeps_equal_whole_numbers() -> None:
-    step = _create_open_response_step("peer", must_grade=_create_cited(2), must_be_graded_by=_create_cited(2))
+    step = create_open_response_step_data(
+        "peer", must_grade=create_cited_data(2), must_be_graded_by=create_cited_data(2)
+    )
 
-    spec = OpenResponseSpec.model_validate(_create_open_response(steps=[step]))
+    spec = OpenResponseSpec.model_validate(create_open_response_data(steps=[step]))
 
     assert spec.steps[0].must_grade is not None
 
 
 def _create_cited_date(value: str = "2026-07-20") -> dict[str, Any]:
-    return _create_cited(value)
+    return create_cited_data(value)
 
 
 @pytest.mark.parametrize("field", ["start", "due"])
 def test_a_staff_step_refuses_a_start_or_a_due_date(field: str) -> None:
     """FC7: ORA has no schedule for a staff step and course staff skip every date, so a date there would mislead."""
-    refusal = _get_open_response_refusal(steps=[_create_open_response_step("staff", **{field: _create_cited_date()})])
+    refusal = _get_open_response_refusal(
+        steps=[create_open_response_step_data("staff", **{field: _create_cited_date()})]
+    )
 
     assert "a staff step has no start or due" in refusal
 
@@ -752,14 +741,14 @@ def test_a_staff_step_refuses_a_start_or_a_due_date(field: str) -> None:
 @pytest.mark.parametrize("field", ["start", "due"])
 def test_a_self_step_keeps_its_start_and_due_dates(field: str) -> None:
     """The positive control of the test above: the same dates on a self step are valid."""
-    step = _create_open_response_step("self", **{field: _create_cited_date()})
-    spec = OpenResponseSpec.model_validate(_create_open_response(steps=[step]))
+    step = create_open_response_step_data("self", **{field: _create_cited_date()})
+    spec = OpenResponseSpec.model_validate(create_open_response_data(steps=[step]))
 
     assert getattr(spec.steps[0], field) is not None
 
 
 @pytest.mark.parametrize("kind", ["self", "staff"])
 def test_a_self_or_staff_step_refuses_peer_numbers(kind: str) -> None:
-    refusal = _get_open_response_refusal(steps=[_create_open_response_step(kind, must_grade=_create_cited(2))])
+    refusal = _get_open_response_refusal(steps=[create_open_response_step_data(kind, must_grade=create_cited_data(2))])
 
     assert f"a {kind} step has no must_grade or must_be_graded_by" in refusal

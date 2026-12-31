@@ -1,16 +1,37 @@
 from collections.abc import Sequence
-from datetime import timezone
+from datetime import datetime, timezone
 from typing import Any
 
 import pytest
 
-from sparkth.plugins.storyboard.changes import get_create_changes
+from sparkth.plugins.storyboard.changes import MAX_RUBRIC_LABEL_LENGTH, get_create_changes
 from sparkth.plugins.storyboard.constants import COURSE_DETAILS_NODE_KEY
-from sparkth.plugins.storyboard.enums import ChangeAction, CourseNodeKind, ElementKind, FlagKind, ProblemKind
-from sparkth.plugins.storyboard.lib.schemas import CourseChange, ResolvedOption, SourcedDate, StoryboardFlag
+from sparkth.plugins.storyboard.enums import (
+    AssessmentStepKind,
+    ChangeAction,
+    CourseNodeKind,
+    ElementKind,
+    FlagKind,
+    ProblemKind,
+    ResponseRequirement,
+)
+from sparkth.plugins.storyboard.lib.schemas import (
+    CourseChange,
+    ResolvedAssessmentStep,
+    ResolvedOpenResponse,
+    ResolvedOption,
+    ResolvedRubricCriterion,
+    ResolvedRubricOption,
+    SourcedDate,
+    StoryboardFlag,
+)
 from sparkth.plugins.storyboard.lib.types import StoryboardElement, TextRun
 from sparkth.plugins.storyboard.tests.helpers import (
+    create_cited_data,
     create_element,
+    create_open_response_component_data,
+    create_open_response_elements,
+    create_open_response_step_data,
     create_outline,
     create_outline_data,
     create_problem_data,
@@ -743,3 +764,198 @@ def test_each_grading_value_carries_the_text_it_was_read_from() -> None:
     assert grading is not None
     assert [a.weight_source_text for a in grading.assignment_types] == ["Week 1 starts on 1 March 2026 at 00:00 UTC."]
     assert [c.minimum_source_text for c in grading.cutoffs] == ["Week 1 starts on 1 March 2026 at 00:00 UTC."]
+
+
+def _get_open_response(data: dict[str, Any], *extra: StoryboardElement) -> ResolvedOpenResponse:
+    """Build the changes of the open response component and get the open response it resolves to."""
+    changes = {c.node_key: c for c in _get_changes(data, (), *create_open_response_elements(), *extra)}
+    problem = changes["open-response-1"].problem
+
+    assert problem is not None and problem.open_response is not None
+    return problem.open_response
+
+
+def _create_open_response_outline_data() -> dict[str, Any]:
+    data = create_outline_data()
+    get_first_unit(data)["components"] = [create_open_response_component_data()]
+    return data
+
+
+def _get_open_response_data(data: dict[str, Any]) -> dict[str, Any]:
+    open_response: dict[str, Any] = get_first_unit(data)["components"][0]["problem"]["open_response"]
+    return open_response
+
+
+def test_an_open_response_resolves_its_rubric_steps_and_files() -> None:
+    """FC1, FC2, FC5: every part of the rubric is copied from its element, and the points and dates are values."""
+    resolved = _get_open_response(_create_open_response_outline_data())
+
+    assert resolved == ResolvedOpenResponse(
+        text_response=None,
+        file_upload_response=ResponseRequirement.REQUIRED,
+        file_types=[".ipynb", ".pdf"],
+        criteria=[
+            ResolvedRubricCriterion(
+                label="Clarity",
+                prompt="Is the analysis easy to follow?",
+                options=[
+                    ResolvedRubricOption(
+                        label="Unclear", points=0, explanation="The reader cannot follow the analysis."
+                    ),
+                    ResolvedRubricOption(label="Clear", points=2, explanation=""),
+                ],
+            )
+        ],
+        steps=[ResolvedAssessmentStep(kind=AssessmentStepKind.STAFF)],
+        submission_due=SourcedDate(
+            value=datetime(2026, 7, 6, 23, 59, tzinfo=timezone.utc), source_text="Submit by 6 July 2026, 11:59 PM UTC."
+        ),
+    )
+
+
+def test_a_criterion_and_an_option_with_several_elements_join_them_with_a_new_line() -> None:
+    """FC1: the prompt and the explanation are the text of every element, one element to a line."""
+    data = _create_open_response_outline_data()
+    criterion = _get_open_response_data(data)["criteria"][0]
+    criterion["prompt"].append(create_reference_data("12.20"))
+    criterion["options"][1]["explanation"] = [create_reference_data("12.21"), create_reference_data("12.22")]
+    extra = [
+        create_element("12.20", "Look at the structure."),
+        create_element("12.21", "It flows."),
+        create_element("12.22", "Each step follows."),
+    ]
+
+    resolved = _get_open_response(data, *extra)
+
+    assert resolved.criteria[0].prompt == "Is the analysis easy to follow?\nLook at the structure."
+    assert resolved.criteria[0].options[1].explanation == "It flows.\nEach step follows."
+
+
+def test_a_peer_step_resolves_its_numbers_and_dates() -> None:
+    """FC7: the numbers are whole values and the dates are the cited moments, with the text that states them."""
+    data = _create_open_response_outline_data()
+    step = create_open_response_step_data(
+        "peer",
+        must_grade=create_cited_data(3, "12.20"),
+        must_be_graded_by=create_cited_data(2, "12.20"),
+        due=create_cited_data("2026-07-13T23:59:00+00:00", "12.21"),
+    )
+    _get_open_response_data(data)["steps"] = [step, create_open_response_step_data("staff")]
+    extra = [
+        create_element("12.20", "Grade 3 peers; 2 peers grade you."),
+        create_element("12.21", "Peer due 13 July 2026"),
+    ]
+
+    steps = _get_open_response(data, *extra).steps
+
+    assert [(s.kind, s.must_grade, s.must_be_graded_by) for s in steps] == [
+        (AssessmentStepKind.PEER, 3, 2),
+        (AssessmentStepKind.STAFF, None, None),
+    ]
+    assert steps[0].due == SourcedDate(
+        value=datetime(2026, 7, 13, 23, 59, tzinfo=timezone.utc), source_text="Peer due 13 July 2026"
+    )
+    assert steps[0].start is None
+
+
+def test_an_open_response_date_without_a_time_zone_is_left_unset() -> None:
+    """FC7, R6: a due date with no time zone, and no author time zone to read it in, is not set."""
+    data = _create_open_response_outline_data()
+    _get_open_response_data(data)["submission_due"]["value"] = "2026-07-06T23:59:00"
+
+    resolved = _get_open_response(data)
+
+    assert resolved.submission_due is None
+
+
+def test_an_open_response_date_without_a_time_zone_is_read_in_the_authors_time_zone() -> None:
+    """FC7: the positive control of the test above: the same date is set when the author's time zone is known."""
+    data = _create_open_response_outline_data()
+    _get_open_response_data(data)["submission_due"]["value"] = "2026-07-06T23:59:00"
+    data["author_time_zone"] = "Asia/Karachi"
+
+    resolved = _get_open_response(data)
+
+    assert resolved.submission_due is not None
+    assert resolved.submission_due.value.isoformat() == "2026-07-06T23:59:00+05:00"
+
+
+def test_an_open_response_with_text_and_a_file_upload_resolves_both_requirements() -> None:
+    data = _create_open_response_outline_data()
+    open_response = _get_open_response_data(data)
+    open_response["text_response"] = create_cited_data("optional", "12.8")
+    open_response["file_upload_response"] = create_cited_data("required", "12.8")
+
+    resolved = _get_open_response(data)
+
+    assert (resolved.text_response, resolved.file_upload_response) == (
+        ResponseRequirement.OPTIONAL,
+        ResponseRequirement.REQUIRED,
+    )
+
+
+def _set_rubric_labels(data: dict[str, Any], criterion_label: str, option_label: str) -> list[StoryboardElement]:
+    """Make the label of the criterion and of its first option the elements 12.20 and 12.21, and return them."""
+    criterion = _get_open_response_data(data)["criteria"][0]
+    criterion["label"] = create_reference_data("12.20")
+    criterion["options"][0]["label"] = create_reference_data("12.21")
+    return [create_element("12.20", criterion_label), create_element("12.21", option_label)]
+
+
+_WORDS = " ".join(["analysis"] * 30)
+
+
+def test_a_criterion_label_over_the_limit_is_cut_at_a_word_boundary_and_kept_as_its_prompt() -> None:
+    """FC1, R32: ORA fails on a longer label, so the label is cut and the full text is kept, never lost."""
+    data = _create_open_response_outline_data()
+    elements = _set_rubric_labels(data, _WORDS, "Unclear")
+
+    criterion = _get_open_response(data, *elements).criteria[0]
+
+    assert criterion.label == " ".join(["analysis"] * 11) + "…"
+    assert len(criterion.label) <= MAX_RUBRIC_LABEL_LENGTH
+    assert criterion.prompt == f"{_WORDS}\nIs the analysis easy to follow?"
+
+
+def test_an_option_label_over_the_limit_is_cut_and_kept_as_its_explanation() -> None:
+    """FC1, R32: the same for the label of an option, which keeps its own explanation after the full text."""
+    data = _create_open_response_outline_data()
+    elements = _set_rubric_labels(data, "Clarity", _WORDS)
+
+    option = _get_open_response(data, *elements).criteria[0].options[0]
+
+    assert option.label == " ".join(["analysis"] * 11) + "…"
+    assert option.explanation == f"{_WORDS}\nThe reader cannot follow the analysis."
+
+
+def test_a_label_over_the_limit_inside_a_word_is_cut_at_the_word_before_it() -> None:
+    """R32: the cut never splits a word."""
+    data = _create_open_response_outline_data()
+    elements = _set_rubric_labels(data, " ".join(["abcdefg"] * 30), "Unclear")
+
+    label = _get_open_response(data, *elements).criteria[0].label
+
+    assert label == " ".join(["abcdefg"] * 12) + "…"
+
+
+def test_a_label_of_one_long_word_is_cut_within_the_limit() -> None:
+    data = _create_open_response_outline_data()
+    elements = _set_rubric_labels(data, "a" * 150, "Unclear")
+
+    label = _get_open_response(data, *elements).criteria[0].label
+
+    assert label == "a" * (MAX_RUBRIC_LABEL_LENGTH - 1) + "…"
+
+
+def test_a_label_of_the_limit_is_not_cut_and_its_prompt_is_as_written() -> None:
+    """R32: the positive control of the tests above: a label that fits is copied as it is."""
+    data = _create_open_response_outline_data()
+    label = "a" * MAX_RUBRIC_LABEL_LENGTH
+    elements = _set_rubric_labels(data, label, "b" * MAX_RUBRIC_LABEL_LENGTH)
+
+    criterion = _get_open_response(data, *elements).criteria[0]
+
+    assert criterion.label == label
+    assert criterion.prompt == "Is the analysis easy to follow?"
+    assert criterion.options[0].label == "b" * MAX_RUBRIC_LABEL_LENGTH
+    assert criterion.options[0].explanation == "The reader cannot follow the analysis."
