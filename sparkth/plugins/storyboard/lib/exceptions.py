@@ -41,7 +41,7 @@ class StoryboardSourceNotConnected(Exception):
 
 
 class StoryboardNotReadable(Exception):
-    """Raised by a reader when the caller cannot open the document."""
+    """Raised by a reader when a document or a file in it cannot be fetched: no access, a bad id or no answer."""
 
     def __init__(self, external_id: str) -> None:
         self.external_id = external_id
