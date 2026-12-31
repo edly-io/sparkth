@@ -32,6 +32,33 @@ describe("HtmlPreview", () => {
     expect(screen.getByRole("separator")).toBeInTheDocument();
   });
 
+  it("keeps superscript, subscript and the spans of a table cell", () => {
+    renderHtml(
+      '<p>x<sup>2</sup> and H<sub>2</sub>O</p><table><tbody><tr><td colspan="2" rowspan="3">Wide</td></tr></tbody></table>',
+    );
+
+    expect(screen.getByText("2", { selector: "sup" }).tagName).toBe("SUP");
+    expect(screen.getByText("2", { selector: "sub" }).tagName).toBe("SUB");
+    const cell = screen.getByText("Wide") as HTMLTableCellElement;
+    expect(cell.colSpan).toBe(2);
+    expect(cell.rowSpan).toBe(3);
+  });
+
+  it("drops a cell span that is not a whole number from 2 to 1000, and every other attribute", () => {
+    renderHtml(
+      '<table><tbody><tr><td colspan="x" rowspan="1001" onclick="alert(1)" style="color:red">A</td>' +
+        '<td colspan="1" rowspan="-2">B</td></tr></tbody></table>',
+    );
+
+    for (const name of ["A", "B"]) {
+      const cell = screen.getByText(name) as HTMLTableCellElement;
+      expect(cell.colSpan).toBe(1);
+      expect(cell.rowSpan).toBe(1);
+      expect(cell).not.toHaveAttribute("onclick");
+      expect(cell).not.toHaveAttribute("style");
+    }
+  });
+
   it("links to a mail address", () => {
     renderHtml('<p><a href="mailto:a@b.test">write</a></p>');
 

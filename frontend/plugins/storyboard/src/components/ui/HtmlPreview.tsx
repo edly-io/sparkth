@@ -19,11 +19,21 @@ const KEPT_TAGS = new Set([
   "em",
   "u",
   "s",
+  "sup",
+  "sub",
   "table",
   "tbody",
   "tr",
-  "td",
 ]);
+
+const MAX_CELL_SPAN = 1000;
+
+/** A cell span as a number, or undefined unless it is a whole number from 2 to the largest span. */
+function getSpanOrUndefined(value: string | null): number | undefined {
+  if (value === null || !/^\d+$/.test(value)) return undefined;
+  const span = Number(value);
+  return span >= 2 && span <= MAX_CELL_SPAN ? span : undefined;
+}
 
 const LINK_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 const VIDEO_PROTOCOLS = new Set(["http:", "https:"]);
@@ -56,6 +66,15 @@ function PreviewNode({ node }: NodeProps): ReactNode {
   const tag = node.tagName.toLowerCase();
   if (KEPT_TAGS.has(tag)) return createElement(tag, null, <Children node={node} />);
   switch (tag) {
+    case "td":
+      return (
+        <td
+          colSpan={getSpanOrUndefined(node.getAttribute("colspan"))}
+          rowSpan={getSpanOrUndefined(node.getAttribute("rowspan"))}
+        >
+          <Children node={node} />
+        </td>
+      );
     case "br":
       return <br />;
     case "hr":
@@ -96,7 +115,7 @@ function PreviewNode({ node }: NodeProps): ReactNode {
  * Course html shown as React elements, keeping only the tags the course renderer writes.
  *
  * An image becomes a chip with its description and a video becomes a link to its source. Any other tag
- * shows its text only, and no attribute is kept except a web or mail address on a link.
+ * shows its text only. No attribute is kept except a web or mail address on a link and the spans of a cell.
  */
 export function HtmlPreview({ html }: { html: string }) {
   const body = new DOMParser().parseFromString(html, "text/html").body;
