@@ -386,12 +386,12 @@ The CLI skips the permission checks of the REST API. Use it to give the first `a
 Sparkth keeps the permissions of each user in Redis, so that a check does not have to read the database every time. How
 soon a change takes effect depends on how it was made:
 
-| Change                                                        | Takes effect                                                                                                                                     |
-|---------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------|
-| Made with the web app, the REST API or the CLI                | From the next request                                                                                                                            |
-| Made by a migration                                           | From the next request after `make migrations` ends or the app starts                                                                             |
-| Made directly in the database, such as by a raw SQL statement | From the next request after `roles clear-permission-cache` runs, or within `PERMISSION_CACHE_TTL_SECONDS` (60 by default), whichever comes first |
-| Made while Redis is not working                               | Within `PERMISSION_CACHE_TTL_SECONDS`                                                                                                            |
+| Change                                                        | Takes effect                                                                           |
+|---------------------------------------------------------------|----------------------------------------------------------------------------------------|
+| Made with the web app, the REST API or the CLI                | From the next request                                                                  |
+| Made by a migration                                           | From the next request after `make migrations` ends or the app starts                   |
+| Made directly in the database, such as by a raw SQL statement | Within `PERMISSION_CACHE_TTL_SECONDS`, 60 by default, or sooner with the command below |
+| Made while Redis is not working                               | Within `PERMISSION_CACHE_TTL_SECONDS`                                                  |
 
 - A request that is already running can keep the old permissions until it ends.
 - To change roles or groups in your own code, use the functions in `sparkth.lib.permissions` or the database models,
