@@ -3185,3 +3185,60 @@ def test_a_label_over_the_limit_of_a_component_left_out_is_not_checked() -> None
     report = _get_report(data, *_create_long_label_elements(_LONG_LABEL, "Unclear"))
 
     assert report.errors == ()
+
+
+def _get_blank_prompt_message(label: str) -> str:
+    return (
+        f"Criterion 1 of the open response open-response-1 has no prompt in the storyboard, and ORA needs one: "
+        f"Sparkth uses its label {label!r} as the prompt."
+    )
+
+
+def test_a_criterion_with_no_prompt_is_flagged_as_using_its_label() -> None:
+    """R35: the label is the prompt, and the author is told, with the label's element."""
+    data = create_open_response_outline_data()
+    get_open_response_data(data)["criteria"][0]["prompt"] = []
+
+    report = _get_report(data, *_create_open_response_elements_without("12.11"))
+
+    assert report.errors == ()
+    assert [(f.kind, f.severity, f.node_key, f.kept_node_key) for f in report.flags] == [
+        (FlagKind.UNSUPPORTED, FlagSeverity.REVIEW_LATER, None, "open-response-1")
+    ]
+    assert report.flags[0].message == _get_blank_prompt_message("Clarity")
+    assert [r.element_id for r in report.flags[0].references] == ["12.10"]
+
+
+def test_a_criterion_with_a_prompt_is_not_flagged_as_using_its_label() -> None:
+    """R35: the positive control of the test above."""
+    assert _get_open_response_report().flags == ()
+
+
+def test_a_criterion_with_no_prompt_in_a_left_out_open_response_is_not_flagged() -> None:
+    """R35: nothing is written for a component a flag leaves out, so nothing is flagged for it."""
+    data = create_open_response_outline_data()
+    get_open_response_data(data)["criteria"][0]["prompt"] = []
+    data["flags"] = [
+        {
+            "kind": "unsupported",
+            "message": "Left out.",
+            "references": [create_reference_data("12.7")],
+            "node_key": "open-response-1",
+        }
+    ]
+
+    report = _get_report(data, *_create_open_response_elements_without("12.11"))
+
+    assert _get_blank_prompt_message("Clarity") not in [f.message for f in report.flags]
+
+
+def test_a_long_label_with_no_prompt_gets_only_the_cut_flag() -> None:
+    """R35: the cut label already becomes the prompt, in full, under the flag that says so."""
+    data = create_open_response_outline_data()
+    get_open_response_data(data)["criteria"][0]["prompt"] = []
+
+    elements = [e for e in _create_long_label_elements(_LONG_LABEL, "Unclear") if e.id != "12.11"]
+
+    report = _get_report(data, *elements)
+
+    assert [f.message.startswith("Sparkth cut the label of criterion 1") for f in report.flags] == [True]

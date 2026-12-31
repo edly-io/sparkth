@@ -55,6 +55,10 @@ _FILE_EXT_BLACK_LIST = frozenset(
 # 2029-01-01 (edx-ora2 ``openassessment/xblock/utils/defaults.py``), so a date the problem does not set is cleared.
 _SUBMISSION_DATE_FIELDS = ("submission_start", "submission_due")
 
+# The most characters ORA keeps in a criterion's prompt and in an option's explanation. Copied from edx-ora2
+# ``openassessment/assessment/models/base.py`` (``Criterion.prompt`` and ``CriterionOption.explanation``, tag v6.17.2).
+_MAX_RUBRIC_TEXT_LENGTH = 10_000
+
 # The first and last moments the block's date rules compare against when a date is not set.
 _DISTANT_PAST = datetime.min.replace(tzinfo=UTC)
 _DISTANT_FUTURE = datetime.max.replace(tzinfo=UTC)
@@ -151,6 +155,27 @@ def _check_labels_fit(criteria: list[ResolvedRubricCriterion]) -> None:
             )
 
 
+def _check_criterion_texts_fit(criteria: list[ResolvedRubricCriterion]) -> None:
+    """Check that every criterion has a prompt, and that no prompt or explanation is longer than the block keeps.
+
+    Raises:
+        ProblemNotBuilt: When a prompt is blank, which the block refuses on every assessment, or a prompt or an
+            explanation is longer, because the block saves it but then fails every assessment.
+    """
+    for number, criterion in enumerate(criteria, start=1):
+        if not criterion.prompt.strip():
+            raise ProblemNotBuilt(f"Criterion {number} of the rubric has no prompt, which the block requires")
+        texts = {"prompt": criterion.prompt} | {
+            f"explanation of option {index}": option.explanation for index, option in enumerate(criterion.options, 1)
+        }
+        for name, text in texts.items():
+            if len(text) > _MAX_RUBRIC_TEXT_LENGTH:
+                raise ProblemNotBuilt(
+                    f"The {name} of criterion {number} is longer than the {_MAX_RUBRIC_TEXT_LENGTH} characters "
+                    "the block keeps"
+                )
+
+
 def _get_filled_moments(dates: list[SourcedDate | None], default: datetime) -> list[datetime]:
     """Get each date as a moment, where a date that is not set takes the one before it, or ``default`` first."""
     moments: list[datetime] = []
@@ -199,13 +224,15 @@ def get_open_response_metadata(problem: ResolvedProblem, title: str) -> dict[str
         The block's fields: its title, prompt, rubric, assessment steps, responses and the dates that are set.
 
     Raises:
-        ProblemNotBuilt: When the problem is not an open response, a rubric label is too long, a file type is
-            blocked or names nothing, or the dates break the block's order.
+        ProblemNotBuilt: When the problem is not an open response, a rubric label is too long, a criterion has no
+            prompt or a rubric text is too long, a file type is blocked or names nothing, or the dates break the
+            block's order.
     """
     open_response = problem.open_response
     if problem.kind != ProblemKind.OPEN_RESPONSE or open_response is None:
         raise ProblemNotBuilt(f"A {problem.kind.value} problem is not an open response problem")
     _check_labels_fit(open_response.criteria)
+    _check_criterion_texts_fit(open_response.criteria)
     _check_dates_fit(open_response)
     text_response = open_response.text_response
     metadata: dict[str, Any] = {

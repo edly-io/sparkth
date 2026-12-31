@@ -24,10 +24,15 @@ def create_step(kind: AssessmentStepKind, **fields: object) -> ResolvedAssessmen
     return ResolvedAssessmentStep.model_validate({"kind": kind, **numbers, **fields})
 
 
-def create_criterion(label: str = "Clarity", option_label: str = "Clear") -> ResolvedRubricCriterion:
+def create_criterion(
+    label: str = "Clarity",
+    option_label: str = "Clear",
+    prompt: str = "Is it easy to follow?",
+    explanation: str = "",
+) -> ResolvedRubricCriterion:
     """Create a rubric criterion of one option."""
-    option = ResolvedRubricOption(label=option_label, points=1, explanation="")
-    return ResolvedRubricCriterion(label=label, prompt="", options=[option])
+    option = ResolvedRubricOption(label=option_label, points=1, explanation=explanation)
+    return ResolvedRubricCriterion(label=label, prompt=prompt, options=[option])
 
 
 def test_a_staff_graded_file_upload_has_exact_metadata() -> None:
@@ -293,3 +298,34 @@ def test_the_submission_dates_a_problem_does_not_set_are_cleared(
 
     assert get_open_response_nullout(metadata) == cleared
     assert not set(cleared) & metadata.keys()
+
+
+@pytest.mark.parametrize("prompt", ["", "  \n "])
+def test_a_criterion_with_a_blank_prompt_is_refused(prompt: str) -> None:
+    """R35: ORA refuses a blank criterion prompt on every assessment, so the writer never builds one."""
+    problem = create_open_response_problem(criteria=[create_criterion(prompt=prompt)])
+
+    with pytest.raises(ProblemNotBuilt) as raised:
+        get_open_response_metadata(problem, "Essay")
+
+    assert "no prompt" in str(raised.value)
+
+
+@pytest.mark.parametrize("field", ["prompt", "explanation"])
+def test_a_criterion_text_over_the_ora_limit_is_refused(field: str) -> None:
+    """R35: ORA stores each of them in a field of 10,000 characters, and saves no more."""
+    problem = create_open_response_problem(criteria=[create_criterion(**{field: "a" * 10_001})])
+
+    with pytest.raises(ProblemNotBuilt) as raised:
+        get_open_response_metadata(problem, "Essay")
+
+    assert field in str(raised.value)
+    assert "longer than the 10000 characters" in str(raised.value)
+
+
+@pytest.mark.parametrize("field", ["prompt", "explanation"])
+def test_a_criterion_text_at_the_ora_limit_is_built(field: str) -> None:
+    """Positive control of the limit test."""
+    problem = create_open_response_problem(criteria=[create_criterion(**{field: "a" * 10_000})])
+
+    assert get_open_response_metadata(problem, "Essay")["rubric_criteria"]

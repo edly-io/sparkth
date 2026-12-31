@@ -353,12 +353,12 @@ def _create_rubric_criterion(criterion: RubricCriterion, scope: _Scope) -> Resol
         scope: The storyboard elements by id, and the keys of the components a flag leaves out.
 
     Returns:
-        The criterion with its label, prompt and options.
+        The criterion with its label, prompt and options; a criterion with no prompt text has its label as the prompt.
     """
     labelled = _create_labelled_text(criterion.label, criterion.prompt, scope)
     return ResolvedRubricCriterion(
         label=labelled.label,
-        prompt=labelled.text,
+        prompt=labelled.text if labelled.text.strip() else scope.get_text(criterion.label),
         options=[_create_rubric_option(option, scope) for option in criterion.options],
     )
 

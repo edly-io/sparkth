@@ -1600,6 +1600,36 @@ def _get_long_label_errors(context: _Context) -> list[str]:
     return errors
 
 
+def _get_blank_prompt_flags(context: _Context) -> list[StoryboardFlag]:
+    """Get a flag for each rubric criterion whose storyboard gives no prompt, which Sparkth fills with its label.
+
+    A criterion whose label is over the length ORA accepts is left to the flag for the cut label, because the full
+    label is already its prompt.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        The flags, which keep the component and reference the label's element.
+    """
+    flags: list[StoryboardFlag] = []
+    for component in _get_open_response_components(context):
+        spec = component.problem.open_response
+        for number, criterion in enumerate([] if spec is None else spec.criteria, start=1):
+            label = _get_text_or_none(criterion.label, context.elements)
+            prompts = [_get_text_or_none(reference, context.elements) for reference in criterion.prompt]
+            if label is None or len(label) > MAX_RUBRIC_LABEL_LENGTH or None in prompts:
+                continue
+            if any(prompt and prompt.strip() for prompt in prompts):
+                continue
+            message = (
+                f"Criterion {number} of the open response {component.key} has no prompt in the storyboard, and ORA "
+                f"needs one: Sparkth uses its label {label!r} as the prompt."
+            )
+            flags.append(_create_flag(FlagKind.UNSUPPORTED, message, [criterion.label], kept_node_key=component.key))
+    return flags
+
+
 def _get_cited_dates(spec: OpenResponseSpec) -> list[CitedDate]:
     """Get the dates an open response cites: its submission dates, then the start and due of each step.
 
@@ -2051,6 +2081,7 @@ _FLAG_RULES = (
     _get_all_problem_flags,
     _get_answer_tick_flags,
     _get_long_label_flags,
+    _get_blank_prompt_flags,
     _get_naive_date_flags,
     _get_placeholder_title_flags,
     _get_suggestion_flags,
@@ -2077,9 +2108,9 @@ def get_fidelity_report(
       cited date carries and no flag names.
     - Flags are what the author reviews later: placements out of order by instruction,
       problems that lack an answer or that the writer cannot grade, open responses that name no file types,
-      rubric labels Sparkth cuts, choices that lose the tick that marks the answer, empty units, dates without a
-      time zone, placeholder titles, unaccepted suggestions, links that are not web links, links in text kept as
-      plain text, and parts the reader could not read.
+      rubric labels Sparkth cuts, rubric criteria that use their label as the prompt, choices that lose the tick
+      that marks the answer, empty units, dates without a time zone, placeholder titles, unaccepted suggestions,
+      links that are not web links, links in text kept as plain text, and parts the reader could not read.
       A flag that names a component with `node_key` leaves that component out: a problem kind the writer cannot
       create, a drag and drop problem with images, or text the LMS cannot store. A video that is not on YouTube is
       kept as a link, or as its text when it has no web link.

@@ -969,3 +969,22 @@ def test_a_label_of_the_limit_is_not_cut_and_its_prompt_is_as_written() -> None:
     assert criterion.prompt == "Is the analysis easy to follow?"
     assert criterion.options[0].label == "b" * MAX_RUBRIC_LABEL_LENGTH
     assert criterion.options[0].explanation == "The reader cannot follow the analysis."
+
+
+def test_a_criterion_with_no_prompt_uses_its_label_as_the_prompt() -> None:
+    """R35: ORA refuses a blank criterion prompt, so the label is the prompt, with no text invented."""
+    data = create_open_response_outline_data(alone=True)
+    get_open_response_data(data)["criteria"][0]["prompt"] = []
+
+    criterion = _get_open_response(data).criteria[0]
+
+    assert (criterion.label, criterion.prompt) == ("Clarity", "Clarity")
+
+
+def test_a_criterion_with_a_prompt_keeps_it() -> None:
+    """R35: the positive control of the test above: a written prompt is never replaced by the label."""
+    data = create_open_response_outline_data(alone=True)
+
+    criterion = _get_open_response(data).criteria[0]
+
+    assert criterion.prompt == "Is the analysis easy to follow?"
