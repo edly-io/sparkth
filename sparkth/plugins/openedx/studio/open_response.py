@@ -51,6 +51,10 @@ _FILE_EXT_BLACK_LIST = frozenset(
     }
 )  # fmt: skip
 
+# The fields that hold the submission dates. The block's own defaults for them are real dates, 2001-01-01 and
+# 2029-01-01 (edx-ora2 ``openassessment/xblock/utils/defaults.py``), so a date the problem does not set is cleared.
+_SUBMISSION_DATE_FIELDS = ("submission_start", "submission_due")
+
 # The first and last moments the block's date rules compare against when a date is not set.
 _DISTANT_PAST = datetime.min.replace(tzinfo=UTC)
 _DISTANT_FUTURE = datetime.max.replace(tzinfo=UTC)
@@ -219,3 +223,17 @@ def get_open_response_metadata(problem: ResolvedProblem, title: str) -> dict[str
     if open_response.submission_due is not None:
         metadata["submission_due"] = get_date_text(open_response.submission_due)
     return metadata
+
+
+def get_open_response_nullout(metadata: dict[str, Any]) -> list[str]:
+    """Get the names of the submission date fields that the metadata does not set.
+
+    The block's defaults for these fields are real dates, so a field left out of the metadata is not unset.
+
+    Args:
+        metadata: The fields of an open response assessment block.
+
+    Returns:
+        The names Studio must set to None, in the order of the block's fields.
+    """
+    return [name for name in _SUBMISSION_DATE_FIELDS if name not in metadata]

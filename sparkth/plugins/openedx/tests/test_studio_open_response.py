@@ -6,7 +6,7 @@ from datetime import timedelta, timezone
 import pytest
 
 from sparkth.plugins.openedx.exceptions import ProblemNotBuilt
-from sparkth.plugins.openedx.studio.open_response import get_open_response_metadata
+from sparkth.plugins.openedx.studio.open_response import get_open_response_metadata, get_open_response_nullout
 from sparkth.plugins.openedx.tests.helpers import create_date, create_open_response_problem, create_problem
 from sparkth.plugins.storyboard.lib import AssessmentStepKind, ProblemKind, ResponseRequirement
 from sparkth.plugins.storyboard.lib.schemas import (
@@ -14,6 +14,7 @@ from sparkth.plugins.storyboard.lib.schemas import (
     ResolvedAssessmentStep,
     ResolvedRubricCriterion,
     ResolvedRubricOption,
+    SourcedDate,
 )
 
 
@@ -271,3 +272,24 @@ def test_a_label_at_the_ora_limit_is_built(field: str) -> None:
     problem = create_open_response_problem(criteria=[criterion])
 
     assert get_open_response_metadata(problem, "Essay")["rubric_criteria"]
+
+
+@pytest.mark.parametrize(
+    ("start", "due", "cleared"),
+    [
+        (None, None, ["submission_start", "submission_due"]),
+        (None, create_date(10), ["submission_start"]),
+        (create_date(2), None, ["submission_due"]),
+        (create_date(2), create_date(10), []),
+    ],
+)
+def test_the_submission_dates_a_problem_does_not_set_are_cleared(
+    start: SourcedDate | None, due: SourcedDate | None, cleared: list[str]
+) -> None:
+    """FC7: the block's own defaults are the dates 2001-01-01 and 2029-01-01, so an unset date is set to None."""
+    problem = create_open_response_problem(submission_start=start, submission_due=due)
+
+    metadata = get_open_response_metadata(problem, "Essay")
+
+    assert get_open_response_nullout(metadata) == cleared
+    assert not set(cleared) & metadata.keys()

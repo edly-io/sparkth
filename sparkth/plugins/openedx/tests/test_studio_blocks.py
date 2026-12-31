@@ -5,12 +5,13 @@ import json
 import re
 import urllib.parse
 from typing import Any
+from unittest.mock import AsyncMock, call
 
 import pytest
 
 from sparkth.lib.exceptions import LMSRequestError
 from sparkth.lib.testing import FakeRedis
-from sparkth.plugins.openedx.studio.blocks import BlockDraft, get_block_draft, get_fingerprint
+from sparkth.plugins.openedx.studio.blocks import BlockDraft, get_block_draft, get_fingerprint, update_xblock_content
 from sparkth.plugins.openedx.tests.conftest import (
     COURSE_ID,
     STUDIO_URL,
@@ -21,6 +22,7 @@ from sparkth.plugins.openedx.tests.conftest import (
 )
 
 LOCATOR = "block-v1:Org+N+R+type@html+block@intro"
+ENDPOINT = f"api/contentstore/v0/xblock/{COURSE_ID}/block-v1%3AOrg%2BN%2BR%2Btype%40html%2Bblock%40intro"
 
 
 async def read(session: Any) -> BlockDraft:
@@ -181,3 +183,32 @@ def test_the_fingerprint_keeps_the_files_of_another_course() -> None:
     plain = BlockDraft(LOCATOR, '<img src="/static/a.png"/>', {})
 
     assert get_fingerprint(other, COURSE_ID) != get_fingerprint(plain, COURSE_ID)
+
+
+async def test_fields_to_clear_are_sent_as_the_nullout_list_beside_the_metadata() -> None:
+    """Studio sets a field to None only through ``nullout``; a None inside ``metadata`` reverts it to its default."""
+    client = AsyncMock()
+    client.studio_url = STUDIO_URL
+
+    await update_xblock_content(client, COURSE_ID, LOCATOR, None, {"a": 1}, nullout=["submission_due"])
+
+    assert client.patch.await_args == call(STUDIO_URL, ENDPOINT, {"metadata": {"a": 1}, "nullout": ["submission_due"]})
+
+
+async def test_an_update_with_no_fields_to_clear_has_no_nullout() -> None:
+    """Positive control of the nullout test: the same update without it sends the metadata alone."""
+    client = AsyncMock()
+    client.studio_url = STUDIO_URL
+
+    await update_xblock_content(client, COURSE_ID, LOCATOR, None, {"a": 1})
+
+    assert client.patch.await_args == call(STUDIO_URL, ENDPOINT, {"metadata": {"a": 1}})
+
+
+async def test_fields_to_clear_alone_are_an_update() -> None:
+    client = AsyncMock()
+    client.studio_url = STUDIO_URL
+
+    await update_xblock_content(client, COURSE_ID, LOCATOR, None, None, nullout=["submission_due"])
+
+    assert client.patch.await_args == call(STUDIO_URL, ENDPOINT, {"nullout": ["submission_due"]})

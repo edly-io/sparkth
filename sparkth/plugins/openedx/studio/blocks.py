@@ -58,16 +58,20 @@ async def update_xblock_content(
     data: str | None,
     metadata: dict[str, Any] | None,
     publish: str | None = None,
+    nullout: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Send a content change, a publish directive, or both for one XBlock to Studio.
+    """Send a content change, a publish directive, fields to clear, or any of them for one XBlock to Studio.
 
     ``publish`` is Open edX's own directive on this endpoint: ``make_public`` releases the block
     and everything under it to learners. It is the one change that carries no ``data`` or
     ``metadata``, which is why the guard below accepts a body holding nothing else.
+
+    ``nullout`` names the fields Studio sets to None. A None inside ``metadata`` deletes the field instead,
+    which reverts it to the block's default.
     """
     endpoint = _xblock_endpoint(course_id, locator)
 
-    if data is None and metadata is None and publish is None:
+    if data is None and metadata is None and publish is None and nullout is None:
         raise LMSRequestError(Method.PATCH, endpoint, 400, "Nothing to update: provide `data` and/or `metadata`")
 
     body: dict[str, Any] = {}
@@ -77,6 +81,8 @@ async def update_xblock_content(
         body["metadata"] = metadata
     if publish is not None:
         body["publish"] = publish
+    if nullout is not None:
+        body["nullout"] = nullout
 
     try:
         response = await client.patch(client.studio_url, endpoint, body)

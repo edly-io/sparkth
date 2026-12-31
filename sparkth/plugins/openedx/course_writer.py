@@ -40,7 +40,7 @@ from sparkth.plugins.openedx.studio.courses import (
 )
 from sparkth.plugins.openedx.studio.dates import get_date_text
 from sparkth.plugins.openedx.studio.grading import update_grading_policy
-from sparkth.plugins.openedx.studio.open_response import get_open_response_metadata
+from sparkth.plugins.openedx.studio.open_response import get_open_response_metadata, get_open_response_nullout
 from sparkth.plugins.openedx.studio.problems import (
     OLX_PROBLEM_KINDS,
     get_drag_and_drop_fields,
@@ -115,6 +115,7 @@ class _Written:
         data: The content that was sent, or None when none was.
         metadata: The settings that were sent, including the display name.
         differences: The course settings Studio stored differently from what was sent, for a change with no block.
+        nullout: The fields the change set to None, which the metadata does not hold.
     """
 
     locator: str | None
@@ -122,6 +123,7 @@ class _Written:
     data: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
     differences: list[str] = field(default_factory=list)
+    nullout: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -281,12 +283,17 @@ async def _create_block(change: CourseChange, run: _Run, category: str, display_
 
 
 async def _write_component(
-    change: CourseChange, run: _Run, component: Component, data: str | None, metadata: dict[str, Any]
+    change: CourseChange,
+    run: _Run,
+    component: Component,
+    data: str | None,
+    metadata: dict[str, Any],
+    nullout: list[str] | None = None,
 ) -> _Written:
-    """Create a component of the change's unit and write its content and settings in one request."""
+    """Create a component of the change's unit and write its content, settings and fields to clear in one request."""
     locator = await _create_block(change, run, component.value, metadata["display_name"])
-    await update_xblock_content(run.client, run.course_key, locator, data, metadata)
-    return _Written(locator, component.value, data, metadata)
+    await update_xblock_content(run.client, run.course_key, locator, data, metadata, nullout=nullout)
+    return _Written(locator, component.value, data, metadata, nullout=nullout or [])
 
 
 async def _apply_container(change: CourseChange, run: _Run) -> _Written:
@@ -366,7 +373,8 @@ async def _write_open_response(change: CourseChange, run: _Run, problem: Resolve
     """Write an open response problem as an open response assessment component, with every field it sets."""
     stem_html = _get_content_with_static_paths(problem.stem_html, change, run)
     metadata = get_open_response_metadata(problem.model_copy(update={"stem_html": stem_html}), title)
-    return await _write_component(change, run, Component.OPEN_RESPONSE, None, metadata)
+    nullout = get_open_response_nullout(metadata) or None
+    return await _write_component(change, run, Component.OPEN_RESPONSE, None, metadata, nullout)
 
 
 async def _apply_problem(change: CourseChange, run: _Run) -> _Written:
@@ -548,7 +556,7 @@ def _get_differences(written: _Written, draft: BlockDraft, course_key: str) -> l
 
 def _create_unverified_change(written: _Written, node_key: str, run: _Run) -> AppliedChange:
     """Create the result for a block that was written but cannot be read back, fingerprinted from what was sent."""
-    draft = BlockDraft(written.locator or "", None, written.metadata)
+    draft = BlockDraft(written.locator or "", None, written.metadata | dict.fromkeys(written.nullout))
     return AppliedChange(
         node_key=node_key,
         status=AppliedChangeStatus.NOT_VERIFIED,

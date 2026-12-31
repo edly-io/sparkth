@@ -1268,12 +1268,51 @@ async def test_an_open_response_is_written_as_an_openassessment_block(studio: Fa
     locator = applied[3].locator or ""
     assert [(r.body or {})["category"] for r in studio.find_creations()][-1] == "openassessment"
     patches = studio.find("PATCH", f"{XBLOCK_ENDPOINT}/{urllib.parse.quote(locator, safe='')}")
-    assert [r.body for r in patches] == [{"metadata": expected}]
+    assert [r.body for r in patches] == [{"metadata": expected, "nullout": ["submission_start"]}]
     assert studio.blocks[locator]["metadata"] == expected
     assert all("publish" not in (r.body or {}) for r in studio.requests)
     assert applied[3].status == AppliedChangeStatus.NOT_VERIFIED
-    assert applied[3].fingerprint == get_fingerprint(BlockDraft(locator, None, expected), KEY)
+    cleared = expected | {"submission_start": None}
+    assert applied[3].fingerprint == get_fingerprint(BlockDraft(locator, None, cleared), KEY)
     assert studio.find("GET", f"{XBLOCK_ENDPOINT}/{urllib.parse.quote(locator, safe='')}") == []
+
+
+@pytest.mark.parametrize(
+    ("start", "due", "cleared"),
+    [
+        (None, None, ["submission_start", "submission_due"]),
+        (None, create_date(10), ["submission_start"]),
+        (create_date(2), create_date(10), None),
+    ],
+)
+async def test_the_submission_dates_an_open_response_does_not_set_are_cleared(
+    studio: FakeStudio, start: SourcedDate | None, due: SourcedDate | None, cleared: list[str] | None
+) -> None:
+    """FC7: ORA's own defaults are the dates 2001-01-01 and 2029-01-01, so an unset date is nulled out, not omitted."""
+    problem = create_open_response_problem(submission_start=start, submission_due=due)
+
+    applied = await apply_openedx_changes(KEY, create_unit_changes_with(problem), [])
+
+    locator = applied[3].locator or ""
+    (patch_request,) = studio.find("PATCH", f"{XBLOCK_ENDPOINT}/{urllib.parse.quote(locator, safe='')}")
+    expected = {"metadata": get_open_response_metadata(problem, "Notebook")}
+    assert patch_request.body == (expected if cleared is None else expected | {"nullout": cleared})
+
+
+@pytest.mark.parametrize(
+    ("submission_due", "nulled"),
+    [(None, {"submission_start": None, "submission_due": None}), (create_date(10), {"submission_start": None})],
+)
+async def test_the_fingerprint_of_an_open_response_includes_the_dates_it_clears(
+    studio: FakeStudio, submission_due: SourcedDate | None, nulled: dict[str, None]
+) -> None:
+    """A block that clears a submission date is not the block that leaves it at ORA's default."""
+    problem = create_open_response_problem(submission_due=submission_due)
+
+    applied = await apply_openedx_changes(KEY, create_unit_changes_with(problem), [])
+
+    sent = get_open_response_metadata(problem, "Notebook")
+    assert applied[3].fingerprint == get_fingerprint(BlockDraft(applied[3].locator or "", None, sent | nulled), KEY)
 
 
 async def test_an_open_response_image_becomes_its_static_path(studio: FakeStudio) -> None:
