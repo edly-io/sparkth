@@ -4,7 +4,7 @@
 
 import re
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, time, timezone
 from zoneinfo import ZoneInfo
 
@@ -817,6 +817,43 @@ def _get_run_ranges(element: StoryboardElement) -> list[tuple[TextRun, int, int]
         ranges.append((run, position, position + len(run.text)))
         position += len(run.text)
     return ranges
+
+
+@dataclass(frozen=True)
+class _LinkRange:
+    """One link of an element, which may be written over several styled runs.
+
+    Attributes:
+        text: The words of the link.
+        link: The address the words point to.
+        start: The offset in the element's text where the link starts.
+        end: The offset where the link ends.
+    """
+
+    text: str
+    link: str
+    start: int
+    end: int
+
+
+def _get_link_ranges(element: StoryboardElement) -> list[_LinkRange]:
+    """Get the links of an element, joining the adjacent runs that share an address and skipping blank ones.
+
+    Args:
+        element: The element.
+
+    Returns:
+        The links in reading order.
+    """
+    links: list[_LinkRange] = []
+    for run, start, end in _get_run_ranges(element):
+        if run.link is None:
+            continue
+        if links and links[-1].link == run.link and links[-1].end == start:
+            links[-1] = replace(links[-1], text=links[-1].text + run.text, end=end)
+        else:
+            links.append(_LinkRange(run.text, run.link, start, end))
+    return [link for link in links if link.text.strip()]
 
 
 def _get_dropped_link_errors(context: _Context) -> list[str]:
@@ -1839,9 +1876,9 @@ def _get_placed_links(context: _Context) -> list[tuple[str, str, str]]:
     links: list[tuple[str, str, str]] = []
     for element_id, spans in _get_placed_spans(context).items():
         element = context.elements[element_id]
-        for run, start, end in _get_run_ranges(element):
-            if run.link is not None and any(_is_overlapping((start, end), s) for s in spans):
-                links.append((element_id, run.text, run.link))
+        for link in _get_link_ranges(element):
+            if any(_is_overlapping((link.start, link.end), s) for s in spans):
+                links.append((element_id, link.text, link.link))
         url = get_video_url_or_none(element) if element.kind == ElementKind.VIDEO_LINK else None
         if url is not None and element.url is not None:
             links.append((element_id, element.text or url, url))
@@ -1883,10 +1920,10 @@ def _get_plain_link_flags(context: _Context) -> list[StoryboardFlag]:
             continue
         key = None if placement.node is None else placement.node.key
         for element_id, span in _get_covered(placement.reference, context.elements):
-            for run, start, end in _get_run_ranges(context.elements[element_id]):
-                if run.link is None or not is_web_link(run.link) or not _is_overlapping((start, end), span):
+            for link in _get_link_ranges(context.elements[element_id]):
+                if not is_web_link(link.link) or not _is_overlapping((link.start, link.end), span):
                     continue
-                message = f"The link '{run.text}' of element {element_id} is kept as text only: {run.link}"
+                message = f"The link '{link.text}' of element {element_id} is kept as text only: {link.link}"
                 reference = ElementReference(element_id=element_id)
                 flags.setdefault((key, message), _create_flag(FlagKind.UNSUPPORTED, message, [reference], None, key))
     return list(flags.values())

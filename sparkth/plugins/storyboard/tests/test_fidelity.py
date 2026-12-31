@@ -2917,6 +2917,56 @@ def test_a_link_that_a_rubric_excerpt_leaves_out_is_not_flagged_as_kept_as_text(
     assert not any("kept as text only" in f.message for f in report.flags)
 
 
+def _create_split_link_element(element_id: str, link: str = "https://e.org/style") -> StoryboardElement:
+    """Create an element whose one link, `style guide`, is written over a plain run and a bold run."""
+    runs = (TextRun("See the "), TextRun("style ", link=link), TextRun("guide", link=link, bold=True), TextRun("."))
+    return create_element(element_id, runs=runs)
+
+
+def test_a_link_written_in_two_styles_is_flagged_once_with_its_whole_text() -> None:
+    """L34, F8: one link is one flag, however many styled runs it is written in."""
+    elements = _create_open_response_elements_with(_create_split_link_element("12.11"))
+
+    report = _get_report(create_open_response_outline_data(), *elements)
+
+    assert [f.message for f in report.flags] == [
+        "The link 'style guide' of element 12.11 is kept as text only: https://e.org/style"
+    ]
+
+
+def test_two_links_with_different_addresses_are_flagged_once_each() -> None:
+    """F8: the positive control of the test above: runs that do not share a link are not joined."""
+    runs = (TextRun("style", link="https://e.org/style"), TextRun("guide", link="https://e.org/guide"))
+    elements = _create_open_response_elements_with(create_element("12.11", runs=runs))
+
+    report = _get_report(create_open_response_outline_data(), *elements)
+
+    assert [f.message.split(" is kept")[0] for f in report.flags] == [
+        "The link 'style' of element 12.11",
+        "The link 'guide' of element 12.11",
+    ]
+
+
+def test_a_link_of_whitespace_alone_is_not_flagged_as_kept_as_text_only() -> None:
+    """F8: there are no words to keep and no address anyone reads, so there is nothing to tell the author."""
+    runs = (TextRun("See the guide."), TextRun(" ", link="https://e.org/style"))
+    elements = _create_open_response_elements_with(create_element("12.11", runs=runs))
+
+    assert _get_report(create_open_response_outline_data(), *elements).flags == ()
+
+
+def test_a_link_that_is_not_a_web_link_written_in_two_styles_is_flagged_once() -> None:
+    """L34, F8: the same grouping for the flag on a link that is not a web link."""
+    data = create_outline_data()
+    get_first_component(data)["content"].append(create_reference_data("12.7"))
+
+    report = _get_report(data, _create_split_link_element("12.7", "javascript:alert(1)"))
+
+    assert [f.message for f in report.flags] == [
+        "The link 'style guide' of element 12.7 is not a web link: Sparkth keeps its text only"
+    ]
+
+
 def test_a_link_in_a_section_title_is_flagged_as_kept_as_text_only() -> None:
     """F2: every plain text of the course drops a link's address, such as a title."""
     data = create_outline_data()
