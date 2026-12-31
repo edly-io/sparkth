@@ -2,15 +2,17 @@
 
 # This file was generated with LLM assistance.
 
-import math
 import re
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 
 from pydantic import BaseModel
 
+from sparkth.lib.log import get_logger
 from sparkth.lib.time_zone import get_time_zone_or_none
-from sparkth.plugins.storyboard.enums import ElementKind, FlagKind, ProblemKind
+from sparkth.plugins.storyboard.changes import create_resolved_problem
+from sparkth.plugins.storyboard.enums import ElementKind, FlagKind, FlagSeverity, ProblemKind
+from sparkth.plugins.storyboard.lib.hooks import CourseWriter
 from sparkth.plugins.storyboard.lib.schemas import (
     CitedDate,
     CitedNumber,
@@ -24,8 +26,11 @@ from sparkth.plugins.storyboard.lib.schemas import (
     ProblemComponent,
     ProblemOption,
     ProblemSpec,
+    Section,
     StoryboardFlag,
+    Subsection,
     TextComponent,
+    Unit,
     VideoComponent,
     get_nodes,
 )
@@ -44,6 +49,8 @@ from sparkth.plugins.storyboard.rendering import (
     is_web_link,
 )
 
+logger = get_logger(__name__)
+
 # The offsets of a part of an element's text, or None for the whole element.
 type _Span = tuple[int, int] | None
 
@@ -53,8 +60,6 @@ _CITED_VALUES = (CitedText, CitedNumber, CitedDate, CitedShowAnswer, CitedPacing
 
 # A number as a source writes it: digits with thousands separators and a decimal part, or a decimal part alone.
 _WRITTEN_NUMBER = re.compile(r"(?<![\d.])[-+]?(?:\d[\d,]*(?:\.\d+)?|\.\d+)")
-# A numerical range: bounds in brackets or parentheses, separated by a comma.
-_NUMBER_RANGE = re.compile(r"[\[(](?P<low>.+),(?P<high>.+)[\])]")
 
 
 @dataclass(frozen=True)
@@ -81,20 +86,22 @@ class _Context:
     Attributes:
         outline: The outline being checked.
         storyboards: The storyboards the outline was written from, in attachment order.
+        checked_elements: The top-level elements of every storyboard, which each must be accounted for.
         elements: Every storyboard element by id.
         positions: Each element's place in reading order, as its document's rank and its index in the document.
         placements: Every reference that puts storyboard text into the course, in outline order.
         instruction_ids: The ids of the instruction elements the outline lists.
-        problem_kinds: The problem kinds the writer can create.
+        writer: The course writer the outline is for.
     """
 
     outline: CourseOutline
     storyboards: Sequence[Storyboard]
+    checked_elements: tuple[StoryboardElement, ...]
     elements: Mapping[str, StoryboardElement]
     positions: Mapping[str, tuple[int, int]]
     placements: tuple[_Placement, ...]
     instruction_ids: frozenset[str]
-    problem_kinds: frozenset[ProblemKind]
+    writer: CourseWriter
 
 
 def _create_flag(
@@ -104,7 +111,7 @@ def _create_flag(
     node_key: str | None = None,
     kept_node_key: str | None = None,
 ) -> StoryboardFlag:
-    """Create a flag the check raises.
+    """Create a flag the check raises, for the author to review later.
 
     Args:
         kind: The kind of change.
@@ -117,7 +124,12 @@ def _create_flag(
         The flag.
     """
     return StoryboardFlag(
-        kind=kind, message=message, references=list(references), node_key=node_key, kept_node_key=kept_node_key
+        kind=kind,
+        severity=FlagSeverity.REVIEW_LATER,
+        message=message,
+        references=list(references),
+        node_key=node_key,
+        kept_node_key=kept_node_key,
     )
 
 
@@ -291,15 +303,13 @@ def _get_placements(outline: CourseOutline) -> tuple[_Placement, ...]:
     return tuple(placements)
 
 
-def _create_context(
-    outline: CourseOutline, storyboards: Sequence[Storyboard], problem_kinds: frozenset[ProblemKind]
-) -> _Context:
-    """Create what the rules read, from an outline, its storyboards and the writer's problem kinds.
+def _create_context(outline: CourseOutline, storyboards: Sequence[Storyboard], writer: CourseWriter) -> _Context:
+    """Create what the rules read, from an outline, its storyboards and the course writer.
 
     Args:
         outline: The outline.
         storyboards: The storyboards, in attachment order.
-        problem_kinds: The problem kinds the course writer can create.
+        writer: The course writer the outline is for.
 
     Returns:
         The context.
@@ -312,11 +322,12 @@ def _create_context(
     return _Context(
         outline,
         storyboards,
+        tuple(element for storyboard in storyboards for element in storyboard.elements),
         get_elements_by_id(storyboards),
         positions,
         _get_placements(outline),
         frozenset(instruction.element_id for instruction in outline.instructions),
-        problem_kinds,
+        writer,
     )
 
 
@@ -715,10 +726,9 @@ def _get_coverage_errors(context: _Context) -> list[str]:
     whole, parts = _get_accounted_parts(context)
     accounted = whole | set(parts)
     errors: list[str] = []
-    for storyboard in context.storyboards:
-        for element in storyboard.elements:
-            for element_id in _get_unaccounted_ids(element, accounted):
-                errors.append(f"Element {element_id} is not placed, read as an instruction, or flagged.")
+    for element in context.checked_elements:
+        for element_id in _get_unaccounted_ids(element, accounted):
+            errors.append(f"Element {element_id} is not placed, read as an instruction, or flagged.")
     for element_id, spans in parts.items():
         for text in _get_left_out_texts(context.elements[element_id].text, spans):
             errors.append(f"Part '{text}' of element {element_id} is not placed, read as an instruction, or flagged.")
@@ -794,17 +804,42 @@ def _get_unstorable_source_errors(context: _Context) -> list[str]:
     return errors
 
 
-_ERROR_RULES = (
-    _get_unstorable_source_errors,
-    _get_revision_errors,
-    _get_unknown_element_errors,
-    _get_excerpt_errors,
-    _get_cited_value_errors,
-    _get_uncited_option_errors,
-    _get_duplicate_errors,
-    _get_coverage_errors,
-    _get_dropped_link_errors,
-)
+def _get_container_kind_or_none(node: OutlineNode) -> str | None:
+    """Get the name of a section, subsection or unit, or None for any other node.
+
+    Args:
+        node: The outline node.
+
+    Returns:
+        `section`, `subsection` or `unit`, or None for a component.
+    """
+    if isinstance(node, Section):
+        return "section"
+    if isinstance(node, Subsection):
+        return "subsection"
+    return "unit" if isinstance(node, Unit) else None
+
+
+def _get_left_out_container_errors(context: _Context) -> list[str]:
+    """Get an error for each flag that leaves a section, subsection or unit out of the course.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        An error for each flag whose `node_key` names a section, subsection or unit.
+    """
+    nodes = {node.key: node for node in get_nodes(context.outline.sections)}
+    errors: list[str] = []
+    for flag in context.outline.flags:
+        node = nodes.get(flag.node_key) if flag.node_key is not None else None
+        kind = None if node is None else _get_container_kind_or_none(node)
+        if node is not None and kind is not None:
+            errors.append(
+                f"Flag '{flag.message}' leaves out {kind} {node.key}: a section, subsection or unit is never left "
+                "out. Name it in kept_node_key and build it empty or with what the storyboard gives."
+            )
+    return errors
 
 
 def _get_order_key(placement: _Placement, context: _Context) -> tuple[int, int, int] | None:
@@ -826,8 +861,10 @@ def _get_order_key(placement: _Placement, context: _Context) -> tuple[int, int, 
     return rank, index, 0 if span is None else span[0]
 
 
-def _is_out_of_order(node: OutlineNode, furthest: tuple[int, int, int] | None, context: _Context) -> bool:
-    """Check whether a node places anything before the furthest point of the storyboards reached so far.
+def _get_first_out_of_order_element_id_or_none(
+    node: OutlineNode, furthest: tuple[int, int, int] | None, context: _Context
+) -> str | None:
+    """Get the first element a node places before the furthest point of the storyboards reached so far.
 
     Args:
         node: The node to check.
@@ -835,17 +872,17 @@ def _is_out_of_order(node: OutlineNode, furthest: tuple[int, int, int] | None, c
         context: What the rules read.
 
     Returns:
-        True when one of the node's ordered placements goes back past the furthest point, or past an earlier
-        placement of the node itself.
+        The id of the first element whose ordered placement goes back past the furthest point, or past an earlier
+        placement of the node itself; None when the node keeps the order.
     """
     for placement in context.placements:
         key = _get_order_key(placement, context) if placement.node is node and placement.is_ordered else None
         if key is None:
             continue
         if furthest is not None and key < furthest:
-            return True
+            return placement.reference.element_id
         furthest = key
-    return False
+    return None
 
 
 def _get_furthest_key(
@@ -870,34 +907,62 @@ def _get_furthest_key(
     return max([*keys, *([furthest] if furthest is not None else [])], default=None)
 
 
-def _get_out_of_order_flags(context: _Context) -> list[StoryboardFlag]:
-    """Get a flag for each node that places anything earlier in the storyboards than what came before it.
-
-    A node that cites an instruction is exempt.
+def _get_out_of_order_nodes(context: _Context) -> list[tuple[OutlineNode, str]]:
+    """Get each node that places anything earlier in the storyboards than what came before it.
 
     Every ordered placement is compared, inside a node and across nodes, with the furthest point reached so far.
-    A problem's feedback, answers, hints and explanation are exempt, because an answer key can come later.
+    A problem's feedback, answers, hints and explanation are exempt, because an answer key can come later. A node
+    that cites an instruction the outline lists does not move the furthest point.
 
     Args:
         context: What the rules read.
 
     Returns:
-        A flag for each node out of order.
+        Each node out of order with the id of the first element it places too early.
     """
-    flags: list[StoryboardFlag] = []
+    found: list[tuple[OutlineNode, str]] = []
     furthest: tuple[int, int, int] | None = None
     for node in get_nodes(context.outline.sections):
-        out_of_order = _is_out_of_order(node, furthest, context)
+        element_id = _get_first_out_of_order_element_id_or_none(node, furthest, context)
+        if element_id is not None:
+            found.append((node, element_id))
+        if node.instruction_id not in context.instruction_ids:
+            furthest = _get_furthest_key(node, furthest, context)
+    return found
+
+
+def _get_out_of_order_errors(context: _Context) -> list[str]:
+    """Get an error for each node that is out of storyboard order and cites no instruction the outline lists.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        An error for each such node.
+    """
+    return [
+        f"Node {node.key} places element {element_id} before content placed earlier: "
+        "keep the storyboard's order, or cite the instruction that asks for it."
+        for node, element_id in _get_out_of_order_nodes(context)
+        if node.instruction_id not in context.instruction_ids
+    ]
+
+
+def _get_instructed_out_of_order_flags(context: _Context) -> list[StoryboardFlag]:
+    """Get a flag for each node that is out of storyboard order because an instruction asks for it.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        An `ambiguous` flag for each such node, which keeps the node in the course.
+    """
+    flags: list[StoryboardFlag] = []
+    for node, _ in _get_out_of_order_nodes(context):
         if node.instruction_id in context.instruction_ids:
-            if out_of_order:
-                message = f"Placed out of storyboard order, as instruction {node.instruction_id} asks"
-                first = _get_node_references(node)[:1]
-                references = [*first, ElementReference(element_id=str(node.instruction_id))]
-                flags.append(_create_flag(FlagKind.AMBIGUOUS, message, references, None, node.key))
-            continue
-        if out_of_order:
-            flags.append(_create_flag(FlagKind.AMBIGUOUS, "Placed out of storyboard order", node_key=node.key))
-        furthest = _get_furthest_key(node, furthest, context)
+            message = f"Placed out of storyboard order, as instruction {node.instruction_id} asks"
+            references = [*_get_node_references(node)[:1], ElementReference(element_id=str(node.instruction_id))]
+            flags.append(_create_flag(FlagKind.AMBIGUOUS, message, references, None, node.key))
     return flags
 
 
@@ -925,21 +990,17 @@ def _get_problem_flags(component: ProblemComponent, context: _Context) -> list[S
         context: What the rules read.
 
     Returns:
-        The flags for an unsupported kind, a missing answer, a numerical answer that is not a number and
-        drag and drop images.
+        A flag that leaves the component out for an unsupported kind and for drag and drop images. Otherwise the
+        flags for a missing answer and for a problem the writer cannot grade, which keep the component.
     """
     problem, key = component.problem, component.key
-    if problem.kind not in context.problem_kinds:
+    if problem.kind not in context.writer.problem_kinds:
         message = (
             f"The LMS '{context.outline.writer}' cannot create {problem.kind.value} problems: Sparkth leaves out {key}."
         )
         return [_create_flag(FlagKind.UNSUPPORTED, message, problem.stem, node_key=key)]
-    flags: list[StoryboardFlag] = []
-    if problem.kind in _SELECT_KINDS and not any(option.correct for option in problem.options):
-        flags.append(_create_flag(FlagKind.MISSING, f"The problem {key} has no correct option.", problem.stem, key))
-    if problem.kind in _INPUT_KINDS and not problem.answers:
-        flags.append(_create_flag(FlagKind.MISSING, f"The problem {key} has no answer.", problem.stem, key))
-    flags.extend(_get_numerical_flags(component, context))
+    flags = _get_unanswered_problem_flags(component)
+    flags.extend(_get_ungradable_problem_flags(component, context))
     images = [reference for reference in _get_problem_references(problem) if _holds_image(reference, context.elements)]
     if problem.kind == ProblemKind.DRAG_AND_DROP and images:
         message = f"Images in the drag and drop problem {key} are not supported yet: Sparkth leaves it out."
@@ -947,43 +1008,62 @@ def _get_problem_flags(component: ProblemComponent, context: _Context) -> list[S
     return flags
 
 
-def _is_number_or_range(text: str) -> bool:
-    """Check whether a text is a finite number, or a range of two finite numbers in brackets.
+def _get_unanswered_problem_flags(component: ProblemComponent) -> list[StoryboardFlag]:
+    """Get the flag for a select problem with no correct option, or an input problem with no answer.
 
     Args:
-        text: The text.
+        component: The outline component.
 
     Returns:
-        True when the text is such a number or range.
+        The flag, which keeps the component; nothing when the problem has what its kind needs.
     """
-    match = _NUMBER_RANGE.fullmatch(text.strip())
-    parts = [match["low"], match["high"]] if match else [text]
-    try:
-        return all(math.isfinite(float(part)) for part in parts)
-    except ValueError:
-        return False
+    problem, key = component.problem, component.key
+    if problem.kind in _SELECT_KINDS and not any(option.correct for option in problem.options):
+        message = (
+            f"The problem {key} has no correct option in the storyboard: "
+            "Sparkth builds it with none marked; mark the answer in Studio."
+        )
+        return [_create_flag(FlagKind.MISSING, message, problem.stem, kept_node_key=key)]
+    if problem.kind in _INPUT_KINDS and not problem.answers:
+        message = (
+            f"The problem {key} has no answer in the storyboard: "
+            "Sparkth builds its question as text; add the answer in Studio."
+        )
+        return [_create_flag(FlagKind.MISSING, message, problem.stem, kept_node_key=key)]
+    return []
 
 
-def _get_numerical_flags(component: ProblemComponent, context: _Context) -> list[StoryboardFlag]:
-    """Get the flag for a numerical problem whose answers are not numbers.
+def _get_ungradable_problem_flags(component: ProblemComponent, context: _Context) -> list[StoryboardFlag]:
+    """Get the flag for a problem the course writer cannot grade, which it builds as text without its answers.
+
+    The course writer says why. A problem with no answer and no tolerance is flagged for its missing answer instead,
+    because nothing else is lost.
 
     Args:
         component: The outline component.
         context: What the rules read.
 
     Returns:
-        The flag, or nothing when every answer is a number or a range.
+        The flag, which quotes the reason and every answer the storyboard gives; nothing when the writer can grade it.
     """
-    problem = component.problem
-    if problem.kind != ProblemKind.NUMERICAL_INPUT:
+    try:
+        problem = create_resolved_problem(component.problem, context.elements)
+    except ValueError as err:
+        # An unknown element, a bad excerpt or text the LMS cannot store has its own rule.
+        logger.warning(
+            "Fidelity check: problem %s cannot be read to ask the writer if it grades: %s", component.key, err
+        )
         return []
-    texts = [(answer.text, _get_text_or_none(answer.text, context.elements)) for answer in problem.answers]
-    wrong = [(reference, text) for reference, text in texts if text is not None and not _is_number_or_range(text)]
-    if not wrong:
+    reason = context.writer.get_ungradable_reason_or_none(problem)
+    if reason is None or not (problem.answers or problem.tolerance is not None):
         return []
-    shown = ", ".join(f"'{text}'" for _, text in wrong)
-    message = f"The numerical answer of problem {component.key} is not a number: {shown}."
-    return [_create_flag(FlagKind.AMBIGUOUS, message, [reference for reference, _ in wrong], component.key)]
+    answers = ", ".join(f"'{answer.text}'" for answer in problem.answers)
+    message = (
+        f"The problem {component.key} cannot be graded: {reason}. "
+        f"Sparkth builds its question as text without its answers; add them in Studio: {answers}."
+    )
+    references = [answer.text for answer in component.problem.answers]
+    return [_create_flag(FlagKind.AMBIGUOUS, message, references, kept_node_key=component.key)]
 
 
 def _get_all_problem_flags(context: _Context) -> list[StoryboardFlag]:
@@ -1132,66 +1212,6 @@ def _get_unembeddable_video_flags(context: _Context) -> list[StoryboardFlag]:
     return flags
 
 
-def _get_previous_element(element_id: str, context: _Context) -> StoryboardElement | None:
-    """Get the element ahead of an element in its document's reading order, or None for the first.
-
-    Args:
-        element_id: The id of the element.
-        context: What the rules read.
-
-    Returns:
-        The previous element, or None for the first.
-    """
-    rank, index = context.positions[element_id]
-    elements = context.storyboards[rank].all_elements
-    return elements[index - 1] if index > 0 else None
-
-
-def _get_numbering_message(element: StoryboardElement, node_ids: set[str], context: _Context) -> str | None:
-    """Get what is lost of an element's number when its node places it, or None when nothing is lost.
-
-    Args:
-        element: An element a node places.
-        node_ids: The ids of every element the same node places.
-        context: What the rules read.
-
-    Returns:
-        A message when the element is a numbered heading, or a numbered list item that continues a list whose
-        earlier item the node does not place; otherwise None.
-    """
-    if element.kind == ElementKind.HEADING and element.ordered:
-        return f"Element {element.id} is a numbered heading: Sparkth cannot keep its number"
-    if element.kind != ElementKind.LIST_ITEM or not element.ordered:
-        return None
-    previous = _get_previous_element(element.id, context)
-    if previous is None or previous.kind != ElementKind.LIST_ITEM or not previous.ordered or previous.id in node_ids:
-        return None
-    return f"Element {element.id} is a numbered list item that does not start its list: Sparkth cannot keep its number"
-
-
-def _get_lost_numbering_flags(context: _Context) -> list[StoryboardFlag]:
-    """Get a flag for each placed element whose number the course would lose, as every list restarts at 1.
-
-    Args:
-        context: What the rules read.
-
-    Returns:
-        An `ambiguous` flag for each such element of a node, which keeps the node in the course.
-    """
-    flags: dict[tuple[str | None, str], StoryboardFlag] = {}
-    for node in [None, *get_nodes(context.outline.sections)]:
-        placements = [placement for placement in context.placements if placement.node is node]
-        covered = [pair for placement in placements for pair in _get_covered(placement.reference, context.elements)]
-        node_ids = {element_id for element_id, _ in covered}
-        for element_id in dict.fromkeys(element_id for element_id, _ in covered):
-            message = _get_numbering_message(context.elements[element_id], node_ids, context)
-            key = None if node is None else node.key
-            if message is not None:
-                references = [ElementReference(element_id=element_id)]
-                flags[(key, element_id)] = _create_flag(FlagKind.AMBIGUOUS, message, references, None, key)
-    return list(flags.values())
-
-
 def _get_unread_part_flags(context: _Context) -> list[StoryboardFlag]:
     """Get a flag for each part of a storyboard that the reader could not represent.
 
@@ -1224,65 +1244,168 @@ def _is_storable_placement(placement: _Placement, element: StoryboardElement, sp
     return is_storable(text) and is_storable_run_text(element.alt_text or "")
 
 
-def _get_unstorable_text_flags(context: _Context) -> list[StoryboardFlag]:
-    """Get a flag for each placed element whose text holds a character the LMS cannot store.
+def _get_unstorable_elements(context: _Context) -> list[tuple[OutlineNode | None, str]]:
+    """Get each placed element whose text holds a character the LMS cannot store, with the node that places it.
 
     Args:
         context: What the rules read.
 
     Returns:
-        An `unsupported` flag for each such element and node; a course setting's flag leaves nothing out.
+        The node, or None for a course setting, and the element's id, once for each pair.
     """
-    flags: list[StoryboardFlag] = []
-    seen: set[tuple[str | None, str]] = set()
+    found: dict[tuple[str | None, str], tuple[OutlineNode | None, str]] = {}
     for placement in context.placements:
         key = None if placement.node is None else placement.node.key
         for element_id, span in _get_covered(placement.reference, context.elements):
-            if (key, element_id) in seen or _is_storable_placement(placement, context.elements[element_id], span):
-                continue
-            seen.add((key, element_id))
-            message = f"Element {element_id} holds a character the LMS cannot store"
-            flags.append(_create_flag(FlagKind.UNSUPPORTED, message, [ElementReference(element_id=element_id)], key))
-    return flags
+            if not _is_storable_placement(placement, context.elements[element_id], span):
+                found.setdefault((key, element_id), (placement.node, element_id))
+    return list(found.values())
+
+
+def _get_unstorable_title_errors(context: _Context) -> list[str]:
+    """Get an error for each section, subsection or unit title that holds a character the LMS cannot store.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        An error for each such title, asking for a placeholder title.
+    """
+    errors: list[str] = []
+    for node, element_id in _get_unstorable_elements(context):
+        kind = None if node is None else _get_container_kind_or_none(node)
+        if node is not None and kind is not None:
+            errors.append(
+                f"Element {element_id} holds a character the LMS cannot store: "
+                f"give {kind} {node.key} a placeholder title, and Sparkth flags it."
+            )
+    return errors
+
+
+def _get_unstorable_text_flags(context: _Context) -> list[StoryboardFlag]:
+    """Get a flag for each placed element of a component or setting that holds a character the LMS cannot store.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        An `unsupported` flag for each such element; a component's flag leaves the component out, a course setting's
+        flag leaves nothing out.
+    """
+    return [
+        _create_flag(
+            FlagKind.UNSUPPORTED,
+            f"Element {element_id} holds a character the LMS cannot store",
+            [ElementReference(element_id=element_id)],
+            None if node is None else node.key,
+        )
+        for node, element_id in _get_unstorable_elements(context)
+        if node is None or _get_container_kind_or_none(node) is None
+    ]
+
+
+def _get_left_out_keys(context: _Context) -> frozenset[str]:
+    """Get the keys of the components that the agent's flags and the check's flags leave out of the course.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        The keys named by a `node_key`.
+    """
+    flags = [
+        *context.outline.flags,
+        *_get_all_problem_flags(context),
+        *_get_unstorable_text_flags(context),
+        *_get_unembeddable_video_flags(context),
+    ]
+    return frozenset(flag.node_key for flag in flags if flag.node_key is not None)
+
+
+def _get_empty_unit_flags(context: _Context) -> list[StoryboardFlag]:
+    """Get a flag for each unit that is built with no component, unless the agent already flagged it.
+
+    A unit is empty when it has no component, or every component is left out of the course. The agent's `missing` or
+    `ambiguous` flag that keeps the unit accounts for it.
+
+    Args:
+        context: What the rules read.
+
+    Returns:
+        A `missing` flag for each such unit, which keeps the unit in the course.
+    """
+    left_out = _get_left_out_keys(context)
+    flagged = {
+        flag.kept_node_key for flag in context.outline.flags if flag.kind in {FlagKind.MISSING, FlagKind.AMBIGUOUS}
+    }
+    return [
+        _create_flag(
+            FlagKind.MISSING, f"Unit {node.key} is empty: Sparkth builds it without content.", [], None, node.key
+        )
+        for node in get_nodes(context.outline.sections)
+        if isinstance(node, Unit)
+        and node.key not in flagged
+        and all(component.key in left_out for component in node.components)
+    ]
+
+
+_ERROR_RULES = (
+    _get_unstorable_source_errors,
+    _get_left_out_container_errors,
+    _get_out_of_order_errors,
+    _get_unstorable_title_errors,
+    _get_revision_errors,
+    _get_unknown_element_errors,
+    _get_excerpt_errors,
+    _get_cited_value_errors,
+    _get_uncited_option_errors,
+    _get_duplicate_errors,
+    _get_coverage_errors,
+    _get_dropped_link_errors,
+)
 
 
 _FLAG_RULES = (
-    _get_lost_numbering_flags,
     _get_instructed_duplicate_flags,
     _get_unembeddable_video_flags,
     _get_unstorable_text_flags,
-    _get_out_of_order_flags,
+    _get_instructed_out_of_order_flags,
     _get_all_problem_flags,
     _get_naive_date_flags,
     _get_placeholder_title_flags,
     _get_suggestion_flags,
     _get_link_flags,
     _get_unread_part_flags,
+    _get_empty_unit_flags,
 )
 
 
 def get_fidelity_report(
-    outline: CourseOutline, storyboards: Sequence[Storyboard], problem_kinds: frozenset[ProblemKind]
+    outline: CourseOutline, storyboards: Sequence[Storyboard], writer: CourseWriter
 ) -> FidelityReport:
     """Get the errors and flags found by checking a course outline against its storyboards.
 
     The check never changes the outline.
 
     - Errors are what the agent must fix: stale revisions, unknown elements, text that is not verbatim, values
-      their source does not write, duplicates, content that nothing accounts for, and dropped links.
-    - Flags are what the author must see: placements out of order, problems the writer cannot create or that lack an
-      answer, dates without a time zone, placeholder titles, unaccepted suggestions, links that are not web links,
-      and parts the reader could not read.
+      their source does not write, duplicates, content that nothing accounts for, dropped links, flags that leave a
+      section, subsection or unit out, nodes out of order that cite no instruction, and section, subsection or unit
+      titles the LMS cannot store.
+    - Flags are what the author reviews later, each built into the course: placements out of order by instruction,
+      problems that lack an answer or that the writer cannot grade, empty units, dates without a time zone,
+      placeholder titles, unaccepted suggestions, links that are not web links, and parts the reader could not read.
+      A flag that names a component with `node_key` leaves that component out: a problem kind the writer cannot
+      create, a drag and drop problem with images, a video that cannot be embedded, or text the LMS cannot store.
 
     Args:
         outline: The outline to check.
         storyboards: The storyboards as read now, in the order they were attached.
-        problem_kinds: The problem kinds the course writer can create.
+        writer: The course writer the outline is for.
 
     Returns:
         The errors and the flags the check found.
     """
-    context = _create_context(outline, storyboards, problem_kinds)
+    context = _create_context(outline, storyboards, writer)
     errors = [error for rule in _ERROR_RULES for error in rule(context)]
     flags = [flag for rule in _FLAG_RULES for flag in rule(context)]
     return FidelityReport(tuple(dict.fromkeys(errors)), tuple(flags))

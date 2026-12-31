@@ -242,3 +242,10 @@ def test_a_course_that_exists_is_never_described_as_not_created() -> None:
     assert text.startswith(f"{COURSE_KEY} exists in Studio but was not built: The course is visible")
     assert "No course was created" not in text
     assert f"Studio: https://studio.example/course/{COURSE_KEY}." in text
+
+
+def test_the_prompt_never_leaves_out_a_unit() -> None:
+    prompt = " ".join(STORYBOARD_AGENT.prompt.split())  # The prompt wraps its lines, so a sentence may span two.
+
+    assert "Never leave a section, subsection or unit out of the course." in prompt
+    assert "Flag only what the author must act on." in prompt

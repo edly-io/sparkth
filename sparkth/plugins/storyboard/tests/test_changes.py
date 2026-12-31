@@ -150,10 +150,21 @@ def test_a_naive_course_start_is_read_in_the_authors_time_zone() -> None:
     assert details.start.value.isoformat() == "2026-07-06T18:59:00+00:00"
 
 
-def test_a_flagged_node_and_its_children_are_left_out() -> None:
-    flag = StoryboardFlag(kind=FlagKind.UNSUPPORTED, message="No", node_key="unit-1")
+def test_a_component_a_flag_names_is_left_out_and_its_unit_stays() -> None:
+    """FC2: only a component is left out of the course; its unit is still built."""
+    flag = StoryboardFlag(kind=FlagKind.UNSUPPORTED, message="No", node_key="text-1")
 
-    assert [c.node_key for c in _get_changes(None, [flag])] == ["section-1", "subsection-1"]
+    assert [c.node_key for c in _get_changes(None, [flag])] == ["section-1", "subsection-1", "unit-1"]
+
+
+def test_a_unit_an_old_flag_names_is_still_built() -> None:
+    """FC8: a change set saved before this phase may name a section or a unit, and it still builds them."""
+    flags = [
+        StoryboardFlag(kind=FlagKind.UNSUPPORTED, message="No", node_key="unit-1"),
+        StoryboardFlag(kind=FlagKind.UNSUPPORTED, message="No", node_key="section-1"),
+    ]
+
+    assert [c.node_key for c in _get_changes(None, flags)] == ["section-1", "subsection-1", "unit-1", "text-1"]
 
 
 def test_a_flag_on_a_kept_node_leaves_nothing_out() -> None:
@@ -165,16 +176,13 @@ def test_a_flag_on_a_kept_node_leaves_nothing_out() -> None:
 def test_positions_count_only_the_kept_siblings() -> None:
     data = create_outline_data()
     unit = get_first_unit(data)
-    data["sections"][0]["subsections"][0]["units"] = [
-        {**unit, "key": "unit-a"},
-        {**unit, "key": "unit-b", "components": []},
-        {**unit, "key": "unit-c", "components": []},
-    ]
-    flag = StoryboardFlag(kind=FlagKind.UNSUPPORTED, message="No", node_key="unit-b")
+    unit["components"].append({**unit["components"][0], "key": "text-2"})
+    unit["components"].append({**unit["components"][0], "key": "text-3"})
+    flag = StoryboardFlag(kind=FlagKind.UNSUPPORTED, message="No", node_key="text-2")
 
-    units = [c for c in _get_changes(data, [flag]) if c.kind == CourseNodeKind.UNIT]
+    components = [c for c in _get_changes(data, [flag]) if c.kind == CourseNodeKind.TEXT]
 
-    assert [(c.node_key, c.position) for c in units] == [("unit-a", 0), ("unit-c", 1)]
+    assert [(c.node_key, c.position) for c in components] == [("text-1", 0), ("text-3", 1)]
 
 
 def test_course_details_are_a_change_only_when_a_setting_besides_the_title_is_set() -> None:

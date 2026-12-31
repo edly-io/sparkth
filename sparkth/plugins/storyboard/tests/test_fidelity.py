@@ -1,12 +1,14 @@
-from collections.abc import Sequence
+import re
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import pytest
 
 from sparkth.plugins.storyboard.changes import get_create_changes
 from sparkth.plugins.storyboard.enums import ElementKind, FlagKind, FlagSeverity, ProblemKind
-from sparkth.plugins.storyboard.fidelity import get_fidelity_report, get_referenced_element_ids
-from sparkth.plugins.storyboard.lib.schemas import ElementReference, ProblemComponent, ProblemOption
+from sparkth.plugins.storyboard.fidelity import _create_context, get_fidelity_report, get_referenced_element_ids
+from sparkth.plugins.storyboard.lib.hooks import CourseWriter
+from sparkth.plugins.storyboard.lib.schemas import ElementReference, ProblemComponent, ProblemOption, ResolvedProblem
 from sparkth.plugins.storyboard.lib.types import FidelityReport, Storyboard, StoryboardElement, TextRun
 from sparkth.plugins.storyboard.tests.helpers import (
     create_element,
@@ -16,11 +18,39 @@ from sparkth.plugins.storyboard.tests.helpers import (
     create_problem_elements,
     create_reference_data,
     create_storyboard,
+    create_stub_course_writer,
     get_first_component,
     get_first_unit,
 )
 
 _ALL_KINDS = frozenset(ProblemKind)
+_NUMERICAL_RANGE = re.compile(r"[\[(](?P<low>.+),(?P<high>.+)[\])]")
+
+
+def _is_number_or_range(text: str) -> bool:
+    bounds = _NUMERICAL_RANGE.fullmatch(text.strip())
+    try:
+        return all(complex(part) is not None for part in ([bounds["low"], bounds["high"]] if bounds else [text]))
+    except ValueError:
+        return False
+
+
+def _get_stub_reason_or_none(problem: ResolvedProblem) -> str | None:
+    """Get why a stub LMS builds only the question of an input problem, as an LMS that grades by number does."""
+    if problem.kind in {ProblemKind.TEXT_INPUT, ProblemKind.NUMERICAL_INPUT} and not problem.answers:
+        return "it has no answer"
+    for answer in problem.answers:
+        if problem.kind == ProblemKind.NUMERICAL_INPUT and not _is_number_or_range(answer.text):
+            return f"its answer {answer.text!r} is not a number or a range of numbers"
+    if problem.tolerance is not None and not _is_number_or_range(problem.tolerance.rstrip("% ")):
+        return f"its tolerance {problem.tolerance!r} is not a number or a percentage"
+    return None
+
+
+def _create_writer(
+    kinds: frozenset[ProblemKind] = _ALL_KINDS, get_reason: Callable[[ResolvedProblem], str | None] | None = None
+) -> CourseWriter:
+    return create_stub_course_writer("stub", kinds, get_reason or _get_stub_reason_or_none)
 
 
 def _get_report(
@@ -28,9 +58,11 @@ def _get_report(
     *extra: StoryboardElement,
     storyboards: Sequence[Storyboard] | None = None,
     kinds: frozenset[ProblemKind] = _ALL_KINDS,
+    writer: CourseWriter | None = None,
 ) -> FidelityReport:
     outline = create_outline(data)
-    return get_fidelity_report(outline, [create_storyboard(*extra)] if storyboards is None else storyboards, kinds)
+    storyboards = [create_storyboard(*extra)] if storyboards is None else storyboards
+    return get_fidelity_report(outline, storyboards, writer or _create_writer(kinds))
 
 
 def _use_problem(data: dict[str, Any], problem: dict[str, Any]) -> None:
@@ -74,7 +106,7 @@ def test_the_check_never_changes_the_outline() -> None:
     outline = create_outline()
     before = outline.model_dump()
 
-    get_fidelity_report(outline, [create_storyboard()], _ALL_KINDS)
+    get_fidelity_report(outline, [create_storyboard()], _create_writer())
 
     assert outline.model_dump() == before
 
@@ -293,7 +325,7 @@ def test_a_correct_option_without_a_source_is_an_error() -> None:
     assert isinstance(component, ProblemComponent)
     component.problem.options[0] = option
 
-    report = get_fidelity_report(outline, [create_storyboard(*create_problem_elements())], _ALL_KINDS)
+    report = get_fidelity_report(outline, [create_storyboard(*create_problem_elements())], _create_writer())
 
     assert report.errors == ("Cite the element that says option Carbon dioxide is correct.",)
 
@@ -578,8 +610,47 @@ def test_a_vertical_tab_is_fine_in_content_but_not_in_a_title() -> None:
     title = create_element("12.8", runs=(TextRun("a\x0bb"),), kind=ElementKind.HEADING, level=3)
     get_first_unit(data)["title"] = create_reference_data("12.8")
     data["sections"][0]["subsections"][0]["units"][0]["components"][0]["content"].pop()
-    flags = _get_unstorable_flags(data, soft_break, title)
-    assert flags == [("unit-1", "Element 12.8 holds a character the LMS cannot store")]
+    assert _get_unstorable_flags(data, soft_break, title) == []
+    assert _create_unstorable_title_error("12.8", "unit", "unit-1") in _get_report(data, soft_break, title).errors
+
+
+def _create_unstorable_title_error(element_id: str, kind: str, key: str) -> str:
+    return (
+        f"Element {element_id} holds a character the LMS cannot store: "
+        f"give {kind} {key} a placeholder title, and Sparkth flags it."
+    )
+
+
+def test_a_unit_title_the_lms_cannot_store_is_an_error_asking_for_a_placeholder() -> None:
+    """FC2: a unit is never left out, so its unstorable title is refused until it has a placeholder."""
+    data = create_outline_data()
+    get_first_unit(data)["title"] = create_reference_data("12.7")
+    report = _get_report(data, create_element("12.7", "Uni\x0ct", ElementKind.HEADING, level=3))
+
+    assert _create_unstorable_title_error("12.7", "unit", "unit-1") in report.errors
+    assert [f for f in report.flags if f.kind == FlagKind.UNSUPPORTED] == []
+
+
+@pytest.mark.parametrize(("kind", "key"), [("section", "section-1"), ("subsection", "subsection-1")])
+def test_a_section_or_subsection_title_the_lms_cannot_store_is_an_error(kind: str, key: str) -> None:
+    data = create_outline_data()
+    node = data["sections"][0] if kind == "section" else data["sections"][0]["subsections"][0]
+    node["title"] = create_reference_data("12.7")
+    report = _get_report(data, create_element("12.7", "Ti\x0ctle", ElementKind.HEADING, level=1))
+
+    assert _create_unstorable_title_error("12.7", kind, key) in report.errors
+
+
+def test_a_text_the_lms_cannot_store_in_a_component_is_flagged_and_gives_no_error() -> None:
+    """The positive control: a component keeps the flag that leaves it out, and the check refuses nothing."""
+    data = create_outline_data()
+    get_first_component(data)["content"].append(create_reference_data("12.7"))
+    report = _get_report(data, create_element("12.7", "Page\x0cbreak"))
+
+    assert [(f.node_key, f.severity) for f in report.flags if f.kind == FlagKind.UNSUPPORTED] == [
+        ("text-1", FlagSeverity.REVIEW_LATER)
+    ]
+    assert report.errors == ()
 
 
 def test_a_character_in_a_course_setting_is_flagged_without_leaving_a_node_out() -> None:
@@ -666,7 +737,15 @@ def test_units_placed_in_storyboard_order_are_not_flagged() -> None:
     assert _get_report(data, *_create_unit_elements()) == FidelityReport((), ())
 
 
-def test_an_out_of_order_placement_without_an_instruction_is_flagged() -> None:
+def _create_order_error(node_key: str, element_id: str) -> str:
+    return (
+        f"Node {node_key} places element {element_id} before content placed earlier: "
+        "keep the storyboard's order, or cite the instruction that asks for it."
+    )
+
+
+def test_a_node_out_of_order_without_an_instruction_is_an_error() -> None:
+    """FC4: an order the storyboard does not have is refused, so nothing is left out to hide it."""
     data = create_outline_data()
     get_first_unit(data)["components"] = [
         {"key": "text-1", "type": "text", "content": [create_reference_data("12.11")]},
@@ -675,12 +754,11 @@ def test_an_out_of_order_placement_without_an_instruction_is_flagged() -> None:
 
     report = _get_report(data, *_create_unit_elements())
 
-    assert [(f.kind, f.message, f.node_key) for f in report.flags] == [
-        (FlagKind.AMBIGUOUS, "Placed out of storyboard order", "text-2")
-    ]
+    assert _create_order_error("text-2", "12.9") in report.errors
+    assert [f for f in report.flags if "order" in f.message] == []
 
 
-def test_an_out_of_order_placement_citing_an_instruction_passes_with_a_flag_for_the_author() -> None:
+def test_a_node_out_of_order_by_instruction_is_flagged_for_review_and_kept() -> None:
     data = create_outline_data()
     data["instructions"] = [{"element_id": "12.7", "instructs": "Put the B text first"}]
     get_first_unit(data)["components"] = [
@@ -690,10 +768,17 @@ def test_an_out_of_order_placement_citing_an_instruction_passes_with_a_flag_for_
 
     report = _get_report(data, create_element("12.7", "Put B first."), *_create_unit_elements())
 
-    assert [(f.kind, f.message, f.node_key, f.kept_node_key) for f in report.flags] == [
-        (FlagKind.AMBIGUOUS, "Placed out of storyboard order, as instruction 12.7 asks", None, "text-1")
+    assert [(f.kind, f.severity, f.message, f.node_key, f.kept_node_key) for f in report.flags] == [
+        (
+            FlagKind.AMBIGUOUS,
+            FlagSeverity.REVIEW_LATER,
+            "Placed out of storyboard order, as instruction 12.7 asks",
+            None,
+            "text-1",
+        )
     ]
     assert [r.element_id for r in report.flags[0].references] == ["12.9", "12.7"]
+    assert not [error for error in report.errors if "before content placed earlier" in error]
 
 
 def test_a_node_citing_an_instruction_that_is_in_order_has_no_order_flag() -> None:
@@ -727,35 +812,34 @@ def test_an_element_placed_three_times_under_an_instruction_is_flagged_once() ->
     assert len(_get_report(data, create_element("12.7", "Repeat.")).flags) == 1
 
 
-def _get_order_flags(components: list[dict[str, Any]], *extra: StoryboardElement) -> list[tuple[str | None, str]]:
+def _get_order_errors(components: list[dict[str, Any]], *extra: StoryboardElement) -> list[str]:
     data = create_outline_data()
     get_first_unit(data)["components"] = components
     elements = extra or _create_unit_elements()
-    report = _get_report(data, *elements)
-    return [(f.node_key, f.message) for f in report.flags]
+    return [error for error in _get_report(data, *elements).errors if "before content placed earlier" in error]
 
 
 def _create_text_data(key: str, *references: dict[str, str]) -> dict[str, Any]:
     return {"key": key, "type": "text", "content": list(references)}
 
 
-def test_a_node_that_places_its_elements_in_reverse_order_is_flagged() -> None:
+def test_a_node_that_places_its_elements_in_reverse_order_is_an_error() -> None:
     node = _create_text_data("a", *(create_reference_data(i) for i in ("12.10", "12.9", "12.8")))
 
-    assert _get_order_flags([node]) == [("a", "Placed out of storyboard order")]
+    assert _get_order_errors([node]) == [_create_order_error("a", "12.9")]
 
 
-def test_a_node_that_places_its_elements_in_storyboard_order_is_not_flagged() -> None:
+def test_a_node_that_places_its_elements_in_storyboard_order_is_not_an_error() -> None:
     node = _create_text_data("a", *(create_reference_data(i) for i in ("12.8", "12.9", "12.10")))
 
-    assert _get_order_flags([node]) == []
+    assert _get_order_errors([node]) == []
 
 
 def test_a_node_after_one_that_spans_several_elements_is_compared_with_its_last() -> None:
     first = _create_text_data("a", create_reference_data("12.8"), create_reference_data("12.10"))
     second = _create_text_data("b", create_reference_data("12.9"))
 
-    assert _get_order_flags([first, second]) == [("b", "Placed out of storyboard order")]
+    assert _get_order_errors([first, second]) == [_create_order_error("b", "12.9")]
 
 
 def test_a_node_placed_late_keeps_the_furthest_point_for_the_nodes_after_it() -> None:
@@ -763,16 +847,16 @@ def test_a_node_placed_late_keeps_the_furthest_point_for_the_nodes_after_it() ->
         _create_text_data(key, create_reference_data(i)) for key, i in (("a", "12.10"), ("b", "12.8"), ("c", "12.9"))
     ]
 
-    assert [key for key, _ in _get_order_flags(nodes)] == ["b", "c"]
+    assert _get_order_errors(nodes) == [_create_order_error("b", "12.8"), _create_order_error("c", "12.9")]
 
 
-def test_excerpts_of_one_element_in_reverse_order_are_flagged() -> None:
+def test_excerpts_of_one_element_in_reverse_order_are_an_error() -> None:
     first = _create_text_data("a", {"element_id": "12.9", "excerpt": "About"})
     second = _create_text_data("b", {"element_id": "12.9", "excerpt": "A."})
-    reversed_ = _get_order_flags([second, first])
-    in_order = _get_order_flags([first, second])
+    reversed_ = _get_order_errors([second, first])
+    in_order = _get_order_errors([first, second])
 
-    assert reversed_ == [("a", "Placed out of storyboard order")]
+    assert reversed_ == [_create_order_error("a", "12.9")]
     assert in_order == []
 
 
@@ -786,15 +870,15 @@ def test_a_problems_feedback_may_come_later_in_the_storyboard_than_the_next_node
     assert _get_report(data, *elements).flags == ()
 
 
-def test_a_problems_stem_that_comes_before_the_previous_nodes_text_is_flagged() -> None:
+def test_a_problems_stem_that_comes_before_the_previous_nodes_text_is_an_error() -> None:
     data = create_outline_data()
     later = _create_text_data("earlier", create_reference_data("12.16"))
     get_first_unit(data)["components"] = [later, create_problem_data()]
     elements = [*create_problem_elements(), create_element("12.16", "Late text.")]
 
-    flags = _get_report(data, *elements).flags
+    errors = _get_report(data, *elements).errors
 
-    assert [(f.node_key, f.message) for f in flags] == [("problem-1", "Placed out of storyboard order")]
+    assert _create_order_error("problem-1", "12.7") in errors
 
 
 def test_documents_follow_the_order_they_were_attached() -> None:
@@ -811,7 +895,7 @@ def test_documents_follow_the_order_they_were_attached() -> None:
     assert _get_report(data, storyboards=[first, second]) == FidelityReport((), ())
 
 
-def test_a_document_placed_before_an_earlier_attached_one_is_flagged() -> None:
+def test_a_document_placed_before_an_earlier_attached_one_is_an_error() -> None:
     first = create_storyboard()
     second = Storyboard(13, "More", "rev-1", (create_element("13.1", "Later text."),))
     data = create_outline_data()
@@ -821,7 +905,7 @@ def test_a_document_placed_before_an_earlier_attached_one_is_flagged() -> None:
 
     report = _get_report(data, storyboards=[first, second])
 
-    assert [f.node_key for f in report.flags] == ["text-1"]
+    assert report.errors == (_create_order_error("text-1", "12.5"),)
 
 
 # --- rules 10, 11 and 17: problems -----------------------------------------------------------------------------------
@@ -845,7 +929,8 @@ def test_a_problem_kind_the_writer_has_is_not_flagged() -> None:
     assert _get_report(data, *create_problem_elements(), kinds=frozenset({ProblemKind.SINGLE_SELECT})).flags == ()
 
 
-def test_a_problem_without_a_correct_answer_is_flagged_missing() -> None:
+def test_a_select_problem_with_no_correct_option_is_flagged_and_kept() -> None:
+    """FC6: the problem is built with no answer marked, and the author is told to mark it."""
     data = create_outline_data()
     component = create_problem_data()
     for option in component["problem"]["options"]:
@@ -855,10 +940,18 @@ def test_a_problem_without_a_correct_answer_is_flagged_missing() -> None:
 
     report = _get_report(data, *create_problem_elements())
 
-    assert [(f.kind, f.node_key) for f in report.flags] == [(FlagKind.MISSING, "problem-1")]
+    assert [(f.kind, f.severity, f.node_key, f.kept_node_key) for f in report.flags] == [
+        (FlagKind.MISSING, FlagSeverity.REVIEW_LATER, None, "problem-1")
+    ]
+    assert report.flags[0].message == (
+        "The problem problem-1 has no correct option in the storyboard: "
+        "Sparkth builds it with none marked; mark the answer in Studio."
+    )
+    assert report.errors == ()
 
 
-def test_a_text_input_problem_without_an_answer_is_flagged_missing() -> None:
+def test_an_input_problem_without_an_answer_is_flagged_and_kept() -> None:
+    """FC2: the writer builds the question as text, so the flag keeps the author informed."""
     data = create_outline_data()
     _use_problem(
         data,
@@ -867,7 +960,12 @@ def test_a_text_input_problem_without_an_answer_is_flagged_missing() -> None:
 
     report = _get_report(data, create_element("12.7", "Name the gas."))
 
-    assert [(f.kind, f.node_key) for f in report.flags] == [(FlagKind.MISSING, "p")]
+    assert [(f.kind, f.severity, f.node_key, f.kept_node_key) for f in report.flags] == [
+        (FlagKind.MISSING, FlagSeverity.REVIEW_LATER, None, "p")
+    ]
+    assert report.flags[0].message == (
+        "The problem p has no answer in the storyboard: Sparkth builds its question as text; add the answer in Studio."
+    )
 
 
 def test_a_text_input_problem_with_an_answer_is_not_flagged() -> None:
@@ -895,13 +993,91 @@ def _create_numerical_data(answer: str) -> tuple[dict[str, Any], list[Storyboard
     return data, [create_element("12.7", "How many?"), create_element("12.8", answer)]
 
 
-def test_a_numerical_answer_that_is_not_a_number_is_flagged_ambiguous() -> None:
+def test_a_numerical_answer_that_is_not_a_number_is_flagged_and_kept() -> None:
+    """FC2: the writer drops the answer when it builds the question as text, so the flag quotes it."""
     data, elements = _create_numerical_data("about three")
 
     report = _get_report(data, *elements)
 
-    assert [(f.kind, f.node_key) for f in report.flags] == [(FlagKind.AMBIGUOUS, "p")]
-    assert "about three" in report.flags[0].message
+    assert [(f.kind, f.severity, f.node_key, f.kept_node_key) for f in report.flags] == [
+        (FlagKind.AMBIGUOUS, FlagSeverity.REVIEW_LATER, None, "p")
+    ]
+    assert report.flags[0].message == (
+        "The problem p cannot be graded: its answer 'about three' is not a number or a range of numbers. "
+        "Sparkth builds its question as text without its answers; add them in Studio: 'about three'."
+    )
+    assert [r.element_id for r in report.flags[0].references] == ["12.8"]
+
+
+def test_every_answer_of_a_numerical_problem_with_a_bad_answer_is_quoted() -> None:
+    """FC2: a good answer written next to a bad one is dropped too, so the flag quotes both."""
+    data, elements = _create_numerical_data("about three")
+    data["sections"][0]["subsections"][0]["units"][0]["components"][-1]["problem"]["answers"].append(
+        {"text": create_reference_data("12.9")}
+    )
+
+    report = _get_report(data, *elements, create_element("12.9", "42"))
+
+    assert report.flags[0].message.endswith("add them in Studio: 'about three', '42'.")
+    assert "its answer 'about three' is not a number" in report.flags[0].message
+
+
+def test_a_numerical_tolerance_that_is_not_a_number_is_flagged_and_kept() -> None:
+    """FC2: the writer builds the question as text when the tolerance is unreadable, dropping answers and tolerance."""
+    data, elements = _create_numerical_data("42")
+    component = data["sections"][0]["subsections"][0]["units"][0]["components"][-1]
+    component["problem"]["tolerance"] = {"value": "a little", "source": create_reference_data("12.9")}
+
+    report = _get_report(data, *elements, create_element("12.9", "Give or take a little."))
+
+    assert [(f.kind, f.severity, f.node_key, f.kept_node_key) for f in report.flags] == [
+        (FlagKind.AMBIGUOUS, FlagSeverity.REVIEW_LATER, None, "p")
+    ]
+    assert report.flags[0].message == (
+        "The problem p cannot be graded: its tolerance 'a little' is not a number or a percentage. "
+        "Sparkth builds its question as text without its answers; add them in Studio: '42'."
+    )
+
+
+def test_the_course_writers_own_rule_decides_which_problems_are_flagged() -> None:
+    """The check holds no rule of its own: a writer that grades "about three" gets no flag, one that cannot does."""
+    data, elements = _create_numerical_data("about three")
+
+    graded = _get_report(data, *elements, writer=_create_writer(get_reason=lambda problem: None))
+    refused = _get_report(data, *elements, writer=_create_writer(get_reason=lambda problem: "the LMS says so"))
+
+    assert graded.flags == ()
+    assert [f.message for f in refused.flags] == [
+        "The problem p cannot be graded: the LMS says so. "
+        "Sparkth builds its question as text without its answers; add them in Studio: 'about three'."
+    ]
+
+
+def test_a_problem_the_course_writer_can_grade_is_not_flagged() -> None:
+    data, elements = _create_numerical_data("42")
+
+    assert _get_report(data, *elements).flags == ()
+
+
+@pytest.mark.parametrize("tolerance", ["0.5", "2 %", "5%"])
+def test_a_numerical_tolerance_that_is_a_number_or_a_percentage_is_not_flagged(tolerance: str) -> None:
+    data, elements = _create_numerical_data("42")
+    component = data["sections"][0]["subsections"][0]["units"][0]["components"][-1]
+    component["problem"]["tolerance"] = {"value": tolerance, "source": create_reference_data("12.9")}
+
+    assert _get_report(data, *elements, create_element("12.9", f"Within {tolerance}.")).flags == ()
+
+
+def test_a_problem_kind_the_writer_cannot_create_still_leaves_out_its_component() -> None:
+    data = create_outline_data()
+    _use_problem(data, create_problem_data())
+    kinds = _ALL_KINDS - {ProblemKind.SINGLE_SELECT}
+
+    report = _get_report(data, *create_problem_elements(), kinds=kinds)
+
+    assert [(f.kind, f.node_key, f.kept_node_key) for f in report.flags if f.node_key] == [
+        (FlagKind.UNSUPPORTED, "problem-1", None)
+    ]
 
 
 @pytest.mark.parametrize("answer", ["42", " -3.5 ", "1e3", "[1, 5]", "(0.5,2)"])
@@ -1033,66 +1209,15 @@ def _create_numbered_item(element_id: str, ordered: bool = True) -> StoryboardEl
     return create_element(element_id, f"Step {element_id}", ElementKind.LIST_ITEM, level=0, ordered=ordered)
 
 
-def _get_numbering_flags(placed: list[str], *elements: StoryboardElement) -> list[tuple[str | None, str]]:
-    data = create_outline_data()
-    get_first_component(data)["content"] += [create_reference_data(i) for i in placed]
-    report = _get_report(data, *elements)
-    return [(f.kept_node_key, f.message) for f in report.flags]
-
-
-def test_a_numbered_item_that_continues_a_list_placed_elsewhere_is_flagged() -> None:
-    elements = [_create_numbered_item("12.7"), _create_numbered_item("12.8")]
-
-    assert _get_numbering_flags(["12.8"], *elements) == [
-        (
-            "text-1",
-            "Element 12.8 is a numbered list item that does not start its list: Sparkth cannot keep its number",
-        )
-    ]
-
-
-def test_a_numbered_list_placed_whole_in_one_node_is_not_flagged() -> None:
-    elements = [_create_numbered_item("12.7"), _create_numbered_item("12.8")]
-
-    assert _get_numbering_flags(["12.7", "12.8"], *elements) == []
-
-
-def test_the_first_item_of_a_numbered_list_is_not_flagged() -> None:
-    elements = [_create_numbered_item("12.7"), _create_numbered_item("12.8")]
-
-    assert _get_numbering_flags(["12.7"], *elements[:1]) == []
-
-
-def test_a_bulleted_item_after_another_is_not_flagged() -> None:
-    elements = [_create_numbered_item("12.7", ordered=False), _create_numbered_item("12.8", ordered=False)]
-
-    assert _get_numbering_flags(["12.8"], *elements) == []
-
-
-def test_a_bulleted_item_after_a_numbered_one_is_not_flagged() -> None:
-    elements = [_create_numbered_item("12.7"), _create_numbered_item("12.8", ordered=False)]
-
-    assert _get_numbering_flags(["12.8"], *elements) == []
-
-
-def test_a_numbered_item_after_a_bulleted_one_starts_its_own_list() -> None:
-    elements = [_create_numbered_item("12.7", ordered=False), _create_numbered_item("12.8")]
-
-    assert _get_numbering_flags(["12.8"], *elements) == []
-
-
-def test_a_numbered_heading_is_flagged() -> None:
+def test_a_numbered_heading_or_list_item_is_not_flagged() -> None:
+    """FC1: Sparkth does not keep numbers, so the check does not warn about them."""
     heading = create_element("12.7", "Intro", ElementKind.HEADING, level=3, ordered=True)
+    elements = [heading, _create_numbered_item("12.8"), _create_numbered_item("12.9")]
+    data = create_outline_data()
+    get_first_component(data)["content"] += [create_reference_data("12.7"), create_reference_data("12.8")]
+    get_first_unit(data)["components"].append(_create_text_data("text-2", create_reference_data("12.9")))
 
-    assert _get_numbering_flags(["12.7"], heading) == [
-        ("text-1", "Element 12.7 is a numbered heading: Sparkth cannot keep its number")
-    ]
-
-
-def test_a_heading_that_is_not_numbered_is_not_flagged() -> None:
-    heading = create_element("12.7", "Intro", ElementKind.HEADING, level=3)
-
-    assert _get_numbering_flags(["12.7"], heading) == []
+    assert _get_report(data, *elements) == FidelityReport((), ())
 
 
 # --- rule 12: dates ------------------------------------------------------------------------------------------------
@@ -1184,12 +1309,14 @@ def test_an_unrelated_agent_flag_on_a_placeholder_node_does_not_hide_the_title_f
     ]
 
 
-def test_a_placeholder_node_the_agent_already_leaves_out_needs_no_title_flag() -> None:
+def test_a_placeholder_component_the_agent_already_leaves_out_needs_no_title_flag() -> None:
     data = create_outline_data()
-    get_first_unit(data).update(title=None, placeholder_title="Unit 3")
-    data["flags"] = [{"kind": "missing", "message": "Left out", "node_key": "unit-1"}]
+    get_first_component(data).update(placeholder_title="Text 1")
+    data["flags"] = [{"kind": "missing", "message": "Left out", "node_key": "text-1"}]
 
-    assert _get_report(data, create_element("12.7", "x", ElementKind.HEADING, level=3)).flags == ()
+    flags = _get_report(data).flags
+
+    assert [f.message for f in flags if f.kind == FlagKind.MISSING and "No title" in f.message] == []
 
 
 def test_a_title_from_the_storyboard_is_not_flagged() -> None:
@@ -1201,7 +1328,7 @@ def test_a_flagged_placeholder_node_stays_in_the_course() -> None:
     get_first_unit(data).update(title=None, placeholder_title="Unit 3")
     storyboard = create_storyboard(create_element("12.7", "x", ElementKind.HEADING, level=3))
     outline = create_outline(data)
-    report = get_fidelity_report(outline, [storyboard], _ALL_KINDS)
+    report = get_fidelity_report(outline, [storyboard], _create_writer())
 
     changes = get_create_changes(outline, [storyboard], [*outline.flags, *report.flags])
 
@@ -1271,6 +1398,230 @@ def test_a_part_the_reader_could_not_read_is_flagged() -> None:
 
 def test_a_storyboard_with_nothing_unread_has_no_unread_flag() -> None:
     assert _get_report(storyboards=[create_storyboard(unread_parts=())]).flags == ()
+
+
+# --- a section, subsection or unit is never left out ----------------------------------------------------------------
+
+
+def _create_left_out_container_error(kind: str, key: str) -> str:
+    return (
+        f"Flag 'Unclear unit.' leaves out {kind} {key}: a section, subsection or unit is never left out. "
+        "Name it in kept_node_key and build it empty or with what the storyboard gives."
+    )
+
+
+@pytest.mark.parametrize(
+    ("key", "kind"), [("section-1", "section"), ("subsection-1", "subsection"), ("unit-1", "unit")]
+)
+def test_a_flag_that_leaves_out_a_unit_is_an_error(key: str, kind: str) -> None:
+    """FC2: no flag may leave a section, subsection or unit out of the course."""
+    data = create_outline_data()
+    data["flags"] = [{"kind": "unsupported", "message": "Unclear unit.", "node_key": key}]
+
+    assert _create_left_out_container_error(kind, key) in _get_report(data).errors
+
+
+def test_a_flag_that_leaves_out_a_component_is_not_an_error() -> None:
+    data = create_outline_data()
+    data["flags"] = [{"kind": "unsupported", "message": "Unclear unit.", "node_key": "text-1"}]
+
+    assert _get_report(data).errors == ()
+
+
+def test_a_flag_that_keeps_a_unit_is_not_an_error() -> None:
+    data = create_outline_data()
+    data["flags"] = [{"kind": "missing", "message": "Unclear unit.", "kept_node_key": "unit-1"}]
+
+    assert _get_report(data).errors == ()
+
+
+# --- empty units ---------------------------------------------------------------------------------------------------
+
+
+def _create_empty_unit_data() -> dict[str, Any]:
+    data = create_outline_data()
+    get_first_unit(data)["components"] = []
+    return data
+
+
+def _get_empty_unit_flags(report: FidelityReport) -> list[tuple[FlagKind, FlagSeverity, str | None, str]]:
+    return [
+        (f.kind, f.severity, f.kept_node_key, f.message)
+        for f in report.flags
+        if f.message == "Unit unit-1 is empty: Sparkth builds it without content."
+    ]
+
+
+def test_an_empty_unit_is_flagged_for_review() -> None:
+    """FC2 and FC9: the unit is built with no content, and no text is invented for it."""
+    report = _get_report(_create_empty_unit_data())
+
+    assert _get_empty_unit_flags(report) == [
+        (
+            FlagKind.MISSING,
+            FlagSeverity.REVIEW_LATER,
+            "unit-1",
+            "Unit unit-1 is empty: Sparkth builds it without content.",
+        )
+    ]
+
+
+@pytest.mark.parametrize("kind", ["missing", "ambiguous"])
+def test_an_empty_unit_the_agent_flagged_is_not_flagged_again(kind: str) -> None:
+    data = _create_empty_unit_data()
+    data["flags"] = [{"kind": kind, "message": "Nothing to build.", "kept_node_key": "unit-1"}]
+
+    assert _get_empty_unit_flags(_get_report(data)) == []
+
+
+def test_an_empty_unit_the_agent_flagged_with_another_kind_is_still_flagged() -> None:
+    data = _create_empty_unit_data()
+    data["flags"] = [{"kind": "unsupported", "message": "Nothing to build.", "kept_node_key": "unit-1"}]
+
+    assert len(_get_empty_unit_flags(_get_report(data))) == 1
+
+
+def test_an_empty_unit_flagged_for_a_different_unit_is_still_flagged() -> None:
+    data = _create_empty_unit_data()
+    data["flags"] = [{"kind": "missing", "message": "Nothing to build.", "kept_node_key": "subsection-1"}]
+
+    assert len(_get_empty_unit_flags(_get_report(data))) == 1
+
+
+def test_a_unit_with_a_component_is_not_flagged_as_empty() -> None:
+    assert _get_empty_unit_flags(_get_report()) == []
+
+
+def test_a_unit_whose_only_component_the_agent_leaves_out_is_flagged_as_empty() -> None:
+    data = create_outline_data()
+    data["flags"] = [{"kind": "unsupported", "message": "Left out.", "node_key": "text-1"}]
+
+    assert len(_get_empty_unit_flags(_get_report(data))) == 1
+
+
+def test_a_unit_whose_only_problem_the_writer_cannot_create_is_flagged_as_empty() -> None:
+    data = _create_empty_unit_data()
+    _use_problem(data, create_problem_data())
+    kinds = _ALL_KINDS - {ProblemKind.SINGLE_SELECT}
+
+    assert len(_get_empty_unit_flags(_get_report(data, *create_problem_elements(), kinds=kinds))) == 1
+
+
+def test_a_unit_whose_only_text_the_lms_cannot_store_is_flagged_as_empty() -> None:
+    data = create_outline_data()
+    get_first_component(data)["content"] = [create_reference_data("12.7")]
+    report = _get_report(data, create_element("12.7", "Page\x0cbreak"))
+
+    assert len(_get_empty_unit_flags(report)) == 1
+
+
+def test_a_unit_whose_only_video_is_not_a_youtube_video_is_flagged_as_empty() -> None:
+    data = _with_video()
+    get_first_unit(data)["components"].pop(0)
+    video = create_element("12.7", "Watch", ElementKind.VIDEO_LINK, url="https://vimeo.com/123")
+
+    assert len(_get_empty_unit_flags(_get_report(data, video))) == 1
+
+
+def test_a_unit_that_keeps_one_of_two_components_is_not_flagged_as_empty() -> None:
+    """The positive control for the units above: one component left out, one built."""
+    data = create_outline_data()
+    get_first_unit(data)["components"].append(_create_text_data("text-2", create_reference_data("12.7")))
+    data["flags"] = [{"kind": "unsupported", "message": "Left out.", "node_key": "text-1"}]
+
+    assert _get_empty_unit_flags(_get_report(data, create_element("12.7", "More."))) == []
+
+
+# --- every flag the check raises is reviewed later -----------------------------------------------------------------
+
+
+def _create_flag_scenarios() -> list[tuple[dict[str, Any], list[StoryboardElement], frozenset[ProblemKind]]]:
+    """Create one outline for each flag rule of the check: the data, the elements it adds and the writer's kinds."""
+    scenarios: list[tuple[dict[str, Any], list[StoryboardElement], frozenset[ProblemKind]]] = []
+
+    instructed = create_outline_data()
+    instructed["instructions"] = [{"element_id": "12.7", "instructs": "Repeat the sentence"}]
+    get_first_component(instructed)["content"].append(create_reference_data("12.5"))
+    get_first_component(instructed)["instruction_id"] = "12.7"
+    scenarios.append((instructed, [create_element("12.7", "Repeat the last sentence.")], _ALL_KINDS))
+
+    reordered = create_outline_data()
+    reordered["instructions"] = [{"element_id": "12.7", "instructs": "Put the B text first"}]
+    get_first_unit(reordered)["components"] = [
+        {"key": "text-0", "type": "text", "content": [create_reference_data("12.11")]},
+        {"key": "text-1", "type": "text", "content": [create_reference_data("12.9")], "instruction_id": "12.7"},
+    ]
+    scenarios.append((reordered, [create_element("12.7", "Put B first."), *_create_unit_elements()], _ALL_KINDS))
+
+    scenarios.append(
+        (_with_video(), [create_element("12.7", "Watch", ElementKind.VIDEO_LINK, url="https://v.com/1")], _ALL_KINDS)
+    )
+
+    unstorable = create_outline_data()
+    get_first_component(unstorable)["content"].append(create_reference_data("12.7"))
+    scenarios.append((unstorable, [create_element("12.7", "a\x0cb")], _ALL_KINDS))
+
+    unanswered = create_outline_data()
+    _use_problem(
+        unanswered,
+        {"key": "p", "type": "problem", "problem": {"kind": "text_input", "stem": [create_reference_data("12.7")]}},
+    )
+    scenarios.append((unanswered, [create_element("12.7", "Name the gas.")], _ALL_KINDS))
+
+    numerical, numerical_elements = _create_numerical_data("about three")
+    scenarios.append((numerical, numerical_elements, _ALL_KINDS))
+
+    unselected = create_outline_data()
+    _use_problem(unselected, create_problem_data())
+    scenarios.append((unselected, create_problem_elements(), _ALL_KINDS - {ProblemKind.SINGLE_SELECT}))
+
+    dated = create_outline_data()
+    dated["sections"][0]["start"]["value"] = "2026-03-01T00:00:00"
+    scenarios.append((dated, [], _ALL_KINDS))
+
+    titled = create_outline_data()
+    get_first_unit(titled).update(title=None, placeholder_title="Unit 3")
+    scenarios.append((titled, [create_element("12.7", "x", ElementKind.HEADING, level=3)], _ALL_KINDS))
+
+    linked = create_outline_data()
+    get_first_component(linked)["content"].append(create_reference_data("12.7"))
+    scenarios.append((linked, [_create_bad_link_paragraph("12.7", "javascript:alert(1)")], _ALL_KINDS))
+
+    scenarios.append((_create_empty_unit_data(), [], _ALL_KINDS))
+    return scenarios
+
+
+def test_every_flag_the_check_raises_is_reviewed_later() -> None:
+    """The check never raises a flag the course waits for: the author checks every one later."""
+    reports = [_get_report(data, *elements, kinds=kinds) for data, elements, kinds in _create_flag_scenarios()]
+    reports.append(_get_report(storyboards=[create_storyboard(unaccepted_suggestions=2, unread_parts=("a table",))]))
+
+    assert all(report.flags for report in reports)
+    assert {flag.severity for report in reports for flag in report.flags} == {FlagSeverity.REVIEW_LATER}
+
+
+# --- coverage over every storyboard ----------------------------------------------------------------------------------
+
+
+def test_coverage_covers_every_top_level_element_of_every_storyboard() -> None:
+    second = Storyboard(13, "More", "rev-1", (create_element("13.1", "Placed."), create_element("13.2", "Left out.")))
+    data = create_outline_data()
+    data["storyboard_revisions"].append({"document_id": 13, "revision": "rev-1"})
+    get_first_unit(data)["components"].append(_create_text_data("text-2", create_reference_data("13.1")))
+
+    report = _get_report(data, storyboards=[create_storyboard(), second])
+
+    assert report.errors == ("Element 13.2 is not placed, read as an instruction, or flagged.",)
+
+
+def test_the_context_checks_every_top_level_element_of_every_storyboard() -> None:
+    first = create_storyboard(create_element("12.7", "One", children=(create_element("12.8", "Nested"),)))
+    second = Storyboard(13, "More", "rev-1", (create_element("13.1", "Two"),))
+
+    context = _create_context(create_outline(), [first, second], _create_writer())
+
+    assert context.checked_elements == (*first.elements, *second.elements)
+    assert "12.8" not in [element.id for element in context.checked_elements]
 
 
 # --- referenced element ids ----------------------------------------------------------------------------------------

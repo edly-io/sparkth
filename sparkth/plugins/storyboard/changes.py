@@ -66,7 +66,7 @@ class _Scope:
 
     Attributes:
         elements: The storyboard elements by id.
-        left_out: The keys of the nodes a flag leaves out of the course.
+        left_out: The keys of the components a flag leaves out of the course.
         time_zone: The author's time zone, or None when it is not known.
     """
 
@@ -127,7 +127,7 @@ def _get_sourced_text_or_none(cited: CitedText | None, scope: _Scope) -> Sourced
 
     Args:
         cited: The cited value, or None when there is none.
-        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+        scope: The storyboard elements by id, and the keys of the components a flag leaves out.
 
     Returns:
         The text with its source text, or None when nothing is cited.
@@ -142,7 +142,7 @@ def _get_sourced_number_or_none(cited: CitedNumber | None, scope: _Scope) -> Sou
 
     Args:
         cited: The cited value, or None when there is none.
-        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+        scope: The storyboard elements by id, and the keys of the components a flag leaves out.
 
     Returns:
         The number with its source text, or None when nothing is cited.
@@ -176,7 +176,7 @@ def _get_sourced_date_or_none(cited: CitedDate | None, scope: _Scope) -> Sourced
 
     Args:
         cited: The cited value, or None when there is none.
-        scope: The storyboard elements by id, the keys of the nodes a flag leaves out, and the author's time zone.
+        scope: The storyboard elements by id, the keys of the components a flag leaves out, and the author's time zone.
 
     Returns:
         The date with its source text, or None when nothing is cited or the date has no usable time zone.
@@ -194,7 +194,7 @@ def _get_title_or_none(node: OutlineNode, scope: _Scope) -> str | None:
 
     Args:
         node: The outline node.
-        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+        scope: The storyboard elements by id, and the keys of the components a flag leaves out.
 
     Returns:
         The title's text, the placeholder title, or None when the node has neither.
@@ -204,17 +204,17 @@ def _get_title_or_none(node: OutlineNode, scope: _Scope) -> str | None:
     return node.placeholder_title
 
 
-def _get_kept[NodeT: OutlineNode](nodes: Sequence[NodeT], scope: _Scope) -> list[NodeT]:
-    """Get the nodes no flag leaves out.
+def _get_kept_components(components: Sequence[OutlineComponent], scope: _Scope) -> list[OutlineComponent]:
+    """Get the components no flag leaves out.
 
     Args:
-        nodes: The outline nodes.
-        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+        components: The unit's components.
+        scope: The storyboard elements by id, and the keys of the components a flag leaves out.
 
     Returns:
-        The nodes whose key is not left out, in order.
+        The components whose key is not left out, in order.
     """
-    return [node for node in nodes if node.key not in scope.left_out]
+    return [component for component in components if component.key not in scope.left_out]
 
 
 def _create_option(option: ProblemOption, scope: _Scope) -> ResolvedOption:
@@ -222,7 +222,7 @@ def _create_option(option: ProblemOption, scope: _Scope) -> ResolvedOption:
 
     Args:
         option: The problem option.
-        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+        scope: The storyboard elements by id, and the keys of the components a flag leaves out.
 
     Returns:
         The option with its text, HTML and feedback.
@@ -241,7 +241,7 @@ def _create_resolved_problem(spec: ProblemSpec, scope: _Scope) -> ResolvedProble
 
     Args:
         spec: The problem.
-        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+        scope: The storyboard elements by id, and the keys of the components a flag leaves out.
 
     Returns:
         The problem with its stem, options, answers, zones, items, hints, explanation and settings.
@@ -264,12 +264,28 @@ def _create_resolved_problem(spec: ProblemSpec, scope: _Scope) -> ResolvedProble
     )
 
 
+def create_resolved_problem(spec: ProblemSpec, elements: Mapping[str, StoryboardElement]) -> ResolvedProblem:
+    """Create a problem with every part rendered or copied from the storyboard elements.
+
+    Args:
+        spec: The problem.
+        elements: The storyboard elements by id.
+
+    Returns:
+        The problem with its stem, options, answers, zones, items, hints, explanation and settings.
+
+    Raises:
+        ValueError: A reference names no element, or an excerpt is not in its element's text.
+    """
+    return _create_resolved_problem(spec, _Scope(elements, frozenset(), None))
+
+
 def _get_problem_file_ids(spec: ProblemSpec, scope: _Scope) -> list[str]:
     """Get the ids of the images a problem's rendered HTML holds.
 
     Args:
         spec: The problem.
-        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+        scope: The storyboard elements by id, and the keys of the components a flag leaves out.
 
     Returns:
         The ids of the image elements, each once.
@@ -290,7 +306,7 @@ def _create_node_change(
         kind: The kind of change.
         parent_key: The key of the node's parent.
         position: The index among the kept siblings.
-        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+        scope: The storyboard elements by id, and the keys of the components a flag leaves out.
 
     Returns:
         The change, without the fields only its kind sets.
@@ -314,7 +330,7 @@ def _create_component_change(
         component: The outline component.
         parent_key: The key of the node's parent.
         position: The index among the kept siblings.
-        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+        scope: The storyboard elements by id, and the keys of the components a flag leaves out.
 
     Returns:
         The change holding the component's HTML, video address or problem.
@@ -345,7 +361,7 @@ def _get_problem_fields(component: ProblemComponent, scope: _Scope) -> dict[str,
 
     Args:
         component: The outline component.
-        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+        scope: The storyboard elements by id, and the keys of the components a flag leaves out.
 
     Returns:
         The `problem` and `files` fields of the change.
@@ -362,15 +378,15 @@ def _create_unit_changes(units: Sequence[Unit], parent_key: str, scope: _Scope) 
     Args:
         units: The units.
         parent_key: The key of the node's parent.
-        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+        scope: The storyboard elements by id, and the keys of the components a flag leaves out.
 
     Returns:
         The unit changes, each followed by its component changes.
     """
     changes: list[CourseChange] = []
-    for position, unit in enumerate(_get_kept(units, scope)):
+    for position, unit in enumerate(units):
         changes.append(_create_node_change(unit, CourseNodeKind.UNIT, parent_key, position, scope))
-        for index, component in enumerate(_get_kept(unit.components, scope)):
+        for index, component in enumerate(_get_kept_components(unit.components, scope)):
             changes.append(_create_component_change(component, unit.key, index, scope))
     return changes
 
@@ -384,7 +400,7 @@ def _get_schedule_or_none(
         start: When the node is released, or None.
         due: When the node is due, or None.
         graded_as: The assignment type the node counts as, or None.
-        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+        scope: The storyboard elements by id, and the keys of the components a flag leaves out.
 
     Returns:
         The schedule, or None when no part of it is usable.
@@ -403,13 +419,13 @@ def _create_subsection_changes(subsections: Sequence[Subsection], parent_key: st
     Args:
         subsections: The subsections.
         parent_key: The key of the node's parent.
-        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+        scope: The storyboard elements by id, and the keys of the components a flag leaves out.
 
     Returns:
         The subsection changes, each followed by its unit and component changes.
     """
     changes: list[CourseChange] = []
-    for position, subsection in enumerate(_get_kept(subsections, scope)):
+    for position, subsection in enumerate(subsections):
         change = _create_node_change(subsection, CourseNodeKind.SUBSECTION, parent_key, position, scope)
         schedule = _get_schedule_or_none(subsection.start, subsection.due, subsection.graded_as, scope)
         changes.append(change.model_copy(update={"schedule": schedule}))
@@ -422,13 +438,13 @@ def _create_section_changes(sections: Sequence[Section], scope: _Scope) -> list[
 
     Args:
         sections: The sections.
-        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+        scope: The storyboard elements by id, and the keys of the components a flag leaves out.
 
     Returns:
         The section changes, each followed by its subsection, unit and component changes.
     """
     changes: list[CourseChange] = []
-    for position, section in enumerate(_get_kept(sections, scope)):
+    for position, section in enumerate(sections):
         change = _create_node_change(section, CourseNodeKind.SECTION, None, position, scope)
         schedule = _get_schedule_or_none(section.start, None, None, scope)
         changes.append(change.model_copy(update={"schedule": schedule}))
@@ -441,7 +457,7 @@ def _create_course_details_change_or_none(settings: CourseSettings, scope: _Scop
 
     Args:
         settings: The course settings.
-        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+        scope: The storyboard elements by id, and the keys of the components a flag leaves out.
 
     Returns:
         The change, or None when no detail besides the title resolves to a value.
@@ -475,7 +491,7 @@ def _create_grading_change(grading: GradingPolicy, scope: _Scope) -> CourseChang
 
     Args:
         grading: The course's grading policy.
-        scope: The storyboard elements by id, and the keys of the nodes a flag leaves out.
+        scope: The storyboard elements by id, and the keys of the components a flag leaves out.
 
     Returns:
         The change.
@@ -509,7 +525,7 @@ def get_create_changes(
 ) -> list[CourseChange]:
     """Get the changes that create a course from an outline, parents before their children.
 
-    - A node a flag names with `node_key`, and everything under it, is left out.
+    - A component a flag names with `node_key` is left out; sections, subsections and units are always built.
     - A date with no time zone is read in the outline's author time zone, and left out of its change when there is none.
 
     Args:
@@ -518,8 +534,8 @@ def get_create_changes(
         flags: Every flag raised for the outline, the agent's and the check's.
 
     Returns:
-        The course details and grading changes where the outline sets them, then each kept section, subsection, unit
-        and component depth first.
+        The course details and grading changes where the outline sets them, then each section, subsection and unit,
+        each followed by its kept components, depth first.
 
     Raises:
         ValueError: A reference names no element, or an excerpt is not in its element's text.

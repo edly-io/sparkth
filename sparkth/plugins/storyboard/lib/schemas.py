@@ -178,7 +178,7 @@ class StoryboardFlag(BaseModel):
         severity: Whether the course waits for the author's answer or the author checks the flag later.
         message: What the author needs to know, in the agent's words.
         references: The storyboard elements the flag is about.
-        node_key: The key of the outline node the flag leaves out of the course, or None.
+        node_key: The key of the component the flag leaves out of the course, or None.
         kept_node_key: The key of the outline node the flag is about while the node stays in the course, or None.
     """
 
@@ -198,8 +198,8 @@ class StoryboardFlag(BaseModel):
     references: list[ElementReference] = Field(default=[], description="The elements the flag is about.")
     node_key: str | None = Field(
         default=None,
-        description="The key of the outline node this flag leaves out of the course, if any. Set at most one of "
-        "node_key and kept_node_key.",
+        description="The key of the component this flag leaves out of the course, if any. A section, subsection or "
+        "unit is never left out. Set at most one of node_key and kept_node_key.",
     )
     kept_node_key: str | None = Field(
         default=None,

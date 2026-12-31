@@ -376,7 +376,7 @@ async def storyboard_check_outline(outline: CourseOutline) -> str:
         await _raise_for_unused_storyboards(document_ids, session)
         read = await _get_storyboards_or_raise(document_ids, session)
         storyboards = [item.storyboard for item in read]
-        report = get_fidelity_report(outline, storyboards, writer.problem_kinds)
+        report = get_fidelity_report(outline, storyboards, writer)
         if report.errors:
             raise ToolFailure("\n".join(report.errors))
         flags = [*outline.flags, *report.flags]
