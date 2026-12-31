@@ -25,6 +25,7 @@ from sparkth.lib.permissions import can
 from sparkth.lib.permissions.scopes import USER, PermissionScopeObject
 from sparkth.lib.plugins import PluginAccess, get_allowed_plugin_names
 from sparkth.lib.rag import DocumentSections, SectionSelection, bind_readable_document_ids
+from sparkth.lib.time_zone import bind_user_time_zone
 from sparkth.plugins.compose.analytics import (
     ComposeAttachmentUnusable,
     ComposeConversationStarted,
@@ -724,9 +725,10 @@ async def run_turn(
     """Run one turn of a conversation and return its reply.
 
     The caller's AI key and plugins run the turn. The conversation and what the turn stores belong to its owner.
+    The time zone the request names is bound for the tools the turn runs.
 
     Args:
-        request: The turn's messages, files, documents and model settings.
+        request: The turn's messages, files, documents, time zone and model settings.
         conversation_uuid: The conversation the turn goes into, or None to start one.
         owner_id: The id of the user who owns the conversation, or will own the one started.
         dependencies: The caller, the stores and the settings the turn runs with.
@@ -744,6 +746,7 @@ async def run_turn(
         ConversationNotFound: No conversation has the given uuid.
         UploadedFilesTooLarge: The turn's files take the conversation over the size it may keep.
     """
+    bind_user_time_zone(request.time_zone)
     attachable_document_ids = await _get_attachable_document_ids(
         request.document_ids, conversation_uuid, owner_id, dependencies.current_user, dependencies.session
     )

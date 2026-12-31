@@ -2835,6 +2835,11 @@ export interface components {
              */
             temperature: number;
             /**
+             * Time Zone
+             * @description The IANA name of the time zone the turn was sent from, such as Asia/Karachi. A name the server does not know is treated as absent.
+             */
+            time_zone?: string | null;
+            /**
              * Turn Id
              * @description Client-generated id for this turn, used to stop it while it streams.
              */

@@ -9,6 +9,7 @@ from collections.abc import AsyncGenerator
 from dataclasses import asdict
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
+from zoneinfo import ZoneInfo
 
 import pytest
 from httpx import AsyncClient
@@ -26,6 +27,7 @@ from sparkth.lib.permissions import PLUGIN_USER_ROLE, assign_role_to_user, revok
 from sparkth.lib.permissions.scopes import GLOBAL, PLUGIN
 from sparkth.lib.rag import get_readable_document
 from sparkth.lib.settings import get_settings
+from sparkth.lib.time_zone import get_user_time_zone_or_none
 from sparkth.main import app
 from sparkth.plugins.compose.config import ComposeSettings, get_compose_settings
 from sparkth.plugins.compose.constants import ATTACHED_DOCUMENTS_HEADING, REFUSAL_MESSAGE
@@ -101,12 +103,15 @@ async def _turn(
     conversation_uuid: str | None = None,
     stream: bool = False,
     content: str = "Build it",
+    time_zone: str | None = None,
 ) -> Any:
     body: dict[str, Any] = {
         "llm_config_id": config_id,
         "messages": [{"role": "user", "content": content}],
         "stream": stream,
     }
+    if time_zone is not None:
+        body["time_zone"] = time_zone
     url = build_conversation_turn_url(conversation_uuid) if conversation_uuid else START_CONVERSATION_URL
     return await client.post(url, json=body)
 
@@ -202,6 +207,51 @@ class TestTheAttachedDocuments:
             await _turn(client, config_id, conversation_uuid, stream=True)
 
         assert readable == {"Biology.pdf": True, "Notes.pdf": False}
+
+
+class TestTheUsersTimeZone:
+    """A turn carries the time zone of the browser it was sent from, for the tools to read."""
+
+    async def _read_time_zone_during_turn(
+        self, client: AsyncClient, current_user: User, session: AsyncSession, time_zone: str | None
+    ) -> list[ZoneInfo | None]:
+        config_id = await _seed_llm_config(session, current_user.id or 1)
+        conversation_uuid = await _seed_conversation(session, current_user.id or 1)
+        read: list[ZoneInfo | None] = []
+
+        async def reading_turn(*args: Any, **kwargs: Any) -> AsyncGenerator[dict[str, Any], None]:
+            read.append(get_user_time_zone_or_none())
+            yield {"type": "token", "content": "Done."}
+
+        with (
+            patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=_provider()),
+            patch(STREAM_TURN, reading_turn),
+        ):
+            response = await _turn(client, config_id, conversation_uuid, stream=True, time_zone=time_zone)
+
+        assert response.status_code == 200
+        return read
+
+    async def test_the_tools_of_the_turn_read_the_time_zone_the_request_names(
+        self, client: AsyncClient, current_user: User, session: AsyncSession
+    ) -> None:
+        read = await self._read_time_zone_during_turn(client, current_user, session, "Asia/Karachi")
+
+        assert read == [ZoneInfo("Asia/Karachi")]
+
+    async def test_a_request_without_a_time_zone_leaves_the_turn_without_one(
+        self, client: AsyncClient, current_user: User, session: AsyncSession
+    ) -> None:
+        read = await self._read_time_zone_during_turn(client, current_user, session, None)
+
+        assert read == [None]
+
+    async def test_a_time_zone_the_server_does_not_know_is_treated_as_absent_and_the_turn_still_runs(
+        self, client: AsyncClient, current_user: User, session: AsyncSession
+    ) -> None:
+        read = await self._read_time_zone_during_turn(client, current_user, session, "Mars/Olympus")
+
+        assert read == [None]
 
 
 class TestAnUnfinishedPlan:

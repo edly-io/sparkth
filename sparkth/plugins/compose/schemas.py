@@ -103,6 +103,11 @@ class ConversationTurnRequest(BaseModel):
         default_factory=list,
         description="The files uploaded from the computer with this turn. Kept for later turns, never in the database.",
     )
+    time_zone: str | None = Field(
+        default=None,
+        description="The IANA name of the time zone the turn was sent from, such as Asia/Karachi. "
+        "A name the server does not know is treated as absent.",
+    )
 
     @field_validator("messages")
     @classmethod
