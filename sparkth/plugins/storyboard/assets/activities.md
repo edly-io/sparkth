@@ -19,3 +19,14 @@
 - When the question says to choose one but several choices are singled out, or the formatting is not
   consistent, build the problem with no choice marked correct. Build a single select problem when the question
   says to choose one. Sparkth flags it. Never guess.
+
+#### How to build an open response
+
+- Use a short label the storyboard writes for a criterion or an option, such as a heading or a name, because ORA
+  accepts only short labels. Place the long text as the criterion's prompt or the option's explanation.
+- When the storyboard has no short form for a label, flag the open response with its key in `kept_node_key` and the
+  label's element in `references`. Sparkth cuts the label and keeps the full text.
+- Flag a line that asks for an open response setting the outline cannot hold, such as learner training or peer
+  grading options, as review later with its element in `references`.
+- Flag a deadline the storyboard gives for staff grading as review later with its element in `references`. Never set
+  it, because a staff step has no dates.

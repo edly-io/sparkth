@@ -322,6 +322,44 @@ def test_the_prompt_places_a_ticked_choice_whole_and_says_sparkth_removes_the_ti
     ) in _get_prompt()
 
 
+def test_the_prompt_builds_an_open_response_assignment_as_an_open_response_problem() -> None:
+    """FC5: an assignment assessed with a rubric is an open_response problem, with its parts cited."""
+    assert (
+        "Build an open-response assignment, where learners write or upload a response that is assessed with a rubric, "
+        "as an `open_response` problem when the writer lists that kind. Its stem is the prompt. Cite the rubric, the "
+        "response types, the file types, the assessment steps and the dates. When the storyboard gives no rubric or "
+        "no assessment step, place its text as a text component and flag it as review later."
+    ) in _get_prompt()
+
+
+def test_the_prompt_asks_for_a_short_rubric_label_and_a_flag_when_the_storyboard_has_none() -> None:
+    """FC1, R32: the agent can do what the check asks for a rubric label that is too long."""
+    prompt = _get_prompt()
+
+    assert (
+        "Use a short label the storyboard writes for a criterion or an option, such as a heading or a name, because "
+        "ORA accepts only short labels. Place the long text as the criterion's prompt or the option's explanation."
+    ) in prompt
+    assert (
+        "When the storyboard has no short form for a label, flag the open response with its key in `kept_node_key` "
+        "and the label's element in `references`. Sparkth cuts the label and keeps the full text."
+    ) in prompt
+
+
+def test_the_prompt_flags_an_open_response_setting_the_outline_cannot_hold_and_a_staff_deadline() -> None:
+    """F4, FC7: what the outline leaves out is flagged with its element, and a staff deadline is never set."""
+    prompt = _get_prompt()
+
+    assert (
+        "Flag a line that asks for an open response setting the outline cannot hold, such as learner training or "
+        "peer grading options, as review later with its element in `references`."
+    ) in prompt
+    assert (
+        "Flag a deadline the storyboard gives for staff grading as review later with its element in `references`. "
+        "Never set it, because a staff step has no dates."
+    ) in prompt
+
+
 def test_the_prompt_says_how_the_listing_marks_bold() -> None:
     assert "The listing marks bold as `**…**`" in _get_prompt()
 
