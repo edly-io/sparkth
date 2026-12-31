@@ -63,6 +63,9 @@ After that the file is no longer listed, and you attach it again to keep using i
 same name as one already listed is taken as the same file and isn't attached twice. In an older
 conversation, a file whose text is part of a message can't be removed.
 
+To build a course from your own storyboard in Google Docs, see
+[Create a course from a storyboard](create-from-storyboard.md).
+
 ## While it works
 
 The assistant shows what it is doing, such as "Writing the answer…". Click **Stop generating** to stop it.

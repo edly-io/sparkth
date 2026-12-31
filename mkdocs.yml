@@ -57,6 +57,7 @@ nav:
       - Settings: user-guide/plugins.md
       - AI keys: user-guide/ai-keys.md
       - Create a course: user-guide/create-course.md
+      - Create a course from a storyboard: user-guide/create-from-storyboard.md
       - Resources: user-guide/resources.md
       - Publish to your LMS: user-guide/publish-to-lms.md
       - Activities and team chat: user-guide/other-plugins.md
