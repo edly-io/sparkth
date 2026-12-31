@@ -487,6 +487,14 @@ def _get_stem_kind(*texts: str) -> ProblemKind | None:
         "Pick one or more.",
         "Select the correct answer(s).",
         "There may be more than one correct answer.",
+        "Select the correct option(s).",
+        "Select the correct choice(s).",
+        "Select the correct response(s).",
+        "Select one or two answers.",
+        "Choose one (or more).",
+        "Choose one, or more.",
+        "Select one answer or more.",
+        "Select two or more.",
     ],
 )
 def test_a_stem_that_asks_for_all_the_correct_choices_names_a_multiple_select(text: str) -> None:
@@ -503,6 +511,11 @@ def test_a_stem_that_asks_for_all_the_correct_choices_names_a_multiple_select(te
         "Select only one of the following.",
         "Select one correct answer.",
         "There is one correct answer.",
+        "There is no more than one correct answer.",
+        "Select no more than one.",
+        "Not more than one answer is correct.",
+        "Select at most one.",
+        "Select one answer, or skip it.",
     ],
 )
 def test_a_stem_that_asks_for_one_choice_names_a_single_select(text: str) -> None:

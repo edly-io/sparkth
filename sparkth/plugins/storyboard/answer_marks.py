@@ -41,18 +41,25 @@ _TICK_MARK = "tick"
 _STYLE_MARKS = ("bold", "underline")
 
 
+# The nouns a stem uses for a choice.
+_CHOICE_NOUNS = r"(?:answer|option|choice|response)"
+
+# The words after "one" that make it "one or more" or "one or two".
+_OR_MORE = rf"(?:\s+{_CHOICE_NOUNS}s?)?[\s,(]+or\s+(?:more|two)\b"
+
 # The words of a stem that ask for every correct choice.
 _ASKS_FOR_ALL = re.compile(
     r"\b(?:(?:select|choose|pick|check|mark|tick)\s+all|all\s+(?:that|which)\s+apply|all\s+(?:of\s+)?the\s+correct"
-    r"|all\s+correct|one\s+or\s+more|more\s+than\s+one)\b|\banswer\(s\)",
+    rf"|all\s+correct|one{_OR_MORE}|two\s+or\s+more|(?<!\bno )(?<!\bnot )more\s+than\s+one)\b"
+    rf"|\b{_CHOICE_NOUNS}\(s\)",
     re.IGNORECASE,
 )
 
 # The words of a stem that ask for one choice.
 _ASKS_FOR_ONE = re.compile(
-    r"\b(?:(?:select|choose|pick|check|mark|tick)\s+(?:only\s+)?(?:one|1)(?!\s+or\s+more)"
-    r"|(?:select|choose|pick)\s+the\s+(?:single\s+)?(?:best|correct|right)\s+(?:answer|option|choice|response)"
-    r"(?!\(s\))|only\s+one|(?<!more than )(?<!least )one\s+correct)\b",
+    rf"\b(?:(?:select|choose|pick|check|mark|tick)\s+(?:only\s+)?(?:one|1)(?!{_OR_MORE})"
+    rf"|(?:select|choose|pick)\s+the\s+(?:single\s+)?(?:best|correct|right)\s+{_CHOICE_NOUNS}(?!\(s\))"
+    r"|only\s+one|at\s+most\s+one|(?:no|not)\s+more\s+than\s+one|(?<!more than )(?<!least )one\s+correct)\b",
     re.IGNORECASE,
 )
 
