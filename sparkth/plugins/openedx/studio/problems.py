@@ -36,7 +36,6 @@ _RESPONSE_TAGS: dict[ProblemKind, str] = {
     ProblemKind.NUMERICAL_INPUT: "numericalresponse",
 }
 
-_SELECT_KINDS = frozenset({ProblemKind.SINGLE_SELECT, ProblemKind.MULTIPLE_SELECT, ProblemKind.DROPDOWN})
 _INPUT_KINDS = frozenset({ProblemKind.TEXT_INPUT, ProblemKind.NUMERICAL_INPUT})
 
 # Where the first zone of a drag and drop problem sits, the gap between zones, and a zone's size.
@@ -259,37 +258,51 @@ def _is_number_or_range(answer: str) -> bool:
     return True
 
 
-def _check_numerical_values_are_gradable(problem: ResolvedProblem) -> None:
-    """Check that every answer and the tolerance of a numerical problem are values capa can grade with.
-
-    Raises:
-        ProblemNotBuilt: When an answer is not a number or a range of numbers, or the tolerance is not a
-            number or a percentage.
-    """
+def _get_numerical_reason_or_none(problem: ResolvedProblem) -> str | None:
+    """Get why capa cannot grade a numerical problem's answers or tolerance, or None when it can."""
     for answer in problem.answers:
         if not _is_number_or_range(answer.text):
-            raise ProblemNotBuilt(f"The numerical answer {answer.text!r} is not a number or a range of numbers")
+            return f"its answer {answer.text!r} is not a number or a range of numbers"
     if problem.tolerance is not None and not _TOLERANCE.match(problem.tolerance):
-        raise ProblemNotBuilt(f"The numerical tolerance {problem.tolerance!r} is not a number or a percentage")
+        return f"its tolerance {problem.tolerance!r} is not a number or a percentage"
+    return None
+
+
+def get_ungradable_reason_or_none(problem: ResolvedProblem) -> str | None:
+    """Get why capa cannot grade an input problem, or None when it can.
+
+    - A text or numerical input problem with no answer cannot be graded.
+    - A numerical problem whose answer or tolerance capa cannot read as a number cannot be graded.
+    - Every other problem, select and drag and drop problems included, has nothing capa refuses.
+
+    Args:
+        problem: The resolved problem.
+
+    Returns:
+        The reason, or None when the problem is gradable or is not an input problem.
+    """
+    if problem.kind in _INPUT_KINDS and not problem.answers:
+        return "it has no answer"
+    if problem.kind == ProblemKind.NUMERICAL_INPUT:
+        return _get_numerical_reason_or_none(problem)
+    return None
 
 
 def _check_problem_has_what_its_kind_needs(problem: ResolvedProblem) -> None:
     """Check that the problem has an Open edX problem OLX and holds what its kind needs.
 
+    A select problem needs no correct option: capa accepts a problem with none marked.
+
     Raises:
-        ProblemNotBuilt: When the kind has no OLX, a select problem has no correct option, or an
-            input problem has no answer.
+        ProblemNotBuilt: When the kind has no OLX, or capa cannot grade an input problem.
     """
     if problem.kind not in OLX_PROBLEM_KINDS:
         raise ProblemNotBuilt(f"A {problem.kind.value} problem has no problem OLX")
-    if problem.kind in _SELECT_KINDS and not any(option.correct for option in problem.options):
-        raise ProblemNotBuilt(f"A {problem.kind.value} problem needs at least one correct option")
-    if problem.kind in _INPUT_KINDS and not problem.answers:
-        raise ProblemNotBuilt(f"A {problem.kind.value} problem needs an answer")
+    reason = get_ungradable_reason_or_none(problem)
+    if reason is not None:
+        raise ProblemNotBuilt(f"A {problem.kind.value} problem cannot be graded: {reason}")
     if problem.kind == ProblemKind.DROPDOWN:
         _check_dropdown_options_survive_capa(problem)
-    if problem.kind == ProblemKind.NUMERICAL_INPUT:
-        _check_numerical_values_are_gradable(problem)
 
 
 def _check_root(root: ET.Element, kind: ProblemKind) -> None:

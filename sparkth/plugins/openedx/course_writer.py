@@ -44,6 +44,7 @@ from sparkth.plugins.openedx.studio.problems import (
     get_drag_and_drop_fields,
     get_problem_metadata,
     get_problem_olx,
+    get_ungradable_reason_or_none,
 )
 from sparkth.plugins.storyboard.constants import COURSE_FILE_PLACEHOLDER_PREFIX
 from sparkth.plugins.storyboard.lib import AppliedChangeStatus, ChangeAction, CourseNodeKind, CoursePacing, ProblemKind
@@ -332,6 +333,15 @@ async def _write_olx_problem(change: CourseChange, run: _Run, problem: ResolvedP
     return await _write_component(change, run, Component.PROBLEM, data, metadata)
 
 
+async def _write_problem_as_text(change: CourseChange, run: _Run, problem: ResolvedProblem, title: str) -> _Written:
+    """Write a problem capa cannot grade as a raw html component holding its question, hints and explanation."""
+    parts = [problem.stem_html, *problem.hints_html]
+    if problem.explanation_html is not None:
+        parts.append(problem.explanation_html)
+    data = _get_content_with_static_paths("".join(parts), change, run)
+    return await _write_component(change, run, Component.HTML, data, {"display_name": title, "editor": "raw"})
+
+
 async def _write_drag_and_drop(change: CourseChange, run: _Run, problem: ResolvedProblem, title: str) -> _Written:
     """Write a drag and drop problem as a drag and drop component, with every field the problem sets."""
     if change.files:
@@ -352,6 +362,8 @@ async def _apply_problem(change: CourseChange, run: _Run) -> _Written:
     if change.problem is None:
         raise ValueError(f"The problem {change.node_key} has no problem")
     title = change.title or "Problem"
+    if get_ungradable_reason_or_none(change.problem) is not None:
+        return await _write_problem_as_text(change, run, change.problem, title)
     if change.problem.kind in OLX_PROBLEM_KINDS:
         return await _write_olx_problem(change, run, change.problem, title)
     return await _write_drag_and_drop(change, run, change.problem, title)

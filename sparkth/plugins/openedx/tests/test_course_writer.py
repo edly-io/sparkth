@@ -3,7 +3,7 @@
 import urllib.parse
 from collections.abc import Callable, Generator
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -371,6 +371,97 @@ async def test_a_problem_is_written_with_its_olx_and_settings(studio: FakeStudio
     assert block["metadata"] == {"display_name": "Check", "weight": 2.0, "max_attempts": 3}
 
 
+async def test_a_unit_without_components_is_created(studio: FakeStudio) -> None:
+    applied = await apply_openedx_changes(KEY, create_unit_changes(), [])
+
+    assert get_statuses(applied) == {
+        "s1": AppliedChangeStatus.APPLIED,
+        "ss1": AppliedChangeStatus.APPLIED,
+        "u1": AppliedChangeStatus.APPLIED,
+    }
+    assert [(r.body or {})["category"] for r in studio.find_creations()] == ["chapter", "sequential", "vertical"]
+
+
+async def test_an_input_problem_without_an_answer_is_written_as_html_holding_its_question(
+    studio: FakeStudio,
+) -> None:
+    problem = create_problem(
+        ProblemKind.TEXT_INPUT,
+        stem_html="<p>Name it.</p>",
+        hints_html=["<p>Hint</p>"],
+        explanation_html="<p>Why</p>",
+    )
+    changes = [
+        *create_unit_changes(),
+        create_change(CourseNodeKind.PROBLEM, "p1", "u1", title="Name", problem=problem),
+    ]
+
+    applied = await apply_openedx_changes(KEY, changes, [])
+
+    assert applied[3].status == AppliedChangeStatus.APPLIED
+    block = studio.blocks[applied[3].locator or ""]
+    assert [(r.body or {})["category"] for r in studio.find_creations()][-1] == "html"
+    assert block["data"] == "<p>Name it.</p><p>Hint</p><p>Why</p>"
+    assert block["metadata"] == {"display_name": "Name", "editor": "raw"}
+
+
+async def test_a_numerical_problem_with_an_answer_that_is_not_a_number_is_written_as_html(
+    studio: FakeStudio,
+) -> None:
+    problem = create_problem(ProblemKind.NUMERICAL_INPUT, answers=["about 5"], stem_html="<p>How many?</p>")
+    changes = [
+        *create_unit_changes(),
+        create_change(CourseNodeKind.PROBLEM, "p1", "u1", title="Count", problem=problem),
+    ]
+
+    applied = await apply_openedx_changes(KEY, changes, [])
+
+    assert applied[3].status == AppliedChangeStatus.APPLIED
+    assert studio.blocks[applied[3].locator or ""]["data"] == "<p>How many?</p>"
+    assert [(r.body or {})["category"] for r in studio.find_creations()][-1] == "html"
+
+
+async def test_an_input_problem_with_an_answer_is_still_written_as_a_problem(studio: FakeStudio) -> None:
+    """Positive control of the test above: giving one answer is the only difference."""
+    problem = create_problem(ProblemKind.TEXT_INPUT, answers=["x"])
+    changes = [
+        *create_unit_changes(),
+        create_change(CourseNodeKind.PROBLEM, "p1", "u1", title="Name", problem=problem),
+    ]
+
+    await apply_openedx_changes(KEY, changes, [])
+
+    assert [(r.body or {})["category"] for r in studio.find_creations()][-1] == "problem"
+
+
+async def test_a_past_due_date_and_grading_type_are_written_as_given(studio: FakeStudio) -> None:
+    due = SourcedDate(
+        value=datetime(2026, 7, 6, 23, 59, tzinfo=timezone(timedelta(hours=5))), source_text="6th July 2026, 11:59 PM"
+    )
+    schedule = NodeSchedule(due=due, graded_as=SourcedText(value="Graded Quizzes", source_text="Graded Quizzes"))
+    policy = ResolvedGradingPolicy(
+        assignment_types=[ResolvedAssignmentType(name="Graded Quizzes", weight=100.0)],
+        cutoffs=[ResolvedGradeCutoff(label="Pass", minimum=50)],
+    )
+    changes = [
+        create_change(CourseNodeKind.SECTION, "s1", title="Plants"),
+        create_change(CourseNodeKind.SUBSECTION, "ss1", "s1", title="Quiz", schedule=schedule),
+        create_change(CourseNodeKind.GRADING_POLICY, "grading", grading=policy),
+    ]
+
+    applied = await apply_openedx_changes(KEY, changes, [])
+
+    assert all(a.status == AppliedChangeStatus.APPLIED for a in applied)
+    assert studio.blocks[applied[1].locator or ""]["metadata"] == {
+        "display_name": "Quiz",
+        "due": "2026-07-06T18:59:00Z",
+        "format": "Graded Quizzes",
+        "graded": True,
+    }
+    graders = (studio.find("POST", GRADING_ENDPOINT)[0].body or {})["graders"]
+    assert [(g["type"], g["min_count"]) for g in graders] == [("Graded Quizzes", 1)]
+
+
 async def test_schedules_set_start_due_and_grading_on_a_subsection(studio: FakeStudio) -> None:
     schedule = NodeSchedule(
         start=create_date(4), due=create_date(11), graded_as=SourcedText(value="Homework", source_text="HW")
@@ -670,7 +761,7 @@ async def test_a_change_that_is_not_an_add_is_refused_not_applied_as_one(
 
 
 async def test_a_problem_that_cannot_be_built_fails_alone_naming_the_block(studio: FakeStudio) -> None:
-    bad = create_problem(ProblemKind.NUMERICAL_INPUT, answers=["not a number"])
+    bad = create_problem(ProblemKind.DROPDOWN, options=[("'90s", True, None)])
     changes = [
         *create_unit_changes(),
         create_change(CourseNodeKind.PROBLEM, "bad", "u1", title="Count", problem=bad),
@@ -681,7 +772,7 @@ async def test_a_problem_that_cannot_be_built_fails_alone_naming_the_block(studi
 
     assert get_statuses(applied)["bad"] == AppliedChangeStatus.FAILED
     assert "bad" in (applied[3].message or "")
-    assert "not a number" in (applied[3].message or "")
+    assert "apostrophe" in (applied[3].message or "")
     assert get_statuses(applied)["good"] == AppliedChangeStatus.APPLIED
     assert [(r.body or {})["category"] for r in studio.find_creations()] == [
         "chapter",

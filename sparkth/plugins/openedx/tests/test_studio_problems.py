@@ -15,6 +15,7 @@ from sparkth.plugins.openedx.studio.problems import (
     get_drag_and_drop_fields,
     get_problem_metadata,
     get_problem_olx,
+    get_ungradable_reason_or_none,
 )
 from sparkth.plugins.openedx.tests.helpers import create_problem
 from sparkth.plugins.storyboard.lib import ProblemKind, ShowAnswerRule
@@ -247,10 +248,25 @@ def test_a_fragment_that_is_not_well_formed_is_not_built() -> None:
         get_problem_olx(problem)
 
 
-@pytest.mark.parametrize("kind", [ProblemKind.SINGLE_SELECT, ProblemKind.MULTIPLE_SELECT, ProblemKind.DROPDOWN])
-def test_a_select_problem_without_a_correct_option_is_not_built(kind: ProblemKind) -> None:
-    with pytest.raises(ProblemNotBuilt):
-        get_problem_olx(create_problem(kind, options=[("A", False, None), ("B", False, None)]))
+def test_a_single_select_problem_with_no_correct_option_marks_every_choice_incorrect() -> None:
+    root = create_root(create_problem(ProblemKind.SINGLE_SELECT, options=[("A", False, None), ("B", False, None)]))
+
+    choices = root.findall("./multiplechoiceresponse/choicegroup/choice")
+    assert [(c.get("correct"), c.text) for c in choices] == [("false", "A"), ("false", "B")]
+
+
+def test_a_multiple_select_problem_with_no_correct_option_is_built() -> None:
+    root = create_root(create_problem(ProblemKind.MULTIPLE_SELECT, options=[("A", False, None), ("B", False, None)]))
+
+    choices = root.findall("./choiceresponse/checkboxgroup/choice")
+    assert [(c.get("correct"), c.text) for c in choices] == [("false", "A"), ("false", "B")]
+
+
+def test_a_dropdown_problem_with_no_correct_option_is_built() -> None:
+    root = create_root(create_problem(ProblemKind.DROPDOWN, options=[("A", False, None), ("B", False, None)]))
+
+    options = root.findall("./optionresponse/optioninput/option")
+    assert [(o.get("correct"), o.text) for o in options] == [("False", "A"), ("False", "B")]
 
 
 @pytest.mark.parametrize("kind", [ProblemKind.SINGLE_SELECT, ProblemKind.MULTIPLE_SELECT, ProblemKind.DROPDOWN])
@@ -496,3 +512,35 @@ def test_a_dropdown_option_with_an_apostrophe_between_letters_is_built() -> None
     root = create_root(create_problem(ProblemKind.DROPDOWN, options=[("don't", True, None), ("it's", False, None)]))
 
     assert [o.text for o in root.findall(".//option")] == ["don't", "it's"]
+
+
+@pytest.mark.parametrize("kind", [ProblemKind.TEXT_INPUT, ProblemKind.NUMERICAL_INPUT])
+def test_an_input_problem_without_an_answer_cannot_be_graded(kind: ProblemKind) -> None:
+    assert get_ungradable_reason_or_none(create_problem(kind)) == "it has no answer"
+
+
+@pytest.mark.parametrize("answer", ["3.14 m", "about 5", "", "[1, x]"])
+def test_a_numerical_answer_that_is_not_a_number_cannot_be_graded(answer: str) -> None:
+    reason = get_ungradable_reason_or_none(create_problem(ProblemKind.NUMERICAL_INPUT, answers=[answer]))
+
+    assert reason == f"its answer {answer!r} is not a number or a range of numbers"
+
+
+def test_a_numerical_tolerance_that_is_not_a_number_cannot_be_graded() -> None:
+    problem = create_problem(ProblemKind.NUMERICAL_INPUT, answers=["1"], tolerance="abc")
+
+    assert "tolerance" in str(get_ungradable_reason_or_none(problem))
+
+
+@pytest.mark.parametrize(
+    "problem",
+    [
+        create_problem(ProblemKind.TEXT_INPUT, answers=["x"]),
+        create_problem(ProblemKind.NUMERICAL_INPUT, answers=["1", "[1, 2]"], tolerance="5%"),
+        create_problem(ProblemKind.SINGLE_SELECT, options=[("A", False, None)]),
+        create_problem(ProblemKind.DRAG_AND_DROP),
+    ],
+)
+def test_a_problem_with_an_answer_can_be_graded(problem: ResolvedProblem) -> None:
+    """Positive control of the tests above: a problem capa can grade, or that has no answer to grade."""
+    assert get_ungradable_reason_or_none(problem) is None
