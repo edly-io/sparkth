@@ -31,6 +31,7 @@ from sparkth.plugins.compose.constants import (
     REFUSAL_MESSAGE,
     REPORT_STEP_OUTCOME_CALLBACK_NAME,
     SECTIONS_FOUND_HEADING,
+    STEP_FAILED_NOTE,
     STEP_NOT_FINISHED_NOTICE,
     STEP_RESULT_HEADING,
 )
@@ -47,6 +48,7 @@ from sparkth.plugins.compose.tests.helpers import (
     create_native_picked_message,
     create_picked_message,
     finished_step,
+    hand_off,
     handing_off_to,
     planner_answering,
     returned_to_planner_step,
@@ -597,11 +599,12 @@ async def test_a_structured_reply_is_reported_on_the_stream(monkeypatch: pytest.
     assert replies == [{"type": "structured_reply", "agent": PICKING_AGENT.name, "reply": Picked(sections=["1.2"])}]
 
 
-def _create_picking_planner(failing: bool = False) -> PlannerSetup:
+def _create_picking_planner(failing: bool = False, answer: str | None = None) -> PlannerSetup:
     """Create a turn whose planner hands every message to the picking agent, which has the ``record`` tool.
 
     Args:
         failing: Whether the ``record`` tool fails.
+        answer: What the planner writes once the step has run, or None for a planner that writes nothing.
 
     Returns:
         The planner.
@@ -613,7 +616,11 @@ def _create_picking_planner(failing: bool = False) -> PlannerSetup:
             raise ToolFailure("The step could not be recorded.")
         return {"step": step}
 
-    return handing_off_to(replace(PICKING_AGENT, tools=(Tool(record),)))
+    agent = replace(PICKING_AGENT, tools=(Tool(record),))
+    if answer is None:
+        return handing_off_to(agent)
+    planner_model = RecordingChatModel(messages=iter([hand_off(agent), AIMessage(answer)]), disable_streaming=True)
+    return PlannerSetup([agent], planner_model, None)
 
 
 async def test_a_structured_reply_is_never_shown_as_a_tool_call(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -751,26 +758,43 @@ async def test_a_structured_reply_after_a_failed_tool_call_leaves_the_step_faile
 
 
 @pytest.mark.parametrize(
-    ("failing", "notice_shown", "outcome"),
-    [(True, True, StepOutcome.FAILED), (False, False, StepOutcome.FINISHED)],
+    ("failing", "outcome"),
+    [(True, StepOutcome.FAILED), (False, StepOutcome.FINISHED)],
     ids=["tool_failed", "tool_succeeded"],
 )
-async def test_a_failed_step_of_a_structured_agent_shows_the_author_the_notice(
-    failing: bool, notice_shown: bool, outcome: StepOutcome, monkeypatch: pytest.MonkeyPatch
+async def test_the_planner_answers_after_a_step_of_a_structured_agent_whether_or_not_it_failed(
+    failing: bool, outcome: StepOutcome, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The structured reply is data for the planner, which never reads it once the step has failed."""
+    """The structured reply says what the step left behind, so the planner tells the author instead of a notice."""
     provider = _provider(
         ScriptedChatModel(messages=iter([_calls(1), create_picked_message()])),
         monkeypatch,
         provider_and_model=TOOL_CALL_PROVIDER,
     )
+    planner = _create_picking_planner(failing=failing, answer="Here is what happened.")
 
-    turn = stream_turn(TURN, provider, 50, planner_setup=_create_picking_planner(failing=failing))
+    turn = stream_turn(TURN, provider, 50, planner_setup=planner)
     events = [event async for event in turn]
 
     shown = "".join(event["content"] for event in events if event["type"] == "token")
-    assert (shown == STEP_NOT_FINISHED_NOTICE) is notice_shown
+    assert shown == "Here is what happened."
     assert [event["outcome"] for event in events if event["type"] == "step_status_updated"] == [outcome]
+    assert '{"sections":["1.2"]}' in cast(RecordingChatModel, planner.planner_llm).seen[1][-1].text
+
+
+async def test_a_step_of_a_structured_agent_that_failed_tells_the_planner_it_failed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    provider = _provider(
+        ScriptedChatModel(messages=iter([_calls(1), create_picked_message()])),
+        monkeypatch,
+        provider_and_model=TOOL_CALL_PROVIDER,
+    )
+    planner = _create_picking_planner(failing=True, answer="Here is what happened.")
+
+    await complete_turn(TURN, provider, 50, planner_setup=planner)
+
+    assert cast(RecordingChatModel, planner.planner_llm).seen[1][-1].text.startswith(STEP_FAILED_NOTE)
 
 
 @pytest.mark.usefixtures("session")

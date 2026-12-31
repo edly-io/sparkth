@@ -56,11 +56,13 @@ class StepResult:
         reply: The agent's whole reply, or a summary of the sections it selected. Empty when it gave none.
         outcome: How the step stands.
         agent_proposed_call: The call that waits for the author's approval, or None.
+        reply_is_data: Whether the reply is data for the planner, which the author is not shown.
     """
 
     reply: str
     outcome: StepOutcome
     agent_proposed_call: AgentProposedCall | None = None
+    reply_is_data: bool = False
 
 
 @dataclass(frozen=True)

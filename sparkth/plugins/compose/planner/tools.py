@@ -160,6 +160,65 @@ def _get_structured_reply_text(structured: BaseModel, structured_reply: AgentStr
     return structured.model_dump_json()
 
 
+async def _get_step_reply(
+    messages: Sequence[AnyMessage],
+    structured: BaseModel | None,
+    agent: AgentGraph,
+    context: Context,
+    runtime: ToolRuntime[AuditModelInfo, AgentState[Any]],
+) -> str:
+    """Get the reply of a step, and report the agent's structured reply when it gave one.
+
+    - An agent without a structured reply: the reply is the text of its last message to the author.
+    - A section selection: its sections are added to ``context``, and the reply is their summary.
+    - Another structured reply: the reply is its ``describe`` text, or its JSON without one.
+    - Either structured reply is reported as a ``structured_reply`` event once the sections are in ``context``.
+    - An agent that gave no structured reply: the reply is empty.
+
+    Args:
+        messages: The messages of the agent's run.
+        structured: The structured reply the agent gave, or None when it gave none.
+        agent: The agent that carried out the step.
+        context: The turn's context, which a selection of document sections is added to.
+        runtime: The planner's run, whose stream the structured reply is reported on.
+
+    Returns:
+        The reply.
+    """
+    structured_reply = agent.spec.structured_reply
+    if structured_reply is None:
+        # A run that ends on a callback ends on that call's result, after the agent's reply to the author.
+        return next(message for message in reversed(messages) if isinstance(message, AIMessage)).text
+    if structured is None:
+        return ""
+    if isinstance(structured, SectionSelection):
+        await context.documents.add_selected_sections(structured)
+        reply = context.documents.get_selected_sections_summary(structured)
+    else:
+        reply = _get_structured_reply_text(structured, structured_reply)
+    # Written after the sections are added, so a reader of the event finds them in the context.
+    runtime.stream_writer({"type": TurnEventType.STRUCTURED_REPLY, "agent": agent.spec.name, "reply": structured})
+    return reply
+
+
+def _get_step_text(reply: str, outcome: StepOutcome) -> str:
+    """Get what the planner reads of a step: the note for a failed step, then the end of the reply as data.
+
+    Args:
+        reply: The step's reply.
+        outcome: How the step stands.
+
+    Returns:
+        The text, which is only the note when the reply is empty and nothing when the step did not fail.
+    """
+    note = f"{STEP_FAILED_NOTE}\n" if outcome is StepOutcome.FAILED else ""
+    if not reply:
+        return note
+    if len(reply) > STEP_RESULT_TAIL_CHARS:
+        return note + _format_agent_reply_as_data(f"…{reply[-STEP_RESULT_TAIL_CHARS:]}")
+    return note + _format_agent_reply_as_data(reply)
+
+
 def _graph_runner(
     agent: AgentGraph, context: Context
 ) -> Callable[[str, ToolRuntime[AuditModelInfo, AgentState[Any]], int | None], Awaitable[tuple[str, StepResult]]]:
@@ -172,7 +231,8 @@ def _graph_runner(
     ``structured_reply`` event, and the step replies as follows:
     - A section selection: its sections are added to ``context`` and the reply is their summary.
     - Another structured reply: the reply is its ``describe`` text, or its JSON without one.
-    - No structured reply from the graph, or a failed step: the reply is empty.
+    - No structured reply from the graph: the reply is empty.
+    - A failed step keeps the reply it has.
 
     How the step stands once the graph has run is reported as a ``step_status_updated`` event, with the call that
     waits for the author's approval when there is one. A step has failed and returns ``STEP_FAILED_NOTE`` before its
@@ -255,33 +315,9 @@ def _graph_runner(
             returned = "This agent returned the author's message to you: it is not its work. Decide who answers it."
             return returned, StepResult("", outcome)
 
-        # A run that ends on a callback ends on that call's result, after the agent's reply to the author.
-        reply: str = next(message for message in reversed(messages) if isinstance(message, AIMessage)).text
-        if agent.spec.structured_reply is not None:
-            reply = ""
-            if structured is not None:
-                if isinstance(structured, SectionSelection):
-                    await context.documents.add_selected_sections(structured)
-                    reply = context.documents.get_selected_sections_summary(structured)
-                else:
-                    reply = _get_structured_reply_text(structured, agent.spec.structured_reply)
-                # Written after the sections are added, so a reader of the event finds them in the context.
-                runtime.stream_writer(
-                    {"type": TurnEventType.STRUCTURED_REPLY, "agent": agent.spec.name, "reply": structured}
-                )
-            # The reply is data for the planner, which never reads it once the step has failed, so the author is
-            # told by the notice that ends the turn instead.
-            if outcome is StepOutcome.FAILED:
-                reply = ""
-
-        note = f"{STEP_FAILED_NOTE}\n" if outcome is StepOutcome.FAILED else ""
-
-        step_result = StepResult(reply, outcome, agent_proposed_call)
-        if not reply:
-            return note, step_result
-        if len(reply) > STEP_RESULT_TAIL_CHARS:
-            return note + _format_agent_reply_as_data(f"…{reply[-STEP_RESULT_TAIL_CHARS:]}"), step_result
-        return note + _format_agent_reply_as_data(reply), step_result
+        reply = await _get_step_reply(messages, structured, agent, context, runtime)
+        step_result = StepResult(reply, outcome, agent_proposed_call, agent.spec.structured_reply is not None)
+        return _get_step_text(reply, outcome), step_result
 
     return run
 

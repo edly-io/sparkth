@@ -5,16 +5,19 @@ telling the author that the existing plan waits. Also the middleware that sends 
 straight to the agent working on a step in progress."""
 
 import json
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
 from langchain.agents.middleware import (
     AgentMiddleware,
     AgentState,
+    ModelRequest,
+    ModelResponse,
     after_agent,
     after_model,
     before_agent,
     before_model,
+    wrap_model_call,
 )
 from langchain_core.messages import AIMessage, AnyMessage, ToolMessage
 from langgraph.runtime import Runtime
@@ -256,7 +259,9 @@ def route_to_agent_in_progress(agent: str, existing_plan: ExistingPlan | None) -
 def end_turn_after_failed_step(state: AgentState[Any], runtime: Runtime[AuditModelInfo]) -> dict[str, Any] | None:
     """End the turn as it stands when the latest step failed.
 
-    A failed step whose agent wrote nothing to the author ends the turn with a notice.
+    - A failed step whose agent wrote to the author ends the turn at that reply.
+    - A failed step whose agent wrote nothing to the author ends the turn with a notice.
+    - A failed step whose reply is data for the planner leaves the planner to answer the author from it.
 
     Args:
         state: the planner's conversation so far
@@ -268,10 +273,34 @@ def end_turn_after_failed_step(state: AgentState[Any], runtime: Runtime[AuditMod
     just_ran = get_step_results(state["messages"][-1:])
     if not just_ran or get_outcome_or_none(just_ran[0]) is not StepOutcome.FAILED:
         return None
+    result = just_ran[0].artifact
+    if result.reply_is_data and result.reply:
+        logger.info("The step of '%s' could not be done; the planner answers from what it left", just_ran[0].name)
+        return None
     logger.info("The step of '%s' could not be done; the turn ends there", just_ran[0].name)
-    if just_ran[0].artifact.reply:
+    if result.reply:
         return {"jump_to": "end"}
     return {"jump_to": "end", "messages": [AIMessage(content=gettext(STEP_NOT_FINISHED_NOTICE))]}
+
+
+@wrap_model_call(name="answer_after_failed_step")
+async def answer_after_failed_step(
+    request: ModelRequest[AuditModelInfo],
+    handler: Callable[[ModelRequest[AuditModelInfo]], Awaitable[ModelResponse[Any]]],
+) -> ModelResponse[Any]:
+    """Ask the planner for its answer to the author without its tools when the latest step failed.
+
+    Args:
+        request: The planner's model call.
+        handler: Calls the model and reads its reply.
+
+    Returns:
+        The model's reply, which calls no tool when the latest step failed, so no step runs after one that failed.
+    """
+    just_ran = get_step_results(request.messages[-1:])
+    if just_ran and get_outcome_or_none(just_ran[0]) is StepOutcome.FAILED:
+        return await handler(request.override(tools=[]))
+    return await handler(request)
 
 
 def _get_waiting_step_number_or_none(messages: list[AnyMessage], existing_plan: ExistingPlan) -> int | None:

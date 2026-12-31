@@ -112,8 +112,8 @@ def create_native_picked_message() -> AIMessage:
     return AIMessage('{"sections": ["1.2"]}')
 
 
-class BindRecordingChatModel(ScriptedChatModel):
-    """A scripted chat model that keeps the keyword arguments of every ``bind_tools`` call in ``bound``."""
+class BindRecordingChatModel(RecordingChatModel):
+    """A recording chat model that keeps the keyword arguments of every ``bind_tools`` call in ``bound``."""
 
     bound: list[dict[str, Any]] = Field(default_factory=list)
 
