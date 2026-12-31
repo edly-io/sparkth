@@ -823,18 +823,21 @@ def test_a_criterion_and_an_option_with_several_elements_join_them_with_a_new_li
 
 
 def test_a_peer_step_resolves_its_numbers_and_dates() -> None:
-    """FC7: the numbers are whole values and the dates are the cited moments, with the text that states them."""
+    """FC7, R29: the numbers are whole values, and a date with no time is set at the start or end of its day."""
     data = create_open_response_outline_data(alone=True)
+    data["author_time_zone"] = "Asia/Karachi"
     step = create_open_response_step_data(
         "peer",
         must_grade=create_cited_data(3, "12.20"),
         must_be_graded_by=create_cited_data(2, "12.20"),
-        due=create_cited_data("2026-07-13T23:59:00+00:00", "12.21"),
+        start=create_cited_data("2026-07-01", "12.21"),
+        due=create_cited_data("2026-07-13", "12.22"),
     )
     get_open_response_data(data)["steps"] = [step, create_open_response_step_data("staff")]
     extra = [
         create_element("12.20", "Grade 3 peers; 2 peers grade you."),
-        create_element("12.21", "Peer due 13 July 2026"),
+        create_element("12.21", "Peer review opens on 1 July 2026"),
+        create_element("12.22", "Peer due 13 July 2026"),
     ]
 
     steps = _get_open_response(data, *extra).steps
@@ -843,10 +846,10 @@ def test_a_peer_step_resolves_its_numbers_and_dates() -> None:
         (AssessmentStepKind.PEER, 3, 2),
         (AssessmentStepKind.STAFF, None, None),
     ]
-    assert steps[0].due == SourcedDate(
-        value=datetime(2026, 7, 13, 23, 59, tzinfo=timezone.utc), source_text="Peer due 13 July 2026"
-    )
-    assert steps[0].start is None
+    assert steps[0].start is not None and steps[0].due is not None
+    assert steps[0].start.value.isoformat() == "2026-07-01T00:00:00+05:00"
+    assert steps[0].due.value.isoformat() == "2026-07-13T23:59:00+05:00"
+    assert steps[0].due.source_text == "Peer due 13 July 2026"
 
 
 def test_an_open_response_date_without_a_time_zone_is_left_unset() -> None:

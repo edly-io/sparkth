@@ -2794,15 +2794,37 @@ def test_a_date_of_an_open_response_without_a_time_zone_is_flagged() -> None:
 
 
 def test_the_date_of_an_assessment_step_without_a_time_zone_is_flagged() -> None:
-    """FC7: the step dates are checked like the submission dates."""
+    """FC7, R29: a step's start is set at the start of its day, in the author's zone, and the flag says so."""
     data = create_open_response_outline_data()
-    step = {"kind": "self", "source": create_reference_data("12.17"), "start": create_cited_data("2026-07-01", "12.18")}
+    data["author_time_zone"] = "Asia/Karachi"
+    start = create_cited_data("2026-07-01", "12.30")
+    step = {"kind": "self", "source": create_reference_data("12.17"), "start": start}
     get_open_response_data(data)["steps"] = [step, {"kind": "staff", "source": create_reference_data("12.17")}]
+    review = create_element("12.30", "Self review opens on 1 July 2026")
 
-    report = _get_open_response_report(data)
+    report = _get_open_response_report(data, review)
 
+    assert report.errors == ()
     assert [f.message for f in report.flags] == [
-        "Date without a time or a time zone: Submit by 6 July 2026, 11:59 PM UTC."
+        "Date without a time or a time zone, set as 1 Jul 2026 00:00, Asia/Karachi time: "
+        "Self review opens on 1 July 2026"
+    ]
+
+
+def test_the_due_date_of_an_assessment_step_without_a_time_is_set_at_the_end_of_its_day() -> None:
+    """FC7, R29: the positive control of the test above: a due date is set at 23:59, not at 00:00."""
+    data = create_open_response_outline_data()
+    data["author_time_zone"] = "Asia/Karachi"
+    due = create_cited_data("2026-07-13", "12.30")
+    step = {"kind": "self", "source": create_reference_data("12.17"), "due": due}
+    get_open_response_data(data)["steps"] = [step, {"kind": "staff", "source": create_reference_data("12.17")}]
+    review = create_element("12.30", "Self review due 13 July 2026")
+
+    report = _get_open_response_report(data, review)
+
+    assert report.errors == ()
+    assert [f.message for f in report.flags] == [
+        "Date without a time or a time zone, set as 13 Jul 2026 23:59, Asia/Karachi time: Self review due 13 July 2026"
     ]
 
 
