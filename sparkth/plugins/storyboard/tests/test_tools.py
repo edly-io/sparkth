@@ -52,6 +52,7 @@ from sparkth.plugins.storyboard.tests.helpers import (
     create_stub_reader,
     get_first_component,
     get_first_unit,
+    get_stub_ungradable_reason_or_none,
     register_stub_reader,
 )
 from sparkth.plugins.storyboard.tools import (
@@ -181,7 +182,9 @@ def course_writer() -> Iterator[StubCourseWriter]:
     plugin = SparkthPlugin(TOOLS_WRITER_NAME)
     DISPLAY_INFO.add_item(plugin, DisplayInfo(TOOLS_WRITER_LABEL, "An LMS for the tools tests"))
     kinds = frozenset({ProblemKind.SINGLE_SELECT})
-    writer = CourseWriter(TOOLS_WRITER_NAME, kinds, recorder.create_course, recorder.apply_changes)
+    writer = CourseWriter(
+        TOOLS_WRITER_NAME, kinds, get_stub_ungradable_reason_or_none, recorder.create_course, recorder.apply_changes
+    )
     register_course_writer(plugin, writer)
     yield recorder
     del plugin

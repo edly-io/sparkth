@@ -27,7 +27,7 @@ from sparkth.plugins.storyboard.lib.exceptions import (
     DuplicateCourseWriter,
     DuplicateStoryboardReader,
 )
-from sparkth.plugins.storyboard.lib.schemas import AppliedChange, CourseChange, CourseIdentity
+from sparkth.plugins.storyboard.lib.schemas import AppliedChange, CourseChange, CourseIdentity, ResolvedProblem
 from sparkth.plugins.storyboard.lib.types import CourseFile, CreatedCourse, Storyboard, StoryboardElement
 
 logger = get_logger(__name__)
@@ -68,12 +68,14 @@ class CourseWriter:
     Attributes:
         name: The name of the plugin that publishes to the LMS.
         problem_kinds: The kinds of problem the LMS can build.
+        get_ungradable_reason_or_none: Takes a problem; returns why the LMS builds only its question, or None.
         create_course: Takes a course identity and a title; returns the created course.
         apply_changes: Takes a course key, the changes and the files they carry; returns how each change stands.
     """
 
     name: str
     problem_kinds: frozenset[ProblemKind]
+    get_ungradable_reason_or_none: Callable[[ResolvedProblem], str | None]
     create_course: Callable[[CourseIdentity, str], Awaitable[CreatedCourse]]
     apply_changes: Callable[[str, list[CourseChange], list[CourseFile]], Awaitable[list[AppliedChange]]]
 

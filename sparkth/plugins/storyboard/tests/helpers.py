@@ -11,10 +11,25 @@ from sparkth.lib.documents import create_document
 from sparkth.lib.plugins import SparkthPlugin
 from sparkth.plugins.storyboard.change_sets import create_change_set
 from sparkth.plugins.storyboard.constants import STORYBOARD_PLUGIN_NAME
-from sparkth.plugins.storyboard.enums import ChangeAction, ChangeSetKind, CourseNodeKind, ElementKind, FlagKind
-from sparkth.plugins.storyboard.lib.hooks import StoryboardReader, register_storyboard_reader
-from sparkth.plugins.storyboard.lib.schemas import CourseChange, CourseOutline, ElementReference, StoryboardFlag
-from sparkth.plugins.storyboard.lib.types import CourseFile, Storyboard, StoryboardElement, TextRun
+from sparkth.plugins.storyboard.enums import (
+    ChangeAction,
+    ChangeSetKind,
+    CourseNodeKind,
+    ElementKind,
+    FlagKind,
+    ProblemKind,
+)
+from sparkth.plugins.storyboard.lib.hooks import CourseWriter, StoryboardReader, register_storyboard_reader
+from sparkth.plugins.storyboard.lib.schemas import (
+    AppliedChange,
+    CourseChange,
+    CourseIdentity,
+    CourseOutline,
+    ElementReference,
+    ResolvedProblem,
+    StoryboardFlag,
+)
+from sparkth.plugins.storyboard.lib.types import CourseFile, CreatedCourse, Storyboard, StoryboardElement, TextRun
 from sparkth.plugins.storyboard.models import StoryboardChangeSet, StoryboardDocument
 
 COURSE_KEY = "course-v1:Edly+P101+2026"
@@ -62,6 +77,41 @@ def create_stub_reader(
         The stub reader.
     """
     return StoryboardReader(name, label, get_external_id_or_none, get_title, get_storyboard, get_course_file)
+
+
+async def create_stub_course(identity: CourseIdentity, title: str) -> CreatedCourse:
+    """Create a course in a stub LMS: the same one for every request."""
+    return CreatedCourse("course-v1:X+Y+Z", "https://studio.example.com", True)
+
+
+async def apply_stub_changes(
+    course_key: str, changes: list[CourseChange], files: list[CourseFile]
+) -> list[AppliedChange]:
+    """Apply the changes in a stub LMS: none is reported."""
+    return []
+
+
+def get_stub_ungradable_reason_or_none(problem: ResolvedProblem) -> str | None:
+    """Get no reason: the stub LMS grades every problem."""
+    return None
+
+
+def create_stub_course_writer(
+    name: str,
+    problem_kinds: frozenset[ProblemKind],
+    get_ungradable_reason_or_none: Callable[[ResolvedProblem], str | None] = get_stub_ungradable_reason_or_none,
+) -> CourseWriter:
+    """Create a course writer whose functions are stubs.
+
+    Args:
+        name: The writer's name.
+        problem_kinds: The kinds of problem the stub LMS builds.
+        get_ungradable_reason_or_none: Takes a resolved problem; returns why the stub LMS cannot grade it, or None.
+
+    Returns:
+        The stub course writer.
+    """
+    return CourseWriter(name, problem_kinds, get_ungradable_reason_or_none, create_stub_course, apply_stub_changes)
 
 
 @contextmanager

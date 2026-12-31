@@ -693,5 +693,9 @@ async def apply_openedx_changes(
 
 
 OPENEDX_COURSE_WRITER = CourseWriter(
-    OPENEDX_PLUGIN_NAME, frozenset(ProblemKind), create_openedx_course, apply_openedx_changes
+    OPENEDX_PLUGIN_NAME,
+    frozenset(ProblemKind),
+    get_ungradable_reason_or_none,
+    create_openedx_course,
+    apply_openedx_changes,
 )

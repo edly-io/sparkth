@@ -38,6 +38,7 @@ from sparkth.plugins.storyboard.lib.schemas import (
     CourseChange,
     CourseIdentity,
     NodeSchedule,
+    ResolvedAnswer,
     ResolvedAssignmentType,
     ResolvedCourseDetails,
     ResolvedGradeCutoff,
@@ -981,6 +982,31 @@ def test_the_plugin_registers_the_open_edx_course_writer() -> None:
     assert OPENEDX_COURSE_WRITER.problem_kinds == frozenset(ProblemKind)
     assert OPENEDX_COURSE_WRITER.create_course is create_openedx_course
     assert OPENEDX_COURSE_WRITER.apply_changes is apply_openedx_changes
+
+
+def test_the_course_writer_says_why_a_numerical_problem_with_a_bad_tolerance_cannot_be_graded() -> None:
+    """FC2: the check asks the writer, so a problem the writer turns into text is never turned silently."""
+    problem = ResolvedProblem(
+        kind=ProblemKind.NUMERICAL_INPUT,
+        stem_html="<p>How many?</p>",
+        answers=[ResolvedAnswer(text="42")],
+        tolerance="a little",
+    )
+
+    reason = OPENEDX_COURSE_WRITER.get_ungradable_reason_or_none(problem)
+
+    assert reason is not None and "a little" in reason
+
+
+def test_the_course_writer_has_no_reason_for_a_problem_it_can_grade() -> None:
+    problem = ResolvedProblem(
+        kind=ProblemKind.NUMERICAL_INPUT,
+        stem_html="<p>How many?</p>",
+        answers=[ResolvedAnswer(text="42")],
+        tolerance="5%",
+    )
+
+    assert OPENEDX_COURSE_WRITER.get_ungradable_reason_or_none(problem) is None
 
 
 async def test_a_block_written_but_not_readable_says_so_and_leaves_no_incomplete_block(studio: FakeStudio) -> None:

@@ -22,9 +22,7 @@ from sparkth.plugins.storyboard.lib.hooks import (
     register_course_writer,
     register_storyboard_reader,
 )
-from sparkth.plugins.storyboard.lib.schemas import AppliedChange, CourseChange, CourseIdentity
-from sparkth.plugins.storyboard.lib.types import CourseFile, CreatedCourse
-from sparkth.plugins.storyboard.tests.helpers import create_stub_reader
+from sparkth.plugins.storyboard.tests.helpers import create_stub_course_writer, create_stub_reader
 
 pytestmark = pytest.mark.usefixtures("default_user_roles")
 
@@ -32,18 +30,8 @@ READER_NAME = "stub-reader"
 WRITER_NAME = "stub-writer"
 
 
-async def create_stub_course(identity: CourseIdentity, title: str) -> CreatedCourse:
-    return CreatedCourse("course-v1:X+Y+Z", "https://studio.example.com", True)
-
-
-async def apply_stub_changes(
-    course_key: str, changes: list[CourseChange], files: list[CourseFile]
-) -> list[AppliedChange]:
-    return []
-
-
 def _create_writer(name: str = WRITER_NAME) -> CourseWriter:
-    return CourseWriter(name, frozenset({ProblemKind.SINGLE_SELECT}), create_stub_course, apply_stub_changes)
+    return create_stub_course_writer(name, frozenset({ProblemKind.SINGLE_SELECT}))
 
 
 @pytest.fixture(autouse=True)
@@ -106,7 +94,7 @@ def test_a_writer_must_be_named_after_its_plugin() -> None:
 def test_a_different_writer_cannot_take_a_writers_name() -> None:
     first = SparkthPlugin(WRITER_NAME)
     register_course_writer(first, _create_writer())
-    different = CourseWriter(WRITER_NAME, frozenset(), create_stub_course, apply_stub_changes)
+    different = create_stub_course_writer(WRITER_NAME, frozenset())
 
     with pytest.raises(DuplicateCourseWriter, match=WRITER_NAME):
         register_course_writer(SparkthPlugin(WRITER_NAME), different)
