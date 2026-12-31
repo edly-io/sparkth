@@ -6,24 +6,21 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.models import User
 from sparkth.lib.testing import make_user, restrict_plugin_use
-from sparkth.plugins.storyboard.change_sets import create_change_set, create_storyboard_course
+from sparkth.plugins.storyboard.change_sets import create_storyboard_course
 from sparkth.plugins.storyboard.constants import COURSE_DETAILS_NODE_KEY, STORYBOARD_PLUGIN_NAME
 from sparkth.plugins.storyboard.enums import (
     AppliedChangeStatus,
     ChangeAction,
-    ChangeSetKind,
     ChangeSetStatus,
     CourseNodeKind,
-    FlagKind,
 )
-from sparkth.plugins.storyboard.lib.schemas import AppliedChange, CourseChange, StoryboardFlag
-from sparkth.plugins.storyboard.models import StoryboardChangeSet
-from sparkth.plugins.storyboard.tests.helpers import create_outline
+from sparkth.plugins.storyboard.lib.schemas import AppliedChange, CourseChange
+from sparkth.plugins.storyboard.tests.helpers import COURSE_KEY, create_stored_change_set
 
 pytestmark = pytest.mark.usefixtures("default_user_roles")
 
 URL = "/api/v1/storyboard/change-sets"
-COURSE_KEY = "course-v1:Edly+P101+2026"
+ELEMENT_TEXTS = {"12.3": "Plants make glucose."}
 
 
 @pytest.fixture
@@ -35,9 +32,9 @@ async def author(session: AsyncSession, current_user: User) -> User:
     return author
 
 
-async def create_stored_change_set(session: AsyncSession, user_id: int) -> StoryboardChangeSet:
-    """Create a proposed change set of the plants course, with one flag and the cited text of element 12.3."""
-    changes = [
+def create_route_changes() -> list[CourseChange]:
+    """Create the changes that add the course details, a section, a subsection, a unit and a text component."""
+    return [
         CourseChange(action=ChangeAction.ADD, node_key=key, kind=kind, parent_key=parent_key)
         for key, kind, parent_key in (
             (COURSE_DETAILS_NODE_KEY, CourseNodeKind.COURSE_DETAILS, None),
@@ -47,17 +44,15 @@ async def create_stored_change_set(session: AsyncSession, user_id: int) -> Story
             ("c1", CourseNodeKind.TEXT, "u1"),
         )
     ]
-    flags = [StoryboardFlag(kind=FlagKind.MISSING, message="No end date.")]
-    return await create_change_set(
-        ChangeSetKind.CREATE, create_outline(), changes, flags, {"12.3": "Plants make glucose."}, user_id, session
-    )
 
 
 @pytest.mark.usefixtures("author")
 async def test_the_owner_reads_a_change_sets_preview(
     client: AsyncClient, session: AsyncSession, current_user: User
 ) -> None:
-    change_set = await create_stored_change_set(session, cast(int, current_user.id))
+    change_set = await create_stored_change_set(
+        session, cast(int, current_user.id), changes=create_route_changes(), element_texts=ELEMENT_TEXTS
+    )
 
     response = await client.get(f"{URL}/{change_set.id}")
 
@@ -79,7 +74,9 @@ async def test_the_owner_reads_a_change_sets_preview(
 async def test_an_applied_change_set_carries_its_course_key_and_each_blocks_status(
     client: AsyncClient, session: AsyncSession, current_user: User
 ) -> None:
-    change_set = await create_stored_change_set(session, cast(int, current_user.id))
+    change_set = await create_stored_change_set(
+        session, cast(int, current_user.id), changes=create_route_changes(), element_texts=ELEMENT_TEXTS
+    )
     applied = [
         AppliedChange(node_key=key, status=status, locator=f"block-{key}", fingerprint=f"fp-{key}")
         for key, status in (
@@ -106,12 +103,47 @@ async def test_an_applied_change_set_carries_its_course_key_and_each_blocks_stat
 
 
 @pytest.mark.usefixtures("author")
+async def test_a_failed_change_of_a_partly_applied_change_set_is_reported_failed(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    change_set = await create_stored_change_set(
+        session, cast(int, current_user.id), changes=create_route_changes(), element_texts=ELEMENT_TEXTS
+    )
+    applied = [
+        AppliedChange(node_key=key, status=status, locator=f"block-{key}", fingerprint=f"fp-{key}")
+        for key, status in (
+            (COURSE_DETAILS_NODE_KEY, AppliedChangeStatus.APPLIED),
+            ("s1", AppliedChangeStatus.APPLIED),
+            ("ss1", AppliedChangeStatus.APPLIED),
+            ("u1", AppliedChangeStatus.APPLIED),
+            ("c1", AppliedChangeStatus.FAILED),
+        )
+    ]
+    await create_storyboard_course(change_set, COURSE_KEY, applied, session)
+
+    body = (await client.get(f"{URL}/{change_set.id}")).json()
+
+    assert body["status"] == ChangeSetStatus.PARTLY_APPLIED
+    assert body["block_statuses"] == {
+        COURSE_DETAILS_NODE_KEY: "applied",
+        "s1": "applied",
+        "ss1": "applied",
+        "u1": "applied",
+        "c1": "failed",
+    }
+
+
+@pytest.mark.usefixtures("author")
 async def test_another_authors_change_set_is_not_found(
     client: AsyncClient, session: AsyncSession, current_user: User
 ) -> None:
     other_id = cast(int, (await make_user(session, "other")).id)
-    own = await create_stored_change_set(session, cast(int, current_user.id))
-    others = await create_stored_change_set(session, other_id)
+    own = await create_stored_change_set(
+        session, cast(int, current_user.id), changes=create_route_changes(), element_texts=ELEMENT_TEXTS
+    )
+    others = await create_stored_change_set(
+        session, other_id, changes=create_route_changes(), element_texts=ELEMENT_TEXTS
+    )
     assert (await client.get(f"{URL}/{own.id}")).status_code == 200  # positive control: the owner reads theirs
 
     response = await client.get(f"{URL}/{others.id}")
@@ -132,7 +164,9 @@ async def test_an_unknown_change_set_is_not_found(client: AsyncClient) -> None:
 async def test_an_author_without_plugin_use_cannot_read_a_change_set(
     client: AsyncClient, session: AsyncSession, current_user: User
 ) -> None:
-    change_set = await create_stored_change_set(session, cast(int, current_user.id))
+    change_set = await create_stored_change_set(
+        session, cast(int, current_user.id), changes=create_route_changes(), element_texts=ELEMENT_TEXTS
+    )
     await restrict_plugin_use(session, None)
 
     response = await client.get(f"{URL}/{change_set.id}")
@@ -144,7 +178,9 @@ async def test_an_author_without_plugin_use_cannot_read_a_change_set(
 async def test_an_author_granted_plugin_use_for_storyboard_can_read_a_change_set(
     client: AsyncClient, session: AsyncSession, current_user: User
 ) -> None:
-    change_set = await create_stored_change_set(session, cast(int, current_user.id))
+    change_set = await create_stored_change_set(
+        session, cast(int, current_user.id), changes=create_route_changes(), element_texts=ELEMENT_TEXTS
+    )
     await restrict_plugin_use(session, STORYBOARD_PLUGIN_NAME)
 
     response = await client.get(f"{URL}/{change_set.id}")

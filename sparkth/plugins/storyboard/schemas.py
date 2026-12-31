@@ -82,7 +82,7 @@ class ChangeSetPreview(BaseModel):
         decisions: The author's decision for each change, by node key.
         destination_lms: The name of the LMS the course is built in, translated.
         course_key: The key of the storyboard course in the LMS once applied, or None.
-        block_statuses: How each created block stands, by node key; empty until the change set is applied.
+        block_statuses: How each change of this change set stands once it is applied, by node key; empty before.
     """
 
     id: int

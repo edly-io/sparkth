@@ -15,67 +15,23 @@ from sparkth.plugins.storyboard.change_sets import (
 from sparkth.plugins.storyboard.constants import COURSE_DETAILS_NODE_KEY, GRADING_POLICY_NODE_KEY
 from sparkth.plugins.storyboard.enums import (
     AppliedChangeStatus,
-    ChangeAction,
     ChangeSetKind,
     ChangeSetStatus,
-    CourseNodeKind,
-    FlagKind,
 )
 from sparkth.plugins.storyboard.exceptions import ChangeSetNotApplicable, ChangeSetNotFound
-from sparkth.plugins.storyboard.lib.schemas import AppliedChange, CourseChange, CourseOutline, StoryboardFlag
-from sparkth.plugins.storyboard.models import StoryboardChangeSet, StoryboardCourse
-from sparkth.plugins.storyboard.tests.helpers import create_outline, create_outline_data, get_first_unit
+from sparkth.plugins.storyboard.lib.schemas import AppliedChange
+from sparkth.plugins.storyboard.models import StoryboardCourse
+from sparkth.plugins.storyboard.tests.helpers import (
+    COURSE_KEY,
+    create_outline,
+    create_outline_of_two_components,
+    create_stored_change_set,
+    get_first_unit,
+)
 
 pytestmark = pytest.mark.usefixtures("default_user_roles")
 
-COURSE_KEY = "course-v1:Edly+P101+2026"
 SETTINGS_KEYS = (COURSE_DETAILS_NODE_KEY, GRADING_POLICY_NODE_KEY)
-
-
-def create_outline_of_two_components() -> CourseOutline:
-    """Create the plants outline whose unit `u1` holds the text components `c1` and `c2`."""
-    data = create_outline_data()
-    unit = get_first_unit(data)
-    unit["key"] = "u1"
-    first = unit["components"][0]
-    first["key"] = "c1"
-    unit["components"].append({**first, "key": "c2"})
-    cited_text = {"value": "Homework", "source": {"element_id": "12.5"}}
-    cited_number = {"value": 100, "source": {"element_id": "12.5"}}
-    data["grading"] = {
-        "assignment_types": [{"name": cited_text, "weight": cited_number}],
-        "cutoffs": [{"label": cited_text, "minimum": {**cited_number, "value": 50}}],
-    }
-    return create_outline(data)
-
-
-def create_changes() -> list[CourseChange]:
-    """Create the changes that add the unit `u1` and its components `c1` and `c2`."""
-    return [
-        CourseChange(action=ChangeAction.ADD, node_key="u1", kind=CourseNodeKind.UNIT),
-        CourseChange(action=ChangeAction.ADD, node_key="c1", kind=CourseNodeKind.TEXT, parent_key="u1"),
-        CourseChange(action=ChangeAction.ADD, node_key="c2", kind=CourseNodeKind.TEXT, parent_key="u1"),
-    ]
-
-
-def create_flags() -> list[StoryboardFlag]:
-    """Create one flag the author must look at."""
-    return [StoryboardFlag(kind=FlagKind.MISSING, message="No end date.")]
-
-
-async def create_stored_change_set(
-    session: AsyncSession, user_id: int, kind: ChangeSetKind = ChangeSetKind.CREATE
-) -> StoryboardChangeSet:
-    """Create a proposed change set of the two-component outline for the user."""
-    return await create_change_set(
-        kind,
-        create_outline_of_two_components(),
-        create_changes(),
-        create_flags(),
-        {"12.5": "Plants make glucose."},
-        user_id,
-        session,
-    )
 
 
 def create_applied(statuses: dict[str, AppliedChangeStatus]) -> list[AppliedChange]:

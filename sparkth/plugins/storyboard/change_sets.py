@@ -70,18 +70,16 @@ async def get_change_set_or_raise(change_set_id: int, user_id: int, session: Asy
     return change_set
 
 
-async def get_storyboard_course_or_none(course_id: int | None, session: AsyncSession) -> StoryboardCourse | None:
+async def get_storyboard_course_or_none(course_id: int, session: AsyncSession) -> StoryboardCourse | None:
     """Get a storyboard course.
 
     Args:
-        course_id: The course's id, or None.
+        course_id: The course's id.
         session: The database session.
 
     Returns:
-        The storyboard course, or None when the id is None or no such course exists.
+        The storyboard course, or None when no such course exists.
     """
-    if course_id is None:
-        return None
     return await session.get(StoryboardCourse, course_id)
 
 

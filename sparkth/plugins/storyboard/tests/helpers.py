@@ -9,12 +9,15 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.documents import create_document
 from sparkth.lib.plugins import SparkthPlugin
+from sparkth.plugins.storyboard.change_sets import create_change_set
 from sparkth.plugins.storyboard.constants import STORYBOARD_PLUGIN_NAME
-from sparkth.plugins.storyboard.enums import ElementKind
+from sparkth.plugins.storyboard.enums import ChangeAction, ChangeSetKind, CourseNodeKind, ElementKind, FlagKind
 from sparkth.plugins.storyboard.lib.hooks import StoryboardReader, register_storyboard_reader
-from sparkth.plugins.storyboard.lib.schemas import CourseOutline, ElementReference
+from sparkth.plugins.storyboard.lib.schemas import CourseChange, CourseOutline, ElementReference, StoryboardFlag
 from sparkth.plugins.storyboard.lib.types import CourseFile, Storyboard, StoryboardElement, TextRun
-from sparkth.plugins.storyboard.models import StoryboardDocument
+from sparkth.plugins.storyboard.models import StoryboardChangeSet, StoryboardDocument
+
+COURSE_KEY = "course-v1:Edly+P101+2026"
 
 
 def get_stub_external_id(link: str) -> str | None:
@@ -320,3 +323,64 @@ async def create_attached_document(
         )
     await session.commit()
     return document_id
+
+
+def create_outline_of_two_components() -> CourseOutline:
+    """Create the plants outline whose unit `u1` holds the text components `c1` and `c2`."""
+    data = create_outline_data()
+    unit = get_first_unit(data)
+    unit["key"] = "u1"
+    first = unit["components"][0]
+    first["key"] = "c1"
+    unit["components"].append({**first, "key": "c2"})
+    cited_text = {"value": "Homework", "source": {"element_id": "12.5"}}
+    cited_number = {"value": 100, "source": {"element_id": "12.5"}}
+    data["grading"] = {
+        "assignment_types": [{"name": cited_text, "weight": cited_number}],
+        "cutoffs": [{"label": cited_text, "minimum": {**cited_number, "value": 50}}],
+    }
+    return create_outline(data)
+
+
+def create_changes() -> list[CourseChange]:
+    """Create the changes that add the unit `u1` and its components `c1` and `c2`."""
+    return [
+        CourseChange(action=ChangeAction.ADD, node_key="u1", kind=CourseNodeKind.UNIT),
+        CourseChange(action=ChangeAction.ADD, node_key="c1", kind=CourseNodeKind.TEXT, parent_key="u1"),
+        CourseChange(action=ChangeAction.ADD, node_key="c2", kind=CourseNodeKind.TEXT, parent_key="u1"),
+    ]
+
+
+def create_flags() -> list[StoryboardFlag]:
+    """Create one flag the author must look at."""
+    return [StoryboardFlag(kind=FlagKind.MISSING, message="No end date.")]
+
+
+async def create_stored_change_set(
+    session: AsyncSession,
+    user_id: int,
+    kind: ChangeSetKind = ChangeSetKind.CREATE,
+    changes: list[CourseChange] | None = None,
+    element_texts: dict[str, str] | None = None,
+) -> StoryboardChangeSet:
+    """Create a proposed change set of the two-component outline for the user.
+
+    Args:
+        session: The database session; it is committed.
+        user_id: The author.
+        kind: Whether the changes create a course or update one.
+        changes: The proposed changes; the ones that add the unit `u1` and its components when None.
+        element_texts: The cited element texts; the text of element `12.5` when None.
+
+    Returns:
+        The saved change set.
+    """
+    return await create_change_set(
+        kind,
+        create_outline_of_two_components(),
+        create_changes() if changes is None else changes,
+        create_flags(),
+        {"12.5": "Plants make glucose."} if element_texts is None else element_texts,
+        user_id,
+        session,
+    )
