@@ -54,3 +54,9 @@ async def get_user(user_id: int, session: AsyncSession) -> User:
     if user is None or user.is_deleted:
         raise UserNotFound(user_id)
     return user
+
+
+async def get_user_by_username(username: str, session: AsyncSession) -> User | None:
+    """Return the user with this username, or ``None`` when no user has it."""
+    result = await session.exec(select(User).where(User.username == username))
+    return result.one_or_none()
