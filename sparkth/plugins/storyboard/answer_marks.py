@@ -30,9 +30,9 @@ _TICKS = ("✓", "✔", "☑", "✅")
 _AFTER_TICK = re.compile(r"^[\s\ufe0e\ufe0f]+")
 
 # What a choice ends with when the author ticks it: a tick, alone or in round or square brackets, with the space before
-# it and any punctuation after it.
+# it, and the punctuation after it, which is the ``tail`` and is not part of the tick.
 _TRAILING_TICK = re.compile(
-    rf"[\s\ufe0e\ufe0f]*(?:[(\[]\s*[{''.join(_TICKS)}][\ufe0e\ufe0f]?\s*[)\]]|(?P<bare>[{''.join(_TICKS)}][\ufe0e\ufe0f]?))\W*$"
+    rf"[\s\ufe0e\ufe0f]*(?:[(\[]\s*[{''.join(_TICKS)}][\ufe0e\ufe0f]?\s*[)\]]|(?P<bare>[{''.join(_TICKS)}][\ufe0e\ufe0f]?))(?P<tail>\W*)$"
 )
 
 # The mark of a choice that starts or ends with a tick.
@@ -393,16 +393,20 @@ def _get_runs_without_trailing_tick(runs: tuple[TextRun, ...]) -> tuple[TextRun,
         runs: The runs.
 
     Returns:
-        The runs cut where the tick starts; a run left empty is dropped and every style stays.
+        The runs with the tick cut out; the punctuation after it stays, and so does every style. A run left empty is
+        dropped, and whitespace alone after the tick goes with it.
     """
     match = _get_trailing_tick_or_none("".join(run.text for run in runs))
     if match is None:
         return runs
+    start = match.start()
+    end = match.start("tail") if match["tail"].strip() else match.end()
     kept: list[TextRun] = []
     position = 0
     for run in runs:
-        if position < match.start():
-            kept.append(replace(run, text=run.text[: match.start() - position]))
+        text = run.text[: max(0, start - position)] + run.text[max(0, end - position) :]
+        if text:
+            kept.append(replace(run, text=text))
         position += len(run.text)
     return tuple(kept)
 

@@ -418,14 +418,17 @@ def test_a_cell_without_its_tick_loses_it_from_its_paragraph() -> None:
         ("Oxygen (✓)", "Oxygen"),
         ("Oxygen [✔️]  ", "Oxygen"),
         ("Oxygen✓", "Oxygen"),
-        ("Oxygen ✓.", "Oxygen"),
-        ("Oxygen (✓).", "Oxygen"),
+        ("Oxygen ✓.", "Oxygen."),
+        ("Oxygen (✓)!", "Oxygen!"),
+        ("Oxygen ✓!?", "Oxygen!?"),
+        ("Oxygen ✓ 😀", "Oxygen 😀"),
+        ("H₂O ✓…", "H₂O…"),
         ("Oxygen \u2714\ufe0e", "Oxygen"),
         ("Oxygen ( ✓", "Oxygen ( ✓"),
     ],
 )
 def test_an_element_without_its_trailing_tick_keeps_the_text_before_it(text: str, expected: str) -> None:
-    """R30, FC1: the tick, its brackets and the space before it go; the text before it is as written."""
+    """R30, FC1: the tick, its brackets and the space before it go; the text around it is as written."""
     element = create_element("1.1", text)
 
     stripped = get_element_without_tick(create_reference("1.1"), _create_elements_by_id(element), "1.1#0")
@@ -439,6 +442,15 @@ def test_an_element_without_its_trailing_tick_keeps_the_styles_of_its_runs() -> 
     stripped = get_element_without_tick(create_reference("1.1"), _create_elements_by_id(element), "1.1#0")
 
     assert stripped.runs == (TextRun("Car", bold=True), TextRun("bon", italic=True))
+
+
+def test_the_punctuation_after_a_trailing_tick_keeps_its_style() -> None:
+    """R30: the full stop after the tick is the author's text, so it stays, in the run it was written in."""
+    element = create_element("1.1", runs=(TextRun("Oxygen ✓"), TextRun(".", bold=True)))
+
+    stripped = get_element_without_tick(create_reference("1.1"), _create_elements_by_id(element), "1.1#0")
+
+    assert stripped.runs == (TextRun("Oxygen"), TextRun(".", bold=True))
 
 
 def test_a_trailing_tick_split_over_runs_loses_every_run_of_it() -> None:
