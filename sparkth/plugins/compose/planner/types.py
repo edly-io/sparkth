@@ -53,7 +53,7 @@ class StepResult:
     """What an agent replied in a step, and how the step stands.
 
     Attributes:
-        reply: The agent's whole reply, or a summary of the sections it selected. Empty when it gave none.
+        reply: The agent's whole reply. Empty when it gave none or returned the message to the planner.
         outcome: How the step stands.
         agent_proposed_call: The call that waits for the author's approval, or None.
     """

@@ -432,7 +432,7 @@ class _TurnText:
         return ["\n\n", *texts] if texts and self._shown else texts
 
 
-def build_turn_agent(
+def create_turn_agent(
     llm: BaseChatModel,
     tools: Sequence[BaseTool],
     system_prompt: str,
@@ -440,26 +440,31 @@ def build_turn_agent(
     *,
     name: str,
     context: Context,
-    structured_reply_schema: type[BaseModel] | None = None,
     approved_call: AgentProposedCall | None = None,
     on_tool_finished: OnToolFinished | None = None,
 ) -> CompiledStateGraph[Any, AuditModelInfo, Any, Any]:
-    """Build the agent ``name`` that runs a turn's tool calls, led by ``system_prompt``.
+    """Create an agent that answers in one or more steps of a turn, running its tool calls one at a time.
 
-    Calls run one at a time, in the order the model listed them, and each reports its start and
-    end on the agent's stream (see :func:`_chat_tool_call`). Calls past ``max_tool_executions``
-    are blocked and the model is told to answer instead; a model that asks for tools again after
-    that ends the turn with a notice instead of an answer (see :func:`_end_after_a_block`). The
-    run's context is the :class:`AuditModelInfo` of the model the turn runs on. With
-    ``structured_reply_schema``, the agent ends with a structured reply of that shape. Each of its
-    model calls reads ``context`` on its last user message. Next to ``tools``, an agent without a
-    structured reply can report its step's outcome and return the author's message to the planner.
-    The run ends at the agent's first call to a tool that requires approval, and the calls after it in
-    the same reply are left out. ``approved_call`` is the call the author approved. It runs once, before
-    the model is first asked.
+    How the agent runs its tool calls:
+
+    - The calls of a reply run in the order the model listed them. Each call the author sees reports its start and end.
+    - Calls past ``max_tool_executions`` are blocked, and the model is told to answer instead.
+    - A model that asks for tools again after that ends the agent's run with a notice instead of an answer.
+    - The first call that still needs approval is not run and ends the run. Later calls in its reply are left out.
 
     Args:
+        llm: The model the agent runs on.
+        tools: The agent's own tools. The agent can also report its step's outcome and return the author's message to
+            the planner.
+        system_prompt: The agent's instructions.
+        max_tool_executions: The most tool calls the agent may make in one step.
+        name: The agent's name.
+        context: What each of the agent's model calls reads on its last user message.
+        approved_call: The call the author approved, or None. It runs once, before the model is first asked.
         on_tool_finished: Called after each tool call with the tool's name and its failure, if any. None calls nothing.
+
+    Returns:
+        The agent. Its run takes the identity of the model the turn runs on, for the audit log.
     """
     limiter = ToolCallLimitMiddleware(run_limit=max_tool_executions, exit_behavior="continue")
     # The hook is listed after the limiter so that it runs first for each reply.
@@ -489,11 +494,9 @@ def build_turn_agent(
     ]
     return create_agent(
         llm,
-        # An agent with a structured reply ends its step by giving that reply, so it gets no other way to end.
-        [*tools] if structured_reply_schema is not None else [*tools, *STEP_CALLBACKS],
+        [*tools, *STEP_CALLBACKS],
         system_prompt=system_prompt,
         middleware=middleware,
-        response_format=structured_reply_schema,
         context_schema=AuditModelInfo,
         name=name,
     )
@@ -532,14 +535,13 @@ def _planner_for_turn(
         [
             AgentGraph(
                 agent,
-                build_turn_agent(
+                create_turn_agent(
                     agent_llm,
                     [convert_mcp_to_langchain_tool(tool) for tool in agent.tools],
                     render_system_prompt(agent),
                     max_tool_executions,
                     name=agent.name,
                     context=planner_setup.context,
-                    structured_reply_schema=agent.structured_reply.schema if agent.structured_reply else None,
                     approved_call=(
                         planner_setup.approved_call if agent.name == planner_setup.agent_in_progress else None
                     ),
@@ -611,13 +613,10 @@ async def _stream_turn_events(
 
         Some text is never sent as a ``token``:
 
-        - The text of an agent with a ``structured_reply``. Its tool calls are still sent.
         - What an agent writes before it tries again after a failed tool call.
         - The planner's text when an agent wrote last, or when the same message calls a tool.
     """
     planner = _planner_for_turn(planner_setup, provider, max_tool_executions)
-    # A structured reply is data for later steps, so the author never sees it.
-    agents_with_hidden_output = {agent.name for agent in planner_setup.agents if agent.structured_reply}
     stream = _stream_planner(planner, messages, provider)
     turn_text = _TurnText()
     async with aclosing(stream):
@@ -635,10 +634,7 @@ async def _stream_turn_events(
             elif mode == "updates":
                 for node, update in chunk.items():
                     if namespace and node == "model":
-                        # A structured reply's update also holds the tool message that returns it.
                         for reply in (update or {}).get("messages", []):
-                            if not isinstance(reply, AIMessage):
-                                continue
                             for token in turn_text.agent_message_ended(reply):
                                 yield {"type": TurnEventType.TOKEN, "content": token}
                     for event in _update_events(node, update, max_tool_executions):
@@ -646,9 +642,6 @@ async def _stream_turn_events(
             else:
                 message, metadata = chunk
                 if namespace:
-                    # A structured reply never shows, only its agent's tool calls.
-                    if metadata.get("lc_agent_name") in agents_with_hidden_output:
-                        continue
                     for token in turn_text.agent_text(message):
                         yield {"type": TurnEventType.TOKEN, "content": token}
                 elif isinstance(message, ToolMessage):
