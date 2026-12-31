@@ -2190,6 +2190,7 @@ export interface components {
          *
          *     - A peer step needs both numbers, whole and at least 1, with must_grade at least must_be_graded_by.
          *     - A self or staff step has neither number.
+         *     - A staff step has no start or due, because staff grade at any time.
          *
          *     Attributes:
          *         kind: Who assesses the response.
@@ -2200,7 +2201,7 @@ export interface components {
          *         due: When the step is due.
          */
         AssessmentStep: {
-            /** @description When the step is due, when the storyboard says so. */
+            /** @description Only for peer and self: when the step is due, when the storyboard says so. */
             due?: components["schemas"]["CitedDate"] | null;
             /** @description Who assesses the response: peer, self or staff. */
             kind: components["schemas"]["AssessmentStepKind"];
@@ -2210,7 +2211,7 @@ export interface components {
             must_grade?: components["schemas"]["CitedNumber"] | null;
             /** @description The element that says who assesses the response. */
             source: components["schemas"]["ElementReference"];
-            /** @description When the step opens, when the storyboard says so. */
+            /** @description Only for peer and self: when the step opens, when the storyboard says so. */
             start?: components["schemas"]["CitedDate"] | null;
         };
         /**

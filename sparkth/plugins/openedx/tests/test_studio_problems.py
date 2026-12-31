@@ -295,8 +295,24 @@ def test_a_drag_and_drop_problem_has_no_olx() -> None:
         get_problem_olx(problem)
 
 
-def test_every_kind_but_drag_and_drop_builds_olx() -> None:
-    assert OLX_PROBLEM_KINDS == set(ProblemKind) - {ProblemKind.DRAG_AND_DROP}
+def test_an_open_response_problem_has_no_olx() -> None:
+    """FC5: the guard refuses a kind with no OLX, so the writer never reaches a missing builder."""
+    problem = create_problem(ProblemKind.OPEN_RESPONSE)
+
+    assert ProblemKind.OPEN_RESPONSE not in OLX_PROBLEM_KINDS
+    with pytest.raises(ProblemNotBuilt) as raised:
+        get_problem_olx(problem)
+    assert "has no problem OLX" in str(raised.value)
+
+
+def test_only_the_select_dropdown_and_input_kinds_build_olx() -> None:
+    assert OLX_PROBLEM_KINDS == {
+        ProblemKind.SINGLE_SELECT,
+        ProblemKind.MULTIPLE_SELECT,
+        ProblemKind.DROPDOWN,
+        ProblemKind.TEXT_INPUT,
+        ProblemKind.NUMERICAL_INPUT,
+    }
 
 
 @pytest.mark.parametrize(

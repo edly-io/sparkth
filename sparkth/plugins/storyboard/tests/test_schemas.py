@@ -737,6 +737,27 @@ def test_a_peer_step_keeps_equal_whole_numbers() -> None:
     assert spec.steps[0].must_grade is not None
 
 
+def _create_cited_date(value: str = "2026-07-20") -> dict[str, Any]:
+    return _create_cited(value)
+
+
+@pytest.mark.parametrize("field", ["start", "due"])
+def test_a_staff_step_refuses_a_start_or_a_due_date(field: str) -> None:
+    """FC7: ORA has no schedule for a staff step and course staff skip every date, so a date there would mislead."""
+    refusal = _get_open_response_refusal(steps=[_create_open_response_step("staff", **{field: _create_cited_date()})])
+
+    assert "a staff step has no start or due" in refusal
+
+
+@pytest.mark.parametrize("field", ["start", "due"])
+def test_a_self_step_keeps_its_start_and_due_dates(field: str) -> None:
+    """The positive control of the test above: the same dates on a self step are valid."""
+    step = _create_open_response_step("self", **{field: _create_cited_date()})
+    spec = OpenResponseSpec.model_validate(_create_open_response(steps=[step]))
+
+    assert getattr(spec.steps[0], field) is not None
+
+
 @pytest.mark.parametrize("kind", ["self", "staff"])
 def test_a_self_or_staff_step_refuses_peer_numbers(kind: str) -> None:
     refusal = _get_open_response_refusal(steps=[_create_open_response_step(kind, must_grade=_create_cited(2))])

@@ -432,6 +432,7 @@ class AssessmentStep(BaseModel):
 
     - A peer step needs both numbers, whole and at least 1, with must_grade at least must_be_graded_by.
     - A self or staff step has neither number.
+    - A staff step has no start or due, because staff grade at any time.
 
     Attributes:
         kind: Who assesses the response.
@@ -455,19 +456,25 @@ class AssessmentStep(BaseModel):
         default=None,
         description="Only for peer: how many peers assess a learner's response, a whole number of at least 1.",
     )
-    start: CitedDate | None = Field(default=None, description="When the step opens, when the storyboard says so.")
-    due: CitedDate | None = Field(default=None, description="When the step is due, when the storyboard says so.")
+    start: CitedDate | None = Field(
+        default=None, description="Only for peer and self: when the step opens, when the storyboard says so."
+    )
+    due: CitedDate | None = Field(
+        default=None, description="Only for peer and self: when the step is due, when the storyboard says so."
+    )
 
     @model_validator(mode="after")
-    def _check_numbers(self) -> Self:
-        """Check that a peer step has both numbers in range and any other step has none.
+    def _check_fits_kind(self) -> Self:
+        """Check that a peer step has both numbers in range, any other step has none, and a staff step has no dates.
 
         Returns:
             The step, unchanged.
 
         Raises:
-            ValueError: The numbers do not fit the kind, are fractional or below 1, or are out of order.
+            ValueError: The numbers or dates do not fit the kind, or the numbers are fractional, below 1 or reversed.
         """
+        if self.kind == AssessmentStepKind.STAFF and (self.start is not None or self.due is not None):
+            raise ValueError("a staff step has no start or due")
         must_grade, must_be_graded_by = self.must_grade, self.must_be_graded_by
         if self.kind != AssessmentStepKind.PEER:
             if must_grade is not None or must_be_graded_by is not None:

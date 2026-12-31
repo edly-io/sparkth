@@ -15,8 +15,16 @@ from sparkth.plugins.openedx.exceptions import ProblemNotBuilt
 from sparkth.plugins.storyboard.lib import ProblemKind, ShowAnswerRule
 from sparkth.plugins.storyboard.lib.schemas import ResolvedOption, ResolvedProblem
 
-# The kinds that become problem OLX; drag and drop is a separate XBlock with fields of its own.
-OLX_PROBLEM_KINDS = frozenset(kind for kind in ProblemKind if kind != ProblemKind.DRAG_AND_DROP)
+# The kinds that become problem OLX; drag and drop and open response are separate XBlocks with fields of their own.
+OLX_PROBLEM_KINDS = frozenset(
+    {
+        ProblemKind.SINGLE_SELECT,
+        ProblemKind.MULTIPLE_SELECT,
+        ProblemKind.DROPDOWN,
+        ProblemKind.TEXT_INPUT,
+        ProblemKind.NUMERICAL_INPUT,
+    }
+)
 
 # Studio's value of each rule for when a problem shows its answer.
 SHOW_ANSWER_VALUES: dict[ShowAnswerRule, str] = {
