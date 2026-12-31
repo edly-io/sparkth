@@ -21,7 +21,7 @@ from sparkth.plugins.storyboard.change_sets import (
     set_change_set_status,
 )
 from sparkth.plugins.storyboard.changes import get_create_changes
-from sparkth.plugins.storyboard.constants import MISSING_COURSE_IDENTITY_REPLY
+from sparkth.plugins.storyboard.constants import LINK_TEXT_COLOR, MISSING_COURSE_IDENTITY_REPLY
 from sparkth.plugins.storyboard.enums import (
     AppliedChangeStatus,
     ChangeSetKind,
@@ -80,26 +80,28 @@ def get_lms_name(writer_name: str) -> str:
 def _get_run_text(run: TextRun) -> str:
     """Get a run's text with its formatting marked up.
 
-    The text is wrapped, innermost first, in italic, bold, underline, text colour, highlight and link.
+    The text is wrapped, innermost first, in italic, bold, underline, text colour, highlight and link. A link's own
+    underline and blue text colour are left unmarked, because Google Docs stores them on every link.
 
     Args:
         run: The run.
 
     Returns:
         The text, as `*italic*`, `**bold**`, `[underlined]…[/underlined]`, `[colour #rrggbb]…[/colour]`,
-        `[highlighted]…[/highlighted]` or `[text](url)` where the run has them.
+        `[highlight #rrggbb]…[/highlight]` or `[text](url)` where the run has them.
     """
+    is_link = run.link is not None
     text = run.text
     if run.italic:
         text = f"*{text}*"
     if run.bold:
         text = f"**{text}**"
-    if run.underline:
+    if run.underline and not is_link:
         text = f"[underlined]{text}[/underlined]"
-    if run.text_color is not None:
+    if run.text_color is not None and not (is_link and run.text_color == LINK_TEXT_COLOR):
         text = f"[colour {run.text_color}]{text}[/colour]"
     if run.highlight_color is not None:
-        text = f"[highlighted]{text}[/highlighted]"
+        text = f"[highlight {run.highlight_color}]{text}[/highlight]"
     if run.link is not None:
         text = f"[{text}]({run.link})"
     return text

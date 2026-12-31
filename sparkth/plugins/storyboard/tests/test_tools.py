@@ -281,8 +281,38 @@ async def test_reading_marks_up_highlight_colour_and_underline(session: AsyncSes
 
     lines = (await storyboard_read_documents([document_id])).splitlines()
 
-    marked = "[highlighted][colour #ff0000][underlined]**Paris**[/underlined][/colour][/highlighted]"
+    marked = "[highlight #ffff00][colour #ff0000][underlined]**Paris**[/underlined][/colour][/highlight]"
     assert f"[{document_id}.7] paragraph: {marked} is [red]" in lines
+
+
+@pytest.mark.usefixtures("stub_reader", "course_writer")
+async def test_reading_marks_a_highlight_with_its_colour(session: AsyncSession, source: StubSource) -> None:
+    """FC6: two colours of highlight are two marks, so the listing names the colour the check compares."""
+    document_id = await attach_storyboard(session)
+    source.extra_elements = (
+        create_element(f"{document_id}.7", runs=(TextRun("Paris", highlight_color="#ffff00"),)),
+        create_element(f"{document_id}.8", runs=(TextRun("Rome", highlight_color="#00ff00"),)),
+    )
+
+    lines = (await storyboard_read_documents([document_id])).splitlines()
+
+    assert f"[{document_id}.7] paragraph: [highlight #ffff00]Paris[/highlight]" in lines
+    assert f"[{document_id}.8] paragraph: [highlight #00ff00]Rome[/highlight]" in lines
+
+
+@pytest.mark.usefixtures("stub_reader", "course_writer")
+async def test_reading_does_not_mark_the_default_style_of_a_link(session: AsyncSession, source: StubSource) -> None:
+    """FC6: Google Docs stores underline and the blue link colour on every link, so they mark no answer."""
+    document_id = await attach_storyboard(session)
+    docs_link = TextRun("docs", link="https://d.io", underline=True, text_color="#1155cc")
+    marked_link = TextRun("map", link="https://d.io", underline=True, text_color="#1155cc", highlight_color="#ffff00")
+    red_link = TextRun("red", link="https://d.io", underline=True, text_color="#ff0000")
+    source.extra_elements = (create_element(f"{document_id}.7", runs=(docs_link, marked_link, red_link)),)
+
+    lines = (await storyboard_read_documents([document_id])).splitlines()
+
+    expected = "[docs](https://d.io)[[highlight #ffff00]map[/highlight]](https://d.io)[[colour #ff0000]red[/colour]](https://d.io)"
+    assert f"[{document_id}.7] paragraph: {expected}" in lines
 
 
 @pytest.mark.usefixtures("stub_reader")
