@@ -473,8 +473,9 @@ class TestHandOff:
         assert "response_format" not in model.bound[0]
         assert model.bound[0]["tool_choice"] == "any"
 
-    async def test_a_native_structured_reply_that_cannot_be_read_has_failed_the_step(self) -> None:
-        model = ScriptedChatModel(messages=iter([AIMessage("I found nothing.")]))
+    async def test_a_native_structured_reply_that_keeps_being_unreadable_ends_the_step_failed(self) -> None:
+        """The model is asked a bounded number of times, however long it keeps giving a reply that cannot be read."""
+        model = RecordingChatModel(messages=repeat(AIMessage("I found nothing.")))
         graph = _create_picking_agent_graph(AgentStructuredReply(Picked), model, native=True)
         planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
 
@@ -483,6 +484,58 @@ class TestHandOff:
         result = next(m for m in messages if isinstance(m, ToolMessage))
         assert result.artifact == StepResult("", StepOutcome.FAILED, reply_is_data=True)
         assert result.text == f"{STEP_FAILED_NOTE}\n"
+        assert len(model.seen) == MAX_STRUCTURED_REPLY_ATTEMPTS
+
+    async def test_a_native_structured_reply_that_cannot_be_read_is_asked_for_again(self) -> None:
+        """The grammar cannot enforce every rule of the schema, so a reply that breaks one gets another try."""
+        invalid = AIMessage('{"sections": "1.2-7731"}')
+        model = RecordingChatModel(messages=iter([invalid, invalid, create_native_picked_message()]))
+        graph = _create_picking_agent_graph(AgentStructuredReply(Picked), model, native=True)
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
+
+        messages = await _run(planner_model, graph)
+
+        result = next(m for m in messages if isinstance(m, ToolMessage))
+        assert result.artifact == StepResult('{"sections":["1.2"]}', StepOutcome.FINISHED, reply_is_data=True)
+        assert len(model.seen) == MAX_STRUCTURED_REPLY_ATTEMPTS
+
+    async def test_a_native_structured_reply_is_asked_for_again_with_where_it_was_not_valid_and_never_its_value(
+        self,
+    ) -> None:
+        invalid = AIMessage('{"sections": "1.2-7731"}')
+        model = RecordingChatModel(messages=iter([invalid, create_native_picked_message()]))
+        graph = _create_picking_agent_graph(AgentStructuredReply(Picked), model, native=True)
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
+
+        await _run(planner_model, graph)
+
+        retried = model.seen[1]
+        assert retried[-2] == invalid
+        assert isinstance(retried[-1], HumanMessage)
+        assert "sections" in retried[-1].text
+        assert "7731" not in retried[-1].text
+        assert len(model.seen[0]) == len(retried) - 2
+
+    async def test_a_native_structured_reply_that_is_not_json_is_asked_for_again(self) -> None:
+        model = RecordingChatModel(messages=iter([AIMessage("I found nothing."), create_native_picked_message()]))
+        graph = _create_picking_agent_graph(AgentStructuredReply(Picked), model, native=True)
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
+
+        messages = await _run(planner_model, graph)
+
+        result = next(m for m in messages if isinstance(m, ToolMessage))
+        assert result.artifact == StepResult('{"sections":["1.2"]}', StepOutcome.FINISHED, reply_is_data=True)
+        assert "JSON" in model.seen[1][-1].text
+
+    async def test_the_reply_that_was_not_valid_is_not_part_of_the_agents_conversation(self) -> None:
+        model = RecordingChatModel(messages=iter([AIMessage("I found nothing."), create_native_picked_message()]))
+        graph = _create_picking_agent_graph(AgentStructuredReply(Picked), model, native=True)
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
+
+        messages = await _run(planner_model, graph)
+
+        result = next(m for m in messages if isinstance(m, ToolMessage))
+        assert result.text == _step('{"sections":["1.2"]}')
 
     async def test_a_structured_reply_that_keeps_failing_validation_ends_the_step_failed(self) -> None:
         """The model is asked a bounded number of times, however long it keeps giving a reply that is not valid."""

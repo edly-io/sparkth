@@ -110,6 +110,13 @@ MAX_STEPS_PER_TURN = 5
 # How many times an agent's model is asked for its structured reply when each reply it gives is not valid.
 MAX_STRUCTURED_REPLY_ATTEMPTS = 3
 
+# What an agent's model reads when its native structured reply broke a rule of the schema, with where and why but
+# never the values it sent.
+STRUCTURED_REPLY_INVALID_NOTE = "Your last reply was not a valid structured reply: {errors}. Reply again, fixing that."
+
+# What an agent's model reads when its native structured reply was not JSON.
+STRUCTURED_REPLY_NOT_JSON_NOTE = "Your last reply was not JSON that fits the structured reply. Reply again with JSON."
+
 # How many steps a plan may have. Steps past a message's limit run in a later message, once the author asks to continue.
 MAX_PLAN_STEPS = 10
 

@@ -16,6 +16,7 @@ from langchain.agents.middleware import (
     ToolCallRequest,
     after_model,
     before_model,
+    wrap_model_call,
     wrap_tool_call,
 )
 from langchain.agents.middleware.tool_call_limit import ToolCallLimitState
@@ -533,21 +534,25 @@ def _create_response_format(
 def _create_structured_reply_middleware(
     structured_reply_schema: type[BaseModel] | None, is_native: bool
 ) -> list[AgentMiddleware[Any, Any, Any]]:
-    """Create the middleware that ends an agent's run without a structured reply, when the model's replies are
-    not valid.
+    """Create the middleware that handles the model's replies that are not valid structured replies.
 
     Args:
         structured_reply_schema: The shape of the agent's structured reply, if it has one.
         is_native: Whether the provider gives the structured reply natively as text, instead of by a tool call.
 
     Returns:
-        A hook that keeps the run from raising on a reply that cannot be read, for a native reply. A hook that
-        ends the run after too many invalid replies, for a tool call reply. None for an agent without one.
+        - A native reply: a hook that asks the model again for a reply that cannot be read, and ends the run without
+          a structured reply once the attempts are used up.
+        - A tool call reply: a hook that ends the run after too many invalid replies.
+        - An agent without a structured reply: no middleware.
     """
     if structured_reply_schema is None:
         return []
     if is_native:
-        return [keep_an_unreadable_structured_reply]
+        asker = wrap_model_call(name="keep_an_unreadable_structured_reply")(
+            partial(keep_an_unreadable_structured_reply, MAX_STRUCTURED_REPLY_ATTEMPTS)
+        )
+        return [asker]
     tool_name = get_structured_reply_tool_name(structured_reply_schema)
     ender = after_model(can_jump_to=["end"], name="end_after_invalid_structured_replies")(
         partial(end_after_invalid_structured_replies, tool_name, MAX_STRUCTURED_REPLY_ATTEMPTS)

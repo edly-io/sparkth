@@ -769,7 +769,7 @@ async def test_a_native_structured_reply_after_a_failed_tool_call_leaves_the_ste
 async def test_a_native_structured_reply_that_cannot_be_read_ends_the_turn_with_a_notice(
     stream: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    provider = _provider(ScriptedChatModel(messages=iter([AIMessage("I found nothing.")])), monkeypatch)
+    provider = _provider(ScriptedChatModel(messages=repeat(AIMessage("I found nothing."))), monkeypatch)
     planner = _create_picking_planner()
 
     if stream:
