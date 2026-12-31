@@ -32,54 +32,8 @@ The REST API is served interactively by the running backend at `/docs` (Swagger)
 
 ## Development
 
-### Prerequisites
-
-- Python 3.14
-- [uv](https://docs.astral.sh/uv/)
-- [bun](https://bun.sh/)
-
-### Setup
-
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/edly-io/sparkth.git
-   cd sparkth
-   ```
-
-2. Install backend and frontend dependencies:
-   ```bash
-   make backend.install.dev
-   make frontend.install.dev
-   ```
-
-3. Install git hooks:
-   ```bash
-   make backend.install.dev.githooks
-   ```
-
-### Running the app
-
-Start dependent services:
-
-    make services.up
-
-Apply migrations:
-
-    make migrations
-
-Start backend service:
-
-    make backend.up.dev
-
-In a separate terminal, start the frontend service (with hot-reload):
-
-    make frontend.up.dev
-
-Access the app at http://localhost:3000.
-
-`.env` is committed with working dev defaults and works out of the box.
-For sensitive credentials (Google OAuth, Slack), create a `.env.local` file — see the comments inside `.env` for the variables to add there. `.env.local` takes precedence over `.env`.
-
+To run Sparkth on your machine, follow the [setup guide](docs/guides/setup.md). It covers what to install, how to
+start the backend and the frontend, and how to create your first user.
 
 ### End-to-end tests
 
@@ -363,7 +317,7 @@ leaving an audit event of its own behind (`make cli -- audit --help`):
 Analytics events are validated against **versioned schemas** before they are stored. Each
 schema is a self-describing `AnalyticsEventSchema` subclass that declares its own
 `event_type` string and integer `version`, and is registered on the **`ANALYTICS_EVENTS`**
-hook — the single source of truth the emission gateway resolves against. This mirrors the
+hook, which is where Explore reads its list of events from. This mirrors the
 permission vocabulary above: declare in code at import time, no separate store and no startup
 drain. Import everything from `sparkth.lib.analytics`, never from `sparkth.core.analytics.*` directly.
 
@@ -390,45 +344,36 @@ register_event_schema(self, CourseCompleted)
 ```
 
 `register_event_schema` enforces three guards at import time, so a misconfigured plugin fails
-fast at startup instead of at first emit:
+fast at startup instead of when the first event is created:
 
 - **Namespace** — `event_type` must be prefixed with the plugin's name, else
   `EventNamespaceError`. This stops a plugin from squatting a core event name or another
   plugin's namespace.
-- **Collision** — any class claiming an already-registered `(event_type, version)` raises
-  `DuplicateEventTypeError`. Registration is not idempotent: re-registering the *same* class
-  is fatal too.
+- **Collision** — a different class claiming an already-registered `(event_type, version)`
+  raises `DuplicateEventTypeError`. Registering the *same* class again does nothing.
 - **Identity** — a schema missing `event_type`/`version` raises `TypeError`.
 
 > Always declare via `register_event_schema`, not by calling `ANALYTICS_EVENTS.add_item`
 > directly — the registration function is what applies the namespace guard. Core events (which
 > carry no plugin prefix) are seeded directly in `sparkth.core.analytics`.
 
-### Emitting an event
+### Recording an event
 
-Producers emit server-side through `emit_event`, which resolves the schema by
-`(event_type, version)`, validates the payload against it, and lands one immutable row in the
-analytics database. It opens its own analytics session, so callers need no session plumbing:
+Create the event with the id of the acting user, add it to an `AnalyticsEventBuffer` and flush the
+buffer. The flush writes every event in the buffer to the analytics database with one insert.
 
 ```python
-from sparkth.lib.analytics import emit_event
+from sparkth.lib.analytics import AnalyticsEventBuffer
 
-await emit_event(
-    "mycourseplugin.course_completed",
-    1,
-    {"learner_id": "u1", "course_id": "c1"},
-    actor_id=str(user.id),
-)
+event_buffer = AnalyticsEventBuffer()
+event_buffer.add(CourseCompleted(actor_id=str(user.id), learner_id="u1", course_id="c1"))
+background_tasks.add_task(event_buffer.flush)
 ```
 
-`emit_event` catches nothing — `UnknownEventTypeError`, `ValidationError` and
-`SQLAlchemyError` all reach the caller, so a broken analytics write is never hidden. Emit
-from a FastAPI background task (as the built-in producers do) so the failure surfaces as a
-logged unhandled task error after the response has been sent, rather than affecting the
-operation being measured.
+- An event with wrong fields raises `ValidationError` when it is created.
+- A failed write is logged and its events are dropped, so it never affects the request being measured.
 
-The lower-level `ingest_event` is the same validate-and-insert step for a caller that
-already holds an analytics session.
+The [analytics events guide](docs/guides/analytics-events.md) explains what to record and where to flush.
 
 Resolve a registered schema by identity with `get_event_schema(event_type, version)` (raises
 `UnknownEventTypeError` if none is registered).

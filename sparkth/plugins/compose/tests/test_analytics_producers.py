@@ -9,7 +9,7 @@ emitted from genuinely different seams reading differently shaped execution reco
 so one path passing proves nothing about the other.
 """
 
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator
 from dataclasses import replace
 from datetime import datetime, timezone
 from functools import partial
@@ -22,12 +22,12 @@ import pytest
 from httpx import AsyncClient
 from langchain_core.messages import AIMessage
 from sqlalchemy import select as sa_select
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.analytics.models import raw_events
-from sparkth.lib.analytics import ingest_event as real_ingest_event
 from sparkth.lib.encryption import get_encryption_service
 from sparkth.lib.llm import get_provider, small_model_for
 from sparkth.lib.mcp.hooks import Tool
@@ -133,32 +133,8 @@ def _get_planner_or_provider(
     return planner if model == small_model_for(provider_name) else provider
 
 
-def _ingest_failing_only_for(event_type: str, attempted: list[str] | None = None) -> Callable[..., Awaitable[None]]:
-    """An ``ingest_event`` stand-in that fails one event type and lands every other.
-
-    A side effect that raised unconditionally would be satisfied by whichever analytics
-    write happens to run first — ``compose.conversation_started`` — so such a test would
-    still pass with the seam under test deleted. Failing exactly one event type makes
-    the assertion about that seam.
-
-    ``attempted`` collects the event type of every call, so a test whose other assertions
-    are all absences can still prove the failing emit was reached rather than skipped.
-    """
-
-    async def _side_effect(
-        session: AsyncSession,
-        called_event_type: str,
-        version: int,
-        payload: dict[str, Any],
-        **kwargs: Any,
-    ) -> None:
-        if attempted is not None:
-            attempted.append(called_event_type)
-        if called_event_type == event_type:
-            raise RuntimeError("analytics exploded")
-        await real_ingest_event(session, called_event_type, version, payload, **kwargs)
-
-    return _side_effect
+# The served turn's event, as the turn's analytics create it.
+TURN_SERVED_EVENT = "sparkth.plugins.compose.analytics.utils.ComposeTurnServedV3"
 
 
 async def _error_message_count(session: AsyncSession) -> int:
@@ -690,40 +666,28 @@ async def test_each_non_streamed_section_selection_that_names_a_document_emits_a
     assert all(event["streamed"] is False for event in searches)
 
 
-async def test_analytics_emission_failure_propagates_from_the_turn(
+async def test_a_turn_succeeds_when_the_analytics_write_fails(
     client: AsyncClient,
     current_user: User,
     session: AsyncSession,
     analytics_session: SQLAlchemyAsyncSession,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """The error-handling contract: a failed analytics write is never hidden.
-
-    Emission runs in a background task, so in production the response is
-    already on the wire and this surfaces as a logged unhandled task error. Under the
-    httpx ASGI test transport the background task runs inside the request, so the
-    exception is re-raised here — which is exactly what lets us assert it was not
-    swallowed.
-
-    Only ``compose.turn_served`` is made to fail, so the error that surfaces can only
-    have come from the non-streaming turn seam. Failing every event instead would
-    let the earlier ``compose.conversation_started`` write satisfy the assertion, and the
-    test would still pass with this seam deleted.
-    """
     config_id = await _seed_llm_config(session, current_user.id or 1)
+    await analytics_session.execute(text("DROP TABLE raw_events"))
+    await analytics_session.commit()
 
     with (
         patch(
             "sparkth.plugins.compose.routes.utils.turn.get_provider",
             return_value=_non_streaming_provider("Outline ready."),
         ),
-        patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
         patch(
-            "sparkth.lib.analytics.ingest_event",
-            side_effect=_ingest_failing_only_for("compose.turn_served"),
+            "sparkth.plugins.compose.conversation_title.get_provider",
+            return_value=_non_streaming_provider("Data privacy course"),
         ),
-        pytest.raises(RuntimeError, match="analytics exploded"),
     ):
-        await client.post(
+        response = await client.post(
             START_CONVERSATION_URL,
             json={
                 "llm_config_id": config_id,
@@ -731,6 +695,14 @@ async def test_analytics_emission_failure_propagates_from_the_turn(
                 "stream": False,
             },
         )
+        await join_live_tasks()
+
+    assert response.status_code == 200
+    assert response.json()["message"]["content"] == "Outline ready."
+    assert (await session.exec(select(Conversation.title))).one() == "Data privacy course"
+    # The request's events are the started conversation and the served turn. The sent message is written alone.
+    assert "Failed to write 2 analytics events" in caplog.text
+    assert "Failed to write 1 analytics events" in caplog.text
 
 
 def _streaming_provider() -> MagicMock:
@@ -912,24 +884,20 @@ async def test_streaming_analytics_failure_does_not_corrupt_the_conversation(
     after the stream has closed, where a failure is unhandled on that task and reaches
     neither the client nor the database.
 
-    ``attempted`` carries the one positive assertion: without it every check here is an
-    absence, and a seam that never emitted at all would satisfy them just as well as one
-    that emitted safely outside the guard.
+    The mock carries the one positive assertion: without it every check here
+    is an absence, and a seam that never recorded at all would satisfy them just as well
+    as one that recorded safely outside the guard.
     """
     config_id = await _seed_llm_config(session, current_user.id or 1)
 
     provider = _streaming_provider()
     turn = partial(replay_turn, [{"type": "token", "content": "Here is an outline."}])
-    attempted: list[str] = []
 
     with (
         patch("sparkth.plugins.compose.routes.utils.turn.get_provider", return_value=provider),
         patch(STREAM_TURN, turn),
         patch("sparkth.plugins.compose.conversation_title.get_provider", return_value=_non_streaming_provider()),
-        patch(
-            "sparkth.lib.analytics.ingest_event",
-            side_effect=_ingest_failing_only_for("compose.turn_served", attempted),
-        ),
+        patch(TURN_SERVED_EVENT, side_effect=RuntimeError("analytics exploded")) as failing_event,
     ):
         response = await client.post(
             START_CONVERSATION_URL,
@@ -946,7 +914,7 @@ async def test_streaming_analytics_failure_does_not_corrupt_the_conversation(
 
     # The streaming seam really did try to write, and failed — the absences below are the
     # consequences of that failure being contained, not of nothing having happened.
-    assert "compose.turn_served" in attempted
+    failing_event.assert_called_once()
     assert '"error"' not in body
     assert "Here is an outline." in body
     assert await _error_message_count(session) == 0
@@ -967,8 +935,8 @@ async def test_a_streamed_turn_timestamps_its_events_in_the_order_they_happened(
     row was stamped at write time, so a conversation appeared to start after the reply it
     produced.
 
-    The assertion is on ordering rather than exact values because the seams read their
-    times from the rows they just wrote, and those are the times under test.
+    Each event takes its time when it is created, so the order holds however late the
+    request's events are written.
     """
     config_id = await _seed_llm_config(session, current_user.id or 1)
 
@@ -1003,22 +971,17 @@ async def test_a_streamed_turn_timestamps_its_events_in_the_order_they_happened(
     (served,) = await _occurred_at(analytics_session, "compose.turn_served")
     (invoked,) = await _occurred_at(analytics_session, "compose.tool_invoked")
 
-    assert started <= sent < served, (
+    assert started <= sent < served <= invoked, (
         f"a conversation must not start after the reply it produced: started={started} sent={sent} served={served}"
     )
-    # The tool ran during the turn; it shares the served event's time because the
-    # streaming path records no per-tool timestamp of its own.
-    assert invoked == served
 
 
-async def test_event_times_come_from_the_rows_they_describe(
+async def test_event_times_are_not_before_the_rows_they_describe(
     client: AsyncClient,
     current_user: User,
     session: AsyncSession,
     analytics_session: SQLAlchemyAsyncSession,
 ) -> None:
-    """Not `now()` at the emit site: the conversation and message rows already know when
-    they were created, and those are the authoritative times."""
     config_id = await _seed_llm_config(session, current_user.id or 1)
 
     with (
@@ -1045,8 +1008,8 @@ async def test_event_times_come_from_the_rows_they_describe(
     (started,) = await _occurred_at(analytics_session, "compose.conversation_started")
     (sent,) = await _occurred_at(analytics_session, "compose.message_sent")
 
-    assert started == _as_utc(conversation.created_at)
-    assert sent == _as_utc(instructor_turn.created_at)
+    assert _as_utc(conversation.created_at) <= started
+    assert _as_utc(instructor_turn.created_at) <= sent
 
 
 async def create_page(title: str) -> dict[str, Any]:

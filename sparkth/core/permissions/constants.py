@@ -26,3 +26,12 @@ PERMISSION_CACHE_TOKEN_CACHE_KEY = "permissions:permission_cache_token"
 
 # The start of the Redis key of a user's entry: this prefix, a colon and the user id.
 USER_PERMISSION_GRANTS_CACHE_PREFIX = "permissions:user_permission_grants"
+
+# How many times a new permission cache token is written to Redis before the replacement is given up.
+PERMISSION_CACHE_TOKEN_REPLACE_ATTEMPTS = 3
+
+# The value stored at the key of the token while a permission grant write commits. No token can equal it.
+PERMISSION_CACHE_WRITE_IN_PROGRESS_VALUE = "write-in-progress"
+
+# How many seconds the write-in-progress value lives in Redis when nothing overwrites it.
+PERMISSION_CACHE_WRITE_IN_PROGRESS_TTL_SECONDS = 5

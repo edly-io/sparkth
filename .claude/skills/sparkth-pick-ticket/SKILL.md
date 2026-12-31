@@ -109,7 +109,8 @@ When the review is back, act on its findings:
 
 - Spawn the `sparkth-review-fix-planner` sub-agent for the branch. It decides how every `Blocker` and `Warning`
   finding is fixed and writes a fix plan. Give it the review, the branch and the absolute path to write the fix plan
-  at: `ignored/review-fix-plans/<dd-mm-yyyy>-<branch-slug>.md` under the root directory of Sparkth.
+  at: `ignored/review-fix-plans/<dd-mm-yyyy>-<branch-slug>-review-<n>.md` under the root directory of Sparkth.
+  `<n>` is the number of the review of that branch, from 1 to 3, so a fix plan NEVER overwrites an earlier one.
 - Spawn one `sparkth-implementation-worker` sub-agent for the branch. Give it the absolute path of the fix plan and the branch. It applies
   every task of the fix plan.
 - NEVER spawn one sub-agent per finding, and NEVER give a finding to a `sparkth-implementation-worker` sub-agent

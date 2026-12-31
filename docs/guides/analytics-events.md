@@ -3,12 +3,10 @@
 An analytics event is a row recording that something happened, written to a separate analytics
 database and read back as a rate, a trend or a funnel. This guide covers the judgement around
 one: whether it belongs in analytics at all, what its payload may carry, when it happened, and
-which seam can safely emit it.
+which seam can safely record it.
 
-The mechanics — declaring an `AnalyticsEventSchema`, namespacing `event_type` under the plugin,
-`register_event_schema`, `emit_event` — are in the
-[plugin development guide](backend-plugins.md). Read those for *how*; this guide
-is *what, where and whether*.
+Declaring an `AnalyticsEventSchema`, namespacing `event_type` under the plugin and calling
+`register_event_schema` are in the [plugin development guide](backend-plugins.md).
 
 An event type is a permanent public contract. Once rows exist, dashboards and saved queries
 depend on the name, the fields and their meaning, so adding, renaming, splitting, merging or
@@ -23,7 +21,7 @@ design anything.
 | | Audit (`sparkth/lib/audit/`) | Analytics (`sparkth/lib/analytics/`) |
 |---|---|---|
 | Write fails | **Fail-closed** — the action does not proceed | Fail-open — the request succeeds, the error is logged |
-| Ordering | Record committed *before* the handler runs | Emitted after the response |
+| Ordering | Record committed *before* the handler runs | Written after the response |
 | For | Security-relevant and AI actions: evidence | Rates, trends, funnels: measurement |
 | Basis | NIST AU-5, ADR-0002 | Must not affect the request being measured |
 
@@ -45,15 +43,33 @@ analytics. The exception is an event a rate divides by: `compose.message_sent` g
 detached task, like `compose.turn_failed`, so a turn that fails after storing its message still
 counts on both sides of the failure rate.
 
+## Recording an event
+
+1. Create the event with its `actor_id`, the id of the acting user.
+2. `add()` it to an `AnalyticsEventBuffer`, which keeps it in memory.
+3. `flush()` the buffer, which writes all of its events with one insert.
+
+```python
+from sparkth.lib.analytics import AnalyticsEventBuffer
+
+event_buffer = AnalyticsEventBuffer()
+event_buffer.add(FooCreated(actor_id=str(user.id), foo_id=foo.id))
+background_tasks.add_task(event_buffer.flush)
+```
+
+- `FooCreated` stands for your own registered event class.
+- Creating an event validates it. A wrong field raises there.
+- A buffer belongs to one request or one task. Never share it between requests.
+
 ## Before adding one
 
 - **What question cannot be answered today?** If an existing event already answers it, add
   nothing. Check carefully: `compose.turn_served.rag_used` looks like it covers "was
   retrieval skipped", but `false` cannot distinguish *declined* from *nothing to search*.
 - **Where is the denominator?** A count without one answers nothing. "Refusal rate" needs the
-  turns that were *not* refused, which usually means emitting on every decision rather than only
+  turns that were *not* refused, which usually means recording every decision rather than only
   the negative one.
-- **Is it derivable from an event already emitted?** If so, two events for one fact means an
+- **Is it derivable from an event already recorded?** If so, two events for one fact means an
   invariant somebody has to monitor. Prefer one.
 - **What does it cost?** Roughly one row per occurrence. Know the volume before committing to
   it.
@@ -80,85 +96,78 @@ field holds course content.
 
 ## Timing
 
-`occurred_at` is when the thing happened, not when the row is written. Emission runs after the
-turn it describes — for a streamed turn, minutes after — so a defaulted timestamp puts a
-conversation's start after the reply it produced.
-
-Take it from the row that records the thing (`conversation.created_at`, the stored
-`Message.created_at`). `received_at` is stamped by the database and is the emission lag, not a
-second copy of the event time.
-
-**Some events have no such row.** A deletion destroys the only record of itself; an event for
-something that did *not* happen — documents skipped, an attachment passed over — never had one.
-There the seam's own clock is the honest answer: capture it at the seam, and say in a comment
-that nothing records the moment. What is wrong is letting it default silently, because then you
-cannot tell which events were timed and which were not.
+- `occurred_at` is the moment the event is created. It can not be passed.
+- Create the event where the thing happens. An event created later carries the later time.
+- `received_at` is set by the database when the row is written.
 
 ## Never catch
 
-No `try`/`except` around any emit, and no bare `except Exception` anywhere in the write path. A
-failed analytics write propagates by design — it surfaces as a logged unhandled task error
-rather than being hidden. Emission runs after the response, which is what makes that safe.
+- `flush()` logs a failed write and drops its events, so a failed write never fails the request.
+- No `try`/`except` around creating or adding one event.
+- No bare `except Exception` anywhere in the write path.
 
-Propagating is not the same as fail-closed: the request has already succeeded by the time the
-emit runs, so the failure is loud in the logs and invisible to the user. Catching it would swap
-a loud failure for a silent one.
+## What a failure loses
+
+| What fails | What is lost |
+|---|---|
+| Creating an event, in a route | The request fails and its flush never runs, so none of its events are written |
+| Creating an event, outside a route | That event and the ones after it. The ones before it are flushed |
+| The write | Every event of that buffer. The error is logged with its traceback |
+
+- One bad row loses the whole batch, because the batch is one insert.
+- An event that is added and never flushed is not written.
+- Counts in Explore are lower bounds.
 
 ## Choosing the seam
 
-| Where the thing happens | How to emit |
+| Where the thing happens | How to record |
 |---|---|
-| A route that **returns** | `background_tasks.add_task(...)`, queued after all functional background work |
-| A route that **raises** (`HTTPException`) | Background tasks are **discarded** — FastAPI only attaches them to a response that is returned. Needs a detached task or an exception-handler seam. An event recorded *before* a later raise, which a rate depends on, takes the detached task too (`schedule_message_sent`) |
-| Inside a detached task (e.g. the stream processor) | `await` the helper directly, outside any `try`/`except` guard |
-| A service or classifier with no `BackgroundTasks` | Give it a scheduling seam — see `ComposeTurnAnalytics` in `sparkth/plugins/compose/analytics/utils.py`. Never `await` inline in a request path |
-| A `try`/`except` handling the request's **own** failure | Detached task, never `await` — see *Recording a failure* below |
+| A route that **returns** | One buffer per request. `background_tasks.add_task(event_buffer.flush)`, queued after all functional background work |
+| A route that **raises** (`HTTPException`) | Background tasks are **discarded**, because FastAPI only attaches them to a response that is returned. Hand `event_buffer.flush()` to a detached task |
+| Inside a detached task (e.g. the stream processor) | `await event_buffer.flush()`, outside any `try`/`except` guard |
+| A service or classifier with no `BackgroundTasks` | Add to a buffer that the caller passes in and flushes. Never `await` a flush inline in a request path |
+| A `try`/`except` handling the request's **own** failure | Detached task, never `await`. See *Recording a failure* below |
 
-**One seam per set of events that share their identity fields.** `ComposeTurnAnalytics` carries
-provider and model because every turn event needs them. Events that do not should get a sibling
-seam rather than optional fields bolted onto that one: a seam whose fields are half-populated
-tells a reader nothing about which events it serves. (The attachment events are the worked
-example — they carry neither field, and the CRUD routes emitting them have no LLM config to read
-one from.)
+An event added *before* a later raise, which a rate depends on, takes the detached task too.
 
-Two traps worth stating explicitly, because both have shipped as bugs here:
+Two traps have both shipped as bugs here.
 
 - **Queue analytics last.** Starlette runs the background queue as a plain sequential loop with
-  no per-task isolation. An emit queued *ahead* of real work lets an analytics outage silently
-  stop that work.
-- **Never `await` an emit inside a `try`/`except` that handles the request's own failures.** A
-  failed analytics write caught by that handler becomes the user's error. In the streaming path
+  no per-task isolation. A flush queued *ahead* of real work makes that work wait for the
+  analytics database.
+- **Never `await` a flush inside a `try`/`except` that handles the request's own failures.**
+  Whatever escapes it is caught by that handler and becomes the user's error. In the streaming path
   this wrote a fake error into the instructor's transcript.
 
 ## Recording a failure
 
-An event *about* a failure has to be emitted from inside the handler that handles it, which is
-the one place the rule above forbids awaiting. That is not a contradiction and the event is not
-impossible: **hand the write to a detached task instead of awaiting it.**
+An event *about* a failure has to be recorded from inside the handler that handles it, which is
+the one place the rule above forbids awaiting. **Hand the flush to a detached task instead of
+awaiting it.**
 
 ```python
-record_turn_failed(conversation_id=..., cause="provider_api_error", ...)
-raise HTTPException(...)
+event_buffer = AnalyticsEventBuffer()
+event_buffer.add(FooFailed(actor_id=str(user.id)))
+task = asyncio.create_task(event_buffer.flush())
 ```
 
-The task runs outside the guard, so nothing it does can be caught and re-reported as the user's
-error, and nothing it does can delay or replace the error they are already getting. A failure
-propagates as an unhandled error on that task, which is the usual contract.
+- Hold a reference to the task in a module-level set until it finishes, because asyncio only
+  weakly references a task nothing awaits.
+- The task runs outside the guard, so it can not delay or replace the error the user is already
+  getting.
+- `record_turn_failed` in `sparkth/plugins/compose/analytics/utils.py` is the shape to copy.
 
-`record_turn_failed` in `sparkth/plugins/compose/analytics/utils.py` is the shape to copy:
-`asyncio.create_task` plus a module-level set holding the reference until it finishes, because
-asyncio only weakly references a task nothing awaits.
+The same mechanism covers the two failure seams that look different but are not.
 
-The same mechanism covers the two failure seams that look different but are not:
+- **A route that raises.** FastAPI attaches `background_tasks` only to a response it *returns*,
+  so a queued flush is discarded on exactly the paths a failure event exists for.
+- **A handler inside an already-detached task.** This is the streaming path, where awaiting would
+  put the write inside the `except BaseException` that turns any error into a persisted error
+  message.
 
-- **a route that raises** — FastAPI attaches `background_tasks` only to a response it *returns*,
-  so a queued emit is discarded on exactly the paths a failure event exists for
-- **a handler inside an already-detached task** — the streaming path, where awaiting would put
-  the write inside the `except BaseException` that turns any error into a persisted error message
-
-Both take the detached task. Prefer one funnel where the failures already converge — every
+Both take the detached task. Prefer one funnel where the failures already converge. Every
 streaming failure passes through `_persist_and_emit_error`, so that is one call site rather than
-four — and **the test must prove the row lands anyway**, because a test written against the happy
+four. **The test must prove the row lands anyway**, because a test written against the happy
 path passes while the event never fires.
 
 ## The seam may not know what happened yet
@@ -185,23 +194,34 @@ themselves. Search for stubs of the method before you start, and change them by 
 target: a blunt find-and-replace on `return_value=[]` silently rewrote a neighbouring mock of a
 different method when that change was made.
 
-## Emitting more than one event at once
+## Recording more than one event
 
-A group of related events — a served turn and one event per tool it executed — goes through a
-single `emit_events` call. `emit_event` opens its own session per call, so emitting a variable
-number of events one at a time costs a session each and lands them in sequence, where the first
-failure drops everything behind it. `emit_events` takes the group, acquires the session once,
-and commits it as one transaction.
+Add every event to the same buffer, then flush it once. In a route, queue that one flush.
+
+Outside a route, add in a `try` and flush in the `finally`, so the events added before one
+that fails to be created are still written. A single event does not need it.
+
+```python
+event_buffer = AnalyticsEventBuffer()
+try:
+    for foo in foos:
+        event_buffer.add(FooCreated(actor_id=actor_id, foo_id=foo.id))
+finally:
+    await event_buffer.flush()
+```
 
 ## Tests
 
 Drive the real endpoint and assert on rows that actually landed in `raw_events` — see
-`sparkth/plugins/compose/tests/test_analytics_producers.py`. Asserting that a mocked emit helper was
+`sparkth/plugins/compose/tests/test_analytics_producers.py`. Asserting that a mocked buffer was
 called proves the call site exists, not that a row is produced.
 
-Prove the test has bite: delete the emit and confirm the test fails. On a seam that raises, that
+Prove the test has bite: delete the `add()` call and confirm the test fails. On a seam that raises, that
 check is mandatory — a test written against the happy path passes while the feature is entirely
 broken.
+
+A read test that needs a past date takes the event's `to_dict()`, changes `occurred_at` and inserts
+the row into `raw_events` on its own session.
 
 A test that asserts on rows written from a detached task must join that task first, not yield to
 the event loop and hope. The compose tests use `join_live_tasks` for this; a fixed number of
