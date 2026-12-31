@@ -15,7 +15,7 @@ from typing import Any, Literal
 
 from fastapi import BackgroundTasks
 
-from sparkth.lib.analytics import AnalyticsEventSchema, PendingEvent, emit_event, emit_events
+from sparkth.lib.analytics import AnalyticsEventBuffer, AnalyticsEventSchema, emit_event
 from sparkth.lib.log import get_logger
 from sparkth.plugins.compose.analytics.events import (
     ComposeAttachmentUnusable,
@@ -117,52 +117,17 @@ def rag_search_event(
     )
 
 
-async def emit_rag_search_completed(event: ComposeRagSearchCompleted, actor_id: str, occurred_at: datetime) -> None:
-    """Emit a search the streaming seam recorded. Await it outside every guard."""
-    await _emit(lambda: event, actor_id, occurred_at)
-
-
-async def emit_documents_detached(
-    detachments: list[tuple[str, int]],
-    document_id: int,
-    actor_id: str,
-    occurred_at: datetime,
+def record_turn_served(
+    event_buffer: AnalyticsEventBuffer, attribution: AnalyticsAttribution, served_turn: ServedTurn
 ) -> None:
-    """Emit one ``compose.document_detached`` per conversation the document was removed from."""
-    events = [
-        ComposeDocumentDetached(
-            actor_id=actor_id,
-            conversation_id=conversation_id,
-            document_id=document_id,
-            seconds_attached=seconds_attached,
-        )
-        for conversation_id, seconds_attached in detachments
-    ]
-    await emit_events(
-        [
-            PendingEvent(
-                event_type=event.event_type,
-                version=event.version,
-                payload=event.to_dict()["payload"],
-                actor_id=actor_id,
-                occurred_at=occurred_at,
-            )
-            for event in events
-        ]
-    )
-
-
-async def emit_turn_served(attribution: AnalyticsAttribution, served_turn: ServedTurn) -> None:
-    """Emit one served turn and one ``compose.tool_invoked`` per tool it executed.
-
-    The events go out together, so they share a session and a failed served-turn write cannot drop the
-    tool events behind it.
+    """Add one served turn, then one ``compose.tool_invoked`` per tool it executed.
 
     Args:
+        event_buffer: The buffer to add the events to. The caller flushes it.
         attribution: The conversation, provider, model and author of the turn.
         served_turn: What happened in the turn.
     """
-    events = [
+    event_buffer.add(
         ComposeTurnServedV3(
             actor_id=attribution.actor_id,
             conversation_id=attribution.conversation_id,
@@ -179,8 +144,10 @@ async def emit_turn_served(attribution: AnalyticsAttribution, served_turn: Serve
             returned_to_planner=served_turn.returned_to_planner,
             call_proposed=served_turn.call_proposed,
             approval_answer=served_turn.approval_answer,
-        ),
-        *(
+        )
+    )
+    for tool in served_turn.executed_tools:
+        event_buffer.add(
             ComposeToolInvoked(
                 actor_id=attribution.actor_id,
                 conversation_id=attribution.conversation_id,
@@ -189,21 +156,7 @@ async def emit_turn_served(attribution: AnalyticsAttribution, served_turn: Serve
                 outcome=ToolOutcome.SUCCEEDED if tool.failure is None else ToolOutcome.FAILED,
                 failure_kind=tool.failure,
             )
-            for tool in served_turn.executed_tools
-        ),
-    ]
-    await emit_events(
-        [
-            PendingEvent(
-                event_type=event.event_type,
-                version=event.version,
-                payload=event.to_dict()["payload"],
-                actor_id=attribution.actor_id,
-                occurred_at=served_turn.occurred_at,
-            )
-            for event in events
-        ]
-    )
+        )
 
 
 @dataclass(frozen=True)
@@ -264,8 +217,10 @@ class ComposeTurnAnalytics:
         )
 
     def schedule_turn_served(self, served_turn: ServedTurn) -> None:
-        """Queue the served turn and its tool events as one task, through one session."""
-        self.background_tasks.add_task(emit_turn_served, self.attribution, served_turn)
+        """Queue the served turn and its tool events as one write."""
+        event_buffer = AnalyticsEventBuffer()
+        record_turn_served(event_buffer, self.attribution, served_turn)
+        self.background_tasks.add_task(event_buffer.flush)
 
     def schedule_rag_search_completed(self, *, chunks_found: int, document_count: int, occurred_at: datetime) -> None:
         """Queue ``compose.rag_search_completed`` for a non-streamed search that returned."""

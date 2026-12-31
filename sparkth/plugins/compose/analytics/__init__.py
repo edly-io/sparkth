@@ -32,12 +32,10 @@ from sparkth.plugins.compose.analytics.utils import (
     ComposeAttachmentAnalytics,
     ComposeTurnAnalytics,
     as_utc,
-    emit_documents_detached,
-    emit_rag_search_completed,
-    emit_turn_served,
     executed_tools_from,
     rag_search_event,
     record_turn_failed,
+    record_turn_served,
 )
 
 __all__ = [
@@ -63,10 +61,8 @@ __all__ = [
     "ToolOutcome",
     "TurnFailureCause",
     "as_utc",
-    "emit_turn_served",
-    "emit_documents_detached",
-    "emit_rag_search_completed",
     "executed_tools_from",
     "rag_search_event",
     "record_turn_failed",
+    "record_turn_served",
 ]
