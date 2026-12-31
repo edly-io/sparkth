@@ -1,7 +1,9 @@
 from collections.abc import Generator
+from typing import Literal
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from pydantic import ValidationError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 import sparkth.plugins.openedx.tools as openedx_tools
@@ -286,7 +288,10 @@ class TestOpenEdxPluginCreateProblemOrHtml:
         [(None, "problem"), (Component.PROBLEM, "problem"), (Component.HTML, "html")],
     )
     async def test_create_sends_registered_xblock_category(
-        self, mock_openedx_client: tuple[MagicMock, AsyncMock], kind: Component | None, category: str
+        self,
+        mock_openedx_client: tuple[MagicMock, AsyncMock],
+        kind: Literal[Component.PROBLEM, Component.HTML] | None,
+        category: str,
     ) -> None:
         _, client = mock_openedx_client
         client.post.return_value = {"locator": "block-v1:new"}
@@ -295,6 +300,19 @@ class TestOpenEdxPluginCreateProblemOrHtml:
         await openedx_tools.openedx_create_problem_or_html(payload)
 
         assert client.post.call_args.args[2]["category"] == category
+
+    @pytest.mark.parametrize("kind", ["problem", "html", "drag-and-drop-v2"])
+    def test_the_tool_takes_the_kinds_it_took_before_open_responses(self, kind: str) -> None:
+        payload = ProblemOrHtmlArgs.model_validate({"course_id": "c", "unit_locator": "u", "kind": kind})
+
+        assert payload.kind == Component(kind)
+
+    def test_the_tool_refuses_an_open_response(self) -> None:
+        """R34: a bare openassessment block would hold ORA's sample content, so only the writer creates one."""
+        with pytest.raises(ValidationError) as raised:
+            ProblemOrHtmlArgs.model_validate({"course_id": "c", "unit_locator": "u", "kind": "openassessment"})
+
+        assert "kind" in str(raised.value)
 
     async def test_create_problem_auth_failure(self, mock_openedx_client: tuple[MagicMock, AsyncMock]) -> None:
         _, client = mock_openedx_client
