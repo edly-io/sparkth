@@ -12,6 +12,8 @@ may hold and how to record it.
 | **Event type**    | The name of a kind of event. A plugin's starts with the plugin's name, such as `compose.message_sent`. One of core starts with what it is about, such as `user.logged_in`. |
 | **Event schema**  | The class that lists the fields of an event type. It extends `AnalyticsEventSchema`.                                                                                       |
 | **Payload**       | The values of those fields for one event, such as `{"message_length": 42}`.                                                                                                |
+| **Buffer**        | An `AnalyticsEventBuffer`. It holds events in memory until they are written to the database together.                                                                      |
+| **Flush**         | To write the events of a buffer to the database, with `flush()`.                                                                                                           |
 | **Version**       | The number of an event schema. A change to the fields needs a new version.                                                                                                 |
 | **Actor**         | The user who caused the event, stored as their id.                                                                                                                         |
 | **Detached task** | An `asyncio` task that nothing waits for. It runs even when the request fails.                                                                                             |
@@ -45,12 +47,12 @@ A new event type needs no migration.
 
 Sparkth also has [audit events](audit-events.md). Choose between the two before you write any code:
 
-|                              | Analytics event                                      | Audit event                       |
-|------------------------------|------------------------------------------------------|-----------------------------------|
-| **Answers**                  | How often does this happen?                          | Who did this, and when?           |
-| **If it cannot be recorded** | The request still succeeds, and the error is logged. | The action does not happen.       |
-| **Can a row be missing?**    | Yes. The counts mean "at least".                     | No.                               |
-| **Example**                  | How many messages are sent to Compose each day.      | Who gave a user the `admin` role. |
+|                              | Analytics event                                                        | Audit event                       |
+|------------------------------|------------------------------------------------------------------------|-----------------------------------|
+| **Answers**                  | How often does this happen?                                            | Who did this, and when?           |
+| **If it cannot be recorded** | The request still succeeds, the error is logged and the event is lost. | The action does not happen.       |
+| **Can a row be missing?**    | Yes. The counts mean "at least".                                       | No.                               |
+| **Example**                  | How many messages are sent to Compose each day.                        | Who gave a user the `admin` role. |
 
 If losing one row is not acceptable, use an audit event. A login is both, so it has one event in each.
 
@@ -90,84 +92,81 @@ shows how. This page uses its `FooCreated` event.
 
 An event of core is registered in `sparkth/core/analytics/__init__.py` instead, with `ANALYTICS_EVENTS.add_item`.
 
-**2. Record it.** In a route, add it as the last background task:
+**2. Record it.** Create the event, add it to a buffer, and flush the buffer in the last background task:
 
 ```python
-background_tasks.add_task(
-    emit_event,
-    FooCreated.event_type,
-    FooCreated.version,
-    {"title_length": len(foo.title)},
-    actor_id=str(user.id),
-    occurred_at=foo.created_at,
-)
+event_buffer = AnalyticsEventBuffer()
+event_buffer.add(FooCreated(actor_id=str(user.id), title_length=len(foo.title)))
+background_tasks.add_task(event_buffer.flush)
 ```
+
+`AnalyticsEventBuffer` is in `sparkth.lib.analytics`. Each request or task needs a buffer of its own.
 
 **3. Check it.** Do the action in the web app, then open **Analytics** and **Explore**, and pick the event. You need
 the `analytics.read` and `user.read` permissions, which the `admin` role has.
 
-### Set the time
+### Create the event where it happens
 
-`occurred_at` is when the thing happened, not when the event is saved. Without it, Sparkth uses the time of saving,
-which can be minutes later for a streamed answer.
+An event takes its time from the moment you create it, and you cannot pass another time. Create it right after the
+thing happens, even when you flush the buffer later. For example, create the event for a sent message when the message
+is saved, not when the answer is ready.
 
-| What happened                                    | Use                                                          |
-|--------------------------------------------------|--------------------------------------------------------------|
-| Something that is stored, such as a message      | The time on its row, such as `message.created_at`.           |
-| Something that leaves no row, such as a deletion | `datetime.now(timezone.utc)`, read at the moment it happens. |
+### Choose how to flush the buffer
 
-### Choose how to record it
-
-| Where it happens                                     | How to record it                                                                                                                                                       |
-|------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| A route that returns a response                      | `background_tasks.add_task(emit_event, ...)`, after every other background task.                                                                                       |
-| A route that raises, or can raise later              | A detached task. FastAPI drops the background tasks of a route that raises.                                                                                            |
-| An `except` block that handles the request's failure | A detached task. See [Recording a failure](#recording-a-failure).                                                                                                      |
-| A service or a helper that a route calls             | Let the route pass in a way to record it, as `ComposeTurnAnalytics` in `sparkth/plugins/compose/analytics/utils.py` does. Do not `await` it, or the user waits for it. |
-| Work that already runs in the background             | `await emit_event(...)`, outside every `try` block.                                                                                                                    |
+| Where it happens                                     | How to flush the buffer                                                                     |
+|------------------------------------------------------|---------------------------------------------------------------------------------------------|
+| A route that returns a response                      | `background_tasks.add_task(event_buffer.flush)`, after every other background task.         |
+| A route that raises, or can raise later              | In a detached task. FastAPI drops the background tasks of a route that raises.              |
+| An `except` block that handles the request's failure | In a detached task. See [Recording a failure](#recording-a-failure).                        |
+| A service or a helper that a route calls             | Do not flush there. Take the buffer as an argument and add to it. The route flushes it.     |
+| Work that already runs in the background             | `await event_buffer.flush()`, outside every `try` block that handles the work's own errors. |
 
 Three mistakes to avoid:
 
 - **Do not record something that did not happen.** For example, attaching a document that is already attached changes
   nothing. If the function does not say whether it changed anything, make it return that first.
-- **Do not add other background tasks after the event.** They run in order, so when recording the event fails, the
-  tasks after it do not run.
-- **Do not catch the error of `emit_event`.** The user already has their response, and the error in the server log is
-  how you find out that events are missing.
+- **Do not add other background tasks after the flush.** They run in order, so they would wait for the analytics
+  database.
+- **Do not catch the error of creating an event.** It means that a field is wrong, and catching it hides the mistake.
+
+### What is lost when something fails
+
+| What fails                               | What is lost                                                                |
+|------------------------------------------|-----------------------------------------------------------------------------|
+| Creating an event in a route             | The request fails, and none of its events are written.                      |
+| Writing the events to the database       | Every event of that buffer. `flush()` logs the error and does not raise it. |
+| Nothing, but the buffer is never flushed | Every event of that buffer, with no error in the log.                       |
 
 ### Recording a failure
 
-An event about a failure is recorded in the code that handles the failure. Do not `await` it there. If recording it
-also failed, the user would see that error in place of the real one. Start a detached task, then raise as usual:
+An event about a failure is recorded in the code that handles the failure. Do not `await` the flush there, or the user
+waits for the analytics database before they see the error. Flush in a detached task, then raise as usual:
 
 ```python
 except FooUnavailableError as exc:
-    record_foo_failed(foo_id=foo.id, actor_id=str(user.id))
+    event_buffer = AnalyticsEventBuffer()
+    event_buffer.add(FooFailed(actor_id=str(user.id)))
+    detach(event_buffer.flush())
     raise HTTPException(status_code=503, detail=_("Foo is not available")) from exc
 ```
 
-Here `record_foo_failed` is a function you write, which starts the task. Keep a reference to the task until it
-finishes, or Python can drop it early. `record_turn_failed` in `sparkth/plugins/compose/analytics/utils.py` and
-`detach` in `sparkth/plugins/compose/detached.py` show how.
+Here `detach` is a function of your plugin that starts the task and keeps a reference to it until it finishes, or
+Python can drop the task early. Copy it from `sparkth/plugins/compose/detached.py`.
 
 ### Record several events together
 
-Use `emit_events` for events that belong together, such as a Compose answer and the tools it used. It takes a list of
-`PendingEvent`, and saves all of them or none:
+Add every event to the same buffer and flush it once. The events are written together, so either all of them are saved
+or none.
+
+In background work, flush in a `finally` block. If one event cannot be created, the ones before it are still written:
 
 ```python
-await emit_events(
-    [
-        PendingEvent(
-            FooCreated.event_type,
-            FooCreated.version,
-            {"title_length": len(foo.title)},
-            actor_id=str(user.id),
-            occurred_at=foo.created_at,
-        )
-        for foo in foos
-    ]
-)
+event_buffer = AnalyticsEventBuffer()
+try:
+    for foo in foos:
+        event_buffer.add(FooCreated(actor_id=str(user.id), title_length=len(foo.title)))
+finally:
+    await event_buffer.flush()
 ```
 
 ## Versioning
@@ -187,7 +186,7 @@ fields of the old rows.
 
 ## Testing
 
-Call the real route, then check the row that was saved. A test that only checks that `emit_event` was called does not
+Call the real route, then check the row that was saved. A test that only checks that the buffer was used does not
 show that a row is saved.
 
 ```python
@@ -206,21 +205,31 @@ async def test_creating_a_foo_records_an_event(client, current_user, default_use
 
 - `raw_events` is the table of events. Tests import it from core, because the public library does not have it.
 - `analytics_session`, from `sparkth/lib/testing.py`, opens the analytics test database.
-- Remove the call that records the event and check that the test fails, above all for a route that raises.
-- When a detached task records the event, wait for the task before you check the row. Compose's tests use
+- Remove the call to `add()` and check that the test fails, above all for a route that raises.
+- When a detached task flushes the buffer, wait for the task before you check the row. Compose's tests use
   `join_live_tasks` for this.
+
+To test a chart that needs events from the past, change the time in the event's `to_dict()` and insert the
+row yourself:
+
+```python
+row = {**FooCreated(actor_id="1", title_length=3).to_dict(), "occurred_at": datetime(2026, 1, 1, tzinfo=timezone.utc)}
+await analytics_session.execute(raw_events.insert().values(row))
+await analytics_session.commit()
+```
 
 `sparkth/plugins/compose/tests/test_analytics_producers.py` has more examples.
 
 ## Troubleshooting
 
-| Problem                            | What to check                                                               |
-|------------------------------------|-----------------------------------------------------------------------------|
-| The plugin does not load           | The event type starts with the plugin's name and a dot.                     |
-| `UnknownEventTypeError` in the log | The event is registered, with the version that you record.                  |
-| `ValidationError` in the log       | The payload has every field of the schema, and no other field.              |
-| No row, and no error in the log    | The route raises, so its background tasks are dropped. Use a detached task. |
-| Events are in the wrong order      | `occurred_at` is set to the time that the thing happened.                   |
+| Problem                                                  | What to check                                                                                  |
+|----------------------------------------------------------|------------------------------------------------------------------------------------------------|
+| The plugin does not load                                 | The event type starts with the plugin's name and a dot.                                        |
+| The request fails with a `ValidationError`               | The event has an `actor_id` and every field of the schema, and no other field.                 |
+| The request fails with a `TypeError` about `occurred_at` | You pass a time to the event. Remove it.                                                       |
+| The event is not listed in **Explore**                   | The event is registered. An event that is not registered is still saved.                       |
+| `Failed to write ... analytics events` in the log        | The analytics database runs, and its migrations are applied with `make migrations`.            |
+| No row, and no error in the log                          | The buffer is flushed. A route that raises drops its background tasks, so use a detached task. |
 
 ## Read next
 
