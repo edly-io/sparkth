@@ -22,8 +22,8 @@ from sparkth.plugins.storyboard.tests.helpers import (
     create_cited_data,
     create_element,
     create_merged_table,
-    create_open_response_component_data,
     create_open_response_elements,
+    create_open_response_outline_data,
     create_outline,
     create_outline_data,
     create_problem_data,
@@ -33,6 +33,7 @@ from sparkth.plugins.storyboard.tests.helpers import (
     create_stub_course_writer,
     get_first_component,
     get_first_unit,
+    get_open_response_data,
 )
 
 _ALL_KINDS = frozenset(ProblemKind)
@@ -2653,23 +2654,11 @@ def test_the_referenced_element_ids_of_an_outline_with_a_problem_include_its_par
 # --- open response -------------------------------------------------------------------------------------------------
 
 
-def _create_open_response_outline_data() -> dict[str, Any]:
-    data = create_outline_data()
-    get_first_unit(data)["components"].append(create_open_response_component_data())
-    return data
-
-
-def _get_open_response_data(data: dict[str, Any]) -> dict[str, Any]:
-    component = next(c for c in get_first_unit(data)["components"] if c["key"] == "open-response-1")
-    open_response: dict[str, Any] = component["problem"]["open_response"]
-    return open_response
-
-
 def _get_open_response_report(
     data: dict[str, Any] | None = None, *extra: StoryboardElement, **options: Any
 ) -> FidelityReport:
     elements = [*create_open_response_elements(), *extra]
-    return _get_report(_create_open_response_outline_data() if data is None else data, *elements, **options)
+    return _get_report(create_open_response_outline_data() if data is None else data, *elements, **options)
 
 
 def test_a_faithful_open_response_has_no_errors_and_no_flags() -> None:
@@ -2679,8 +2668,8 @@ def test_a_faithful_open_response_has_no_errors_and_no_flags() -> None:
 
 def test_a_rubric_element_left_out_is_a_coverage_error() -> None:
     """FC2: the explanation of an option is storyboard text, so leaving it out is an error."""
-    data = _create_open_response_outline_data()
-    del _get_open_response_data(data)["criteria"][0]["options"][0]["explanation"]
+    data = create_open_response_outline_data()
+    del get_open_response_data(data)["criteria"][0]["options"][0]["explanation"]
 
     report = _get_open_response_report(data)
 
@@ -2689,8 +2678,8 @@ def test_a_rubric_element_left_out_is_a_coverage_error() -> None:
 
 def test_a_rubric_element_flagged_instead_of_placed_is_accounted_for() -> None:
     """FC2: the positive control of the test above: a flag that names the element accounts for it."""
-    data = _create_open_response_outline_data()
-    del _get_open_response_data(data)["criteria"][0]["options"][0]["explanation"]
+    data = create_open_response_outline_data()
+    del get_open_response_data(data)["criteria"][0]["options"][0]["explanation"]
     data["flags"] = [{"kind": "ambiguous", "message": "Unclear", "references": [create_reference_data("12.14")]}]
 
     assert _get_open_response_report(data).errors == ()
@@ -2698,8 +2687,8 @@ def test_a_rubric_element_flagged_instead_of_placed_is_accounted_for() -> None:
 
 def test_a_rubric_label_excerpt_must_be_verbatim() -> None:
     """FC1: a rubric label is copied from its element, so an excerpt that is not its text is refused."""
-    data = _create_open_response_outline_data()
-    _get_open_response_data(data)["criteria"][0]["label"] = {"element_id": "12.10", "excerpt": "Clarity!"}
+    data = create_open_response_outline_data()
+    get_open_response_data(data)["criteria"][0]["label"] = {"element_id": "12.10", "excerpt": "Clarity!"}
 
     report = _get_open_response_report(data)
 
@@ -2708,15 +2697,15 @@ def test_a_rubric_label_excerpt_must_be_verbatim() -> None:
 
 def test_a_rubric_label_excerpt_that_is_its_text_passes() -> None:
     """FC1: the positive control of the test above."""
-    data = _create_open_response_outline_data()
-    _get_open_response_data(data)["criteria"][0]["label"] = {"element_id": "12.10", "excerpt": "Clarity"}
+    data = create_open_response_outline_data()
+    get_open_response_data(data)["criteria"][0]["label"] = {"element_id": "12.10", "excerpt": "Clarity"}
 
     assert _get_open_response_report(data).errors == ()
 
 
 def _create_open_response_followed_by_text(*elements: StoryboardElement) -> FidelityReport:
     """Check an open response followed by a text that cites element 12.30, given the storyboard's elements in order."""
-    data = _create_open_response_outline_data()
+    data = create_open_response_outline_data()
     text = {"key": "text-2", "type": "text", "content": [create_reference_data("12.30")]}
     get_first_unit(data)["components"].append(text)
     return _get_report(data, *elements)
@@ -2748,8 +2737,8 @@ def _create_open_response_elements_without(*element_ids: str) -> list[Storyboard
 
 def test_a_file_upload_without_file_types_is_flagged_for_review() -> None:
     """FC7: ORA falls back to PDF and image files, so the author is told which types are allowed."""
-    data = _create_open_response_outline_data()
-    _get_open_response_data(data)["file_types"] = []
+    data = create_open_response_outline_data()
+    get_open_response_data(data)["file_types"] = []
 
     report = _get_report(data, *_create_open_response_elements_without("12.9"))
 
@@ -2766,8 +2755,8 @@ def test_a_file_upload_without_file_types_is_flagged_for_review() -> None:
 
 def test_a_text_response_without_file_types_is_not_flagged() -> None:
     """FC7: the positive control of the test above: file types belong to a file upload."""
-    data = _create_open_response_outline_data()
-    open_response = _get_open_response_data(data)
+    data = create_open_response_outline_data()
+    open_response = get_open_response_data(data)
     open_response.pop("file_types")
     open_response.pop("file_upload_response")
     open_response["text_response"] = create_cited_data("required", "12.8")
@@ -2779,8 +2768,8 @@ def test_a_text_response_without_file_types_is_not_flagged() -> None:
 
 def test_an_open_response_for_a_writer_without_the_kind_leaves_out_its_component() -> None:
     """FC5: a writer that cannot build open responses gets the component left out, and no flag keeps it."""
-    data = _create_open_response_outline_data()
-    _get_open_response_data(data)["file_types"] = []
+    data = create_open_response_outline_data()
+    get_open_response_data(data)["file_types"] = []
     kinds = _ALL_KINDS - {ProblemKind.OPEN_RESPONSE}
 
     report = _get_report(data, *_create_open_response_elements_without("12.9"), kinds=kinds)
@@ -2795,8 +2784,8 @@ def test_an_open_response_for_a_writer_without_the_kind_leaves_out_its_component
 
 def test_a_date_of_an_open_response_without_a_time_zone_is_flagged() -> None:
     """FC7, R6: the due date is left unset and the author is told, like the date of a subsection."""
-    data = _create_open_response_outline_data()
-    _get_open_response_data(data)["submission_due"]["value"] = "2026-07-06T23:59:00"
+    data = create_open_response_outline_data()
+    get_open_response_data(data)["submission_due"]["value"] = "2026-07-06T23:59:00"
 
     report = _get_open_response_report(data)
 
@@ -2806,9 +2795,9 @@ def test_a_date_of_an_open_response_without_a_time_zone_is_flagged() -> None:
 
 def test_the_date_of_an_assessment_step_without_a_time_zone_is_flagged() -> None:
     """FC7: the step dates are checked like the submission dates."""
-    data = _create_open_response_outline_data()
+    data = create_open_response_outline_data()
     step = {"kind": "self", "source": create_reference_data("12.17"), "start": create_cited_data("2026-07-01", "12.18")}
-    _get_open_response_data(data)["steps"] = [step, {"kind": "staff", "source": create_reference_data("12.17")}]
+    get_open_response_data(data)["steps"] = [step, {"kind": "staff", "source": create_reference_data("12.17")}]
 
     report = _get_open_response_report(data)
 
@@ -2819,8 +2808,8 @@ def test_the_date_of_an_assessment_step_without_a_time_zone_is_flagged() -> None
 
 def test_a_points_value_the_source_does_not_write_is_an_error() -> None:
     """FC7: the points of an option are cited values, so a number the element does not write is refused."""
-    data = _create_open_response_outline_data()
-    _get_open_response_data(data)["criteria"][0]["options"][1]["points"] = create_cited_data(5, "12.16")
+    data = create_open_response_outline_data()
+    get_open_response_data(data)["criteria"][0]["options"][1]["points"] = create_cited_data(5, "12.16")
 
     assert "5 is not written in element 12.16." in _get_open_response_report(data).errors
 
@@ -2828,7 +2817,7 @@ def test_a_points_value_the_source_does_not_write_is_an_error() -> None:
 def test_an_unmodelled_open_response_setting_flagged_with_its_element_is_accounted_for() -> None:
     """F4: a line asking for a setting the schema leaves out is flagged, and the flag accounts for its element."""
     extra = create_element("12.30", "Learners train on three sample responses first.")
-    data = _create_open_response_outline_data()
+    data = create_open_response_outline_data()
     flag = {
         "kind": "unsupported",
         "message": "Learner training is not set.",
@@ -2869,13 +2858,13 @@ def _get_long_label_error(where: str, noun: str) -> str:
 
 def test_a_criterion_label_over_the_limit_is_an_error_that_asks_for_a_short_label() -> None:
     """FC1, R32: the text is never cut by the agent, so the error asks for a short form the storyboard writes."""
-    report = _get_report(_create_open_response_outline_data(), *_create_long_label_elements(_LONG_LABEL, "Unclear"))
+    report = _get_report(create_open_response_outline_data(), *_create_long_label_elements(_LONG_LABEL, "Unclear"))
 
     assert report.errors == (_get_long_label_error("criterion 1", "prompt"),)
 
 
 def test_an_option_label_over_the_limit_is_an_error_that_asks_for_a_short_label() -> None:
-    report = _get_report(_create_open_response_outline_data(), *_create_long_label_elements("Clarity", _LONG_LABEL))
+    report = _get_report(create_open_response_outline_data(), *_create_long_label_elements("Clarity", _LONG_LABEL))
 
     assert report.errors == (_get_long_label_error("option 1 of criterion 1", "explanation"),)
 
@@ -2884,15 +2873,15 @@ def test_a_label_of_the_limit_is_no_error_and_no_flag() -> None:
     """R32: the positive control of the tests above."""
     label = "a" * MAX_RUBRIC_LABEL_LENGTH
 
-    report = _get_report(_create_open_response_outline_data(), *_create_long_label_elements(label, label))
+    report = _get_report(create_open_response_outline_data(), *_create_long_label_elements(label, label))
 
     assert report == FidelityReport((), ())
 
 
 def test_a_long_text_kept_as_the_prompt_under_a_short_label_is_no_error() -> None:
     """R32: the fix the error asks for: a short label from another element, and the long text as the prompt."""
-    data = _create_open_response_outline_data()
-    criterion = _get_open_response_data(data)["criteria"][0]
+    data = create_open_response_outline_data()
+    criterion = get_open_response_data(data)["criteria"][0]
     criterion["prompt"].append(create_reference_data("12.30"))
     elements = [*create_open_response_elements(), create_element("12.30", _LONG_LABEL)]
 
@@ -2901,7 +2890,7 @@ def test_a_long_text_kept_as_the_prompt_under_a_short_label_is_no_error() -> Non
 
 def test_a_label_over_the_limit_that_the_agent_flagged_is_cut_and_flagged_with_the_original() -> None:
     """FC1, R32: with no short form in the storyboard, the agent flags the label, and Sparkth cuts it and says so."""
-    data = _create_open_response_outline_data()
+    data = create_open_response_outline_data()
     data["flags"] = [
         {
             "kind": "ambiguous",
@@ -2927,7 +2916,7 @@ def test_a_label_over_the_limit_that_the_agent_flagged_is_cut_and_flagged_with_t
 
 def test_a_flag_on_another_element_does_not_excuse_a_label_over_the_limit() -> None:
     """R32: the agent's flag must name the label's own element on the same component."""
-    data = _create_open_response_outline_data()
+    data = create_open_response_outline_data()
     data["flags"] = [
         {
             "kind": "ambiguous",
@@ -2944,7 +2933,7 @@ def test_a_flag_on_another_element_does_not_excuse_a_label_over_the_limit() -> N
 
 def test_a_label_over_the_limit_of_a_component_left_out_is_not_checked() -> None:
     """R32: nothing of a component a flag leaves out reaches the course, so its labels need no fix."""
-    data = _create_open_response_outline_data()
+    data = create_open_response_outline_data()
     data["flags"] = [{"kind": "unsupported", "message": "Left out", "node_key": "open-response-1"}]
 
     report = _get_report(data, *_create_long_label_elements(_LONG_LABEL, "Unclear"))

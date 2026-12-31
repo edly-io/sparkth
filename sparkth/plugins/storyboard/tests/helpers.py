@@ -332,7 +332,7 @@ def create_cited_data(value: Any, element_id: str = "12.4") -> dict[str, Any]:
 
 
 def create_open_response_elements() -> list[StoryboardElement]:
-    """Create the elements 12.7 to 12.18 that the open response of `create_open_response_problem_data` is made of.
+    """Create the elements 12.7 to 12.18 that the shared open response problem cites.
 
     Returns:
         The elements, to put after the storyboard's own.
@@ -434,6 +434,35 @@ def create_open_response_problem_data(**changes: Any) -> dict[str, Any]:
         "open_response": open_response,
         **changes,
     }
+
+
+def create_open_response_outline_data(alone: bool = False) -> dict[str, Any]:
+    """Create outline data whose first unit holds the open response component `open-response-1`.
+
+    Args:
+        alone: True to make the open response the unit's only component, False to put it after the unit's own.
+
+    Returns:
+        The outline data.
+    """
+    data = create_outline_data()
+    unit = get_first_unit(data)
+    unit["components"] = [*([] if alone else unit["components"]), create_open_response_component_data()]
+    return data
+
+
+def get_open_response_data(data: dict[str, Any]) -> dict[str, Any]:
+    """Get the data of the open response of the component `open-response-1`, so a test can change it in place.
+
+    Args:
+        data: The outline data.
+
+    Returns:
+        The open response's data.
+    """
+    component = next(c for c in get_first_unit(data)["components"] if c["key"] == "open-response-1")
+    open_response: dict[str, Any] = component["problem"]["open_response"]
+    return open_response
 
 
 def create_open_response_component_data() -> dict[str, Any]:
