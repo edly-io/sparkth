@@ -10,11 +10,23 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from sparkth.lib.analytics import Bucket, ingest_event, summarize
+from sparkth.core.analytics.models import raw_events
+from sparkth.lib.analytics import AnalyticsEventSchema, Bucket, get_event_schema, summarize
+from sparkth.lib.audit import ToolFailureKind
 from sparkth.lib.models import User
 from sparkth.lib.permissions import PLUGIN_USER_ROLE, SPARKTH_USER_ROLE, revoke_role
 from sparkth.lib.permissions.scopes import GLOBAL, PLUGIN, USER
 from sparkth.lib.testing import AuditEventsFetcher, grant_global_permission, grant_permission_at_scope
+from sparkth.plugins.compose.analytics import (
+    ComposeRagSearchCompleted,
+    ComposeScopeClassified,
+    ComposeToolInvoked,
+    ComposeTurnFailed,
+    ScopeVerdict,
+    SearchResult,
+    ToolOutcome,
+    TurnFailureCause,
+)
 from sparkth.plugins.compose.analytics.reads import ComposeActivityPoint, get_compose_activity
 from sparkth.plugins.compose.constants import COMPOSE_PLUGIN_NAME
 
@@ -38,38 +50,35 @@ def _at(day: str, hour: int = 12) -> datetime:
     return datetime.fromisoformat(day).replace(hour=hour, tzinfo=timezone.utc)
 
 
+async def _insert(session: SQLAlchemyAsyncSession, event: AnalyticsEventSchema, occurred_at: datetime) -> None:
+    await session.execute(raw_events.insert().values({**event.to_dict(), "occurred_at": occurred_at}))
+    await session.commit()
+
+
 async def _seed(session: SQLAlchemyAsyncSession, event_type: str, occurred_at: datetime) -> None:
-    await ingest_event(session, event_type, 1, _PAYLOADS[event_type], actor_id="1", occurred_at=occurred_at)
+    event = get_event_schema(event_type, 1)(actor_id="1", **_PAYLOADS[event_type])
+    await _insert(session, event, occurred_at)
 
 
 async def _seed_tool(
     session: SQLAlchemyAsyncSession, occurred_at: datetime, tool_name: str, outcome: str = "succeeded"
 ) -> None:
-    await ingest_event(
-        session,
-        "compose.tool_invoked",
-        1,
-        {
-            "conversation_id": "c",
-            "tool_name": tool_name,
-            "tool_category": "lms",
-            "outcome": outcome,
-            "failure_kind": None if outcome == "succeeded" else "unknown",
-        },
+    event = ComposeToolInvoked(
         actor_id="1",
-        occurred_at=occurred_at,
+        conversation_id="c",
+        tool_name=tool_name,
+        tool_category="lms",
+        outcome=ToolOutcome(outcome),
+        failure_kind=None if outcome == "succeeded" else ToolFailureKind.UNKNOWN,
     )
+    await _insert(session, event, occurred_at)
 
 
 async def _seed_failed_turn(session: SQLAlchemyAsyncSession, occurred_at: datetime, cause: str) -> None:
-    await ingest_event(
-        session,
-        "compose.turn_failed",
-        1,
-        {"conversation_id": "c", "provider": "openai", "model": "m", "cause": cause, "streamed": True},
-        actor_id="1",
-        occurred_at=occurred_at,
+    event = ComposeTurnFailed(
+        actor_id="1", conversation_id="c", provider="openai", model="m", cause=TurnFailureCause(cause), streamed=True
     )
+    await _insert(session, event, occurred_at)
 
 
 async def _seed_pre_outcome_tool(session: SQLAlchemyAsyncSession, occurred_at: datetime, tool_name: str) -> None:
@@ -138,22 +147,17 @@ async def test_dimension_is_tool_name_or_cause_and_outcome_splits_tools(
 
 
 async def test_activity_counts_searches_by_result(analytics_session: SQLAlchemyAsyncSession) -> None:
-    for result, chunks in (("found", 3), ("empty", 0), ("empty", 0)):
-        await ingest_event(
-            analytics_session,
-            "compose.rag_search_completed",
-            1,
-            {
-                "conversation_id": "c",
-                "provider": "openai",
-                "result": result,
-                "chunks_found": chunks,
-                "document_count": 1,
-                "streamed": True,
-            },
+    for result, chunks in ((SearchResult.FOUND, 3), (SearchResult.EMPTY, 0), (SearchResult.EMPTY, 0)):
+        event = ComposeRagSearchCompleted(
             actor_id="1",
-            occurred_at=_at("2026-03-02"),
+            conversation_id="c",
+            provider="openai",
+            result=result,
+            chunks_found=chunks,
+            document_count=1,
+            streamed=True,
         )
+        await _insert(analytics_session, event, _at("2026-03-02"))
 
     points = await get_compose_activity(analytics_session, date(2026, 3, 1), date(2026, 3, 31), Bucket.month)
 
@@ -185,22 +189,17 @@ async def test_range_is_inclusive_on_both_ends(analytics_session: SQLAlchemyAsyn
 
 
 async def test_ignores_events_outside_the_activity_set(analytics_session: SQLAlchemyAsyncSession) -> None:
-    await ingest_event(
-        analytics_session,
-        "compose.scope_classified",
-        1,
-        {
-            "conversation_id": "c",
-            "provider": "openai",
-            "classifier_model": "m",
-            "verdict": "in_scope",
-            "history_turns": 0,
-            "attachment_count": 0,
-            "query_length": 3,
-        },
+    event = ComposeScopeClassified(
         actor_id="1",
-        occurred_at=_at("2026-03-02"),
+        conversation_id="c",
+        provider="openai",
+        classifier_model="m",
+        verdict=ScopeVerdict.IN_SCOPE,
+        history_turns=0,
+        attachment_count=0,
+        query_length=3,
     )
+    await _insert(analytics_session, event, _at("2026-03-02"))
 
     assert await get_compose_activity(analytics_session, date(2026, 3, 1), date(2026, 3, 31), Bucket.day) == []
 

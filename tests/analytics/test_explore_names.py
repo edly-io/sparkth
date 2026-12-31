@@ -10,8 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.analytics import ANALYTICS_EVENTS
+from sparkth.core.analytics.models import raw_events
 from sparkth.core.models.user import User
-from sparkth.lib.analytics import AnalyticsEventSchema, ingest_event
+from sparkth.lib.analytics import AnalyticsEventSchema
 from sparkth.lib.auth import get_current_user
 from sparkth.lib.permissions.scopes import USER
 from sparkth.lib.testing import grant_global_permission, grant_permission_at_scope
@@ -55,14 +56,10 @@ async def _setup(session: AsyncSession, analytics: SQLAlchemyAsyncSession, *perm
 
     app.dependency_overrides[get_current_user] = override
     for actor in ("1", "2", "999", "abc"):
-        await ingest_event(
-            analytics,
-            EVENT,
-            1,
-            {"outcome": "succeeded", "label": "1"},
-            actor_id=actor,
-            occurred_at=datetime(2026, 3, 2, 12, tzinfo=timezone.utc),
-        )
+        row = _Named(actor_id=actor, outcome="succeeded", label="1").to_dict()
+        at = datetime(2026, 3, 2, 12, tzinfo=timezone.utc)
+        await analytics.execute(raw_events.insert().values({**row, "occurred_at": at}))
+    await analytics.commit()
 
 
 async def test_actor_names_present_when_grouped_by_actor(
