@@ -162,7 +162,7 @@ def test_a_blocked_file_type_is_refused(file_type: str) -> None:
 
 
 def test_file_types_with_nothing_in_them_are_refused() -> None:
-    """Positive control of the file type tests: a type that is neither blocked nor empty is built."""
+    """A file type that names nothing is refused, however it is spaced or dotted."""
     problem = create_open_response_problem(file_types=[" , ."])
 
     with pytest.raises(ProblemNotBuilt) as raised:

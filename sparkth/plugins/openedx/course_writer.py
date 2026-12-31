@@ -692,7 +692,9 @@ async def apply_openedx_changes(
     - A text or video becomes a raw html component, with each image placeholder replaced by its static path.
     - A problem capa cannot grade becomes a raw html component holding its question, hints and explanation; its
       answers and grading settings are not written.
-    - A drag and drop problem cannot be read back, so it is reported applied with a "not verified" message.
+    - An open response becomes an open response assessment component; a submission date it does not set is cleared.
+    - A drag and drop problem or an open response cannot be read back, so it is reported not verified, with the
+      fingerprint of what was sent.
     - A block Studio changed is reported as differing, with the fingerprint of what Studio holds.
 
     Args:

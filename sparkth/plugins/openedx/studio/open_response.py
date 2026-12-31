@@ -55,6 +55,9 @@ _FILE_EXT_BLACK_LIST = frozenset(
 # 2029-01-01 (edx-ora2 ``openassessment/xblock/utils/defaults.py``), so a date the problem does not set is cleared.
 _SUBMISSION_DATE_FIELDS = ("submission_start", "submission_due")
 
+# The most characters of a label a refusal quotes.
+_LABEL_QUOTE_LENGTH = 40
+
 # The most characters ORA keeps in a criterion's prompt and in an option's explanation. Copied from edx-ora2
 # ``openassessment/assessment/models/base.py`` (``Criterion.prompt`` and ``CriterionOption.explanation``, tag v6.17.2).
 _MAX_RUBRIC_TEXT_LENGTH = 10_000
@@ -150,8 +153,8 @@ def _check_labels_fit(criteria: list[ResolvedRubricCriterion]) -> None:
     for label in labels:
         if len(label) > MAX_RUBRIC_LABEL_LENGTH:
             raise ProblemNotBuilt(
-                f"The rubric label {label[:40]!r}... is longer than the {MAX_RUBRIC_LABEL_LENGTH} characters "
-                "the block assesses"
+                f"The rubric label {label[:_LABEL_QUOTE_LENGTH]!r}... is longer than the "
+                f"{MAX_RUBRIC_LABEL_LENGTH} characters the block assesses"
             )
 
 
