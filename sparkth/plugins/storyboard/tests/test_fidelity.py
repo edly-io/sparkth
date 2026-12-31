@@ -12,6 +12,7 @@ from sparkth.plugins.storyboard.lib.hooks import CourseWriter
 from sparkth.plugins.storyboard.lib.schemas import ElementReference, ProblemComponent, ProblemOption, ResolvedProblem
 from sparkth.plugins.storyboard.lib.types import FidelityReport, Storyboard, StoryboardElement, TextRun
 from sparkth.plugins.storyboard.tests.helpers import (
+    create_cell,
     create_element,
     create_outline,
     create_outline_data,
@@ -692,6 +693,44 @@ def _create_table(cell_texts: Sequence[str]) -> list[StoryboardElement]:
         for index, text in enumerate(cell_texts)
     )
     return [create_element("12.7", kind=ElementKind.TABLE, children=cells)]
+
+
+def _create_merged_table() -> StoryboardElement:
+    """Create a table whose first row is one cell spanning both columns."""
+    cells = (
+        create_cell("12.8", 0, 0, "Header", column_span=2),
+        create_cell("12.9", 1, 0, "A"),
+        create_cell("12.10", 1, 1, "B"),
+    )
+    return create_element("12.7", kind=ElementKind.TABLE, children=cells)
+
+
+def test_a_table_with_merged_cells_placed_whole_has_no_errors_or_flags() -> None:
+    """FC2, FC3: a spanning cell is one element, placed once with its table."""
+    data = create_outline_data()
+    get_first_component(data)["content"].append(create_reference_data("12.7"))
+
+    assert _get_report(data, _create_merged_table()) == FidelityReport((), ())
+
+
+def _get_duplicate_errors(second_unit_content_id: str) -> list[str]:
+    """Get the placed-twice errors when a unit places every merged cell and a second unit places an element."""
+    data = create_outline_data()
+    get_first_component(data)["content"] += [create_reference_data(cell_id) for cell_id in ("12.8", "12.9", "12.10")]
+    unit = _create_unit_data("unit-b", "12.11", second_unit_content_id)
+    data["sections"][0]["subsections"][0]["units"].append(unit)
+    extra = (_create_merged_table(), create_element("12.11", "Second unit"), create_element("12.12", "More text"))
+
+    return [error for error in _get_report(data, *extra).errors if "placed twice" in error]
+
+
+def test_a_spanning_cell_placed_in_two_units_is_a_duplicate() -> None:
+    """FC3: a spanning cell is one element, so a second unit placing it repeats it; another element does not."""
+    assert _get_duplicate_errors("12.12") == []
+    assert _get_duplicate_errors("12.8") == [
+        "Element 12.8 is placed twice: place it once, or cite the instruction that asks for reuse.",
+        "Element 12.8.p is placed twice: place it once, or cite the instruction that asks for reuse.",
+    ]
 
 
 def test_a_table_is_covered_when_it_is_placed() -> None:

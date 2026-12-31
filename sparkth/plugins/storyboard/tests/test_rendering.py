@@ -150,6 +150,23 @@ def test_a_table_keeps_its_rows_and_cells() -> None:
     )
 
 
+def test_a_table_with_merged_cells_renders_one_cell_per_grid_position() -> None:
+    """FC2, FC3: a merged table has no cell for a covered position, so no text appears twice."""
+    cells = (
+        create_cell("12.8", 0, 0, "Header", column_span=2),
+        create_cell("12.9", 1, 0, "A"),
+        create_cell("12.10", 1, 1, "B"),
+    )
+    table = create_element("12.7", kind=ElementKind.TABLE, children=cells)
+
+    rows = list(ET.fromstring(f"<div>{_get_html(table)}</div>").iter("tr"))
+
+    assert [[(td.get("colspan"), "".join(td.itertext())) for td in row.iter("td")] for row in rows] == [
+        [("2", "Header")],
+        [(None, "A"), (None, "B")],
+    ]
+
+
 def test_a_cell_spanning_rows_keeps_its_rowspan() -> None:
     table = create_element("12.7", kind=ElementKind.TABLE, children=(create_cell("12.8", 0, 0, "A", row_span=2),))
 

@@ -2,6 +2,8 @@
 
 The reader keeps the Doc's wording, text styles, links, tables, images and order. A suggested edit that
 is not accepted yet is left out when it adds text and kept when it removes text, and each is counted.
+A table keeps its merged cells: a merged cell is one element with its spans, and the covered cells inside its
+span are not elements.
 Parts of a Doc that a storyboard cannot represent are named on the storyboard, never silently merged or dropped.
 """
 
@@ -14,7 +16,7 @@ from contextlib import asynccontextmanager
 from dataclasses import replace
 from functools import partial
 from itertools import groupby
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.parse import urlparse
 
 import aiohttp
@@ -255,6 +257,38 @@ def _get_tabs_depth_first(tabs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return found
 
 
+class _Span(NamedTuple):
+    """The grid positions one table cell takes up, from its first position.
+
+    Attributes:
+        row: The row of the cell's first position, from 0.
+        column: The column of the cell's first position, from 0.
+        row_span: How many rows the cell takes up.
+        column_span: How many columns the cell takes up.
+    """
+
+    row: int
+    column: int
+    row_span: int
+    column_span: int
+
+    def covers(self, row: int, column: int) -> bool:
+        """Check whether a grid position lies inside the span, apart from its first position.
+
+        Args:
+            row: The position's row, from 0.
+            column: The position's column, from 0.
+
+        Returns:
+            True for a position the cell takes up besides the one it sits at.
+        """
+        return (
+            (row, column) != (self.row, self.column)
+            and self.row <= row < self.row + self.row_span
+            and self.column <= column < self.column + self.column_span
+        )
+
+
 class _DocumentConverter:
     """Turns the tabs of one Docs API document into storyboard elements with running ids.
 
@@ -401,6 +435,8 @@ class _DocumentConverter:
         """Convert a table, with a child for each of its cells.
 
         - A row or a cell a suggestion inserts is left out, and the cells after it move up.
+        - A merged cell is one child that keeps its spans; the covered cells inside its span are not children.
+        - A covered cell that holds content gives its content to the cell it is covered by, after that cell's own.
 
         Args:
             table: The Docs API's JSON for the table.
@@ -409,13 +445,40 @@ class _DocumentConverter:
             The table element.
         """
         element = self._create_element(ElementKind.TABLE)
-        rows = [row for row in table.get("tableRows", []) if not self._is_inserted(row)]
-        cells = [
-            self._convert_cell(row_index, column_index, cell)
-            for row_index, row in enumerate(rows)
-            for column_index, cell in enumerate(c for c in row.get("tableCells", []) if not self._is_inserted(c))
+        rows = [
+            [cell for cell in row.get("tableCells", []) if not self._is_inserted(cell)]
+            for row in table.get("tableRows", [])
+            if not self._is_inserted(row)
         ]
+        cells: list[StoryboardElement] = []
+        spans: list[_Span] = []
+        for row, (row_cells, row_columns) in enumerate(zip(rows, _get_cell_columns(rows, table.get("columns", 0)))):
+            for index, (cell, column) in enumerate(zip(row_cells, row_columns)):
+                if column is None:
+                    # Only a row that lists its covered cells has one, and it sits at the column of its index.
+                    self._give_content_to_covering_cell(cells, _get_covering_index(spans, row, index), cell)
+                    continue
+                cells.append(self._convert_cell(row, column, cell))
+                spans.append(_Span(row, column, *_get_cell_spans(cell)))
         return replace(element, children=tuple(cells))
+
+    def _give_content_to_covering_cell(
+        self, cells: list[StoryboardElement], covering_index: int, covered_cell: dict[str, Any]
+    ) -> None:
+        """Convert the content of a covered cell and add it after the content of the cell that covers it.
+
+        A covered cell that holds only empty paragraphs adds nothing and takes no id.
+
+        Args:
+            cells: The cells converted so far, of which the covering cell is one; it is replaced in place.
+            covering_index: The position in `cells` of the cell that covers the covered cell.
+            covered_cell: The Docs API's JSON for the covered cell.
+        """
+        blocks = covered_cell.get("content", [])
+        if not _has_content(blocks):
+            return
+        covering = cells[covering_index]
+        cells[covering_index] = replace(covering, children=(*covering.children, *self._convert_blocks(blocks)))
 
     def _convert_cell(self, row: int, column: int, cell: dict[str, Any]) -> StoryboardElement:
         """Convert a table cell with the content inside it.
@@ -426,15 +489,12 @@ class _DocumentConverter:
             cell: The Docs API's JSON for the cell.
 
         Returns:
-            The cell element, holding its content as children.
+            The cell element, holding its content as children, and the spans of a merged cell.
         """
-        style = cell.get("tableCellStyle", {})
-        row_span, column_span = style.get("rowSpan", 1), style.get("columnSpan", 1)
+        row_span, column_span = _get_cell_spans(cell)
         element = self._create_element(
             ElementKind.TABLE_CELL, row=row, column=column, row_span=row_span, column_span=column_span
         )
-        if row_span > 1 or column_span > 1:
-            self._record_unread(f"merged cell spanning {row_span} rows and {column_span} columns in {element.id}")
         return replace(element, children=tuple(self._convert_blocks(cell.get("content", []))))
 
     def _convert_paragraph(
@@ -718,8 +778,83 @@ def _ends_with_inserted_break(parts: list[dict[str, Any]]) -> bool:
     return text_run.get("content", "").endswith("\n") and bool(text_run.get("suggestedInsertionIds"))
 
 
+def _get_cell_spans(cell: dict[str, Any]) -> tuple[int, int]:
+    """Get how many rows and columns a table cell takes up.
+
+    Args:
+        cell: The Docs API's JSON for the cell.
+
+    Returns:
+        The row span and the column span, each 1 for a cell that is not merged.
+    """
+    style = cell.get("tableCellStyle", {})
+    return style.get("rowSpan", 1), style.get("columnSpan", 1)
+
+
+def _get_cell_columns(rows: list[list[dict[str, Any]]], column_count: int) -> list[list[int | None]]:
+    """Get the column of every listed cell of a table, or None for a cell at a covered position.
+
+    - A row that lists as many cells as the table has columns lists its covered cells too: cell `i` sits at column `i`.
+    - A row that lists fewer leaves its covered cells out: each cell takes the next column no earlier span covers.
+
+    Args:
+        rows: The cells each row lists, after the cells a suggestion inserts are left out.
+        column_count: How many columns the table has, or 0 when the Doc does not say.
+
+    Returns:
+        For each row, the column of each of its cells, in the order the row lists them.
+    """
+    spans: list[_Span] = []
+    placed: list[list[int | None]] = []
+    for row, cells in enumerate(rows):
+        columns: list[int | None] = []
+        next_column = 0
+        lists_covered_cells = len(cells) == column_count
+        for index, cell in enumerate(cells):
+            column = index if lists_covered_cells else _get_free_column(spans, row, next_column)
+            if lists_covered_cells and any(span.covers(row, column) for span in spans):
+                columns.append(None)
+                continue
+            spans.append(_Span(row, column, *_get_cell_spans(cell)))
+            columns.append(column)
+            next_column = column + 1
+        placed.append(columns)
+    return placed
+
+
+def _get_free_column(spans: list[_Span], row: int, first_column: int) -> int:
+    """Get the first column of a row, from a column on, that no span covers.
+
+    Args:
+        spans: The spans of the cells placed so far.
+        row: The row, from 0.
+        first_column: The column to start looking from.
+
+    Returns:
+        The column.
+    """
+    column = first_column
+    while any(span.covers(row, column) for span in spans):
+        column += 1
+    return column
+
+
+def _get_covering_index(spans: list[_Span], row: int, column: int) -> int:
+    """Get which of the spans covers a grid position.
+
+    Args:
+        spans: The spans of the cells placed so far, in placement order.
+        row: The position's row, from 0.
+        column: The position's column, from 0.
+
+    Returns:
+        The index of the first span that covers the position.
+    """
+    return next(index for index, span in enumerate(spans) if span.covers(row, column))
+
+
 def _has_content(blocks: list[dict[str, Any]]) -> bool:
-    """Check whether the blocks of a header or footer hold anything an author can see.
+    """Check whether blocks, such as a header's or a covered table cell's, hold anything an author can see.
 
     Args:
         blocks: The Docs API's `content` list.

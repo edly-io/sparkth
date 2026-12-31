@@ -114,10 +114,16 @@ def _get_listing_line(element: StoryboardElement) -> str:
         element: The element.
 
     Returns:
-        The line, as `[<id>] <kind>[ <level>]: <text>`, or the form its kind has.
+        The line, as `[<id>] <kind>[ <level>]: <text>`, or the form its kind has; a cell that spans more than one row or
+        column ends with its spans.
     """
     if element.kind == ElementKind.TABLE_CELL:
-        return f"[{element.id}] cell row {element.row} column {element.column}"
+        spans = (
+            f", spans {element.row_span} rows and {element.column_span} columns"
+            if element.row_span > 1 or element.column_span > 1
+            else ""
+        )
+        return f"[{element.id}] cell row {element.row} column {element.column}{spans}"
     if element.kind == ElementKind.TABLE:
         return f"[{element.id}] table"
     if element.kind == ElementKind.IMAGE:

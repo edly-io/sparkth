@@ -433,17 +433,77 @@ def test_a_document_with_nothing_unreadable_has_no_unread_parts(name: str) -> No
     assert get_storyboard_from_google_doc(_get_case(name), DOCUMENT_ID).unread_parts == ()
 
 
-def test_a_merged_cell_keeps_its_spans_and_is_returned_as_unread() -> None:
+def _get_cell_places(storyboard: Storyboard) -> list[tuple[int | None, int | None, int, int]]:
+    """Get the row, column, row span and column span of each cell of a storyboard's first table."""
+    cells = storyboard.elements[0].children
+    return [(c.row, c.column, c.row_span, c.column_span) for c in cells]
+
+
+def _get_table_rows(document: dict[str, Any]) -> list[dict[str, Any]]:
+    """Get the rows of the first table of a one-tab Docs API document, to change in place."""
+    content = document["tabs"][0]["documentTab"]["body"]["content"]
+    rows: list[dict[str, Any]] = next(block["table"]["tableRows"] for block in content if "table" in block)
+    return rows
+
+
+def test_a_merged_cell_keeps_its_spans_and_its_covered_cell_is_not_an_element() -> None:
+    """FC2, FC3: the covered cell the Doc lists is not a second cell; nothing is returned as unread."""
     storyboard = get_storyboard_from_google_doc(_get_case("merged_cells"), DOCUMENT_ID)
 
-    cells = storyboard.elements[0].children
-    assert [(c.row, c.column, c.row_span, c.column_span) for c in cells] == [
-        (0, 0, 1, 2),
-        (0, 1, 1, 1),
-        (1, 0, 1, 1),
-        (1, 1, 1, 1),
+    assert _get_cell_places(storyboard) == [(0, 0, 1, 2), (1, 0, 1, 1), (1, 1, 1, 1)]
+    assert storyboard.unread_parts == ()
+
+
+def test_a_cell_spanning_rows_keeps_the_next_rows_columns() -> None:
+    """FC2, FC3: the cells after a row span stay in their own columns, and the covered cell is skipped."""
+    storyboard = get_storyboard_from_google_doc(_get_case("merged_rows"), DOCUMENT_ID)
+
+    assert _get_cell_places(storyboard) == [(0, 0, 2, 1), (0, 1, 1, 1), (1, 1, 1, 1), (2, 0, 1, 1), (2, 1, 1, 1)]
+    assert [e.text for e in storyboard.all_elements if e.kind == ElementKind.PARAGRAPH] == [
+        "Group",
+        "Top",
+        "Middle",
+        "Left",
+        "Right",
     ]
-    assert storyboard.unread_parts == ("merged cell spanning 1 rows and 2 columns in 12.2",)
+    assert storyboard.unread_parts == ()
+
+
+@pytest.mark.parametrize(
+    ("case", "row", "covered_column"), [("merged_rows", 1, 0), ("merged_cells", 0, 1)], ids=["rows", "columns"]
+)
+def test_a_row_that_leaves_out_covered_cells_places_its_cells_after_the_span(
+    case: str, row: int, covered_column: int
+) -> None:
+    """FC2, FC3: a Doc that does not list the covered cell reads as one that lists it (R8)."""
+    listed_document, document = _get_case(case), _get_case(case)
+    listed_cells = _get_table_rows(listed_document)[row]["tableCells"]
+    cells = _get_table_rows(document)[row]["tableCells"]
+    del cells[covered_column]
+
+    listed = get_storyboard_from_google_doc(listed_document, DOCUMENT_ID)
+    storyboard = get_storyboard_from_google_doc(document, DOCUMENT_ID)
+
+    assert len(cells) == len(listed_cells) - 1
+    assert storyboard.elements == listed.elements
+    assert storyboard.unread_parts == ()
+
+
+def test_a_covered_cell_with_text_gives_its_text_to_the_head_cell() -> None:
+    """FC2: text a covered cell holds is kept, after the head cell's own content; Docs merges it the same way."""
+    control = get_storyboard_from_google_doc(_get_case("merged_rows"), DOCUMENT_ID)
+    document = _get_case("merged_rows")
+    covered = _get_table_rows(document)[1]["tableCells"][0]
+    covered["content"] = [_create_paragraph([_create_text_part("Extra\n", bold=True)])]
+
+    storyboard = get_storyboard_from_google_doc(document, DOCUMENT_ID)
+
+    assert [e.text for e in control.elements[0].children[0].children] == ["Group"]
+    head = storyboard.elements[0].children[0]
+    assert [e.text for e in head.children] == ["Group", "Extra"]
+    assert head.children[1].runs == (TextRun("Extra", bold=True),)
+    assert _get_cell_places(storyboard) == _get_cell_places(control)
+    assert storyboard.unread_parts == ()
 
 
 def test_a_table_without_merged_cells_has_one_span_and_no_unread_part() -> None:

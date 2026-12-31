@@ -273,6 +273,25 @@ async def test_reading_lists_every_element_of_the_attached_storyboards_in_order(
 
 
 @pytest.mark.usefixtures("stub_reader", "course_writer")
+async def test_a_spanning_cell_is_listed_with_its_spans(session: AsyncSession, source: StubSource) -> None:
+    """FC2: a cell that spans rows or columns says so, and a cell that spans neither is listed as before."""
+    document_id = await attach_storyboard(session)
+    prefix = f"{document_id}."
+    cells = (
+        create_cell(f"{prefix}9", 0, 0, "A", column_span=2),
+        create_cell(f"{prefix}11", 1, 0, "B", row_span=2),
+        create_cell(f"{prefix}13", 1, 1, "C"),
+    )
+    source.extra_elements = (create_element(f"{prefix}8", kind=ElementKind.TABLE, children=cells),)
+
+    lines = (await storyboard_read_documents([document_id])).splitlines()
+
+    assert f"  [{prefix}9] cell row 0 column 0, spans 1 rows and 2 columns" in lines
+    assert f"  [{prefix}11] cell row 1 column 0, spans 2 rows and 1 columns" in lines
+    assert f"  [{prefix}13] cell row 1 column 1" in lines
+
+
+@pytest.mark.usefixtures("stub_reader", "course_writer")
 async def test_reading_marks_up_highlight_colour_and_underline(session: AsyncSession, source: StubSource) -> None:
     """FC6, FC1: the formatting that marks an answer is listed around the text, which is never changed."""
     document_id = await attach_storyboard(session)

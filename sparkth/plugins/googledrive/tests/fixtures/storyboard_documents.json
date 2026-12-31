@@ -1863,6 +1863,249 @@
       }
     ]
   },
+  "merged_rows": {
+    "documentId": "doc-merged-rows",
+    "title": "Merged rows",
+    "revisionId": "rev-merged-rows",
+    "suggestionsViewMode": "SUGGESTIONS_INLINE",
+    "tabs": [
+      {
+        "tabProperties": {
+          "tabId": "t.0",
+          "title": "Tab 1",
+          "index": 0
+        },
+        "documentTab": {
+          "body": {
+            "content": [
+              {
+                "endIndex": 1,
+                "sectionBreak": {
+                  "sectionStyle": {
+                    "columnSeparatorStyle": "NONE",
+                    "contentDirection": "LEFT_TO_RIGHT",
+                    "sectionType": "CONTINUOUS"
+                  }
+                }
+              },
+              {
+                "startIndex": 1,
+                "endIndex": 40,
+                "table": {
+                  "rows": 3,
+                  "columns": 2,
+                  "tableRows": [
+                    {
+                      "startIndex": 2,
+                      "endIndex": 15,
+                      "tableCells": [
+                        {
+                          "startIndex": 3,
+                          "endIndex": 10,
+                          "content": [
+                            {
+                              "startIndex": 4,
+                              "endIndex": 10,
+                              "paragraph": {
+                                "elements": [
+                                  {
+                                    "startIndex": 4,
+                                    "endIndex": 10,
+                                    "textRun": {
+                                      "content": "Group\n",
+                                      "textStyle": {}
+                                    }
+                                  }
+                                ],
+                                "paragraphStyle": {
+                                  "namedStyleType": "NORMAL_TEXT",
+                                  "direction": "LEFT_TO_RIGHT"
+                                }
+                              }
+                            }
+                          ],
+                          "tableCellStyle": {
+                            "rowSpan": 2,
+                            "columnSpan": 1
+                          }
+                        },
+                        {
+                          "startIndex": 10,
+                          "endIndex": 15,
+                          "content": [
+                            {
+                              "startIndex": 11,
+                              "endIndex": 15,
+                              "paragraph": {
+                                "elements": [
+                                  {
+                                    "startIndex": 11,
+                                    "endIndex": 15,
+                                    "textRun": {
+                                      "content": "Top\n",
+                                      "textStyle": {}
+                                    }
+                                  }
+                                ],
+                                "paragraphStyle": {
+                                  "namedStyleType": "NORMAL_TEXT",
+                                  "direction": "LEFT_TO_RIGHT"
+                                }
+                              }
+                            }
+                          ],
+                          "tableCellStyle": {
+                            "rowSpan": 1,
+                            "columnSpan": 1
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "startIndex": 15,
+                      "endIndex": 26,
+                      "tableCells": [
+                        {
+                          "startIndex": 16,
+                          "endIndex": 18,
+                          "content": [
+                            {
+                              "startIndex": 17,
+                              "endIndex": 18,
+                              "paragraph": {
+                                "elements": [
+                                  {
+                                    "startIndex": 17,
+                                    "endIndex": 18,
+                                    "textRun": {
+                                      "content": "\n",
+                                      "textStyle": {}
+                                    }
+                                  }
+                                ],
+                                "paragraphStyle": {
+                                  "namedStyleType": "NORMAL_TEXT",
+                                  "direction": "LEFT_TO_RIGHT"
+                                }
+                              }
+                            }
+                          ],
+                          "tableCellStyle": {
+                            "rowSpan": 1,
+                            "columnSpan": 1
+                          }
+                        },
+                        {
+                          "startIndex": 18,
+                          "endIndex": 26,
+                          "content": [
+                            {
+                              "startIndex": 19,
+                              "endIndex": 26,
+                              "paragraph": {
+                                "elements": [
+                                  {
+                                    "startIndex": 19,
+                                    "endIndex": 26,
+                                    "textRun": {
+                                      "content": "Middle\n",
+                                      "textStyle": {}
+                                    }
+                                  }
+                                ],
+                                "paragraphStyle": {
+                                  "namedStyleType": "NORMAL_TEXT",
+                                  "direction": "LEFT_TO_RIGHT"
+                                }
+                              }
+                            }
+                          ],
+                          "tableCellStyle": {
+                            "rowSpan": 1,
+                            "columnSpan": 1
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "startIndex": 26,
+                      "endIndex": 40,
+                      "tableCells": [
+                        {
+                          "startIndex": 27,
+                          "endIndex": 33,
+                          "content": [
+                            {
+                              "startIndex": 28,
+                              "endIndex": 33,
+                              "paragraph": {
+                                "elements": [
+                                  {
+                                    "startIndex": 28,
+                                    "endIndex": 33,
+                                    "textRun": {
+                                      "content": "Left\n",
+                                      "textStyle": {}
+                                    }
+                                  }
+                                ],
+                                "paragraphStyle": {
+                                  "namedStyleType": "NORMAL_TEXT",
+                                  "direction": "LEFT_TO_RIGHT"
+                                }
+                              }
+                            }
+                          ],
+                          "tableCellStyle": {
+                            "rowSpan": 1,
+                            "columnSpan": 1
+                          }
+                        },
+                        {
+                          "startIndex": 33,
+                          "endIndex": 40,
+                          "content": [
+                            {
+                              "startIndex": 34,
+                              "endIndex": 40,
+                              "paragraph": {
+                                "elements": [
+                                  {
+                                    "startIndex": 34,
+                                    "endIndex": 40,
+                                    "textRun": {
+                                      "content": "Right\n",
+                                      "textStyle": {}
+                                    }
+                                  }
+                                ],
+                                "paragraphStyle": {
+                                  "namedStyleType": "NORMAL_TEXT",
+                                  "direction": "LEFT_TO_RIGHT"
+                                }
+                              }
+                            }
+                          ],
+                          "tableCellStyle": {
+                            "rowSpan": 1,
+                            "columnSpan": 1
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "documentStyle": {},
+          "lists": {},
+          "namedStyles": {}
+        },
+        "childTabs": []
+      }
+    ]
+  },
   "rules_and_chips": {
     "documentId": "doc-rules",
     "title": "Rules and chips",
