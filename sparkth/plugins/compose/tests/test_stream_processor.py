@@ -11,7 +11,10 @@ import httpx
 import pytest
 from langchain_core.messages import AIMessage
 from pydantic import Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
 
+from sparkth.core.analytics.models import raw_events
 from sparkth.core.i18n import locale_context
 from sparkth.lib.audit import ToolFailureKind
 from sparkth.lib.llm import get_provider
@@ -857,20 +860,26 @@ class TestADocumentSelection:
 
     @pytest.mark.asyncio
     async def test_a_selection_is_reported_as_a_search_of_the_sections_selected(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, monkeypatch: pytest.MonkeyPatch, analytics_session: SQLAlchemyAsyncSession
     ) -> None:
         monkeypatch.setattr(STREAM_TURN, SELECTING_TURN)
         processor = _make_processor()
         processor.analytics = AnalyticsAttribution("conv-1", "openai", "gpt-4o", "1")
         module = "sparkth.plugins.compose.routes.utils.stream_processor"
 
-        with patch(f"{module}.emit_turn_served"), patch(f"{module}.emit_rag_search_completed") as emit_search:
+        with patch(f"{module}.record_turn_served"):
             async for _ in processor.stream():
                 pass
             await join_live_tasks()
 
-        event = emit_search.call_args.args[0]
-        assert (event.chunks_found, event.document_count, event.streamed) == (4, 3, True)
+        rows = (await analytics_session.execute(select(raw_events))).mappings().all()
+        [search] = [row["payload"] for row in rows if row["event_type"] == "compose.rag_search_completed"]
+        assert (search["chunks_found"], search["document_count"], search["streamed"], search["result"]) == (
+            4,
+            3,
+            True,
+            "found",
+        )
 
 
 class TestPersistAndEmitDone:
