@@ -6,13 +6,21 @@ import pytest
 import typer
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
+from typer.testing import CliRunner
 
 from sparkth.cli import roles
+from sparkth.cli.main import app as root_cli
 from sparkth.core.models.user import User
 from sparkth.core.permissions.models import Role, RoleAssignment
 from sparkth.lib.permissions import PLUGIN_USE, PLUGIN_USER_ROLE, can
 from sparkth.lib.permissions.scopes import GLOBAL, PLUGIN, PermissionScopeObject
 from sparkth.lib.testing import AuditEventsFetcher, FakeRedis, add_role_assignment, make_role
+
+# The Redis key of the permission cache token.
+TOKEN_KEY = "permissions:permission_cache_token"
+
+# A permission cache token stored before the code under test runs.
+OLD_TOKEN = "0" * 32
 
 
 @pytest.fixture
@@ -327,13 +335,11 @@ async def test_revoke_role_has_replaced_the_permission_cache_token_when_it_retur
 ) -> None:
     await _seed_user_and_role(cli_session)
     await roles._assign_role("alice", "admin", "global", None)
-    token_key = "permissions:permission_cache_token"
-    old_token = "0" * 32
-    fake_redis.store[token_key] = old_token
+    fake_redis.store[TOKEN_KEY] = OLD_TOKEN
 
     await roles._revoke_role("alice", "admin", "global", None)
 
-    assert fake_redis.store[token_key] != old_token
+    assert fake_redis.store[TOKEN_KEY] != OLD_TOKEN
 
 
 async def test_revoke_role_replaces_the_permission_cache_token_when_the_cache_is_switched_off(
@@ -341,10 +347,27 @@ async def test_revoke_role_replaces_the_permission_cache_token_when_the_cache_is
 ) -> None:
     await _seed_user_and_role(cli_session)
     await roles._assign_role("alice", "admin", "global", None)
-    token_key = "permissions:permission_cache_token"
-    old_token = "0" * 32
-    fake_redis.store[token_key] = old_token
+    fake_redis.store[TOKEN_KEY] = OLD_TOKEN
 
     await roles._revoke_role("alice", "admin", "global", None)
 
-    assert fake_redis.store[token_key] != old_token
+    assert fake_redis.store[TOKEN_KEY] != OLD_TOKEN
+
+
+def test_clear_permission_cache_replaces_the_token(fake_redis: FakeRedis) -> None:
+    fake_redis.store[TOKEN_KEY] = OLD_TOKEN
+
+    result = CliRunner().invoke(root_cli, ["roles", "clear-permission-cache"])
+
+    assert result.exit_code == 0
+    assert fake_redis.store[TOKEN_KEY] != OLD_TOKEN
+    assert "permission grants cached in Redis are no longer used" in result.output
+
+
+@pytest.mark.usefixtures("refuse_redis_writes")
+def test_clear_permission_cache_exits_non_zero_when_redis_refuses() -> None:
+    result = CliRunner().invoke(root_cli, ["roles", "clear-permission-cache"])
+
+    assert result.exit_code == 1
+    assert "Redis did not store it" in result.output
+    assert "Cached permission grants stay valid until they expire" in result.output

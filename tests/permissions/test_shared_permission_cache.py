@@ -1,6 +1,7 @@
 """Tests for the shared permission cache, the Redis layer of the permission cache.
 Authored with LLM (Claude) assistance."""
 
+import asyncio
 import json
 import logging
 from collections.abc import Callable, Iterator
@@ -15,6 +16,7 @@ from sqlalchemy.orm import Session
 from sqlmodel import col
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from sparkth.cli import roles
 from sparkth.core.db import get_engine
 from sparkth.core.permissions.cache import (
     cache_shared_user_permission_grants,
@@ -421,6 +423,20 @@ async def test_an_entry_under_an_older_token_is_not_used(session: AsyncSession, 
     result = await _get_check_on_new_session(user)
 
     assert result.answer is False
+
+
+async def test_a_direct_edit_is_seen_after_the_clear_command(session: AsyncSession, shared_cache: FakeRedis) -> None:
+    user = await make_user_with_permissions(session, [GROUP_READ.name])
+    await _get_check_on_new_session(user)
+    assert user.id is not None
+    await _revoke_outside_sparkth(user.id)
+    before = await _get_check_on_new_session(user)
+
+    await asyncio.to_thread(roles.clear_permission_cache_command)
+    after = await _get_check_on_new_session(user)
+
+    assert before == CheckResult(True, 0)
+    assert after.answer is False
 
 
 async def test_a_user_without_permission_grants_is_answered_from_the_entry(
