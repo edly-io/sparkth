@@ -341,8 +341,8 @@ def test_the_prompt_asks_for_a_short_rubric_label_and_a_flag_when_the_storyboard
         "ORA accepts only short labels. Place the long text as the criterion's prompt or the option's explanation."
     ) in prompt
     assert (
-        "When the storyboard has no short form for a label, flag the open response with its key in `kept_node_key` "
-        "and the label's element in `references`. Sparkth cuts the label and keeps the full text."
+        "When the storyboard has no short form for a label, flag the open response as missing with its key in "
+        "`kept_node_key` and the label's element in `references`. Sparkth cuts the label and keeps the full text."
     ) in prompt
 
 

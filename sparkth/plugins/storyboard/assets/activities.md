@@ -24,8 +24,8 @@
 
 - Use a short label the storyboard writes for a criterion or an option, such as a heading or a name, because ORA
   accepts only short labels. Place the long text as the criterion's prompt or the option's explanation.
-- When the storyboard has no short form for a label, flag the open response with its key in `kept_node_key` and the
-  label's element in `references`. Sparkth cuts the label and keeps the full text.
+- When the storyboard has no short form for a label, flag the open response as missing with its key in `kept_node_key`
+  and the label's element in `references`. Sparkth cuts the label and keeps the full text.
 - Flag a line that asks for an open response setting the outline cannot hold, such as learner training or peer
   grading options, as review later with its element in `references`.
 - Flag a deadline the storyboard gives for staff grading as review later with its element in `references`. Never set

@@ -1554,7 +1554,7 @@ def _get_open_response_components(context: _Context) -> list[ProblemComponent]:
 
 
 def _is_flagged_by_agent(label: _LongLabel, component: ProblemComponent, context: _Context) -> bool:
-    """Check whether the agent flagged a label's element on the component that holds the label.
+    """Check whether the agent flagged a label as having no short form in the storyboard.
 
     Args:
         label: The label.
@@ -1562,10 +1562,12 @@ def _is_flagged_by_agent(label: _LongLabel, component: ProblemComponent, context
         context: What the rules read.
 
     Returns:
-        True when a flag keeps the component and names the label's element.
+        True when a `missing` flag keeps the component and names the label's element.
     """
     return any(
-        flag.kept_node_key == component.key and any(r.element_id == label.reference.element_id for r in flag.references)
+        flag.kind == FlagKind.MISSING
+        and flag.kept_node_key == component.key
+        and any(r.element_id == label.reference.element_id for r in flag.references)
         for flag in context.outline.flags
     )
 
@@ -1577,7 +1579,7 @@ def _get_long_label_errors(context: _Context) -> list[str]:
         context: What the rules read.
 
     Returns:
-        The errors, which ask for a short label from the storyboard, or a flag when it has none.
+        The errors, which ask for a short label from the storyboard, or a missing flag when it has none.
     """
     errors: list[str] = []
     for component in _get_open_response_components(context):
@@ -1589,8 +1591,8 @@ def _get_long_label_errors(context: _Context) -> list[str]:
                 f"The label of {label.name} of the open response {key} has {len(label.text)} characters, but ORA "
                 f"allows {MAX_RUBRIC_LABEL_LENGTH}: cite a short label the storyboard writes for it, such as a "
                 f"heading or a name, and place the long text as its {label.detail}. When the storyboard has no short "
-                f"form, flag it with kept_node_key {key} and the label's element in references: Sparkth cuts the "
-                f"label and keeps the long text as its {label.detail}."
+                f"form, flag it as missing with kept_node_key {key} and the label's element in references: Sparkth "
+                f"cuts the label and keeps the long text as its {label.detail}."
             )
     return errors
 
@@ -1602,11 +1604,13 @@ def _get_long_label_flags(context: _Context) -> list[StoryboardFlag]:
         context: What the rules read.
 
     Returns:
-        The flags, which keep the component and quote the full label.
+        The flags, which keep the component and quote the full label; none for a label the agent flagged as missing.
     """
     flags: list[StoryboardFlag] = []
     for component in _get_open_response_components(context):
         for label in _get_long_labels(component, context):
+            if _is_flagged_by_agent(label, component, context):
+                continue
             message = (
                 f"Sparkth cut the label of {label.name} of the open response {component.key} to "
                 f"{MAX_RUBRIC_LABEL_LENGTH} characters, as ORA allows no more: the full label is its {label.detail}: "

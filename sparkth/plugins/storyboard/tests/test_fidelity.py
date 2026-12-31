@@ -2902,9 +2902,9 @@ def _get_long_label_error(where: str, noun: str) -> str:
     return (
         f"The label of {where} of the open response open-response-1 has {len(_LONG_LABEL)} characters, but ORA "
         f"allows {MAX_RUBRIC_LABEL_LENGTH}: cite a short label the storyboard writes for it, such as a heading or a "
-        f"name, and place the long text as its {noun}. When the storyboard has no short form, flag it with "
-        "kept_node_key open-response-1 and the label's element in references: Sparkth cuts the label and keeps the "
-        f"long text as its {noun}."
+        f"name, and place the long text as its {noun}. When the storyboard has no short form, flag it as missing "
+        "with kept_node_key open-response-1 and the label's element in references: Sparkth cuts the label and "
+        f"keeps the long text as its {noun}."
     )
 
 
@@ -2940,22 +2940,31 @@ def test_a_long_text_kept_as_the_prompt_under_a_short_label_is_no_error() -> Non
     assert _get_report(data, *elements).errors == ()
 
 
-def test_a_label_over_the_limit_that_the_agent_flagged_is_cut_and_flagged_with_the_original() -> None:
-    """FC1, R32: with no short form in the storyboard, the agent flags the label, and Sparkth cuts it and says so."""
+def _create_label_flag_data(element_id: str, kind: str = "missing") -> dict[str, Any]:
+    """Create the data of an agent flag on the open response that names a label's element."""
+    return {
+        "kind": kind,
+        "severity": "review_later",
+        "message": "No short form",
+        "references": [create_reference_data(element_id)],
+        "kept_node_key": "open-response-1",
+    }
+
+
+def test_a_label_over_the_limit_that_the_agent_flagged_as_missing_is_flagged_once() -> None:
+    """FC1, R32, S1: with no short form in the storyboard, the agent's flag is the author's one flag for the label."""
     data = create_open_response_outline_data()
-    data["flags"] = [
-        {
-            "kind": "ambiguous",
-            "severity": "review_later",
-            "message": "No short form",
-            "references": [create_reference_data("12.10")],
-            "kept_node_key": "open-response-1",
-        }
-    ]
+    data["flags"] = [_create_label_flag_data("12.10")]
 
     report = _get_report(data, *_create_long_label_elements(_LONG_LABEL, "Unclear"))
 
-    assert report.errors == ()
+    assert report == FidelityReport((), ())
+
+
+def test_a_label_over_the_limit_the_agent_did_not_flag_is_flagged_by_sparkth_with_the_original() -> None:
+    """FC1, R32: the positive control of the test above: with no agent flag Sparkth says it cut the label."""
+    report = _get_report(create_open_response_outline_data(), *_create_long_label_elements(_LONG_LABEL, "Unclear"))
+
     assert [(f.kind, f.severity, f.node_key, f.kept_node_key) for f in report.flags] == [
         (FlagKind.UNSUPPORTED, FlagSeverity.REVIEW_LATER, None, "open-response-1")
     ]
@@ -2964,6 +2973,27 @@ def test_a_label_over_the_limit_that_the_agent_flagged_is_cut_and_flagged_with_t
         f"characters, as ORA allows no more: the full label is its prompt: {_LONG_LABEL!r}."
     )
     assert [r.element_id for r in report.flags[0].references] == ["12.10"]
+
+
+def test_a_flag_of_another_kind_on_the_label_does_not_excuse_it() -> None:
+    """R32, S1: an unrelated flag on the same element is not the agent saying the storyboard has no short form."""
+    data = create_open_response_outline_data()
+    data["flags"] = [_create_label_flag_data("12.10", "ambiguous")]
+
+    report = _get_report(data, *_create_long_label_elements(_LONG_LABEL, "Unclear"))
+
+    assert report.errors == (_get_long_label_error("criterion 1", "prompt"),)
+
+
+def test_only_the_long_label_the_agent_flagged_is_left_to_the_agent() -> None:
+    """R32, S1: two long labels, one flagged as missing: the other still has its error and Sparkth's flag."""
+    data = create_open_response_outline_data()
+    data["flags"] = [_create_label_flag_data("12.10")]
+
+    report = _get_report(data, *_create_long_label_elements(_LONG_LABEL, _LONG_LABEL))
+
+    assert report.errors == (_get_long_label_error("option 1 of criterion 1", "explanation"),)
+    assert [f.message.startswith("Sparkth cut the label of option 1 of criterion 1") for f in report.flags] == [True]
 
 
 def test_a_flag_on_another_element_does_not_excuse_a_label_over_the_limit() -> None:
