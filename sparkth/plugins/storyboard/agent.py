@@ -17,6 +17,9 @@ LIST_RESERVE = 20
 # The most characters of a problem sentence that a result's text keeps.
 PROBLEM_TEXT_LIMIT = 400
 
+# The prompt files, in the order the agent's prompt joins them.
+PROMPT_FILES = ("prompt.md", "activities.md")
+
 
 def _join_within(items: Sequence[str], limit: int) -> str:
     """Join items with commas, leaving out the last ones, and saying how many, when they would not fit.
@@ -171,7 +174,7 @@ STORYBOARD_AGENT = Agent(
         "to update a course from a storyboard too: it tells the author that updates come in a later phase. "
         "Never use it for documents not listed as storyboards, or to write or change course content itself."
     ),
-    prompt=read_asset(__file__, "prompt.md"),
+    prompt="\n\n".join(read_asset(__file__, name) for name in PROMPT_FILES),
     status=gettext_noop("Working on your storyboards…"),
     tools=STORYBOARD_TOOLS,
     structured_reply=AgentStructuredReply(StoryboardResult, describe=get_storyboard_result_text),

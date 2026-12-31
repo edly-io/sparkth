@@ -3,7 +3,9 @@ from typing import cast
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+import sparkth.plugins.storyboard.agent as storyboard_agent
 from sparkth.core.models.plugin import UserPluginPreference
+from sparkth.lib.assets import read_asset
 from sparkth.lib.auth import bind_current_user_id
 from sparkth.lib.plugins import PluginAccess, get_caller_plugin_access
 from sparkth.lib.testing import create_plugin, make_user
@@ -249,6 +251,13 @@ def test_the_prompt_never_leaves_out_a_unit() -> None:
 
     assert "Never leave a section, subsection or unit out of the course." in prompt
     assert "Flag only what the author must act on." in prompt
+
+
+def test_the_prompt_holds_the_prompt_file_then_the_activities_file() -> None:
+    prompt_file = read_asset(storyboard_agent.__file__, "prompt.md")
+    activities_file = read_asset(storyboard_agent.__file__, "activities.md")
+
+    assert STORYBOARD_AGENT.prompt == f"{prompt_file}\n\n{activities_file}"
 
 
 def _get_prompt() -> str:
