@@ -1,4 +1,4 @@
-"""Public API for the analytics emission gateway.
+"""Public API for recording and reading analytics events.
 
 All application code and plugins import analytics functionality from here rather
 than reaching into ``sparkth.core.analytics.*`` directly. Implementation lives in
@@ -58,7 +58,6 @@ from sparkth.core.analytics.explore import (
     measure_raw_events,
     update_view,
 )
-from sparkth.core.analytics.gateway import ingest_event
 from sparkth.core.analytics.hooks import SUMMARY_FIGURES
 from sparkth.core.analytics.maintenance import backfill_continuous_aggregates
 from sparkth.core.analytics.reads import (
@@ -129,7 +128,6 @@ __all__ = [
     "get_event_schema",
     "LoginsPoint",
     "get_logins",
-    "ingest_event",
     "register_event_schema",
     "register_event_schemas",
 ]
@@ -139,8 +137,8 @@ def register_event_schema(plugin: SparkthPlugin, schema: type[AnalyticsEventSche
     """Register a plugin's event schema on the ``ANALYTICS_EVENTS`` hook.
 
     Call this from a plugin's ``__init__``. Registration happens at
-    import time, straight into the ``ANALYTICS_EVENTS`` hook the gateway resolves
-    against.
+    import time, straight into the ``ANALYTICS_EVENTS`` hook, which is where Explore
+    reads its list of events from.
 
     Two startup-fatal guards, enforced here so a misconfigured plugin crashes the
     process at import rather than when the first event is created (a third — that the schema declares
