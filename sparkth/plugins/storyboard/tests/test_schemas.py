@@ -13,6 +13,7 @@ from sparkth.plugins.storyboard.lib.schemas import (
     CourseOutline,
     ElementReference,
     GradeCutoff,
+    OpenResponseSpec,
     ProblemOption,
     ProblemSpec,
     StoryboardFlag,
@@ -74,6 +75,41 @@ def _create_assignment_type(name: str = "Homework", **changes: Any) -> dict[str,
 
 def _create_grading(**changes: Any) -> dict[str, Any]:
     return {"assignment_types": [_create_assignment_type()], "cutoffs": [], **changes}
+
+
+def _create_open_response_step(kind: str, **changes: Any) -> dict[str, Any]:
+    return {"kind": kind, "source": _create_reference("12.9"), **changes}
+
+
+def _create_rubric_option(points: float = 1, **changes: Any) -> dict[str, Any]:
+    return {"label": _create_reference("12.7"), "points": _create_cited(points), **changes}
+
+
+def _create_rubric_criterion(**changes: Any) -> dict[str, Any]:
+    return {
+        "label": _create_reference("12.6"),
+        "options": [_create_rubric_option(0), _create_rubric_option(2)],
+        **changes,
+    }
+
+
+def _create_open_response(**changes: Any) -> dict[str, Any]:
+    return {
+        "file_upload_response": _create_cited("required"),
+        "criteria": [_create_rubric_criterion()],
+        "steps": [_create_open_response_step("staff")],
+        **changes,
+    }
+
+
+def create_open_response_problem_data(**changes: Any) -> dict[str, Any]:
+    """Create the data of a valid staff graded open response problem with a required file upload."""
+    return {
+        "kind": "open_response",
+        "stem": [_create_reference("12.5")],
+        "open_response": _create_open_response(),
+        **changes,
+    }
 
 
 def _get_refusal(validate: Callable[[], object]) -> str:
@@ -504,3 +540,205 @@ def test_a_cited_number_refuses_infinity_and_nan(number: float) -> None:
 
     with pytest.raises(ValidationError):
         ProblemSpec.model_validate(problem)
+
+
+def _get_open_response_refusal(**changes: Any) -> str:
+    return _get_refusal(lambda: OpenResponseSpec.model_validate(_create_open_response(**changes)))
+
+
+def test_an_open_response_problem_with_a_staff_graded_file_upload_is_valid() -> None:
+    """FC5, FC7: the positive control of every open response refusal below."""
+    problem = ProblemSpec.model_validate(create_open_response_problem_data())
+
+    assert problem.open_response is not None
+    assert problem.open_response.steps[0].kind == "staff"
+
+
+def test_an_open_response_problem_needs_its_open_response() -> None:
+    """FC5: the kind says open response, and nothing says how it is assessed."""
+    data = create_open_response_problem_data()
+    del data["open_response"]
+
+    refusal = _get_refusal(lambda: ProblemSpec.model_validate(data))
+
+    assert "an open_response problem needs its open_response" in refusal
+
+
+@pytest.mark.parametrize("kind", ["single_select", "text_input"])
+def test_open_response_belongs_only_to_open_response_problems(kind: str) -> None:
+    """FC5: an open response is its own kind, never a part of another kind."""
+    data = _create_problem(kind=kind, open_response=_create_open_response())
+
+    refusal = _get_refusal(lambda: ProblemSpec.model_validate(data))
+
+    assert "open_response belongs only to open_response problems" in refusal
+
+
+@pytest.mark.parametrize(
+    ("part", "value"),
+    [
+        ("options", [_create_option(True)]),
+        ("answers", [{"text": _create_reference("12.6")}]),
+        ("tolerance", _create_cited("5")),
+        ("zones", [_create_zone("z1")]),
+        ("items", [{"text": _create_reference("12.6"), "zone_keys": ["z1"]}]),
+        ("hints", [_create_reference("12.6")]),
+        ("explanation", [_create_reference("12.6")]),
+        ("weight", _create_cited(2)),
+        ("attempts", _create_cited(3)),
+        ("show_answer", _create_cited("never")),
+    ],
+)
+def test_an_open_response_problem_refuses_the_parts_of_other_kinds(part: str, value: object) -> None:
+    """FC5: nothing of a capa or drag and drop problem is written for an open response."""
+    data = create_open_response_problem_data(**{part: value})
+
+    refusal = _get_refusal(lambda: ProblemSpec.model_validate(data))
+
+    assert f"an open_response problem has no {part}" in refusal
+
+
+def test_an_open_response_needs_a_response_part() -> None:
+    """FC7: ORA refuses an assignment whose text and file upload responses are both off."""
+    refusal = _get_open_response_refusal(file_upload_response=None)
+
+    assert "give a text response or a file upload response" in refusal
+
+
+def test_an_open_response_without_text_needs_a_required_file_upload() -> None:
+    """FC7: ORA (studio_mixin) refuses an optional file upload when text is disabled."""
+    refusal = _get_open_response_refusal(file_upload_response=_create_cited("optional"))
+
+    assert "with no text response the file upload response must be required" in refusal
+
+
+def test_an_open_response_without_file_upload_needs_a_required_text_response() -> None:
+    """FC7: ORA (studio_mixin) refuses an optional text response when file upload is disabled."""
+    refusal = _get_open_response_refusal(file_upload_response=None, text_response=_create_cited("optional"))
+
+    assert "with no file upload response the text response must be required" in refusal
+
+
+@pytest.mark.parametrize(("text", "upload"), [("required", None), ("optional", "required"), ("required", "optional")])
+def test_an_open_response_keeps_the_response_parts_ora_accepts(text: str, upload: str | None) -> None:
+    """FC7: the positive control of the response part refusals."""
+    changes: dict[str, Any] = {"text_response": _create_cited(text), "file_upload_response": None}
+    if upload is not None:
+        changes["file_upload_response"] = _create_cited(upload)
+
+    spec = OpenResponseSpec.model_validate(_create_open_response(**changes))
+
+    assert spec.text_response is not None
+
+
+def test_an_open_response_refuses_file_types_without_a_file_upload() -> None:
+    """FC7: file types are a setting of the file upload response."""
+    refusal = _get_open_response_refusal(
+        file_upload_response=None, text_response=_create_cited("required"), file_types=[_create_cited("pdf")]
+    )
+
+    assert "file types belong only to a file upload response" in refusal
+
+
+def test_an_open_response_keeps_file_types_with_a_file_upload() -> None:
+    spec = OpenResponseSpec.model_validate(_create_open_response(file_types=[_create_cited("pdf")]))
+
+    assert spec.file_types[0].value == "pdf"
+
+
+def test_an_open_response_refuses_a_step_kind_used_twice() -> None:
+    """FC7: ORA keeps one step of each kind."""
+    refusal = _get_open_response_refusal(steps=[_create_open_response_step("self"), _create_open_response_step("self")])
+
+    assert "step kind 'self' is used twice" in refusal
+
+
+def test_an_open_response_refuses_a_staff_step_that_is_not_last() -> None:
+    """FC7: ORA (validation.py) refuses a staff step before another step."""
+    refusal = _get_open_response_refusal(
+        steps=[_create_open_response_step("staff"), _create_open_response_step("self")]
+    )
+
+    assert "the staff step must be last" in refusal
+
+
+def test_an_open_response_keeps_a_staff_step_after_a_self_step() -> None:
+    spec = OpenResponseSpec.model_validate(
+        _create_open_response(steps=[_create_open_response_step("self"), _create_open_response_step("staff")])
+    )
+
+    assert [step.kind for step in spec.steps] == ["self", "staff"]
+
+
+def test_an_open_response_needs_a_step() -> None:
+    refusal = _get_open_response_refusal(steps=[])
+
+    assert "steps" in refusal
+
+
+def test_an_open_response_needs_a_criterion() -> None:
+    refusal = _get_open_response_refusal(criteria=[])
+
+    assert "criteria" in refusal
+
+
+def test_a_criterion_needs_an_option() -> None:
+    refusal = _get_open_response_refusal(criteria=[_create_rubric_criterion(options=[])])
+
+    assert "options" in refusal
+
+
+@pytest.mark.parametrize("points", [1.5, -1])
+def test_a_rubric_option_has_whole_points_of_at_least_zero(points: float) -> None:
+    """FC7: ORA points are whole numbers."""
+    refusal = _get_open_response_refusal(criteria=[_create_rubric_criterion(options=[_create_rubric_option(points)])])
+
+    assert "points must be a whole number of at least 0" in refusal
+
+
+def test_a_rubric_option_keeps_zero_points() -> None:
+    spec = OpenResponseSpec.model_validate(
+        _create_open_response(criteria=[_create_rubric_criterion(options=[_create_rubric_option(0)])])
+    )
+
+    assert spec.criteria[0].options[0].points.value == 0
+
+
+def test_a_peer_step_needs_both_numbers() -> None:
+    """FC7: ORA's peer step has a number to grade and a number of graders."""
+    refusal = _get_open_response_refusal(steps=[_create_open_response_step("peer", must_grade=_create_cited(2))])
+
+    assert "a peer step needs must_grade and must_be_graded_by" in refusal
+
+
+def test_a_peer_step_refuses_must_grade_below_must_be_graded_by() -> None:
+    refusal = _get_open_response_refusal(
+        steps=[_create_open_response_step("peer", must_grade=_create_cited(1), must_be_graded_by=_create_cited(3))]
+    )
+
+    assert "must_grade cannot be below must_be_graded_by" in refusal
+
+
+@pytest.mark.parametrize("number", [0, 1.5])
+@pytest.mark.parametrize("field", ["must_grade", "must_be_graded_by"])
+def test_a_peer_step_numbers_are_whole_numbers_of_at_least_one(field: str, number: float) -> None:
+    numbers = {"must_grade": _create_cited(3), "must_be_graded_by": _create_cited(2), field: _create_cited(number)}
+
+    refusal = _get_open_response_refusal(steps=[_create_open_response_step("peer", **numbers)])
+
+    assert f"{field} must be a whole number of at least 1" in refusal
+
+
+def test_a_peer_step_keeps_equal_whole_numbers() -> None:
+    step = _create_open_response_step("peer", must_grade=_create_cited(2), must_be_graded_by=_create_cited(2))
+
+    spec = OpenResponseSpec.model_validate(_create_open_response(steps=[step]))
+
+    assert spec.steps[0].must_grade is not None
+
+
+@pytest.mark.parametrize("kind", ["self", "staff"])
+def test_a_self_or_staff_step_refuses_peer_numbers(kind: str) -> None:
+    refusal = _get_open_response_refusal(steps=[_create_open_response_step(kind, must_grade=_create_cited(2))])
+
+    assert f"a {kind} step has no must_grade or must_be_graded_by" in refusal

@@ -2185,6 +2185,41 @@ export interface components {
          */
         AppliedChangeStatus: "applied" | "differs" | "not_verified" | "failed";
         /**
+         * AssessmentStep
+         * @description One way an open response is assessed.
+         *
+         *     - A peer step needs both numbers, whole and at least 1, with must_grade at least must_be_graded_by.
+         *     - A self or staff step has neither number.
+         *
+         *     Attributes:
+         *         kind: Who assesses the response.
+         *         source: The element that says who assesses the response.
+         *         must_grade: How many responses of others a learner assesses, for a peer step.
+         *         must_be_graded_by: How many peers assess a learner's response, for a peer step.
+         *         start: When the step opens.
+         *         due: When the step is due.
+         */
+        AssessmentStep: {
+            /** @description When the step is due, when the storyboard says so. */
+            due?: components["schemas"]["CitedDate"] | null;
+            /** @description Who assesses the response: peer, self or staff. */
+            kind: components["schemas"]["AssessmentStepKind"];
+            /** @description Only for peer: how many peers assess a learner's response, a whole number of at least 1. */
+            must_be_graded_by?: components["schemas"]["CitedNumber"] | null;
+            /** @description Only for peer: how many responses of others a learner assesses, a whole number of at least 1. At least must_be_graded_by. */
+            must_grade?: components["schemas"]["CitedNumber"] | null;
+            /** @description The element that says who assesses the response. */
+            source: components["schemas"]["ElementReference"];
+            /** @description When the step opens, when the storyboard says so. */
+            start?: components["schemas"]["CitedDate"] | null;
+        };
+        /**
+         * AssessmentStepKind
+         * @description Who assesses a learner's response to an open response.
+         * @enum {string}
+         */
+        AssessmentStepKind: "peer" | "self" | "staff";
+        /**
          * AssignmentType
          * @description A kind of graded work and its share of the grade.
          *
@@ -2613,6 +2648,20 @@ export interface components {
             source: components["schemas"]["ElementReference"];
             /** @description Whether the course is self paced or instructor paced. */
             value: components["schemas"]["CoursePacing"];
+        };
+        /**
+         * CitedRequirement
+         * @description Whether a response is required, together with the storyboard element it comes from.
+         *
+         *     Attributes:
+         *         value: Whether the learner must give the response or may.
+         *         source: The element that states the requirement.
+         */
+        CitedRequirement: {
+            /** @description The element that states the requirement. */
+            source: components["schemas"]["ElementReference"];
+            /** @description Whether the learner must give this response or may. */
+            value: components["schemas"]["ResponseRequirement"];
         };
         /**
          * CitedShowAnswer
@@ -3736,6 +3785,50 @@ export interface components {
             graded_as?: components["schemas"]["SourcedText"] | null;
             start?: components["schemas"]["SourcedDate"] | null;
         };
+        /**
+         * OpenResponseSpec
+         * @description An open response assignment: what learners submit, how it is scored and who assesses it.
+         *
+         *     - At least one of the text response and the file upload response is given.
+         *     - With no text response the file upload is required, and with no file upload the text response is required.
+         *     - File types belong only to a file upload response.
+         *     - Each step kind is used once, and a staff step is last.
+         *
+         *     Attributes:
+         *         text_response: Whether learners write a text response.
+         *         file_upload_response: Whether learners upload a file.
+         *         file_types: The file types a learner may upload, as the storyboard writes them.
+         *         criteria: What a response is assessed on, at least one.
+         *         steps: How the response is assessed, in order, at least one.
+         *         submission_start: When submissions open.
+         *         submission_due: When submissions close.
+         */
+        OpenResponseSpec: {
+            /**
+             * Criteria
+             * @description What a response is assessed on, at least one.
+             */
+            criteria: components["schemas"]["RubricCriterion"][];
+            /**
+             * File Types
+             * @description Only with a file upload response: the file types a learner may upload.
+             * @default []
+             */
+            file_types: components["schemas"]["CitedText"][];
+            /** @description Whether learners upload a file. Leave out when they do not. */
+            file_upload_response?: components["schemas"]["CitedRequirement"] | null;
+            /**
+             * Steps
+             * @description How the response is assessed, in order. One step of each kind, and a staff step last.
+             */
+            steps: components["schemas"]["AssessmentStep"][];
+            /** @description When submissions close, if stated. */
+            submission_due?: components["schemas"]["CitedDate"] | null;
+            /** @description When submissions open, if stated. */
+            submission_start?: components["schemas"]["CitedDate"] | null;
+            /** @description Whether learners write a text response. Leave out when they do not. */
+            text_response?: components["schemas"]["CitedRequirement"] | null;
+        };
         /** PaginatedResponse[DriveFileResponse] */
         PaginatedResponse_DriveFileResponse_: {
             /**
@@ -4066,7 +4159,7 @@ export interface components {
          * @description The kind of problem a course asks a learner to answer.
          * @enum {string}
          */
-        ProblemKind: "single_select" | "multiple_select" | "dropdown" | "text_input" | "numerical_input" | "drag_and_drop";
+        ProblemKind: "single_select" | "multiple_select" | "dropdown" | "text_input" | "numerical_input" | "drag_and_drop" | "open_response";
         /**
          * ProblemOption
          * @description One choice of a select or dropdown problem.
@@ -4101,6 +4194,7 @@ export interface components {
          *     - Options belong only to select and dropdown problems.
          *     - Answers belong only to text and numerical input problems; a tolerance only to numerical ones.
          *     - Zones and items belong only to drag and drop problems, and each item names zones of the problem.
+         *     - An open response belongs only to open response problems, which have none of the other parts.
          *
          *     Attributes:
          *         kind: The kind of problem.
@@ -4110,6 +4204,7 @@ export interface components {
          *         tolerance: How far a numerical answer may be from a correct one.
          *         zones: The zones of a drag and drop problem.
          *         items: The items of a drag and drop problem.
+         *         open_response: The assessment of an open response problem.
          *         hints: The elements holding the hints.
          *         explanation: The elements holding the explanation shown with the answer.
          *         weight: The problem's weight.
@@ -4145,6 +4240,8 @@ export interface components {
             items: components["schemas"]["DragAndDropItem"][];
             /** @description The kind of problem. */
             kind: components["schemas"]["ProblemKind"];
+            /** @description Required for open_response and only for it: what learners submit, the rubric and who assesses. An open_response problem has no options, answers, tolerance, zones, items, hints, explanation, weight, attempts or show_answer. */
+            open_response?: components["schemas"]["OpenResponseSpec"] | null;
             /**
              * Options
              * @description Only for single_select, multiple_select and dropdown: the choices.
@@ -4219,6 +4316,26 @@ export interface components {
         ResolvedAnswer: {
             /** Text */
             text: string;
+        };
+        /**
+         * ResolvedAssessmentStep
+         * @description One way an open response is assessed.
+         *
+         *     Attributes:
+         *         kind: Who assesses the response.
+         *         must_grade: How many responses of others a learner assesses, for a peer step.
+         *         must_be_graded_by: How many peers assess a learner's response, for a peer step.
+         *         start: When the step opens.
+         *         due: When the step is due.
+         */
+        ResolvedAssessmentStep: {
+            due?: components["schemas"]["SourcedDate"] | null;
+            kind: components["schemas"]["AssessmentStepKind"];
+            /** Must Be Graded By */
+            must_be_graded_by?: number | null;
+            /** Must Grade */
+            must_grade?: number | null;
+            start?: components["schemas"]["SourcedDate"] | null;
         };
         /**
          * ResolvedAssignmentType
@@ -4320,6 +4437,31 @@ export interface components {
             zone_keys: string[];
         };
         /**
+         * ResolvedOpenResponse
+         * @description An open response with every part copied from the storyboard.
+         *
+         *     Attributes:
+         *         text_response: Whether learners write a text response, or None when they do not.
+         *         file_upload_response: Whether learners upload a file, or None when they do not.
+         *         file_types: The file types a learner may upload.
+         *         criteria: What a response is assessed on.
+         *         steps: How the response is assessed, in order.
+         *         submission_start: When submissions open.
+         *         submission_due: When submissions close.
+         */
+        ResolvedOpenResponse: {
+            /** Criteria */
+            criteria: components["schemas"]["ResolvedRubricCriterion"][];
+            /** File Types */
+            file_types: string[];
+            file_upload_response: components["schemas"]["ResponseRequirement"] | null;
+            /** Steps */
+            steps: components["schemas"]["ResolvedAssessmentStep"][];
+            submission_due?: components["schemas"]["SourcedDate"] | null;
+            submission_start?: components["schemas"]["SourcedDate"] | null;
+            text_response: components["schemas"]["ResponseRequirement"] | null;
+        };
+        /**
          * ResolvedOption
          * @description A choice of a select or dropdown problem, with its text copied from the storyboard.
          *
@@ -4355,6 +4497,7 @@ export interface components {
          *         tolerance_source_text: The storyboard text that states the tolerance, or None.
          *         zones: The zones of a drag and drop problem.
          *         items: The items of a drag and drop problem.
+         *         open_response: The assessment of an open response problem.
          *         hints_html: The HTML of each hint.
          *         explanation_html: The HTML of the explanation, or None.
          *         weight: The problem's weight.
@@ -4381,6 +4524,7 @@ export interface components {
              */
             items: components["schemas"]["ResolvedItem"][];
             kind: components["schemas"]["ProblemKind"];
+            open_response?: components["schemas"]["ResolvedOpenResponse"] | null;
             /**
              * Options
              * @default []
@@ -4401,6 +4545,40 @@ export interface components {
             zones: components["schemas"]["ResolvedZone"][];
         };
         /**
+         * ResolvedRubricCriterion
+         * @description A rubric criterion, with its texts copied from the storyboard.
+         *
+         *     Attributes:
+         *         label: The criterion's name.
+         *         prompt: What the criterion asks about, or an empty string when the storyboard gives none.
+         *         options: The levels a response can earn.
+         */
+        ResolvedRubricCriterion: {
+            /** Label */
+            label: string;
+            /** Options */
+            options: components["schemas"]["ResolvedRubricOption"][];
+            /** Prompt */
+            prompt: string;
+        };
+        /**
+         * ResolvedRubricOption
+         * @description A level of a rubric criterion, with its texts copied from the storyboard.
+         *
+         *     Attributes:
+         *         label: The option's name.
+         *         points: The points the option earns.
+         *         explanation: The option's explanation, or an empty string when the storyboard gives none.
+         */
+        ResolvedRubricOption: {
+            /** Explanation */
+            explanation: string;
+            /** Label */
+            label: string;
+            /** Points */
+            points: number;
+        };
+        /**
          * ResolvedZone
          * @description A drag and drop zone, with its title copied from the storyboard.
          *
@@ -4414,6 +4592,12 @@ export interface components {
             /** Title */
             title: string;
         };
+        /**
+         * ResponseRequirement
+         * @description Whether a learner must give a kind of response to an open response.
+         * @enum {string}
+         */
+        ResponseRequirement: "required" | "optional";
         /**
          * RoleAssignmentListResponse
          * @description The role assignments of one page of users, with how many users there are across all pages.
@@ -4498,6 +4682,51 @@ export interface components {
             description?: string | null;
             /** Name */
             name?: string | null;
+        };
+        /**
+         * RubricCriterion
+         * @description One thing a response is assessed on, with the levels it can earn.
+         *
+         *     Attributes:
+         *         label: The element holding the criterion's name.
+         *         prompt: The elements holding what the criterion asks about.
+         *         options: The levels a response can earn, at least one.
+         */
+        RubricCriterion: {
+            /** @description The element holding the criterion's name. */
+            label: components["schemas"]["ElementReference"];
+            /**
+             * Options
+             * @description The levels a response can earn, at least one.
+             */
+            options: components["schemas"]["RubricOption"][];
+            /**
+             * Prompt
+             * @description The elements holding what the criterion asks.
+             * @default []
+             */
+            prompt: components["schemas"]["ElementReference"][];
+        };
+        /**
+         * RubricOption
+         * @description One level of a rubric criterion, with the points it earns.
+         *
+         *     Attributes:
+         *         label: The element holding the option's name.
+         *         points: The points the option earns, a whole number of at least 0.
+         *         explanation: The elements holding what the option means.
+         */
+        RubricOption: {
+            /**
+             * Explanation
+             * @description The elements holding what the option means.
+             * @default []
+             */
+            explanation: components["schemas"]["ElementReference"][];
+            /** @description The element holding the option's name. */
+            label: components["schemas"]["ElementReference"];
+            /** @description The points the option earns, a whole number of at least 0. */
+            points: components["schemas"]["CitedNumber"];
         };
         /**
          * Section

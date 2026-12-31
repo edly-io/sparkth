@@ -698,9 +698,21 @@ async def apply_openedx_changes(
         return applied
 
 
+# The problem kinds the Open edX writer can build.
+OPENEDX_PROBLEM_KINDS = frozenset(
+    {
+        ProblemKind.SINGLE_SELECT,
+        ProblemKind.MULTIPLE_SELECT,
+        ProblemKind.DROPDOWN,
+        ProblemKind.TEXT_INPUT,
+        ProblemKind.NUMERICAL_INPUT,
+        ProblemKind.DRAG_AND_DROP,
+    }
+)
+
 OPENEDX_COURSE_WRITER = CourseWriter(
     OPENEDX_PLUGIN_NAME,
-    frozenset(ProblemKind),
+    OPENEDX_PROBLEM_KINDS,
     get_ungradable_reason_or_none,
     create_openedx_course,
     apply_openedx_changes,

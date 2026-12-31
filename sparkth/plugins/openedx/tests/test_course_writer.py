@@ -17,6 +17,7 @@ from sparkth.plugins.openedx.client import OpenEdxClient
 from sparkth.plugins.openedx.constants import OPENEDX_PLUGIN_NAME
 from sparkth.plugins.openedx.course_writer import (
     OPENEDX_COURSE_WRITER,
+    OPENEDX_PROBLEM_KINDS,
     apply_openedx_changes,
     create_openedx_course,
 )
@@ -1011,9 +1012,15 @@ def test_the_plugin_registers_the_open_edx_course_writer() -> None:
 
     assert registered == [OPENEDX_COURSE_WRITER]
     assert OPENEDX_COURSE_WRITER.name == OPENEDX_PLUGIN_NAME
-    assert OPENEDX_COURSE_WRITER.problem_kinds == frozenset(ProblemKind)
     assert OPENEDX_COURSE_WRITER.create_course is create_openedx_course
     assert OPENEDX_COURSE_WRITER.apply_changes is apply_openedx_changes
+
+
+def test_the_writer_builds_every_kind_but_open_response() -> None:
+    """FC5: open response is built only by a writer that declares it, and this writer does not yet."""
+    assert OPENEDX_COURSE_WRITER.problem_kinds == OPENEDX_PROBLEM_KINDS
+    assert ProblemKind.OPEN_RESPONSE not in OPENEDX_PROBLEM_KINDS
+    assert OPENEDX_PROBLEM_KINDS == frozenset(ProblemKind) - {ProblemKind.OPEN_RESPONSE}
 
 
 def test_the_course_writer_says_why_a_numerical_problem_with_a_bad_tolerance_cannot_be_graded() -> None:

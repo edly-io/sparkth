@@ -26,7 +26,7 @@ export function ProblemPreview({ problem }: { problem: Problem }) {
     never: t("showAnswerNever"),
   };
   // Keys must stay literal t("...") calls: i18n-check only traces literal calls.
-  const kindTexts = {
+  const kindTexts: Partial<Record<Problem["kind"], string>> = {
     single_select: t("problemKindSingleSelect"),
     multiple_select: t("problemKindMultipleSelect"),
     dropdown: t("problemKindDropdown"),
@@ -34,10 +34,11 @@ export function ProblemPreview({ problem }: { problem: Problem }) {
     numerical_input: t("problemKindNumericalInput"),
     drag_and_drop: t("problemKindDragAndDrop"),
   };
+  const kindText = kindTexts[problem.kind];
   const zoneTitles = new Map(problem.zones.map((zone) => [zone.key, zone.title]));
   return (
     <div className="space-y-2">
-      <Line label={t("problemKind")} value={kindTexts[problem.kind]} />
+      {kindText !== undefined && <Line label={t("problemKind")} value={kindText} />}
       <HtmlPreview html={problem.stem_html} />
       {problem.options.length > 0 && (
         <ul className="space-y-1 pl-5">

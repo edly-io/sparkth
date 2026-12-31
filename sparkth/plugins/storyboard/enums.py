@@ -25,6 +25,22 @@ class ProblemKind(StrEnum):
     TEXT_INPUT = "text_input"
     NUMERICAL_INPUT = "numerical_input"
     DRAG_AND_DROP = "drag_and_drop"
+    OPEN_RESPONSE = "open_response"
+
+
+class ResponseRequirement(StrEnum):
+    """Whether a learner must give a kind of response to an open response."""
+
+    REQUIRED = "required"
+    OPTIONAL = "optional"
+
+
+class AssessmentStepKind(StrEnum):
+    """Who assesses a learner's response to an open response."""
+
+    PEER = "peer"
+    SELF = "self"
+    STAFF = "staff"
 
 
 class ShowAnswerRule(StrEnum):

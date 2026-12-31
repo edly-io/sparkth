@@ -2,6 +2,7 @@
 
 from sparkth.plugins.storyboard.enums import (
     AppliedChangeStatus,
+    AssessmentStepKind,
     ChangeAction,
     CourseNodeKind,
     CoursePacing,
@@ -9,11 +10,13 @@ from sparkth.plugins.storyboard.enums import (
     FlagKind,
     FlagSeverity,
     ProblemKind,
+    ResponseRequirement,
     ShowAnswerRule,
 )
 
 __all__ = [
     "AppliedChangeStatus",
+    "AssessmentStepKind",
     "ChangeAction",
     "CourseNodeKind",
     "CoursePacing",
@@ -21,5 +24,6 @@ __all__ = [
     "FlagKind",
     "FlagSeverity",
     "ProblemKind",
+    "ResponseRequirement",
     "ShowAnswerRule",
 ]

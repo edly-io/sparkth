@@ -11,12 +11,14 @@ from pydantic.json_schema import SkipJsonSchema
 
 from sparkth.plugins.storyboard.enums import (
     AppliedChangeStatus,
+    AssessmentStepKind,
     ChangeAction,
     CourseNodeKind,
     CoursePacing,
     FlagKind,
     FlagSeverity,
     ProblemKind,
+    ResponseRequirement,
     ShowAnswerRule,
 )
 
@@ -29,6 +31,20 @@ _DATE_ONLY = re.compile(r"\d{4}-\d{2}-\d{2}")
 _OPTION_KINDS = frozenset({ProblemKind.SINGLE_SELECT, ProblemKind.MULTIPLE_SELECT, ProblemKind.DROPDOWN})
 _ANSWER_KINDS = frozenset({ProblemKind.TEXT_INPUT, ProblemKind.NUMERICAL_INPUT})
 _SINGLE_ANSWER_KINDS = frozenset({ProblemKind.SINGLE_SELECT, ProblemKind.DROPDOWN})
+
+# The parts of a problem that an open response problem does not have.
+_OPEN_RESPONSE_REFUSED_PARTS = (
+    "options",
+    "answers",
+    "tolerance",
+    "zones",
+    "items",
+    "hints",
+    "explanation",
+    "weight",
+    "attempts",
+    "show_answer",
+)
 
 # The kinds of flag an update cannot apply without the author's decision.
 _ALWAYS_CRITICAL_KINDS = frozenset({FlagKind.CONFLICT, FlagKind.DESTRUCTIVE})
@@ -352,12 +368,218 @@ class DragAndDropItem(BaseModel):
     zone_keys: list[str] = Field(min_length=1, description="The keys of the zones this item belongs in.")
 
 
+class CitedRequirement(BaseModel):
+    """Whether a response is required, together with the storyboard element it comes from.
+
+    Attributes:
+        value: Whether the learner must give the response or may.
+        source: The element that states the requirement.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    value: ResponseRequirement = Field(description="Whether the learner must give this response or may.")
+    source: ElementReference = Field(description="The element that states the requirement.")
+
+
+class RubricOption(BaseModel):
+    """One level of a rubric criterion, with the points it earns.
+
+    Attributes:
+        label: The element holding the option's name.
+        points: The points the option earns, a whole number of at least 0.
+        explanation: The elements holding what the option means.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    label: ElementReference = Field(description="The element holding the option's name.")
+    points: CitedNumber = Field(description="The points the option earns, a whole number of at least 0.")
+    explanation: list[ElementReference] = Field(default=[], description="The elements holding what the option means.")
+
+    @model_validator(mode="after")
+    def _check_points(self) -> Self:
+        """Check that the points are a whole number of at least 0.
+
+        Returns:
+            The option, unchanged.
+
+        Raises:
+            ValueError: The points are fractional or negative.
+        """
+        _check_whole_number(self.points, "points", 0)
+        return self
+
+
+class RubricCriterion(BaseModel):
+    """One thing a response is assessed on, with the levels it can earn.
+
+    Attributes:
+        label: The element holding the criterion's name.
+        prompt: The elements holding what the criterion asks about.
+        options: The levels a response can earn, at least one.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    label: ElementReference = Field(description="The element holding the criterion's name.")
+    prompt: list[ElementReference] = Field(default=[], description="The elements holding what the criterion asks.")
+    options: list[RubricOption] = Field(min_length=1, description="The levels a response can earn, at least one.")
+
+
+class AssessmentStep(BaseModel):
+    """One way an open response is assessed.
+
+    - A peer step needs both numbers, whole and at least 1, with must_grade at least must_be_graded_by.
+    - A self or staff step has neither number.
+
+    Attributes:
+        kind: Who assesses the response.
+        source: The element that says who assesses the response.
+        must_grade: How many responses of others a learner assesses, for a peer step.
+        must_be_graded_by: How many peers assess a learner's response, for a peer step.
+        start: When the step opens.
+        due: When the step is due.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: AssessmentStepKind = Field(description="Who assesses the response: peer, self or staff.")
+    source: ElementReference = Field(description="The element that says who assesses the response.")
+    must_grade: CitedNumber | None = Field(
+        default=None,
+        description="Only for peer: how many responses of others a learner assesses, a whole number of at least 1. "
+        "At least must_be_graded_by.",
+    )
+    must_be_graded_by: CitedNumber | None = Field(
+        default=None,
+        description="Only for peer: how many peers assess a learner's response, a whole number of at least 1.",
+    )
+    start: CitedDate | None = Field(default=None, description="When the step opens, when the storyboard says so.")
+    due: CitedDate | None = Field(default=None, description="When the step is due, when the storyboard says so.")
+
+    @model_validator(mode="after")
+    def _check_numbers(self) -> Self:
+        """Check that a peer step has both numbers in range and any other step has none.
+
+        Returns:
+            The step, unchanged.
+
+        Raises:
+            ValueError: The numbers do not fit the kind, are fractional or below 1, or are out of order.
+        """
+        must_grade, must_be_graded_by = self.must_grade, self.must_be_graded_by
+        if self.kind != AssessmentStepKind.PEER:
+            if must_grade is not None or must_be_graded_by is not None:
+                raise ValueError(f"a {self.kind} step has no must_grade or must_be_graded_by")
+            return self
+        if must_grade is None or must_be_graded_by is None:
+            raise ValueError("a peer step needs must_grade and must_be_graded_by")
+        _check_whole_number(must_grade, "must_grade", 1)
+        _check_whole_number(must_be_graded_by, "must_be_graded_by", 1)
+        if must_grade.value < must_be_graded_by.value:
+            raise ValueError("must_grade cannot be below must_be_graded_by")
+        return self
+
+
+class OpenResponseSpec(BaseModel):
+    """An open response assignment: what learners submit, how it is scored and who assesses it.
+
+    - At least one of the text response and the file upload response is given.
+    - With no text response the file upload is required, and with no file upload the text response is required.
+    - File types belong only to a file upload response.
+    - Each step kind is used once, and a staff step is last.
+
+    Attributes:
+        text_response: Whether learners write a text response.
+        file_upload_response: Whether learners upload a file.
+        file_types: The file types a learner may upload, as the storyboard writes them.
+        criteria: What a response is assessed on, at least one.
+        steps: How the response is assessed, in order, at least one.
+        submission_start: When submissions open.
+        submission_due: When submissions close.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    text_response: CitedRequirement | None = Field(
+        default=None, description="Whether learners write a text response. Leave out when they do not."
+    )
+    file_upload_response: CitedRequirement | None = Field(
+        default=None, description="Whether learners upload a file. Leave out when they do not."
+    )
+    file_types: list[CitedText] = Field(
+        default=[], description="Only with a file upload response: the file types a learner may upload."
+    )
+    criteria: list[RubricCriterion] = Field(min_length=1, description="What a response is assessed on, at least one.")
+    steps: list[AssessmentStep] = Field(
+        min_length=1,
+        description="How the response is assessed, in order. One step of each kind, and a staff step last.",
+    )
+    submission_start: CitedDate | None = Field(default=None, description="When submissions open, if stated.")
+    submission_due: CitedDate | None = Field(default=None, description="When submissions close, if stated.")
+
+    @model_validator(mode="after")
+    def _check_open_response(self) -> Self:
+        """Check that the response parts and the steps follow the rules of an open response.
+
+        Returns:
+            The open response, unchanged.
+
+        Raises:
+            ValueError: A response part, the file types or the steps break a rule.
+        """
+        _check_response_parts(self)
+        _check_steps(self)
+        return self
+
+
+def _check_response_parts(spec: OpenResponseSpec) -> None:
+    """Check that an open response takes at least one response, and that a lone response is required.
+
+    Args:
+        spec: The open response to check.
+
+    Raises:
+        ValueError: No response part is given, a lone response is optional, or file types lack a file upload.
+    """
+    text, upload = spec.text_response, spec.file_upload_response
+    if text is None:
+        if upload is None:
+            raise ValueError("give a text response or a file upload response")
+        if upload.value != ResponseRequirement.REQUIRED:
+            raise ValueError("with no text response the file upload response must be required")
+    elif upload is None and text.value != ResponseRequirement.REQUIRED:
+        raise ValueError("with no file upload response the text response must be required")
+    if spec.file_types and upload is None:
+        raise ValueError("file types belong only to a file upload response")
+
+
+def _check_steps(spec: OpenResponseSpec) -> None:
+    """Check that each step kind is used once and a staff step is last.
+
+    Args:
+        spec: The open response to check.
+
+    Raises:
+        ValueError: A step kind is used twice, or a staff step is followed by another step.
+    """
+    kinds: set[AssessmentStepKind] = set()
+    for step in spec.steps:
+        if step.kind in kinds:
+            raise ValueError(f"step kind '{step.kind}' is used twice")
+        kinds.add(step.kind)
+    if AssessmentStepKind.STAFF in kinds and spec.steps[-1].kind != AssessmentStepKind.STAFF:
+        raise ValueError("the staff step must be last")
+
+
 class ProblemSpec(BaseModel):
     """A problem described by references to the storyboard elements that hold its parts.
 
     - Options belong only to select and dropdown problems.
     - Answers belong only to text and numerical input problems; a tolerance only to numerical ones.
     - Zones and items belong only to drag and drop problems, and each item names zones of the problem.
+    - An open response belongs only to open response problems, which have none of the other parts.
 
     Attributes:
         kind: The kind of problem.
@@ -367,6 +589,7 @@ class ProblemSpec(BaseModel):
         tolerance: How far a numerical answer may be from a correct one.
         zones: The zones of a drag and drop problem.
         items: The items of a drag and drop problem.
+        open_response: The assessment of an open response problem.
         hints: The elements holding the hints.
         explanation: The elements holding the explanation shown with the answer.
         weight: The problem's weight.
@@ -389,6 +612,12 @@ class ProblemSpec(BaseModel):
     )
     zones: list[DragAndDropZone] = Field(default=[], description="Only for drag_and_drop: the zones.")
     items: list[DragAndDropItem] = Field(default=[], description="Only for drag_and_drop: the items.")
+    open_response: OpenResponseSpec | None = Field(
+        default=None,
+        description="Required for open_response and only for it: what learners submit, the rubric and who assesses. "
+        "An open_response problem has no options, answers, tolerance, zones, items, hints, explanation, weight, "
+        "attempts or show_answer.",
+    )
     hints: list[ElementReference] = Field(default=[], description="The elements holding the hints.")
     explanation: list[ElementReference] = Field(
         default=[], description="The elements holding the explanation shown with the answer."
@@ -411,6 +640,7 @@ class ProblemSpec(BaseModel):
         Raises:
             ValueError: A part belongs to another kind, a rule of the kind is broken, or a number is out of range.
         """
+        _check_open_response_has_no_other_parts(self)
         _check_parts_fit_kind(self)
         _check_options(self)
         _check_zones(self)
@@ -436,6 +666,26 @@ def _check_parts_fit_kind(problem: ProblemSpec) -> None:
         raise ValueError("a tolerance belongs only to numerical_input problems")
     if (problem.zones or problem.items) and problem.kind != ProblemKind.DRAG_AND_DROP:
         raise ValueError("zones and items belong only to drag_and_drop problems")
+    if problem.open_response is not None and problem.kind != ProblemKind.OPEN_RESPONSE:
+        raise ValueError("open_response belongs only to open_response problems")
+    if problem.open_response is None and problem.kind == ProblemKind.OPEN_RESPONSE:
+        raise ValueError("an open_response problem needs its open_response")
+
+
+def _check_open_response_has_no_other_parts(problem: ProblemSpec) -> None:
+    """Check that an open response problem has none of the parts of the other kinds.
+
+    Args:
+        problem: The problem to check.
+
+    Raises:
+        ValueError: An open response problem has a part that belongs to another kind of problem.
+    """
+    if problem.kind != ProblemKind.OPEN_RESPONSE:
+        return
+    for part in _OPEN_RESPONSE_REFUSED_PARTS:
+        if getattr(problem, part):
+            raise ValueError(f"an open_response problem has no {part}")
 
 
 def _check_options(problem: ProblemSpec) -> None:
@@ -990,6 +1240,74 @@ class ResolvedItem(BaseModel):
     zone_keys: list[str]
 
 
+class ResolvedRubricOption(BaseModel):
+    """A level of a rubric criterion, with its texts copied from the storyboard.
+
+    Attributes:
+        label: The option's name.
+        points: The points the option earns.
+        explanation: The option's explanation, or an empty string when the storyboard gives none.
+    """
+
+    label: str
+    points: int
+    explanation: str
+
+
+class ResolvedRubricCriterion(BaseModel):
+    """A rubric criterion, with its texts copied from the storyboard.
+
+    Attributes:
+        label: The criterion's name.
+        prompt: What the criterion asks about, or an empty string when the storyboard gives none.
+        options: The levels a response can earn.
+    """
+
+    label: str
+    prompt: str
+    options: list[ResolvedRubricOption]
+
+
+class ResolvedAssessmentStep(BaseModel):
+    """One way an open response is assessed.
+
+    Attributes:
+        kind: Who assesses the response.
+        must_grade: How many responses of others a learner assesses, for a peer step.
+        must_be_graded_by: How many peers assess a learner's response, for a peer step.
+        start: When the step opens.
+        due: When the step is due.
+    """
+
+    kind: AssessmentStepKind
+    must_grade: int | None = None
+    must_be_graded_by: int | None = None
+    start: SourcedDate | None = None
+    due: SourcedDate | None = None
+
+
+class ResolvedOpenResponse(BaseModel):
+    """An open response with every part copied from the storyboard.
+
+    Attributes:
+        text_response: Whether learners write a text response, or None when they do not.
+        file_upload_response: Whether learners upload a file, or None when they do not.
+        file_types: The file types a learner may upload.
+        criteria: What a response is assessed on.
+        steps: How the response is assessed, in order.
+        submission_start: When submissions open.
+        submission_due: When submissions close.
+    """
+
+    text_response: ResponseRequirement | None
+    file_upload_response: ResponseRequirement | None
+    file_types: list[str]
+    criteria: list[ResolvedRubricCriterion]
+    steps: list[ResolvedAssessmentStep]
+    submission_start: SourcedDate | None = None
+    submission_due: SourcedDate | None = None
+
+
 class ResolvedProblem(BaseModel):
     """A problem with every part copied from the storyboard.
 
@@ -1002,6 +1320,7 @@ class ResolvedProblem(BaseModel):
         tolerance_source_text: The storyboard text that states the tolerance, or None.
         zones: The zones of a drag and drop problem.
         items: The items of a drag and drop problem.
+        open_response: The assessment of an open response problem.
         hints_html: The HTML of each hint.
         explanation_html: The HTML of the explanation, or None.
         weight: The problem's weight.
@@ -1017,6 +1336,7 @@ class ResolvedProblem(BaseModel):
     tolerance_source_text: str | None = None
     zones: list[ResolvedZone] = []
     items: list[ResolvedItem] = []
+    open_response: ResolvedOpenResponse | None = None
     hints_html: list[str] = []
     explanation_html: str | None = None
     weight: SourcedNumber | None = None
