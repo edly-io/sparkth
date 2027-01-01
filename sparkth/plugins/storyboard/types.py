@@ -62,8 +62,8 @@ class ChunkRanges:
 
     Attributes:
         chunks: The top-level elements of each chunk, in chunk order; the first holds the course settings.
-        shared: The top-level elements of every shared part, in reading order.
+        shared: The top-level elements of each shared part, one tuple per part, in reading order.
     """
 
     chunks: tuple[tuple[StoryboardElement, ...], ...]
-    shared: tuple[StoryboardElement, ...]
+    shared: tuple[tuple[StoryboardElement, ...], ...]

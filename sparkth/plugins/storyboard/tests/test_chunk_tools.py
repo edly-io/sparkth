@@ -126,6 +126,20 @@ async def test_planning_shows_where_each_part_runs_so_a_shared_part_that_swallow
     assert change_set.shared_parts == [f"{document_id}.5", f"{document_id}.7"]
 
 
+async def test_planning_shows_a_shared_part_that_starts_before_the_first_module(session: AsyncSession) -> None:
+    """A shared part that starts after the front matter and before the first module is shown apart from both."""
+    document_id = await attach_storyboard(session)
+    plan = _create_plan_of(document_id, modules=[f"{document_id}.5"], shared_parts=[f"{document_id}.2"])
+
+    reply = await storyboard_plan_course(plan)
+
+    assert reply.splitlines()[-3:] == [
+        f"Front matter: [{document_id}.1] to [{document_id}.1]",
+        f"Module 1: [{document_id}.5] to [{document_id}.6]",
+        f"Shared part 1: [{document_id}.2] to [{document_id}.4]",
+    ]
+
+
 async def test_planning_says_when_the_first_module_leaves_no_front_matter(session: AsyncSession) -> None:
     """A first module that starts at the first element leaves no front matter, and the reply says so."""
     document_id = await attach_storyboard(session)

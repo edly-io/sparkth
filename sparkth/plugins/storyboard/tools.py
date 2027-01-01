@@ -627,26 +627,20 @@ def _get_span(elements: Sequence[StoryboardElement]) -> str:
     return f"[{elements[0].id}] to [{elements[-1].id}]"
 
 
-def _get_range_lines(ranges: ChunkRanges, shared_starts: Sequence[str]) -> list[str]:
+def _get_range_lines(ranges: ChunkRanges) -> list[str]:
     """Get the lines that say where the front matter, each module and each shared part runs.
 
     Args:
-        ranges: The top-level elements of each chunk and of the shared parts.
-        shared_starts: The ids of the top-level elements that the shared parts start at, in reading order.
+        ranges: The top-level elements of each chunk and of each shared part.
 
     Returns:
         One line for the front matter, one for each module and one for each shared part.
     """
     front_matter, *modules = ranges.chunks
-    shared_parts: list[list[StoryboardElement]] = []
-    for element in ranges.shared:
-        if element.id in shared_starts:
-            shared_parts.append([])
-        shared_parts[-1].append(element)
     return [
         f"Front matter: {_get_span(front_matter)}",
         *(f"Module {number}: {_get_span(module)}" for number, module in enumerate(modules, start=1)),
-        *(f"Shared part {number}: {_get_span(part)}" for number, part in enumerate(shared_parts, start=1)),
+        *(f"Shared part {number}: {_get_span(part)}" for number, part in enumerate(ranges.shared, start=1)),
     ]
 
 
@@ -684,7 +678,7 @@ async def storyboard_plan_course(plan: CoursePlan) -> str:
             session,
         )
     saved = f"Change set {change_set.id} saved: the course settings and {len(plan.modules)} modules."
-    range_lines = _get_range_lines(get_chunk_ranges(chunks, shared_starts, storyboards), shared_starts)
+    range_lines = _get_range_lines(get_chunk_ranges(chunks, shared_starts, storyboards))
     return "\n".join([f"{saved} Call storyboard_create_course with it.", *_get_flag_lines(flags), *range_lines])
 
 
@@ -694,7 +688,7 @@ def _get_part_text(change_set: StoryboardChangeSet, index: int, ranges: ChunkRan
     Args:
         change_set: The change set that holds the chunks.
         index: The position of the chunk; 0 is the course settings and front matter.
-        ranges: The top-level elements of each chunk and of the shared parts.
+        ranges: The top-level elements of each chunk and of each shared part.
         head: The line that opens the text.
 
     Returns:
@@ -709,7 +703,8 @@ def _get_part_text(change_set: StoryboardChangeSet, index: int, ranges: ChunkRan
         call = f"storyboard_write_module with module_number {index} and module_count {module_count}"
     lines = [head, *get_module_list_lines(ranges), title, *get_element_listing_lines(ranges.chunks[index])]
     if ranges.shared:
-        lines.extend(["Shared parts, to cite and never place:", *get_element_listing_lines(ranges.shared)])
+        shared_elements = [element for part in ranges.shared for element in part]
+        lines.extend(["Shared parts, to cite and never place:", *get_element_listing_lines(shared_elements)])
     return "\n".join([*lines, f"Call {call} next."])
 
 

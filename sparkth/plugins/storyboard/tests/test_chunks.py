@@ -122,7 +122,18 @@ def test_a_shared_part_is_taken_out_of_the_chunks_and_listed_apart() -> None:
 
     assert shared_starts == ["12.7"]
     assert [_get_ids(chunk) for chunk in ranges.chunks] == [["12.1"], ["12.2", "12.3", "12.4", "12.5", "12.6"]]
-    assert _get_ids(ranges.shared) == ["12.7", "12.8"]
+    assert [_get_ids(part) for part in ranges.shared] == [["12.7", "12.8"]]
+
+
+def test_each_shared_part_is_its_own_group_in_reading_order_even_beside_the_front_matter() -> None:
+    storyboards = [create_storyboard()]
+    plan = _create_plan_of(modules=["12.5"], shared_parts=["12.4", "12.2"])
+
+    chunks = create_course_chunks(plan, storyboards)
+    ranges = get_chunk_ranges(chunks, get_shared_part_starts(plan, storyboards), storyboards)
+
+    assert [_get_ids(chunk) for chunk in ranges.chunks] == [["12.1"], ["12.5", "12.6"]]
+    assert [_get_ids(part) for part in ranges.shared] == [["12.2", "12.3"], ["12.4"]]
 
 
 def test_the_shared_part_starts_are_in_reading_order() -> None:
@@ -139,11 +150,11 @@ def test_every_top_level_element_is_in_one_chunk_or_shared_part() -> None:
     chunks = create_course_chunks(plan, storyboards)
     ranges = get_chunk_ranges(chunks, get_shared_part_starts(plan, storyboards), storyboards)
 
-    placed = [element_id for chunk in (*ranges.chunks, ranges.shared) for element_id in _get_ids(chunk)]
+    placed = [element_id for part in (*ranges.chunks, *ranges.shared) for element_id in _get_ids(part)]
     assert sorted(placed) == sorted(element.id for storyboard in storyboards for element in storyboard.elements)
     assert len(placed) == 12
     assert _get_ids(ranges.chunks[1]) == ["12.3", "12.4", "12.5", "12.6", "13.1"]
-    assert _get_ids(ranges.shared) == ["13.5", "13.6"]
+    assert [_get_ids(part) for part in ranges.shared] == [["13.5", "13.6"]]
 
 
 def test_a_second_storyboard_without_a_start_continues_the_last_part() -> None:

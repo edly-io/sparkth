@@ -20,9 +20,6 @@ from sparkth.plugins.storyboard.types import ChunkRanges
 
 logger = get_logger(__name__)
 
-# The key of the shared parts among the parts the storyboards are cut into; the chunks use their own positions.
-_SHARED = -1
-
 
 def _get_top_level_ids(storyboards: Sequence[Storyboard]) -> list[str]:
     """Get the ids of the top-level elements of the storyboards, in reading order.
@@ -188,17 +185,25 @@ def get_chunk_ranges(
         storyboards: The storyboards, in attachment order.
 
     Returns:
-        The top-level elements of every chunk, in chunk order, and of the shared parts, in reading order.
+        The top-level elements of every chunk, in chunk order, and the top-level elements of each shared part, with
+        the shared parts in reading order.
     """
-    part_by_start = {chunk.first_element_id: index for index, chunk in enumerate(chunks) if chunk.first_element_id}
-    part_by_start.update({start: _SHARED for start in shared_parts})
-    parts: dict[int, list[StoryboardElement]] = {index: [] for index in (*range(len(chunks)), _SHARED)}
-    part = 0
+    chunk_by_start = {chunk.first_element_id: index for index, chunk in enumerate(chunks) if chunk.first_element_id}
+    chunk_parts: list[list[StoryboardElement]] = [[] for _ in chunks]
+    shared_elements: list[list[StoryboardElement]] = []
+    part = chunk_parts[0]
     for storyboard in storyboards:
         for element in storyboard.elements:
-            part = part_by_start.get(element.id, part)
-            parts[part].append(element)
-    return ChunkRanges(chunks=tuple(tuple(parts[index]) for index in range(len(chunks))), shared=tuple(parts[_SHARED]))
+            if element.id in shared_parts:
+                part = []
+                shared_elements.append(part)
+            elif element.id in chunk_by_start:
+                part = chunk_parts[chunk_by_start[element.id]]
+            part.append(element)
+    return ChunkRanges(
+        chunks=tuple(tuple(part) for part in chunk_parts),
+        shared=tuple(tuple(part) for part in shared_elements),
+    )
 
 
 def create_plan_outline(plan: CoursePlan, author_time_zone: str | None) -> CourseOutline:
