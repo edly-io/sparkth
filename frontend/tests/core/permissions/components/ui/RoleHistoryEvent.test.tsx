@@ -17,7 +17,11 @@ const SYNC: PermissionResponse = {
   scopes: ["global"],
 };
 
-const ROLE_EVENT = { category: "role", target_type: "role", target_id: "7" };
+const ROLE_EVENT = {
+  category: "role",
+  target_type: "role",
+  target_id: "7",
+} satisfies Partial<AuditHistoryEvent>;
 
 function renderEvent(fields: Partial<AuditHistoryEvent> = {}) {
   return renderWithIntl(

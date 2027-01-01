@@ -11,7 +11,7 @@ const GROUP_EVENT = {
   target_type: "group",
   target_id: "5",
   target_label: "Reviewers",
-};
+} satisfies Partial<AuditHistoryEvent>;
 
 function renderEvent(fields: Partial<AuditHistoryEvent> = {}) {
   return renderWithIntl(<GroupHistoryEvent event={historyEvent({ ...GROUP_EVENT, ...fields })} />);

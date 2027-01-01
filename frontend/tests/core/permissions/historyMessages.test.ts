@@ -63,6 +63,11 @@ describe("getActorName", () => {
     ["an actor by their label", {}, "Alice"],
     ["a person without a label by their id", { actor_label: null, actor_id: "42" }, "person #42"],
     [
+      "a person with neither a label nor an id by their type",
+      { actor_label: null, actor_id: null },
+      "user",
+    ],
+    [
       "an actor that is not a person by its id",
       { actor_type: "api_key", actor_label: null, actor_id: "key-3" },
       "key-3",
