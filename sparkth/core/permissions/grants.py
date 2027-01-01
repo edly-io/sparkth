@@ -623,6 +623,6 @@ async def get_paginated_user_role_assignments(
     filtered_assignments = _get_filtered_role_assignments(role_ids, scopes, search)
     page = _paginate_role_assignments(filtered_assignments, limit, offset)
     result = (await session.exec(page)).all()
-    return RoleAssignmentsByUserPage(
-        [_get_user_or_group_role_grant(row) for row in result], result[0].total if result else 0
-    )
+    assignments = [_get_user_or_group_role_grant(row) for row in result]
+    total = result[0].total if result else 0
+    return RoleAssignmentsByUserPage(assignments, total)
