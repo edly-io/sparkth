@@ -41,7 +41,19 @@ class GroupRoleAssignmentWithGroup(NamedTuple):
 
 @dataclass(frozen=True)
 class RoleAssignmentSummary:
-    """An active role a user holds at one scope."""
+    """An active role a user holds at one scope.
+
+    Attributes:
+        id: The assignment the role is held through.
+        assignee_id: The user who holds the role.
+        assignee_name: The user's full name.
+        role_id: The role held.
+        role_name: The role's name.
+        scope: The scope the role is held at.
+        scope_object_id: The object of the scope, or None at a scope without objects.
+        source: How the user got the role.
+        assigned_at: When the role was given.
+    """
 
     id: int
     assignee_id: int
@@ -56,14 +68,24 @@ class RoleAssignmentSummary:
 
 @dataclass(frozen=True)
 class UserRoleAssignmentSummary(RoleAssignmentSummary):
-    """An active role given to a user at one scope, by a user or by the system."""
+    """An active role given to a user at one scope, by a user or by the system.
+
+    Attributes:
+        assignee_username: The username of the user who holds the role.
+    """
 
     assignee_username: str
 
 
 @dataclass(frozen=True)
 class GroupRoleAssignmentSummary(RoleAssignmentSummary):
-    """An active role a user holds at one scope through a group they belong to; ``id`` is the group's assignment."""
+    """An active role a user holds at one scope through a group they belong to; ``id`` is the group's assignment.
+
+    Attributes:
+        assignee_username: The username of the member who holds the role.
+        group_id: The group the role is held through.
+        group_name: That group's name.
+    """
 
     assignee_username: str
     group_id: int
