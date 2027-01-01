@@ -1,7 +1,8 @@
-# Promotes the build DEV runs to the QA VM. Started by hand only, from `main`.
-# It points the `qa` image tag at the image the `dev` tag names, then deploys
-# that tag on a self-hosted runner on the QA VM (label: sparkth-qa); see
-# "Promoting a build to a QA VM" in README.md for the setup.
+# Promotes a build to the QA VM. Started by hand only, from `main`. It points
+# the `qa` image tag at the build DEV runs (the `dev` tag) or, when the
+# `release` input names a version, at the build of that release branch. It then
+# deploys the `qa` tag on a self-hosted runner on the QA VM (label:
+# sparkth-qa); see "Promoting a build to a QA VM" in README.md for the setup.
 #
 # This workflow was generated with LLM (Claude) assistance.
 
@@ -9,6 +10,11 @@ name: Deploy qa
 
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: "Version of the release branch to deploy, e.g. 0.4.0 for release/0.4.0. Empty promotes DEV's build."
+        required: false
+        type: string
 
 permissions: {}
 
@@ -20,28 +26,53 @@ jobs:
   # Runs on a GitHub-hosted runner, so the VM's runner never holds a token that
   # can write to the registry.
   promote:
-    name: Promote DEV's build
+    name: Promote the build
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       packages: write
     env:
       REPO: ghcr.io/edly-io/sparkth
+      RELEASE: ${{ inputs.release }}
     defaults:
       run:
         shell: bash
 
     steps:
-      - name: Point the qa tag at the image the dev tag names
+      - name: Point the qa tag at the build to promote
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          if ! digest=$(docker buildx imagetools inspect "$REPO:dev" --format '{{json .Manifest}}' | jq -r .digest); then
-            echo "::error::Can't read the dev tag on $REPO; a Deploy dev run creates it"
+          source=dev
+          if [[ -n "$RELEASE" ]]; then
+            if [[ ! "$RELEASE" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Not a release version: $RELEASE (expected X.Y.Z)"
+              exit 1
+            fi
+            source="release-$RELEASE"
+            head=$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}.git" "refs/heads/release/$RELEASE" | cut -f1)
+            if [[ ! "$head" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::No release/$RELEASE branch on ${GITHUB_REPOSITORY}"
+              exit 1
+            fi
+            # The image tag keeps naming the previous build until the head's build is published.
+            if ! docker pull --quiet "$REPO:$source"; then
+              echo "::error::No $source image on $REPO; a push to release/$RELEASE builds it"
+              exit 1
+            fi
+            built=$(docker image inspect "$REPO:$source" \
+              --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')
+            if [[ "$built" != "$head" ]]; then
+              echo "::error::The $source image is built from $built, but release/$RELEASE is at $head; wait for its build"
+              exit 1
+            fi
+          fi
+          if ! digest=$(docker buildx imagetools inspect "$REPO:$source" --format '{{json .Manifest}}' | jq -r .digest); then
+            echo "::error::Can't read the $source tag on $REPO; a Deploy dev run creates the dev tag"
             exit 1
           fi
           if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo "::error::The dev tag did not resolve to an image digest: $digest"
+            echo "::error::The $source tag did not resolve to an image digest: $digest"
             exit 1
           fi
           docker buildx imagetools create --tag "$REPO:qa" "$REPO@$digest"
@@ -80,7 +111,8 @@ jobs:
             echo "::error::The qa image has no commit in its revision label: $revision"
             exit 1
           fi
-          git fetch origin main
+          # By commit, because a release branch's commits are not on main.
+          git fetch origin "$revision"
           git reset --hard "$revision"
 
       # Every compose command below needs .env.local, so it is rendered first.
