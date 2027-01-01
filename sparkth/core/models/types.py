@@ -35,8 +35,8 @@ class EncryptedJSON(TypeDecorator[dict[str, Any]]):
         if value is None:
             return None
         try:
-            config: dict[str, Any] = json.loads(_cipher().decrypt(value))
-        except ValueError:
-            logger.error("A stored plugin config could not be decrypted with ENCRYPTION_KEY; loading it empty")
+            decrypted: dict[str, Any] = json.loads(_cipher().decrypt(value))
+        except ValueError as exc:
+            logger.error("A stored encrypted value could not be read; loading it empty: %s", exc)
             return {}
-        return config
+        return decrypted
