@@ -147,7 +147,7 @@ def _empty_bus() -> Iterator[None]:
 async def make_lms_account(session: AsyncSession, permissions: list[str], scope_object_id: str | None) -> User:
     """Create the LMS account, stored with no password, holding ``permissions`` at one owner's user scope.
 
-    It holds them at ``global`` when given no owner. The default-role grants are at the first user's scope, so
+    It holds them at ``global`` when given no owner. The default-role assignments are at the first user's scope, so
     create the account after the test's other users.
     """
     account = User(name="PXC LMS", username=PXC_LMS_USERNAME, email="pxc_lms@sparkth.invalid")
@@ -162,7 +162,7 @@ async def make_lms_account(session: AsyncSession, permissions: list[str], scope_
 async def lms_account(session: AsyncSession) -> User:
     """The LMS account holding both launch permissions at ``global``.
 
-    Create it after the test's other users, because the default-role grants are at the first user's scope.
+    Create it after the test's other users, because the default-role assignments are at the first user's scope.
     """
     return await make_lms_account(session, ["pxc.activity.play", "pxc.activity.edit"], None)
 

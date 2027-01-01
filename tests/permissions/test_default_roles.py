@@ -16,7 +16,7 @@ from sparkth.lib.testing import make_role, make_user
 from sparkth.services.whitelist import WhitelistService
 
 
-async def test_assign_default_roles_grants_both_roles(session: AsyncSession) -> None:
+async def test_assign_default_roles_assigns_both_roles(session: AsyncSession) -> None:
     await make_role(session, SPARKTH_USER_ROLE, [])
     await make_role(session, PLUGIN_USER_ROLE, [PLUGIN_USE.name])
     user = await make_user(session, "alice")
