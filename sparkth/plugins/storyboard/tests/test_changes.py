@@ -1,10 +1,16 @@
+import copy
 from collections.abc import Sequence
 from datetime import datetime, timezone
 from typing import Any
 
 import pytest
 
-from sparkth.plugins.storyboard.changes import get_create_changes
+from sparkth.plugins.storyboard.changes import (
+    get_course_details_change_or_none,
+    get_create_changes,
+    get_grading_change_or_none,
+    get_section_changes,
+)
 from sparkth.plugins.storyboard.constants import COURSE_DETAILS_NODE_KEY
 from sparkth.plugins.storyboard.enums import (
     AssessmentStepKind,
@@ -420,6 +426,93 @@ def test_the_grading_change_comes_after_the_course_details() -> None:
     data["grading"] = {"assignment_types": [], "cutoffs": []}
 
     assert [c.node_key for c in _get_changes(data)[:2]] == ["course_details", "grading_policy"]
+
+
+def _create_data_with_two_graded_sections() -> dict[str, Any]:
+    """Create outline data of two sections, each with a subsection graded as Homework, and a type nothing uses."""
+    data = create_outline_data()
+    first = data["sections"][0]
+    second = copy.deepcopy(first)
+    second["key"] = "section-2"
+    second["subsections"][0]["key"] = "subsection-2"
+    second["subsections"][0]["units"][0]["key"] = "unit-2"
+    second["subsections"][0]["units"][0]["components"][0]["key"] = "text-2"
+    for section in (first, second):
+        section["subsections"][0]["graded_as"] = create_cited_data("Homework", "12.5")
+    data["sections"] = [first, second]
+    data["grading"] = {
+        "assignment_types": [
+            {"name": create_cited_data("Homework", "12.5"), "weight": create_cited_data(60, "12.5")},
+            {"name": create_cited_data("Exam", "12.5"), "weight": create_cited_data(40, "12.5")},
+        ],
+        "cutoffs": [],
+    }
+    return data
+
+
+def test_the_grading_change_counts_the_graded_subsections_of_every_section() -> None:
+    outline = create_outline(_create_data_with_two_graded_sections())
+
+    change = get_grading_change_or_none(outline, [create_storyboard()])
+
+    assert change is not None and change.grading is not None
+    assert [(a.name, a.graded_count) for a in change.grading.assignment_types] == [("Homework", 2), ("Exam", 0)]
+
+
+def test_the_grading_change_is_none_when_the_outline_has_no_grading() -> None:
+    assert get_grading_change_or_none(create_outline(), [create_storyboard()]) is None
+
+
+def test_section_changes_hold_only_that_section_at_its_index() -> None:
+    outline = create_outline(_create_data_with_two_graded_sections())
+
+    changes = get_section_changes(outline, 1, [create_storyboard()], [])
+
+    assert [(c.node_key, c.kind, c.parent_key, c.position) for c in changes] == [
+        ("section-2", CourseNodeKind.SECTION, None, 1),
+        ("subsection-2", CourseNodeKind.SUBSECTION, "section-2", 0),
+        ("unit-2", CourseNodeKind.UNIT, "subsection-2", 0),
+        ("text-2", CourseNodeKind.TEXT, "unit-2", 0),
+    ]
+
+
+def test_the_section_changes_leave_out_the_components_a_flag_names() -> None:
+    outline = create_outline(_create_data_with_two_graded_sections())
+    flag = StoryboardFlag(kind=FlagKind.UNSUPPORTED, message="No", node_key="text-2")
+
+    changes = get_section_changes(outline, 1, [create_storyboard()], [flag])
+
+    assert "text-2" not in [c.node_key for c in changes]
+    assert "unit-2" in [c.node_key for c in changes]
+
+
+def test_the_course_details_change_is_none_when_only_the_title_is_set() -> None:
+    assert get_course_details_change_or_none(create_outline(), [create_storyboard()]) is None
+
+
+def test_the_course_details_change_holds_the_settings_the_outline_sets() -> None:
+    data = create_outline_data()
+    data["settings"]["language"] = create_cited_data("en", "12.5")
+
+    change = get_course_details_change_or_none(create_outline(data), [create_storyboard()])
+
+    assert change is not None and change.course_details is not None
+    assert change.course_details.language is not None and change.course_details.language.value == "en"
+
+
+def test_the_create_changes_are_the_details_the_grading_and_every_section_in_order() -> None:
+    data = _create_data_with_two_graded_sections()
+    data["settings"]["language"] = create_cited_data("en", "12.5")
+
+    changes = _get_changes(data)
+
+    assert [c.node_key for c in changes if c.kind != CourseNodeKind.UNIT][:3] == [
+        COURSE_DETAILS_NODE_KEY,
+        "grading_policy",
+        "section-1",
+    ]
+    assert [c.node_key for c in changes if c.kind == CourseNodeKind.SECTION] == ["section-1", "section-2"]
+    assert [c.position for c in changes if c.kind == CourseNodeKind.SECTION] == [0, 1]
 
 
 def test_a_video_component_holds_its_iframe_and_embed_url() -> None:

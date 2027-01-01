@@ -4355,6 +4355,8 @@ export interface components {
          *         weight: The share of the final grade, in percent.
          *         weight_source_text: The storyboard text that states the weight, or None.
          *         drop_count: How many of the lowest scores are dropped.
+         *         graded_count: How many subsections the course grades as this type, or None when the writer counts the
+         *             subsections it is given.
          */
         ResolvedAssignmentType: {
             /**
@@ -4362,6 +4364,8 @@ export interface components {
              * @default 0
              */
             drop_count: number;
+            /** Graded Count */
+            graded_count?: number | null;
             /** Name */
             name: string;
             /** Weight */

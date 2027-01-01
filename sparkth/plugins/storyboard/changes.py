@@ -2,6 +2,7 @@
 
 # This file was generated with LLM assistance.
 
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import time
@@ -606,23 +607,23 @@ def _create_subsection_changes(subsections: Sequence[Subsection], parent_key: st
     return changes
 
 
-def _create_section_changes(sections: Sequence[Section], scope: _Scope) -> list[CourseChange]:
-    """Create the changes that add sections, each followed by its subsections.
+def _create_section_change_list(section: Section, position: int, scope: _Scope) -> list[CourseChange]:
+    """Create the changes that add a section, followed by its subsections.
 
     Args:
-        sections: The sections.
+        section: The section.
+        position: The section's index among the course's sections.
         scope: The storyboard elements by id, and the keys of the components a flag leaves out.
 
     Returns:
-        The section changes, each followed by its subsection, unit and component changes.
+        The section change, followed by its subsection, unit and component changes.
     """
-    changes: list[CourseChange] = []
-    for position, section in enumerate(sections):
-        change = _create_node_change(section, CourseNodeKind.SECTION, None, position, scope)
-        schedule = _get_schedule_or_none(section.start, None, None, scope)
-        changes.append(change.model_copy(update={"schedule": schedule}))
-        changes.extend(_create_subsection_changes(section.subsections, section.key, scope))
-    return changes
+    change = _create_node_change(section, CourseNodeKind.SECTION, None, position, scope)
+    schedule = _get_schedule_or_none(section.start, None, None, scope)
+    return [
+        change.model_copy(update={"schedule": schedule}),
+        *_create_subsection_changes(section.subsections, section.key, scope),
+    ]
 
 
 def _create_course_details_change_or_none(settings: CourseSettings, scope: _Scope) -> CourseChange | None:
@@ -659,11 +660,12 @@ def _create_course_details_change_or_none(settings: CourseSettings, scope: _Scop
     )
 
 
-def _create_grading_change(grading: GradingPolicy, scope: _Scope) -> CourseChange:
+def _create_grading_change(grading: GradingPolicy, graded_counts: Counter[str], scope: _Scope) -> CourseChange:
     """Create the change that sets the course's grading policy.
 
     Args:
         grading: The course's grading policy.
+        graded_counts: How many subsections the course grades as each assignment type.
         scope: The storyboard elements by id, and the keys of the components a flag leaves out.
 
     Returns:
@@ -676,6 +678,7 @@ def _create_grading_change(grading: GradingPolicy, scope: _Scope) -> CourseChang
                 weight=kind.weight.value,
                 weight_source_text=scope.get_text(kind.weight.source),
                 drop_count=0 if kind.drop_count is None else int(kind.drop_count.value),
+                graded_count=graded_counts[kind.name.value],
             )
             for kind in grading.assignment_types
         ],
@@ -691,6 +694,91 @@ def _create_grading_change(grading: GradingPolicy, scope: _Scope) -> CourseChang
     return CourseChange(
         action=ChangeAction.ADD, node_key=GRADING_POLICY_NODE_KEY, kind=CourseNodeKind.GRADING_POLICY, grading=policy
     )
+
+
+def _create_scope(outline: CourseOutline, storyboards: Sequence[Storyboard], flags: Sequence[StoryboardFlag]) -> _Scope:
+    """Create what building the changes of an outline needs.
+
+    Args:
+        outline: The outline.
+        storyboards: The storyboards the outline cites.
+        flags: Every flag raised for the outline, the agent's and the check's.
+
+    Returns:
+        The storyboard elements by id, the keys of the components a flag leaves out, and the author's time zone.
+    """
+    return _Scope(
+        get_elements_by_id(storyboards),
+        frozenset(flag.node_key for flag in flags if flag.node_key),
+        get_time_zone_or_none(outline.author_time_zone),
+    )
+
+
+def get_course_details_change_or_none(outline: CourseOutline, storyboards: Sequence[Storyboard]) -> CourseChange | None:
+    """Get the change that sets the course's details, or None when the outline sets none besides the title.
+
+    Args:
+        outline: The outline that passed the fidelity check.
+        storyboards: The storyboards the outline cites.
+
+    Returns:
+        The change, or None when no detail besides the title resolves to a value.
+
+    Raises:
+        ValueError: A reference names no element, or an excerpt is not in its element's text.
+    """
+    return _create_course_details_change_or_none(outline.settings, _create_scope(outline, storyboards, ()))
+
+
+def get_section_changes(
+    outline: CourseOutline, section_index: int, storyboards: Sequence[Storyboard], flags: Sequence[StoryboardFlag]
+) -> list[CourseChange]:
+    """Get the changes that add one section of an outline, parents before their children.
+
+    - A component a flag names with `node_key` is left out; subsections and units are always built.
+    - A date with no time zone is read in the outline's author time zone, and left out of its change when there is none.
+
+    Args:
+        outline: The outline that passed the fidelity check.
+        section_index: The index of the section in the outline, which is the section's position in the course.
+        storyboards: The storyboards the outline cites.
+        flags: Every flag raised for the outline, the agent's and the check's.
+
+    Returns:
+        The section change, then each of its subsections and units, each followed by its kept components, depth first.
+
+    Raises:
+        IndexError: The outline has no section at that index.
+        ValueError: A reference names no element, or an excerpt is not in its element's text.
+    """
+    scope = _create_scope(outline, storyboards, flags)
+    return _create_section_change_list(outline.sections[section_index], section_index, scope)
+
+
+def get_grading_change_or_none(outline: CourseOutline, storyboards: Sequence[Storyboard]) -> CourseChange | None:
+    """Get the change that sets the course's grading policy, or None when the outline sets none.
+
+    Each assignment type carries how many subsections of every section are graded as it.
+
+    Args:
+        outline: The outline that passed the fidelity check.
+        storyboards: The storyboards the outline cites.
+
+    Returns:
+        The change, or None when the outline has no grading policy.
+
+    Raises:
+        ValueError: A reference names no element, or an excerpt is not in its element's text.
+    """
+    if outline.grading is None:
+        return None
+    graded_counts = Counter(
+        subsection.graded_as.value
+        for section in outline.sections
+        for subsection in section.subsections
+        if subsection.graded_as is not None
+    )
+    return _create_grading_change(outline.grading, graded_counts, _create_scope(outline, storyboards, ()))
 
 
 def get_create_changes(
@@ -713,16 +801,14 @@ def get_create_changes(
     Raises:
         ValueError: A reference names no element, or an excerpt is not in its element's text.
     """
-    scope = _Scope(
-        get_elements_by_id(storyboards),
-        frozenset(flag.node_key for flag in flags if flag.node_key),
-        get_time_zone_or_none(outline.author_time_zone),
-    )
-    changes: list[CourseChange] = []
-    details = _create_course_details_change_or_none(outline.settings, scope)
-    if details is not None:
-        changes.append(details)
-    if outline.grading is not None:
-        changes.append(_create_grading_change(outline.grading, scope))
-    changes.extend(_create_section_changes(outline.sections, scope))
+    changes = [
+        change
+        for change in (
+            get_course_details_change_or_none(outline, storyboards),
+            get_grading_change_or_none(outline, storyboards),
+        )
+        if change is not None
+    ]
+    for section_index in range(len(outline.sections)):
+        changes.extend(get_section_changes(outline, section_index, storyboards, flags))
     return changes

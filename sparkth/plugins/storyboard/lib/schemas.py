@@ -1409,12 +1409,15 @@ class ResolvedAssignmentType(BaseModel):
         weight: The share of the final grade, in percent.
         weight_source_text: The storyboard text that states the weight, or None.
         drop_count: How many of the lowest scores are dropped.
+        graded_count: How many subsections the course grades as this type, or None when the writer counts the
+            subsections it is given.
     """
 
     name: str
     weight: float
     weight_source_text: str | None = None
     drop_count: int = 0
+    graded_count: int | None = None
 
 
 class ResolvedGradeCutoff(BaseModel):
