@@ -15,12 +15,12 @@ class PermissionRisk(StrEnum):
     DELETES = "deletes"
 
 
-class GrantSource(StrEnum):
+class RoleAssignmentSource(StrEnum):
     """How a user got a role."""
 
     # Given to that person by a user.
-    GRANTED_BY_USER = "user"
+    ASSIGNED_BY_USER = "user"
     # Given to the account by the system when it was created.
-    GRANTED_BY_SYSTEM = "system"
+    ASSIGNED_BY_SYSTEM = "system"
     # Given to a group the person belongs to.
-    GRANTED_BY_GROUP = "group"
+    ASSIGNED_BY_GROUP = "group"

@@ -45,5 +45,5 @@ async def list_role_assignments(
         role_ids, query.limit, query.offset, session, query.scope, query.search
     )
     return RoleAssignmentListResponse.model_validate(
-        {"assignments": page.grants, "total": page.total}, from_attributes=True
+        {"assignments": page.assignments, "total": page.total}, from_attributes=True
     )

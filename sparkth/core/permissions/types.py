@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import NamedTuple
 
 from sparkth.core.models.user import User
-from sparkth.core.permissions.enums import GrantSource
+from sparkth.core.permissions.enums import RoleAssignmentSource
 from sparkth.core.permissions.models import Group, GroupMembership, GroupRoleAssignment, RoleAssignment
 
 
@@ -40,7 +40,7 @@ class GroupRoleAssignmentWithGroup(NamedTuple):
 
 
 @dataclass(frozen=True)
-class RoleGrant:
+class RoleAssignmentSummary:
     """An active role a user holds at one scope."""
 
     id: int
@@ -50,19 +50,19 @@ class RoleGrant:
     role_name: str
     scope: str
     scope_object_id: str | None
-    source: GrantSource
+    source: RoleAssignmentSource
     assigned_at: datetime
 
 
 @dataclass(frozen=True)
-class UserRoleGrant(RoleGrant):
+class UserRoleAssignmentSummary(RoleAssignmentSummary):
     """An active role given to a user at one scope, by a user or by the system."""
 
     assignee_username: str
 
 
 @dataclass(frozen=True)
-class GroupRoleGrant(RoleGrant):
+class GroupRoleAssignmentSummary(RoleAssignmentSummary):
     """An active role a user holds at one scope through a group they belong to; ``id`` is the group's assignment."""
 
     assignee_username: str
@@ -71,10 +71,10 @@ class GroupRoleGrant(RoleGrant):
 
 
 @dataclass(frozen=True)
-class RoleGrantsByUserPage:
-    """The role grants of one page of users, with the total of users across all pages."""
+class RoleAssignmentsByUserPage:
+    """The role assignment summaries of one page of users, with the total of users across all pages."""
 
-    grants: list[UserRoleGrant | GroupRoleGrant]
+    assignments: list[UserRoleAssignmentSummary | GroupRoleAssignmentSummary]
     total: int
 
 

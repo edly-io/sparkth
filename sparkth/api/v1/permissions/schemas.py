@@ -18,7 +18,7 @@ from sparkth.api.v1.permissions.constants import (
     MAX_SCOPE_KIND_LENGTH,
 )
 from sparkth.core.models.user import User
-from sparkth.core.permissions.enums import GrantSource, PermissionRisk
+from sparkth.core.permissions.enums import PermissionRisk, RoleAssignmentSource
 from sparkth.core.permissions.models import Group, GroupMembership, GroupRoleAssignment, RoleAssignment
 
 
@@ -258,7 +258,7 @@ class RoleGrantResponse(BaseModel):
 class UserRoleGrantResponse(RoleGrantResponse):
     """A role given to the user themselves, by a user or by the system."""
 
-    source: Literal[GrantSource.GRANTED_BY_USER, GrantSource.GRANTED_BY_SYSTEM] = Field(
+    source: Literal[RoleAssignmentSource.ASSIGNED_BY_USER, RoleAssignmentSource.ASSIGNED_BY_SYSTEM] = Field(
         description="Who gave the role: a user, or the system when the account was created."
     )
 
@@ -266,7 +266,7 @@ class UserRoleGrantResponse(RoleGrantResponse):
 class GroupRoleGrantResponse(RoleGrantResponse):
     """A role the user holds through a group they belong to; its id is the group's assignment."""
 
-    source: Literal[GrantSource.GRANTED_BY_GROUP]
+    source: Literal[RoleAssignmentSource.ASSIGNED_BY_GROUP]
     group_id: int = Field(description="The group the role is held through.")
     group_name: str = Field(description="That group's name.")
 
