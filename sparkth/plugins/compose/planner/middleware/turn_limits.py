@@ -36,6 +36,7 @@ from sparkth.plugins.compose.lib.enums import OptionsFence
 from sparkth.plugins.compose.planner.middleware.messages import get_step_number, get_step_results, with_calls
 from sparkth.plugins.compose.planner.middleware.plan import get_outcome_or_none, get_plan, get_rejection_reason
 from sparkth.plugins.compose.planner.types import AgentProposedCall, ExistingPlan, PlannedStep, StepResult
+from sparkth.plugins.compose.translation import get_filled_translation
 
 logger = get_logger(__name__)
 
@@ -375,8 +376,9 @@ def notify_author_of_waiting_plan(existing_plan: ExistingPlan) -> AgentMiddlewar
         if number is None:
             return None
         logger.info("The existing plan waits at step %d; the author is notified", number)
-        notice = gettext(PLAN_WAITING_NOTICE).format(
-            number=number, total=len(existing_plan.steps), task=existing_plan.steps[number - 1].task
+        notice = get_filled_translation(
+            PLAN_WAITING_NOTICE,
+            {"number": number, "total": len(existing_plan.steps), "task": existing_plan.steps[number - 1].task},
         )
         return {"messages": [AIMessage(content=notice)]}
 

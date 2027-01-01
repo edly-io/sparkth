@@ -1703,6 +1703,35 @@ class TestAPlanFromAnEarlierMessage:
         assert messages[-1].text == PLAN_WAITING_NOTICE.format(number=1, total=2, task="Write the lesson")
         assert _plan_steps(reported) == ([(1, False)] if agent_in_progress else [])
 
+    @pytest.mark.parametrize(
+        ("translation", "expected"),
+        [
+            (
+                'Tu plan sigue esperando en el paso {number} de {total}, "{task}".',
+                'Tu plan sigue esperando en el paso 1 de 2, "Write the lesson".',
+            ),
+            ('Tu plan espera en el paso {numero} de {total}, "{task}".', None),
+            ('Tu plan espera en el paso {number de {total}, "{task}".', None),
+            ('Tu plan espera en el paso {} de {total}, "{task}".', None),
+        ],
+        ids=["translated", "misspelled placeholder", "stray brace", "positional placeholder"],
+    )
+    async def test_the_waiting_notice_is_translated_and_falls_back_to_english_when_its_translation_is_broken(
+        self, translation: str, expected: str | None, translation_catalog: AddTranslation
+    ) -> None:
+        translation_catalog(PLAN_WAITING_NOTICE, translation)
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "List the courses", "call_2")]), AIMessage("")
+        )
+        stub_model = ScriptedChatModel(messages=iter([returned_to_planner_step()]))
+        other_model = ScriptedChatModel(messages=iter([finished_step("Here are the courses.")]))
+
+        with locale_context("es"):
+            messages = await _run(planner_model, *_both_agents(stub_model, other_model), existing_plan=WRITE_THEN_BUILD)
+
+        english = PLAN_WAITING_NOTICE.format(number=1, total=2, task="Write the lesson")
+        assert messages[-1].text == (expected or english)
+
     async def test_the_author_is_told_the_step_it_waits_at_after_one_of_its_steps_ran_in_the_turn(self) -> None:
         planner_model = _planner_model(
             AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Write the lesson", step=1)]),

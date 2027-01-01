@@ -443,17 +443,18 @@ class TestAStepsStatus:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
-        "translation",
+        ("translation", "error_type"),
         [
-            "Corrigiendo el módulo {modulo} de {module_count}…",
-            "Corrigiendo el módulo {module_number de {module_count}…",
-            "Corrigiendo el módulo {} de {module_count}…",
+            ("Corrigiendo el módulo {modulo} de {module_count}…", "KeyError"),
+            ("Corrigiendo el módulo {module_number de {module_count}…", "ValueError"),
+            ("Corrigiendo el módulo {} de {module_count}…", "IndexError"),
         ],
         ids=["misspelled placeholder", "stray brace", "positional placeholder"],
     )
     async def test_a_status_translation_that_cannot_be_filled_shows_the_english_status_and_the_turn_goes_on(
         self,
         translation: str,
+        error_type: str,
         monkeypatch: pytest.MonkeyPatch,
         translation_catalog: AddTranslation,
         caplog: pytest.LogCaptureFixture,
@@ -480,9 +481,14 @@ class TestAStepsStatus:
 
         shown = [payload["step_status"] for payload in payloads if payload.get("status") == "step"]
         assert shown[-1] == "Fixing module 3 of 12 (intento 2)…"
+        assert [payload["token"] for payload in payloads if payload.get("token")] == ["Here is the lesson."]
         assert payloads[-1]["done"] is True
-        assert "Fixing module {module_number} of {module_count}…" in caplog.text
-        assert "12" not in caplog.text
+        assert "error" not in payloads[-1]
+        (warning,) = [record.getMessage() for record in caplog.records if record.levelno == logging.WARNING]
+        assert "Fixing module {module_number} of {module_count}…" in warning
+        assert "es" in warning.split()
+        assert error_type in warning
+        assert "12" not in warning
 
     @pytest.mark.asyncio
     async def test_an_attempt_translation_that_cannot_be_filled_shows_the_english_attempt_form(
@@ -493,6 +499,7 @@ class TestAStepsStatus:
         events: list[dict[str, Any]] = [
             {**routed(STUB_AGENT.name), "status": STUB_AGENT.status},
             {"type": "tool_start", "name": "check", "status": "Checking the plan…", "attempt": 3},
+            {"type": "token", "content": "Here is the lesson."},
         ]
         monkeypatch.setattr(STREAM_TURN, partial(replay_turn, events))
         processor = _make_processor()
@@ -502,7 +509,9 @@ class TestAStepsStatus:
 
         shown = [payload["step_status"] for payload in payloads if payload.get("status") == "step"]
         assert shown[-1] == "Comprobando el plan (attempt 3)…"
+        assert [payload["token"] for payload in payloads if payload.get("token")] == ["Here is the lesson."]
         assert payloads[-1]["done"] is True
+        assert "error" not in payloads[-1]
 
     @pytest.mark.asyncio
     async def test_a_tool_that_ends_tells_the_author_its_status_for_the_phase_after_it(
