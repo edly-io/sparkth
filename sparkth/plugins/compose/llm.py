@@ -19,7 +19,7 @@ from langchain.agents.middleware import (
     wrap_tool_call,
 )
 from langchain.agents.middleware.tool_call_limit import ToolCallLimitState
-from langchain.agents.structured_output import ToolStrategy
+from langchain.agents.structured_output import ProviderStrategy, ToolStrategy
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from langchain_core.messages.ai import UsageMetadata, add_usage
@@ -64,8 +64,10 @@ from sparkth.plugins.compose.planner.middleware import (
     AgentToolCallLimiter,
     append_context,
     end_after_invalid_structured_replies,
+    keep_an_unreadable_structured_reply,
 )
 from sparkth.plugins.compose.planner.middleware.messages import with_calls
+from sparkth.plugins.compose.planner.structured_reply import create_structured_reply_format
 from sparkth.plugins.compose.planner.turn_activity import TurnActivity
 from sparkth.plugins.compose.planner.types import AgentProposedCall, NonStreamedReply, OnToolFinished
 from sparkth.plugins.compose.prompt import render_system_prompt
@@ -439,20 +441,38 @@ class _TurnText:
         return ["\n\n", *texts] if texts and self._shown else texts
 
 
+def _create_response_format(
+    structured_reply_schema: type[BaseModel] | None, is_native: bool
+) -> ProviderStrategy[BaseModel] | ToolStrategy[BaseModel] | None:
+    """Create how an agent's model is asked for its structured reply, if it has one.
+
+    Never a raw schema: LangChain would pick the provider's native output schema on some models and a tool call on
+    others. Anthropic refuses a native schema with many optional properties ("Schema is too complex."), and most
+    Claude 5 models refuse the forced tool call, so the provider says which way the reply is asked for.
+    """
+    if structured_reply_schema is None:
+        return None
+    return create_structured_reply_format(structured_reply_schema, is_native)
+
+
 def _create_structured_reply_middleware(
-    structured_reply_schema: type[BaseModel] | None,
+    structured_reply_schema: type[BaseModel] | None, is_native: bool
 ) -> list[AgentMiddleware[Any, Any, Any]]:
     """Create the middleware that ends an agent's run without a structured reply, when the model's replies are
     not valid.
 
     Args:
         structured_reply_schema: The shape of the agent's structured reply, if it has one.
+        is_native: Whether the provider gives the structured reply natively as text, instead of by a tool call.
 
     Returns:
-        A hook that ends the run after too many invalid replies, or none for an agent without a structured reply.
+        A hook that keeps the run from raising on a reply that cannot be read, for a native reply. A hook that
+        ends the run after too many invalid replies, for a tool call reply. None for an agent without one.
     """
     if structured_reply_schema is None:
         return []
+    if is_native:
+        return [keep_an_unreadable_structured_reply]
     tool_name = get_structured_reply_tool_name(structured_reply_schema)
     ender = after_model(can_jump_to=["end"], name="end_after_invalid_structured_replies")(
         partial(end_after_invalid_structured_replies, tool_name, MAX_STRUCTURED_REPLY_ATTEMPTS)
@@ -469,6 +489,7 @@ def build_turn_agent(
     name: str,
     context: Context,
     structured_reply_schema: type[BaseModel] | None = None,
+    structured_reply_is_native: bool = False,
     approved_call: AgentProposedCall | None = None,
     on_tool_finished: OnToolFinished | None = None,
 ) -> CompiledStateGraph[Any, AuditModelInfo, Any, Any]:
@@ -485,9 +506,10 @@ def build_turn_agent(
     are left out. ``approved_call`` is the call the author approved. It runs once, before the model is
     first asked.
 
-    With ``structured_reply_schema``, the agent ends with a structured reply of that shape, given by a tool
-    call that is not counted against ``max_tool_executions``. A model that keeps giving a reply that is not
-    valid ends the run without one.
+    With ``structured_reply_schema``, the agent ends with a structured reply of that shape. The reply is
+    the model's own text when ``structured_reply_is_native``, and a tool call that is not counted against
+    ``max_tool_executions`` otherwise. A model that keeps giving a reply that is not valid ends the run
+    without one.
 
     Args:
         on_tool_finished: Called after each tool call with the tool's name and its failure, if any. None calls nothing.
@@ -517,18 +539,15 @@ def build_turn_agent(
         ender,
         trimmer,
         append_context(context),
-        *_create_structured_reply_middleware(structured_reply_schema),
+        *_create_structured_reply_middleware(structured_reply_schema, structured_reply_is_native),
     ]
-    # A tool call gives the reply, whatever the model: a raw schema would use the provider's native output schema
-    # on some models, and a provider refuses one that is too complex (Anthropic: "Schema is too complex.").
-    response_format = ToolStrategy(schema=structured_reply_schema) if structured_reply_schema is not None else None
     return create_agent(
         llm,
         # An agent with a structured reply ends its step by giving that reply, so it gets no other way to end.
         [*tools] if structured_reply_schema is not None else [*tools, *STEP_CALLBACKS],
         system_prompt=system_prompt,
         middleware=middleware,
-        response_format=response_format,
+        response_format=_create_response_format(structured_reply_schema, structured_reply_is_native),
         context_schema=AuditModelInfo,
         name=name,
     )
@@ -575,6 +594,7 @@ def _planner_for_turn(
                     name=agent.name,
                     context=planner_setup.context,
                     structured_reply_schema=agent.structured_reply.schema if agent.structured_reply else None,
+                    structured_reply_is_native=provider.supports_native_structured_reply,
                     approved_call=(
                         planner_setup.approved_call if agent.name == planner_setup.agent_in_progress else None
                     ),

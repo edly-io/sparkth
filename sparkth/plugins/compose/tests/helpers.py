@@ -107,6 +107,21 @@ def create_picked_message() -> AIMessage:
     return AIMessage("", tool_calls=[{"name": "Picked", "args": {"sections": ["1.2"]}, "id": "picked"}])
 
 
+def create_native_picked_message() -> AIMessage:
+    """Create an agent's reply that gives one picked section as its structured reply, in the reply's own text."""
+    return AIMessage('{"sections": ["1.2"]}')
+
+
+class BindRecordingChatModel(ScriptedChatModel):
+    """A scripted chat model that keeps the keyword arguments of every ``bind_tools`` call in ``bound``."""
+
+    bound: list[dict[str, Any]] = Field(default_factory=list)
+
+    def bind_tools(self, tools: Any, **kwargs: Any) -> Any:
+        self.bound.append(kwargs)
+        return super().bind_tools(tools, **kwargs)
+
+
 def answering_model(content: str, total_tokens: int | None = None) -> RecordingChatModel:
     """A chat model that answers every call with ``content``, reporting ``total_tokens`` when given."""
     usage = (

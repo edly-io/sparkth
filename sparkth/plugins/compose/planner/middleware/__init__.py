@@ -7,7 +7,10 @@ progress, a note to the author that the existing plan waits, and the turn's cont
 from sparkth.plugins.compose.planner.middleware.context import append_context
 from sparkth.plugins.compose.planner.middleware.denials import record_denied_agent_calls
 from sparkth.plugins.compose.planner.middleware.plan import enforce_plan
-from sparkth.plugins.compose.planner.middleware.structured_reply import end_after_invalid_structured_replies
+from sparkth.plugins.compose.planner.middleware.structured_reply import (
+    end_after_invalid_structured_replies,
+    keep_an_unreadable_structured_reply,
+)
 from sparkth.plugins.compose.planner.middleware.tool_call_limit import AgentToolCallLimiter
 from sparkth.plugins.compose.planner.middleware.turn_limits import (
     ask_for_approval,
@@ -30,6 +33,7 @@ __all__ = [
     "enforce_rejected_call_limit",
     "enforce_step_limit",
     "first_hand_off_only",
+    "keep_an_unreadable_structured_reply",
     "notify_author_of_waiting_plan",
     "record_denied_agent_calls",
     "route_to_agent_in_progress",

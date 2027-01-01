@@ -44,6 +44,7 @@ from sparkth.plugins.compose.tests.conftest import OTHER_AGENT, STUB_AGENT
 from sparkth.plugins.compose.tests.helpers import (
     Picked,
     RecordingChatModel,
+    create_native_picked_message,
     create_picked_message,
     finished_step,
     handing_off_to,
@@ -89,15 +90,24 @@ def _calls(*steps: int, text: str = "", usage: dict[str, int] | None = None) -> 
     )
 
 
+# A provider that gives a structured reply natively, and one that gives it by a tool call, each with a model.
+NATIVE_PROVIDER = ("anthropic", "claude-sonnet-5")
+TOOL_CALL_PROVIDER = ("openai", "gpt-4o")
+
+
 def _provider(
-    model: ScriptedChatModel, monkeypatch: pytest.MonkeyPatch, *, streaming: bool = False
+    model: ScriptedChatModel,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    streaming: bool = False,
+    provider_and_model: tuple[str, str] = NATIVE_PROVIDER,
 ) -> BaseChatProvider:
     """A provider whose model is ``model``, answering whole messages unless ``streaming``.
 
     The fake model drops tool calls when it streams, so a model that calls tools answers whole.
     """
     model.disable_streaming = not streaming
-    provider = get_provider("anthropic", "test-key", "claude-sonnet-5")
+    provider = get_provider(provider_and_model[0], "test-key", provider_and_model[1])
     monkeypatch.setattr(provider, "_create_llm", lambda streaming=False, callbacks=None: model)
     return provider
 
@@ -520,7 +530,9 @@ async def test_selected_sections_never_show_and_the_planner_reads_them_in_the_co
         documents=[DocumentSections(document_id=7, sections=[SectionRef(chapter="Cells")])]
     )
     provider = _provider(
-        ScriptedChatModel(messages=iter([_selecting(section_selection, text="Looking.")])), monkeypatch
+        ScriptedChatModel(messages=iter([_selecting(section_selection, text="Looking.")])),
+        monkeypatch,
+        provider_and_model=TOOL_CALL_PROVIDER,
     )
     planner_model = RecordingChatModel(
         messages=iter([_calling(SELECTING_AGENT.name, {"request": "Find it"}), AIMessage("Found one section.")]),
@@ -552,7 +564,11 @@ async def test_a_selection_is_reported_once_its_sections_are_in_the_context(
     section_selection = SectionSelection(
         documents=[DocumentSections(document_id=7, sections=[SectionRef(chapter="Cells")])]
     )
-    provider = _provider(ScriptedChatModel(messages=iter([_selecting(section_selection)])), monkeypatch)
+    provider = _provider(
+        ScriptedChatModel(messages=iter([_selecting(section_selection)])),
+        monkeypatch,
+        provider_and_model=TOOL_CALL_PROVIDER,
+    )
     planner_model = RecordingChatModel(
         messages=iter([_calling(SELECTING_AGENT.name, {"request": "Find it"}), AIMessage("Found.")]),
         disable_streaming=True,
@@ -568,7 +584,9 @@ async def test_a_selection_is_reported_once_its_sections_are_in_the_context(
 
 
 async def test_a_structured_reply_is_reported_on_the_stream(monkeypatch: pytest.MonkeyPatch) -> None:
-    provider = _provider(ScriptedChatModel(messages=iter([create_picked_message()])), monkeypatch)
+    provider = _provider(
+        ScriptedChatModel(messages=iter([create_picked_message()])), monkeypatch, provider_and_model=TOOL_CALL_PROVIDER
+    )
     planner_model = RecordingChatModel(
         messages=iter([_calling(PICKING_AGENT.name, {"request": "Find it"}), AIMessage("")]), disable_streaming=True
     )
@@ -599,7 +617,11 @@ def _create_picking_planner(failing: bool = False) -> PlannerSetup:
 
 
 async def test_a_structured_reply_is_never_shown_as_a_tool_call(monkeypatch: pytest.MonkeyPatch) -> None:
-    provider = _provider(ScriptedChatModel(messages=iter([_calls(1), create_picked_message()])), monkeypatch)
+    provider = _provider(
+        ScriptedChatModel(messages=iter([_calls(1), create_picked_message()])),
+        monkeypatch,
+        provider_and_model=TOOL_CALL_PROVIDER,
+    )
 
     turn = stream_turn(TURN, provider, 50, planner_setup=_create_picking_planner())
     tool_events = [event async for event in turn if event["type"] in ("tool_start", "tool_end")]
@@ -608,7 +630,11 @@ async def test_a_structured_reply_is_never_shown_as_a_tool_call(monkeypatch: pyt
 
 
 async def test_a_structured_reply_is_not_one_of_the_turns_tool_executions(monkeypatch: pytest.MonkeyPatch) -> None:
-    provider = _provider(ScriptedChatModel(messages=iter([_calls(1), create_picked_message()])), monkeypatch)
+    provider = _provider(
+        ScriptedChatModel(messages=iter([_calls(1), create_picked_message()])),
+        monkeypatch,
+        provider_and_model=TOOL_CALL_PROVIDER,
+    )
 
     response = await complete_turn(TURN, provider, 50, planner_setup=_create_picking_planner())
 
@@ -619,7 +645,11 @@ async def test_a_structured_reply_is_not_one_of_the_turns_tool_executions(monkey
 async def test_a_structured_reply_after_the_last_allowed_tool_call_is_not_over_the_limit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    provider = _provider(ScriptedChatModel(messages=iter([_calls(1), create_picked_message()])), monkeypatch)
+    provider = _provider(
+        ScriptedChatModel(messages=iter([_calls(1), create_picked_message()])),
+        monkeypatch,
+        provider_and_model=TOOL_CALL_PROVIDER,
+    )
 
     response = await complete_turn(TURN, provider, 1, planner_setup=_create_picking_planner())
 
@@ -629,18 +659,90 @@ async def test_a_structured_reply_after_the_last_allowed_tool_call_is_not_over_t
 async def test_a_structured_agent_still_has_its_other_tool_calls_blocked_past_the_limit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    provider = _provider(ScriptedChatModel(messages=iter([_calls(1, 2), create_picked_message()])), monkeypatch)
+    provider = _provider(
+        ScriptedChatModel(messages=iter([_calls(1, 2), create_picked_message()])),
+        monkeypatch,
+        provider_and_model=TOOL_CALL_PROVIDER,
+    )
 
     response = await complete_turn(TURN, provider, 1, planner_setup=_create_picking_planner())
 
     assert response.metadata["limit_reached"] is True
     assert response.metadata["num_executions"] == 1
+    # The turn does not end on the notice that a model gets for asking for tools again after the block.
+    assert response.content == ""
+
+
+async def test_a_native_structured_reply_is_reported_on_the_stream(monkeypatch: pytest.MonkeyPatch) -> None:
+    provider = _provider(ScriptedChatModel(messages=iter([create_native_picked_message()])), monkeypatch)
+
+    turn = stream_turn(TURN, provider, 50, planner_setup=_create_picking_planner())
+    replies = [event async for event in turn if event["type"] == "structured_reply"]
+
+    assert replies == [{"type": "structured_reply", "agent": PICKING_AGENT.name, "reply": Picked(sections=["1.2"])}]
+
+
+async def test_a_native_structured_reply_after_a_blocked_call_finishes_the_step(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The reply is the model's last message and calls no tool, so the limit that blocked a call before it does
+    not stop it."""
+    replies = iter([_calls(1, 2), create_native_picked_message()])
+    provider = _provider(ScriptedChatModel(messages=replies), monkeypatch)
+
+    turn = stream_turn(TURN, provider, 1, planner_setup=_create_picking_planner())
+    events = [event async for event in turn if event["type"] in ("structured_reply", "step_status_updated")]
+
+    assert sorted(event["type"] for event in events) == ["step_status_updated", "structured_reply"]
+    assert [event["outcome"] for event in events if event["type"] == "step_status_updated"] == [StepOutcome.FINISHED]
+
+
+async def test_a_native_structured_reply_after_a_blocked_call_does_not_end_the_turn_on_the_notice(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    provider = _provider(ScriptedChatModel(messages=iter([_calls(1, 2), create_native_picked_message()])), monkeypatch)
+
+    response = await complete_turn(TURN, provider, 1, planner_setup=_create_picking_planner())
+
+    assert response.metadata["limit_reached"] is True
+    assert response.content == ""
+
+
+async def test_a_native_structured_reply_after_a_failed_tool_call_leaves_the_step_failed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    provider = _provider(ScriptedChatModel(messages=iter([_calls(1), create_native_picked_message()])), monkeypatch)
+
+    turn = stream_turn(TURN, provider, 50, planner_setup=_create_picking_planner(failing=True))
+    outcomes = [event["outcome"] async for event in turn if event["type"] == "step_status_updated"]
+
+    assert outcomes == [StepOutcome.FAILED]
+
+
+@pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
+async def test_a_native_structured_reply_that_cannot_be_read_ends_the_turn_with_a_notice(
+    stream: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider = _provider(ScriptedChatModel(messages=iter([AIMessage("I found nothing.")])), monkeypatch)
+    planner = _create_picking_planner()
+
+    if stream:
+        turn = stream_turn(TURN, provider, 50, planner_setup=planner)
+        shown = "".join([event["content"] async for event in turn if event["type"] == "token"])
+    else:
+        shown = (await complete_turn(TURN, provider, 50, planner_setup=planner)).content
+
+    assert shown == STEP_NOT_FINISHED_NOTICE
 
 
 async def test_a_structured_reply_after_a_failed_tool_call_leaves_the_step_failed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    provider = _provider(ScriptedChatModel(messages=iter([_calls(1), create_picked_message()])), monkeypatch)
+    provider = _provider(
+        ScriptedChatModel(messages=iter([_calls(1), create_picked_message()])),
+        monkeypatch,
+        provider_and_model=TOOL_CALL_PROVIDER,
+    )
 
     turn = stream_turn(TURN, provider, 50, planner_setup=_create_picking_planner(failing=True))
     outcomes = [event["outcome"] async for event in turn if event["type"] == "step_status_updated"]
@@ -654,7 +756,11 @@ async def test_a_turn_returns_the_document_sections_its_steps_selected(monkeypat
     section_selection = SectionSelection(
         documents=[DocumentSections(document_id=7, sections=[SectionRef(chapter="Cells")])]
     )
-    provider = _provider(ScriptedChatModel(messages=iter([_selecting(section_selection)])), monkeypatch)
+    provider = _provider(
+        ScriptedChatModel(messages=iter([_selecting(section_selection)])),
+        monkeypatch,
+        provider_and_model=TOOL_CALL_PROVIDER,
+    )
     planner_model = RecordingChatModel(
         messages=iter([_calling(SELECTING_AGENT.name, {"request": "Find it"}), AIMessage("")]), disable_streaming=True
     )
@@ -671,7 +777,11 @@ async def test_a_structured_agent_that_answers_in_text_ends_the_turn_with_a_noti
     stream: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The author is shown none of the agent's text, only that the step could not be finished."""
-    provider = _provider(ScriptedChatModel(messages=iter([AIMessage("I found nothing.")])), monkeypatch)
+    provider = _provider(
+        ScriptedChatModel(messages=iter([AIMessage("I found nothing.")])),
+        monkeypatch,
+        provider_and_model=TOOL_CALL_PROVIDER,
+    )
     planner_model = RecordingChatModel(
         messages=iter([_calling(PICKING_AGENT.name, {"request": "Find it"}), AIMessage("")]), disable_streaming=True
     )

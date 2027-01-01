@@ -1,8 +1,12 @@
-"""The middleware that keeps an agent's structured reply from looping when the model's reply is not valid."""
+"""The middleware that keeps an agent's structured reply from looping or crashing the run when the model's reply is
+not valid."""
 
+from collections.abc import Awaitable, Callable
 from typing import Any
 
-from langchain.agents.middleware import AgentState
+from langchain.agents.middleware import AgentState, ModelRequest, ModelResponse, wrap_model_call
+from langchain.agents.middleware.types import ModelCallResult
+from langchain.agents.structured_output import StructuredOutputValidationError
 from langchain_core.messages import ToolMessage
 from langgraph.runtime import Runtime
 
@@ -36,3 +40,25 @@ def end_after_invalid_structured_replies(
         return None
     logger.warning("The model gave %d structured replies that were not valid; the run ends without one", attempts)
     return {"jump_to": "end"}
+
+
+@wrap_model_call
+async def keep_an_unreadable_structured_reply(
+    request: ModelRequest[Any], handler: Callable[[ModelRequest[Any]], Awaitable[ModelResponse[Any]]]
+) -> ModelCallResult:
+    """Keep a model reply whose text is not a valid native structured reply as the end of the run, without one.
+
+    Args:
+        request: The model call.
+        handler: Calls the model and reads its reply.
+
+    Returns:
+        The model's reply. A reply that cannot be read as the structured reply is returned as a plain message, so
+        the run ends with no structured reply instead of raising.
+    """
+    try:
+        return await handler(request)
+    except StructuredOutputValidationError as error:
+        logger.warning("The model's structured reply could not be read; the run ends without one")
+        logger.debug("The structured reply could not be read: %s", error)
+        return ModelResponse(result=[error.ai_message])

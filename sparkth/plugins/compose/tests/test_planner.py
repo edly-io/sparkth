@@ -58,8 +58,10 @@ from sparkth.plugins.compose.planner.turn_activity import TurnActivity
 from sparkth.plugins.compose.planner.types import AgentProposedCall, PlanSnapshot, StepResult
 from sparkth.plugins.compose.tests.conftest import OTHER_AGENT, STUB_AGENT
 from sparkth.plugins.compose.tests.helpers import (
+    BindRecordingChatModel,
     Picked,
     RecordingChatModel,
+    create_native_picked_message,
     create_picked_message,
     finished_step,
     plan_step,
@@ -193,19 +195,21 @@ def describe_picked(picked: Picked) -> str:
 
 
 def _create_picking_agent_graph(
-    structured_reply: AgentStructuredReply[Picked], model: ScriptedChatModel | None = None
+    structured_reply: AgentStructuredReply[Picked], model: ScriptedChatModel | None = None, native: bool = False
 ) -> AgentGraph:
     """Create the stub agent with ``structured_reply``, and its graph.
 
     Args:
         structured_reply: The agent's structured reply.
         model: The agent's model. Without it, the model replies with one picked section.
+        native: Whether the provider gives the structured reply natively, as the reply's own text.
 
     Returns:
         The agent with its graph.
     """
     agent = replace(STUB_AGENT, structured_reply=structured_reply)
-    llm = model if model is not None else ScriptedChatModel(messages=iter([create_picked_message()]))
+    picked = create_native_picked_message() if native else create_picked_message()
+    llm = model if model is not None else ScriptedChatModel(messages=iter([picked]))
     graph = build_turn_agent(
         llm,
         [],
@@ -213,6 +217,7 @@ def _create_picking_agent_graph(
         50,
         name=agent.name,
         structured_reply_schema=structured_reply.schema,
+        structured_reply_is_native=native,
         context=Context(),
     )
     return AgentGraph(agent, graph)
@@ -414,6 +419,39 @@ class TestHandOff:
         assert [e["reply"] for e in reported if e["type"] == TurnEventType.STRUCTURED_REPLY] == [
             Picked(sections=["1.2"])
         ]
+
+    async def test_a_native_structured_reply_is_asked_for_by_the_response_format(self) -> None:
+        model = BindRecordingChatModel(messages=iter([create_native_picked_message()]))
+        graph = _create_picking_agent_graph(AgentStructuredReply(Picked), model, native=True)
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
+
+        messages = await _run(planner_model, graph)
+
+        result = next(m for m in messages if isinstance(m, ToolMessage))
+        assert result.artifact == StepResult('{"sections":["1.2"]}', StepOutcome.FINISHED)
+        assert "response_format" in model.bound[0]
+        assert "tool_choice" not in model.bound[0]
+
+    async def test_a_structured_reply_by_a_tool_call_is_not_asked_for_by_the_response_format(self) -> None:
+        model = BindRecordingChatModel(messages=iter([create_picked_message()]))
+        graph = _create_picking_agent_graph(AgentStructuredReply(Picked), model)
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
+
+        await _run(planner_model, graph)
+
+        assert "response_format" not in model.bound[0]
+        assert model.bound[0]["tool_choice"] == "any"
+
+    async def test_a_native_structured_reply_that_cannot_be_read_has_failed_the_step(self) -> None:
+        model = ScriptedChatModel(messages=iter([AIMessage("I found nothing.")]))
+        graph = _create_picking_agent_graph(AgentStructuredReply(Picked), model, native=True)
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
+
+        messages = await _run(planner_model, graph)
+
+        result = next(m for m in messages if isinstance(m, ToolMessage))
+        assert result.artifact == StepResult("", StepOutcome.FAILED)
+        assert result.text == f"{STEP_FAILED_NOTE}\n"
 
     async def test_a_structured_reply_that_keeps_failing_validation_ends_the_step_failed(self) -> None:
         """The model is asked a bounded number of times, however long it keeps giving a reply that is not valid."""
@@ -1013,6 +1051,7 @@ def _create_proposing_agent(
     replies: Iterator[AIMessage],
     structured_reply: AgentStructuredReply[Any] | None = None,
     approved_call: AgentProposedCall | None = None,
+    native: bool = False,
 ) -> AgentGraph:
     """Create the stub agent on ``replies``, with a tool that reads a page and one that deletes it with approval.
 
@@ -1023,6 +1062,7 @@ def _create_proposing_agent(
         replies: The replies of the agent's model, in turn.
         structured_reply: The agent's structured reply. Without it, the agent replies with text.
         approved_call: The call the author approved, which runs before the model is first asked.
+        native: Whether the provider gives the structured reply natively, as the reply's own text.
 
     Returns:
         The agent with its graph.
@@ -1053,6 +1093,7 @@ def _create_proposing_agent(
         name=STUB_AGENT.name,
         context=Context(),
         structured_reply_schema=structured_reply.schema if structured_reply else None,
+        structured_reply_is_native=native,
         approved_call=approved_call,
     )
     return AgentGraph(replace(STUB_AGENT, structured_reply=structured_reply), graph)
@@ -1150,6 +1191,38 @@ async def test_a_structured_reply_given_without_a_proposed_call_takes_effect() -
 def _create_reply_with_picked(reply: AIMessage) -> AIMessage:
     """Create ``reply`` with the call that gives the picked section as its structured reply added after its calls."""
     return reply.model_copy(update={"tool_calls": [*reply.tool_calls, *create_picked_message().tool_calls]})
+
+
+async def test_a_native_agent_stops_at_the_call_it_proposed_and_gives_no_structured_reply() -> None:
+    """A reply that calls tools is not the structured reply, so the calls after the proposed one are left out."""
+    ran: list[str] = []
+    replies = iter([_deleting_a_page(), create_native_picked_message()])
+    graph = _create_proposing_agent(ran, replies, AgentStructuredReply(Picked, describe_picked), native=True)
+    other = _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([])))
+    reported: list[dict[str, Any]] = []
+
+    messages = await _run(_planner_model(*_planned_step()), graph, other, reported=reported)
+
+    result = next(m for m in messages if isinstance(m, ToolMessage) and m.name == STUB_AGENT.name)
+    assert result.artifact == StepResult("", StepOutcome.IN_PROGRESS, AgentProposedCall("delete_page", DELETION))
+    assert ran == ["get_page intro"]
+    assert [event for event in reported if event["type"] == TurnEventType.STRUCTURED_REPLY] == []
+    # The agent's model is not asked again after the call it proposed.
+    assert next(replies) == create_native_picked_message()
+
+
+async def test_after_confirm_a_native_structured_reply_finishes_the_step() -> None:
+    ran: list[str] = []
+    replies = iter([create_native_picked_message()])
+    structured_reply = AgentStructuredReply(Picked, describe_picked)
+    approved = AgentProposedCall("delete_page", DELETION)
+    graph = _create_proposing_agent(ran, replies, structured_reply, approved, native=True)
+
+    messages = await _run(_planner_model(), graph, agent_in_progress=STUB_AGENT.name)
+
+    result = next(m for m in messages if isinstance(m, ToolMessage))
+    assert ran == ["delete_page intro"]
+    assert result.artifact == StepResult("Picked 1 section(s).", StepOutcome.FINISHED)
 
 
 def _replacing_agent(*calls_before_deletion: dict[str, Any]) -> AgentGraph:
