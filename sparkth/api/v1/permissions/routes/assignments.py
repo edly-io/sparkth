@@ -44,6 +44,4 @@ async def list_role_assignments(
     page = await grant_engine.get_paginated_user_role_assignments(
         role_ids, query.limit, query.offset, session, query.scope, query.search
     )
-    return RoleAssignmentListResponse.model_validate(
-        {"assignments": page.assignments, "total": page.total}, from_attributes=True
-    )
+    return RoleAssignmentListResponse.model_validate(page, from_attributes=True)
