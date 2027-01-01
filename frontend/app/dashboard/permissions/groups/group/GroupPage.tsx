@@ -138,7 +138,12 @@ function GroupDetails({ groupId, firstTab }: { groupId: number | null; firstTab:
             group={group}
             canAdd={canAddMembers}
             canRemove={canRemoveMembers}
-            update={update}
+            onRemoved={() =>
+              update((current) => ({ ...current, member_count: current.member_count - 1 }))
+            }
+            onAdded={(updated) =>
+              update((current) => (current.id === updated.id ? updated : current))
+            }
           />
         </TabsContent>
         <TabsContent value="roles" className="space-y-4">
@@ -146,7 +151,9 @@ function GroupDetails({ groupId, firstTab }: { groupId: number | null; firstTab:
             group={group}
             canAssign={canAssignRoles}
             canRevoke={canRevokeRoles}
-            update={update}
+            onRevoked={() =>
+              update((current) => ({ ...current, role_count: current.role_count - 1 }))
+            }
           />
         </TabsContent>
         {canReadHistory && (

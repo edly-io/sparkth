@@ -15,12 +15,12 @@ interface GroupRolesTabProps {
   canAssign: boolean;
   /** Whether each role's row offers Revoke. */
   canRevoke: boolean;
-  /** Changes the group the page shows, such as its role count. */
-  update: (next: (group: GroupResponse) => GroupResponse) => void;
+  /** Called after a role is revoked from the group. */
+  onRevoked: () => void;
 }
 
-/** The Roles tab of a group's page: what its roles give, Assign role and the roles. */
-export function GroupRolesTab({ group, canAssign, canRevoke, update }: GroupRolesTabProps) {
+/** The Roles tab of a group's page. */
+export function GroupRolesTab({ group, canAssign, canRevoke, onRevoked }: GroupRolesTabProps) {
   const t = useTranslations("permissions.groups");
   const tPermissions = useTranslations("permissions");
 
@@ -41,7 +41,7 @@ export function GroupRolesTab({ group, canAssign, canRevoke, update }: GroupRole
         groupId={group.id}
         roleCount={group.role_count}
         canRevoke={canRevoke}
-        onRevoked={() => update((current) => ({ ...current, role_count: current.role_count - 1 }))}
+        onRevoked={onRevoked}
       />
     </>
   );

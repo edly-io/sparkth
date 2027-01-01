@@ -235,7 +235,7 @@ describe("useGroupAccess", () => {
     ["role.revoke", "canRevokeRoles"],
     ["role.assign", "canAssignRoles"],
     ["audit.read", "canReadHistory"],
-  ])("turns off only its own answer without %s", async (permission, answer) => {
+  ] as const)("turns off only its own answer without %s", async (permission, answer) => {
     answerPermissionChecks([permission]);
 
     const { result } = renderHook(() => useGroupAccess("tok", 5));

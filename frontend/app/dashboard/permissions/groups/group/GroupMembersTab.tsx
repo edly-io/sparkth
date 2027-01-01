@@ -17,16 +17,24 @@ interface GroupMembersTabProps {
   canAdd: boolean;
   /** Whether each member's row offers Remove. */
   canRemove: boolean;
-  /** Changes the group the page shows, such as its member count. */
-  update: (next: (group: GroupResponse) => GroupResponse) => void;
+  /** Called after a member is removed from the group. */
+  onRemoved: () => void;
+  /** Called with the group, loaded again after the users picked are added to it. */
+  onAdded: (group: GroupResponse) => void;
 }
 
 /**
- * The Members tab of a group's page: what membership gives, Add members and the members.
+ * The Members tab of a group's page.
  *
  * Adds the users picked to the group, then loads its members again.
  */
-export function GroupMembersTab({ group, canAdd, canRemove, update }: GroupMembersTabProps) {
+export function GroupMembersTab({
+  group,
+  canAdd,
+  canRemove,
+  onRemoved,
+  onAdded,
+}: GroupMembersTabProps) {
   const t = useTranslations("permissions.groups");
   const { token } = useAuth();
   const [addingMembers, setAddingMembers] = useState(false);
@@ -39,7 +47,7 @@ export function GroupMembersTab({ group, canAdd, canRemove, update }: GroupMembe
     setMembersReloadKey((key) => key + 1);
     // Some users picked may already be members, so get the new count from the group.
     getGroup(token, group.id)
-      .then((updated) => update((current) => (current.id === updated.id ? updated : current)))
+      .then(onAdded)
       .catch((error: unknown) => console.error(`Reloading group ${group.id} failed:`, error));
   };
 
@@ -60,9 +68,7 @@ export function GroupMembersTab({ group, canAdd, canRemove, update }: GroupMembe
         memberCount={group.member_count}
         canRemove={canRemove}
         reloadKey={membersReloadKey}
-        onRemoved={() =>
-          update((current) => ({ ...current, member_count: current.member_count - 1 }))
-        }
+        onRemoved={onRemoved}
       />
       {addingMembers && (
         <AddMembersDialog
