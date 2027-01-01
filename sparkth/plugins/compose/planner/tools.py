@@ -182,7 +182,7 @@ def _create_agent_runner(
     - The step failed or was returned to the planner: they are dropped.
     - Otherwise: they are added to ``context``, and each selection is reported as a ``documents_searched`` event.
 
-    What happens to a structured reply, reported as a ``structured_reply`` event:
+    What happens to a structured reply:
 
     - It selects document sections: they are added to ``context``, and the step replies with their summary.
     - Otherwise: the step has no reply.
@@ -271,14 +271,9 @@ def _create_agent_runner(
         reply: str = next(message for message in reversed(messages) if isinstance(message, AIMessage)).text
         if agent.spec.structured_reply is not None:
             reply = ""
-            if structured is not None:
-                if isinstance(structured, SectionSelection):
-                    await context.documents.add_selected_sections(structured)
-                    reply = context.documents.get_selected_sections_summary(structured)
-                # Written after the sections are added, so a reader of the event finds them in the context.
-                runtime.stream_writer(
-                    {"type": TurnEventType.STRUCTURED_REPLY, "agent": agent.spec.name, "reply": structured}
-                )
+            if isinstance(structured, SectionSelection):
+                await context.documents.add_selected_sections(structured)
+                reply = context.documents.get_selected_sections_summary(structured)
 
         note = f"{STEP_FAILED_NOTE}\n" if outcome is StepOutcome.FAILED else ""
 

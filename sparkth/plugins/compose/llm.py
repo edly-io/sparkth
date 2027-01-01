@@ -606,7 +606,6 @@ async def _stream_turn_events(
         - ``limit_reached``: an agent's tool calls were blocked by the limit.
         - ``usage``: the tokens of one model reply, the planner's or an agent's.
         - ``final``: a reply that calls no tool or callback, or the notice that ends an agent's run at the limit.
-        - ``structured_reply``: the reply of an agent with a ``structured_reply``.
         - ``documents_searched``: a selection that a step's tool made, sent once its sections are in the context.
         - ``step_status_updated``: how a step stands once its agent has replied.
 
@@ -783,9 +782,6 @@ async def stream_turn(
       {"type": "tool_start","name": str}       — tool execution beginning
       {"type": "tool_end",  "name": str, "failure": ToolFailureKind | None}
                                                — tool execution finished, and how it failed
-      {"type": "structured_reply", "agent": str, "reply": BaseModel}
-                                               — the reply of an agent with a ``structured_reply``,
-                                                 which the author never reads
       {"type": "documents_searched", "section_selection": SectionSelection}
                                                — a selection that a step's tool made, sent once its
                                                  sections are in the context
@@ -804,7 +800,6 @@ async def stream_turn(
                     | TurnEventType.PLAN_DROPPED
                     | TurnEventType.TOKEN
                     | TurnEventType.TOOL_START
-                    | TurnEventType.STRUCTURED_REPLY
                     | TurnEventType.DOCUMENTS_SEARCHED
                     | TurnEventType.STEP_STATUS_UPDATED
                 ):

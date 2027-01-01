@@ -480,11 +480,6 @@ class ComposeStreamProcessor:
                         await self._emit_status(
                             ToolExecutionEvent(tool_name=event["name"], tool_status=_get_tool_call_status(failure))
                         )
-                    elif event["type"] == TurnEventType.STRUCTURED_REPLY and isinstance(
-                        event["reply"], SectionSelection
-                    ):
-                        await self._report_document_search(event["reply"])
-                        await self._emit_status(ResponseGenerationEvent(status=ResponseGenerationStatus.GENERATING))
                     elif event["type"] == TurnEventType.DOCUMENTS_SEARCHED:
                         await self._report_document_search(event["section_selection"])
                         await self._emit_status(ResponseGenerationEvent(status=ResponseGenerationStatus.GENERATING))

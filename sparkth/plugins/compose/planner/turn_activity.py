@@ -68,8 +68,6 @@ class TurnActivity:
                 self.agent_in_progress = event["agent"] if in_progress else None
                 self.agent_proposed_call = event.get("agent_proposed_call")
                 self.returned_to_planner |= event["outcome"] == StepOutcome.RETURNED_TO_PLANNER
-            case TurnEventType.STRUCTURED_REPLY if isinstance(event["reply"], SectionSelection):
-                self.section_selections.append(event["reply"])
             case TurnEventType.DOCUMENTS_SEARCHED:
                 self.section_selections.append(event["section_selection"])
 

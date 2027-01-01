@@ -338,15 +338,11 @@ class TestHandOff:
             context=Context(),
         )
         planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
-        reported: list[dict[str, Any]] = []
 
-        messages = await _run(planner_model, AgentGraph(picking_agent, graph), reported=reported)
+        messages = await _run(planner_model, AgentGraph(picking_agent, graph))
 
         result = next(m for m in messages if isinstance(m, ToolMessage))
         assert result.artifact == StepResult("", StepOutcome.FINISHED)
-        assert [e["reply"] for e in reported if e["type"] == TurnEventType.STRUCTURED_REPLY] == [
-            Picked(sections=["1.2"])
-        ]
 
     async def test_a_step_that_ends_without_its_structured_reply_has_failed(self) -> None:
         """The planner is told the step could not be done, so no later step runs on a reply that never came."""
