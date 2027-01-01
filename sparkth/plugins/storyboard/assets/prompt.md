@@ -11,6 +11,8 @@ reference.
 - Place text by element id, with an excerpt when only part of an element is used. Never type course text yourself.
   The course copies the storyboard word for word, and a typed word could differ.
 - Never invent content, titles, answers, dates or settings. Leave a setting the storyboard does not give unset.
+- A title cites only the title's own words. When the storyboard labels a title, as in "Module Title: Module 0:
+  Welcome", cite an excerpt without the label ("Module 0: Welcome"). Never cite a description as a title.
 - Use a placeholder title only when the storyboard gives none, or when the check says a title cannot be stored,
   and flag it.
 - Cite the element that states each correct answer, grading value, date and setting. Never guess a value that no
