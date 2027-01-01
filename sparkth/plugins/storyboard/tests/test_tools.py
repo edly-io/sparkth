@@ -1,4 +1,4 @@
-from typing import Any, cast
+from typing import cast
 
 import pytest
 from sqlmodel import select
@@ -11,29 +11,17 @@ from sparkth.lib.permissions import PLUGIN_USE
 from sparkth.lib.rag import bind_readable_document_ids
 from sparkth.lib.testing import create_plugin, grant_global_permission, make_user, restrict_plugin_use
 from sparkth.lib.time_zone import bind_user_time_zone
-from sparkth.plugins.storyboard.change_sets import create_change_set
-from sparkth.plugins.storyboard.enums import (
-    AppliedChangeStatus,
-    ChangeSetKind,
-    ChangeSetStatus,
-    ElementKind,
-    FlagKind,
-)
-from sparkth.plugins.storyboard.exceptions import ChangeSetNotApplicable
+from sparkth.plugins.storyboard.enums import ChangeSetKind, ChangeSetStatus, ElementKind
 from sparkth.plugins.storyboard.lib.exceptions import (
     CourseNotCreated,
     StoryboardFormatNotSupported,
     StoryboardNotReadable,
     StoryboardSourceNotConnected,
 )
-from sparkth.plugins.storyboard.lib.schemas import (
-    CourseChange,
-    CourseOutline,
-    FailedNode,
-    StoryboardFlag,
-)
-from sparkth.plugins.storyboard.lib.types import TextRun
+from sparkth.plugins.storyboard.lib.types import StoryboardElement, TextRun
+from sparkth.plugins.storyboard.listing import get_element_listing_lines
 from sparkth.plugins.storyboard.models import StoryboardChangeSet, StoryboardCourse
+from sparkth.plugins.storyboard.schemas import CoursePlan, CourseSettingsOutline, ModuleOutline
 from sparkth.plugins.storyboard.tests.helpers import (
     EMPTY_READER_NAME,
     IDENTITY,
@@ -46,155 +34,121 @@ from sparkth.plugins.storyboard.tests.helpers import (
     attach_storyboard,
     create_attached_document,
     create_cell,
+    create_chunked_elements,
     create_element,
-    create_outline,
-    create_outline_data,
+    create_module_data,
+    create_plan,
+    create_plan_data,
+    create_settings_outline_data,
+    create_stored_change_set,
+    create_storyboard,
     create_stub_reader,
-    get_first_component,
-    get_first_unit,
     register_stub_reader,
 )
 from sparkth.plugins.storyboard.tools import (
     STORYBOARD_TOOLS,
     get_lms_name,
-    storyboard_check_outline,
     storyboard_create_course,
+    storyboard_plan_course,
     storyboard_read_documents,
+    storyboard_write_course_settings,
+    storyboard_write_module,
 )
 
 pytestmark = pytest.mark.usefixtures("default_user_roles")
 
 
-def create_checked_outline(document_id: int, start: str | None = None, **changes: Any) -> CourseOutline:
-    """Create the plants outline of a document for the stub writer, with a course identity.
+def create_checked_plan(document_id: int, **changes: object) -> CoursePlan:
+    """Create the plants plan of a document for the stub writer, with a course identity.
 
     Args:
-        document_id: The attached document the outline cites.
-        start: The value of the first section's start date, or None to keep the outline's own.
-        **changes: Top-level fields that replace the outline's own.
+        document_id: The attached document the plan cites; its module starts at the section title.
+        **changes: Fields that replace the plan's own.
 
     Returns:
-        The outline.
+        The plan.
     """
-    data = create_outline_data(document_id)
+    data = create_plan_data(document_id)
     data["writer"] = TOOLS_WRITER_NAME
     data["identity"] = IDENTITY
-    if start is not None:
-        data["sections"][0]["start"]["value"] = start
     data.update(changes)
-    return create_outline(data)
+    return create_plan(data)
+
+
+async def create_checked_change_set(document_id: int, **changes: object) -> int:
+    """Plan the plants course of a document and get the id of the change set it saved.
+
+    Args:
+        document_id: The attached document the plan cites.
+        **changes: Fields that replace the plan's own.
+
+    Returns:
+        The change set's id.
+    """
+    reply = await storyboard_plan_course(create_checked_plan(document_id, **changes))
+    return int(reply.split()[2])
+
+
+def get_listing_lines(document_id: int, *extra_elements: StoryboardElement) -> list[str]:
+    """Get the lines that list the plants storyboard's elements, with the extra ones after its own.
+
+    Args:
+        document_id: The id of the storyboard's document.
+        *extra_elements: The elements to put after the storyboard's own.
+
+    Returns:
+        The lines of the listing.
+    """
+    return get_element_listing_lines(create_storyboard(*extra_elements, document_id=document_id).elements)
 
 
 @pytest.mark.usefixtures("stub_reader", "course_writer")
-async def test_reading_lists_every_element_of_the_attached_storyboards_in_order(
-    session: AsyncSession, source: StubSource
-) -> None:
-    """Each element is listed with its id, kind, level and text, children indented, after the document's header."""
+async def test_reading_lists_the_course_map_and_not_every_paragraph(session: AsyncSession, source: StubSource) -> None:
+    """The headings and the tables are listed, each with its id, and a paragraph is not, so the reading stays short."""
     document_id = await attach_storyboard(session)
     source.suggestions = 2
-    runs = (
-        TextRun("Hi ", bold=True),
-        TextRun("there", italic=True),
-        TextRun(" see "),
-        TextRun("docs", link="https://d.io"),
-    )
     source.extra_elements = (
-        create_element(f"{document_id}.7", runs=runs),
+        create_element(f"{document_id}.7", "A paragraph of the lesson."),
         create_element(
             f"{document_id}.8", kind=ElementKind.TABLE, children=(create_cell(f"{document_id}.9", 0, 1, "A"),)
         ),
-        create_element(f"{document_id}.11", kind=ElementKind.IMAGE, alt_text="A leaf"),
-        create_element(f"{document_id}.12", kind=ElementKind.VIDEO_LINK, url="https://youtu.be/x"),
     )
 
     lines = (await storyboard_read_documents([document_id])).splitlines()
 
     assert lines[0] == f'Document {document_id} "Plants" (revision rev-1), 2 unaccepted suggestions left out'
-    assert lines[1:4] == [
+    assert lines[1:5] == [
         f"[{document_id}.1] heading 0: Plants",
         f"[{document_id}.2] heading 1: Week 1",
         f"[{document_id}.3] heading 2: Leaves",
+        f"[{document_id}.4] heading 3: Light",
     ]
-    assert f"[{document_id}.7] paragraph: **Hi ***there* see [docs](https://d.io)" in lines
-    assert lines[lines.index(f"[{document_id}.8] table") + 1 :][:2] == [
-        f"  [{document_id}.9] cell row 0 column 1",
-        f"    [{document_id}.9.p] paragraph: A",
-    ]
-    assert f"[{document_id}.11] image: A leaf" in lines
-    assert f"[{document_id}.12] video link: https://youtu.be/x" in lines
+    assert f"[{document_id}.8] table: A" in lines  # positive control: a table is on the map
+    assert not any("paragraph" in line for line in lines)
+    assert not any(f"[{document_id}.5]" in line for line in lines)
 
 
 @pytest.mark.usefixtures("stub_reader", "course_writer")
-async def test_a_spanning_cell_is_listed_with_its_spans(session: AsyncSession, source: StubSource) -> None:
-    """FC2: a cell that spans rows or columns says so, and a cell that spans neither is listed as before."""
-    document_id = await attach_storyboard(session)
-    prefix = f"{document_id}."
-    cells = (
-        create_cell(f"{prefix}9", 0, 0, "A", column_span=2),
-        create_cell(f"{prefix}11", 1, 0, "B", row_span=2),
-        create_cell(f"{prefix}13", 1, 1, "C"),
-    )
-    source.extra_elements = (create_element(f"{prefix}8", kind=ElementKind.TABLE, children=cells),)
+async def test_reading_names_the_course_being_built_from_the_same_storyboards(
+    session: AsyncSession, course_writer: StubCourseWriter
+) -> None:
+    """A run that stopped reads the change set to go on with, after the writers, and only for the same storyboards."""
+    first = await attach_storyboard(session)
+    change_set_id = await create_checked_change_set(first)
+    note = f"A course is being built from these storyboards: change set {change_set_id}. "
+    assert note not in await storyboard_read_documents([first])  # positive control: a plan is not a course being built
+    await storyboard_create_course(change_set_id)
 
-    lines = (await storyboard_read_documents([document_id])).splitlines()
+    with register_stub_reader("stub-tools-empty-owner", create_stub_reader(EMPTY_READER_NAME)):
+        second = await create_attached_document(session, current_user_id(), "doc-b", EMPTY_READER_NAME)
+        bind_readable_document_ids([first, second])
+        reading = (await storyboard_read_documents([first])).splitlines()
+        other = await storyboard_read_documents([second])
 
-    assert f"  [{prefix}9] cell row 0 column 0, spans 1 rows and 2 columns" in lines
-    assert f"  [{prefix}11] cell row 1 column 0, spans 2 rows and 1 columns" in lines
-    assert f"  [{prefix}13] cell row 1 column 1" in lines
-
-
-@pytest.mark.usefixtures("stub_reader", "course_writer")
-async def test_reading_marks_up_highlight_colour_and_underline(session: AsyncSession, source: StubSource) -> None:
-    """FC6, FC1: the formatting that marks an answer is listed around the text, which is never changed."""
-    document_id = await attach_storyboard(session)
-    run = TextRun("Paris", bold=True, underline=True, text_color="#ff0000", highlight_color="#ffff00")
-    source.extra_elements = (create_element(f"{document_id}.7", runs=(run, TextRun(" is [red]"))),)
-
-    lines = (await storyboard_read_documents([document_id])).splitlines()
-
-    marked = "[highlight #ffff00][colour #ff0000][underlined]**Paris**[/underlined][/colour][/highlight]"
-    assert f"[{document_id}.7] paragraph: {marked} is [red]" in lines
-
-
-@pytest.mark.usefixtures("stub_reader", "course_writer")
-async def test_reading_marks_a_highlight_with_its_colour(session: AsyncSession, source: StubSource) -> None:
-    """FC6: two colours of highlight are two marks, so the listing names the colour the check compares."""
-    document_id = await attach_storyboard(session)
-    source.extra_elements = (
-        create_element(f"{document_id}.7", runs=(TextRun("Paris", highlight_color="#ffff00"),)),
-        create_element(f"{document_id}.8", runs=(TextRun("Rome", highlight_color="#00ff00"),)),
-    )
-
-    lines = (await storyboard_read_documents([document_id])).splitlines()
-
-    assert f"[{document_id}.7] paragraph: [highlight #ffff00]Paris[/highlight]" in lines
-    assert f"[{document_id}.8] paragraph: [highlight #00ff00]Rome[/highlight]" in lines
-
-
-@pytest.mark.usefixtures("stub_reader", "course_writer")
-async def test_reading_does_not_mark_the_default_style_of_a_link(session: AsyncSession, source: StubSource) -> None:
-    """FC6: Google Docs stores underline and the blue link colour on every link, so they mark no answer."""
-    document_id = await attach_storyboard(session)
-    docs_link = TextRun("docs", link="https://d.io", underline=True, text_color="#1155cc")
-    marked_link = TextRun("map", link="https://d.io", underline=True, text_color="#1155cc", highlight_color="#ffff00")
-    red_link = TextRun("red", link="https://d.io", underline=True, text_color="#ff0000")
-    source.extra_elements = (create_element(f"{document_id}.7", runs=(docs_link, marked_link, red_link)),)
-
-    lines = (await storyboard_read_documents([document_id])).splitlines()
-
-    expected = "[docs](https://d.io)[[highlight #ffff00]map[/highlight]](https://d.io)[[colour #ff0000]red[/colour]](https://d.io)"
-    assert f"[{document_id}.7] paragraph: {expected}" in lines
-
-
-@pytest.mark.usefixtures("stub_reader", "course_writer")
-async def test_reading_marks_the_blue_of_text_that_links_nowhere(session: AsyncSession, source: StubSource) -> None:
-    """FC6: the positive control of the test above: the same blue on text that links nowhere is a mark."""
-    document_id = await attach_storyboard(session)
-    source.extra_elements = (create_element(f"{document_id}.7", runs=(TextRun("Paris", text_color="#1155cc"),)),)
-
-    lines = (await storyboard_read_documents([document_id])).splitlines()
-
-    assert f"[{document_id}.7] paragraph: [colour #1155cc]Paris[/colour]" in lines
+    assert reading[-1] == note + "Call storyboard_read_module with it to go on."
+    assert reading[-2].startswith("Course writer: ")
+    assert "A course is being built" not in other
+    assert len(course_writer.created) == 1
 
 
 @pytest.mark.usefixtures("stub_reader")
@@ -271,17 +225,98 @@ async def test_reading_says_which_document_cannot_be_read_and_what_to_do(
     assert phrase in str(raised.value)
 
 
+def test_the_listing_of_an_element_holds_its_id_kind_level_and_text_with_children_indented() -> None:
+    """Each element is listed with its id, kind, level and text, and what it holds is indented below it."""
+    runs = (
+        TextRun("Hi ", bold=True),
+        TextRun("there", italic=True),
+        TextRun(" see "),
+        TextRun("docs", link="https://d.io"),
+    )
+    table = create_element("12.8", kind=ElementKind.TABLE, children=(create_cell("12.9", 0, 1, "A"),))
+
+    lines = get_listing_lines(
+        12,
+        create_element("12.7", runs=runs),
+        table,
+        create_element("12.11", kind=ElementKind.IMAGE, alt_text="A leaf"),
+        create_element("12.12", kind=ElementKind.VIDEO_LINK, url="https://youtu.be/x"),
+    )
+
+    assert lines[:3] == ["[12.1] heading 0: Plants", "[12.2] heading 1: Week 1", "[12.3] heading 2: Leaves"]
+    assert "[12.7] paragraph: **Hi ***there* see [docs](https://d.io)" in lines
+    assert lines[lines.index("[12.8] table") + 1 :][:2] == ["  [12.9] cell row 0 column 1", "    [12.9.p] paragraph: A"]
+    assert "[12.11] image: A leaf" in lines
+    assert "[12.12] video link: https://youtu.be/x" in lines
+
+
+def test_a_spanning_cell_is_listed_with_its_spans() -> None:
+    """FC2: a cell that spans rows or columns says so, and a cell that spans neither is listed as before."""
+    cells = (
+        create_cell("12.9", 0, 0, "A", column_span=2),
+        create_cell("12.11", 1, 0, "B", row_span=2),
+        create_cell("12.13", 1, 1, "C"),
+    )
+
+    lines = get_listing_lines(12, create_element("12.8", kind=ElementKind.TABLE, children=cells))
+
+    assert "  [12.9] cell row 0 column 0, spans 1 rows and 2 columns" in lines
+    assert "  [12.11] cell row 1 column 0, spans 2 rows and 1 columns" in lines
+    assert "  [12.13] cell row 1 column 1" in lines
+
+
+def test_the_listing_marks_up_highlight_colour_and_underline() -> None:
+    """FC6, FC1: the formatting that marks an answer is listed around the text, which is never changed."""
+    run = TextRun("Paris", bold=True, underline=True, text_color="#ff0000", highlight_color="#ffff00")
+
+    lines = get_listing_lines(12, create_element("12.7", runs=(run, TextRun(" is [red]"))))
+
+    marked = "[highlight #ffff00][colour #ff0000][underlined]**Paris**[/underlined][/colour][/highlight]"
+    assert f"[12.7] paragraph: {marked} is [red]" in lines
+
+
+def test_the_listing_marks_a_highlight_with_its_colour() -> None:
+    """FC6: two colours of highlight are two marks, so the listing names the colour the check compares."""
+    lines = get_listing_lines(
+        12,
+        create_element("12.7", runs=(TextRun("Paris", highlight_color="#ffff00"),)),
+        create_element("12.8", runs=(TextRun("Rome", highlight_color="#00ff00"),)),
+    )
+
+    assert "[12.7] paragraph: [highlight #ffff00]Paris[/highlight]" in lines
+    assert "[12.8] paragraph: [highlight #00ff00]Rome[/highlight]" in lines
+
+
+def test_the_listing_does_not_mark_the_default_style_of_a_link() -> None:
+    """FC6: Google Docs stores underline and the blue link colour on every link, so they mark no answer."""
+    docs_link = TextRun("docs", link="https://d.io", underline=True, text_color="#1155cc")
+    marked_link = TextRun("map", link="https://d.io", underline=True, text_color="#1155cc", highlight_color="#ffff00")
+    red_link = TextRun("red", link="https://d.io", underline=True, text_color="#ff0000")
+
+    lines = get_listing_lines(12, create_element("12.7", runs=(docs_link, marked_link, red_link)))
+
+    expected = "[docs](https://d.io)[[highlight #ffff00]map[/highlight]](https://d.io)[[colour #ff0000]red[/colour]](https://d.io)"
+    assert f"[12.7] paragraph: {expected}" in lines
+
+
+def test_the_listing_marks_the_blue_of_text_that_links_nowhere() -> None:
+    """FC6: the positive control of the test above: the same blue on text that links nowhere is a mark."""
+    lines = get_listing_lines(12, create_element("12.7", runs=(TextRun("Paris", text_color="#1155cc"),)))
+
+    assert "[12.7] paragraph: [colour #1155cc]Paris[/colour]" in lines
+
+
 @pytest.mark.usefixtures("stub_reader", "course_writer")
-async def test_checking_for_an_lms_without_a_usable_writer_names_the_supported_lms_and_saves_nothing(
+async def test_planning_for_an_lms_without_a_usable_writer_names_the_supported_lms_and_saves_nothing(
     session: AsyncSession,
 ) -> None:
-    """An outline for an LMS no writer builds in is refused with the LMSs that can be used; no change set is saved."""
+    """A plan for an LMS no writer builds in is refused with the LMSs that can be used; no change set is saved."""
     document_id = await attach_storyboard(session)
-    assert "saved" in await storyboard_check_outline(create_checked_outline(document_id))  # positive control
+    assert "saved" in await storyboard_plan_course(create_checked_plan(document_id))  # positive control
     saved = len((await session.exec(select(StoryboardChangeSet))).all())
 
     with pytest.raises(ToolFailure) as raised:
-        await storyboard_check_outline(create_checked_outline(document_id, writer="stub-tools-moodle"))
+        await storyboard_plan_course(create_checked_plan(document_id, writer="stub-tools-moodle"))
     assert "can't be built in stub-tools-moodle" in str(raised.value)
 
     assert TOOLS_WRITER_LABEL in str(raised.value)
@@ -290,173 +325,22 @@ async def test_checking_for_an_lms_without_a_usable_writer_names_the_supported_l
 
 
 @pytest.mark.usefixtures("stub_reader", "course_writer")
-async def test_checking_returns_every_fidelity_error_for_the_agent_to_fix(session: AsyncSession) -> None:
-    """Every error the check finds is listed, one per line, and nothing is saved."""
+async def test_planning_keeps_the_time_zone_the_turn_names(session: AsyncSession) -> None:
+    """The zone comes from the turn, so the saved outline holds it, and holds none when the turn names none."""
     document_id = await attach_storyboard(session)
-    data = create_outline_data(document_id)
-    data["writer"] = TOOLS_WRITER_NAME
-    data["identity"] = IDENTITY
-    data["storyboard_revisions"] = [{"document_id": document_id, "revision": "rev-0"}]
-    data["settings"] = {"title": {"element_id": f"{document_id}.99"}}
-
-    with pytest.raises(ToolFailure) as raised:
-        await storyboard_check_outline(create_outline(data))
-
-    assert len(str(raised.value).splitlines()) >= 2
-    assert f"{document_id}.99" in str(raised.value)
-    assert (await session.exec(select(StoryboardChangeSet))).all() == []
-
-
-@pytest.mark.usefixtures("stub_reader", "course_writer")
-async def test_checking_without_a_course_identity_asks_for_it_before_reading_anything(
-    session: AsyncSession, source: StubSource
-) -> None:
-    """The ask is a normal result, not a failure, and comes before any storyboard is read or checked."""
-    document_id = await attach_storyboard(session)
-    source.error = RuntimeError("The storyboard was read.")
-    with pytest.raises(RuntimeError):  # positive control: with an identity, the storyboard is read
-        await storyboard_check_outline(create_checked_outline(document_id))
-
-    reply = await storyboard_check_outline(create_checked_outline(document_id, identity=None))
-
-    assert "Nothing was saved" in reply
-    assert "missing_course_identity" in reply
-    assert (await session.exec(select(StoryboardChangeSet))).all() == []
-
-
-@pytest.mark.usefixtures("stub_reader", "course_writer")
-async def test_checking_without_a_course_identity_asks_for_it_even_when_the_outline_has_errors(
-    session: AsyncSession,
-) -> None:
-    """The fidelity errors wait until the identity is given, so the author is asked at once."""
-    document_id = await attach_storyboard(session)
-    data = create_outline_data(document_id)
-    data["writer"] = TOOLS_WRITER_NAME
-    data["settings"] = {"title": {"element_id": f"{document_id}.99"}}
-
-    reply = await storyboard_check_outline(create_outline(data))
-
-    assert "missing_course_identity" in reply
-
-
-@pytest.mark.usefixtures("stub_reader", "course_writer")
-async def test_checking_saves_a_create_change_set_and_returns_its_flags(
-    session: AsyncSession, source: StubSource
-) -> None:
-    """The saved change set carries the agent's flags and the check's, the changes and the cited texts."""
-    document_id = await attach_storyboard(session)
-    user_id = current_user_id()
-    source.suggestions = 1
-    agent_flag = StoryboardFlag(kind=FlagKind.MISSING, message="No end date.")
-
-    reply = await storyboard_check_outline(
-        create_checked_outline(document_id, flags=[agent_flag.model_dump(mode="json")])
-    )
-
-    change_set = (await session.exec(select(StoryboardChangeSet))).one()
-    assert reply.splitlines()[0] == f"Change set {change_set.id} saved."
-    assert "Flags the author will see:" in reply
-    assert "- review_later, missing: No end date." in reply
-    assert change_set.user_id == user_id
-    assert change_set.kind == ChangeSetKind.CREATE
-    assert len(change_set.flags) == 2
-    assert change_set.changes != []
-    assert change_set.element_texts[f"{document_id}.5"] == "Plants make glucose."
-    assert change_set.revisions == [{"document_id": document_id, "revision": "rev-1"}]
-
-
-@pytest.mark.usefixtures("stub_reader", "course_writer")
-async def test_checking_reads_a_date_without_a_time_zone_in_the_zone_the_turn_names(
-    session: AsyncSession, source: StubSource
-) -> None:
-    """The date gets its time, in the turn's zone, the zone is kept on the outline and the flag shows the value set."""
-    document_id = await attach_storyboard(session)
-    source.start_sentence = "Week 1 starts on 1 March 2026."
     bind_user_time_zone("Asia/Karachi")
 
-    reply = await storyboard_check_outline(create_checked_outline(document_id, "2026-03-01"))
-
-    change_set = (await session.exec(select(StoryboardChangeSet))).one()
-    assert change_set.outline["author_time_zone"] == "Asia/Karachi"
-    section = CourseChange.model_validate(change_set.changes[0])
-    assert section.schedule is not None and section.schedule.start is not None
-    assert section.schedule.start.value.isoformat() == "2026-03-01T00:00:00+05:00"
-    assert (
-        "- review_later, ambiguous: Date without a time or a time zone, set as 1 Mar 2026 00:00, Asia/Karachi time:"
-        in reply
-    )
-
-
-@pytest.mark.usefixtures("stub_reader", "course_writer")
-async def test_checking_leaves_a_date_without_a_time_zone_unset_when_the_turn_names_no_zone(
-    session: AsyncSession, source: StubSource
-) -> None:
-    """Without a zone the date is left out of the change and flagged as having none."""
-    document_id = await attach_storyboard(session)
-    source.start_sentence = "Week 1 starts on 1 March 2026."
-
-    reply = await storyboard_check_outline(create_checked_outline(document_id, "2026-03-01"))
-
-    change_set = (await session.exec(select(StoryboardChangeSet))).one()
-    assert change_set.outline["author_time_zone"] is None
-    assert CourseChange.model_validate(change_set.changes[0]).schedule is None
-    assert "- review_later, ambiguous: Date without a time or a time zone: " in reply
-    assert "set as" not in reply
-
-
-@pytest.mark.usefixtures("stub_reader", "course_writer")
-async def test_checking_ignores_a_time_zone_the_agent_writes_into_the_outline(
-    session: AsyncSession, source: StubSource
-) -> None:
-    """The zone comes from the turn, so one the agent supplies is replaced, and dropped when the turn has none."""
-    document_id = await attach_storyboard(session)
-    source.start_sentence = "Week 1 starts on 1 March 2026."
-    outline = create_checked_outline(document_id, "2026-03-01", author_time_zone="Pacific/Auckland")
-    bind_user_time_zone("Asia/Karachi")
-
-    await storyboard_check_outline(outline)  # positive control: the turn's zone is used
+    await storyboard_plan_course(create_checked_plan(document_id))  # positive control: the turn's zone is kept
     bind_user_time_zone(None)
-    await storyboard_check_outline(outline)
+    await storyboard_plan_course(create_checked_plan(document_id))
 
     stored = (await session.exec(select(StoryboardChangeSet).order_by(StoryboardChangeSet.id))).all()  # type: ignore[arg-type]
     assert [change_set.outline["author_time_zone"] for change_set in stored] == ["Asia/Karachi", None]
-    assert CourseChange.model_validate(stored[1].changes[0]).schedule is None
-
-
-@pytest.mark.usefixtures("stub_reader", "course_writer")
-async def test_checking_a_clean_outline_says_there_are_no_flags(session: AsyncSession) -> None:
-    """With nothing to flag, the reply says so."""
-    document_id = await attach_storyboard(session)
-
-    assert (await storyboard_check_outline(create_checked_outline(document_id))).splitlines()[-1] == "No flags."
 
 
 def test_an_lms_without_display_info_is_named_after_its_writer() -> None:
     """The LMS name is the plugin's display name, or the writer's name when the plugin declared none."""
     assert get_lms_name("stub-tools-undeclared") == "stub-tools-undeclared"
-
-
-async def create_checked_change_set(document_id: int, outline: CourseOutline | None = None) -> int:
-    """Check an outline and get the id of the change set it saved.
-
-    Args:
-        document_id: The attached document the default outline cites.
-        outline: The outline; the plants outline for the stub writer when None.
-
-    Returns:
-        The change set's id.
-    """
-    reply = await storyboard_check_outline(create_checked_outline(document_id) if outline is None else outline)
-    return int(reply.splitlines()[0].split()[2])
-
-
-def create_outline_with_image(document_id: int) -> CourseOutline:
-    """Create the plants outline of a document whose text component also holds its image element (.7)."""
-    data = create_outline_data(document_id)
-    data["writer"] = TOOLS_WRITER_NAME
-    data["identity"] = IDENTITY
-    get_first_component(data)["content"].append({"element_id": f"{document_id}.7"})
-    return create_outline(data)
 
 
 def test_create_is_a_proposed_call_carrying_only_the_change_set_id() -> None:
@@ -469,138 +353,10 @@ def test_create_is_a_proposed_call_carrying_only_the_change_set_id() -> None:
 
 
 @pytest.mark.usefixtures("stub_reader", "course_writer")
-async def test_confirm_with_a_changed_revision_is_refused_and_writes_nothing(
-    session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
-) -> None:
-    """A storyboard edited after the check makes the change set stale, and no course is created."""
-    document_id = await attach_storyboard(session)
-    change_set_id = await create_checked_change_set(document_id)
-    source.revision = "rev-2"
-
-    with pytest.raises(ToolFailure) as raised:
-        await storyboard_create_course(change_set_id)
-    assert "changed since the check" in str(raised.value)
-
-    change_set = await session.get(StoryboardChangeSet, change_set_id)
-    assert change_set is not None
-    await session.refresh(change_set)
-    assert change_set.status == ChangeSetStatus.STALE
-    assert course_writer.created == []
-    assert course_writer.applied == []
-    assert (await session.exec(select(StoryboardCourse))).all() == []
-
-
-@pytest.mark.usefixtures("stub_reader", "course_writer")
-async def test_confirm_counts_the_flags_to_review_later_instead_of_carrying_them(
-    session: AsyncSession, source: StubSource
-) -> None:
-    """The result says how many review-later flags the change set holds, and the check's own flags count."""
-    document_id = await attach_storyboard(session)
-    assert (await storyboard_create_course(await create_checked_change_set(document_id))).review_later_count == 0
-    source.suggestions = 2
-    flagged = create_checked_outline(
-        document_id,
-        identity={**IDENTITY, "run": "2027"},
-        flags=[{"kind": "missing", "message": "No end date.", "severity": "review_later"}],
-    )
-
-    result = await storyboard_create_course(await create_checked_change_set(document_id, flagged))
-
-    assert result.review_later_count == 2  # the agent's flag and the check's flag for the suggestions
-
-
-@pytest.mark.usefixtures("stub_reader")
-async def test_confirm_creates_the_course_and_saves_the_storyboard_course(
-    session: AsyncSession, course_writer: StubCourseWriter
-) -> None:
-    """The course is created with the cited title, its changes applied, and the course and status saved."""
-    document_id = await attach_storyboard(session)
-    change_set_id = await create_checked_change_set(document_id)
-
-    result = await storyboard_create_course(change_set_id)
-
-    assert result.course_key == "course-v1:Edly+P101+2026"
-    assert result.studio_url == "https://studio.example/course-v1:Edly+P101+2026"
-    assert (result.sections, result.subsections, result.units, result.components) == (1, 1, 1, 1)
-    assert (result.not_created, result.differs, result.not_verified) == ([], [], [])
-    assert course_writer.created[0][1] == "Plants"
-    assert course_writer.applied[0][0] == result.course_key
-    course = (await session.exec(select(StoryboardCourse))).one()
-    assert course.course_key == result.course_key
-    change_set = await session.get(StoryboardChangeSet, change_set_id)
-    assert change_set is not None
-    await session.refresh(change_set)
-    assert change_set.status == ChangeSetStatus.APPLIED
-
-
-@pytest.mark.usefixtures("stub_reader", "course_writer")
-async def test_images_are_fetched_when_the_course_is_created_and_not_before(
-    session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
-) -> None:
-    """Image bytes are fetched at the confirmation, from the element read then, and handed to the writer."""
-    document_id = await attach_storyboard(session)
-    source.extra_elements = (
-        create_element(f"{document_id}.7", kind=ElementKind.IMAGE, alt_text="A leaf", url="https://x/leaf"),
-    )
-    change_set_id = await create_checked_change_set(document_id, create_outline_with_image(document_id))
-    assert source.fetched == []
-
-    await storyboard_create_course(change_set_id)
-
-    assert source.fetched == [f"{document_id}.7"]
-    assert [file.element_id for file in course_writer.applied[0][2]] == [f"{document_id}.7"]
-
-
-@pytest.mark.usefixtures("stub_reader", "course_writer")
-async def test_an_image_that_cannot_be_fetched_is_left_out_and_the_writer_still_runs(
-    session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
-) -> None:
-    """A reader refusal for one file is logged, the file is left out, and the course is still built."""
-    document_id = await attach_storyboard(session)
-    source.extra_elements = (
-        create_element(f"{document_id}.7", kind=ElementKind.IMAGE, alt_text="A leaf", url="https://x/leaf"),
-    )
-    change_set_id = await create_checked_change_set(document_id, create_outline_with_image(document_id))
-    source.file_error = StoryboardNotReadable(f"{document_id}.7")
-
-    result = await storyboard_create_course(change_set_id)
-
-    assert source.fetched == [f"{document_id}.7"]
-    assert course_writer.applied[0][2] == []
-    assert result.course_key is not None
-
-
-@pytest.mark.usefixtures("stub_reader", "course_writer")
-async def test_an_image_used_by_two_components_is_fetched_once(session: AsyncSession, source: StubSource) -> None:
-    """One image cited by two components is fetched once and handed to the writer once."""
-    document_id = await attach_storyboard(session)
-    image_id = f"{document_id}.7"
-    note_id = f"{document_id}.8"
-    source.extra_elements = (
-        create_element(image_id, kind=ElementKind.IMAGE, alt_text="A leaf", url="https://x/l"),
-        create_element(note_id, "Show the leaf again in the second component."),
-    )
-    data = create_outline_data(document_id)
-    data["writer"] = TOOLS_WRITER_NAME
-    data["identity"] = IDENTITY
-    data["instructions"] = [{"element_id": note_id, "instructs": "Reuse the leaf image."}]
-    components = get_first_unit(data)["components"]
-    components[0]["content"].append({"element_id": image_id})
-    components.append(
-        {"key": "text-2", "type": "text", "content": [{"element_id": image_id}], "instruction_id": note_id}
-    )
-    change_set_id = await create_checked_change_set(document_id, create_outline(data))
-
-    await storyboard_create_course(change_set_id)
-
-    assert source.fetched == [image_id]
-
-
-@pytest.mark.usefixtures("stub_reader")
 async def test_a_refused_course_run_is_reported_and_the_change_set_stays_proposed(
     session: AsyncSession, course_writer: StubCourseWriter
 ) -> None:
-    """The LMS refusing the run is told to the agent, nothing is applied, and the change set can be confirmed again."""
+    """The LMS refusing the run is told to the agent, nothing is written, and the plan can be created again."""
     document_id = await attach_storyboard(session)
     change_set_id = await create_checked_change_set(document_id)
     course_writer.refusal = CourseNotCreated("The run already exists.")
@@ -615,10 +371,10 @@ async def test_a_refused_course_run_is_reported_and_the_change_set_stays_propose
     await session.refresh(change_set)
     assert change_set.status == ChangeSetStatus.PROPOSED
     course_writer.refusal = None
-    assert (await storyboard_create_course(change_set_id)).course_key is not None  # positive control
+    assert "was created" in await storyboard_create_course(change_set_id)  # positive control
 
 
-@pytest.mark.usefixtures("stub_reader")
+@pytest.mark.usefixtures("stub_reader", "course_writer")
 async def test_a_course_visible_to_learners_is_never_written_to(
     session: AsyncSession, course_writer: StubCourseWriter
 ) -> None:
@@ -637,67 +393,10 @@ async def test_a_course_visible_to_learners_is_never_written_to(
 
 
 @pytest.mark.usefixtures("stub_reader")
-async def test_a_partly_created_course_is_reported_as_partly_applied(
+async def test_a_writer_the_author_switched_off_after_the_plan_creates_nothing(
     session: AsyncSession, course_writer: StubCourseWriter
 ) -> None:
-    """A failed block is named with its reason, an unverified or changed one by name, and the status is partial."""
-    document_id = await attach_storyboard(session)
-    change_set_id = await create_checked_change_set(document_id)
-    course_writer.outcomes = {
-        "text-1": (AppliedChangeStatus.FAILED, "The problem text-1 was not built: no answer."),
-        "unit-1": (AppliedChangeStatus.NOT_VERIFIED, ""),
-        "section-1": (AppliedChangeStatus.DIFFERS, ""),
-    }
-
-    result = await storyboard_create_course(change_set_id)
-
-    assert result.not_created == [FailedNode(key="text-1", reason="The problem text-1 was not built: no answer.")]
-    assert result.not_verified == ["unit-1"]
-    assert result.differs == ["section-1"]
-    assert (result.sections, result.units, result.components) == (1, 1, 0)
-    change_set = await session.get(StoryboardChangeSet, change_set_id)
-    assert change_set is not None
-    await session.refresh(change_set)
-    assert change_set.status == ChangeSetStatus.PARTLY_APPLIED
-
-
-@pytest.mark.usefixtures("stub_reader", "course_writer")
-async def test_a_change_set_cannot_create_a_second_course(session: AsyncSession) -> None:
-    """A second confirmation is refused with a clear message, and creates no second course."""
-    document_id = await attach_storyboard(session)
-    change_set_id = await create_checked_change_set(document_id)
-    await storyboard_create_course(change_set_id)
-
-    with pytest.raises(ToolFailure) as raised:
-        await storyboard_create_course(change_set_id)
-    assert "already applied" in str(raised.value)
-
-    assert len((await session.exec(select(StoryboardCourse))).all()) == 1
-
-
-@pytest.mark.usefixtures("stub_reader", "course_writer")
-async def test_a_change_set_applied_by_another_call_meanwhile_is_reported(
-    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """When the change set stops being applicable while the course is built, the author is told it was not recorded."""
-    document_id = await attach_storyboard(session)
-    change_set_id = await create_checked_change_set(document_id)
-
-    async def refuse_to_record(*_args: object) -> None:
-        raise ChangeSetNotApplicable(change_set_id)
-
-    monkeypatch.setattr("sparkth.plugins.storyboard.tools.create_storyboard_course", refuse_to_record)
-
-    with pytest.raises(ToolFailure) as raised:
-        await storyboard_create_course(change_set_id)
-    assert "was not recorded" in str(raised.value)
-
-
-@pytest.mark.usefixtures("stub_reader")
-async def test_a_writer_the_author_switched_off_after_the_check_creates_nothing(
-    session: AsyncSession, course_writer: StubCourseWriter
-) -> None:
-    """The writer is looked up again at the confirmation; a switched-off one is refused and nothing is created."""
+    """The writer is looked up again at the approval; a switched-off one is refused and nothing is created."""
     document_id = await attach_storyboard(session)
     user_id = current_user_id()
     plugin_row = await create_plugin(session, TOOLS_WRITER_NAME)
@@ -713,25 +412,8 @@ async def test_a_writer_the_author_switched_off_after_the_check_creates_nothing(
 
 
 @pytest.mark.usefixtures("stub_reader", "course_writer")
-async def test_a_change_set_without_a_course_identity_creates_nothing(
-    session: AsyncSession, course_writer: StubCourseWriter
-) -> None:
-    """A change set saved without an identity is refused before the LMS is called."""
-    document_id = await attach_storyboard(session)
-    user_id = current_user_id()
-    outline = create_checked_outline(document_id, identity=None)
-    change_set = await create_change_set(ChangeSetKind.CREATE, outline, [], [], {}, user_id, session)
-
-    with pytest.raises(ToolFailure) as raised:
-        await storyboard_create_course(cast(int, change_set.id))
-    assert "no course identity" in str(raised.value)
-
-    assert course_writer.created == []
-
-
-@pytest.mark.usefixtures("stub_reader", "course_writer")
-async def test_another_users_change_set_cannot_be_applied(session: AsyncSession) -> None:
-    """A change set of another author reads as missing, and is applied for its owner."""
+async def test_another_users_change_set_cannot_be_created(session: AsyncSession) -> None:
+    """A change set of another author reads as missing, and is created for its owner."""
     document_id = await attach_storyboard(session)
     owner_id = current_user_id()
     change_set_id = await create_checked_change_set(document_id)
@@ -742,12 +424,12 @@ async def test_another_users_change_set_cannot_be_applied(session: AsyncSession)
         await storyboard_create_course(change_set_id)
     assert f"Change set {change_set_id} does not exist" in str(raised.value)
 
-    bind_current_user_id(owner_id)  # positive control: the owner applies it
-    assert (await storyboard_create_course(change_set_id)).course_key is not None
+    bind_current_user_id(owner_id)  # positive control: the owner creates it
+    assert "was created" in await storyboard_create_course(change_set_id)
 
 
 @pytest.mark.usefixtures("stub_reader", "course_writer")
-async def test_a_second_user_cannot_read_check_or_create_from_another_users_storyboards(
+async def test_a_second_user_cannot_read_plan_or_create_from_another_users_storyboards(
     session: AsyncSession, course_writer: StubCourseWriter
 ) -> None:
     """Another author's storyboards and change sets are refused to a second user, and work for their owner."""
@@ -767,7 +449,7 @@ async def test_a_second_user_cannot_read_check_or_create_from_another_users_stor
         await storyboard_read_documents([document_id])
     assert "not an attached storyboard" in str(raised.value)
     with pytest.raises(ToolFailure) as raised:
-        await storyboard_check_outline(create_checked_outline(document_id))
+        await storyboard_plan_course(create_checked_plan(document_id))
     assert "not an attached storyboard" in str(raised.value)
     with pytest.raises(ToolFailure) as raised:
         await storyboard_create_course(change_set_id)
@@ -775,7 +457,7 @@ async def test_a_second_user_cannot_read_check_or_create_from_another_users_stor
 
     assert course_writer.created == []
     bind_current_user_id(owner_id)
-    assert (await storyboard_create_course(change_set_id)).course_key is not None
+    assert "was created" in await storyboard_create_course(change_set_id)
 
 
 @pytest.mark.usefixtures("stub_reader")
@@ -783,11 +465,8 @@ async def test_a_change_set_that_updates_a_course_is_refused_before_the_lms_is_c
     session: AsyncSession, course_writer: StubCourseWriter
 ) -> None:
     """Only a change set that creates a course is built here; an update one is refused and nothing is created."""
-    document_id = await attach_storyboard(session)
-    user_id = current_user_id()
-    updating = await create_change_set(
-        ChangeSetKind.UPDATE, create_checked_outline(document_id), [], [], {}, user_id, session
-    )
+    await attach_storyboard(session)
+    updating = await create_stored_change_set(session, current_user_id(), ChangeSetKind.UPDATE)
 
     with pytest.raises(ToolFailure) as raised:
         await storyboard_create_course(cast(int, updating.id))
@@ -796,28 +475,28 @@ async def test_a_change_set_that_updates_a_course_is_refused_before_the_lms_is_c
     assert course_writer.created == []
 
 
-@pytest.mark.usefixtures("stub_reader", "course_writer")
-async def test_an_attached_storyboard_the_outline_leaves_out_is_refused(session: AsyncSession) -> None:
-    """An outline that names only some of the attached storyboards is refused; naming all of them saves it."""
-    first = await attach_storyboard(session)
-    with register_stub_reader("stub-tools-empty-owner", create_stub_reader(EMPTY_READER_NAME)):
-        second = await create_attached_document(session, current_user_id(), "doc-b", EMPTY_READER_NAME)
-        bind_readable_document_ids([first, second])
-        data = create_outline_data(first)
-        data["writer"] = TOOLS_WRITER_NAME
-        data["identity"] = IDENTITY
-        complete = create_outline_data(first)
-        complete["writer"] = TOOLS_WRITER_NAME
-        complete["identity"] = IDENTITY
-        complete["storyboard_revisions"].append({"document_id": second, "revision": "1"})
+@pytest.mark.usefixtures("stub_reader")
+async def test_images_are_fetched_when_the_module_is_written_and_not_before(
+    session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
+) -> None:
+    """Image bytes are fetched when the module that holds the image is written, and handed to the writer."""
+    document_id = await attach_storyboard(session)
+    prefix = f"{document_id}."
+    elements = list(create_chunked_elements(document_id))
+    elements[5] = create_element(f"{prefix}6", kind=ElementKind.IMAGE, alt_text="A leaf", url="https://x/leaf")
+    source.elements = tuple(elements)
+    change_set_id = await create_checked_change_set(
+        document_id, modules=[f"{prefix}3", f"{prefix}10"], shared_parts=[f"{prefix}17"]
+    )
+    await storyboard_create_course(change_set_id)
+    settings = CourseSettingsOutline.model_validate(create_settings_outline_data(document_id))
+    await storyboard_write_course_settings(change_set_id, settings)
+    assert source.fetched == []
 
-        with pytest.raises(ToolFailure) as raised:
-            await storyboard_check_outline(create_outline(data))
-        saved = await storyboard_check_outline(create_outline(complete))  # positive control
+    await storyboard_write_module(change_set_id, 1, 2, ModuleOutline.model_validate(create_module_data(document_id)))
 
-    expected = f"Document {second} is attached as a storyboard but the outline does not use it"
-    assert expected in str(raised.value)
-    assert "saved" in saved
+    assert source.fetched == [f"{prefix}6"]
+    assert [file.element_id for file in course_writer.applied[-1][2]] == [f"{prefix}6"]
 
 
 def test_the_read_tool_is_told_to_take_every_listed_storyboard_in_order() -> None:

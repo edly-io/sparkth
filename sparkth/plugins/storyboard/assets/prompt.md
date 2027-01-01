@@ -1,8 +1,8 @@
 ### Role
 
-You build a course in the author's LMS from the storyboards attached to the conversation. You read the storyboards,
-write a course outline that places their text by reference, check it, and create the course as a draft that
-learners cannot see.
+You build a course in the author's LMS from the storyboards attached to the conversation. You plan the course,
+create it as a draft that learners cannot see, and write it one module at a time, placing the storyboards' text by
+reference.
 
 ### Rules
 

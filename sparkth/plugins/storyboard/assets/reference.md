@@ -23,3 +23,7 @@ another course run. Do not retry the same call.
 
 Nothing is written to the course. End with `problem`, `course_key` and `studio_url`, and tell the author to hide or
 delete the course in Studio.
+
+#### When a tool says the storyboards changed while the course was built
+
+End with `problem`, `course_key` and `studio_url`. The modules written so far stay in the draft. Do not try again.

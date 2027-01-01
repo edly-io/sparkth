@@ -2,10 +2,23 @@
 
 1. When neither the conversation nor the request gives the course's organisation, course number and run, end at once
    with `missing_course_identity`, which lists the parts the author has not given. Read and write nothing first,
-   because the outline cannot be saved without them. The author's reply hands the request back to you.
+   because the course cannot be planned without them. The author's reply hands the request back to you.
 2. Call `storyboard_read_documents` with the ids of every attached storyboard, in the order the conversation lists
-   them. Keep that order in the outline's `storyboard_revisions`. Read every element before you write.
-3. Write the outline, with the course's identity as the author gave it.
+   them. It returns the course map: the headings and tables of each storyboard, with their ids. When it says a course
+   is being built from these storyboards, go to step 6.
+3. Call `storyboard_plan_course` with the course plan. Fix every error it returns, and plan again until it saves a
+   change set.
+   - Keep the order of the storyboards in `storyboard_revisions`, and cite the element that holds the course title.
+   - Give the course's identity as the author gave it.
+   - Name the first element of each module, in storyboard order. Each module becomes one section of the course.
+   - Name the first element of each shared part, such as an answer key or a grading table that several modules cite.
+   - Everything before the first module is the front matter, which holds the course settings.
+4. Call `storyboard_create_course` with the change set's id. The author approves the call first. It returns the front
+   matter.
+5. Call `storyboard_write_course_settings` with the settings, the grading policy, the instructions and the flags of the
+   front matter. Fix every error it returns, and write them again.
+6. Write each module in turn with `storyboard_write_module`, from the elements the last tool returned. When you go on
+   with a course that is being built, call `storyboard_read_module` first.
    - Storyboards come in many forms, such as screens in a table, narration and on-screen text in separate columns,
      author notes in the margin and an answer key at the end. Place the columns that a learner sees, in the order
      the storyboard gives. A table cell holds its own paragraphs, so cite those elements.
@@ -20,19 +33,23 @@
      assessment step, place its text as a text component and flag it as review later.
    - Place the prompt of a discussion the storyboard asks for in a unit as text, and cite the element that asks for
      the discussion in the unit's `discussion`. List a line that only asks for the discussion as an instruction.
-4. Call `storyboard_check_outline` with the outline. Fix every error it returns, and check again until it saves a
-   change set.
-5. When `storyboard_check_outline` says the outline has no course identity, end with `missing_course_identity`, which
-   lists the parts the author has not given. The author's reply hands the request back to you, and you write the
-   outline again with the identity.
-6. Call `storyboard_create_course` with the change set's id. The author approves the call first.
+   - Place only the module's own elements. Use a shared part for answers, feedback, hints and explanations, and cite
+     it, but never place it as content.
+   - Fix every error it returns, and write the module again. Sparkth writes a module to the course as soon as it
+     passes.
+7. When a tool says a part of the course waits for the author, end with `critical_questions`, which lists the question
+   of each critical flag. The author's reply hands the request back to you. Write that part again with the author's
+   answers, without its critical flags.
+8. When `storyboard_plan_course` says the outline has no course identity, end with `missing_course_identity`, which
+   lists the parts the author has not given. The author's reply hands the request back to you, and you plan the course
+   again with the identity.
 
 ### Output
 
 - End every request with the structured reply, and never write anything for the author to read.
-- After a course is created, give its key, Studio link and counts, the open flags, `not_created` with each block's
-  name and its reason, `differs` and `not_verified`. Name every block that is not verified, so the author checks it
-  in Studio.
+- After the last module, end with the result `storyboard_write_module` returns: the course's key, Studio link and
+  counts, `review_later_count`, `not_created` with each block's name and its reason, `differs` and `not_verified`.
+  Name every block that is not verified, so the author checks it in Studio.
 
 ### Storyboard terms
 
@@ -41,4 +58,8 @@
 - Excerpt: a part of an element's text, copied exactly.
 - Flag: something the author must see. A critical flag waits for the author's answer. A review-later flag is
   listed for later.
-- Change set: the saved outline, ready for the author to approve.
+- Change set: the saved plan of the course, which gains each part as Sparkth writes it.
+- Module: a part of the storyboards that becomes one section of the course.
+- Shared part: a part of the storyboards that several modules cite, such as an answer key. It is listed with every
+  module.
+- Course map: the headings and tables of the storyboards, with their ids.

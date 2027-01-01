@@ -234,19 +234,45 @@ def test_the_prompt_asks_for_the_course_identity_before_reading_anything() -> No
 def test_the_author_reads_what_each_phase_of_the_work_is() -> None:
     tools = {tool.name: tool for tool in STORYBOARD_AGENT.tools}
     reading = tools["storyboard_read_documents"]
-    checking = tools["storyboard_check_outline"]
 
     assert STORYBOARD_AGENT.status == "Working on your storyboards…"
-    assert (reading.status, reading.status_after_failure) == ("Reading your storyboards…", None)
     assert reading.status_after is not None
     assert reading.status_after.startswith("Planning the course from your storyboards…")
     assert "can take several minutes" in reading.status_after
-    assert checking.status == "Checking the plan against your storyboards…"
-    assert checking.status_after == "Preparing the preview…"
-    assert checking.status_after_failure == "Fixing the plan…"
+    assert [(tool.name, tool.status, tool.status_after_failure) for tool in STORYBOARD_AGENT.tools] == [
+        ("storyboard_read_documents", "Reading your storyboards…", None),
+        ("storyboard_plan_course", "Checking the plan against your storyboards…", "Fixing the plan…"),
+        ("storyboard_create_course", "Creating the course in your LMS…", None),
+        (
+            "storyboard_write_course_settings",
+            "Checking and writing the course settings…",
+            "Fixing the course settings…",
+        ),
+        ("storyboard_read_module", "Reading the next part of your storyboards…", None),
+        (
+            "storyboard_write_module",
+            "Checking and writing module {module_number} of {module_count}…",
+            "Fixing module {module_number} of {module_count}…",
+        ),
+    ]
+    assert [tool.status_after for tool in STORYBOARD_AGENT.tools[1:]] == [
+        "Preparing the preview…",
+        "Planning the course settings…",
+        "Planning the first module…",
+        "Planning the next module…",
+        "Module {module_number} of {module_count} is in the course. Planning the next…",
+    ]
 
 
 def test_only_the_create_tool_needs_approval() -> None:
+    assert [tool.name for tool in STORYBOARD_AGENT.tools] == [
+        "storyboard_read_documents",
+        "storyboard_plan_course",
+        "storyboard_create_course",
+        "storyboard_write_course_settings",
+        "storyboard_read_module",
+        "storyboard_write_module",
+    ]
     assert [tool.name for tool in STORYBOARD_AGENT.tools if tool.approval_required] == ["storyboard_create_course"]
 
 
@@ -440,7 +466,7 @@ def test_the_prompt_asks_for_the_date_alone_when_the_storyboard_writes_no_time()
 def test_the_prompt_gives_the_order_rule_one_home() -> None:
     prompt = _get_prompt()
 
-    assert prompt.count("order of the storyboard") == 1
+    assert prompt.count("Keep the order of the storyboard.") == 1
     assert "An order the check refuses is yours to fix." in prompt
     assert "Keep the storyboard's order" not in prompt
 
@@ -454,3 +480,145 @@ def test_the_prompt_defines_a_review_later_flag_without_saying_the_part_is_built
         "Flag: something the author must see. A critical flag waits for the author's answer. "
         "A review-later flag is listed for later."
     ) in _get_prompt()
+
+
+def _get_steps() -> str:
+    return _get_prompt().split("### Steps")[1].split("### Output")[0]
+
+
+def test_the_role_plans_creates_and_writes_module_by_module() -> None:
+    assert (
+        "You build a course in the author's LMS from the storyboards attached to the conversation. You plan the "
+        "course, create it as a draft that learners cannot see, and write it one module at a time, placing the "
+        "storyboards' text by reference."
+    ) in _get_prompt()
+
+
+def test_the_steps_plan_the_course_then_write_each_module_after_one_approval() -> None:
+    """FC8: one call is approved, and it comes after the plan and before any module is written."""
+    steps = _get_steps()
+    calls = [
+        "storyboard_read_documents",
+        "storyboard_plan_course",
+        "storyboard_create_course",
+        "storyboard_write_course_settings",
+        "storyboard_write_module",
+    ]
+
+    assert [steps.index(f"`{call}`") for call in calls] == sorted(steps.index(f"`{call}`") for call in calls)
+    assert (
+        "Call `storyboard_create_course` with the change set's id. The author approves the call first. "
+        "It returns the front matter."
+    ) in steps
+    assert steps.count("approves") == 1
+    assert (
+        "Call `storyboard_plan_course` with the course plan. Fix every error it returns, and plan again until it "
+        "saves a change set."
+    ) in steps
+    assert "When it says a course is being built from these storyboards, go to step 6." in steps
+    assert "the course cannot be planned without them" in steps
+    assert "storyboard_check_outline" not in _get_prompt()
+
+
+def test_the_steps_keep_the_courses_identity_as_the_author_gave_it() -> None:
+    """FC9: the rule of the old outline step still holds for the plan."""
+    assert "Give the course's identity as the author gave it." in _get_steps()
+
+
+def test_the_steps_place_only_a_modules_own_elements_and_cite_shared_parts() -> None:
+    """FC2, FC6: a module never places a shared part, and cites it for its answers, feedback, hints and explanations."""
+    steps = _get_steps()
+
+    assert (
+        "Place only the module's own elements. Use a shared part for answers, feedback, hints and explanations, and "
+        "cite it, but never place it as content."
+    ) in steps
+    assert "Name the first element of each shared part, such as an answer key or a grading table" in steps
+    assert (
+        "Write each module in turn with `storyboard_write_module`, from the elements the last tool returned. "
+        "When you go on with a course that is being built, call `storyboard_read_module` first."
+    ) in steps
+    assert (
+        "Fix every error it returns, and write the module again. Sparkth writes a module to the course as soon as it "
+        "passes."
+    ) in steps
+
+
+def test_the_steps_end_with_critical_questions_when_a_part_waits() -> None:
+    """FC9: a critical flag is asked about, and the author's reply hands the request back without that flag."""
+    assert (
+        "When a tool says a part of the course waits for the author, end with `critical_questions`, which lists the "
+        "question of each critical flag. The author's reply hands the request back to you. Write that part again "
+        "with the author's answers, without its critical flags."
+    ) in _get_steps()
+
+
+def test_the_steps_end_the_missing_identity_reply_with_a_new_plan() -> None:
+    assert (
+        "When `storyboard_plan_course` says the outline has no course identity, end with `missing_course_identity`, "
+        "which lists the parts the author has not given. The author's reply hands the request back to you, and you "
+        "plan the course again with the identity."
+    ) in _get_steps()
+
+
+def test_the_prompt_ends_with_the_course_key_when_the_storyboards_changed_mid_build() -> None:
+    """FC8: the modules written stay in the draft, and nothing is tried again."""
+    assert "#### When a tool says the storyboards changed while the course was built\n" in STORYBOARD_AGENT.prompt
+    assert (
+        "End with `problem`, `course_key` and `studio_url`. The modules written so far stay in the draft. "
+        "Do not try again."
+    ) in _get_prompt()
+
+
+def test_the_steps_keep_every_outline_rule_of_the_old_step_three() -> None:
+    """FC5, FC6, FC2: the five rules of how to place a storyboard are still in the steps, word for word."""
+    steps = _get_steps()
+
+    assert (
+        "Storyboards come in many forms, such as screens in a table, narration and on-screen text in separate "
+        "columns, author notes in the margin and an answer key at the end. Place the columns that a learner sees, in "
+        "the order the storyboard gives. A table cell holds its own paragraphs, so cite those elements."
+    ) in steps
+    assert (
+        "Keep the order of the storyboard. Reuse or reorder an element only when an instruction allows it, and cite "
+        "the instruction. An order the check refuses is yours to fix."
+    ) in steps
+    assert (
+        "Configure each problem with a kind from the course writer's problem kinds. Cite the element for each "
+        "correct answer, the grading value, the date and each setting. Sparkth flags a problem whose kind the writer "
+        "cannot build and leaves that component out. Its unit stays."
+    ) in steps
+    assert (
+        "Build an open-response assignment, where learners write or upload a response that is assessed with a "
+        "rubric, as an `open_response` problem when the writer lists that kind. Its stem is the prompt. Cite the "
+        "rubric, the response types, the file types, the assessment steps and the dates. When the storyboard gives "
+        "no rubric or no assessment step, place its text as a text component and flag it as review later."
+    ) in steps
+    assert (
+        "Place the prompt of a discussion the storyboard asks for in a unit as text, and cite the element that asks "
+        "for the discussion in the unit's `discussion`. List a line that only asks for the discussion as an "
+        "instruction."
+    ) in steps
+
+
+def test_the_output_ends_with_the_result_the_last_module_returns() -> None:
+    assert (
+        "After the last module, end with the result `storyboard_write_module` returns: the course's key, Studio link "
+        "and counts, `review_later_count`, `not_created` with each block's name and its reason, `differs` and "
+        "`not_verified`. Name every block that is not verified, so the author checks it in Studio."
+    ) in _get_prompt()
+    assert "End every request with the structured reply, and never write anything for the author to read." in (
+        _get_prompt()
+    )
+
+
+def test_the_storyboard_terms_name_the_change_set_the_module_the_shared_part_and_the_course_map() -> None:
+    prompt = _get_prompt()
+
+    assert "Change set: the saved plan of the course, which gains each part as Sparkth writes it." in prompt
+    assert "Module: a part of the storyboards that becomes one section of the course." in prompt
+    assert (
+        "Shared part: a part of the storyboards that several modules cite, such as an answer key. It is listed with "
+        "every module."
+    ) in prompt
+    assert "Course map: the headings and tables of the storyboards, with their ids." in prompt

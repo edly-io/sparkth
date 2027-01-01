@@ -3,7 +3,6 @@
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Sequence
 from functools import partial
-from typing import cast
 
 from pydantic import ValidationError
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -18,9 +17,8 @@ from sparkth.lib.mcp.hooks import Tool
 from sparkth.lib.time_zone import get_user_time_zone_or_none
 from sparkth.plugins.storyboard.change_sets import (
     create_building_course,
-    create_change_set,
     create_planned_change_set,
-    create_storyboard_course,
+    get_building_change_set_or_none,
     get_change_set_or_raise,
     get_chunks,
     get_next_chunk_index_or_none,
@@ -33,7 +31,6 @@ from sparkth.plugins.storyboard.change_sets import (
 )
 from sparkth.plugins.storyboard.changes import (
     get_course_details_change_or_none,
-    get_create_changes,
     get_grading_change_or_none,
     get_section_changes,
 )
@@ -54,8 +51,6 @@ from sparkth.plugins.storyboard.chunks import (
 from sparkth.plugins.storyboard.constants import (
     BUILD_STALE_REFUSAL,
     MISSING_COURSE_IDENTITY_REPLY,
-    OUTLINE_STALE_REFUSAL,
-    OUTLINE_UNUSED_STORYBOARD_REFUSAL,
     PLAN_STALE_REFUSAL,
     PLAN_UNUSED_STORYBOARD_REFUSAL,
     REPLY_REASONS_LIMIT,
@@ -100,7 +95,7 @@ from sparkth.plugins.storyboard.lib.types import (
     StoryboardElement,
 )
 from sparkth.plugins.storyboard.listing import (
-    get_document_listing,
+    get_course_map_lines,
     get_element_listing_lines,
     get_module_list_lines,
     join_with_reasons,
@@ -236,18 +231,24 @@ async def _get_storyboards_or_raise(document_ids: Sequence[int], session: AsyncS
 
 
 async def storyboard_read_documents(document_ids: list[int]) -> str:
-    """Read the attached storyboards afresh and list every element with its id, then the course writers.
+    """Read the attached storyboards afresh and list the course map, then the course writers.
 
-    Give it the ids of every document the conversation lists as a storyboard, in the order listed. Each element is
-    one line, `[<id>] <kind>: <text>`, with bold, italic, underline, highlight, text colour and links marked up and
-    children indented. Place elements by id, and cite excerpts without the markup. Unaccepted suggestions are left
-    out and counted.
+    Give it the ids of every document the conversation lists as a storyboard, in the order listed. The course map
+    lists the first element, every heading and every table of each storyboard, one line each, `[<id>] <kind>: <text>`,
+    so the course can be planned by element id. Unaccepted suggestions are left out and counted. When a course is being
+    built from these storyboards, the reply says which change set to go on with.
     """
     async with session_scope() as session:
         read = await _get_storyboards_or_raise(document_ids, session)
+        building = await get_building_change_set_or_none(current_user_id(), document_ids, session)
     writers = await get_usable_writers()
-    lines = [line for item in read for line in get_document_listing(item.storyboard)]
-    return "\n".join([*lines, *_get_writer_listing(writers)])
+    lines = [*get_course_map_lines([item.storyboard for item in read]), *_get_writer_listing(writers)]
+    if building is not None:
+        lines.append(
+            f"A course is being built from these storyboards: change set {building.id}. "
+            "Call storyboard_read_module with it to go on."
+        )
+    return "\n".join(lines)
 
 
 async def _get_outline_writer_or_raise(writer_name: str) -> CourseWriter:
@@ -362,34 +363,6 @@ def _create_outline_in_author_time_zone(outline: CourseOutline) -> CourseOutline
     """
     time_zone = get_user_time_zone_or_none()
     return outline.model_copy(update={"author_time_zone": None if time_zone is None else time_zone.key})
-
-
-async def storyboard_check_outline(outline: CourseOutline) -> str:
-    """Check a course outline against the attached storyboards and save it as a change set for approval.
-
-    Returns the change set's id and the flags the author will see. When the check finds errors, it returns
-    them all, one per line: fix each one and check again. Nothing is saved until the outline has no errors.
-    An outline without the course identity is not checked: the reply asks the author for it.
-    """
-    if outline.identity is None:
-        return MISSING_COURSE_IDENTITY_REPLY
-    outline = _create_outline_in_author_time_zone(outline)
-    writer = await _get_outline_writer_or_raise(outline.writer)
-    async with session_scope() as session:
-        document_ids = [revision.document_id for revision in outline.storyboard_revisions]
-        await _raise_for_unused_storyboards(document_ids, OUTLINE_UNUSED_STORYBOARD_REFUSAL, session)
-        read = await _get_storyboards_or_raise(document_ids, session)
-        storyboards = [item.storyboard for item in read]
-        report = get_fidelity_report(outline, storyboards, writer)
-        if report.errors:
-            raise ToolFailure("\n".join(report.errors))
-        flags = [*outline.flags, *report.flags]
-        changes = get_create_changes(outline, storyboards, flags)
-        texts = _get_element_texts(outline, storyboards)
-        change_set = await create_change_set(
-            ChangeSetKind.CREATE, outline, changes, flags, texts, current_user_id(), session
-        )
-    return _get_check_reply(cast(int, change_set.id), flags)
 
 
 async def _get_proposed_change_set_or_raise(
@@ -661,33 +634,6 @@ def _get_built_reply(change_set: StoryboardChangeSet, course: StoryboardCourse) 
     return f"The course is built. End with this result:\n{result.model_dump_json()}"
 
 
-async def storyboard_create_course(change_set_id: int) -> StoryboardResult:
-    """Create the course of a checked change set in the author's LMS as an unpublished, staff-only draft.
-
-    Give it the id that storyboard_check_outline returned. It reads the storyboards again and refuses when
-    one changed since the check. The author approves the call before it runs.
-    """
-    async with session_scope() as session:
-        change_set = await _get_proposed_change_set_or_raise(change_set_id, current_user_id(), session)
-        outline = CourseOutline.model_validate(change_set.outline)
-        changes = [CourseChange.model_validate(change) for change in change_set.changes]
-        if outline.identity is None:
-            raise ToolFailure("The change set has no course identity: check a new outline that has one.")
-        read = await _get_storyboards_or_raise([revision["document_id"] for revision in change_set.revisions], session)
-        await _raise_if_stale(change_set, read, OUTLINE_STALE_REFUSAL, session)
-        writer = await _get_outline_writer_or_raise(outline.writer)
-        elements = get_elements_by_id([item.storyboard for item in read])
-        title = get_reference_text(outline.settings.title, elements)
-        created = await _create_course_or_raise(writer, outline.identity, title)
-        files = await _get_course_files(changes, read)
-        applied = await writer.apply_changes(created.course_key, changes, files)
-        try:
-            await create_storyboard_course(change_set, created.course_key, applied, session)
-        except ChangeSetNotApplicable as error:
-            raise _get_applied_elsewhere_failure(change_set_id, created.course_key) from error
-    return _create_result(created, changes, applied, [StoryboardFlag.model_validate(flag) for flag in change_set.flags])
-
-
 def _get_plan_report_or_raise(
     plan: CoursePlan, outline: CourseOutline, storyboards: Sequence[Storyboard], writer: CourseWriter
 ) -> FidelityReport:
@@ -846,6 +792,16 @@ async def _create_building_course(change_set_id: int) -> str:
     ranges = get_chunk_ranges(get_chunks(change_set), change_set.shared_parts, storyboards)
     head = f"The course {created.course_key} was created, staff-only and unpublished: {created.url}"
     return _get_part_text(change_set, 0, ranges, head)
+
+
+async def storyboard_create_course(change_set_id: int) -> str:
+    """Create the course run of a planned change set as an unpublished, staff-only draft and return the front matter.
+
+    Give it the id that storyboard_plan_course returned. It reads the storyboards again and refuses when one changed
+    since the plan was saved. The author approves the call before it runs. Nothing is written to the run: the reply
+    lists the front matter and names the call that writes the course settings.
+    """
+    return await _create_building_course(change_set_id)
 
 
 async def _get_building_change_set_or_raise(
@@ -1371,8 +1327,10 @@ async def storyboard_read_module(change_set_id: int) -> str:
     """Read the next part of a course being built: the first part that is not written, or the course result.
 
     Give it the id of the change set. The storyboards are read again, and the reply lists the modules, the elements
-    of the next part and the shared parts, and names the call that writes the part. When every part is written, the
-    reply holds the course result to end with. It refuses when a storyboard changed since the plan was saved.
+    of the next part and the shared parts, and names the call that writes the part. Each element is one line,
+    `[<id>] <kind>: <text>`, with bold, italic, underline, highlight, text colour and links marked up and children
+    indented. Place elements by id, and cite excerpts without the markup. When every part is written, the reply holds
+    the course result to end with. It refuses when a storyboard changed since the plan was saved.
     """
     async with session_scope() as session:
         change_set, course = await _get_building_change_set_or_raise(
@@ -1400,10 +1358,32 @@ STORYBOARD_TOOLS = (
         ),
     ),
     Tool(
-        storyboard_check_outline,
+        storyboard_plan_course,
         status=gettext_noop("Checking the plan against your storyboards…"),
         status_after=gettext_noop("Preparing the preview…"),
         status_after_failure=gettext_noop("Fixing the plan…"),
     ),
-    Tool(storyboard_create_course, approval_required=True),
+    Tool(
+        storyboard_create_course,
+        approval_required=True,
+        status=gettext_noop("Creating the course in your LMS…"),
+        status_after=gettext_noop("Planning the course settings…"),
+    ),
+    Tool(
+        storyboard_write_course_settings,
+        status=gettext_noop("Checking and writing the course settings…"),
+        status_after=gettext_noop("Planning the first module…"),
+        status_after_failure=gettext_noop("Fixing the course settings…"),
+    ),
+    Tool(
+        storyboard_read_module,
+        status=gettext_noop("Reading the next part of your storyboards…"),
+        status_after=gettext_noop("Planning the next module…"),
+    ),
+    Tool(
+        storyboard_write_module,
+        status=gettext_noop("Checking and writing module {module_number} of {module_count}…"),
+        status_after=gettext_noop("Module {module_number} of {module_count} is in the course. Planning the next…"),
+        status_after_failure=gettext_noop("Fixing module {module_number} of {module_count}…"),
+    ),
 )
