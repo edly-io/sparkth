@@ -1139,3 +1139,38 @@ def test_the_plugin_registers_the_google_docs_reader() -> None:
 
 def test_the_reader_is_labelled_google_docs() -> None:
     assert GOOGLE_DOCS_READER.label == "Google Docs"
+
+
+def _read_runs_of_a_bold_normal_style(parts: list[dict[str, Any]], named_style: str = "NORMAL_TEXT") -> list[TextRun]:
+    """Read one paragraph of a document whose normal text is bold, and get its runs."""
+    document = _create_document([_create_paragraph(parts, paragraphStyle={"namedStyleType": named_style})])
+    document["tabs"][0]["documentTab"]["namedStyles"] = {
+        "styles": [
+            {"namedStyleType": "NORMAL_TEXT", "textStyle": {"bold": True}},
+            {"namedStyleType": "HEADING_3", "textStyle": {"fontSize": {"magnitude": 13}}},
+        ]
+    }
+    return list(get_storyboard_from_google_doc(document, DOCUMENT_ID).elements[0].runs)
+
+
+def test_a_run_that_inherits_the_bold_of_its_paragraph_style_is_style_bold() -> None:
+    """Text bold through the document's normal style shows bold, as the author sees it."""
+    runs = _read_runs_of_a_bold_normal_style(
+        [_create_text_part("This module marks the ", bold=False), _create_text_part("beginning\n")]
+    )
+
+    assert [(run.text, run.bold, run.style_bold) for run in runs] == [
+        ("This module marks the ", False, False),
+        ("beginning", False, True),
+    ]
+
+
+def test_a_heading_inherits_the_bold_of_the_normal_style_it_is_based_on() -> None:
+    runs = _read_runs_of_a_bold_normal_style([_create_text_part("Week 1\n")], named_style="HEADING_3")
+
+    assert runs[0].style_bold
+
+
+def test_a_run_in_a_document_with_no_named_styles_is_not_style_bold() -> None:
+    assert not _get_first_run().style_bold
+    assert _get_first_run(bold=True).bold  # positive control: bold set on the run is still bold

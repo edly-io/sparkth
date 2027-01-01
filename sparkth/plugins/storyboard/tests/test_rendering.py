@@ -460,3 +460,10 @@ def test_tabs_and_newlines_stay_and_the_fragment_parses() -> None:
     html = _get_html(_create_paragraph(TextRun("a\tb"), TextRun(" c")))
 
     assert _get_xml_root(html).findtext("p") == "a\tb c"
+
+
+def test_a_run_bold_through_its_paragraph_style_is_rendered_bold() -> None:
+    runs = (TextRun("This module marks the "), TextRun("beginning of your journey", style_bold=True))
+    paragraph = create_element("12.5", runs=runs)
+
+    assert _get_html(paragraph) == "<p>This module marks the <strong>beginning of your journey</strong></p>"

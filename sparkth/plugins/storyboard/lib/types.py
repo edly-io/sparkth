@@ -24,6 +24,8 @@ class TextRun:
         link: The address the run links to, or None when it links nowhere.
         highlight_color: The run's background colour as `#rrggbb`, or None when it has none.
         text_color: The run's text colour as `#rrggbb`, or None for the default black.
+        style_bold: Whether the run is bold only because its paragraph's style is; it shows bold but never marks an
+            answer, because every run of that style has it.
     """
 
     text: str
@@ -36,6 +38,7 @@ class TextRun:
     link: str | None = None
     highlight_color: str | None = None
     text_color: str | None = None
+    style_bold: bool = False
 
 
 @dataclass(frozen=True)

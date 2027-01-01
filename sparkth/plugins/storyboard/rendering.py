@@ -98,13 +98,14 @@ def _get_run_html(run: TextRun) -> str:
         run: The run.
 
     Returns:
-        The run's text with each line break as `<br/>`, inside a tag for each style the run has.
+        The run's text with each line break as `<br/>`, inside a tag for each style the run has; bold from the
+        paragraph's style is bold too.
     """
     text = escape(run.text, quote=False)
     for line_break in _LINE_BREAKS:
         text = text.replace(line_break, "<br/>")
     for field, tag in reversed(_RUN_TAGS):
-        if getattr(run, field):
+        if getattr(run, field) or (field == "bold" and run.style_bold):
             text = f"<{tag}>{text}</{tag}>"
     return text
 

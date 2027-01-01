@@ -639,8 +639,9 @@ class _DocumentConverter:
         pending: list[_Pending] = []
         unread: list[str] = []
         parts = paragraph.get("elements", [])
+        style_bold = self._is_style_bold(paragraph)
         for part in parts:
-            self._read_paragraph_part(part, runs, pending, unread)
+            self._read_paragraph_part(part, runs, pending, unread, style_bold)
         pending.extend(self._get_positioned_images(paragraph))
         if _ends_with_inserted_break(parts):
             return self._create_following(pending), runs
@@ -705,8 +706,30 @@ class _DocumentConverter:
             return False
         return levels[level].get("glyphType") not in _UNORDERED_GLYPH_TYPES
 
+    def _is_style_bold(self, paragraph: dict[str, Any]) -> bool:
+        """Check whether a paragraph's named style makes its text bold, through the normal style it is based on too.
+
+        Args:
+            paragraph: The Docs API's JSON for the paragraph.
+
+        Returns:
+            True when the paragraph's named style, or the normal text style under it, is bold.
+        """
+        styles = {
+            style.get("namedStyleType"): style.get("textStyle", {})
+            for style in self._tab.get("namedStyles", {}).get("styles", [])
+        }
+        named = paragraph.get("paragraphStyle", {}).get("namedStyleType", "NORMAL_TEXT")
+        inherited = {**styles.get("NORMAL_TEXT", {}), **styles.get(named, {})}
+        return bool(inherited.get("bold", False))
+
     def _read_paragraph_part(
-        self, part: dict[str, Any], runs: list[TextRun], pending: list[_Pending], unread: list[str]
+        self,
+        part: dict[str, Any],
+        runs: list[TextRun],
+        pending: list[_Pending],
+        unread: list[str],
+        style_bold: bool = False,
     ) -> None:
         """Read one part of a paragraph into its runs, or into what follows the paragraph.
 
@@ -717,13 +740,14 @@ class _DocumentConverter:
             runs: The runs of the paragraph so far; text parts are added here.
             pending: What follows the paragraph so far; images, rules and footnotes are added here.
             unread: The kinds of the parts that cannot be represented; they are added here.
+            style_bold: Whether the paragraph's style makes its text bold.
         """
         kind = _get_kind(part)
         body = part.get(kind, {})
         if kind in _EMPTY_PARAGRAPH_PARTS or self._is_inserted(body):
             return
         if kind == "textRun":
-            runs.append(_create_run(body))
+            runs.append(_create_run(body, style_bold))
         elif kind == "inlineObjectElement":
             pending.append(partial(self._create_images, self._get_inline_object(body)))
         elif kind == "horizontalRule":
@@ -862,11 +886,12 @@ def _get_hex_color_or_none(optional_color: dict[str, Any]) -> str | None:
     return "#" + "".join(f"{round(rgb.get(name, 0) * 255):02x}" for name in ("red", "green", "blue"))
 
 
-def _create_run(text_run: dict[str, Any]) -> TextRun:
+def _create_run(text_run: dict[str, Any], style_bold: bool = False) -> TextRun:
     """Create a run from a text run.
 
     Args:
         text_run: The Docs API's JSON for the text run.
+        style_bold: Whether the run's paragraph style makes it bold; a run that sets bold itself keeps its own.
 
     Returns:
         The run with its text, styles, colours and link; black text has no text colour.
@@ -884,6 +909,7 @@ def _create_run(text_run: dict[str, Any]) -> TextRun:
         link=style.get("link", {}).get("url"),
         highlight_color=_get_hex_color_or_none(style.get("backgroundColor", {})),
         text_color=None if text_color == _BLACK else text_color,
+        style_bold=style_bold and "bold" not in style,
     )
 
 

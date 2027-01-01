@@ -3,6 +3,7 @@ from typing import Any
 import pytest
 
 from sparkth.plugins.storyboard.answer_marks import (
+    _get_run_marks,
     get_answer_marks,
     get_answer_tick_indexes,
     get_choice_indexes_leaving_out_tick,
@@ -596,3 +597,9 @@ def test_a_stem_that_does_not_say_how_many_to_pick_names_no_kind(texts: tuple[st
 
 def test_the_words_of_every_stem_element_count() -> None:
     assert _get_stem_kind("A question.", "Select all that apply.") == ProblemKind.MULTIPLE_SELECT
+
+
+def test_bold_from_a_paragraph_style_never_marks_a_choice() -> None:
+    """FC3: every run of a bold style shares that bold, so it singles out no answer."""
+    assert _get_run_marks(TextRun("Paris", style_bold=True)) == frozenset()
+    assert _get_run_marks(TextRun("Paris", bold=True)) == frozenset({"bold"})  # positive control
