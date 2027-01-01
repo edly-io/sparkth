@@ -995,6 +995,7 @@ async def test_dispatch_event_passes_llm_provider_when_configured() -> None:
         mock_get_llm_svc.return_value = mock_llm_svc
 
         mock_provider_instance = MagicMock()
+        mock_provider_instance.supports_native_structured_reply = True
         mock_get_provider.return_value = mock_provider_instance
 
         await _dispatch_event(
@@ -1008,6 +1009,7 @@ async def test_dispatch_event_passes_llm_provider_when_configured() -> None:
         # Verify answer_question received an llm_provider
         mock_aq.assert_awaited_once()
         assert mock_aq.call_args.args[5] is mock_provider_instance
+        assert mock_aq.call_args.kwargs["structured_reply_is_native"] is True
 
         # Verify get_provider was called with the resolved config values
         mock_get_provider.assert_called_once()
