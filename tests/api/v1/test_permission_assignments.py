@@ -10,8 +10,8 @@ from sparkth.api.v1.permissions.constants import (
     MAX_SCOPE_KIND_LENGTH,
 )
 from sparkth.core.models.user import User
-from sparkth.core.permissions.grants import assign_default_roles
 from sparkth.core.permissions.models import Group, Role
+from sparkth.core.permissions.role_assignments import assign_default_roles
 from sparkth.lib.testing import (
     add_role_assignment,
     assign_through_group,

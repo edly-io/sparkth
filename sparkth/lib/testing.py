@@ -66,7 +66,6 @@ from sparkth.core.models.plugin import Plugin, UserPluginPreference
 from sparkth.core.models.user import User
 from sparkth.core.permissions import PERMISSIONS, PLUGIN_USE, USER_READ
 from sparkth.core.permissions.constants import PLUGIN_USER_ROLE, SPARKTH_USER_ROLE
-from sparkth.core.permissions.grants import revoke_role
 from sparkth.core.permissions.models import (
     Group,
     GroupMembership,
@@ -75,6 +74,7 @@ from sparkth.core.permissions.models import (
     RoleAssignment,
     RolePermission,
 )
+from sparkth.core.permissions.role_assignments import revoke_role
 from sparkth.core.permissions.roles import create_role
 from sparkth.core.permissions.scopes import GLOBAL, PLUGIN, USER, PermissionScope
 from sparkth.lib.auth import bind_request_user, get_current_user

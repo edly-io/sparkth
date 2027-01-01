@@ -10,7 +10,6 @@ from sparkth.core.audit.models import AuditEvent
 from sparkth.core.models.user import User
 from sparkth.core.permissions import groups, roles
 from sparkth.core.permissions.exceptions import RoleAlreadyAssigned
-from sparkth.core.permissions.grants import assign_role_to_user, revoke_role
 from sparkth.core.permissions.models import (
     Group,
     GroupMembership,
@@ -19,6 +18,7 @@ from sparkth.core.permissions.models import (
     RoleAssignment,
     RolePermission,
 )
+from sparkth.core.permissions.role_assignments import assign_role_to_user, revoke_role
 from sparkth.lib.audit import record_event
 from sparkth.lib.audit.events import BaseAuditEvent, RoleDeletedAuditEvent
 from sparkth.lib.permissions.scopes import GLOBAL, GROUP, ROLE

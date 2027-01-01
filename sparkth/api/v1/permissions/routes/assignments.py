@@ -13,7 +13,7 @@ from sparkth.api.v1.permissions.schemas import (
     RoleAssignmentListQuery,
     RoleAssignmentListResponse,
 )
-from sparkth.core.permissions import grants as grant_engine
+from sparkth.core.permissions import role_assignments as role_assignment_engine
 from sparkth.lib.db import get_async_session
 from sparkth.lib.permissions import ROLE_READ, get_scope_object_ids, object_id_str_to_int
 from sparkth.lib.permissions.scopes import ROLE, PermissionScopeObject
@@ -41,7 +41,7 @@ async def list_role_assignments(
     if query.role_id is not None:
         # Keep only the requested roles the caller has access to. None means access to every role.
         role_ids = set(query.role_id) if role_ids is None else role_ids & set(query.role_id)
-    page = await grant_engine.get_paginated_user_role_assignments(
+    page = await role_assignment_engine.get_paginated_user_role_assignments(
         role_ids, query.limit, query.offset, session, query.scope, query.search
     )
     return RoleAssignmentListResponse.model_validate(page, from_attributes=True)

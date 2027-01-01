@@ -24,12 +24,12 @@ from sparkth.core.permissions.exceptions import (
     RoleAlreadyAssigned,
     RoleAssignmentNotFound,
 )
-from sparkth.core.permissions.grants import (
+from sparkth.core.permissions.models import Group, GroupMembership, GroupRoleAssignment, Role
+from sparkth.core.permissions.role_assignments import (
     create_grant_audit_snapshot,
     delete_grants_at_object,
     record_active_group_grants_removed,
 )
-from sparkth.core.permissions.models import Group, GroupMembership, GroupRoleAssignment, Role
 from sparkth.core.permissions.roles import get_role_or_raise, get_role_permissions
 from sparkth.core.permissions.scopes import GROUP, PermissionScope
 from sparkth.core.permissions.types import GroupMembershipWithUser, GroupRoleAssignmentWithGroup

@@ -8,8 +8,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.core.models.user import User
 from sparkth.core.permissions.constants import PLUGIN_USER_ROLE, SPARKTH_USER_ROLE
 from sparkth.core.permissions.enums import RoleAssignmentSource
-from sparkth.core.permissions.grants import assign_default_roles, get_paginated_user_role_assignments
 from sparkth.core.permissions.models import Group, Role, RoleAssignment
+from sparkth.core.permissions.role_assignments import assign_default_roles, get_paginated_user_role_assignments
 from sparkth.core.permissions.types import GroupRoleAssignmentSummary, UserRoleAssignmentSummary
 from sparkth.lib.testing import (
     add_group_role_assignment,

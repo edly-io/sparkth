@@ -3,7 +3,7 @@ Authored with LLM (Claude) assistance."""
 
 import typer
 
-from sparkth.core.permissions.grants import validate_plugin_scope_object
+from sparkth.core.permissions.role_assignments import validate_plugin_scope_object
 from sparkth.core.plugins.exceptions import PluginNotLoaded
 from sparkth.lib.permissions import get_permission_scope
 from sparkth.lib.permissions.exceptions import PermissionScopeNotFound
