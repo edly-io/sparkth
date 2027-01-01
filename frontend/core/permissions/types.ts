@@ -53,6 +53,14 @@ export type AssigneeType = (typeof ASSIGNEE_TYPES)[number];
 /** One step of giving a role. */
 export type AssignmentStep = (typeof ASSIGNMENT_STEPS)[number];
 
+/** The link that leaves the Assign role page: where Cancel and Done lead, and what Done says. */
+export interface BackLink {
+  /** Where Cancel and Done lead. */
+  href: string;
+  /** What Done says. */
+  label: string;
+}
+
 /** The catalog key of a message in a role's history. */
 export type RoleHistoryMessage = (typeof ROLE_HISTORY_MESSAGES)[number];
 
