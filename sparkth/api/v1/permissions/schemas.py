@@ -241,7 +241,7 @@ class UserRoleAssignmentResponse(BaseModel):
         )
 
 
-class RoleGrantResponse(BaseModel):
+class RoleAssignmentSummaryResponse(BaseModel):
     """One role a user holds, at one scope."""
 
     id: int
@@ -255,7 +255,7 @@ class RoleGrantResponse(BaseModel):
     assigned_at: datetime
 
 
-class UserRoleGrantResponse(RoleGrantResponse):
+class UserRoleAssignmentSummaryResponse(RoleAssignmentSummaryResponse):
     """A role given to the user themselves, by a user or by the system."""
 
     source: Literal[RoleAssignmentSource.ASSIGNED_BY_USER, RoleAssignmentSource.ASSIGNED_BY_SYSTEM] = Field(
@@ -263,7 +263,7 @@ class UserRoleGrantResponse(RoleGrantResponse):
     )
 
 
-class GroupRoleGrantResponse(RoleGrantResponse):
+class GroupRoleAssignmentSummaryResponse(RoleAssignmentSummaryResponse):
     """A role the user holds through a group they belong to; its id is the group's assignment."""
 
     source: Literal[RoleAssignmentSource.ASSIGNED_BY_GROUP]
@@ -299,5 +299,7 @@ class RoleAssignmentListQuery(BaseModel):
 class RoleAssignmentListResponse(BaseModel):
     """The role assignments of one page of users, with how many users there are across all pages."""
 
-    assignments: list[Annotated[UserRoleGrantResponse | GroupRoleGrantResponse, Field(discriminator="source")]]
+    assignments: list[
+        Annotated[UserRoleAssignmentSummaryResponse | GroupRoleAssignmentSummaryResponse, Field(discriminator="source")]
+    ]
     total: int

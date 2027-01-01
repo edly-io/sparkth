@@ -2919,28 +2919,10 @@ export interface components {
             scope_object_id: string | null;
         };
         /**
-         * GroupRoleAssignmentsCreate
-         * @description The groups to give a role to, all at one scope, in one request.
-         */
-        GroupRoleAssignmentsCreate: {
-            /** Group Ids */
-            group_ids: number[];
-            /**
-             * Scope
-             * @description Scope kind to give the role at, e.g. 'global'.
-             */
-            scope: string;
-            /**
-             * Scope Object Id
-             * @description The object the scope names. Leave it out for a scope without objects.
-             */
-            scope_object_id?: string | null;
-        };
-        /**
-         * GroupRoleGrantResponse
+         * GroupRoleAssignmentSummaryResponse
          * @description A role the user holds through a group they belong to; its id is the group's assignment.
          */
-        GroupRoleGrantResponse: {
+        GroupRoleAssignmentSummaryResponse: {
             /**
              * Assigned At
              * Format: date-time
@@ -2977,6 +2959,24 @@ export interface components {
              * @enum {string}
              */
             source: "group";
+        };
+        /**
+         * GroupRoleAssignmentsCreate
+         * @description The groups to give a role to, all at one scope, in one request.
+         */
+        GroupRoleAssignmentsCreate: {
+            /** Group Ids */
+            group_ids: number[];
+            /**
+             * Scope
+             * @description Scope kind to give the role at, e.g. 'global'.
+             */
+            scope: string;
+            /**
+             * Scope Object Id
+             * @description The object the scope names. Leave it out for a scope without objects.
+             */
+            scope_object_id?: string | null;
         };
         /** GroupUpdate */
         GroupUpdate: {
@@ -3460,7 +3460,7 @@ export interface components {
          */
         RoleAssignmentListResponse: {
             /** Assignments */
-            assignments: (components["schemas"]["UserRoleGrantResponse"] | components["schemas"]["GroupRoleGrantResponse"])[];
+            assignments: (components["schemas"]["UserRoleAssignmentSummaryResponse"] | components["schemas"]["GroupRoleAssignmentSummaryResponse"])[];
             /** Total */
             total: number;
         };
@@ -3811,28 +3811,10 @@ export interface components {
             username: string;
         };
         /**
-         * UserRoleAssignmentsCreate
-         * @description The users to give a role to, all at one scope, in one request.
-         */
-        UserRoleAssignmentsCreate: {
-            /**
-             * Scope
-             * @description Scope kind to give the role at, e.g. 'global'.
-             */
-            scope: string;
-            /**
-             * Scope Object Id
-             * @description The object the scope names. Leave it out for a scope without objects.
-             */
-            scope_object_id?: string | null;
-            /** User Ids */
-            user_ids: number[];
-        };
-        /**
-         * UserRoleGrantResponse
+         * UserRoleAssignmentSummaryResponse
          * @description A role given to the user themselves, by a user or by the system.
          */
-        UserRoleGrantResponse: {
+        UserRoleAssignmentSummaryResponse: {
             /**
              * Assigned At
              * Format: date-time
@@ -3859,6 +3841,24 @@ export interface components {
              * @enum {string}
              */
             source: "system" | "user";
+        };
+        /**
+         * UserRoleAssignmentsCreate
+         * @description The users to give a role to, all at one scope, in one request.
+         */
+        UserRoleAssignmentsCreate: {
+            /**
+             * Scope
+             * @description Scope kind to give the role at, e.g. 'global'.
+             */
+            scope: string;
+            /**
+             * Scope Object Id
+             * @description The object the scope names. Leave it out for a scope without objects.
+             */
+            scope_object_id?: string | null;
+            /** User Ids */
+            user_ids: number[];
         };
         /**
          * UserSummary
