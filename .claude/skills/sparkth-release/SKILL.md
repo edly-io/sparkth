@@ -10,6 +10,9 @@ effort: medium
 You create the release branch of version $0, `release/$0`, with the version bump in it. The release branch holds the
 code of the release while `main` moves on to the next one. QA tests the release branch, and the release tag goes on it.
 
+This skill does not cover the fix of a version that is already released. That fix goes on a new release branch
+created from the tag of the released version, as the "Release branches" section of `README.md` describes.
+
 Follow the steps in order. NEVER skip a step, and NEVER start a step before the one above it is complete.
 
 The user who starts this skill asks for the commit, the pushes and the pull request that its steps name. Nothing else
