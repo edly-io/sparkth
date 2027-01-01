@@ -4,7 +4,10 @@ from collections.abc import Mapping
 from typing import Any
 
 from sparkth.lib.i18n import gettext, gettext_noop
+from sparkth.lib.log import get_logger
 from sparkth.plugins.compose.enums import TurnEventType
+
+logger = get_logger(__name__)
 
 # A tool's status once its agent has called it more than once, e.g. "Checking the plan (attempt 3)…".
 ATTEMPT_STATUS = gettext_noop("{status} (attempt {attempt})…")
@@ -50,12 +53,41 @@ class StepStatus:
 
     @staticmethod
     def _translate(status: str | None, attempt: int = 1, values: Mapping[str, int] | None = None) -> str | None:
-        """Translate ``status``, fill in ``values`` and name the attempt when it is past the first."""
+        """Translate ``status``, fill in ``values`` and name the attempt when it is past the first.
+
+        A translation that cannot be filled in falls back to the English text, for the status and for the attempt form.
+
+        Args:
+            status: The status to translate, or None when there is none.
+            attempt: The attempt of the call, from 1.
+            values: The call's whole numbers that the status names, or None when it names none.
+
+        Returns:
+            The text the author reads, or None when there is no status.
+        """
         if not status:
             return None
-        text = gettext(status)
-        if values:
-            text = text.format(**values)
+        text = _fill_translation(status, values) if values else gettext(status)
         if attempt == 1:
             return text
-        return gettext(ATTEMPT_STATUS).format(status=text.removesuffix(ELLIPSIS), attempt=attempt)
+        return _fill_translation(ATTEMPT_STATUS, {"status": text.removesuffix(ELLIPSIS), "attempt": attempt})
+
+
+def _fill_translation(msgid: str, values: Mapping[str, object]) -> str:
+    """Translate a message and fill in its placeholders.
+
+    A translation that names a placeholder the message does not have, or has a stray brace, is logged without the
+    values and replaced by the English message, whose placeholders were checked when it was declared.
+
+    Args:
+        msgid: The English message, with its placeholders in braces.
+        values: The value of each placeholder.
+
+    Returns:
+        The translated text, or the English text when the translation cannot be filled in.
+    """
+    try:
+        return gettext(msgid).format(**values)
+    except KeyError, IndexError, ValueError:
+        logger.warning("The translation of the status %r cannot be filled in, so the English text is shown", msgid)
+        return msgid.format(**values)

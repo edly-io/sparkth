@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import uuid
 from collections.abc import AsyncGenerator
 from dataclasses import asdict, replace
@@ -439,6 +440,69 @@ class TestAStepsStatus:
 
         shown = [payload["step_status"] for payload in payloads if payload.get("status") == "step"]
         assert shown[-1] == "Corrigiendo el módulo 3 de 12 (intento 2)…"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "translation",
+        [
+            "Corrigiendo el módulo {modulo} de {module_count}…",
+            "Corrigiendo el módulo {module_number de {module_count}…",
+            "Corrigiendo el módulo {} de {module_count}…",
+        ],
+        ids=["misspelled placeholder", "stray brace", "positional placeholder"],
+    )
+    async def test_a_status_translation_that_cannot_be_filled_shows_the_english_status_and_the_turn_goes_on(
+        self,
+        translation: str,
+        monkeypatch: pytest.MonkeyPatch,
+        translation_catalog: AddTranslation,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        translation_catalog("Fixing module {module_number} of {module_count}…", translation)
+        translation_catalog("{status} (attempt {attempt})…", "{status} (intento {attempt})…")
+        events: list[dict[str, Any]] = [
+            {**routed(STUB_AGENT.name), "status": STUB_AGENT.status},
+            {
+                "type": "tool_end",
+                "name": "write_module",
+                "failure": "unknown",
+                "status": "Fixing module {module_number} of {module_count}…",
+                "status_values": {"module_number": 3, "module_count": 12},
+                "attempt": 2,
+            },
+            {"type": "token", "content": "Here is the lesson."},
+        ]
+        monkeypatch.setattr(STREAM_TURN, partial(replay_turn, events))
+        processor = _make_processor()
+
+        with locale_context("es"), caplog.at_level(logging.WARNING):
+            payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
+
+        shown = [payload["step_status"] for payload in payloads if payload.get("status") == "step"]
+        assert shown[-1] == "Fixing module 3 of 12 (intento 2)…"
+        assert payloads[-1]["done"] is True
+        assert "Fixing module {module_number} of {module_count}…" in caplog.text
+        assert "12" not in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_an_attempt_translation_that_cannot_be_filled_shows_the_english_attempt_form(
+        self, monkeypatch: pytest.MonkeyPatch, translation_catalog: AddTranslation
+    ) -> None:
+        translation_catalog("Checking the plan…", "Comprobando el plan…")
+        translation_catalog("{status} (attempt {attempt})…", "{status} (intento {numero})…")
+        events: list[dict[str, Any]] = [
+            {**routed(STUB_AGENT.name), "status": STUB_AGENT.status},
+            {"type": "tool_start", "name": "check", "status": "Checking the plan…", "attempt": 3},
+        ]
+        monkeypatch.setattr(STREAM_TURN, partial(replay_turn, events))
+        processor = _make_processor()
+
+        with locale_context("es"):
+            payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
+
+        shown = [payload["step_status"] for payload in payloads if payload.get("status") == "step"]
+        assert shown[-1] == "Comprobando el plan (attempt 3)…"
+        assert payloads[-1]["done"] is True
 
     @pytest.mark.asyncio
     async def test_a_tool_that_ends_tells_the_author_its_status_for_the_phase_after_it(
