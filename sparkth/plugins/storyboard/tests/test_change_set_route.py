@@ -22,8 +22,6 @@ from sparkth.plugins.storyboard.enums import (
 )
 from sparkth.plugins.storyboard.lib.schemas import (
     CourseChange,
-    ResolvedAssignmentType,
-    ResolvedGradingPolicy,
     StoryboardFlag,
 )
 from sparkth.plugins.storyboard.models import StoryboardChangeSet
@@ -91,42 +89,15 @@ async def test_the_owner_reads_a_change_sets_preview(
     body = response.json()
     assert body["id"] == change_set.id
     assert (body["kind"], body["status"]) == ("create", "proposed")
-    assert [c["node_key"] for c in body["changes"]] == [COURSE_DETAILS_NODE_KEY, "s1", "ss1", "u1", "c1"]
     assert [(f["kind"], f["message"]) for f in body["flags"]] == [("missing", "No end date.")]
-    assert body["element_texts"]["12.3"] == "Plants make glucose."
-    assert body["outline"]["writer"] == "openedx"
-    assert body["decisions"] == {}
     assert body["destination_lms"] == "Open edX"
     assert body["course_key"] is None
     assert body["studio_url"] is None
-    assert body["block_statuses"] == {}
     assert body["unsettled_parts"] == []
 
 
 @pytest.mark.usefixtures("author")
-async def test_a_preview_carries_the_text_each_grading_value_was_read_from(
-    client: AsyncClient, session: AsyncSession, current_user: User
-) -> None:
-    grading = ResolvedGradingPolicy(
-        assignment_types=[ResolvedAssignmentType(name="Homework", weight=40, weight_source_text="Homework is 40%.")],
-        cutoffs=[],
-    )
-    change = CourseChange(
-        action=ChangeAction.ADD, node_key="grading_policy", kind=CourseNodeKind.GRADING_POLICY, grading=grading
-    )
-    change_set = await create_stored_change_set(
-        session, cast(int, current_user.id), changes=[change], element_texts=ELEMENT_TEXTS
-    )
-
-    response = await client.get(f"{URL}/{change_set.id}")
-
-    assert response.status_code == 200
-    stored = response.json()["changes"][0]["grading"]["assignment_types"][0]
-    assert stored["weight_source_text"] == "Homework is 40%."
-
-
-@pytest.mark.usefixtures("author")
-async def test_an_applied_change_set_carries_its_course_key_and_each_blocks_status(
+async def test_an_applied_change_set_carries_its_course_key_and_its_unsettled_parts(
     client: AsyncClient, session: AsyncSession, current_user: User
 ) -> None:
     applied = {
@@ -142,13 +113,6 @@ async def test_an_applied_change_set_carries_its_course_key_and_each_blocks_stat
 
     assert body["status"] == ChangeSetStatus.APPLIED
     assert body["course_key"] == COURSE_KEY
-    assert body["block_statuses"] == {
-        COURSE_DETAILS_NODE_KEY: "applied",
-        "s1": "applied",
-        "ss1": "applied",
-        "u1": "differs",
-        "c1": "not_verified",
-    }
     assert body["unsettled_parts"] == [
         {"title": None, "unit_title": None, "kind": "unit", "status": "differs"},
         {"title": None, "unit_title": None, "kind": "text", "status": "not_verified"},
@@ -171,13 +135,6 @@ async def test_a_failed_change_of_a_partly_applied_change_set_is_reported_failed
     body = (await client.get(f"{URL}/{change_set.id}")).json()
 
     assert body["status"] == ChangeSetStatus.PARTLY_APPLIED
-    assert body["block_statuses"] == {
-        COURSE_DETAILS_NODE_KEY: "applied",
-        "s1": "applied",
-        "ss1": "applied",
-        "u1": "applied",
-        "c1": "failed",
-    }
     assert body["unsettled_parts"] == [{"title": None, "unit_title": None, "kind": "text", "status": "failed"}]
 
 
@@ -208,6 +165,20 @@ async def test_the_change_set_route_returns_the_course_card_fields(
         {"module": None, "title": None, "items": [{"unit": None, "message": "No end date."}]},
         {"module": 1, "title": "Week 1", "items": [{"unit": "Light", "message": "No answer."}]},
     ]
+
+
+@pytest.mark.usefixtures("author")
+async def test_the_change_set_route_never_returns_the_outline_or_instructions(
+    client: AsyncClient, session: AsyncSession, current_user: User
+) -> None:
+    change_set = await create_stored_change_set(
+        session, cast(int, current_user.id), changes=create_route_changes(), element_texts=ELEMENT_TEXTS
+    )
+
+    body = (await client.get(f"{URL}/{change_set.id}")).json()
+
+    assert "review_groups" in body and "unsettled_parts" in body  # positive control: the card's fields are returned
+    assert set(body) & {"outline", "changes", "element_texts", "decisions", "block_statuses"} == set()
 
 
 @pytest.mark.usefixtures("author")

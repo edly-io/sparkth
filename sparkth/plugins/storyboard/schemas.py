@@ -8,16 +8,13 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 from sparkth.plugins.storyboard.enums import (
     AppliedChangeStatus,
     AttachLinkError,
-    ChangeDecision,
     ChangeSetKind,
     ChangeSetStatus,
     ChunkKind,
     ChunkStatus,
 )
 from sparkth.plugins.storyboard.lib.schemas import (
-    CourseChange,
     CourseIdentity,
-    CourseOutline,
     CourseSettings,
     ElementReference,
     FailedNode,
@@ -126,21 +123,16 @@ class UnsettledPart(BaseModel):
 
 
 class ChangeSetPreview(BaseModel):
-    """A proposed change set as the author reviews it, with how its blocks stand once it is applied.
+    """A change set as the course card shows it: the course, how far it is built and what the author must look at.
 
     Attributes:
         id: The change set's id.
         kind: Whether the changes create a course or update one.
         status: Where the change set stands between its proposal and its application.
-        outline: The proposed course outline.
-        changes: The proposed course changes.
         flags: What needs the author's attention.
-        element_texts: The text of each storyboard element the outline cites, by element id.
-        decisions: The author's decision for each change, by node key.
         destination_lms: The name of the LMS the course is built in, translated.
         course_key: The key of the storyboard course in the LMS once its run exists, or None.
         studio_url: The address of the course outline in the LMS's authoring app, or None when it was not kept.
-        block_statuses: How each change of this change set stands once it is applied, by node key; empty before.
         unsettled_parts: The parts that were not created, were changed in the LMS or could not be verified.
         course_title: The course's title, or None when it cannot be read.
         course_run: The course run the author named, or None when no run is given.
@@ -153,15 +145,10 @@ class ChangeSetPreview(BaseModel):
     id: int
     kind: ChangeSetKind
     status: ChangeSetStatus
-    outline: CourseOutline
-    changes: list[CourseChange]
     flags: list[StoryboardFlag]
-    element_texts: dict[str, str]
-    decisions: dict[str, ChangeDecision]
     destination_lms: str
     course_key: str | None
     studio_url: str | None
-    block_statuses: dict[str, AppliedChangeStatus]
     unsettled_parts: list[UnsettledPart]
     course_title: str | None
     course_run: str | None

@@ -1913,7 +1913,7 @@ export interface paths {
         };
         /**
          * Get Change Set
-         * @description Get a proposed change set to preview before the author approves it.
+         * @description Get what the course card shows for a change set.
          *
          *     Args:
          *         change_set_id: The change set's id.
@@ -1921,7 +1921,7 @@ export interface paths {
          *         session: The database session.
          *
          *     Returns:
-         *         The change set with its flags, and its course key and block statuses once applied.
+         *         The change set's course card fields, and its course key and unsettled parts once applied.
          */
         get: operations["get_change_set_api_v1_storyboard_change_sets__change_set_id__get"];
         put?: never;
@@ -2184,59 +2184,6 @@ export interface components {
          * @enum {string}
          */
         AppliedChangeStatus: "applied" | "differs" | "not_verified" | "failed";
-        /**
-         * AssessmentStep
-         * @description One way an open response is assessed.
-         *
-         *     - A peer step needs both numbers, whole and at least 1, with must_grade at least must_be_graded_by.
-         *     - A self or staff step has neither number.
-         *     - A staff step has no start or due, because staff grade at any time.
-         *
-         *     Attributes:
-         *         kind: Who assesses the response.
-         *         source: The element that says who assesses the response.
-         *         must_grade: How many responses of others a learner assesses, for a peer step.
-         *         must_be_graded_by: How many peers assess a learner's response, for a peer step.
-         *         start: When the step opens.
-         *         due: When the step is due.
-         */
-        AssessmentStep: {
-            /** @description Only for peer and self: when the step is due, when the storyboard says so. */
-            due?: components["schemas"]["CitedDate"] | null;
-            /** @description Who assesses the response: peer, self or staff. */
-            kind: components["schemas"]["AssessmentStepKind"];
-            /** @description Only for peer: how many peers assess a learner's response, a whole number of at least 1. */
-            must_be_graded_by?: components["schemas"]["CitedNumber"] | null;
-            /** @description Only for peer: how many responses of others a learner assesses, a whole number of at least 1. At least must_be_graded_by. */
-            must_grade?: components["schemas"]["CitedNumber"] | null;
-            /** @description The element that says who assesses the response. */
-            source: components["schemas"]["ElementReference"];
-            /** @description Only for peer and self: when the step opens, when the storyboard says so. */
-            start?: components["schemas"]["CitedDate"] | null;
-        };
-        /**
-         * AssessmentStepKind
-         * @description Who assesses a learner's response to an open response.
-         * @enum {string}
-         */
-        AssessmentStepKind: "peer" | "self" | "staff";
-        /**
-         * AssignmentType
-         * @description A kind of graded work and its share of the grade.
-         *
-         *     Attributes:
-         *         name: The assignment type's name.
-         *         weight: The share of the final grade, as a percentage.
-         *         drop_count: How many of the lowest scores are dropped.
-         */
-        AssignmentType: {
-            /** @description How many lowest scores are dropped. */
-            drop_count?: components["schemas"]["CitedNumber"] | null;
-            /** @description The assignment type's name, such as 'Homework'. */
-            name: components["schemas"]["CitedText"];
-            /** @description Its share of the final grade, as a percentage. */
-            weight: components["schemas"]["CitedNumber"];
-        };
         /**
          * AttachLinkError
          * @description Why a pasted link could not be attached as a storyboard.
@@ -2517,18 +2464,6 @@ export interface components {
          */
         Bucket: "day" | "week" | "month";
         /**
-         * ChangeAction
-         * @description What a change does to a course part.
-         * @enum {string}
-         */
-        ChangeAction: "add" | "update" | "move" | "delete";
-        /**
-         * ChangeDecision
-         * @description What the author decided about one change of a set.
-         * @enum {string}
-         */
-        ChangeDecision: "accepted" | "rejected";
-        /**
          * ChangeSetKind
          * @description Whether a set of changes creates a course or updates one.
          * @enum {string}
@@ -2536,21 +2471,16 @@ export interface components {
         ChangeSetKind: "create" | "update";
         /**
          * ChangeSetPreview
-         * @description A proposed change set as the author reviews it, with how its blocks stand once it is applied.
+         * @description A change set as the course card shows it: the course, how far it is built and what the author must look at.
          *
          *     Attributes:
          *         id: The change set's id.
          *         kind: Whether the changes create a course or update one.
          *         status: Where the change set stands between its proposal and its application.
-         *         outline: The proposed course outline.
-         *         changes: The proposed course changes.
          *         flags: What needs the author's attention.
-         *         element_texts: The text of each storyboard element the outline cites, by element id.
-         *         decisions: The author's decision for each change, by node key.
          *         destination_lms: The name of the LMS the course is built in, translated.
          *         course_key: The key of the storyboard course in the LMS once its run exists, or None.
          *         studio_url: The address of the course outline in the LMS's authoring app, or None when it was not kept.
-         *         block_statuses: How each change of this change set stands once it is applied, by node key; empty before.
          *         unsettled_parts: The parts that were not created, were changed in the LMS or could not be verified.
          *         course_title: The course's title, or None when it cannot be read.
          *         course_run: The course run the author named, or None when no run is given.
@@ -2560,28 +2490,14 @@ export interface components {
          *         review_groups: The review-later flags, grouped for the author: the course first, then each module.
          */
         ChangeSetPreview: {
-            /** Block Statuses */
-            block_statuses: {
-                [key: string]: components["schemas"]["AppliedChangeStatus"];
-            };
-            /** Changes */
-            changes: components["schemas"]["CourseChange"][];
             /** Course Key */
             course_key: string | null;
             /** Course Run */
             course_run: string | null;
             /** Course Title */
             course_title: string | null;
-            /** Decisions */
-            decisions: {
-                [key: string]: components["schemas"]["ChangeDecision"];
-            };
             /** Destination Lms */
             destination_lms: string;
-            /** Element Texts */
-            element_texts: {
-                [key: string]: string;
-            };
             /** Flags */
             flags: components["schemas"]["StoryboardFlag"][];
             /** Id */
@@ -2591,7 +2507,6 @@ export interface components {
             module_count: number;
             /** Modules Written */
             modules_written: number;
-            outline: components["schemas"]["CourseOutline"];
             /** Questions */
             questions: components["schemas"]["StoryboardFlag"][];
             /** Review Groups */
@@ -2627,99 +2542,6 @@ export interface components {
              * @example user
              */
             role: string;
-        };
-        /**
-         * CitedDate
-         * @description A date and time together with the storyboard element it comes from.
-         *
-         *     Attributes:
-         *         value: The date and time, or the date alone; one without a time zone is kept as given.
-         *         source: The element that states the date.
-         */
-        CitedDate: {
-            /** @description The element that states the date. */
-            source: components["schemas"]["ElementReference"];
-            /**
-             * Value
-             * @description The date and time in ISO 8601, such as 2026-07-06T23:59:00. Leave out the time zone when the source gives none. When the source writes no time, give only the date, such as 2026-07-06: Sparkth sets the time. Never write a time the source does not.
-             */
-            value: string;
-        };
-        /**
-         * CitedNumber
-         * @description A number together with the storyboard element it comes from.
-         *
-         *     Attributes:
-         *         value: The number.
-         *         source: The element that states the number.
-         */
-        CitedNumber: {
-            /** @description The element that states the number. */
-            source: components["schemas"]["ElementReference"];
-            /**
-             * Value
-             * @description The number the source element states.
-             */
-            value: number;
-        };
-        /**
-         * CitedPacing
-         * @description A course pacing together with the storyboard element it comes from.
-         *
-         *     Attributes:
-         *         value: The pacing.
-         *         source: The element that states the pacing.
-         */
-        CitedPacing: {
-            /** @description The element that states the pacing. */
-            source: components["schemas"]["ElementReference"];
-            /** @description Whether the course is self paced or instructor paced. */
-            value: components["schemas"]["CoursePacing"];
-        };
-        /**
-         * CitedRequirement
-         * @description Whether a response is required, together with the storyboard element it comes from.
-         *
-         *     Attributes:
-         *         value: Whether the learner must give the response or may.
-         *         source: The element that states the requirement.
-         */
-        CitedRequirement: {
-            /** @description The element that states the requirement. */
-            source: components["schemas"]["ElementReference"];
-            /** @description Whether the learner must give this response or may. */
-            value: components["schemas"]["ResponseRequirement"];
-        };
-        /**
-         * CitedShowAnswer
-         * @description A rule for when a problem shows its answer, with the storyboard element it comes from.
-         *
-         *     Attributes:
-         *         value: The rule.
-         *         source: The element that states the rule.
-         */
-        CitedShowAnswer: {
-            /** @description The element that states when the answer is shown. */
-            source: components["schemas"]["ElementReference"];
-            /** @description When the problem shows its answer. */
-            value: components["schemas"]["ShowAnswerRule"];
-        };
-        /**
-         * CitedText
-         * @description A text value together with the storyboard element it comes from.
-         *
-         *     Attributes:
-         *         value: The text, appearing verbatim in the source.
-         *         source: The element that states the value.
-         */
-        CitedText: {
-            /** @description The element that states the value. */
-            source: components["schemas"]["ElementReference"];
-            /**
-             * Value
-             * @description The value, exactly as the source element writes it.
-             */
-            value: string;
         };
         /**
          * ComposeActivityPoint
@@ -2941,199 +2763,6 @@ export interface components {
             tool_calls?: components["schemas"]["ToolCall"][] | null;
         };
         /**
-         * CourseChange
-         * @description One change a writer applies to a course.
-         *
-         *     Attributes:
-         *         action: What the change does.
-         *         node_key: The key of the outline node the change is for.
-         *         kind: The kind of course part the change touches.
-         *         parent_key: The key of the parent node; None for a section and for course settings.
-         *         position: The index among the parent's children.
-         *         title: The node's title.
-         *         html: The HTML of a text or video component.
-         *         video_url: The embed URL of a video component, inside the HTML.
-         *         problem: The problem of a problem component.
-         *         schedule: The release, due date and grading of a section or subsection.
-         *         discussion_enabled: Whether a unit opens its in-context discussion; true only when the storyboard asks for one.
-         *         discussion_source_text: The storyboard text that asks for the unit's discussion, or None.
-         *         course_details: The course's own details.
-         *         grading: The course's grading policy.
-         *         files: The element ids of the images the HTML carries as placeholders.
-         *         locator: The block an update, move or delete targets; None for an add.
-         *         parent_locator: An existing parent block; None when the parent is added in the same batch.
-         *         fingerprint: The fingerprint saved when Sparkth last wrote the block.
-         */
-        CourseChange: {
-            action: components["schemas"]["ChangeAction"];
-            course_details?: components["schemas"]["ResolvedCourseDetails"] | null;
-            /** Discussion Enabled */
-            discussion_enabled?: boolean | null;
-            /** Discussion Source Text */
-            discussion_source_text?: string | null;
-            /**
-             * Files
-             * @default []
-             */
-            files: string[];
-            /** Fingerprint */
-            fingerprint?: string | null;
-            grading?: components["schemas"]["ResolvedGradingPolicy"] | null;
-            /** Html */
-            html?: string | null;
-            kind: components["schemas"]["CourseNodeKind"];
-            /** Locator */
-            locator?: string | null;
-            /** Node Key */
-            node_key: string;
-            /** Parent Key */
-            parent_key?: string | null;
-            /** Parent Locator */
-            parent_locator?: string | null;
-            /** Position */
-            position?: number | null;
-            problem?: components["schemas"]["ResolvedProblem"] | null;
-            schedule?: components["schemas"]["NodeSchedule"] | null;
-            /** Title */
-            title?: string | null;
-            /** Video Url */
-            video_url?: string | null;
-        };
-        /**
-         * CourseIdentity
-         * @description The three parts that identify a course in the LMS, given by the author.
-         *
-         *     Attributes:
-         *         org: The organization that runs the course.
-         *         number: The course's number.
-         *         run: The course's run.
-         */
-        CourseIdentity: {
-            /**
-             * Number
-             * @description The course number, as the author gave it.
-             */
-            number: string;
-            /**
-             * Org
-             * @description The organization, as the author gave it.
-             */
-            org: string;
-            /**
-             * Run
-             * @description The course run, as the author gave it.
-             */
-            run: string;
-        };
-        /**
-         * CourseNodeKind
-         * @description The kind of course part a change touches.
-         * @enum {string}
-         */
-        CourseNodeKind: "section" | "subsection" | "unit" | "text" | "video" | "problem" | "course_details" | "grading_policy";
-        /**
-         * CourseOutline
-         * @description The course an agent proposes to build, written as references to the storyboards.
-         *
-         *     Attributes:
-         *         writer: The name of the publishing plugin, such as `openedx`.
-         *         identity: The course's identity, when the author gave it.
-         *         storyboard_revisions: The storyboard revisions the outline was written from, in attachment order.
-         *         settings: The course's own details.
-         *         grading: The grading policy, when the storyboards give one.
-         *         sections: The course's sections, in order.
-         *         instructions: The storyboard elements that instruct Sparkth.
-         *         flags: What needs the author's attention.
-         *         author_time_zone: The IANA name of the author's time zone, set from the author's request and never by the agent.
-         */
-        CourseOutline: {
-            /**
-             * Flags
-             * @description What needs the author's attention.
-             * @default []
-             */
-            flags: components["schemas"]["StoryboardFlag"][];
-            /** @description The grading policy, when the storyboards give one. */
-            grading?: components["schemas"]["GradingPolicy"] | null;
-            /** @description The course identity, only as the author gave it. */
-            identity?: components["schemas"]["CourseIdentity"] | null;
-            /**
-             * Instructions
-             * @description The elements that instruct Sparkth.
-             * @default []
-             */
-            instructions: components["schemas"]["Instruction"][];
-            /**
-             * Sections
-             * @description The course's sections, in order.
-             */
-            sections: components["schemas"]["Section"][];
-            /** @description The course's own details. */
-            settings: components["schemas"]["CourseSettings"];
-            /**
-             * Storyboard Revisions
-             * @description The revision of each storyboard read, in the order the storyboards were attached.
-             */
-            storyboard_revisions: components["schemas"]["StoryboardRevision"][];
-            /**
-             * Writer
-             * @description The name of the plugin that publishes the course, such as 'openedx'.
-             */
-            writer: string;
-        };
-        /**
-         * CoursePacing
-         * @description Whether learners move through a course at their own pace or at the instructor's.
-         * @enum {string}
-         */
-        CoursePacing: "self_paced" | "instructor_paced";
-        /**
-         * CourseSettings
-         * @description The course's own details.
-         *
-         *     Attributes:
-         *         title: The element holding the course title.
-         *         start: When the course starts.
-         *         end: When the course ends.
-         *         enrollment_start: When enrollment opens.
-         *         enrollment_end: When enrollment closes.
-         *         short_description: The elements holding the short description.
-         *         overview: The elements holding the overview.
-         *         effort: The effort the course asks of a learner.
-         *         language: The language of the course.
-         *         pacing: How learners pace the course.
-         */
-        CourseSettings: {
-            /** @description The effort the course asks, as the source writes it. */
-            effort?: components["schemas"]["CitedText"] | null;
-            /** @description When the course ends. */
-            end?: components["schemas"]["CitedDate"] | null;
-            /** @description When enrollment closes. */
-            enrollment_end?: components["schemas"]["CitedDate"] | null;
-            /** @description When enrollment opens. */
-            enrollment_start?: components["schemas"]["CitedDate"] | null;
-            /** @description The course language, as the source writes it. */
-            language?: components["schemas"]["CitedText"] | null;
-            /**
-             * Overview
-             * @description The elements of the course overview.
-             * @default []
-             */
-            overview: components["schemas"]["ElementReference"][];
-            /** @description Whether the course is self or instructor paced. */
-            pacing?: components["schemas"]["CitedPacing"] | null;
-            /**
-             * Short Description
-             * @description The elements of the short description.
-             * @default []
-             */
-            short_description: components["schemas"]["ElementReference"][];
-            /** @description When the course starts. */
-            start?: components["schemas"]["CitedDate"] | null;
-            /** @description The element holding the course title. */
-            title: components["schemas"]["ElementReference"];
-        };
-        /**
          * DisplayInfo
          * @description The human-facing identity of a plugin, shown in settings and catalogs.
          */
@@ -3150,40 +2779,6 @@ export interface components {
          * @enum {string}
          */
         DocumentStatus: "queued" | "processing" | "ready" | "failed";
-        /**
-         * DragAndDropItem
-         * @description An item a learner drags in a drag and drop problem.
-         *
-         *     Attributes:
-         *         text: The element holding the item's text.
-         *         zone_keys: The keys of the zones the item belongs in.
-         */
-        DragAndDropItem: {
-            /** @description The element holding the item's text. */
-            text: components["schemas"]["ElementReference"];
-            /**
-             * Zone Keys
-             * @description The keys of the zones this item belongs in.
-             */
-            zone_keys: string[];
-        };
-        /**
-         * DragAndDropZone
-         * @description A place a drag and drop problem lets a learner drop items on.
-         *
-         *     Attributes:
-         *         key: The zone's key, unique in the problem.
-         *         title: The element holding the zone's title.
-         */
-        DragAndDropZone: {
-            /**
-             * Key
-             * @description A key for the zone, unique in the problem.
-             */
-            key: string;
-            /** @description The element holding the zone's title. */
-            title: components["schemas"]["ElementReference"];
-        };
         /**
          * DriveBrowseItem
          * @description Item in Drive browser (folder or file).
@@ -3458,40 +3053,6 @@ export interface components {
             /** Expires At */
             expires_at?: string | null;
         };
-        /**
-         * GradeCutoff
-         * @description The lowest grade that earns a label.
-         *
-         *     Attributes:
-         *         label: The grade's label, such as 'Pass'.
-         *         minimum: The lowest percentage that earns the label.
-         */
-        GradeCutoff: {
-            /** @description The grade's label, such as 'Pass'. */
-            label: components["schemas"]["CitedText"];
-            /** @description The lowest percentage that earns the label. */
-            minimum: components["schemas"]["CitedNumber"];
-        };
-        /**
-         * GradingPolicy
-         * @description How the course is graded.
-         *
-         *     Attributes:
-         *         assignment_types: The kinds of graded work.
-         *         cutoffs: The grade cutoffs.
-         */
-        GradingPolicy: {
-            /**
-             * Assignment Types
-             * @description The kinds of graded work.
-             */
-            assignment_types: components["schemas"]["AssignmentType"][];
-            /**
-             * Cutoffs
-             * @description The grade cutoffs.
-             */
-            cutoffs: components["schemas"]["GradeCutoff"][];
-        };
         /** GroupCreate */
         GroupCreate: {
             /** Description */
@@ -3640,26 +3201,6 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
-        /**
-         * Instruction
-         * @description A storyboard element that tells Sparkth what to do instead of being course content.
-         *
-         *     Attributes:
-         *         element_id: The id of the instruction element.
-         *         instructs: What the element tells Sparkth to do, in the agent's words.
-         */
-        Instruction: {
-            /**
-             * Element Id
-             * @description The id of the element that holds the instruction.
-             */
-            element_id: string;
-            /**
-             * Instructs
-             * @description What the element tells Sparkth to do, in your words.
-             */
-            instructs: string;
-        };
         /** LLMConfigCreate */
         LLMConfigCreate: {
             /** Api Key */
@@ -3803,64 +3344,6 @@ export interface components {
             tokens_used: number | null;
             /** Tool Calls */
             tool_calls?: components["schemas"]["PersistedToolCall"][] | null;
-        };
-        /**
-         * NodeSchedule
-         * @description The release, due date and grading of a section or subsection.
-         *
-         *     Attributes:
-         *         start: When the node is released.
-         *         due: When the node is due.
-         *         graded_as: The assignment type the node counts as.
-         */
-        NodeSchedule: {
-            due?: components["schemas"]["SourcedDate"] | null;
-            graded_as?: components["schemas"]["SourcedText"] | null;
-            start?: components["schemas"]["SourcedDate"] | null;
-        };
-        /**
-         * OpenResponseSpec
-         * @description An open response assignment: what learners submit, how it is scored and who assesses it.
-         *
-         *     - At least one of the text response and the file upload response is given.
-         *     - With no text response the file upload is required, and with no file upload the text response is required.
-         *     - File types belong only to a file upload response.
-         *     - Each step kind is used once, and a staff step is last.
-         *
-         *     Attributes:
-         *         text_response: Whether learners write a text response.
-         *         file_upload_response: Whether learners upload a file.
-         *         file_types: The file types a learner may upload, as the storyboard writes them.
-         *         criteria: What a response is assessed on, at least one.
-         *         steps: How the response is assessed, in order, at least one.
-         *         submission_start: When submissions open.
-         *         submission_due: When submissions close.
-         */
-        OpenResponseSpec: {
-            /**
-             * Criteria
-             * @description What a response is assessed on, at least one.
-             */
-            criteria: components["schemas"]["RubricCriterion"][];
-            /**
-             * File Types
-             * @description Only with a file upload response: the file types a learner may upload.
-             * @default []
-             */
-            file_types: components["schemas"]["CitedText"][];
-            /** @description Whether learners upload a file. Leave out when they do not. */
-            file_upload_response?: components["schemas"]["CitedRequirement"] | null;
-            /**
-             * Steps
-             * @description How the response is assessed, in order. One step of each kind, and a staff step last.
-             */
-            steps: components["schemas"]["AssessmentStep"][];
-            /** @description When submissions close, if stated. */
-            submission_due?: components["schemas"]["CitedDate"] | null;
-            /** @description When submissions open, if stated. */
-            submission_start?: components["schemas"]["CitedDate"] | null;
-            /** @description Whether learners write a text response. Leave out when they do not. */
-            text_response?: components["schemas"]["CitedRequirement"] | null;
         };
         /** PaginatedResponse[DriveFileResponse] */
         PaginatedResponse_DriveFileResponse_: {
@@ -4142,163 +3625,6 @@ export interface components {
          * @enum {string}
          */
         PreviewLevel: "play" | "edit";
-        /**
-         * ProblemAnswer
-         * @description A correct answer of a text or numerical input problem.
-         *
-         *     Attributes:
-         *         text: The element holding the answer, as the storyboard writes it.
-         */
-        ProblemAnswer: {
-            /** @description The element holding a correct answer, as the storyboard writes it. */
-            text: components["schemas"]["ElementReference"];
-        };
-        /**
-         * ProblemComponent
-         * @description A problem component.
-         *
-         *     Attributes:
-         *         type: Always `problem`.
-         *         problem: The problem's parts.
-         */
-        ProblemComponent: {
-            /**
-             * Instruction Id
-             * @description The id of the instruction element that asks for this node's reuse or order.
-             */
-            instruction_id?: string | null;
-            /**
-             * Key
-             * @description A key for this node, unique in the whole outline.
-             */
-            key: string;
-            /**
-             * Placeholder Title
-             * @description Only when the storyboard gives no title: a short title. The check flags it.
-             */
-            placeholder_title?: string | null;
-            /** @description The problem's parts. */
-            problem: components["schemas"]["ProblemSpec"];
-            /** @description The element holding this node's title. */
-            title?: components["schemas"]["ElementReference"] | null;
-            /**
-             * @description Always 'problem'. (enum property replaced by openapi-typescript)
-             * @enum {string}
-             */
-            type: "problem";
-        };
-        /**
-         * ProblemKind
-         * @description The kind of problem a course asks a learner to answer.
-         * @enum {string}
-         */
-        ProblemKind: "single_select" | "multiple_select" | "dropdown" | "text_input" | "numerical_input" | "drag_and_drop" | "open_response";
-        /**
-         * ProblemOption
-         * @description One choice of a select or dropdown problem.
-         *
-         *     Attributes:
-         *         text: The element holding the choice's text.
-         *         correct: Whether the choice is a correct answer.
-         *         correct_source: The element that says the choice is correct, or None.
-         *         feedback: The elements holding the feedback shown for the choice.
-         */
-        ProblemOption: {
-            /**
-             * Correct
-             * @description Whether the storyboard marks this choice as correct.
-             */
-            correct: boolean;
-            /** @description Required when correct: the element that says this option is correct (it may be the option's own element). */
-            correct_source?: components["schemas"]["ElementReference"] | null;
-            /**
-             * Feedback
-             * @description The elements holding this choice's feedback.
-             * @default []
-             */
-            feedback: components["schemas"]["ElementReference"][];
-            /** @description The element holding the choice's text. */
-            text: components["schemas"]["ElementReference"];
-        };
-        /**
-         * ProblemSpec
-         * @description A problem described by references to the storyboard elements that hold its parts.
-         *
-         *     - Options belong only to select and dropdown problems.
-         *     - Answers belong only to text and numerical input problems; a tolerance only to numerical ones.
-         *     - Zones and items belong only to drag and drop problems, and each item names zones of the problem.
-         *     - An open response belongs only to open response problems, which have none of the other parts.
-         *
-         *     Attributes:
-         *         kind: The kind of problem.
-         *         stem: The elements holding the question.
-         *         options: The choices of a select or dropdown problem.
-         *         answers: The correct answers of a text or numerical input problem.
-         *         tolerance: How far a numerical answer may be from a correct one.
-         *         zones: The zones of a drag and drop problem.
-         *         items: The items of a drag and drop problem.
-         *         open_response: The assessment of an open response problem.
-         *         hints: The elements holding the hints.
-         *         explanation: The elements holding the explanation shown with the answer.
-         *         weight: The problem's weight.
-         *         attempts: How many attempts a learner has.
-         *         show_answer: When the problem shows its answer.
-         */
-        ProblemSpec: {
-            /**
-             * Answers
-             * @description Only for text_input and numerical_input: the correct answers.
-             * @default []
-             */
-            answers: components["schemas"]["ProblemAnswer"][];
-            /** @description How many attempts a learner has, when the storyboard gives it. */
-            attempts?: components["schemas"]["CitedNumber"] | null;
-            /**
-             * Explanation
-             * @description The elements holding the explanation shown with the answer.
-             * @default []
-             */
-            explanation: components["schemas"]["ElementReference"][];
-            /**
-             * Hints
-             * @description The elements holding the hints.
-             * @default []
-             */
-            hints: components["schemas"]["ElementReference"][];
-            /**
-             * Items
-             * @description Only for drag_and_drop: the items.
-             * @default []
-             */
-            items: components["schemas"]["DragAndDropItem"][];
-            /** @description The kind of problem. */
-            kind: components["schemas"]["ProblemKind"];
-            /** @description Required for open_response and only for it: what learners submit, the rubric and who assesses. An open_response problem has no options, answers, tolerance, zones, items, hints, explanation, weight, attempts or show_answer. */
-            open_response?: components["schemas"]["OpenResponseSpec"] | null;
-            /**
-             * Options
-             * @description Only for single_select, multiple_select and dropdown: the choices.
-             * @default []
-             */
-            options: components["schemas"]["ProblemOption"][];
-            /** @description When the problem shows its answer, when the storyboard says so. */
-            show_answer?: components["schemas"]["CitedShowAnswer"] | null;
-            /**
-             * Stem
-             * @description The elements holding the question.
-             */
-            stem: components["schemas"]["ElementReference"][];
-            /** @description Only for numerical_input: how far an answer may be from a correct one. */
-            tolerance?: components["schemas"]["CitedText"] | null;
-            /** @description The problem's weight, when the storyboard gives it. */
-            weight?: components["schemas"]["CitedNumber"] | null;
-            /**
-             * Zones
-             * @description Only for drag_and_drop: the zones.
-             * @default []
-             */
-            zones: components["schemas"]["DragAndDropZone"][];
-        };
         /** ProviderCatalogResponse */
         ProviderCatalogResponse: {
             /** Default Model */
@@ -4339,302 +3665,6 @@ export interface components {
              */
             email: string;
         };
-        /**
-         * ResolvedAnswer
-         * @description A correct answer of an input problem, copied from the storyboard.
-         *
-         *     Attributes:
-         *         text: The answer as the storyboard writes it.
-         */
-        ResolvedAnswer: {
-            /** Text */
-            text: string;
-        };
-        /**
-         * ResolvedAssessmentStep
-         * @description One way an open response is assessed.
-         *
-         *     Attributes:
-         *         kind: Who assesses the response.
-         *         must_grade: How many responses of others a learner assesses, for a peer step.
-         *         must_be_graded_by: How many peers assess a learner's response, for a peer step.
-         *         start: When the step opens.
-         *         due: When the step is due.
-         */
-        ResolvedAssessmentStep: {
-            due?: components["schemas"]["SourcedDate"] | null;
-            kind: components["schemas"]["AssessmentStepKind"];
-            /** Must Be Graded By */
-            must_be_graded_by?: number | null;
-            /** Must Grade */
-            must_grade?: number | null;
-            start?: components["schemas"]["SourcedDate"] | null;
-        };
-        /**
-         * ResolvedAssignmentType
-         * @description A kind of graded work and its share of the grade.
-         *
-         *     Attributes:
-         *         name: The assignment type's name.
-         *         weight: The share of the final grade, in percent.
-         *         weight_source_text: The storyboard text that states the weight, or None.
-         *         drop_count: How many of the lowest scores are dropped.
-         *         graded_count: How many subsections the course grades as this type, or None when the writer counts the
-         *             subsections it is given.
-         */
-        ResolvedAssignmentType: {
-            /**
-             * Drop Count
-             * @default 0
-             */
-            drop_count: number;
-            /** Graded Count */
-            graded_count?: number | null;
-            /** Name */
-            name: string;
-            /** Weight */
-            weight: number;
-            /** Weight Source Text */
-            weight_source_text?: string | null;
-        };
-        /**
-         * ResolvedCourseDetails
-         * @description The course's own details with their texts copied from the storyboard.
-         *
-         *     Attributes:
-         *         start: When the course starts.
-         *         end: When the course ends.
-         *         enrollment_start: When enrollment opens.
-         *         enrollment_end: When enrollment closes.
-         *         short_description: The short description's text.
-         *         overview_html: The overview's HTML.
-         *         effort: The effort the course asks of a learner.
-         *         language: The language of the course.
-         *         pacing: How learners pace the course.
-         *         pacing_source_text: The storyboard text that states the pacing, or None.
-         */
-        ResolvedCourseDetails: {
-            effort?: components["schemas"]["SourcedText"] | null;
-            end?: components["schemas"]["SourcedDate"] | null;
-            enrollment_end?: components["schemas"]["SourcedDate"] | null;
-            enrollment_start?: components["schemas"]["SourcedDate"] | null;
-            language?: components["schemas"]["SourcedText"] | null;
-            /** Overview Html */
-            overview_html?: string | null;
-            pacing?: components["schemas"]["CoursePacing"] | null;
-            /** Pacing Source Text */
-            pacing_source_text?: string | null;
-            /** Short Description */
-            short_description?: string | null;
-            start?: components["schemas"]["SourcedDate"] | null;
-        };
-        /**
-         * ResolvedGradeCutoff
-         * @description The lowest grade that earns a label.
-         *
-         *     Attributes:
-         *         label: The grade's label.
-         *         minimum: The lowest percentage that earns the label.
-         *         minimum_source_text: The storyboard text that states the minimum, or None.
-         */
-        ResolvedGradeCutoff: {
-            /** Label */
-            label: string;
-            /** Minimum */
-            minimum: number;
-            /** Minimum Source Text */
-            minimum_source_text?: string | null;
-        };
-        /**
-         * ResolvedGradingPolicy
-         * @description How the course is graded, with its texts copied from the storyboard.
-         *
-         *     Attributes:
-         *         assignment_types: The kinds of graded work.
-         *         cutoffs: The grade cutoffs.
-         */
-        ResolvedGradingPolicy: {
-            /** Assignment Types */
-            assignment_types: components["schemas"]["ResolvedAssignmentType"][];
-            /** Cutoffs */
-            cutoffs: components["schemas"]["ResolvedGradeCutoff"][];
-        };
-        /**
-         * ResolvedItem
-         * @description A drag and drop item, with its text copied from the storyboard.
-         *
-         *     Attributes:
-         *         text: The item's text.
-         *         zone_keys: The keys of the zones the item belongs in.
-         */
-        ResolvedItem: {
-            /** Text */
-            text: string;
-            /** Zone Keys */
-            zone_keys: string[];
-        };
-        /**
-         * ResolvedOpenResponse
-         * @description An open response with every part copied from the storyboard.
-         *
-         *     Attributes:
-         *         text_response: Whether learners write a text response, or None when they do not.
-         *         file_upload_response: Whether learners upload a file, or None when they do not.
-         *         file_types: The file types a learner may upload.
-         *         criteria: What a response is assessed on.
-         *         steps: How the response is assessed, in order.
-         *         submission_start: When submissions open.
-         *         submission_due: When submissions close.
-         */
-        ResolvedOpenResponse: {
-            /** Criteria */
-            criteria: components["schemas"]["ResolvedRubricCriterion"][];
-            /** File Types */
-            file_types: string[];
-            file_upload_response: components["schemas"]["ResponseRequirement"] | null;
-            /** Steps */
-            steps: components["schemas"]["ResolvedAssessmentStep"][];
-            submission_due?: components["schemas"]["SourcedDate"] | null;
-            submission_start?: components["schemas"]["SourcedDate"] | null;
-            text_response: components["schemas"]["ResponseRequirement"] | null;
-        };
-        /**
-         * ResolvedOption
-         * @description A choice of a select or dropdown problem, with its text copied from the storyboard.
-         *
-         *     Attributes:
-         *         text: The choice's plain text.
-         *         html: The choice's HTML.
-         *         correct: Whether the choice is correct.
-         *         correct_source_text: The storyboard text that says the choice is correct, or None.
-         *         feedback_html: The HTML of the choice's feedback, or None.
-         */
-        ResolvedOption: {
-            /** Correct */
-            correct: boolean;
-            /** Correct Source Text */
-            correct_source_text?: string | null;
-            /** Feedback Html */
-            feedback_html?: string | null;
-            /** Html */
-            html: string;
-            /** Text */
-            text: string;
-        };
-        /**
-         * ResolvedProblem
-         * @description A problem with every part copied from the storyboard.
-         *
-         *     Attributes:
-         *         kind: The kind of problem.
-         *         stem_html: The question's HTML.
-         *         options: The choices of a select or dropdown problem.
-         *         answers: The correct answers of an input problem.
-         *         tolerance: How far a numerical answer may be from a correct one.
-         *         tolerance_source_text: The storyboard text that states the tolerance, or None.
-         *         zones: The zones of a drag and drop problem.
-         *         items: The items of a drag and drop problem.
-         *         open_response: The assessment of an open response problem.
-         *         hints_html: The HTML of each hint.
-         *         explanation_html: The HTML of the explanation, or None.
-         *         weight: The problem's weight.
-         *         attempts: How many attempts a learner has.
-         *         show_answer: When the problem shows its answer.
-         */
-        ResolvedProblem: {
-            /**
-             * Answers
-             * @default []
-             */
-            answers: components["schemas"]["ResolvedAnswer"][];
-            attempts?: components["schemas"]["SourcedNumber"] | null;
-            /** Explanation Html */
-            explanation_html?: string | null;
-            /**
-             * Hints Html
-             * @default []
-             */
-            hints_html: string[];
-            /**
-             * Items
-             * @default []
-             */
-            items: components["schemas"]["ResolvedItem"][];
-            kind: components["schemas"]["ProblemKind"];
-            open_response?: components["schemas"]["ResolvedOpenResponse"] | null;
-            /**
-             * Options
-             * @default []
-             */
-            options: components["schemas"]["ResolvedOption"][];
-            show_answer?: components["schemas"]["ShowAnswerRule"] | null;
-            /** Stem Html */
-            stem_html: string;
-            /** Tolerance */
-            tolerance?: string | null;
-            /** Tolerance Source Text */
-            tolerance_source_text?: string | null;
-            weight?: components["schemas"]["SourcedNumber"] | null;
-            /**
-             * Zones
-             * @default []
-             */
-            zones: components["schemas"]["ResolvedZone"][];
-        };
-        /**
-         * ResolvedRubricCriterion
-         * @description A rubric criterion, with its texts copied from the storyboard.
-         *
-         *     Attributes:
-         *         label: The criterion's name.
-         *         prompt: What the criterion asks about, or an empty string when the storyboard gives none.
-         *         options: The levels a response can earn.
-         */
-        ResolvedRubricCriterion: {
-            /** Label */
-            label: string;
-            /** Options */
-            options: components["schemas"]["ResolvedRubricOption"][];
-            /** Prompt */
-            prompt: string;
-        };
-        /**
-         * ResolvedRubricOption
-         * @description A level of a rubric criterion, with its texts copied from the storyboard.
-         *
-         *     Attributes:
-         *         label: The option's name.
-         *         points: The points the option earns.
-         *         explanation: The option's explanation, or an empty string when the storyboard gives none.
-         */
-        ResolvedRubricOption: {
-            /** Explanation */
-            explanation: string;
-            /** Label */
-            label: string;
-            /** Points */
-            points: number;
-        };
-        /**
-         * ResolvedZone
-         * @description A drag and drop zone, with its title copied from the storyboard.
-         *
-         *     Attributes:
-         *         key: The zone's key.
-         *         title: The zone's title.
-         */
-        ResolvedZone: {
-            /** Key */
-            key: string;
-            /** Title */
-            title: string;
-        };
-        /**
-         * ResponseRequirement
-         * @description Whether a learner must give a kind of response to an open response.
-         * @enum {string}
-         */
-        ResponseRequirement: "required" | "optional";
         /**
          * ReviewGroup
          * @description The review-later flags of the course settings or of one module.
@@ -4751,85 +3781,6 @@ export interface components {
             /** Name */
             name?: string | null;
         };
-        /**
-         * RubricCriterion
-         * @description One thing a response is assessed on, with the levels it can earn.
-         *
-         *     Attributes:
-         *         label: The element holding the criterion's name.
-         *         prompt: The elements holding what the criterion asks about.
-         *         options: The levels a response can earn, at least one.
-         */
-        RubricCriterion: {
-            /** @description The element holding the criterion's name. */
-            label: components["schemas"]["ElementReference"];
-            /**
-             * Options
-             * @description The levels a response can earn, at least one.
-             */
-            options: components["schemas"]["RubricOption"][];
-            /**
-             * Prompt
-             * @description The elements holding what the criterion asks.
-             * @default []
-             */
-            prompt: components["schemas"]["ElementReference"][];
-        };
-        /**
-         * RubricOption
-         * @description One level of a rubric criterion, with the points it earns.
-         *
-         *     Attributes:
-         *         label: The element holding the option's name.
-         *         points: The points the option earns, a whole number of at least 0.
-         *         explanation: The elements holding what the option means.
-         */
-        RubricOption: {
-            /**
-             * Explanation
-             * @description The elements holding what the option means.
-             * @default []
-             */
-            explanation: components["schemas"]["ElementReference"][];
-            /** @description The element holding the option's name. */
-            label: components["schemas"]["ElementReference"];
-            /** @description The points the option earns, a whole number of at least 0. */
-            points: components["schemas"]["CitedNumber"];
-        };
-        /**
-         * Section
-         * @description A section of the course.
-         *
-         *     Attributes:
-         *         subsections: The section's subsections, in order.
-         *         start: When the section is released.
-         */
-        Section: {
-            /**
-             * Instruction Id
-             * @description The id of the instruction element that asks for this node's reuse or order.
-             */
-            instruction_id?: string | null;
-            /**
-             * Key
-             * @description A key for this node, unique in the whole outline.
-             */
-            key: string;
-            /**
-             * Placeholder Title
-             * @description Only when the storyboard gives no title: a short title. The check flags it.
-             */
-            placeholder_title?: string | null;
-            /** @description When the section is released. */
-            start?: components["schemas"]["CitedDate"] | null;
-            /**
-             * Subsections
-             * @description The section's subsections, in order.
-             */
-            subsections: components["schemas"]["Subsection"][];
-            /** @description The element holding this node's title. */
-            title?: components["schemas"]["ElementReference"] | null;
-        };
         /** SectionRef */
         SectionRef: {
             /**
@@ -4848,12 +3799,6 @@ export interface components {
              */
             subsection?: string | null;
         };
-        /**
-         * ShowAnswerRule
-         * @description When a problem shows its answer to a learner.
-         * @enum {string}
-         */
-        ShowAnswerRule: "always" | "after_attempt" | "after_due" | "after_all_attempts" | "never";
         /**
          * SidebarEntry
          * @description A dashboard sidebar navigation entry pointing at the plugin's frontend page.
@@ -4888,51 +3833,6 @@ export interface components {
             team_id?: string | null;
             /** Team Name */
             team_name?: string | null;
-        };
-        /**
-         * SourcedDate
-         * @description A date and time with the storyboard text it was taken from.
-         *
-         *     Attributes:
-         *         value: The date and time, always with a time zone.
-         *         source_text: The storyboard text that states the date.
-         */
-        SourcedDate: {
-            /** Source Text */
-            source_text: string;
-            /**
-             * Value
-             * Format: date-time
-             */
-            value: string;
-        };
-        /**
-         * SourcedNumber
-         * @description A number with the storyboard text it was taken from.
-         *
-         *     Attributes:
-         *         value: The number.
-         *         source_text: The storyboard text that states the number.
-         */
-        SourcedNumber: {
-            /** Source Text */
-            source_text: string;
-            /** Value */
-            value: number;
-        };
-        /**
-         * SourcedText
-         * @description A text value with the storyboard text it was taken from.
-         *
-         *     Attributes:
-         *         value: The text value.
-         *         source_text: The storyboard text that states the value.
-         */
-        SourcedText: {
-            /** Source Text */
-            source_text: string;
-            /** Value */
-            value: string;
         };
         /**
          * StoryboardFlag
@@ -4999,66 +3899,6 @@ export interface components {
             source?: string | null;
         };
         /**
-         * StoryboardRevision
-         * @description The revision of one storyboard document an outline was written from.
-         *
-         *     Attributes:
-         *         document_id: The id of the attached document.
-         *         revision: The revision of the document that was read.
-         */
-        StoryboardRevision: {
-            /**
-             * Document Id
-             * @description The id of the attached storyboard document.
-             */
-            document_id: number;
-            /**
-             * Revision
-             * @description The revision of the document, as the reading tool returned it.
-             */
-            revision: string;
-        };
-        /**
-         * Subsection
-         * @description A subsection of a section.
-         *
-         *     Attributes:
-         *         units: The subsection's units, in order.
-         *         graded_as: The assignment type the subsection counts as, or None when it is not graded.
-         *         start: When the subsection is released.
-         *         due: When the subsection is due.
-         */
-        Subsection: {
-            /** @description When the subsection is due. */
-            due?: components["schemas"]["CitedDate"] | null;
-            /** @description The name of the assignment type it counts as. */
-            graded_as?: components["schemas"]["CitedText"] | null;
-            /**
-             * Instruction Id
-             * @description The id of the instruction element that asks for this node's reuse or order.
-             */
-            instruction_id?: string | null;
-            /**
-             * Key
-             * @description A key for this node, unique in the whole outline.
-             */
-            key: string;
-            /**
-             * Placeholder Title
-             * @description Only when the storyboard gives no title: a short title. The check flags it.
-             */
-            placeholder_title?: string | null;
-            /** @description When the subsection is released. */
-            start?: components["schemas"]["CitedDate"] | null;
-            /** @description The element holding this node's title. */
-            title?: components["schemas"]["ElementReference"] | null;
-            /**
-             * Units
-             * @description The subsection's units, in order.
-             */
-            units: components["schemas"]["Unit"][];
-        };
-        /**
          * SummaryCount
          * @description A figure's count for a period and for the equal-length period before it.
          */
@@ -5123,43 +3963,6 @@ export interface components {
             /** Sync Status */
             sync_status: string;
         };
-        /**
-         * TextComponent
-         * @description A text component.
-         *
-         *     Attributes:
-         *         type: Always `text`.
-         *         content: The elements whose text the component holds, in order.
-         */
-        TextComponent: {
-            /**
-             * Content
-             * @description The elements whose text the component holds, in order.
-             */
-            content: components["schemas"]["ElementReference"][];
-            /**
-             * Instruction Id
-             * @description The id of the instruction element that asks for this node's reuse or order.
-             */
-            instruction_id?: string | null;
-            /**
-             * Key
-             * @description A key for this node, unique in the whole outline.
-             */
-            key: string;
-            /**
-             * Placeholder Title
-             * @description Only when the storyboard gives no title: a short title. The check flags it.
-             */
-            placeholder_title?: string | null;
-            /** @description The element holding this node's title. */
-            title?: components["schemas"]["ElementReference"] | null;
-            /**
-             * @description Always 'text'. (enum property replaced by openapi-typescript)
-             * @enum {string}
-             */
-            type: "text";
-        };
         /** Token */
         Token: {
             /** Access Token */
@@ -5189,40 +3992,6 @@ export interface components {
          * @enum {string}
          */
         ToolExecutionStatus: "running" | "done" | "failed";
-        /**
-         * Unit
-         * @description A unit of a subsection.
-         *
-         *     Attributes:
-         *         components: The unit's components, in order.
-         *         discussion: The element that asks for a discussion in this unit, when the storyboard asks for one.
-         */
-        Unit: {
-            /**
-             * Components
-             * @description The unit's components, in order.
-             */
-            components: (components["schemas"]["TextComponent"] | components["schemas"]["VideoComponent"] | components["schemas"]["ProblemComponent"])[];
-            /** @description The element that asks for a discussion in this unit, when the storyboard asks for one. */
-            discussion?: components["schemas"]["ElementReference"] | null;
-            /**
-             * Instruction Id
-             * @description The id of the instruction element that asks for this node's reuse or order.
-             */
-            instruction_id?: string | null;
-            /**
-             * Key
-             * @description A key for this node, unique in the whole outline.
-             */
-            key: string;
-            /**
-             * Placeholder Title
-             * @description Only when the storyboard gives no title: a short title. The check flags it.
-             */
-            placeholder_title?: string | null;
-            /** @description The element holding this node's title. */
-            title?: components["schemas"]["ElementReference"] | null;
-        };
         /**
          * UnsettledPart
          * @description One part of the course that was not created, was changed in the LMS or could not be verified.
@@ -5462,40 +4231,6 @@ export interface components {
         VerifyEmailRequest: {
             /** Token */
             token: string;
-        };
-        /**
-         * VideoComponent
-         * @description A video component.
-         *
-         *     Attributes:
-         *         type: Always `video`.
-         *         video: The video link element.
-         */
-        VideoComponent: {
-            /**
-             * Instruction Id
-             * @description The id of the instruction element that asks for this node's reuse or order.
-             */
-            instruction_id?: string | null;
-            /**
-             * Key
-             * @description A key for this node, unique in the whole outline.
-             */
-            key: string;
-            /**
-             * Placeholder Title
-             * @description Only when the storyboard gives no title: a short title. The check flags it.
-             */
-            placeholder_title?: string | null;
-            /** @description The element holding this node's title. */
-            title?: components["schemas"]["ElementReference"] | null;
-            /**
-             * @description Always 'video'. (enum property replaced by openapi-typescript)
-             * @enum {string}
-             */
-            type: "video";
-            /** @description The video link element. */
-            video: components["schemas"]["ElementReference"];
         };
         /**
          * ViewConfig

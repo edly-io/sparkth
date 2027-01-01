@@ -47,8 +47,6 @@ function createSummary(overrides: Partial<ChangeSetPreview> = {}): ChangeSetPrev
     destination_lms: "Open edX",
     course_key: null,
     studio_url: null,
-    decisions: {},
-    block_statuses: {},
     unsettled_parts: [],
     course_title: "Intro to Chess",
     course_run: "2027_T1",
@@ -56,33 +54,6 @@ function createSummary(overrides: Partial<ChangeSetPreview> = {}): ChangeSetPrev
     modules_written: 0,
     questions: [],
     review_groups: [],
-    outline: {
-      writer: "openedx",
-      storyboard_revisions: [],
-      sections: [
-        {
-          key: "s1",
-          title: { element_id: "2.1" },
-          subsections: [
-            {
-              key: "ss1",
-              title: { element_id: "2.2" },
-              units: [{ key: "u1", title: { element_id: "2.3" }, components: [] }],
-            },
-          ],
-        },
-      ],
-      flags: [],
-      instructions: [{ element_id: "5.1", instructs: "Keep the lessons in this order" }],
-      settings: { title: { element_id: "1.1" }, short_description: [], overview: [] },
-    },
-    element_texts: {
-      "2.1": "Opening moves",
-      "2.2": "Basics",
-      "2.3": "Pieces",
-      "5.1": "Please keep the lessons in this order",
-    },
-    changes: [],
     flags: [],
     ...overrides,
   };

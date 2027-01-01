@@ -34,15 +34,15 @@ export async function attachStoryboards(
   }
 }
 
-/** A proposed change set as the author reviews it, with how its blocks stand once it is applied. */
+/** A change set as the course card shows it: the course, how far it is built and what the author must look at. */
 export type ChangeSetPreview = Schema<"ChangeSetPreview">;
 
 /**
- * Loads a proposed change set to preview before the author approves it.
+ * Loads what the course card shows for a change set.
  *
  * @param token The signed-in user's access token.
  * @param changeSetId The change set to load.
- * @returns The change set with its flags, and its course key and block statuses once applied.
+ * @returns The change set's course card fields, and its course key and unsettled parts once applied.
  * @throws Error when the server refuses the request; network failures propagate untouched.
  */
 export async function getChangeSet(token: string, changeSetId: number): Promise<ChangeSetPreview> {
