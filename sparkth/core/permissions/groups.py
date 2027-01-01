@@ -26,9 +26,9 @@ from sparkth.core.permissions.exceptions import (
 )
 from sparkth.core.permissions.models import Group, GroupMembership, GroupRoleAssignment, Role
 from sparkth.core.permissions.role_assignments import (
-    create_grant_audit_snapshot,
-    delete_grants_at_object,
-    record_active_group_grants_removed,
+    create_role_assignment_audit_snapshot,
+    delete_role_assignments_at_object,
+    record_active_group_role_assignments_removed,
 )
 from sparkth.core.permissions.roles import get_role_or_raise, get_role_permissions
 from sparkth.core.permissions.scopes import GROUP, PermissionScope
@@ -187,7 +187,7 @@ async def _delete_group_dependents(group_id: int, session: AsyncSession) -> None
     The group_id foreign keys have no ON DELETE CASCADE, so dependents go before the group itself.
     """
     await _record_active_memberships_removed(group_id, session)
-    await record_active_group_grants_removed(col(GroupRoleAssignment.group_id) == group_id, session)
+    await record_active_group_role_assignments_removed(col(GroupRoleAssignment.group_id) == group_id, session)
     for model in (GroupMembership, GroupRoleAssignment):
         await session.exec(delete(model).where(col(model.group_id) == group_id))
     await session.flush()
@@ -203,7 +203,7 @@ async def delete_group(group_id: int, session: AsyncSession) -> None:
     The group row is locked for the delete so concurrent changes to it wait for it.
     """
     group = await get_group(group_id, session, for_update=True)
-    await delete_grants_at_object(GROUP, str(group_id), session)
+    await delete_role_assignments_at_object(GROUP, str(group_id), session)
     await _delete_group_dependents(group_id, session)
     await session.delete(group)
     await record_event(
@@ -476,7 +476,7 @@ async def _create_bulk_group_role_assignments(
             GroupRoleAssignedAuditEvent(
                 outcome=AuditOutcome.SUCCESS,
                 target=_target(assignment.group_id),
-                change=AuditChange(new=create_grant_audit_snapshot(assignment, role.name)),
+                change=AuditChange(new=create_role_assignment_audit_snapshot(assignment, role.name)),
             ),
         )
     return assignments
@@ -516,7 +516,7 @@ async def revoke_role_from_group(
             GroupRoleRevokedAuditEvent(
                 outcome=AuditOutcome.SUCCESS,
                 target=_target(group_id),
-                change=AuditChange(old=create_grant_audit_snapshot(assignments[0], role_name)),
+                change=AuditChange(old=create_role_assignment_audit_snapshot(assignments[0], role_name)),
             ),
         )
 

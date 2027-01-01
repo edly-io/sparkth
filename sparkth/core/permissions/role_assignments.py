@@ -81,7 +81,7 @@ def validate_plugin_scope_object(permission_scope: PermissionScope, scope_object
         raise PluginNotLoaded(scope_object_id)
 
 
-def create_grant_audit_snapshot(
+def create_role_assignment_audit_snapshot(
     assignment: RoleAssignment | GroupRoleAssignment, role_name: str
 ) -> dict[str, int | str | None]:
     """Build the audit snapshot of a grant: a role given at a scope, to a user or to a group.
@@ -221,7 +221,7 @@ async def _create_bulk_role_assignments(
             RoleAssignedAuditEvent(
                 outcome=AuditOutcome.SUCCESS,
                 target=AuditTarget(type="user", id=str(assignment.user_id)),
-                change=AuditChange(new=create_grant_audit_snapshot(assignment, role.name)),
+                change=AuditChange(new=create_role_assignment_audit_snapshot(assignment, role.name)),
             ),
         )
     return assignments
@@ -276,7 +276,7 @@ async def revoke_role(
             RoleUnassignedAuditEvent(
                 outcome=AuditOutcome.SUCCESS,
                 target=AuditTarget(type="user", id=str(user_id)),
-                change=AuditChange(old=create_grant_audit_snapshot(assignments[0], role_name)),
+                change=AuditChange(old=create_role_assignment_audit_snapshot(assignments[0], role_name)),
             ),
         )
     return len(assignments)
@@ -340,7 +340,7 @@ async def get_role_assignment(assignment_id: int, role_id: int, session: AsyncSe
     return assignment
 
 
-async def record_active_user_grants_removed(match: ColumnElement[bool], session: AsyncSession) -> None:
+async def record_active_user_role_assignments_removed(match: ColumnElement[bool], session: AsyncSession) -> None:
     """Record ``role.unassigned`` for each active user assignment satisfying ``match``."""
     user_rows = await session.exec(
         select(RoleAssignment, Role.name)
@@ -354,12 +354,12 @@ async def record_active_user_grants_removed(match: ColumnElement[bool], session:
             RoleUnassignedAuditEvent(
                 outcome=AuditOutcome.SUCCESS,
                 target=AuditTarget(type="user", id=str(assignment.user_id)),
-                change=AuditChange(old=create_grant_audit_snapshot(assignment, role_name)),
+                change=AuditChange(old=create_role_assignment_audit_snapshot(assignment, role_name)),
             ),
         )
 
 
-async def record_active_group_grants_removed(match: ColumnElement[bool], session: AsyncSession) -> None:
+async def record_active_group_role_assignments_removed(match: ColumnElement[bool], session: AsyncSession) -> None:
     """Record ``group.role_revoked`` for each active group assignment satisfying ``match``."""
     group_rows = await session.exec(
         select(GroupRoleAssignment, Role.name)
@@ -373,12 +373,12 @@ async def record_active_group_grants_removed(match: ColumnElement[bool], session
             GroupRoleRevokedAuditEvent(
                 outcome=AuditOutcome.SUCCESS,
                 target=AuditTarget(type="group", id=str(assignment.group_id)),
-                change=AuditChange(old=create_grant_audit_snapshot(assignment, role_name)),
+                change=AuditChange(old=create_role_assignment_audit_snapshot(assignment, role_name)),
             ),
         )
 
 
-async def delete_grants_at_object(
+async def delete_role_assignments_at_object(
     permission_scope: PermissionScope,
     scope_object_id: str,
     session: AsyncSession,
@@ -397,8 +397,8 @@ async def delete_grants_at_object(
         col(GroupRoleAssignment.scope) == permission_scope.name,
         col(GroupRoleAssignment.scope_object_id) == scope_object_id,
     )
-    await record_active_user_grants_removed(user_match, session)
-    await record_active_group_grants_removed(group_match, session)
+    await record_active_user_role_assignments_removed(user_match, session)
+    await record_active_group_role_assignments_removed(group_match, session)
     await session.exec(delete(RoleAssignment).where(user_match))
     await session.exec(delete(GroupRoleAssignment).where(group_match))
     await session.flush()
@@ -425,21 +425,21 @@ def _get_user_role_assignments() -> Select[Any]:
     )
 
 
-def _is_granted_by_system(permission_grants: Subquery) -> ColumnElement[bool]:
+def _is_assigned_by_system(role_assignments: Subquery) -> ColumnElement[bool]:
     """Say which permission grants are granted by the system.
 
     Args:
-        permission_grants: The grants to test, joined to their role.
+        role_assignments: The grants to test, joined to their role.
 
     Returns:
         A condition true for the default user role at the account's own scope and the plugin user role at global.
     """
     is_own_user_role = and_(
         col(Role.name) == SPARKTH_USER_ROLE,
-        permission_grants.c.scope == USER.name,
-        permission_grants.c.scope_object_id == cast(permission_grants.c.assignee_id, String),
+        role_assignments.c.scope == USER.name,
+        role_assignments.c.scope_object_id == cast(role_assignments.c.assignee_id, String),
     )
-    is_plugin_user_role = and_(col(Role.name) == PLUGIN_USER_ROLE, permission_grants.c.scope == GLOBAL.name)
+    is_plugin_user_role = and_(col(Role.name) == PLUGIN_USER_ROLE, role_assignments.c.scope == GLOBAL.name)
     return or_(is_own_user_role, is_plugin_user_role)
 
 
@@ -492,27 +492,29 @@ def _get_filtered_role_assignments(
     Returns:
         A select with one row per grant: those given to users, and those of groups for each of their members.
     """
-    user_grants = _get_user_role_assignments().add_columns(
+    user_assignments = _get_user_role_assignments().add_columns(
         col(User.username).label("assignee_username"),
         cast(null(), Integer).label("group_id"),
         cast(null(), String).label("group_name"),
     )
-    grants = union_all(user_grants, _get_group_role_assignments()).subquery()
+    assignments = union_all(user_assignments, _get_group_role_assignments()).subquery()
     source = case(
-        (grants.c.group_id.is_not(None), RoleAssignmentSource.ASSIGNED_BY_GROUP.value),
-        (_is_granted_by_system(grants), RoleAssignmentSource.ASSIGNED_BY_SYSTEM.value),
+        (assignments.c.group_id.is_not(None), RoleAssignmentSource.ASSIGNED_BY_GROUP.value),
+        (_is_assigned_by_system(assignments), RoleAssignmentSource.ASSIGNED_BY_SYSTEM.value),
         else_=RoleAssignmentSource.ASSIGNED_BY_USER.value,
     )
-    filtered_assignments: Select[Any] = Select(grants, col(Role.name).label("role_name"), source.label("source")).join(
-        Role, col(Role.id) == grants.c.role_id
-    )
+    filtered_assignments: Select[Any] = Select(
+        assignments, col(Role.name).label("role_name"), source.label("source")
+    ).join(Role, col(Role.id) == assignments.c.role_id)
     if role_ids is not None:
-        filtered_assignments = filtered_assignments.where(grants.c.role_id.in_(role_ids))
+        filtered_assignments = filtered_assignments.where(assignments.c.role_id.in_(role_ids))
     if scopes is not None:
-        filtered_assignments = filtered_assignments.where(grants.c.scope.in_(scopes))
+        filtered_assignments = filtered_assignments.where(assignments.c.scope.in_(scopes))
     if search is not None:
         for word in search.split():
-            filtered_assignments = filtered_assignments.where(grants.c.assignee_name.icontains(word, autoescape=True))
+            filtered_assignments = filtered_assignments.where(
+                assignments.c.assignee_name.icontains(word, autoescape=True)
+            )
     return filtered_assignments
 
 
@@ -532,7 +534,7 @@ def _paginate_role_assignments(role_assignments: Select[Any], limit: int, offset
     rows = role_assignments.subquery()
     # ``rows.c`` gives the columns of the grants. For each assignee, work out: whether every grant is
     # system-granted, the date of their newest other grant, and the position of each grant.
-    is_granted_by_system = rows.c.source == RoleAssignmentSource.ASSIGNED_BY_SYSTEM.value
+    is_assigned_by_system = rows.c.source == RoleAssignmentSource.ASSIGNED_BY_SYSTEM.value
     source_order = case(
         (rows.c.source == RoleAssignmentSource.ASSIGNED_BY_USER.value, 0),
         (rows.c.source == RoleAssignmentSource.ASSIGNED_BY_GROUP.value, 1),
@@ -541,8 +543,8 @@ def _paginate_role_assignments(role_assignments: Select[Any], limit: int, offset
     assignee = rows.c.assignee_id
     rows_with_assignee_details = Select(
         rows,
-        func.min(case((is_granted_by_system, 1), else_=0)).over(partition_by=assignee).label("only_system"),
-        func.max(case((is_granted_by_system, None), else_=rows.c.assigned_at))
+        func.min(case((is_assigned_by_system, 1), else_=0)).over(partition_by=assignee).label("only_system"),
+        func.max(case((is_assigned_by_system, None), else_=rows.c.assigned_at))
         .over(partition_by=assignee)
         .label("newest_assigned_at"),
         func.row_number()
@@ -567,7 +569,7 @@ def _paginate_role_assignments(role_assignments: Select[Any], limit: int, offset
     )
 
 
-def _get_user_or_group_role_grant(row: Row[Any]) -> UserRoleAssignmentSummary | GroupRoleAssignmentSummary:
+def _get_user_or_group_role_assignment_summary(row: Row[Any]) -> UserRoleAssignmentSummary | GroupRoleAssignmentSummary:
     """Build the user or group role grant that one row describes.
 
     Args:
@@ -576,7 +578,7 @@ def _get_user_or_group_role_grant(row: Row[Any]) -> UserRoleAssignmentSummary | 
     Returns:
         A group role grant when the row names a group, else a user role grant.
     """
-    grant: dict[str, Any] = {
+    summary_fields: dict[str, Any] = {
         "id": row.id,
         "assignee_id": row.assignee_id,
         "assignee_name": row.assignee_name,
@@ -589,8 +591,8 @@ def _get_user_or_group_role_grant(row: Row[Any]) -> UserRoleAssignmentSummary | 
         "assigned_at": row.assigned_at,
     }
     if row.group_id is None:
-        return UserRoleAssignmentSummary(**grant)
-    return GroupRoleAssignmentSummary(**grant, group_id=row.group_id, group_name=row.group_name)
+        return UserRoleAssignmentSummary(**summary_fields)
+    return GroupRoleAssignmentSummary(**summary_fields, group_id=row.group_id, group_name=row.group_name)
 
 
 async def get_paginated_user_role_assignments(
@@ -623,6 +625,6 @@ async def get_paginated_user_role_assignments(
     filtered_assignments = _get_filtered_role_assignments(role_ids, scopes, search)
     page = _paginate_role_assignments(filtered_assignments, limit, offset)
     result = (await session.exec(page)).all()
-    assignments = [_get_user_or_group_role_grant(row) for row in result]
+    assignments = [_get_user_or_group_role_assignment_summary(row) for row in result]
     total = result[0].total if result else 0
     return RoleAssignmentsByUserPage(assignments, total)

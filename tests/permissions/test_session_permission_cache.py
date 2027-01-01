@@ -28,7 +28,7 @@ from sparkth.core.permissions.models import (
     RoleAssignment,
     RolePermission,
 )
-from sparkth.core.permissions.role_assignments import assign_role_to_users, delete_grants_at_object
+from sparkth.core.permissions.role_assignments import assign_role_to_users, delete_role_assignments_at_object
 from sparkth.core.permissions.roles import delete_role, update_role_permissions
 from sparkth.core.permissions.types import UserPermissionGrants
 from sparkth.lib.db import session_scope
@@ -464,7 +464,7 @@ async def test_a_check_denies_after_the_role_assignments_at_an_object_are_delete
     async with session_scope() as other:
         assert await can(user, GROUP_READ, GROUP, "group:7", other)
 
-        await delete_grants_at_object(GROUP, "7", other)
+        await delete_role_assignments_at_object(GROUP, "7", other)
 
         assert not await can(user, GROUP_READ, GROUP, "group:7", other)
         await other.commit()

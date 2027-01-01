@@ -44,11 +44,21 @@ from sparkth.lib.users import get_user
 router = APIRouter()
 
 
-def _resolve_grant_scope(scope: str, scope_object_id: str | None) -> PermissionScope:
-    """Return the registered scope kind named ``scope``.
+def _get_assignment_permission_scope_or_raise(scope: str, scope_object_id: str | None) -> PermissionScope:
+    """Get the registered scope named ``scope``, checking that a ``plugin`` scope names a loaded plugin.
 
-    Raises when the kind is unknown, and when it is ``plugin`` and ``scope_object_id`` is not the name
-    of a loaded plugin. Any other kind accepts the object id as given.
+    Any other scope, and a ``plugin`` scope without an object id, accepts the object id as given.
+
+    Args:
+        scope: The name of the scope the role is assigned at.
+        scope_object_id: The id of the object the role is assigned on, or None when it names no object.
+
+    Returns:
+        The registered scope.
+
+    Raises:
+        PermissionScopeNotFound: No scope has that name.
+        PluginNotLoaded: The scope is ``plugin`` and ``scope_object_id`` names no loaded plugin.
     """
     permission_scope = get_permission_scope(scope)
     validate_plugin_scope_object(permission_scope, scope_object_id)
@@ -92,7 +102,7 @@ async def assign_role_to_users(
     user_ids = list(dict.fromkeys(payload.user_ids))
     # ponytail: one lookup per user, capped by the request limit; one batched query if that ceiling rises.
     users = [await get_user(user_id, session) for user_id in user_ids]
-    permission_scope = _resolve_grant_scope(payload.scope, payload.scope_object_id)
+    permission_scope = _get_assignment_permission_scope_or_raise(payload.scope, payload.scope_object_id)
     assignments = await role_assignment_engine.assign_role_to_users(
         role.name, user_ids, permission_scope, payload.scope_object_id, session
     )
@@ -166,7 +176,7 @@ async def assign_role_to_groups(
     group_ids = list(dict.fromkeys(payload.group_ids))
     # ponytail: one lookup per group, capped by the request limit; one batched query if that ceiling rises.
     groups = [await group_engine.get_group(group_id, session) for group_id in group_ids]
-    permission_scope = _resolve_grant_scope(payload.scope, payload.scope_object_id)
+    permission_scope = _get_assignment_permission_scope_or_raise(payload.scope, payload.scope_object_id)
     assignments = await group_engine.assign_role_to_groups(
         role.name, group_ids, permission_scope, payload.scope_object_id, session
     )
