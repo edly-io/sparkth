@@ -40,7 +40,7 @@ from sparkth.plugins.compose.analytics import (
 )
 from sparkth.plugins.compose.analytics.types import AnalyticsAttribution, ServedTurn
 from sparkth.plugins.compose.constants import LLM_PROVIDER_API_ERRORS
-from sparkth.plugins.compose.context import Context
+from sparkth.plugins.compose.context import Context, bind_context
 from sparkth.plugins.compose.context.files import FileContext
 from sparkth.plugins.compose.conversation_title import extract_title_from_messages, schedule_title_generation
 from sparkth.plugins.compose.detached import detach
@@ -777,6 +777,7 @@ async def run_turn(
         )
         messages = assemble_provider_messages(request, conversation_messages, attached_documents)
         planner_setup = await _create_planner_setup(turn, agents, conversation_messages, file_context)
+        bind_context(planner_setup.context)
 
         if request.stream:
             processor = _build_stream_processor(turn, provider, messages, planner_setup)

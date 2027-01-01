@@ -110,8 +110,26 @@ class DocumentContext(ContextSource):
             context_document.sections.append(section.section_ref)
         return list(context_documents.values())
 
+    def get_selected_sections(self, section_selection: SectionSelection) -> list[ContextSection]:
+        """Get the selected sections that are in the context.
+
+        Args:
+            section_selection: The sections a request needs.
+
+        Returns:
+            The sections, oldest first. Empty when none of the selected sections is in the context.
+        """
+        selected = [
+            (document.document_id, section) for document in section_selection.documents for section in document.sections
+        ]
+        return [
+            context_section
+            for context_section in self.sections
+            if (context_section.document_id, context_section.section_ref) in selected
+        ]
+
     def get_selected_sections_summary(self, section_selection: SectionSelection) -> str:
-        """Get a summary of the selected sections in the context, for the planner to read.
+        """Get a summary of the selected sections in the context.
 
         Args:
             section_selection: The sections a request needs.
@@ -120,13 +138,9 @@ class DocumentContext(ContextSource):
             The document name and headings of each selected section in the context, or that none was found,
             followed by why a document could not be read, if given.
         """
-        selected = [
-            (document.document_id, section) for document in section_selection.documents for section in document.sections
-        ]
         lines = [
             f"- {context_section.source_name}: {context_section.headings}"
-            for context_section in self.sections
-            if (context_section.document_id, context_section.section_ref) in selected
+            for context_section in self.get_selected_sections(section_selection)
         ]
         blocks = ["\n".join([SECTIONS_FOUND_HEADING, *lines]) if lines else NO_SECTION_FOUND]
         if section_selection.unavailable:

@@ -93,6 +93,12 @@ SECTIONS_FOUND_HEADING = "Sections found:"
 # Says that a document search found no section.
 NO_SECTION_FOUND = "No section was found for this request."
 
+# What an agent reads when its selection names no document, or none of the sections it names could be added.
+SECTION_SELECTION_FAILED = (
+    "None of the selected sections could be added to the context. Name each document by its id, and give each chapter, "
+    "section and subsection exactly as the document's structure gives them."
+)
+
 # How much of the end of an agent's reply the planner reads, in characters: enough to tell finished work from a
 # question, without carrying whole lessons through every later planner call.
 STEP_RESULT_TAIL_CHARS = 600
