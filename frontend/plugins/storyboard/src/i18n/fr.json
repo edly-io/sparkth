@@ -37,12 +37,16 @@
       "modules": "{count, plural, one {# module} other {# modules}}",
       "progress": "{written} modules sur {count} rédigés",
       "studioLink": "Ouvrir dans Studio",
+      "opensInNewTab": "(s'ouvre dans un nouvel onglet)",
       "questionsTitle": "Sparkth a besoin de vos réponses pour continuer",
       "reviewTitle": "À vérifier plus tard",
       "courseGroup": "Paramètres du cours et pages d'introduction",
       "moduleGroup": "Module {number} : {title}",
       "moduleGroupUntitled": "Module {number}",
       "stale": "Les storyboards ont changé pendant la création du cours. Les modules rédigés jusqu'ici sont dans Studio.",
+      "notCreated": "{count, plural, one {# partie n'a pas été créée : {titles}} other {# parties n'ont pas été créées : {titles}}}",
+      "differs": "{count, plural, one {# partie a été modifiée dans Studio : {titles}} other {# parties ont été modifiées dans Studio : {titles}}}",
+      "notVerified": "{count, plural, one {# partie n'a pas pu être vérifiée : {titles}} other {# parties n'ont pas pu être vérifiées : {titles}}}",
       "loading": "Chargement du cours…",
       "failed": "Le cours n'a pas pu être chargé."
     }

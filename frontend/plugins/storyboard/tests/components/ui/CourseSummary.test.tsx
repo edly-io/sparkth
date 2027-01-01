@@ -16,6 +16,8 @@ const POLL_EVERY_MS = 5_000;
 
 type Question = ChangeSetPreview["questions"][number];
 type ReviewItem = ChangeSetPreview["review_groups"][number]["items"][number];
+type Change = ChangeSetPreview["changes"][number];
+type BlockStatus = ChangeSetPreview["block_statuses"][string];
 
 function createQuestion(message: string): Question {
   return { kind: "missing", severity: "critical", message, references: [] };
@@ -23,6 +25,10 @@ function createQuestion(message: string): Question {
 
 function createItem(message: string, unit: string | null = null): ReviewItem {
   return { unit, message };
+}
+
+function createChange(nodeKey: string, kind: Change["kind"], title: string | null = null): Change {
+  return { action: "add", kind, node_key: nodeKey, title, files: [] };
 }
 
 function createSummary(overrides: Partial<ChangeSetPreview> = {}): ChangeSetPreview {
@@ -151,7 +157,7 @@ describe("CourseSummary", () => {
     );
     renderSummary("Confirm");
 
-    const link = await screen.findByRole("link", { name: "Open in Studio" });
+    const link = await screen.findByRole("link", { name: "Open in Studio (opens in a new tab)" });
     expect(link).toHaveAttribute(
       "href",
       "https://studio.example.com/course/course-v1:Edly+CH101+2027_T1",
@@ -164,10 +170,9 @@ describe("CourseSummary", () => {
     reply(createSummary({ status: "stale", studio_url: "https://studio.example.com/course/c1" }));
     renderSummary("Confirm");
 
-    expect(await screen.findByRole("link", { name: "Open in Studio" })).toHaveAttribute(
-      "href",
-      "https://studio.example.com/course/c1",
-    );
+    expect(
+      await screen.findByRole("link", { name: "Open in Studio (opens in a new tab)" }),
+    ).toHaveAttribute("href", "https://studio.example.com/course/c1");
   });
 
   it("shows no Studio link while the course has no address", async () => {
@@ -175,7 +180,7 @@ describe("CourseSummary", () => {
     renderSummary();
 
     await screen.findByText("3 modules");
-    expect(screen.queryByRole("link", { name: "Open in Studio" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Open in Studio (opens in a new tab)" })).toBeNull();
   });
 
   it("shows no progress before the course is built", async () => {
@@ -261,6 +266,103 @@ describe("CourseSummary", () => {
     renderSummary("Confirm");
 
     expect(await screen.findByText("Unclear date")).toBeInTheDocument();
+  });
+
+  it("names the parts of a partly applied course that were not created, changed or not verified", async () => {
+    reply(
+      createSummary({
+        status: "partly_applied",
+        block_statuses: { u1: "failed", v1: "differs", p1: "not_verified", t1: "applied" },
+        changes: [
+          createChange("u1", "unit", "Pieces"),
+          createChange("v1", "video"),
+          createChange("p1", "problem", "Quiz 1"),
+          createChange("t1", "text", "Welcome"),
+        ],
+      }),
+    );
+    renderSummary("Confirm");
+
+    await screen.findByText("1 part was not created: Pieces");
+    const note = within(screen.getByRole("status"));
+    expect(note.getByText("1 part was not created: Pieces")).toBeInTheDocument();
+    expect(note.getByText("1 part was changed in Studio: video")).toBeInTheDocument();
+    expect(note.getByText("1 part could not be verified: Quiz 1")).toBeInTheDocument();
+    expect(note.queryByText(/Welcome/)).toBeNull();
+  });
+
+  it("counts several parts and lists every title", async () => {
+    reply(
+      createSummary({
+        status: "partly_applied",
+        block_statuses: { u1: "failed", u2: "failed" },
+        changes: [createChange("u1", "unit", "Pieces"), createChange("u2", "unit", "Endgames")],
+      }),
+    );
+    renderSummary("Confirm");
+
+    expect(
+      await screen.findByText("2 parts were not created: Pieces and Endgames"),
+    ).toBeInTheDocument();
+  });
+
+  it.each<[BlockStatus, string]>([
+    ["differs", "1 part was changed in Studio: Pieces"],
+    ["not_verified", "1 part could not be verified: Pieces"],
+    ["failed", "1 part was not created: Pieces"],
+  ])("shows a course with one %s part", async (status, text) => {
+    reply(
+      createSummary({
+        status: "partly_applied",
+        block_statuses: { u1: status },
+        changes: [createChange("u1", "unit", "Pieces")],
+      }),
+    );
+    renderSummary("Confirm");
+
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it("shows no note for an applied course whose every part is verified", async () => {
+    reply(
+      createSummary({
+        status: "applied",
+        modules_written: 3,
+        block_statuses: { u1: "applied", u2: "applied" },
+        changes: [createChange("u1", "unit", "Pieces"), createChange("u2", "unit", "Endgames")],
+      }),
+    );
+    renderSummary("Confirm");
+
+    expect(await screen.findByText("3 of 3 modules written")).toBeInTheDocument();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("names the parts a stale build did not create", async () => {
+    reply(
+      createSummary({
+        status: "stale",
+        block_statuses: { u1: "failed" },
+        changes: [createChange("u1", "unit", "Pieces")],
+      }),
+    );
+    renderSummary("Confirm");
+
+    expect(await screen.findByText("1 part was not created: Pieces")).toBeInTheDocument();
+  });
+
+  it("shows no parts while the course is still being built", async () => {
+    reply(
+      createSummary({
+        status: "building",
+        block_statuses: { u1: "failed" },
+        changes: [createChange("u1", "unit", "Pieces")],
+      }),
+    );
+    renderSummary("Confirm");
+
+    expect(await screen.findByText("Intro to Chess")).toBeInTheDocument();
+    expect(screen.queryByText(/was not created/)).toBeNull();
   });
 
   it("does not list the review-later flags before the course is built", async () => {

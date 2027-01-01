@@ -37,12 +37,16 @@
       "modules": "{count, plural, one {# module} other {# modules}}",
       "progress": "{written} of {count} modules written",
       "studioLink": "Open in Studio",
+      "opensInNewTab": "(opens in a new tab)",
       "questionsTitle": "Sparkth needs your answers to go on",
       "reviewTitle": "To review later",
       "courseGroup": "Course settings and front matter",
       "moduleGroup": "Module {number}: {title}",
       "moduleGroupUntitled": "Module {number}",
       "stale": "The storyboards changed while the course was built. The modules written so far are in Studio.",
+      "notCreated": "{count, plural, one {# part was not created: {titles}} other {# parts were not created: {titles}}}",
+      "differs": "{count, plural, one {# part was changed in Studio: {titles}} other {# parts were changed in Studio: {titles}}}",
+      "notVerified": "{count, plural, one {# part could not be verified: {titles}} other {# parts could not be verified: {titles}}}",
       "loading": "Loading the course…",
       "failed": "The course couldn't be loaded."
     }

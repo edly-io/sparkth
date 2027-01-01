@@ -1,6 +1,6 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -12,6 +12,7 @@ import type { ChangeSetPreview } from "@/plugins/storyboard/src/client";
 
 type ReviewGroup = ChangeSetPreview["review_groups"][number];
 type Status = ChangeSetPreview["status"];
+type BlockStatus = ChangeSetPreview["block_statuses"][string];
 type LoadState =
   | { status: "loading" }
   | { status: "failed" }
@@ -28,6 +29,16 @@ const WRITTEN_STATUSES: Status[] = ["building", "applied", "partly_applied", "st
 
 /** The statuses in which the course stopped being written, so its review-later flags are listed for the author. */
 const REVIEWED_STATUSES: Status[] = ["applied", "partly_applied", "stale"];
+
+/** The block statuses that need the author's attention, each with the text that says how many parts have it. */
+const UNSETTLED_PARTS: {
+  status: BlockStatus;
+  message: "notCreated" | "differs" | "notVerified";
+}[] = [
+  { status: "failed", message: "notCreated" },
+  { status: "differs", message: "differs" },
+  { status: "not_verified", message: "notVerified" },
+];
 
 /**
  * The course a change set builds, as its card shows it.
@@ -135,6 +146,34 @@ function ReviewView({ groups }: { groups: ReviewGroup[] }) {
   );
 }
 
+/**
+ * What did not end as planned once the course was written: the parts that were not created, were changed in
+ * Studio or could not be verified, each named by its title, or by its kind when it has no title.
+ *
+ * Shows nothing when every part was created and verified.
+ */
+function UnsettledPartsView({ summary }: { summary: ChangeSetPreview }) {
+  const t = useTranslations("storyboard.summary");
+  const format = useFormatter();
+  const names = new Map(
+    summary.changes.map((change) => [change.node_key, change.title || change.kind]),
+  );
+  const notes = UNSETTLED_PARTS.map(({ status, message }) => ({
+    message,
+    titles: Object.entries(summary.block_statuses)
+      .filter(([, blockStatus]) => blockStatus === status)
+      .map(([nodeKey]) => names.get(nodeKey) ?? nodeKey),
+  })).filter(({ titles }) => titles.length > 0);
+  if (notes.length === 0) return null;
+  return (
+    <div role="status" className="space-y-1 text-sm text-warning-700 dark:text-warning-300">
+      {notes.map(({ message, titles }) => (
+        <p key={message}>{t(message, { count: titles.length, titles: format.list(titles) })}</p>
+      ))}
+    </div>
+  );
+}
+
 /** The loaded course: its title, destination, run, modules and Studio link, then its questions and review flags. */
 function SummaryBody({ summary }: { summary: ChangeSetPreview }) {
   const t = useTranslations("storyboard.summary");
@@ -154,7 +193,7 @@ function SummaryBody({ summary }: { summary: ChangeSetPreview }) {
             rel="noopener noreferrer"
             className="text-sm underline"
           >
-            {t("studioLink")}
+            {t("studioLink")} <span className="sr-only">{t("opensInNewTab")}</span>
           </a>
         )}
         {written && (
@@ -168,6 +207,7 @@ function SummaryBody({ summary }: { summary: ChangeSetPreview }) {
           {t("stale")}
         </p>
       )}
+      {REVIEWED_STATUSES.includes(summary.status) && <UnsettledPartsView summary={summary} />}
       {summary.questions.length > 0 && <QuestionsView questions={summary.questions} />}
       {reviewed && <ReviewView groups={summary.review_groups} />}
     </div>
@@ -180,8 +220,9 @@ function SummaryBody({ summary }: { summary: ChangeSetPreview }) {
  *
  * Shows the course title, the LMS, the run, the number of modules, a link to the course in Studio once the
  * course exists and, once the course is being written, how many modules are written. Shows the critical
- * questions whenever there are any, and the review-later flags grouped by module once the course is applied,
- * partly applied or stale. Never shows the outline or the instructions.
+ * questions whenever there are any. Once the course is applied, partly applied or stale, it shows the parts
+ * that were not created, were changed in Studio or could not be verified, and the review-later flags grouped
+ * by module. Never shows the outline or the instructions.
  * - While the author's approval is answered and the course is being built, it loads the course again every
  *   few seconds until the build ends. It never loads again for a cancelled or unanswered proposal.
  * - While the change set loads it says so; when it cannot be loaded, or the call names no change set, it says
