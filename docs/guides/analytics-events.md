@@ -1,23 +1,22 @@
 # Analytics events
 
-An analytics event records that something happened in Sparkth, such as a login or a message sent to Compose. The
-**Analytics** pages count these events to show how Sparkth is used. This page explains when to add an event, what it
-may hold and how to record it.
+An analytics event records that something happened in Sparkth, such as a login or a message sent to Compose. This page
+explains when to add an event, what it may hold and how to record it.
 
 ## Terminology
 
-| Term              | Meaning                                                                                                                                                                    |
-|-------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| **Event**         | One row that says something happened, such as one login.                                                                                                                   |
-| **Event type**    | The name of a kind of event. A plugin's starts with the plugin's name, such as `compose.message_sent`. One of core starts with what it is about, such as `user.logged_in`. |
-| **Event schema**  | The class that lists the fields of an event type. It extends `AnalyticsEventSchema`.                                                                                       |
-| **Payload**       | The values of those fields for one event, such as `{"message_length": 42}`.                                                                                                |
-| **Buffer**        | An `AnalyticsEventBuffer`. It holds events in memory until they are written to the database together.                                                                      |
-| **Flush**         | To write the events of a buffer to the database, with `flush()`.                                                                                                           |
-| **Version**       | The number of an event schema. A change to the fields needs a new version.                                                                                                 |
-| **Actor**         | The user who caused the event, stored as their id.                                                                                                                         |
-| **Detached task** | An `asyncio` task that nothing waits for. It runs even when the request fails.                                                                                             |
-| **Explore**       | The page under **Analytics** that can chart any event type.                                                                                                                |
+| Term              | Meaning                                                                                                                                                                        |
+|-------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **Event**         | One row that says something happened, such as one login.                                                                                                                       |
+| **Event type**    | The name of a kind of event. A plugin's starts with the plugin's name, such as `compose.message_sent`. One of core starts with the core module name, such as `user.logged_in`. |
+| **Event schema**  | The class that lists the fields of an event type. It extends `AnalyticsEventSchema`.                                                                                           |
+| **Payload**       | The values of those fields for one event, such as `{"message_length": 42}`.                                                                                                    |
+| **Buffer**        | An `AnalyticsEventBuffer`. It holds events in memory until they are written to the database together.                                                                          |
+| **Flush**         | To write the events of a buffer to the database, with `flush()`.                                                                                                               |
+| **Version**       | The number of an event schema. A change to the fields needs a new version.                                                                                                     |
+| **Actor**         | The user who caused the event, stored as their id.                                                                                                                             |
+| **Detached task** | An `asyncio` task that nothing waits for. It runs even when the request fails.                                                                                                 |
+| **Explore**       | The page under **Analytics** that can chart any event type.                                                                                                                    |
 
 ## Where the code lives
 
@@ -92,17 +91,27 @@ shows how. This page uses its `FooCreated` event.
 
 An event of core is registered in `sparkth/core/analytics/__init__.py` instead, with `ANALYTICS_EVENTS.add_item`.
 
-**2. Record it.** Create the event, add it to a buffer, and flush the buffer in the last background task:
+**2. Record it.** Create the event and add it to a buffer:
 
 ```python
 event_buffer = AnalyticsEventBuffer()
 event_buffer.add(FooCreated(actor_id=str(user.id), title_length=len(foo.title)))
-background_tasks.add_task(event_buffer.flush)
 ```
 
 `AnalyticsEventBuffer` is in `sparkth.lib.analytics`. Each request or task needs a buffer of its own.
 
-**3. Check it.** Do the action in the web app, then open **Analytics** and **Explore**, and pick the event. You need
+**3. Flush the buffer.** Nothing is saved until you do. There are two common ways:
+
+| How                                             | When to use it                                                                              | Why                                                                             |
+|-------------------------------------------------|---------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------|
+| `background_tasks.add_task(event_buffer.flush)` | In a route that returns a response.                                                         | The user gets the response first, and does not wait for the analytics database. |
+| `await event_buffer.flush()`                    | In code that no user waits for, such as a background job, a detached task or a CLI command. | It is simpler, and the events are written before the next line runs.            |
+
+`await event_buffer.flush()` works in a route too, but the response then waits for the analytics database. Do not leave
+out the `await`, or nothing is written. [Choose how to flush the buffer](#choose-how-to-flush-the-buffer) covers the
+other cases, such as a route that raises.
+
+**4. Check it.** Do the action in the web app, then open **Analytics** and **Explore**, and pick the event. You need
 the `analytics.read` and `user.read` permissions, which the `admin` role has.
 
 ### Create the event where it happens
