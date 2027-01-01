@@ -67,7 +67,8 @@ NEVER commit the version bump on the release branch. NEVER create the release br
 
 ## 4. Check the Image
 The push builds the image of the release branch, `ghcr.io/edly-io/sparkth:release-$0`. The run can take a minute to
-appear, so repeat the first command until it lists one. Then wait for the build:
+appear, so repeat the first command until it lists one. Then run the second command, `gh run watch`, in the
+background, because a build takes longer than the default time limit of a command. Still wait for the build to end:
 
 ```bash
 gh run list --workflow docker-publish.yml --branch release/$0 --limit 1 --json databaseId,status,conclusion,url
