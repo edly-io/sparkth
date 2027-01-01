@@ -100,7 +100,7 @@ function AssigneeRows({
           </th>
           {onRevoke && (
             <th scope="col" className="px-4 py-2">
-              <span className="sr-only">{t("actions")}</span>
+              <span className="sr-only">{tList("actions")}</span>
             </th>
           )}
         </tr>

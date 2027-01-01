@@ -47,7 +47,6 @@
       "where": "Où il s'applique",
       "how": "Mode d'attribution",
       "roles": "Rôles",
-      "actions": "Actions",
       "revoke": {
         "button": "Révoquer",
         "label": "Révoquer {role} pour {name}",

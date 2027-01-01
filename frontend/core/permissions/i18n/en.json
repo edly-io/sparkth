@@ -47,7 +47,6 @@
       "where": "Where it applies",
       "how": "How they got it",
       "roles": "Roles",
-      "actions": "Actions",
       "revoke": {
         "button": "Revoke",
         "label": "Revoke {role} from {name}",
