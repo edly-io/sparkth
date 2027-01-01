@@ -196,8 +196,8 @@ async def _delete_group_dependents(group_id: int, session: AsyncSession) -> None
 async def delete_group(group_id: int, session: AsyncSession) -> None:
     """Delete a group together with everything that references it, recording ``group.deleted``.
 
-    Raises GroupNotFound if the group is missing. In one transaction it removes the group's memberships
-    and role assignments (active and revoked) and every role assignment scoped to the group (``group:<id>``).
+    Raises GroupNotFound if the group is missing. In one transaction it removes the group's memberships, the role
+    assignments the group holds (active and revoked), and every role assignment scoped to it (``group:<id>``).
     Before ``group.deleted``, each active removed row records its event: ``group.member_removed`` for a
     membership, ``group.role_revoked`` for a group assignment, ``role.unassigned`` for a user assignment.
     The group row is locked for the delete so concurrent changes to it wait for it.
