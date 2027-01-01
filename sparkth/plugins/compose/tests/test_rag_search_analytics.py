@@ -18,8 +18,9 @@ from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
 
 from sparkth.core.analytics.models import raw_events
 from sparkth.lib.auth import bind_current_user_id
-from sparkth.lib.rag import DocumentSections, SectionRef, SectionSelection
+from sparkth.lib.rag import SectionRef
 from sparkth.plugins.compose.analytics.types import AnalyticsAttribution
+from sparkth.plugins.compose.context.documents.schemas import DocumentSections, SectionSelection
 from sparkth.plugins.compose.detached import join_live_tasks
 from sparkth.plugins.compose.planner import PlannerSetup
 from sparkth.plugins.compose.routes.utils.stream_processor import ComposeStreamProcessor

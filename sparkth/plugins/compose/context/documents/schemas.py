@@ -1,6 +1,21 @@
-"""The attached documents in the context, as saved with a reply."""
+"""The sections selected from the attached documents, and the documents in the context as saved with a reply."""
 
-from sparkth.lib.rag import DocumentSections
+from pydantic import BaseModel, Field
+
+from sparkth.lib.rag import SectionRef
+
+
+class DocumentSections(BaseModel):
+    """The sections selected from one document."""
+
+    document_id: int = Field(description="The document's id.")
+    sections: list[SectionRef] = Field(description="The sections the request needs.")
+
+
+class SectionSelection(BaseModel):
+    """The sections of the attached documents that a request needs."""
+
+    documents: list[DocumentSections] = Field(default_factory=list, description="The documents the request draws on.")
 
 
 class ContextDocument(DocumentSections):

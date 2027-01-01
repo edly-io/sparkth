@@ -34,9 +34,10 @@ from sparkth.lib.encryption import get_encryption_service
 from sparkth.lib.llm import get_provider, small_model_for
 from sparkth.lib.mcp.hooks import Tool
 from sparkth.lib.models import LLMConfig, User
-from sparkth.lib.rag import DocumentSections, SectionRef, SectionSelection
+from sparkth.lib.rag import SectionRef
 from sparkth.lib.settings import get_settings
 from sparkth.lib.testing import FakeRedis, ScriptedChatModel
+from sparkth.plugins.compose.context.documents.schemas import DocumentSections, SectionSelection
 from sparkth.plugins.compose.detached import join_live_tasks
 from sparkth.plugins.compose.lib.constants import REFUSAL_TOOL_NAME
 from sparkth.plugins.compose.models import Conversation, Message

@@ -7,18 +7,11 @@ import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.auth import bind_current_user_id
-from sparkth.lib.rag import (
-    DocumentSections,
-    RetrievedChunk,
-    SectionRef,
-    SectionSelection,
-    bind_readable_document_ids,
-    get_section_chunks,
-)
+from sparkth.lib.rag import RetrievedChunk, SectionRef, bind_readable_document_ids, get_section_chunks
 from sparkth.plugins.compose.constants import NO_SECTION_FOUND, SECTIONS_FOUND_HEADING
 from sparkth.plugins.compose.context import documents
 from sparkth.plugins.compose.context.documents import DocumentContext
-from sparkth.plugins.compose.context.documents.schemas import ContextDocument
+from sparkth.plugins.compose.context.documents.schemas import ContextDocument, DocumentSections, SectionSelection
 from sparkth.plugins.compose.context.documents.types import ContextSection
 from sparkth.plugins.compose.tests.helpers import cap_context_tokens, seed_biology_document
 

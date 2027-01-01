@@ -9,9 +9,9 @@ from langgraph.graph.state import CompiledStateGraph
 
 from sparkth.lib.audit import ToolFailureKind
 from sparkth.lib.audit.events import AuditModelInfo
-from sparkth.lib.rag import SectionSelection
 from sparkth.plugins.compose.constants import MAX_PLAN_STEPS
 from sparkth.plugins.compose.context import Context
+from sparkth.plugins.compose.context.documents.schemas import SectionSelection
 from sparkth.plugins.compose.enums import ApprovalAnswer, StepOutcome
 from sparkth.plugins.compose.lib.hooks import Agent
 

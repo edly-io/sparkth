@@ -3,10 +3,10 @@
 from dataclasses import dataclass, field, replace
 
 from sparkth.lib.llm import count_tokens
-from sparkth.lib.rag import RetrievedChunk, SectionSelection, get_section_chunks
+from sparkth.lib.rag import RetrievedChunk, get_section_chunks
 from sparkth.plugins.compose.config import get_compose_settings
 from sparkth.plugins.compose.constants import NO_SECTION_FOUND, SECTIONS_FOUND_HEADING
-from sparkth.plugins.compose.context.documents.schemas import ContextDocument
+from sparkth.plugins.compose.context.documents.schemas import ContextDocument, SectionSelection
 from sparkth.plugins.compose.context.documents.types import ContextSection
 from sparkth.plugins.compose.context.source import ContextSource
 

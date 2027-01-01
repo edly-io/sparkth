@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from sparkth.lib.rag import SectionSelection
+from sparkth.plugins.compose.context.documents.schemas import SectionSelection
 from sparkth.plugins.compose.enums import StepOutcome, TurnEventType
 from sparkth.plugins.compose.planner.types import AgentProposedCall, ExistingPlan, PlanSnapshot, TurnRouting
 
