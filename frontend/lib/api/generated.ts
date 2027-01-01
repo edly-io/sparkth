@@ -1152,7 +1152,7 @@ export interface paths {
         post?: never;
         /**
          * Delete Group
-         * @description Delete a group with its memberships, its role assignments and those scoped to it. Returns 204 No Content.
+         * @description Delete a group with its memberships, its own role assignments and every role assignment scoped to it.
          */
         delete: operations["delete_group_api_v1_permissions_groups__group_id__delete"];
         options?: never;
