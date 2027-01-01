@@ -15,7 +15,6 @@ from pydantic import BaseModel, Field, create_model
 from sparkth.lib.audit.callbacks import AUDIT_SKIP_TAG
 from sparkth.lib.audit.events import AuditModelInfo
 from sparkth.lib.i18n import gettext
-from sparkth.lib.rag import SectionSelection
 from sparkth.plugins.compose.constants import (
     AGENT_PROPOSED_CALL_METADATA_KEY,
     APPROVED_CALL_METADATA_KEY,
@@ -165,7 +164,7 @@ def _create_agent_runner(
 
     - It reports the agent as answering first, so a turn stopped mid-reply still records who was answering.
     - The graph runs only once the next event is asked for, so a reader that stops there keeps it from starting.
-    - Outside a plan, an agent without a structured reply is told to carry out the request and report its outcome.
+    - Outside a plan, the agent is told to carry out the request and report its outcome.
 
     How the step stands, reported as a ``step_status_updated`` event. The first line that applies wins:
 
@@ -173,19 +172,14 @@ def _create_agent_runner(
     - In progress: a call that the author approved has failed.
     - Failed: another call failed in the reply that proposed a call. Nothing is proposed.
     - In progress: the agent proposed a call, which waits for the author's approval, whatever the agent reported.
-    - Failed: the last tool call failed, or a structured reply is missing.
+    - Failed: the last tool call failed.
     - As the agent reported it, when it did.
-    - Otherwise: finished when the agent gave a structured reply, and in progress when it did not.
+    - Otherwise: in progress.
 
     What happens to the document sections that the agent's tools selected:
 
     - The step failed or was returned to the planner: they are dropped.
     - Otherwise: they are added to ``context``, and each selection is reported as a ``documents_searched`` event.
-
-    What happens to a structured reply:
-
-    - It selects document sections: they are added to ``context``, and the step replies with their summary.
-    - Otherwise: the step has no reply.
 
     What the planner reads:
 
@@ -213,16 +207,15 @@ def _create_agent_runner(
             }
         )
         await go.wait()
-        # Outside a plan, an agent with callbacks is told how to report the outcome, so a finished request
-        # doesn't stay in progress.
-        if step is None and agent.spec.structured_reply is None:
+        # Outside a plan, the agent is told how to report the outcome, so a finished request doesn't stay in progress.
+        if step is None:
             request = PLANNER_DIRECT_REQUEST.format(request=request)
         result = await agent.graph.ainvoke(
             {"messages": create_agent_input(runtime.state["messages"], request)}, context=runtime.context
         )
 
         messages: list[AnyMessage] = result["messages"]
-        outcome = get_step_outcome(messages, agent.spec.structured_reply is not None)
+        outcome = get_step_outcome(messages)
         tool_results = _get_tool_results(messages)
         # When the agent's last tool call failed, the step has failed. This holds even if the agent reported
         # the step finished, because the work could not be carried out.
@@ -235,10 +228,7 @@ def _create_agent_runner(
         if agent_proposed_call and any(TOOL_FAILURE_METADATA_KEY in last.response_metadata for last in last_results):
             agent_proposed_call = None
             tool_failed = True
-        structured = result.get("structured_response")
-        # A step that ends without the structured reply it was to give has nothing for the next step to read.
-        reply_is_missing = agent.spec.structured_reply is not None and structured is None
-        if (tool_failed or reply_is_missing) and outcome is not StepOutcome.RETURNED_TO_PLANNER:
+        if tool_failed and outcome is not StepOutcome.RETURNED_TO_PLANNER:
             outcome = StepOutcome.FAILED
         # A step whose agent proposed a call is in progress. A report of finished or failed made in the same
         # reply does not count, because the change has not been made yet.
@@ -269,12 +259,6 @@ def _create_agent_runner(
 
         # A run that ends on a callback ends on that call's result, after the agent's reply to the author.
         reply: str = next(message for message in reversed(messages) if isinstance(message, AIMessage)).text
-        if agent.spec.structured_reply is not None:
-            reply = ""
-            if isinstance(structured, SectionSelection):
-                await context.documents.add_selected_sections(structured)
-                reply = context.documents.get_selected_sections_summary(structured)
-
         note = f"{STEP_FAILED_NOTE}\n" if outcome is StepOutcome.FAILED else ""
 
         step_result = StepResult(reply, outcome, agent_proposed_call)
@@ -294,7 +278,7 @@ def build_handoff_tool(agent: AgentGraph, context: Context) -> BaseTool:
 
     Args:
         agent: The agent the tool runs.
-        context: The turn's context, which a selection of document sections is added to.
+        context: The turn's context, which the selected document sections are added to.
 
     Returns:
         The tool, named after the agent.

@@ -10,8 +10,6 @@ user or that the user may not use. A plugin registers one agent from its ``__ini
 
 from dataclasses import dataclass, field
 
-from pydantic import BaseModel
-
 from sparkth.lib.hooks import PluginHook
 from sparkth.lib.log import get_logger
 from sparkth.lib.mcp.hooks import MCP_TOOLS, Tool
@@ -28,29 +26,18 @@ logger = get_logger(__name__)
 
 
 @dataclass(frozen=True)
-class AgentStructuredReply:
-    """An agent's reply as data instead of text. The author never reads it.
-
-    Attributes:
-        schema: The shape of the reply.
-    """
-
-    schema: type[BaseModel]
-
-
-@dataclass(frozen=True)
 class Agent:
     """One kind of work Compose hands to a plugin.
 
-    ``name`` identifies the agent (``^[a-z][a-z0-9_]*$``), ``title`` heads its section of the system
-    prompt, ``description`` is what Compose reads to decide a message is the agent's, ``prompt`` is
-    inserted as written, ``status`` is what the author reads while the agent works, marked for
-    translation, and ``tools`` are the tools the agent runs. A tool given only to the agent
-    is seen by no MCP client; one the plugin also gives the MCP server is seen by both. An agent
-    with a ``structured_reply`` replies with data for later steps, which the author never reads.
+    Copies registered by repeated plugin constructions compare equal, because the tools take no part in the comparison.
 
-    A frozen dataclass, so the copies registered by repeated plugin constructions compare equal.
-    Tools take no part in the comparison, so a plugin may build them on each construction.
+    Attributes:
+        name: Identifies the agent (``^[a-z][a-z0-9_]*$``).
+        title: Heads the agent's section of the system prompt.
+        description: What Compose reads to decide a message is the agent's.
+        prompt: The agent's instructions, inserted as written.
+        status: What the author reads while the agent works, marked for translation.
+        tools: The tools the agent runs. An MCP client sees only those the plugin also gives the MCP server.
     """
 
     name: str
@@ -59,7 +46,6 @@ class Agent:
     prompt: str
     status: str
     tools: tuple[Tool, ...] = field(default=(), compare=False)
-    structured_reply: AgentStructuredReply | None = None
 
 
 # One agent per plugin, consumed by the compose plugin. Keyed by plugin instance, so constructing

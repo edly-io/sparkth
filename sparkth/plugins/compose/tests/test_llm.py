@@ -14,15 +14,11 @@ import pytest
 from langchain_core.messages import AIMessage, AIMessageChunk
 from langchain_core.outputs import ChatGenerationChunk
 from pydantic import BaseModel, Field
-from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.i18n import locale_context
-from sparkth.lib.auth import bind_current_user_id
-from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.lib.llm import BaseChatProvider, get_provider
 from sparkth.lib.mcp.exceptions import ToolFailure
 from sparkth.lib.mcp.hooks import Tool
-from sparkth.lib.rag import DocumentChunk, DocumentChunkLink, DocumentSections, SectionRef, SectionSelection
 from sparkth.lib.testing import AddTranslation, ScriptedChatModel
 from sparkth.plugins.compose.constants import (
     MAX_REJECTED_PLANNER_CALLS,
@@ -30,13 +26,10 @@ from sparkth.plugins.compose.constants import (
     PLAN_WAITING_NOTICE,
     REFUSAL_MESSAGE,
     REPORT_STEP_OUTCOME_CALLBACK_NAME,
-    SECTIONS_FOUND_HEADING,
     STEP_NOT_FINISHED_NOTICE,
-    STEP_RESULT_HEADING,
 )
 from sparkth.plugins.compose.enums import StepOutcome
 from sparkth.plugins.compose.lib.constants import DROP_PLAN_TOOL_NAME, REFUSAL_TOOL_NAME, SHOW_PLAN_TOOL_NAME
-from sparkth.plugins.compose.lib.hooks import AgentStructuredReply
 from sparkth.plugins.compose.llm import complete_turn, stream_turn
 from sparkth.plugins.compose.planner import ExistingPlan, PlannedStep, PlannerSetup, TurnRouting
 from sparkth.plugins.compose.planner.types import AgentProposedCall
@@ -453,7 +446,7 @@ async def _answered_by(planner: PlannerSetup, provider: BaseChatProvider, stream
 
 
 def _calling(name: str, args: dict[str, Any], call_id: str = "c1") -> AIMessage:
-    """A planner reply calling the tool ``name``."""
+    """A reply calling the tool ``name``."""
     return AIMessage("", tool_calls=[{"name": name, "args": args, "id": call_id}])
 
 
@@ -490,70 +483,16 @@ async def test_the_turn_says_who_answered_it(
     assert await _answered_by(_planner_replying(*replies), provider, stream) == expected
 
 
-class _Picked(BaseModel):
-    """The sections an agent picked."""
-
-    sections: list[str]
-
-
-# An agent whose reply is the sections it picked, as data.
-PICKING_AGENT = replace(STUB_AGENT, structured_reply=AgentStructuredReply(_Picked))
-
-
-# An agent whose reply is a real SectionSelection, which Compose adds to the context.
-SELECTING_AGENT = replace(STUB_AGENT, structured_reply=AgentStructuredReply(SectionSelection))
-
-
-def _selecting(section_selection: SectionSelection, text: str = "") -> AIMessage:
-    """An agent reply giving its structured response, the sections it selected."""
-    return AIMessage(
-        text, tool_calls=[{"name": "SectionSelection", "args": section_selection.model_dump(), "id": "selected"}]
-    )
-
-
 @pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
-async def test_selected_sections_never_show_and_the_planner_reads_them_in_the_context(
-    stream: bool, session: AsyncSession, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    bind_current_user_id(1)
-    session.add(Document(id=7, user_id=1, name="Biology.pdf", status=DocumentStatus.READY))
-    session.add(DocumentChunk(id=1, source_name="Biology.pdf", chapter="Cells", content="Cells divide."))
-    session.add(DocumentChunkLink(document_id=7, chunk_id=1))
-    await session.commit()
-    section_selection = SectionSelection(
-        documents=[DocumentSections(document_id=7, sections=[SectionRef(chapter="Cells")])]
-    )
-    provider = _provider(
-        ScriptedChatModel(messages=iter([_selecting(section_selection, text="Looking.")])), monkeypatch
-    )
-    planner_model = RecordingChatModel(
-        messages=iter([_calling(SELECTING_AGENT.name, {"request": "Find it"}), AIMessage("Found one section.")]),
-        disable_streaming=True,
-    )
-    planner = PlannerSetup([SELECTING_AGENT], planner_model, None)
-
-    if stream:
-        turn = stream_turn(TURN, provider, 50, planner_setup=planner)
-        shown = "".join([event["content"] async for event in turn if event["type"] == "token"])
-    else:
-        shown = (await complete_turn(TURN, provider, 50, planner_setup=planner)).content
-
-    assert shown == "Found one section."
-    assert planner_model.seen[1][-1].text == f"{STEP_RESULT_HEADING}\n{SECTIONS_FOUND_HEADING}\n- Biology.pdf: Cells"
-    document_text = "[Document: Biology.pdf, section: Cells]\n\nCells divide."
-    assert any(document_text in message.text for message in planner_model.seen[1])
-
-
-@pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
-async def test_a_structured_agent_that_answers_in_text_ends_the_turn_with_a_notice(
+async def test_a_step_that_fails_with_no_reply_ends_the_turn_with_a_notice(
     stream: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The author is shown none of the agent's text, only that the step could not be finished."""
-    provider = _provider(ScriptedChatModel(messages=iter([AIMessage("I found nothing.")])), monkeypatch)
+    failed = _calling(REPORT_STEP_OUTCOME_CALLBACK_NAME, {"outcome": "failed"})
+    provider = _provider(ScriptedChatModel(messages=iter([failed])), monkeypatch)
     planner_model = RecordingChatModel(
-        messages=iter([_calling(PICKING_AGENT.name, {"request": "Find it"}), AIMessage("")]), disable_streaming=True
+        messages=iter([_calling(STUB_AGENT.name, {"request": "Find it"}), AIMessage("")]), disable_streaming=True
     )
-    planner = PlannerSetup([PICKING_AGENT], planner_model, None)
+    planner = PlannerSetup([STUB_AGENT], planner_model, None)
 
     if stream:
         turn = stream_turn(TURN, provider, 50, planner_setup=planner)

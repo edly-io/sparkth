@@ -41,20 +41,19 @@ STEP_CALLBACKS: Final[tuple[BaseTool, ...]] = (
 )
 
 
-def get_step_outcome(messages: list[AnyMessage], has_structured_reply: bool) -> StepOutcome:
+def get_step_outcome(messages: list[AnyMessage]) -> StepOutcome:
     """Read how a step stands off its agent's run.
 
     Args:
         messages: the messages of the agent's run
-        has_structured_reply: whether the agent replies with data the author never reads
 
     Returns:
         Returned to the planner when the agent returned the message to it. Otherwise what the agent last
-        reported. Otherwise finished for a structured reply, and in progress for any other
+        reported. Otherwise in progress.
     """
     called = {m.name: m.text for m in messages if isinstance(m, ToolMessage) and m.status != "error"}
     if RETURN_MESSAGE_TO_PLANNER_CALLBACK_NAME in called:
         return StepOutcome.RETURNED_TO_PLANNER
     if REPORT_STEP_OUTCOME_CALLBACK_NAME in called:
         return StepOutcome(called[REPORT_STEP_OUTCOME_CALLBACK_NAME])
-    return StepOutcome.FINISHED if has_structured_reply else StepOutcome.IN_PROGRESS
+    return StepOutcome.IN_PROGRESS
