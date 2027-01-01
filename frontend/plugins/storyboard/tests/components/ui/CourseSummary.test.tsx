@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 
-import { renderWithIntl } from "@/lib/testing/intl";
+import { IntlTestProvider, renderWithIntl } from "@/lib/testing/intl";
 import CourseSummary from "@/plugins/storyboard/src/components/ui/CourseSummary";
 import { getChangeSet } from "@/plugins/storyboard/src/client";
 import type { ChangeSetPreview } from "@/plugins/storyboard/src/client";
@@ -72,8 +72,8 @@ function createSummary(overrides: Partial<ChangeSetPreview> = {}): ChangeSetPrev
   };
 }
 
-function renderSummary(answer?: string): ReturnType<typeof renderWithIntl> {
-  const view: ReactElement = (
+function createView(answer?: string): ReactElement {
+  return (
     <CourseSummary
       args={{ change_set_id: 7 }}
       interactive
@@ -82,7 +82,15 @@ function renderSummary(answer?: string): ReturnType<typeof renderWithIntl> {
       onAnswer={vi.fn()}
     />
   );
-  return renderWithIntl(view, en);
+}
+
+function renderSummary(answer?: string): ReturnType<typeof renderWithIntl> {
+  return renderWithIntl(createView(answer), en);
+}
+
+/** The card under a provider that stays the same across renders, so that a re-render keeps it mounted. */
+function withIntl(answer?: string): ReactElement {
+  return <IntlTestProvider messages={en}>{createView(answer)}</IntlTestProvider>;
 }
 
 function reply(...summaries: ChangeSetPreview[]) {
@@ -232,6 +240,20 @@ describe("CourseSummary", () => {
     expect(screen.queryByText("Unclear date")).toBeNull();
   });
 
+  it("lists the review-later flags of the modules written before the build went stale", async () => {
+    reply(
+      createSummary({
+        status: "stale",
+        modules_written: 1,
+        review_groups: [{ module: 1, title: "Start", items: [createItem("Unclear date")] }],
+      }),
+    );
+    renderSummary("Confirm");
+
+    expect(await screen.findByText("To review later")).toBeInTheDocument();
+    expect(screen.getByText("Unclear date")).toBeInTheDocument();
+  });
+
   it("says the storyboards changed when the build went stale", async () => {
     reply(createSummary({ status: "stale", modules_written: 1 }));
     renderSummary("Confirm");
@@ -261,6 +283,39 @@ describe("CourseSummary", () => {
     expect(getChangeSet).toHaveBeenCalledTimes(3);
     await advance(POLL_EVERY_MS * 3);
     expect(getChangeSet).toHaveBeenCalledTimes(3);
+  });
+
+  it("starts polling when the author confirms a proposal it already showed", async () => {
+    vi.useFakeTimers();
+    reply(
+      createSummary({ status: "proposed" }),
+      createSummary({ status: "building", modules_written: 1 }),
+      createSummary({ status: "applied", modules_written: 3 }),
+    );
+    const { rerender } = render(withIntl());
+
+    await advance(0);
+    await advance(POLL_EVERY_MS);
+    expect(getChangeSet).toHaveBeenCalledTimes(1);
+    rerender(withIntl("Confirm"));
+    await advance(0);
+    expect(screen.getByText("1 of 3 modules written")).toBeInTheDocument();
+    await advance(POLL_EVERY_MS);
+    expect(screen.getByText("3 of 3 modules written")).toBeInTheDocument();
+    await advance(POLL_EVERY_MS * 3);
+    expect(getChangeSet).toHaveBeenCalledTimes(3);
+  });
+
+  it("stops polling once the card is unmounted", async () => {
+    vi.useFakeTimers();
+    reply(createSummary({ status: "building", modules_written: 1 }));
+    const { unmount } = renderSummary("Confirm");
+
+    await advance(0);
+    unmount();
+    await advance(POLL_EVERY_MS * 3);
+
+    expect(getChangeSet).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the last course it loaded and polls again when a poll fails", async () => {

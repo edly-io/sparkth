@@ -87,9 +87,10 @@ Sparkth goes on with the course once you have answered.
 
 ## Review the flagged items
 
-When the course is built, the card adds **To review later**. It lists every item Sparkth built but wants you to check,
-such as a missing answer or an unclear date. The items are grouped under **Course settings and front matter** and
-**Module 1**, **Module 2** and so on, and each item names the unit it is about.
+When the course is built, or stops because a storyboard changed, the card adds **To review later**. It lists every
+item Sparkth built but wants you to check, such as a missing answer or an unclear date. The items are grouped under
+**Course settings and front matter** and **Module 1**, **Module 2** and so on, and each item names the unit it is
+about.
 
 1. Read each item under **To review later**.
 2. Open the course in Studio, and settle each item in the unit it names.
@@ -125,4 +126,4 @@ comments in a Google Doc.
 | "This link is not a Google Docs file, so Sparkth cannot read it. Save a copy as Google Docs, then paste the new link." | Open the file in Google Docs, save a copy as a Google Doc and paste its link. |
 | "The course couldn't be loaded."                                                                                       | Ask Compose to plan the course again.                                         |
 | "Sparkth needs your answers to go on"                                                                                  | Answer the questions listed under it in Compose.                              |
-| "The storyboards changed while the course was built. The modules written so far are in Studio."                        | Open the course in Studio to see the modules written. Plan the course again.  |
+| "The storyboards changed while the course was built. The modules written so far are in Studio."                        | Read **To review later**, see the modules written in Studio, and plan again.  |

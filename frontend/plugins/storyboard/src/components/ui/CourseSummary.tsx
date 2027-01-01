@@ -26,8 +26,8 @@ const CHANGING_STATUSES: Status[] = ["proposed", "building"];
 /** The statuses in which the course has been, or is being, written to the LMS. */
 const WRITTEN_STATUSES: Status[] = ["building", "applied", "partly_applied", "stale"];
 
-/** The statuses in which the review-later flags are final and listed for the author. */
-const REVIEWED_STATUSES: Status[] = ["applied", "partly_applied"];
+/** The statuses in which the course stopped being written, so its review-later flags are listed for the author. */
+const REVIEWED_STATUSES: Status[] = ["applied", "partly_applied", "stale"];
 
 /**
  * The course a change set builds, as its card shows it.
@@ -170,7 +170,8 @@ function SummaryBody({ summary }: { summary: ChangeSetPreview }) {
  *
  * Shows the course title, the LMS, the run, the number of modules and, once the course is being written,
  * how many modules are written. Shows the critical questions whenever there are any, and the review-later
- * flags grouped by module once the course is applied. Never shows the outline or the instructions.
+ * flags grouped by module once the course is applied, partly applied or stale. Never shows the outline or the
+ * instructions.
  * - While the author's approval is answered and the course is being built, it loads the course again every
  *   few seconds until the build ends. It never loads again for a cancelled or unanswered proposal.
  * - While the change set loads it says so; when it cannot be loaded, or the call names no change set, it says
