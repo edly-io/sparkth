@@ -72,7 +72,12 @@ class GroupRoleAssignmentSummary(RoleAssignmentSummary):
 
 @dataclass(frozen=True)
 class RoleAssignmentsByUserPage:
-    """The role assignment summaries of one page of users, with the total of users across all pages."""
+    """The role assignment summaries of one page of users, with the total of users across all pages.
+
+    Attributes:
+        assignments: The role assignment summaries of the users on the page.
+        total: The number of users across all pages.
+    """
 
     assignments: list[UserRoleAssignmentSummary | GroupRoleAssignmentSummary]
     total: int
