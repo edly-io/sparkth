@@ -66,7 +66,6 @@ from sparkth.plugins.storyboard.references import (
     get_reference_text,
     get_self_and_descendants,
     is_storable_run_text,
-    is_storable_text,
 )
 from sparkth.plugins.storyboard.rendering import (
     get_video_embed_url_or_none,
@@ -1031,7 +1030,7 @@ def _get_unstorable_source_errors(context: _Context) -> list[str]:
         for element_id, span in _get_covered(source, context.elements):
             text = context.elements[element_id].text
             part = text if span is None else text[span[0] : span[1]]
-            if not is_storable_text(part):
+            if not is_storable_run_text(part):
                 errors.append(f"Element {element_id} holds a character the LMS cannot store: cite another element.")
     return errors
 
@@ -2126,11 +2125,11 @@ def _is_storable_placement(placement: _Placement, element: StoryboardElement, sp
         span: The part of the element's text the placement holds, or None for all of it.
 
     Returns:
-        False when the text, or an image description, holds a character an XML document cannot store.
+        False when the text, or an image description, holds a character an XML document cannot store; a soft line
+        break is stored, as a line break in content and as a space in plain text.
     """
     text = element.text if span is None else element.text[span[0] : span[1]]
-    is_storable = is_storable_text if placement.is_plain else is_storable_run_text
-    return is_storable(text) and is_storable_run_text(element.alt_text or "")
+    return is_storable_run_text(text) and is_storable_run_text(element.alt_text or "")
 
 
 def _get_unstorable_elements(context: _Context) -> list[tuple[OutlineNode | None, str]]:

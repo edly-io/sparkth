@@ -230,11 +230,12 @@ def get_reference_text(reference: ElementReference, elements: Mapping[str, Story
         elements: The elements by id.
 
     Returns:
-        The element's text, or the part of it the excerpt covers, without any markup.
+        The element's text, or the part of it the excerpt covers, without any markup; a soft line break becomes a
+        space, because plain text holds no line break.
 
     Raises:
         ValueError: No element has the reference's id, the element's text does not hold the excerpt, or the text holds
-            a character an XML document cannot store.
+            another character an XML document cannot store.
     """
     element = get_element_or_raise(reference, elements)
     text = get_element_text(element)
@@ -243,6 +244,7 @@ def get_reference_text(reference: ElementReference, elements: Mapping[str, Story
         if span is None:
             raise ValueError(f"The excerpt of element {element.id} is not its exact text.")
         text = text[span[0] : span[1]]
+    text = text.replace(_LINE_BREAK, " ")
     if not is_storable_text(text):
         raise ValueError(f"Element {element.id} holds a character the LMS cannot store.")
     return text

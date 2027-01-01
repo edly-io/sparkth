@@ -68,12 +68,19 @@ def test_elements_by_id_cover_every_nested_element_of_every_storyboard() -> None
     assert {"12.9", "13.2", "13.2.p", "12.1", "13.1"} <= set(get_elements_by_id([first, other]))
 
 
-@pytest.mark.parametrize("character", ["\x00", "\x08", "\x0b", "\x0c", "\x1f", "\ufffe", "\uffff"])
+@pytest.mark.parametrize("character", ["\x00", "\x08", "\x0c", "\x1f", "\ufffe", "\uffff"])
 def test_a_reference_text_with_a_character_xml_cannot_hold_is_refused(character: str) -> None:
     element = create_element("12.7", f"Page{character}break")
 
     with pytest.raises(ValueError, match="12.7 holds a character the LMS cannot store"):
         get_reference_text(create_reference("12.7"), {"12.7": element})
+
+
+def test_a_soft_line_break_in_a_reference_text_becomes_a_space() -> None:
+    """A title from Google Docs can hold a soft line break, which plain text stores as a space, keeping every word."""
+    element = create_element("12.7", "Plant\x0bbiology")
+
+    assert get_reference_text(create_reference("12.7"), {"12.7": element}) == "Plant biology"
 
 
 def test_a_reference_text_with_a_tab_and_a_newline_is_kept() -> None:

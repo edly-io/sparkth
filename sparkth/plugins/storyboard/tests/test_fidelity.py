@@ -988,7 +988,7 @@ def test_an_element_the_lms_cannot_store_is_flagged_once_for_a_node() -> None:
     assert len(_get_unstorable_flags(data, create_element("12.7", "a\x0cb"))) == 1
 
 
-def test_a_vertical_tab_is_fine_in_content_but_not_in_a_title() -> None:
+def test_a_soft_line_break_is_fine_in_content_and_in_a_title() -> None:
     soft_break = create_element("12.7", runs=(TextRun("a\x0bb"),))
     data = create_outline_data()
     get_first_component(data)["content"].append(create_reference_data("12.7"))
@@ -998,7 +998,7 @@ def test_a_vertical_tab_is_fine_in_content_but_not_in_a_title() -> None:
     get_first_unit(data)["title"] = create_reference_data("12.8")
     data["sections"][0]["subsections"][0]["units"][0]["components"][0]["content"].pop()
     assert _get_unstorable_flags(data, soft_break, title) == []
-    assert _create_unstorable_title_error("12.8", "unit", "unit-1") in _get_report(data, soft_break, title).errors
+    assert _create_unstorable_title_error("12.8", "unit", "unit-1") not in _get_report(data, soft_break, title).errors
 
 
 def _create_unstorable_title_error(element_id: str, kind: str, key: str) -> str:
