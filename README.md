@@ -267,8 +267,8 @@ next one. It lets a bug that QA finds be fixed in the release, without the unfin
 
 1. When the work for a release is complete, merge the version bump to `main` and create
    `release/<version>` at that commit, e.g. `release/0.4.0`. The Claude Code skill
-   `/sparkth-release <version>` does this step: the version bump on `main` and the creation of
-   `release/<version>`.
+   `/sparkth-release <version>` opens the pull request of the version bump and, once you have
+   merged it, creates `release/<version>`.
 2. Every push to a release branch publishes its image as `release-<version>`. Run **Deploy qa**
    with the version in its `release` input to deploy it to QA.
 3. To fix a bug in the release, merge the fix to `main` first, then cherry-pick it to the release
