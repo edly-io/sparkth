@@ -3,6 +3,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import userEvent from "@testing-library/user-event";
 import { renderWithIntl } from "@/tests/intl";
+import { answerPermissionChecks } from "@/tests/permissions";
 import { ApiRequestError } from "@/lib/api";
 import en from "@/core/i18n/catalogs/en";
 import type { PermissionResponse, RoleResponse } from "@/core/permissions/types";
@@ -90,11 +91,6 @@ async function findPermission(label: string, user: Pick<typeof userEvent, "click
     await user.click(toggle);
   }
   return within(list).getByRole("checkbox", { name: label });
-}
-
-/** Answers every permission check as allowed, except `audit.read`. */
-async function denyAuditRead(_token: string, checks: { permission: string }[]) {
-  return checks.map(({ permission }) => permission !== "audit.read");
 }
 
 beforeEach(() => {
@@ -222,7 +218,7 @@ describe("RolePage", () => {
   });
 
   it("offers no History tab to someone who cannot read the audit log", async () => {
-    checkPermissions.mockImplementation(denyAuditRead);
+    answerPermissionChecks(["audit.read"]);
     renderWithIntl(<RolePage />);
 
     await screen.findByRole("tab", { name: "Assignees" });
@@ -255,7 +251,7 @@ describe("RolePage", () => {
     const { rerender } = renderWithIntl(<RolePage />);
     await userEvent.click(await screen.findByRole("tab", { name: "History" }));
 
-    checkPermissions.mockImplementation(denyAuditRead);
+    answerPermissionChecks(["audit.read"]);
     auth.token = "new-token";
     rerender(
       <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>

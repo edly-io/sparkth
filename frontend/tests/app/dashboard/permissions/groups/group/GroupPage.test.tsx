@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import userEvent from "@testing-library/user-event";
 import en from "@/core/i18n/catalogs/en";
 import { renderWithIntl } from "@/tests/intl";
+import { answerPermissionChecks } from "@/tests/permissions";
 import { ApiRequestError } from "@/lib/api";
 import { HISTORY_PAGE_SIZE } from "@/core/permissions/components/ui/AuditHistory";
 import { GROUPS_PATH } from "@/core/permissions/paths";
@@ -74,7 +75,7 @@ const COURSE_EDITOR = {
 beforeEach(() => {
   vi.clearAllMocks();
   nav.query = "id=5";
-  checkPermissions.mockResolvedValue([true, true, true, true, true, true, true, true]);
+  answerPermissionChecks();
   listGroupMembers.mockResolvedValue([]);
   listGroupRoles.mockResolvedValue([]);
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -155,7 +156,7 @@ describe("GroupPage", () => {
   });
 
   it("offers Edit and Delete group only to those who may", async () => {
-    checkPermissions.mockResolvedValue([true, false, false, false, false, false, false, true]);
+    answerPermissionChecks(["group.delete"]);
     getGroup.mockResolvedValue(reviewers);
     renderWithIntl(<GroupPage />);
 
@@ -359,7 +360,7 @@ describe("GroupPage", () => {
   });
 
   it("offers no Remove to someone who may not remove members", async () => {
-    checkPermissions.mockResolvedValue([true, true, false]);
+    answerPermissionChecks(["group.member.remove"]);
     getGroup.mockResolvedValue(reviewers);
     listGroupMembers.mockResolvedValue([SARA]);
     renderWithIntl(<GroupPage />);
@@ -384,10 +385,10 @@ describe("GroupPage", () => {
   });
 
   it.each([
-    ["may not add members", [true, true, true, false, true, true, true, true]],
-    ["may not find users", [true, true, true, true, false, true, true, true]],
-  ])("offers no Add members to someone who %s", async (_case, answers) => {
-    checkPermissions.mockResolvedValue(answers);
+    ["may not add members", "group.member.add"],
+    ["may not find users", "user.read"],
+  ] as const)("offers no Add members to someone who %s", async (_case, permission) => {
+    answerPermissionChecks([permission]);
     getGroup.mockResolvedValue(reviewers);
     renderWithIntl(<GroupPage />);
 
@@ -445,7 +446,7 @@ describe("GroupPage", () => {
   });
 
   it("offers no Revoke to someone who may not revoke roles", async () => {
-    checkPermissions.mockResolvedValue([true, true, true, true, true, false, true, true]);
+    answerPermissionChecks(["role.revoke"]);
     getGroup.mockResolvedValue({ ...reviewers, role_count: 1 });
     listGroupRoles.mockResolvedValue([COURSE_EDITOR]);
     renderWithIntl(<GroupPage />);
@@ -501,10 +502,10 @@ describe("GroupPage", () => {
   });
 
   it.each([
-    ["may not assign roles", [true, true, true, true, true, true, false, true]],
-    ["may not find users", [true, true, true, true, false, true, true, true]],
-  ])("offers no Assign role to someone who %s", async (_case, answers) => {
-    checkPermissions.mockResolvedValue(answers);
+    ["may not assign roles", "role.assign"],
+    ["may not find users", "user.read"],
+  ] as const)("offers no Assign role to someone who %s", async (_case, permission) => {
+    answerPermissionChecks([permission]);
     getGroup.mockResolvedValue(reviewers);
     renderWithIntl(<GroupPage />);
 
@@ -555,7 +556,7 @@ describe("GroupPage", () => {
   });
 
   it("offers no History tab to someone who may not read the audit log", async () => {
-    checkPermissions.mockResolvedValue([true, true, true, true, true, true, true, false]);
+    answerPermissionChecks(["audit.read"]);
     getGroup.mockResolvedValue(reviewers);
     renderWithIntl(<GroupPage />);
 
