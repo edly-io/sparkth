@@ -270,6 +270,115 @@ def create_plan(data: dict[str, Any] | None = None) -> CoursePlan:
     return CoursePlan.model_validate(create_plan_data() if data is None else data)
 
 
+def create_chunked_elements(document_id: int = 12) -> tuple[StoryboardElement, ...]:
+    """Create the elements of a plants storyboard that a course of two modules is planned from.
+
+    The front matter is 1 and 2 (the title and the grading), module 1 is 3 to 9 and module 2 is 10 to 16; each ends
+    with a question and its two choices. The answer key, 17 to 19, is the shared part: two answers and a feedback.
+
+    Args:
+        document_id: The id of the attached document.
+
+    Returns:
+        The top-level elements, in reading order.
+    """
+    texts = (
+        ("Plants", ElementKind.HEADING, 0),
+        ("Homework is 80% of the grade and Participation is 20%. Pass starts at 50%.", ElementKind.PARAGRAPH, None),
+        ("Week 1", ElementKind.HEADING, 1),
+        ("Leaves", ElementKind.HEADING, 2),
+        ("Light", ElementKind.HEADING, 3),
+        ("Plants make glucose.", ElementKind.PARAGRAPH, None),
+        ("Which gas do plants take in?", ElementKind.PARAGRAPH, None),
+        ("Carbon dioxide", ElementKind.PARAGRAPH, None),
+        ("Oxygen", ElementKind.PARAGRAPH, None),
+        ("Week 2", ElementKind.HEADING, 1),
+        ("Roots", ElementKind.HEADING, 2),
+        ("Water", ElementKind.HEADING, 3),
+        ("Roots absorb water.", ElementKind.PARAGRAPH, None),
+        ("What do roots take in?", ElementKind.PARAGRAPH, None),
+        ("Water", ElementKind.PARAGRAPH, None),
+        ("Light", ElementKind.PARAGRAPH, None),
+        ("1. Carbon dioxide", ElementKind.PARAGRAPH, None),
+        ("2. Water", ElementKind.PARAGRAPH, None),
+        ("Well done.", ElementKind.PARAGRAPH, None),
+    )
+    return tuple(
+        create_element(f"{document_id}.{number}", text, kind, level=level)
+        for number, (text, kind, level) in enumerate(texts, start=1)
+    )
+
+
+def create_settings_outline_data(document_id: int = 12) -> dict[str, Any]:
+    """Create the data of the course settings of the chunked plants course: its title, description and grading.
+
+    The grading gives one assignment type, Homework; the front matter also names Participation.
+
+    Args:
+        document_id: The id of the attached document the settings cite.
+
+    Returns:
+        The data, to change and then validate as a `CourseSettingsOutline`; it cites the elements 1 and 2.
+    """
+    prefix = f"{document_id}."
+    return {
+        "settings": {
+            "title": create_reference_data(f"{prefix}1"),
+            "short_description": [create_reference_data(f"{prefix}2")],
+        },
+        "grading": {
+            "assignment_types": [
+                {"name": create_cited_data("Homework", f"{prefix}2"), "weight": create_cited_data(80, f"{prefix}2")}
+            ],
+            "cutoffs": [
+                {"label": create_cited_data("Pass", f"{prefix}2"), "minimum": create_cited_data(50, f"{prefix}2")}
+            ],
+        },
+    }
+
+
+def create_module_data(document_id: int = 12, number: int = 1) -> dict[str, Any]:
+    """Create the data of a module of the chunked plants course: a section with a text and a single select problem.
+
+    The problem marks its correct choice from a line of the answer key and takes its feedback from the key's last
+    line, so both modules cite that line. Module 1's subsection is graded as Homework.
+
+    Args:
+        document_id: The id of the attached document the module cites.
+        number: The module, 1 or 2.
+
+    Returns:
+        The data, to change and then validate as a `ModuleOutline`; it cites the elements of the module and the key.
+    """
+    prefix = f"{document_id}."
+    first = 3 + 7 * (number - 1)
+    cite = [create_reference_data(f"{prefix}{first + offset}") for offset in range(7)]
+    right = {
+        "text": cite[5],
+        "correct": True,
+        "correct_source": create_reference_data(f"{prefix}{16 + number}"),
+        "feedback": [create_reference_data(f"{prefix}19")],
+    }
+    problem = {
+        "key": f"problem-{number}",
+        "type": "problem",
+        "problem": {
+            "kind": "single_select",
+            "stem": [cite[4]],
+            "options": [right, {"text": cite[6], "correct": False}],
+        },
+    }
+    unit = {
+        "key": f"unit-{number}",
+        "title": cite[2],
+        "components": [{"key": f"text-{number}", "type": "text", "content": [cite[3]]}, problem],
+    }
+    subsection: dict[str, Any] = {"key": f"subsection-{number}", "title": cite[1], "units": [unit]}
+    if number == 1:
+        subsection["graded_as"] = create_cited_data("Homework", f"{prefix}2")
+    return {"section": {"key": f"section-{number}", "title": cite[0], "subsections": [subsection]}}
+
+
 def get_first_unit(data: dict[str, Any]) -> dict[str, Any]:
     """Get the first unit of the first subsection of outline data, so a test can change it in place.
 
@@ -654,7 +763,8 @@ class StubSource:
     Attributes:
         revision: The revision every read returns.
         error: An exception every read raises, or None.
-        extra_elements: Elements that follow the plants storyboard's own.
+        elements: The elements of the storyboard, or None for the plants storyboard's own.
+        extra_elements: Elements that follow the storyboard's own.
         suggestions: The unaccepted suggestions every read reports.
         start_sentence: The text of the sentence that dates the first section, or None to keep the storyboard's own.
         fetched: The element id of each file fetched.
@@ -666,6 +776,7 @@ class StubSource:
         self.file_error: Exception | None = None
         self.revision = "rev-1"
         self.error: Exception | None = None
+        self.elements: tuple[StoryboardElement, ...] | None = None
         self.extra_elements: tuple[StoryboardElement, ...] = ()
         self.suggestions = 0
         self.start_sentence: str | None = None
@@ -677,11 +788,12 @@ class StubSource:
         storyboard = create_storyboard(
             *self.extra_elements, document_id=document_id, unaccepted_suggestions=self.suggestions
         )
+        own = storyboard.elements if self.elements is None else (*self.elements, *self.extra_elements)
         elements = tuple(
             create_element(e.id, self.start_sentence)
             if self.start_sentence is not None and e.id == f"{document_id}.6"
             else e
-            for e in storyboard.elements
+            for e in own
         )
         return Storyboard(document_id, storyboard.title, self.revision, elements, storyboard.unaccepted_suggestions)
 

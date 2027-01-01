@@ -1,4 +1,4 @@
-"""Lists the elements of a storyboard as the lines the agent reads."""
+"""Lists the elements of a storyboard, and the nodes that failed, as the lines the agent reads."""
 
 # This file was generated with LLM assistance.
 
@@ -6,6 +6,7 @@ from collections.abc import Sequence
 
 from sparkth.plugins.storyboard.answer_marks import get_marked_text_color_or_none, has_marked_underline
 from sparkth.plugins.storyboard.enums import ElementKind
+from sparkth.plugins.storyboard.lib.schemas import FailedNode
 from sparkth.plugins.storyboard.lib.types import Storyboard, StoryboardElement, TextRun
 from sparkth.plugins.storyboard.references import get_element_text
 from sparkth.plugins.storyboard.types import ChunkRanges
@@ -209,3 +210,23 @@ def get_module_list_lines(ranges: ChunkRanges) -> list[str]:
         f"Module {number}: [{chunk[0].id}] {_get_short_text(chunk[0])}"
         for number, chunk in enumerate(ranges.chunks[1:], start=1)
     ]
+
+
+def join_with_reasons(nodes: Sequence[FailedNode], budget: int) -> str:
+    """Join failed nodes, each followed by its reason while the reasons fit in the space left.
+
+    Args:
+        nodes: The failed nodes.
+        budget: How many characters the reasons may add to the keys.
+
+    Returns:
+        The keys, with the reasons that fit; a reason that does not fit is left out.
+    """
+    parts: list[str] = []
+    for node in nodes:
+        part = node.key
+        if node.reason and len(node.reason) + 2 <= budget:
+            part = f"{node.key}: {node.reason}"
+            budget -= len(node.reason) + 2
+        parts.append(part)
+    return ", ".join(parts)

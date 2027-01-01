@@ -43,6 +43,23 @@ class WrittenChunk:
 
 
 @dataclass(frozen=True)
+class ChunkComposition:
+    """A chunk's outline composed with the outline of the course so far.
+
+    Attributes:
+        check_outline: The outline the chunk is checked as: its own part of the course and only its own flags.
+        outline: The outline of the course with the chunk added.
+        flags: The flags the chunk raised itself.
+        errors: What is wrong with the chunk apart from what the fidelity check finds.
+    """
+
+    check_outline: CourseOutline
+    outline: CourseOutline
+    flags: tuple[StoryboardFlag, ...]
+    errors: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class ChunkScope:
     """The part of the storyboards that one chunk of a course is checked against.
 

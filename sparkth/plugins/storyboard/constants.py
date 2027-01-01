@@ -41,3 +41,12 @@ PLAN_STALE_REFUSAL = (
     "The storyboards changed since the plan was saved: read them again and plan the course again with "
     "storyboard_plan_course."
 )
+
+# The refusal of a part of a course whose storyboards changed while the course was built.
+BUILD_STALE_REFUSAL = (
+    "The storyboards changed while the course was built: the modules written so far are in Studio, and nothing more "
+    "is written. End with problem, course_key and studio_url."
+)
+
+# The most characters of failure reasons that a reply about a written part shows.
+REPLY_REASONS_LIMIT = 1000

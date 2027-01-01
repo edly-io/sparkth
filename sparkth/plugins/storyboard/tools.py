@@ -1,9 +1,11 @@
 """The tools of the storyboard agent: reading attached storyboards, checking an outline and creating the course."""
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from functools import partial
 from typing import cast
 
+from pydantic import ValidationError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.auth import current_user_id
@@ -21,22 +23,37 @@ from sparkth.plugins.storyboard.change_sets import (
     create_storyboard_course,
     get_change_set_or_raise,
     get_chunks,
+    get_next_chunk_index_or_none,
+    get_storyboard_course_or_none,
     set_change_set_status,
+    set_chunk_pending,
+    set_chunk_waiting,
+    set_chunk_writing_or_raise,
+    set_chunk_written,
 )
-from sparkth.plugins.storyboard.changes import get_create_changes
+from sparkth.plugins.storyboard.changes import (
+    get_course_details_change_or_none,
+    get_create_changes,
+    get_section_changes,
+)
 from sparkth.plugins.storyboard.chunks import (
     create_course_chunks,
+    create_outline_with_settings,
     create_plan_outline,
+    create_settings_check_outline,
     get_chunk_ranges,
     get_plan_errors,
+    get_settings_errors,
     get_shared_part_starts,
 )
 from sparkth.plugins.storyboard.constants import (
+    BUILD_STALE_REFUSAL,
     MISSING_COURSE_IDENTITY_REPLY,
     OUTLINE_STALE_REFUSAL,
     OUTLINE_UNUSED_STORYBOARD_REFUSAL,
     PLAN_STALE_REFUSAL,
     PLAN_UNUSED_STORYBOARD_REFUSAL,
+    REPLY_REASONS_LIMIT,
 )
 from sparkth.plugins.storyboard.enums import (
     AppliedChangeStatus,
@@ -48,6 +65,7 @@ from sparkth.plugins.storyboard.enums import (
 from sparkth.plugins.storyboard.exceptions import (
     ChangeSetNotApplicable,
     ChangeSetNotFound,
+    ChunkNotWritable,
     StoryboardNotAttached,
     StoryboardReaderUnavailable,
 )
@@ -75,12 +93,17 @@ from sparkth.plugins.storyboard.lib.types import (
     Storyboard,
     StoryboardElement,
 )
-from sparkth.plugins.storyboard.listing import get_document_listing, get_element_listing_lines, get_module_list_lines
-from sparkth.plugins.storyboard.models import StoryboardChangeSet
+from sparkth.plugins.storyboard.listing import (
+    get_document_listing,
+    get_element_listing_lines,
+    get_module_list_lines,
+    join_with_reasons,
+)
+from sparkth.plugins.storyboard.models import StoryboardChangeSet, StoryboardCourse
 from sparkth.plugins.storyboard.reading import get_attached_storyboard_ids, get_attached_storyboards
 from sparkth.plugins.storyboard.references import get_elements_by_id, get_reference_text
-from sparkth.plugins.storyboard.schemas import CoursePlan
-from sparkth.plugins.storyboard.types import ChunkRanges, ChunkScope, ReadStoryboard
+from sparkth.plugins.storyboard.schemas import CoursePlan, CourseSettingsOutline
+from sparkth.plugins.storyboard.types import ChunkComposition, ChunkRanges, ChunkScope, ReadStoryboard, WrittenChunk
 
 logger = get_logger(__name__)
 
@@ -759,6 +782,364 @@ async def _create_building_course(change_set_id: int) -> str:
     ranges = get_chunk_ranges(get_chunks(change_set), change_set.shared_parts, storyboards)
     head = f"The course {created.course_key} was created, staff-only and unpublished: {created.url}"
     return _get_part_text(change_set, 0, ranges, head)
+
+
+async def _get_building_change_set_or_raise(
+    change_set_id: int, user_id: int, session: AsyncSession
+) -> tuple[StoryboardChangeSet, StoryboardCourse]:
+    """Get the author's change set whose course is being built, and that course.
+
+    Args:
+        change_set_id: The change set's id.
+        user_id: The author.
+        session: The database session.
+
+    Returns:
+        The change set and the course built from it.
+
+    Raises:
+        ToolFailure: When the author has no such change set, or it is not being built, or it has no course.
+    """
+    try:
+        change_set = await get_change_set_or_raise(change_set_id, user_id, session)
+    except ChangeSetNotFound as error:
+        raise ToolFailure(f"Change set {change_set_id} does not exist.") from error
+    course = None
+    if change_set.storyboard_course_id is not None:
+        course = await get_storyboard_course_or_none(change_set.storyboard_course_id, session)
+    if change_set.status != ChangeSetStatus.BUILDING or course is None:
+        raise ToolFailure(
+            f"Change set {change_set_id} is not being built ({change_set.status.value}), so no part of it can be "
+            "written. Its course is created with storyboard_create_course."
+        )
+    return change_set, course
+
+
+def _get_part_name(index: int) -> str:
+    """Get what the author calls a chunk: the course settings or a module.
+
+    Args:
+        index: The position of the chunk; 0 is the course settings.
+
+    Returns:
+        The name, which starts a sentence.
+    """
+    return "The course settings" if index == 0 else f"Module {index}"
+
+
+def _get_validation_messages(error: ValidationError) -> list[str]:
+    """Get the messages of a validation error, each a sentence the agent can act on.
+
+    Args:
+        error: What the validation raised.
+
+    Returns:
+        One message for each problem, without the input that caused it.
+    """
+    details = error.errors(include_url=False, include_context=False, include_input=False)
+    return [detail["msg"].removeprefix("Value error, ") for detail in details]
+
+
+def _get_composition_or_raise(
+    compose: Callable[[CourseOutline, Sequence[Storyboard]], ChunkComposition],
+    outline: CourseOutline,
+    storyboards: Sequence[Storyboard],
+) -> ChunkComposition:
+    """Compose a chunk with the outline of the course so far, refusing a chunk that makes the outline invalid.
+
+    Args:
+        compose: Creates the composition from the outline so far and the storyboards.
+        outline: The outline of the course so far.
+        storyboards: The storyboards as they were just read.
+
+    Returns:
+        The composition.
+
+    Raises:
+        ToolFailure: When the composed outline is invalid; one line names each problem.
+    """
+    try:
+        return compose(outline, storyboards)
+    except ValidationError as error:
+        logger.warning("A chunk made the course outline invalid: %s", error.error_count())
+        raise ToolFailure("\n".join(_get_validation_messages(error))) from error
+
+
+def _create_settings_composition(
+    settings: CourseSettingsOutline, outline: CourseOutline, storyboards: Sequence[Storyboard]
+) -> ChunkComposition:
+    """Create the composition of the course settings with the outline of the course so far.
+
+    Args:
+        settings: The outline of the course settings chunk.
+        outline: The outline of the course so far.
+        storyboards: The storyboards as they were just read.
+
+    Returns:
+        The composition, with the errors of a title that is not the one the course was created with.
+
+    Raises:
+        ValidationError: The composed outline is invalid.
+    """
+    return ChunkComposition(
+        create_settings_check_outline(outline, settings),
+        create_outline_with_settings(outline, settings),
+        tuple(settings.flags),
+        tuple(get_settings_errors(outline, settings, storyboards)),
+    )
+
+
+def _create_chunk_scope(ranges: ChunkRanges, index: int) -> ChunkScope:
+    """Create the scope of a chunk: its own top-level elements, and the elements of every shared part.
+
+    Args:
+        ranges: The top-level elements of each chunk and of each shared part.
+        index: The position of the chunk.
+
+    Returns:
+        The scope.
+    """
+    shared = tuple(element for part in ranges.shared for element in part)
+    return ChunkScope(ranges.chunks[index], shared)
+
+
+def _get_chunk_report_or_raise(
+    composition: ChunkComposition, scope: ChunkScope, storyboards: Sequence[Storyboard], writer: CourseWriter
+) -> FidelityReport:
+    """Get the fidelity report of a chunk, refusing a chunk with any error.
+
+    Args:
+        composition: The chunk composed with the course so far.
+        scope: The part of the storyboards the chunk is checked against.
+        storyboards: The storyboards as they were just read.
+        writer: The course writer the course is built with.
+
+    Returns:
+        The report, with no error.
+
+    Raises:
+        ToolFailure: When the composition or the check has an error; one line names each.
+    """
+    report = get_fidelity_report(composition.check_outline, storyboards, writer, scope)
+    errors = [*composition.errors, *report.errors]
+    if errors:
+        raise ToolFailure("\n".join(errors))
+    return report
+
+
+def _get_new_flags(change_set: StoryboardChangeSet, flags: Sequence[StoryboardFlag]) -> list[StoryboardFlag]:
+    """Get the flags the change set does not hold yet, each once.
+
+    Args:
+        change_set: The change set.
+        flags: The flags a chunk raised, its own and the check's.
+
+    Returns:
+        The flags that equal none the change set holds, with the first of any that repeat.
+    """
+    known = [StoryboardFlag.model_validate(flag) for flag in change_set.flags]
+    new: list[StoryboardFlag] = []
+    for flag in flags:
+        if flag not in known:
+            known.append(flag)
+            new.append(flag)
+    return new
+
+
+def _get_chunk_changes(
+    index: int, outline: CourseOutline, storyboards: Sequence[Storyboard], flags: Sequence[StoryboardFlag]
+) -> list[CourseChange]:
+    """Get the changes that add a chunk: the course details, or the module's section.
+
+    Args:
+        index: The position of the chunk; 0 is the course settings.
+        outline: The outline of the course with the chunk added.
+        storyboards: The storyboards as they were just read.
+        flags: Every flag raised for the chunk, its own and the check's.
+
+    Returns:
+        The course details change when the settings set any detail; or the module's section, subsections, units and
+        components.
+    """
+    if index == 0:
+        details = get_course_details_change_or_none(outline, storyboards)
+        return [] if details is None else [details]
+    return get_section_changes(outline, len(outline.sections) - 1, storyboards, flags)
+
+
+def _get_not_writable_failure(part: str) -> ToolFailure:
+    """Get the failure that says a part was being written when an earlier call stopped.
+
+    Args:
+        part: The part, such as "Module 3".
+
+    Returns:
+        The failure.
+    """
+    return ToolFailure(
+        f"{part} was being written when an earlier call stopped, so parts of it may already be in Studio. It is not "
+        "written again: tell the author to check it in Studio."
+    )
+
+
+async def _apply_chunk_changes(
+    change_set: StoryboardChangeSet,
+    course: StoryboardCourse,
+    index: int,
+    changes: Sequence[CourseChange],
+    read: Sequence[ReadStoryboard],
+    writer: CourseWriter,
+    session: AsyncSession,
+) -> list[AppliedChange]:
+    """Write the changes of a chunk to the course, marking the chunk as being written first.
+
+    - A chunk whose changes all failed and left no block goes back to pending, so it can be written again.
+
+    Args:
+        change_set: The building change set.
+        course: The course being built.
+        index: The position of the chunk.
+        changes: The changes to write; none when the chunk sets nothing.
+        read: The storyboards as they were just read.
+        writer: The course writer the course is built with.
+        session: The database session.
+
+    Returns:
+        How each change stands.
+
+    Raises:
+        ToolFailure: When the chunk was being written already, or the writer left no block of any change.
+    """
+    part = _get_part_name(index)
+    try:
+        await set_chunk_writing_or_raise(change_set, index, session)
+    except ChunkNotWritable as error:
+        logger.warning("Chunk %s of change set %s is not writable: %s", index, change_set.id, error)
+        raise _get_not_writable_failure(part) from error
+    if not changes:
+        return []
+    files = await _get_course_files(changes, read)
+    applied = await writer.apply_changes(course.course_key, list(changes), files)
+    if all(change.status == AppliedChangeStatus.FAILED and change.locator is None for change in applied):
+        await set_chunk_pending(change_set, index, session)
+        reasons = join_with_reasons(_get_not_created(applied), REPLY_REASONS_LIMIT)
+        raise ToolFailure(f"Nothing of {part} was written: {reasons}. Try again later.")
+    return applied
+
+
+def _get_written_reply(
+    change_set: StoryboardChangeSet, index: int, applied: Sequence[AppliedChange], ranges: ChunkRanges
+) -> str:
+    """Get the reply that says a part is in the course and what to write next.
+
+    Args:
+        change_set: The building change set, with the part written.
+        index: The position of the part.
+        applied: How each change of the part stands.
+        ranges: The top-level elements of each chunk and of each shared part.
+
+    Returns:
+        The number of parts built, the parts that failed with their reasons, and the next part.
+    """
+    built = sum(1 for change in applied if change.status != AppliedChangeStatus.FAILED)
+    lines = [f"{_get_part_name(index)} is in the course: {built} parts built."]
+    failed = _get_not_created(applied)
+    if failed:
+        lines.append(f"Not built: {join_with_reasons(failed, REPLY_REASONS_LIMIT)}.")
+    next_index = cast(int, get_next_chunk_index_or_none(change_set))
+    return _get_part_text(change_set, next_index, ranges, "\n".join(lines))
+
+
+async def _write_chunk(
+    change_set: StoryboardChangeSet,
+    course: StoryboardCourse,
+    index: int,
+    compose: Callable[[CourseOutline, Sequence[Storyboard]], ChunkComposition],
+    session: AsyncSession,
+) -> str:
+    """Check a chunk against its part of the storyboards, and write it to the course when it passes.
+
+    - A chunk that holds a critical flag is kept waiting for the author's answers, and nothing is written.
+    - A flag the change set holds already is not saved again.
+    - A change whose node the course has already is not written again.
+
+    Args:
+        change_set: The building change set.
+        course: The course being built.
+        index: The position of the chunk; 0 is the course settings.
+        compose: Creates the composition of the chunk from the outline so far and the storyboards.
+        session: The database session.
+
+    Returns:
+        The reply for the agent: the questions of a waiting chunk, or the part written and the next part.
+
+    Raises:
+        ToolFailure: When the storyboards changed, the chunk has an error, or it cannot be written.
+    """
+    read = await _get_storyboards_or_raise([revision["document_id"] for revision in change_set.revisions], session)
+    await _raise_if_stale(change_set, read, BUILD_STALE_REFUSAL, session)
+    storyboards = [item.storyboard for item in read]
+    outline = CourseOutline.model_validate(change_set.outline)
+    writer = await _get_outline_writer_or_raise(outline.writer)
+    composition = _get_composition_or_raise(compose, outline, storyboards)
+    ranges = get_chunk_ranges(get_chunks(change_set), change_set.shared_parts, storyboards)
+    report = _get_chunk_report_or_raise(composition, _create_chunk_scope(ranges, index), storyboards, writer)
+    critical = [flag for flag in composition.flags if flag.severity == FlagSeverity.CRITICAL]
+    if critical:
+        await _keep_chunk_waiting(change_set, index, critical, session)
+        return _get_waiting_reply(_get_part_name(index), critical)
+    flags = [*composition.flags, *report.flags]
+    changes = _get_chunk_changes(index, composition.outline, storyboards, flags)
+    changes = [change for change in changes if change.node_key not in course.node_map]
+    applied = await _apply_chunk_changes(change_set, course, index, changes, read, writer, session)
+    written = WrittenChunk(
+        index,
+        composition.outline,
+        tuple(changes),
+        tuple(applied),
+        tuple(_get_new_flags(change_set, flags)),
+        _get_element_texts(composition.check_outline, storyboards),
+    )
+    await set_chunk_written(change_set, course, written, session)
+    return _get_written_reply(change_set, index, applied, ranges)
+
+
+async def _keep_chunk_waiting(
+    change_set: StoryboardChangeSet, index: int, critical: Sequence[StoryboardFlag], session: AsyncSession
+) -> None:
+    """Keep the critical flags a chunk waits on, refusing a chunk that was being written.
+
+    Args:
+        change_set: The building change set.
+        index: The position of the chunk.
+        critical: The critical flags of the chunk.
+        session: The database session.
+
+    Raises:
+        ToolFailure: When the chunk was being written already.
+    """
+    try:
+        await set_chunk_waiting(change_set, index, critical, session)
+    except ChunkNotWritable as error:
+        logger.warning("Chunk %s of change set %s cannot wait: %s", index, change_set.id, error)
+        raise _get_not_writable_failure(_get_part_name(index)) from error
+
+
+async def storyboard_write_course_settings(change_set_id: int, outline: CourseSettingsOutline) -> str:
+    """Write the course settings of a course being built: the course details, and the grading policy for later.
+
+    Give it the id of the change set whose course storyboard_create_course made. The outline holds the course's own
+    details, its grading policy and the instructions and flags of the front matter, and cites only the front
+    matter's elements. It is checked against them, and the details are written to the course. The grading policy is
+    written with the last module. When the check finds errors it returns them all, one per line: fix each one and
+    write again. A critical flag keeps the course settings waiting: end your step with the question of each
+    critical flag in critical_questions.
+    """
+    async with session_scope() as session:
+        change_set, course = await _get_building_change_set_or_raise(change_set_id, current_user_id(), session)
+        if get_next_chunk_index_or_none(change_set) != 0:
+            raise ToolFailure("The course settings are already written.")
+        return await _write_chunk(change_set, course, 0, partial(_create_settings_composition, outline), session)
 
 
 STORYBOARD_TOOLS = (

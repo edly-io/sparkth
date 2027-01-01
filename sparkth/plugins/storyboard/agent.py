@@ -5,7 +5,8 @@ from collections.abc import Sequence
 from sparkth.lib.assets import read_asset
 from sparkth.lib.i18n import gettext_noop
 from sparkth.plugins.compose.lib.hooks import Agent, AgentStructuredReply
-from sparkth.plugins.storyboard.lib.schemas import FailedNode, StoryboardResult
+from sparkth.plugins.storyboard.lib.schemas import StoryboardResult
+from sparkth.plugins.storyboard.listing import join_with_reasons
 from sparkth.plugins.storyboard.tools import STORYBOARD_TOOLS
 
 # The most characters the description of a result may have, so the planner reads it whole.
@@ -65,26 +66,6 @@ def _get_list_texts(lists: Sequence[Sequence[str]], budget: int) -> list[str]:
     return texts
 
 
-def _join_with_reasons(nodes: Sequence[FailedNode], budget: int) -> str:
-    """Join failed nodes, each followed by its reason while the reasons fit in the space left.
-
-    Args:
-        nodes: The failed nodes.
-        budget: How many characters the reasons may add to the keys.
-
-    Returns:
-        The keys, with the reasons that fit; a reason that does not fit is left out.
-    """
-    parts: list[str] = []
-    for node in nodes:
-        part = node.key
-        if node.reason and len(node.reason) + 2 <= budget:
-            part = f"{node.key}: {node.reason}"
-            budget -= len(node.reason) + 2
-        parts.append(part)
-    return ", ".join(parts)
-
-
 def _get_course_text(result: StoryboardResult) -> str:
     """Get the text that tells a course was built, with what was not built, differs or is not verified.
 
@@ -114,7 +95,7 @@ def _get_course_text(result: StoryboardResult) -> str:
     budget = RESULT_TEXT_LIMIT - len(head) - len(flags) - len(tail) - sum(len(label) + 1 for label, _ in keys)
     texts = _get_list_texts([items for _, items in keys], budget)
     if result.not_created and texts[0] == ", ".join(node.key for node in result.not_created):
-        texts[0] = _join_with_reasons(result.not_created, budget - sum(len(text) for text in texts))
+        texts[0] = join_with_reasons(result.not_created, budget - sum(len(text) for text in texts))
     lists = "".join(f"{label}{text}." for (label, _), text in zip(keys, texts, strict=True))
     return f"{head}{lists}{flags}{tail}"
 
