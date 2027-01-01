@@ -1,9 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Pencil, Trash2, UserPlus } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/core/auth/hooks";
 import { Alert } from "@/core/components/ui/Alert";
@@ -11,21 +10,19 @@ import { Button } from "@/core/components/ui/Button";
 import { ConfirmDialog } from "@/core/components/ui/ConfirmDialog";
 import { PageSpinner } from "@/core/components/ui/Spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/Tabs";
-import { addGroupMembers, deleteGroup, getGroup, updateGroup } from "@/core/permissions/client";
+import { deleteGroup, getGroup, updateGroup } from "@/core/permissions/client";
 import { PermissionsBreadcrumb } from "@/core/permissions/components/layout/PermissionsBreadcrumb";
-import { AddMembersDialog } from "@/core/permissions/components/ui/AddMembersDialog";
 import { EditGroupDialog } from "@/core/permissions/components/ui/EditGroupDialog";
 import { GroupHeader } from "@/core/permissions/components/ui/GroupHeader";
 import { GroupHistoryEvent } from "@/core/permissions/components/ui/GroupHistoryEvent";
-import { GroupMembers } from "@/core/permissions/components/ui/GroupMembers";
-import { GroupRoles } from "@/core/permissions/components/ui/GroupRoles";
 import { AuditHistory } from "@/core/permissions/components/ui/AuditHistory";
 import { GROUP_TABS } from "@/core/permissions/constants";
-import { useLoadById } from "@/core/permissions/hooks";
-import { GROUPS_PATH, getAssignRoleToGroupPath, getGroupPath } from "@/core/permissions/paths";
-import type { GroupTab, GroupUpdate } from "@/core/permissions/types";
+import { useGroupAccess, useLoadById } from "@/core/permissions/hooks";
+import { GROUPS_PATH, getGroupPath } from "@/core/permissions/paths";
+import type { GroupResponse, GroupTab, GroupUpdate } from "@/core/permissions/types";
 import { useIdParam } from "@/lib/navigation/hooks";
-import { usePermissionChecks } from "@/lib/permissions/hooks";
+import { GroupMembersTab } from "./GroupMembersTab";
+import { GroupRolesTab } from "./GroupRolesTab";
 
 /**
  * A group's page: the group named by `id` in the address, open on the tab named by `tab`, else on
@@ -47,29 +44,16 @@ function GroupDetails({ groupId, firstTab }: { groupId: number | null; firstTab:
   const { state, update } = useLoadById(token, groupId, getGroup, "group");
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [addingMembers, setAddingMembers] = useState(false);
-  const [membersReloadKey, setMembersReloadKey] = useState(0);
   const [tab, setTab] = useState(firstTab);
-  const groupScope = { scope: "group", scopeObjectId: String(groupId) };
-  const [
+  const {
     canEdit,
     canDelete,
     canRemoveMembers,
     canAddMembers,
-    canReadUsers,
     canRevokeRoles,
     canAssignRoles,
     canReadHistory,
-  ] = usePermissionChecks(groupId === null ? null : token, [
-    { permission: "group.update", ...groupScope },
-    { permission: "group.delete", ...groupScope },
-    { permission: "group.member.remove", ...groupScope },
-    { permission: "group.member.add", ...groupScope },
-    { permission: "user.read", scope: "user" },
-    { permission: "role.revoke", scope: "role" },
-    { permission: "role.assign", scope: "role" },
-    { permission: "audit.read", scope: "global" },
-  ]).map((access) => access === "allowed");
+  } = useGroupAccess(token, groupId);
 
   switch (state.status) {
     case "missing":
@@ -86,20 +70,15 @@ function GroupDetails({ groupId, firstTab }: { groupId: number | null; firstTab:
   const openTab = tab === "history" && !canReadHistory ? "members" : tab;
   const hasRoleAssignees = counts.members > 0 && counts.roles > 0;
 
+  // Shows `updated` only while its group is still on show, so a load finishing after another group
+  // was opened changes nothing.
+  const replaceGroup = (updated: GroupResponse) =>
+    update((current) => (current.id === updated.id ? updated : current));
+
   const saveChanges = async (changes: GroupUpdate) => {
     const updated = await updateGroup(token, group.id, changes);
-    update((current) => (current.id === updated.id ? updated : current));
+    replaceGroup(updated);
     setEditing(false);
-  };
-
-  const addMembers = async (userIds: number[]) => {
-    await addGroupMembers(token, group.id, userIds);
-    setAddingMembers(false);
-    setMembersReloadKey((key) => key + 1);
-    // Some users picked may already be members, so get the new count from the group.
-    getGroup(token, group.id)
-      .then((updated) => update((current) => (current.id === updated.id ? updated : current)))
-      .catch((error: unknown) => console.error(`Reloading group ${group.id} failed:`, error));
   };
 
   // The address names the open tab, so a reload or a shared link opens on it.
@@ -160,42 +139,20 @@ function GroupDetails({ groupId, firstTab }: { groupId: number | null; firstTab:
           ))}
         </TabsList>
         <TabsContent value="members" className="space-y-4">
-          <div className="flex items-center justify-between gap-4">
-            <p className="text-sm text-muted-foreground">{t("members.intro")}</p>
-            {canAddMembers && canReadUsers && (
-              <Button size="sm" className="shrink-0" onClick={() => setAddingMembers(true)}>
-                <UserPlus className="mr-1 h-4 w-4" aria-hidden="true" />
-                {t("members.add.button")}
-              </Button>
-            )}
-          </div>
-          <GroupMembers
-            groupId={group.id}
-            groupName={group.name}
-            memberCount={group.member_count}
+          <GroupMembersTab
+            group={group}
+            canAdd={canAddMembers}
             canRemove={canRemoveMembers}
-            reloadKey={membersReloadKey}
             onRemoved={() =>
               update((current) => ({ ...current, member_count: current.member_count - 1 }))
             }
+            onAdded={replaceGroup}
           />
         </TabsContent>
         <TabsContent value="roles" className="space-y-4">
-          <div className="flex items-center justify-between gap-4">
-            <p className="text-sm text-muted-foreground">{t("roles.intro")}</p>
-            {/* The Assign role page needs `user.read` too, as it searches users. */}
-            {canAssignRoles && canReadUsers && (
-              <Button asChild size="sm" className="shrink-0">
-                <Link href={getAssignRoleToGroupPath(group.id)}>
-                  <UserPlus className="mr-1 h-4 w-4" aria-hidden="true" />
-                  {tPermissions("assign.button")}
-                </Link>
-              </Button>
-            )}
-          </div>
-          <GroupRoles
-            groupId={group.id}
-            roleCount={group.role_count}
+          <GroupRolesTab
+            group={group}
+            canAssign={canAssignRoles}
             canRevoke={canRevokeRoles}
             onRevoked={() =>
               update((current) => ({ ...current, role_count: current.role_count - 1 }))
@@ -216,13 +173,6 @@ function GroupDetails({ groupId, firstTab }: { groupId: number | null; firstTab:
       </Tabs>
       {editing && (
         <EditGroupDialog group={group} onSave={saveChanges} onClose={() => setEditing(false)} />
-      )}
-      {addingMembers && (
-        <AddMembersDialog
-          groupName={group.name}
-          onAdd={addMembers}
-          onClose={() => setAddingMembers(false)}
-        />
       )}
       {deleting && (
         <ConfirmDialog

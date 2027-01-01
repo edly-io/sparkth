@@ -7,6 +7,7 @@ import { listPermissions } from "@/core/permissions/client";
 import {
   useFocusByKey,
   useFormSubmit,
+  useGroupAccess,
   useLoadById,
   useOptionFilter,
   usePagedList,
@@ -16,6 +17,7 @@ import {
 import type { PermissionResponse } from "@/core/permissions/types";
 import { checkPermissions } from "@/lib/permissions/client";
 import { ApiRequestError } from "@/lib/api";
+import { answerPermissionChecks } from "@/tests/permissions";
 
 vi.mock("@/core/permissions/client", () => ({ listPermissions: vi.fn() }));
 vi.mock("@/lib/permissions/client", () => ({ checkPermissions: vi.fn() }));
@@ -192,6 +194,93 @@ describe("useRoleAccess", () => {
       canRevoke: false,
       canAssign: false,
     });
+  });
+});
+
+const GROUP_ACCESS_ALLOWED = {
+  canEdit: true,
+  canDelete: true,
+  canRemoveMembers: true,
+  canAddMembers: true,
+  canRevokeRoles: true,
+  canAssignRoles: true,
+  canReadHistory: true,
+} satisfies ReturnType<typeof useGroupAccess>;
+
+describe("useGroupAccess", () => {
+  it("asks once about changing and deleting the group named, its members, its roles and its history", async () => {
+    answerPermissionChecks();
+
+    const { result } = renderHook(() => useGroupAccess("tok", 5));
+
+    await waitFor(() => expect(result.current).toEqual(GROUP_ACCESS_ALLOWED));
+    expect(mockChecks).toHaveBeenCalledTimes(1);
+    expect(mockChecks).toHaveBeenCalledWith("tok", [
+      { permission: "group.update", scope: "group", scopeObjectId: "5" },
+      { permission: "group.delete", scope: "group", scopeObjectId: "5" },
+      { permission: "group.member.remove", scope: "group", scopeObjectId: "5" },
+      { permission: "group.member.add", scope: "group", scopeObjectId: "5" },
+      { permission: "user.read", scope: "user" },
+      { permission: "role.revoke", scope: "role" },
+      { permission: "role.assign", scope: "role" },
+      { permission: "audit.read", scope: "global" },
+    ]);
+  });
+
+  it.each([
+    ["group.update", "canEdit"],
+    ["group.delete", "canDelete"],
+    ["group.member.remove", "canRemoveMembers"],
+    ["group.member.add", "canAddMembers"],
+    ["role.revoke", "canRevokeRoles"],
+    ["role.assign", "canAssignRoles"],
+    ["audit.read", "canReadHistory"],
+  ] as const)("turns off only its own answer without %s", async (permission, answer) => {
+    answerPermissionChecks([permission]);
+
+    const { result } = renderHook(() => useGroupAccess("tok", 5));
+
+    await waitFor(() =>
+      expect(result.current).toEqual({ ...GROUP_ACCESS_ALLOWED, [answer]: false }),
+    );
+  });
+
+  it("can't add members or assign roles without reading users, and nothing else changes", async () => {
+    answerPermissionChecks(["user.read"]);
+
+    const { result } = renderHook(() => useGroupAccess("tok", 5));
+
+    await waitFor(() =>
+      expect(result.current).toEqual({
+        ...GROUP_ACCESS_ALLOWED,
+        canAddMembers: false,
+        canAssignRoles: false,
+      }),
+    );
+  });
+
+  it("allows nothing until the answer arrives", () => {
+    mockChecks.mockReturnValue(new Promise(() => {}));
+
+    const { result } = renderHook(() => useGroupAccess("tok", 5));
+
+    expect(Object.values(result.current)).toEqual(Array(7).fill(false));
+  });
+
+  it("asks nothing without a token", () => {
+    const { result } = renderHook(() => useGroupAccess(null, 5));
+
+    expect(Object.values(result.current)).toEqual(Array(7).fill(false));
+    expect(mockChecks).not.toHaveBeenCalled();
+  });
+
+  it("asks nothing without a group", () => {
+    answerPermissionChecks();
+
+    const { result } = renderHook(() => useGroupAccess("tok", null));
+
+    expect(Object.values(result.current)).toEqual(Array(7).fill(false));
+    expect(mockChecks).not.toHaveBeenCalled();
   });
 });
 

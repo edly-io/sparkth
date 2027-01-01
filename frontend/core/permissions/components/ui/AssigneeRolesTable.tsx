@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -15,17 +15,17 @@ import { formatRoleName } from "@/core/permissions/roleDisplay";
 import { getPluginScope, getStoredScope } from "@/core/permissions/scopes";
 import type { RoleAssignmentResponse } from "@/core/permissions/types";
 
-/**
- * One assignee's rows: their own, and under it one per role once opened. Their own row takes
- * focus when `isFocused` turns on, and `onRevoke` adds Revoke to the roles a user granted.
- */
+/** One assignee's rows: their own, and under it one per role once opened. */
 function AssigneeRows({
   assignee,
-  isFocused,
+  rowRef,
   onRevoke,
 }: {
+  /** The assignee the rows are about. */
   assignee: AssigneeRoles;
-  isFocused: boolean;
+  /** The ref of the assignee's own row. */
+  rowRef: (row: HTMLElement | null) => void;
+  /** Adds Revoke to the roles a user granted, and is told which one was chosen. */
   onRevoke?: (assignment: RoleAssignmentResponse) => void;
 }) {
   const t = useTranslations("permissions.people");
@@ -33,11 +33,6 @@ function AssigneeRows({
   const format = useFormatter();
   const getScopeLabel = useScopeLabel();
   const [isOpen, setIsOpen] = useState(false);
-  const row = useRef<HTMLTableRowElement>(null);
-
-  useEffect(() => {
-    if (isFocused) row.current?.focus();
-  }, [isFocused]);
 
   // Each role once, with the scopes the assignee holds it at.
   const scopesByRole = new Map<string, Set<string>>();
@@ -48,7 +43,7 @@ function AssigneeRows({
 
   return (
     <tbody aria-label={assignee.name} className="border-t border-border">
-      <tr ref={row} tabIndex={-1}>
+      <tr ref={rowRef} tabIndex={-1}>
         <td className="py-1 pl-0.5">
           <Button
             variant="ghost"
@@ -178,16 +173,19 @@ function AssigneeRows({
 }
 
 /**
- * A table of assignees, one row each; opening a row lists the roles that assignee holds in the
- * rows under it. Focus moves to the assignee `focusedAssigneeId` names.
+ * A table of assignees, one row each; opening a row lists the roles that assignee holds in the rows
+ * under it.
  */
 export function AssigneeRolesTable({
   assignees,
-  focusedAssigneeId,
+  getRowRef,
   onRevoke,
 }: {
+  /** The assignees to list, in the order shown. */
   assignees: AssigneeRoles[];
-  focusedAssigneeId?: number;
+  /** Gives the ref of an assignee's own row, by their id as the key. */
+  getRowRef: (key: string) => (row: HTMLElement | null) => void;
+  /** Adds Revoke to the roles a user granted, and is told which one was chosen. */
   onRevoke?: (assignment: RoleAssignmentResponse) => void;
 }) {
   const t = useTranslations("permissions.people");
@@ -222,7 +220,7 @@ export function AssigneeRolesTable({
           <AssigneeRows
             key={assignee.id}
             assignee={assignee}
-            isFocused={assignee.id === focusedAssigneeId}
+            rowRef={getRowRef(String(assignee.id))}
             onRevoke={onRevoke}
           />
         ))}

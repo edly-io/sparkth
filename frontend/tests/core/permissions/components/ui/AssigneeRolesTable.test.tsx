@@ -1,11 +1,10 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
-import { NextIntlClientProvider } from "next-intl";
 import userEvent from "@testing-library/user-event";
 import { renderWithIntl } from "@/tests/intl";
-import en from "@/core/i18n/catalogs/en";
 import type { AssigneeRoles } from "@/core/permissions/assignees";
 import { AssigneeRolesTable } from "@/core/permissions/components/ui/AssigneeRolesTable";
+import { useFocusByKey } from "@/core/permissions/hooks";
 import type { RoleAssignmentResponse } from "@/core/permissions/types";
 import { PLUGIN_PERMISSION_SCOPES } from "@/lib/permissions/slots";
 
@@ -67,8 +66,30 @@ const OMAR: AssigneeRoles = {
   ],
 };
 
-function renderTable(assignees: AssigneeRoles[]) {
-  renderWithIntl(<AssigneeRolesTable assignees={assignees} />);
+/** The assignee roles table, with a button that focuses Omar's row. */
+function AssigneesTable({
+  assignees,
+  onRevoke,
+}: {
+  /** The assignees to list, in the order shown. */
+  assignees: AssigneeRoles[];
+  /** Adds Revoke to the roles a user granted, and is told which one was chosen. */
+  onRevoke?: (assignment: RoleAssignmentResponse) => void;
+}) {
+  const { getRef, focus } = useFocusByKey();
+  return (
+    <>
+      <AssigneeRolesTable assignees={assignees} getRowRef={getRef} onRevoke={onRevoke} />
+      <button onClick={() => focus(String(OMAR.id))}>Focus</button>
+    </>
+  );
+}
+
+function renderTable(
+  assignees: AssigneeRoles[],
+  onRevoke?: (assignment: RoleAssignmentResponse) => void,
+) {
+  renderWithIntl(<AssigneesTable assignees={assignees} onRevoke={onRevoke} />);
   return screen.getByRole("table", { name: "Who has access" });
 }
 
@@ -170,7 +191,7 @@ describe("AssigneeRolesTable", () => {
 
   it("offers to revoke the roles granted by a user, and says which one was chosen", async () => {
     const onRevoke = vi.fn();
-    renderWithIntl(<AssigneeRolesTable assignees={[SARA]} onRevoke={onRevoke} />);
+    renderTable([SARA], onRevoke);
     await userEvent.click(screen.getByRole("button", { name: "Show the roles of Sara Ahmed" }));
 
     expect(screen.getByRole("columnheader", { name: "Actions" })).toBeInTheDocument();
@@ -191,25 +212,12 @@ describe("AssigneeRolesTable", () => {
     expect(screen.queryByRole("columnheader", { name: "Actions" })).not.toBeInTheDocument();
   });
 
-  it("moves focus to an assignee when asked, and again after the request was cleared", () => {
-    const { rerender } = renderWithIntl(<AssigneeRolesTable assignees={[SARA, OMAR]} />);
-    // A bare provider, as renderWithIntl renders, so the table stays mounted and renders again.
-    const focusOn = (focusedAssigneeId?: number) =>
-      rerender(
-        <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>
-          <AssigneeRolesTable assignees={[SARA, OMAR]} focusedAssigneeId={focusedAssigneeId} />
-        </NextIntlClientProvider>,
-      );
-    const omar = screen.getByRole("row", { name: /Omar Farooq/ });
-    expect(omar).not.toHaveFocus();
+  it("moves focus to the row of the assignee's key", async () => {
+    renderTable([SARA, OMAR]);
 
-    focusOn(OMAR.id);
-    expect(omar).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Focus" }));
 
-    omar.blur();
-    focusOn(undefined);
-    focusOn(OMAR.id);
-    expect(omar).toHaveFocus();
+    expect(screen.getByRole("row", { name: /Omar Farooq/ })).toHaveFocus();
   });
 
   it("shows a scope it has no name for with a capital letter", async () => {

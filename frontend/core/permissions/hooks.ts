@@ -57,6 +57,67 @@ export function useRoleAccess(
   };
 }
 
+/**
+ * What the signed-in user may do with a group.
+ *
+ * Adding members and assigning roles also need reading users. Every answer is false until the checks are
+ * answered, and nothing is asked without a token or a group.
+ *
+ * @param token The access token of the signed-in user.
+ * @param groupId The group to answer for, or null when there is none.
+ * @returns Whether the user may take each action on the group.
+ */
+export function useGroupAccess(
+  token: string | null,
+  groupId: number | null,
+): {
+  /** Whether the user may edit the group's name and description. */
+  canEdit: boolean;
+  /** Whether the user may delete the group. */
+  canDelete: boolean;
+  /** Whether the user may remove a member from the group. */
+  canRemoveMembers: boolean;
+  /** Whether the user may add members to the group, which also needs reading users. */
+  canAddMembers: boolean;
+  /** Whether the user may revoke a role the group holds. */
+  canRevokeRoles: boolean;
+  /** Whether the user may assign the group a role, which also needs reading users. */
+  canAssignRoles: boolean;
+  /** Whether the user may see the group's history. */
+  canReadHistory: boolean;
+} {
+  const groupScope = { scope: "group", scopeObjectId: String(groupId) };
+  const [
+    editAllowed,
+    deleteAllowed,
+    removeMembersAllowed,
+    addMembersAllowed,
+    readUsersAllowed,
+    revokeRolesAllowed,
+    assignRolesAllowed,
+    readHistoryAllowed,
+  ] = usePermissionChecks(groupId === null ? null : token, [
+    { permission: "group.update", ...groupScope },
+    { permission: "group.delete", ...groupScope },
+    { permission: "group.member.remove", ...groupScope },
+    { permission: "group.member.add", ...groupScope },
+    { permission: "user.read", scope: "user" },
+    { permission: "role.revoke", scope: "role" },
+    { permission: "role.assign", scope: "role" },
+    { permission: "audit.read", scope: "global" },
+  ]).map((access) => access === "allowed");
+  return {
+    canEdit: editAllowed,
+    canDelete: deleteAllowed,
+    canRemoveMembers: removeMembersAllowed,
+    // The Add members dialog and the Assign role page both search users.
+    canAddMembers: addMembersAllowed && readUsersAllowed,
+    canRevokeRoles: revokeRolesAllowed,
+    canAssignRoles: assignRolesAllowed && readUsersAllowed,
+    canReadHistory: readHistoryAllowed,
+  };
+}
+
 /** Where the list of a plugin scope's objects stands: not asked for yet, in flight, failed, or loaded. */
 export type ScopeObjectListState =
   | { status: "idle" | "loading" | "failed" }

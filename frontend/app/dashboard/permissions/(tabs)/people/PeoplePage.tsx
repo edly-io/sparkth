@@ -23,7 +23,12 @@ import { listRoleAssignments, revokeUserRoleAssignment } from "@/core/permission
 import { ASSIGNMENTS_PAGE_SIZE } from "@/core/permissions/constants";
 import { AssigneeRolesTable } from "@/core/permissions/components/ui/AssigneeRolesTable";
 import { ListFooter } from "@/core/permissions/components/ui/ListTable";
-import { usePagedList, useScopeLabel, type PageRequest } from "@/core/permissions/hooks";
+import {
+  useFocusByKey,
+  usePagedList,
+  useScopeLabel,
+  type PageRequest,
+} from "@/core/permissions/hooks";
 import { ASSIGN_ROLE_PATH } from "@/core/permissions/paths";
 import { getOfferedScopes } from "@/core/permissions/scopes";
 import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
@@ -178,8 +183,7 @@ function AssigneeList({
     [search, scopes, roleIds],
   );
   const { list, loadMore } = usePagedList(token, getAssignees, ASSIGNMENTS_PAGE_SIZE);
-  // The first person "Show more" added; the table moves focus to them.
-  const [focusedAssigneeId, setFocusedAssigneeId] = useState<number>();
+  const { getRef, focus } = useFocusByKey();
   // The assignment the viewer is being asked about revoking.
   const [revoking, setRevoking] = useState<RoleAssignmentResponse | null>(null);
 
@@ -212,13 +216,16 @@ function AssigneeList({
         <div className="space-y-4">
           <AssigneeRolesTable
             assignees={list.entries}
-            focusedAssigneeId={focusedAssigneeId}
+            getRowRef={getRef}
             onRevoke={canRevoke ? setRevoking : undefined}
           />
           <ListFooter
             summary={t("showing", { shown: list.entries.length, total: total ?? 0 })}
             list={list}
-            onShowMore={async () => setFocusedAssigneeId((await loadMore())?.id)}
+            onShowMore={async () => {
+              const firstAdded = await loadMore();
+              if (firstAdded) focus(String(firstAdded.id));
+            }}
           />
           {revoking && (
             <ConfirmDialog

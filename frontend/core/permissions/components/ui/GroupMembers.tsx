@@ -25,6 +25,25 @@ import type { GroupMemberResponse } from "@/core/permissions/types";
 /** How many members the list shows before offering more. */
 export const GROUP_MEMBERS_PAGE_SIZE = 50;
 
+/** The cells of one member of the group. */
+function GroupMemberCells({
+  member,
+}: {
+  /** The member the cells are about. */
+  member: GroupMemberResponse;
+}) {
+  return (
+    <>
+      <NameCell
+        avatar={<Avatar name={member.name} />}
+        name={member.name}
+        detail={`@${member.username}`}
+      />
+      <DateCell date={member.added_at} />
+    </>
+  );
+}
+
 /**
  * A group's members, oldest first. Loads them a page at a time, again when `reloadKey` changes,
  * and, when allowed, removes one after asking.
@@ -97,16 +116,7 @@ export function GroupMembers({
           entries={list.entries}
           getKey={(member) => String(member.user_id)}
           getRowRef={getRef}
-          renderCells={(member) => (
-            <>
-              <NameCell
-                avatar={<Avatar name={member.name} />}
-                name={member.name}
-                detail={`@${member.username}`}
-              />
-              <DateCell date={member.added_at} />
-            </>
-          )}
+          renderCells={(member) => <GroupMemberCells member={member} />}
           action={
             canRemove
               ? {
