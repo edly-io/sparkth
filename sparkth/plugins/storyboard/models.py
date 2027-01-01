@@ -110,7 +110,7 @@ class StoryboardChangeSet(TimestampedModel, table=True):
         element_texts: The text of each storyboard element the outline cites, by element id.
         revisions: The storyboard revisions the proposal was made from, as JSON.
         chunks: The chunks the course is written in, with where each stands, as JSON.
-        shared_parts: The ids of the storyboard elements that belong to no chunk and that every chunk may cite.
+        shared_parts: The ids of the top-level elements each shared part starts at; a shared part belongs to no chunk.
         storyboard_course_id: The course built from this change set, or None before it is applied.
     """
 

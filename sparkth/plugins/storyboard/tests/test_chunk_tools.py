@@ -101,6 +101,38 @@ async def test_planning_saves_a_change_set_with_the_settings_chunk_and_one_chunk
     ]
 
 
+async def test_planning_shows_where_each_part_runs_so_a_shared_part_that_swallows_a_module_is_seen(
+    session: AsyncSession, source: StubSource
+) -> None:
+    """The reply gives the first and last element of the front matter, each module and each shared part."""
+    document_id = await attach_storyboard(session)
+    source.extra_elements = (
+        create_element(f"{document_id}.7", "Answer key", ElementKind.HEADING, level=1),
+        create_element(f"{document_id}.8", "1. Carbon dioxide"),
+    )
+    plan = _create_plan_of(document_id, shared_parts=[f"{document_id}.5", f"{document_id}.7"])
+
+    reply = await storyboard_plan_course(plan)
+
+    assert reply.splitlines()[-4:] == [
+        f"Front matter: [{document_id}.1] to [{document_id}.1]",
+        f"Module 1: [{document_id}.2] to [{document_id}.4]",
+        f"Shared part 1: [{document_id}.5] to [{document_id}.6]",
+        f"Shared part 2: [{document_id}.7] to [{document_id}.8]",
+    ]
+    change_set = await _get_saved_change_set(_get_change_set_id(reply), session)
+    assert change_set.shared_parts == [f"{document_id}.5", f"{document_id}.7"]
+
+
+async def test_planning_says_when_the_first_module_leaves_no_front_matter(session: AsyncSession) -> None:
+    """A first module that starts at the first element leaves no front matter, and the reply says so."""
+    document_id = await attach_storyboard(session)
+
+    reply = await storyboard_plan_course(_create_plan_of(document_id, modules=[f"{document_id}.1"]))
+
+    assert reply.splitlines()[-2:] == ["Front matter: none", f"Module 1: [{document_id}.1] to [{document_id}.6]"]
+
+
 async def test_planning_without_a_course_identity_asks_for_it_before_reading(
     session: AsyncSession, source: StubSource
 ) -> None:

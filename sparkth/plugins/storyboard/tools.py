@@ -63,7 +63,13 @@ from sparkth.plugins.storyboard.lib.schemas import (
     StoryboardFlag,
     StoryboardResult,
 )
-from sparkth.plugins.storyboard.lib.types import CourseFile, CreatedCourse, FidelityReport, Storyboard
+from sparkth.plugins.storyboard.lib.types import (
+    CourseFile,
+    CreatedCourse,
+    FidelityReport,
+    Storyboard,
+    StoryboardElement,
+)
 from sparkth.plugins.storyboard.listing import get_document_listing, get_element_listing_lines, get_module_list_lines
 from sparkth.plugins.storyboard.models import StoryboardChangeSet
 from sparkth.plugins.storyboard.reading import get_attached_storyboard_ids, get_attached_storyboards
@@ -624,13 +630,51 @@ def _get_plan_report_or_raise(
     return report
 
 
+def _get_span(elements: Sequence[StoryboardElement]) -> str:
+    """Get the first and the last element of a part.
+
+    Args:
+        elements: The top-level elements of the part, in reading order.
+
+    Returns:
+        The ids of the first and the last element, or "none" when the part has no element.
+    """
+    if not elements:
+        return "none"
+    return f"[{elements[0].id}] to [{elements[-1].id}]"
+
+
+def _get_range_lines(ranges: ChunkRanges, shared_starts: Sequence[str]) -> list[str]:
+    """Get the lines that say where the front matter, each module and each shared part runs.
+
+    Args:
+        ranges: The top-level elements of each chunk and of the shared parts.
+        shared_starts: The ids of the top-level elements that the shared parts start at, in reading order.
+
+    Returns:
+        One line for the front matter, one for each module and one for each shared part.
+    """
+    front_matter, *modules = ranges.chunks
+    shared_parts: list[list[StoryboardElement]] = []
+    for element in ranges.shared:
+        if element.id in shared_starts:
+            shared_parts.append([])
+        shared_parts[-1].append(element)
+    return [
+        f"Front matter: {_get_span(front_matter)}",
+        *(f"Module {number}: {_get_span(module)}" for number, module in enumerate(modules, start=1)),
+        *(f"Shared part {number}: {_get_span(part)}" for number, part in enumerate(shared_parts, start=1)),
+    ]
+
+
 async def storyboard_plan_course(plan: CoursePlan) -> str:
     """Check a course plan against the attached storyboards and save it as a change set for the author to approve.
 
-    Returns the change set's id and the flags the author will see. When the check finds errors, it returns them
-    all, one per line: fix each one and plan again. A plan with a critical flag is not saved: the reply lists the
-    questions to ask the author. A plan without the course identity is not checked: the reply asks the author for it.
-    Modules are written to the course only after the author approves.
+    Returns the change set's id, the flags the author will see, and the first and last element of the front matter,
+    each module and each shared part. A part runs up to the next part's start. When the check finds errors, it
+    returns them all, one per line: fix each one and plan again. A plan with a critical flag is not saved: the reply
+    lists the questions to ask the author. A plan without the course identity is not checked: the reply asks the
+    author for it. Modules are written to the course only after the author approves.
     """
     if plan.identity is None:
         return MISSING_COURSE_IDENTITY_REPLY
@@ -645,17 +689,20 @@ async def storyboard_plan_course(plan: CoursePlan) -> str:
         if critical_flags:
             return _get_waiting_reply("The plan", critical_flags)
         flags = [*plan.flags, *report.flags]
+        chunks = create_course_chunks(plan, storyboards)
+        shared_starts = get_shared_part_starts(plan, storyboards)
         change_set = await create_planned_change_set(
             outline,
-            create_course_chunks(plan, storyboards),
-            get_shared_part_starts(plan, storyboards),
+            chunks,
+            shared_starts,
             flags,
             _get_element_texts(outline, storyboards),
             current_user_id(),
             session,
         )
     saved = f"Change set {change_set.id} saved: the course settings and {len(plan.modules)} modules."
-    return "\n".join([f"{saved} Call storyboard_create_course with it.", *_get_flag_lines(flags)])
+    range_lines = _get_range_lines(get_chunk_ranges(chunks, shared_starts, storyboards), shared_starts)
+    return "\n".join([f"{saved} Call storyboard_create_course with it.", *_get_flag_lines(flags), *range_lines])
 
 
 def _get_part_text(change_set: StoryboardChangeSet, index: int, ranges: ChunkRanges, head: str) -> str:

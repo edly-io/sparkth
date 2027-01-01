@@ -260,7 +260,7 @@ async def create_planned_change_set(
     Args:
         outline: The composed course outline; its storyboard revisions are kept with the change set.
         chunks: The chunks the course is written in, in storyboard order.
-        shared_parts: The ids of the storyboard elements that belong to no chunk.
+        shared_parts: The ids of the top-level elements each shared part starts at, in reading order.
         flags: What needs the author's attention.
         element_texts: The text of each storyboard element the outline cites, by element id.
         user_id: The author.
