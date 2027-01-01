@@ -95,6 +95,39 @@ def test_a_placeholder_title_is_used_when_the_storyboard_gives_none() -> None:
     assert {c.node_key: c.title for c in _get_changes(data)}["unit-1"] == "Unit 3"
 
 
+def test_a_text_component_without_a_title_takes_its_units_title() -> None:
+    video = create_element("12.7", "Watch", ElementKind.VIDEO_LINK, url="https://youtu.be/abc123")
+    data = create_outline_data()
+    get_first_unit(data)["components"].append({"key": "video-1", "type": "video", "video": {"element_id": "12.7"}})
+
+    changes = {c.node_key: c for c in _get_changes(data, (), video)}
+
+    assert changes["unit-1"].title == "Light"
+    assert changes["text-1"].title == "Light"
+    assert changes["video-1"].title == "Light"
+
+
+def test_a_component_with_its_own_title_keeps_it() -> None:
+    data = create_outline_data()
+    get_first_component(data)["title"] = {"element_id": "12.2"}
+    get_first_unit(data)["components"].append({"key": "text-2", "type": "text", "content": [{"element_id": "12.5"}]})
+    get_first_unit(data)["components"][1]["placeholder_title"] = "Notes"
+
+    changes = {c.node_key: c for c in _get_changes(data)}
+
+    assert changes["text-1"].title == "Week 1"
+    assert changes["text-2"].title == "Notes"
+
+
+def test_a_problem_without_a_title_stays_without_one() -> None:
+    data = create_outline_data()
+    get_first_unit(data)["components"] = [create_problem_data()]
+
+    change = {c.node_key: c for c in _get_changes(data, (), *create_problem_elements())}["problem-1"]
+
+    assert change.title is None
+
+
 def _create_data_with_two_units(asks: str | None) -> dict[str, Any]:
     """Create the plants outline with a second unit, where the first unit cites the element `asks` as its discussion."""
     data = create_outline_data()

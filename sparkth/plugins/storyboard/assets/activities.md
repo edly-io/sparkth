@@ -30,3 +30,8 @@
   grading options, as review later with its element in `references`.
 - Flag a deadline the storyboard gives for staff grading as review later with its element in `references`. Never set
   it, because a staff step has no dates.
+
+#### How to name a component
+
+- Give a text component the title its screen or slide has in the storyboard, citing that element, when the title
+  is not placed as content.

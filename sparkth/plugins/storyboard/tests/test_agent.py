@@ -353,6 +353,13 @@ def test_the_prompt_asks_for_the_course_identity_only_when_neither_the_conversat
     ) in _get_prompt()
 
 
+def test_the_prompt_asks_for_a_screen_or_slide_title_on_a_text_component() -> None:
+    assert (
+        "Give a text component the title its screen or slide has in the storyboard, citing that element, "
+        "when the title is not placed as content."
+    ) in _get_prompt()
+
+
 def test_the_prompt_allows_a_placeholder_title_when_the_check_says_a_title_cannot_be_stored() -> None:
     assert (
         "Use a placeholder title only when the storyboard gives none, or when the check says a title cannot be "

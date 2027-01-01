@@ -546,6 +546,8 @@ def _get_problem_fields(component: ProblemComponent, scope: _Scope) -> dict[str,
 def _create_unit_changes(units: Sequence[Unit], parent_key: str, scope: _Scope) -> list[CourseChange]:
     """Create the changes that add units, each followed by its components.
 
+    A text or video component with no title of its own takes its unit's title.
+
     Args:
         units: The units.
         parent_key: The key of the node's parent.
@@ -561,7 +563,10 @@ def _create_unit_changes(units: Sequence[Unit], parent_key: str, scope: _Scope) 
         discussion = {"discussion_enabled": source_text is not None, "discussion_source_text": source_text}
         changes.append(change.model_copy(update=discussion))
         for index, component in enumerate(_get_kept_components(unit.components, scope)):
-            changes.append(_create_component_change(component, unit.key, index, scope))
+            component_change = _create_component_change(component, unit.key, index, scope)
+            if component_change.title is None and component_change.kind != CourseNodeKind.PROBLEM:
+                component_change = component_change.model_copy(update={"title": change.title})
+            changes.append(component_change)
     return changes
 
 
