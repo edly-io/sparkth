@@ -61,10 +61,10 @@ export function useRoleAccess(
  * What the signed-in user may do with a group.
  *
  * Adding members and assigning roles also need reading users. Every answer is false until the checks are
- * answered, and nothing is asked without a token.
+ * answered, and nothing is asked without a token or a group.
  *
  * @param token The access token of the signed-in user.
- * @param groupId The group to answer for.
+ * @param groupId The group to answer for, or null when there is none.
  * @returns Whether the user may take each action on the group.
  */
 export function useGroupAccess(
@@ -89,7 +89,7 @@ export function useGroupAccess(
     revokeRolesAllowed,
     assignRolesAllowed,
     readHistoryAllowed,
-  ] = usePermissionChecks(token, [
+  ] = usePermissionChecks(groupId === null ? null : token, [
     { permission: "group.update", ...groupScope },
     { permission: "group.delete", ...groupScope },
     { permission: "group.member.remove", ...groupScope },

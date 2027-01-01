@@ -268,7 +268,16 @@ describe("useGroupAccess", () => {
   });
 
   it("asks nothing without a token", () => {
-    const { result } = renderHook(() => useGroupAccess(null, null));
+    const { result } = renderHook(() => useGroupAccess(null, 5));
+
+    expect(Object.values(result.current)).toEqual(Array(7).fill(false));
+    expect(mockChecks).not.toHaveBeenCalled();
+  });
+
+  it("asks nothing without a group", () => {
+    answerPermissionChecks();
+
+    const { result } = renderHook(() => useGroupAccess("tok", null));
 
     expect(Object.values(result.current)).toEqual(Array(7).fill(false));
     expect(mockChecks).not.toHaveBeenCalled();

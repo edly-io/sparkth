@@ -53,7 +53,7 @@ function GroupDetails({ groupId, firstTab }: { groupId: number | null; firstTab:
     canRevokeRoles,
     canAssignRoles,
     canReadHistory,
-  } = useGroupAccess(groupId === null ? null : token, groupId);
+  } = useGroupAccess(token, groupId);
 
   switch (state.status) {
     case "missing":
