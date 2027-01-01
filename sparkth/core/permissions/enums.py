@@ -16,11 +16,14 @@ class PermissionRisk(StrEnum):
 
 
 class RoleAssignmentSource(StrEnum):
-    """How a user got a role."""
+    """How a user got a role.
 
-    # Given to that person by a user.
+    Attributes:
+        ASSIGNED_BY_USER: Given to that person by a user.
+        ASSIGNED_BY_SYSTEM: Given to the account by the system when it was created.
+        ASSIGNED_BY_GROUP: Given to a group the person belongs to.
+    """
+
     ASSIGNED_BY_USER = "user"
-    # Given to the account by the system when it was created.
     ASSIGNED_BY_SYSTEM = "system"
-    # Given to a group the person belongs to.
     ASSIGNED_BY_GROUP = "group"
