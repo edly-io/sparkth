@@ -71,7 +71,9 @@ function AssigneesTable({
   assignees,
   onRevoke,
 }: {
+  /** The assignees to list, in the order shown. */
   assignees: AssigneeRoles[];
+  /** Adds Revoke to the roles a user granted, and is told which one was chosen. */
   onRevoke?: (assignment: RoleAssignmentResponse) => void;
 }) {
   const { getRef, focus } = useFocusByKey();

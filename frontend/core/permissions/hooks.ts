@@ -71,12 +71,19 @@ export function useGroupAccess(
   token: string | null,
   groupId: number | null,
 ): {
+  /** Whether the user may edit the group's name and description. */
   canEdit: boolean;
+  /** Whether the user may delete the group. */
   canDelete: boolean;
+  /** Whether the user may remove a member from the group. */
   canRemoveMembers: boolean;
+  /** Whether the user may add members to the group, which also needs reading users. */
   canAddMembers: boolean;
+  /** Whether the user may revoke a role the group holds. */
   canRevokeRoles: boolean;
+  /** Whether the user may assign the group a role, which also needs reading users. */
   canAssignRoles: boolean;
+  /** Whether the user may see the group's history. */
   canReadHistory: boolean;
 } {
   const groupScope = { scope: "group", scopeObjectId: String(groupId) };
