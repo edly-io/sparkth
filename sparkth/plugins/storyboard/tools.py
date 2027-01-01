@@ -48,6 +48,7 @@ from sparkth.plugins.storyboard.chunks import (
     get_plan_errors,
     get_settings_errors,
     get_shared_part_starts,
+    get_unused_assignment_type_errors,
 )
 from sparkth.plugins.storyboard.constants import (
     BUILD_STALE_REFUSAL,
@@ -1020,28 +1021,59 @@ def _create_chunk_scope(ranges: ChunkRanges, index: int) -> ChunkScope:
     return ChunkScope(ranges.chunks[index], shared)
 
 
+def _create_course_scope(ranges: ChunkRanges, storyboards: Sequence[Storyboard]) -> ChunkScope:
+    """Create the scope of the whole course: every top-level element is its own, and the shared parts stay shared.
+
+    Args:
+        ranges: The top-level elements of each chunk and of each shared part.
+        storyboards: The storyboards, in attachment order.
+
+    Returns:
+        The scope.
+    """
+    shared = tuple(element for part in ranges.shared for element in part)
+    return ChunkScope(tuple(element for storyboard in storyboards for element in storyboard.elements), shared)
+
+
 def _get_chunk_report_or_raise(
-    composition: ChunkComposition, scope: ChunkScope, storyboards: Sequence[Storyboard], writer: CourseWriter
+    composition: ChunkComposition,
+    ranges: ChunkRanges,
+    index: int,
+    is_last: bool,
+    storyboards: Sequence[Storyboard],
+    writer: CourseWriter,
 ) -> FidelityReport:
     """Get the fidelity report of a chunk, refusing a chunk with any error.
 
+    - The last module is also checked as part of the whole course: every storyboard element must be accounted for,
+      and every assignment type of the grading policy must be used.
+
     Args:
         composition: The chunk composed with the course so far.
-        scope: The part of the storyboards the chunk is checked against.
+        ranges: The top-level elements of each chunk and of each shared part.
+        index: The position of the chunk.
+        is_last: Whether the chunk is the last module.
         storyboards: The storyboards as they were just read.
         writer: The course writer the course is built with.
 
     Returns:
-        The report, with no error.
+        The report of the chunk, with the flags of the whole-course check added for the last module, and no error.
 
     Raises:
-        ToolFailure: When the composition or the check has an error; one line names each.
+        ToolFailure: When the composition or a check has an error; one line names each.
     """
-    report = get_fidelity_report(composition.check_outline, storyboards, writer, scope)
+    report = get_fidelity_report(composition.check_outline, storyboards, writer, _create_chunk_scope(ranges, index))
     errors = [*composition.errors, *report.errors]
+    flags = list(report.flags)
+    if is_last:
+        course = get_fidelity_report(
+            composition.outline, storyboards, writer, _create_course_scope(ranges, storyboards)
+        )
+        errors += [*course.errors, *get_unused_assignment_type_errors(composition.outline)]
+        flags += course.flags
     if errors:
-        raise ToolFailure("\n".join(errors))
-    return report
+        raise ToolFailure("\n".join(dict.fromkeys(errors)))
+    return FidelityReport((), tuple(flags))
 
 
 def _get_new_flags(change_set: StoryboardChangeSet, flags: Sequence[StoryboardFlag]) -> list[StoryboardFlag]:
@@ -1215,13 +1247,13 @@ async def _write_chunk(
     writer = await _get_outline_writer_or_raise(outline.writer)
     composition = _get_composition_or_raise(compose, outline, storyboards)
     ranges = get_chunk_ranges(get_chunks(change_set), change_set.shared_parts, storyboards)
-    report = _get_chunk_report_or_raise(composition, _create_chunk_scope(ranges, index), storyboards, writer)
+    is_last = index == len(ranges.chunks) - 1
+    report = _get_chunk_report_or_raise(composition, ranges, index, is_last, storyboards, writer)
     critical = [flag for flag in composition.flags if flag.severity == FlagSeverity.CRITICAL]
     if critical:
         await _keep_chunk_waiting(change_set, index, critical, session)
         return _get_waiting_reply(_get_part_name(index), critical)
     flags = [*composition.flags, *report.flags]
-    is_last = index == len(get_chunks(change_set)) - 1
     changes = _get_chunk_changes(index, is_last, composition.outline, storyboards, flags)
     changes = [change for change in changes if change.node_key not in course.node_map]
     applied = await _apply_chunk_changes(change_set, course, index, changes, read, writer, session)

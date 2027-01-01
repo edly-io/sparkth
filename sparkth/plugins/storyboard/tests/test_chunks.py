@@ -18,9 +18,10 @@ from sparkth.plugins.storyboard.chunks import (
     get_plan_errors,
     get_settings_errors,
     get_shared_part_starts,
+    get_unused_assignment_type_errors,
 )
 from sparkth.plugins.storyboard.enums import ChunkKind, ElementKind, FlagKind
-from sparkth.plugins.storyboard.lib.schemas import CourseSettings, Instruction, StoryboardFlag
+from sparkth.plugins.storyboard.lib.schemas import CourseOutline, CourseSettings, Instruction, StoryboardFlag
 from sparkth.plugins.storyboard.lib.types import Storyboard, StoryboardElement
 from sparkth.plugins.storyboard.schemas import CoursePlan, CourseSettingsOutline, ModuleOutline
 from sparkth.plugins.storyboard.tests.helpers import (
@@ -28,6 +29,7 @@ from sparkth.plugins.storyboard.tests.helpers import (
     create_element,
     create_flags,
     create_merged_table,
+    create_outline,
     create_outline_data,
     create_plan,
     create_plan_data,
@@ -443,3 +445,67 @@ def test_composing_keeps_every_parts_instructions_and_flags_in_order() -> None:
     assert composed.instructions == [settings_instruction, first_instruction, second_instruction]
     assert composed.flags == [plan_flag, settings_flag, first_flag, second_flag]
     assert composed.sections == [first.section, second.section]
+
+
+def _create_graded_outline(types: list[str], graded: str | None, flags: list[dict[str, Any]]) -> CourseOutline:
+    """Create the plants outline with a grading policy of the given assignment types and a flag for each given.
+
+    Each type is cited from its own element (12.5 for the first, 12.6 for the second); the subsection is graded as
+    `graded` when it is not None.
+    """
+    data = create_outline_data()
+    sources = ["12.5", "12.6"]
+    data["grading"] = {
+        "assignment_types": [
+            {"name": create_cited_data(name, source), "weight": create_cited_data(10, f"{source}")}
+            for name, source in zip(types, sources, strict=False)
+        ],
+        "cutoffs": [],
+    }
+    if graded is not None:
+        data["sections"][0]["subsections"][0]["graded_as"] = create_cited_data(graded, "12.5")
+    data["flags"] = flags
+    return create_outline(data)
+
+
+def _create_critical_flag(*element_ids: str, severity: str = "critical") -> dict[str, Any]:
+    """Create the data of a flag that asks the author about the given elements."""
+    return {
+        "kind": "ambiguous",
+        "severity": severity,
+        "message": "Which subsections does Participation grade?",
+        "references": [create_reference_data(element_id) for element_id in element_ids],
+    }
+
+
+def test_an_assignment_type_no_subsection_is_graded_as_is_an_error_naming_what_to_do() -> None:
+    outline = _create_graded_outline(["Homework", "Participation"], "Homework", [])
+
+    errors = get_unused_assignment_type_errors(outline)
+
+    assert len(errors) == 1
+    assert errors[0].startswith("Assignment type Participation grades no subsection.")
+    assert "Grade a subsection as Participation" in errors[0]
+    assert "critical flag that cites element 12.6" in errors[0]
+
+
+def test_every_assignment_type_graded_or_no_grading_is_no_error() -> None:
+    graded = _create_graded_outline(["Homework", "Participation"], "Homework", [])
+    both_used = _create_graded_outline(["Homework"], "Homework", [])
+    no_grading = create_outline(create_outline_data())
+
+    assert len(get_unused_assignment_type_errors(graded)) == 1  # positive control: one type is unused
+    assert get_unused_assignment_type_errors(both_used) == []
+    assert get_unused_assignment_type_errors(no_grading) == []
+
+
+@pytest.mark.parametrize("cited", ["12.6"])
+def test_only_a_critical_flag_on_the_grading_clears_an_unused_assignment_type(cited: str) -> None:
+    unused = ["Homework", "Participation"]
+    asked = _create_graded_outline(unused, "Homework", [_create_critical_flag(cited)])
+    later = _create_graded_outline(unused, "Homework", [_create_critical_flag(cited, severity="review_later")])
+    elsewhere = _create_graded_outline(unused, "Homework", [_create_critical_flag("12.4")])
+
+    assert get_unused_assignment_type_errors(asked) == []
+    assert len(get_unused_assignment_type_errors(later)) == 1
+    assert len(get_unused_assignment_type_errors(elsewhere)) == 1

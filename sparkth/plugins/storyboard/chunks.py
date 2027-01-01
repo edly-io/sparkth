@@ -11,7 +11,7 @@ from collections.abc import Mapping, Sequence
 from itertools import pairwise
 
 from sparkth.lib.log import get_logger
-from sparkth.plugins.storyboard.enums import ChunkKind
+from sparkth.plugins.storyboard.enums import ChunkKind, FlagSeverity
 from sparkth.plugins.storyboard.lib.schemas import CourseOutline, CourseSettings, ElementReference
 from sparkth.plugins.storyboard.lib.types import Storyboard, StoryboardElement
 from sparkth.plugins.storyboard.references import get_elements_by_id, get_normalised_text, get_reference_text
@@ -270,6 +270,45 @@ def get_settings_errors(
         return []
     kept = f"the excerpt {title.excerpt!r} of" if title.excerpt else "the whole of"
     return [f"Keep the course title as {kept} element {title.element_id}: the course was created with it."]
+
+
+def get_unused_assignment_type_errors(outline: CourseOutline) -> list[str]:
+    """Get an error for each assignment type of the grading policy that no subsection of the outline is graded as.
+
+    Studio refuses a grading policy that asks for none of a type's subsections. A critical flag that cites the element
+    of the type's name or weight holds the grading for the author's answer, so it clears the error.
+
+    Args:
+        outline: The outline composed from every part of the course.
+
+    Returns:
+        One error for each unused assignment type that no critical flag cites; empty when the outline has no grading.
+    """
+    if outline.grading is None:
+        return []
+    graded = {
+        subsection.graded_as.value
+        for section in outline.sections
+        for subsection in section.subsections
+        if subsection.graded_as is not None
+    }
+    asked = {
+        reference.element_id
+        for flag in outline.flags
+        if flag.severity == FlagSeverity.CRITICAL
+        for reference in flag.references
+    }
+    errors: list[str] = []
+    for assignment_type in outline.grading.assignment_types:
+        name = assignment_type.name
+        if name.value in graded or {name.source.element_id, assignment_type.weight.source.element_id} & asked:
+            continue
+        errors.append(
+            f"Assignment type {name.value} grades no subsection. Grade a subsection as {name.value}, or raise a "
+            f"critical flag that cites element {name.source.element_id} and asks the author which subsections "
+            f"{name.value} grades: the module then waits for the answer."
+        )
+    return errors
 
 
 def create_outline_with_settings(outline: CourseOutline, settings: CourseSettingsOutline) -> CourseOutline:

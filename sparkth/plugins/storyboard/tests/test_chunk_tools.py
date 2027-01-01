@@ -36,6 +36,7 @@ from sparkth.plugins.storyboard.tests.helpers import (
     attach_storyboard,
     create_attached_document,
     create_chunked_elements,
+    create_cited_data,
     create_element,
     create_module_data,
     create_plan,
@@ -900,3 +901,168 @@ async def test_a_change_set_that_is_not_building_cannot_be_read(session: AsyncSe
         await storyboard_read_module(change_set_id)
 
     assert f"Change set {change_set_id} is not being built" in str(raised.value)
+
+
+def _leave_out_the_shared_feedback(data: dict[str, Any]) -> None:
+    """Make a module's problem stop taking its feedback from the last line of the shared answer key."""
+    for component in data["section"]["subsections"][0]["units"][0]["components"]:
+        if component["type"] == "problem":
+            component["problem"]["options"][0]["feedback"] = []
+
+
+async def test_the_last_module_checks_that_every_shared_element_is_accounted_for(
+    session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
+) -> None:
+    """A line of the shared key that no module cites is an error of the last module, naming it."""
+    document_id, change_set_id = await _write_the_settings(session, source)
+    first = create_module_data(document_id)
+    _leave_out_the_shared_feedback(first)
+    await storyboard_write_module(change_set_id, 1, 2, _create_module(document_id, 1, first))
+    second = create_module_data(document_id, 2)
+    _leave_out_the_shared_feedback(second)
+
+    with pytest.raises(ToolFailure) as raised:
+        await storyboard_write_module(change_set_id, 2, 2, _create_module(document_id, 2, second))
+
+    assert f"Element {document_id}.19 is not placed, read as an instruction, or flagged." in str(raised.value)
+    assert len(course_writer.applied) == 2
+    flag = {
+        "kind": "missing",
+        "message": "The last feedback is not used.",
+        "references": [{"element_id": f"{document_id}.19"}],
+    }
+    await storyboard_write_module(change_set_id, 2, 2, _create_module(document_id, 2, {**second, "flags": [flag]}))
+    assert len(course_writer.applied) == 3  # positive control: flagged, it is accounted for
+
+
+async def test_a_shared_feedback_cited_by_two_modules_is_not_a_duplicate(
+    session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
+) -> None:
+    """Both modules give the same line of the shared key as feedback, and the last module is still written."""
+    document_id, change_set_id = await _write_the_settings(session, source)
+    await storyboard_write_module(change_set_id, 1, 2, _create_module(document_id))
+
+    await storyboard_write_module(change_set_id, 2, 2, _create_module(document_id, 2))
+
+    assert len(course_writer.applied) == 3
+    for call in (1, 2):
+        problem = next(c.problem for c in course_writer.applied[call][1] if c.problem is not None)
+        assert problem.options[0].feedback_html is not None
+        assert "Well done." in problem.options[0].feedback_html
+
+
+def _use_participation(document_id: int) -> dict[str, Any]:
+    """Create the course settings data that add the assignment type Participation, cited from the grading line."""
+    data = create_settings_outline_data(document_id)
+    data["grading"]["assignment_types"].append(
+        {
+            "name": create_cited_data("Participation", f"{document_id}.2"),
+            "weight": create_cited_data(20, f"{document_id}.2"),
+        }
+    )
+    return data
+
+
+async def test_the_last_module_refuses_an_assignment_type_that_no_subsection_is_graded_as(
+    session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
+) -> None:
+    """Studio refuses a count of 0, so the policy is never written with one: the last module must use every type."""
+    document_id, change_set_id = await _start_building_the_chunked_course(session, source)
+    await storyboard_write_course_settings(
+        change_set_id, _create_settings(document_id, _use_participation(document_id))
+    )
+    await storyboard_write_module(change_set_id, 1, 2, _create_module(document_id))
+
+    with pytest.raises(ToolFailure) as raised:
+        await storyboard_write_module(change_set_id, 2, 2, _create_module(document_id, 2))
+
+    assert "Assignment type Participation grades no subsection." in str(raised.value)
+    assert len(course_writer.applied) == 2
+    data = create_module_data(document_id, 2)
+    data["section"]["subsections"][0]["graded_as"] = create_cited_data("Participation", f"{document_id}.2")
+    await storyboard_write_module(change_set_id, 2, 2, _create_module(document_id, 2, data))  # positive control
+    grading = next(c.grading for c in course_writer.applied[2][1] if c.node_key == "grading_policy")
+    assert grading is not None
+    assert [(kind.name, kind.graded_count) for kind in grading.assignment_types] == [
+        ("Homework", 1),
+        ("Participation", 1),
+    ]
+
+
+async def test_a_critical_flag_on_the_grading_holds_the_last_module_and_keeps_the_policy_unwritten(
+    session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
+) -> None:
+    """The flag clears the error, so the author is asked; the module waits and no policy is sent, with no count of 0."""
+    document_id, change_set_id = await _start_building_the_chunked_course(session, source)
+    await storyboard_write_course_settings(
+        change_set_id, _create_settings(document_id, _use_participation(document_id))
+    )
+    await storyboard_write_module(change_set_id, 1, 2, _create_module(document_id))
+    question = {
+        "kind": "conflict",
+        "severity": "critical",
+        "message": "Which subsections does Participation grade?",
+        "references": [create_reference_data(f"{document_id}.2")],
+    }
+    data = {**create_module_data(document_id, 2), "flags": [question]}
+
+    reply = await storyboard_write_module(change_set_id, 2, 2, _create_module(document_id, 2, data))
+
+    assert reply.startswith("Nothing was written: Module 2 waits for the author's answers.")
+    assert "- Which subsections does Participation grade?" in reply
+    assert len(course_writer.applied) == 2
+    assert "grading_policy" not in _get_node_keys(course_writer, 0) + _get_node_keys(course_writer, 1)
+    change_set = await _get_saved_change_set(change_set_id, session)
+    assert [flag["message"] for flag in change_set.chunks[2]["critical_flags"]] == [question["message"]]
+    assert change_set.status == ChangeSetStatus.BUILDING
+
+
+async def test_a_review_later_flag_does_not_clear_an_unused_assignment_type(
+    session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
+) -> None:
+    """Only a critical flag holds the grading: a flag the author reads later leaves the error in place."""
+    document_id, change_set_id = await _start_building_the_chunked_course(session, source)
+    await storyboard_write_course_settings(
+        change_set_id, _create_settings(document_id, _use_participation(document_id))
+    )
+    await storyboard_write_module(change_set_id, 1, 2, _create_module(document_id))
+    later = {
+        "kind": "missing",
+        "severity": "review_later",
+        "message": "Participation is not used.",
+        "references": [create_reference_data(f"{document_id}.2")],
+    }
+
+    with pytest.raises(ToolFailure) as raised:
+        await storyboard_write_module(
+            change_set_id,
+            2,
+            2,
+            _create_module(document_id, 2, {**create_module_data(document_id, 2), "flags": [later]}),
+        )
+
+    assert "Assignment type Participation grades no subsection." in str(raised.value)
+    assert len(course_writer.applied) == 2
+
+
+async def test_a_course_settings_excerpt_of_a_modules_element_is_judged_by_that_modules_check(
+    session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
+) -> None:
+    """The settings check leaves the rest of the element to its module, and the module must still account for it."""
+    document_id, change_set_id = await _start_building_the_chunked_course(session, source)
+    data = create_settings_outline_data(document_id)
+    data["settings"]["short_description"] = [{"element_id": f"{document_id}.6", "excerpt": "Plants"}]
+    await storyboard_write_course_settings(change_set_id, _create_settings(document_id, data))
+    module = create_module_data(document_id)
+    components = module["section"]["subsections"][0]["units"][0]["components"]
+    module["section"]["subsections"][0]["units"][0]["components"] = [c for c in components if c["key"] != "text-1"]
+
+    with pytest.raises(ToolFailure) as raised:
+        await storyboard_write_module(change_set_id, 1, 2, _create_module(document_id, 1, module))
+
+    assert f"Part 'make glucose.' of element {document_id}.6 is not placed, read as an instruction, or flagged." in str(
+        raised.value
+    )
+    assert len(course_writer.applied) == 1
+    await storyboard_write_module(change_set_id, 1, 2, _create_module(document_id))  # positive control
+    assert len(course_writer.applied) == 2

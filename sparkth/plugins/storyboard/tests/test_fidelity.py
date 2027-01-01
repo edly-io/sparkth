@@ -2950,6 +2950,45 @@ def test_an_out_of_order_placement_of_the_chunks_own_elements_is_still_an_error(
     )
 
 
+def _create_second_problem_data() -> dict[str, Any]:
+    """Create a select problem of 12.16 to 12.18 that takes the hint and the explanation of the first (12.14, 12.15)."""
+    component = create_problem_data()
+    component["key"] = "problem-2"
+    problem = component["problem"]
+    problem["stem"] = [create_reference_data("12.16")]
+    problem["options"][0]["text"] = create_reference_data("12.17")
+    problem["options"][0]["feedback"] = []
+    problem["options"][1]["text"] = create_reference_data("12.18")
+    problem["options"][1]["feedback"] = []
+    return component
+
+
+def test_a_shared_element_used_by_two_problems_is_not_a_duplicate_only_when_it_is_shared() -> None:
+    elements = [*create_problem_elements(), *(create_element(f"12.{n}", "Another.") for n in (16, 17, 18))]
+    data = _create_scoped_data()
+    text = _create_text_data("text-1", create_reference_data("12.5"))
+    get_first_unit(data)["components"] = [text, create_problem_data(), _create_second_problem_data()]
+    every_id = [element.id for element in create_storyboard(*elements).elements]
+
+    shared = _get_report(data, *elements, scope=_create_scope(elements, every_id, ["12.14", "12.15"]))
+    not_shared = _get_report(data, *elements, scope=_create_scope(elements, every_id))
+    whole = _get_report(data, *elements)
+
+    assert shared == FidelityReport((), ())
+    assert "Element 12.14 is placed twice" in not_shared.errors[0]
+    assert len(not_shared.errors) == 2
+    assert whole.errors == not_shared.errors
+
+
+def test_a_shared_element_placed_as_ordered_content_twice_is_still_a_duplicate() -> None:
+    data = _create_scoped_data(["12.5"], ["12.5"])
+    every_id = [element.id for element in create_storyboard().elements]
+
+    report = _get_report(data, scope=_create_scope([], every_id, ["12.5"]))
+
+    assert "Element 12.5 is placed twice" in report.errors[0]
+
+
 def test_without_a_scope_the_check_covers_every_element_as_before() -> None:
     report = _get_report(None, create_element("12.7", "Left out."))
 

@@ -663,6 +663,9 @@ def _is_instructed(placement: _Placement, context: _Context) -> bool:
 def _get_overlapping_placements(context: _Context) -> list[tuple[str, _Placement, _Placement]]:
     """Get each pair of node placements that hold overlapping parts of one element.
 
+    An element of a shared part may be the answer, feedback, hint or explanation of any number of nodes, so those
+    placements do not overlap.
+
     Args:
         context: What the rules read.
 
@@ -675,7 +678,8 @@ def _get_overlapping_placements(context: _Context) -> list[tuple[str, _Placement
         if placement.node is None:
             continue
         for element_id, span in _get_covered(placement.reference, context.elements):
-            placed.setdefault(element_id, []).append((span, placement))
+            if placement.is_ordered or element_id not in context.shared_element_ids:
+                placed.setdefault(element_id, []).append((span, placement))
     return [
         (element_id, first, second)
         for element_id, parts in placed.items()
@@ -2312,8 +2316,9 @@ def get_fidelity_report(
     """Get the errors and flags found by checking a course outline against its storyboards.
 
     The check never changes the outline. With a scope, only the chunk's own elements must be accounted for, and
-    a node may place only those, apart from the answers, feedback, hints and explanations that a shared part holds.
-    The text and the links an excerpt leaves out of any other element are left to the check of the whole course.
+    a node may place only those, apart from the answers, feedback, hints and explanations that a shared part holds,
+    which any number of nodes may use. The text and the links an excerpt leaves out of any other element are left to
+    the check of the whole course.
 
     - Errors are what the agent must fix: stale revisions, unknown elements, text that is not verbatim, values
       their source does not write, duplicates, content that nothing accounts for, dropped links, flags that leave a
