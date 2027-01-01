@@ -9,7 +9,8 @@ from sparkth.lib.rag import RetrievedChunk
 from sparkth.plugins.compose.config import get_compose_settings
 from sparkth.plugins.compose.constants import CONTEXT_HEADING
 from sparkth.plugins.compose.context import Context
-from sparkth.plugins.compose.context.documents import ContextSection, DocumentContext
+from sparkth.plugins.compose.context.documents import DocumentContext
+from sparkth.plugins.compose.context.documents.types import ContextSection
 from sparkth.plugins.compose.context.files import FileContext, FileUsage
 from sparkth.plugins.compose.schemas import UploadedFile
 

@@ -7,7 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from sparkth.plugins.compose.constants import MAX_UPLOADED_FILE_TEXT_CHARS
-from sparkth.plugins.compose.context.documents import ContextDocument
+from sparkth.plugins.compose.context.documents.schemas import ContextDocument
 from sparkth.plugins.compose.context.files import FileUsage
 from sparkth.plugins.compose.enums import (
     ResponseGenerationStatus,

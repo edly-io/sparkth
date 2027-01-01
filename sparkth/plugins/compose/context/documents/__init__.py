@@ -3,63 +3,12 @@
 from dataclasses import dataclass, field, replace
 
 from sparkth.lib.llm import count_tokens
-from sparkth.lib.rag import DocumentSections, RetrievedChunk, SectionRef, SectionSelection, get_section_chunks
+from sparkth.lib.rag import RetrievedChunk, SectionSelection, get_section_chunks
 from sparkth.plugins.compose.config import get_compose_settings
 from sparkth.plugins.compose.constants import NO_SECTION_FOUND, SECTIONS_FOUND_HEADING
+from sparkth.plugins.compose.context.documents.schemas import ContextDocument
+from sparkth.plugins.compose.context.documents.types import ContextSection
 from sparkth.plugins.compose.context.source import ContextSource
-
-
-@dataclass(frozen=True)
-class ContextSection:
-    """A section of an attached document and its text.
-
-    Attributes:
-        document_id: The document's id.
-        chunks: The section's text, in document order. Never empty.
-    """
-
-    document_id: int
-    chunks: tuple[RetrievedChunk, ...]
-
-    @property
-    def section_ref(self) -> SectionRef:
-        """Get the section's headings, which every chunk carries.
-
-        Returns:
-            The chapter, section and subsection.
-        """
-        first_chunk = self.chunks[0]
-        return SectionRef(chapter=first_chunk.chapter, section=first_chunk.section, subsection=first_chunk.subsection)
-
-    @property
-    def source_name(self) -> str:
-        """Get the name of the section's document, which every chunk carries.
-
-        Returns:
-            The document's name.
-        """
-        return self.chunks[0].source_name
-
-    @property
-    def headings(self) -> str:
-        """Get the section's headings joined with " / ".
-
-        Returns:
-            The headings, or an empty string when the section has none.
-        """
-        return " / ".join(filter(None, self.section_ref.model_dump().values()))
-
-
-class ContextDocument(DocumentSections):
-    """An attached document in the context, as saved with a reply.
-
-    Attributes:
-        document_id: The document the sections belong to.
-        name: What the document was called when the reply was saved.
-        sections: The headings of each of its sections in the context.
-    """
-
-    name: str
 
 
 @dataclass

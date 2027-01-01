@@ -17,7 +17,9 @@ from sparkth.lib.rag import (
 )
 from sparkth.plugins.compose.constants import NO_SECTION_FOUND, SECTIONS_FOUND_HEADING
 from sparkth.plugins.compose.context import documents
-from sparkth.plugins.compose.context.documents import ContextDocument, ContextSection, DocumentContext
+from sparkth.plugins.compose.context.documents import DocumentContext
+from sparkth.plugins.compose.context.documents.schemas import ContextDocument
+from sparkth.plugins.compose.context.documents.types import ContextSection
 from sparkth.plugins.compose.tests.helpers import cap_context_tokens, seed_biology_document
 
 OWNER_ID = 1
