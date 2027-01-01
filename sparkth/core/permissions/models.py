@@ -72,7 +72,7 @@ class RoleAssignment(TimestampedModel, SoftDeleteModel, table=True):
 
 
 class Group(ScopeObjectMixin, TimestampedModel, table=True):
-    """A flat, named set of users — the second assignee source for role grants.
+    """A flat, named set of users — the second assignee source for role assignments.
 
     It is an object of the group scope. ``group`` is a reserved SQL word, so the table is ``user_group``.
     """
@@ -111,7 +111,7 @@ class GroupMembership(TimestampedModel, SoftDeleteModel, table=True):
 
 
 class GroupRoleAssignment(TimestampedModel, SoftDeleteModel, table=True):
-    """A role granted to every member of a group at a scope.
+    """A role assigned to every member of a group at a scope.
 
     Mirrors ``RoleAssignment`` with the group as the assignee; the read-side checks resolve
     it through the same scope chain.

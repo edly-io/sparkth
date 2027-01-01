@@ -212,7 +212,7 @@ async def delete_role(role_id: int, session: AsyncSession) -> None:
 
     Raises RoleNotFound if the role is missing or RoleIsBuiltin if it ships with Sparkth.
     Removes the role's permission grants, every user and group assignment of it (active and
-    revoked), and every grant scoped to the role itself (``role:<id>``), in one transaction.
+    revoked), and every assignment scoped to the role itself (``role:<id>``), in one transaction.
     Each active user assignment records ``role.unassigned`` and each active group assignment
     ``group.role_revoked`` before ``role.deleted``. The role row is locked for the delete so
     concurrent assignments wait for it.

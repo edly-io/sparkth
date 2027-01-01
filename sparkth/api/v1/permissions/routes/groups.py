@@ -128,7 +128,7 @@ async def update_group(
     dependencies=[Depends(GROUP_DELETE.require_for_object(GROUP, path_param="group_id"))],
 )
 async def delete_group(group_id: int, session: AsyncSession = Depends(get_async_session)) -> None:
-    """Delete a group with its memberships, role assignments and scoped grants. Returns 204 No Content."""
+    """Delete a group with its memberships, the role assignments it holds and every role assignment scoped to it."""
     await group_engine.delete_group(group_id, session)
 
 
@@ -207,7 +207,7 @@ async def list_group_roles(
 ) -> list[GroupRoleAssignmentResponse]:
     """List a page of the roles a group holds, oldest first.
 
-    Returns each assignment's role, scope and grant time.
+    Returns each assignment's role, scope and assignment time.
     """
     group = await group_engine.get_group(group_id, session)
     assignments = await group_engine.get_group_roles(group_id, session, limit=limit, offset=offset)

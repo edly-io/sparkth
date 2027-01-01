@@ -76,7 +76,7 @@ async def list_user_role_assignments(
     offset: int = Query(0, ge=0),
     session: AsyncSession = Depends(get_async_session),
 ) -> list[UserRoleAssignmentResponse]:
-    """List a page of the users holding a role, by assignment id. Returns each user's scope and grant time."""
+    """List a page of the users holding a role, by assignment id. Returns each user's scope and assignment time."""
     role = await get_role_or_raise(role_id, session=session)
     rows = await get_user_assignments_of_role(role_id, session, limit=limit, offset=offset)
     return [UserRoleAssignmentResponse.from_assignment(assignment, user, role.name) for assignment, user in rows]
@@ -150,7 +150,7 @@ async def list_group_role_assignments(
     offset: int = Query(0, ge=0),
     session: AsyncSession = Depends(get_async_session),
 ) -> list[GroupRoleAssignmentResponse]:
-    """List a page of the groups holding a role, by assignment id. Returns each group's scope and grant time."""
+    """List a page of the groups holding a role, by assignment id. Returns each group's scope and assignment time."""
     role = await get_role_or_raise(role_id, session=session)
     rows = await group_engine.get_group_assignments_of_role(role_id, session, limit=limit, offset=offset)
     return [GroupRoleAssignmentResponse.from_assignment(assignment, group, role.name) for assignment, group in rows]
