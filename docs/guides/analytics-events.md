@@ -1,244 +1,251 @@
 # Analytics events
 
-An analytics event is a row recording that something happened, written to a separate analytics
-database and read back as a rate, a trend or a funnel. This guide covers the judgement around
-one: whether it belongs in analytics at all, what its payload may carry, when it happened, and
-which seam can safely record it.
+An analytics event records that something happened in Sparkth, such as a login or a message sent to Compose. This page
+explains when to add an event, what it may hold and how to record it.
 
-Declaring an `AnalyticsEventSchema`, namespacing `event_type` under the plugin and calling
-`register_event_schema` are in the [plugin development guide](backend-plugins.md).
+## Terminology
 
-An event type is a permanent public contract. Once rows exist, dashboards and saved queries
-depend on the name, the fields and their meaning, so adding, renaming, splitting, merging or
-dropping one is a decision to make deliberately and not a detail of the change that motivated
-it.
+| Term              | Meaning                                                                                                                                                                        |
+|-------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **Event**         | One row that says something happened, such as one login.                                                                                                                       |
+| **Event type**    | The name of a kind of event. A plugin's starts with the plugin's name, such as `compose.message_sent`. One of core starts with the core module name, such as `user.logged_in`. |
+| **Event schema**  | The class that lists the fields of an event type. It extends `AnalyticsEventSchema`.                                                                                           |
+| **Payload**       | The values of those fields for one event, such as `{"message_length": 42}`.                                                                                                    |
+| **Buffer**        | An `AnalyticsEventBuffer`. It holds events in memory until they are written to the database together.                                                                          |
+| **Flush**         | To write the events of a buffer to the database, with `flush()`.                                                                                                               |
+| **Version**       | The number of an event schema. A change to the fields needs a new version.                                                                                                     |
+| **Actor**         | The user who caused the event, stored as their id.                                                                                                                             |
+| **Detached task** | An `asyncio` task that nothing waits for. It runs even when the request fails.                                                                                                 |
+| **Explore**       | The page under **Analytics** that can chart any event type.                                                                                                                    |
 
-## Analytics or audit? They fail differently on purpose
+## Where the code lives
 
-Sparkth has two event systems with deliberately opposite failure semantics. Pick before you
-design anything.
+| Path                                     | What it holds                                                                                |
+|------------------------------------------|----------------------------------------------------------------------------------------------|
+| `sparkth/lib/analytics/`                 | The public library for analytics. The only analytics code a plugin imports, except in tests. |
+| `sparkth/core/analytics/schemas/`        | The events of core, such as `user.logged_in`.                                                |
+| `sparkth/plugins/compose/analytics/`     | The events of Compose, and the functions that record them. The fullest example.              |
+| `sparkth/plugins/googledrive/analytics/` | The event of the Google Drive plugin. A small example.                                       |
+| `sparkth/migrations/analytics/`          | The migrations of the analytics database.                                                    |
+| `frontend/app/dashboard/analytics/`      | The **Analytics** pages.                                                                     |
 
-| | Audit (`sparkth/lib/audit/`) | Analytics (`sparkth/lib/analytics/`) |
-|---|---|---|
-| Write fails | **Fail-closed** — the action does not proceed | Fail-open — the request succeeds, the error is logged |
-| Ordering | Record committed *before* the handler runs | Written after the response |
-| For | Security-relevant and AI actions: evidence | Rates, trends, funnels: measurement |
-| Basis | NIST AU-5, ADR-0002 | Must not affect the request being measured |
+Events are stored in a database of their own, which `ANALYTICS_DATABASE_URL` points to.
 
-**The rule:** if losing one record is unacceptable — compliance, security, "who did this" — it
-is an audit event and already fail-closed. If the value is in the rate rather than any single
-row, it is analytics.
+## Where to add code
 
-Making an analytics event fail-closed does not stop data loss. When the analytics database is
-unreachable the row cannot be written either way, so failing the request loses the event *and*
-breaks the product. Only audit's ordering — record first, then act — gives integrity, and it
-costs a hard dependency on a write. Analytics runs against a **separate** database
-(`ANALYTICS_DATABASE_URL`), so that dependency would put course authoring behind a metrics
-pipeline's maintenance window.
+| To add                     | Put it in                                                                                    |
+|----------------------------|----------------------------------------------------------------------------------------------|
+| An event of a plugin       | `sparkth/plugins/<plugin>/analytics.py`, with its tests in `sparkth/plugins/<plugin>/tests/` |
+| An event of core           | `sparkth/core/analytics/schemas/v1/`, with its tests in `tests/analytics/`                   |
+| A chart or a total         | See [Show the numbers](backend-plugins.md#show-the-numbers)                                  |
+| A test that needs Postgres | `tests/analytics/pg/`. Run it with `make test.backend.analytics`                             |
 
-Analytics counts are lower bounds by design: events queued on `background_tasks` are discarded
-whenever a route raises (see the "Known gap" note in `sparkth/plugins/compose/analytics/utils.py`). An
-event that cannot tolerate that is audit-grade — route it to audit rather than hardening
-analytics. The exception is an event a rate divides by: `compose.message_sent` goes out on a
-detached task, like `compose.turn_failed`, so a turn that fails after storing its message still
-counts on both sides of the failure rate. `compose.tool_invoked` is flushed on its own too, so the
-tools of a failed turn are counted.
+A new event type needs no migration.
 
-## Recording an event
+## Analytics or audit?
 
-1. Create the event with its `actor_id`, the id of the acting user.
-2. `add()` it to an `AnalyticsEventBuffer`, which keeps it in memory.
-3. `flush()` the buffer, which writes all of its events with one insert.
+Sparkth also has [audit events](audit-events.md). Choose between the two before you write any code:
 
-```python
-from sparkth.lib.analytics import AnalyticsEventBuffer
+|                              | Analytics event                                                        | Audit event                       |
+|------------------------------|------------------------------------------------------------------------|-----------------------------------|
+| **Answers**                  | How often does this happen?                                            | Who did this, and when?           |
+| **If it cannot be recorded** | The request still succeeds, the error is logged and the event is lost. | The action does not happen.       |
+| **Can a row be missing?**    | Yes. The counts mean "at least".                                       | No.                               |
+| **Example**                  | How many messages are sent to Compose each day.                        | Who gave a user the `admin` role. |
 
-event_buffer = AnalyticsEventBuffer()
-event_buffer.add(FooCreated(actor_id=str(user.id), foo_id=foo.id))
-background_tasks.add_task(event_buffer.flush)
-```
-
-- `FooCreated` stands for your own registered event class.
-- Creating an event validates it. A wrong field raises there.
-- A buffer belongs to one request or one task. Never share it between requests.
+If losing one row is not acceptable, use an audit event. A login is both, so it has one event in each.
 
 ## Before adding one
 
-- **What question cannot be answered today?** If an existing event already answers it, add
-  nothing. Check carefully: `compose.turn_served.rag_used` looks like it covers "was
-  retrieval skipped", but `false` cannot distinguish *declined* from *nothing to search*.
-- **Where is the denominator?** A count without one answers nothing. "Refusal rate" needs the
-  turns that were *not* refused, which usually means recording every decision rather than only
-  the negative one.
-- **Is it derivable from an event already recorded?** If so, two events for one fact means an
-  invariant somebody has to monitor. Prefer one.
-- **What does it cost?** Roughly one row per occurrence. Know the volume before committing to
-  it.
+Saved views and charts depend on an event's name and fields, so both are hard to change later. Answer these first:
 
-## Payloads carry identifiers, lengths, flags and system-authored names only
+| Question                                 | Why it matters                                                                           |
+|------------------------------------------|------------------------------------------------------------------------------------------|
+| What can we not answer today?            | If an existing event already answers it, do not add one.                                 |
+| What is the count compared with?         | A share needs both sides. To know how often a search finds nothing, record every search. |
+| Can it be worked out from another event? | Two events for one fact can disagree. Keep one.                                          |
+| How many rows will it add?               | Each occurrence adds a row, so an event on every message adds up fast.                   |
 
-Hard rule, no judgement call.
+## What a payload may hold
 
-**"Names" means names the system chose** — a tool name, a provider, a model, an enum member.
-Never a name a person typed: a document filename, a conversation title, a course name. If a
-human or a model wrote the string, it does not go in a payload, however much it looks like
-metadata.
+A payload describes what happened. It never holds anything that a person or an AI model wrote.
 
-So **never** put in a payload: message or course content, conversation or document titles and
-filenames, prompts, model-authored reason strings, tool arguments or outputs, or exception
-messages.
+| Never record                          | Record this instead                                       |
+|---------------------------------------|-----------------------------------------------------------|
+| The text of a message or a course     | Its length                                                |
+| The name of a document                | Its id                                                    |
+| The title of a conversation           | Its id                                                    |
+| The arguments or the output of a tool | The name of the tool                                      |
+| The message of an exception           | A cause from a fixed list, such as `"provider_api_error"` |
+| The reason that an AI model gives     | A flag, such as `refused: true`                           |
 
-Record the shape of the thing, not the thing: a length instead of the text, a count instead of
-the ids, a bounded enum instead of a free-text cause. A model-authored `refusal_reason` is the
-classic trap — it reads like metadata and quotes the user's message. Leave it in the logs.
+Names that Sparkth itself chooses are fine, such as the name of a tool, a provider or a model.
 
-`extra="forbid"` on the base schema rejects unexpected *keys*. It cannot tell that a permitted
-field holds course content.
+!!! warning "The schema does not catch private text"
+    It rejects a field that it does not know, but it cannot tell what a field holds. Check every `str` field yourself.
 
-## Timing
+## Add an event
 
-- `occurred_at` is the moment the event is created. It can not be passed.
-- Create the event where the thing happens. An event created later carries the later time.
-- `received_at` is set by the database when the row is written.
+**1. Describe and register the event.** [Analytics events](backend-plugins.md#analytics-events) in the backend guide
+shows how. This page uses its `FooCreated` event.
 
-## Never catch
+An event of core is registered in `sparkth/core/analytics/__init__.py` instead, with `ANALYTICS_EVENTS.add_item`.
 
-- `flush()` logs a failed write and drops its events, so a failed write never fails the request.
-- No `try`/`except` around creating or adding one event.
-- No bare `except Exception` anywhere in the write path.
-
-## What a failure loses
-
-| What fails | What is lost |
-|---|---|
-| Creating an event, in a route | The request fails and its flush never runs, so none of its events are written |
-| Creating an event, outside a route | That event and the ones after it. The ones before it are flushed |
-| Creating a tool event, while the agent runs | The reply fails and that event is lost. The ones before it are flushed |
-| The write | Every event of that buffer. The error is logged with its traceback |
-
-- One bad row loses the whole batch, because the batch is one insert.
-- An event that is added and never flushed is not written.
-- Counts in Explore are lower bounds.
-
-## Choosing the seam
-
-| Where the thing happens | How to record |
-|---|---|
-| A route that **returns** | One buffer per request. `background_tasks.add_task(event_buffer.flush)`, queued after all functional background work |
-| A route that **raises** (`HTTPException`) | Background tasks are **discarded**, because FastAPI only attaches them to a response that is returned. Hand `event_buffer.flush()` to a detached task |
-| Inside a detached task (e.g. the stream processor) | `await event_buffer.flush()`, outside any `try`/`except` guard |
-| A service or classifier with no `BackgroundTasks` | Add to a buffer that the caller passes in and flushes. Never `await` a flush inline in a request path |
-| A `try`/`except` handling the request's **own** failure | Detached task, never `await`. See *Recording a failure* below |
-
-An event added *before* a later raise, which a rate depends on, takes the detached task too.
-
-Two traps have both shipped as bugs here.
-
-- **Queue analytics last.** Starlette runs the background queue as a plain sequential loop with
-  no per-task isolation. A flush queued *ahead* of real work makes that work wait for the
-  analytics database.
-- **Never `await` a flush inside a `try`/`except` that handles the request's own failures.**
-  Whatever escapes it is caught by that handler and becomes the user's error. In the streaming path
-  this wrote a fake error into the instructor's transcript.
-
-## Recording a failure
-
-An event *about* a failure has to be recorded from inside the handler that handles it, which is
-the one place the rule above forbids awaiting. **Hand the flush to a detached task instead of
-awaiting it.**
+**2. Record it.** Create the event and add it to a buffer:
 
 ```python
 event_buffer = AnalyticsEventBuffer()
-event_buffer.add(FooFailed(actor_id=str(user.id)))
-task = asyncio.create_task(event_buffer.flush())
+event_buffer.add(FooCreated(actor_id=str(user.id), title_length=len(foo.title)))
 ```
 
-- Hold a reference to the task in a module-level set until it finishes, because asyncio only
-  weakly references a task nothing awaits.
-- The task runs outside the guard, so it can not delay or replace the error the user is already
-  getting.
-- `record_turn_failed` in `sparkth/plugins/compose/analytics/utils.py` is the shape to copy.
+`AnalyticsEventBuffer` is in `sparkth.lib.analytics`. Each request or task needs a buffer of its own.
 
-The same mechanism covers the two failure seams that look different but are not.
+**3. Flush the buffer.** Nothing is saved until you do. There are two common ways:
 
-- **A route that raises.** FastAPI attaches `background_tasks` only to a response it *returns*,
-  so a queued flush is discarded on exactly the paths a failure event exists for.
-- **A handler inside an already-detached task.** This is the streaming path, where awaiting would
-  put the write inside the `except BaseException` that turns any error into a persisted error
-  message.
+| How                                             | When to use it                                                                              | Why                                                                             |
+|-------------------------------------------------|---------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------|
+| `background_tasks.add_task(event_buffer.flush)` | In a route that returns a response.                                                         | The user gets the response first, and does not wait for the analytics database. |
+| `await event_buffer.flush()`                    | In code that no user waits for, such as a background job, a detached task or a CLI command. | It is simpler, and the events are written before the next line runs.            |
 
-Both take the detached task. Prefer one funnel where the failures already converge. Every
-streaming failure passes through `_persist_and_emit_error`, so that is one call site rather than
-four. **The test must prove the row lands anyway**, because a test written against the happy
-path passes while the event never fires.
+`await event_buffer.flush()` works in a route too, but the response then waits for the analytics database. Do not leave
+out the `await`, or nothing is written. [Choose how to flush the buffer](#choose-how-to-flush-the-buffer) covers the
+other cases, such as a route that raises.
 
-## The seam may not know what happened yet
+**4. Check it.** Do the action in the web app, then open **Analytics** and **Explore**, and pick the event. You need
+the `analytics.read` and `user.read` permissions, which the `admin` role has.
 
-Expect this to be most of the work, and budget for it before promising a small change.
+### Create the event where it happens
 
-An event records that something *happened*, but the code at the seam frequently cannot say
-whether it did:
+An event takes its time from the moment you create it, and you cannot pass another time. Create it right after the
+thing happens, even when you flush the buffer later. For example, create the event for a sent message when the message
+is saved, not when the answer is ready.
 
-- an upsert-safe write returns the row whether or not it created it (`attach_document`)
-- a delete returns nothing, and destroys the evidence of what it removed (`detach_document`)
-- a filter discards what it filtered before any caller sees it
-  (`list_conversation_attachments`)
-- a skip is computed, logged, and thrown away (`attach_owned_documents`)
+### Choose how to flush the buffer
 
-Instrumenting these means changing the seam to report its own outcome — a return-type change,
-not a call added. That is the right change and it is worth making: a method that quietly does
-one of two different things is hard to reason about regardless of analytics.
+| Where it happens                                     | How to flush the buffer                                                                                                                                                 |
+|------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| A route that returns a response                      | `background_tasks.add_task(event_buffer.flush)`, after every other background task.                                                                                     |
+| A route that raises, or can raise later              | In a detached task. FastAPI drops the background tasks of a route that raises. Compose does this for its messages and tool calls, so a failed answer still counts them. |
+| An `except` block that handles the request's failure | In a detached task. See [Recording a failure](#recording-a-failure).                                                                                                    |
+| A service or a helper that a route calls             | Do not flush there. Take the buffer as an argument and add to it. The route flushes it.                                                                                 |
+| Work that already runs in the background             | `await event_buffer.flush()`, outside every `try` block that handles the work's own errors.                                                                             |
 
-But price it honestly. A return-type change reaches every caller **and every test double**. When
-`list_conversation_attachments` widened from a list to a ready/unusable split, it reached sixteen
-mocks across five test files that had nothing to do with attachments — more work than the events
-themselves. Search for stubs of the method before you start, and change them by their patch
-target: a blunt find-and-replace on `return_value=[]` silently rewrote a neighbouring mock of a
-different method when that change was made.
+Three mistakes to avoid:
 
-## Recording more than one event
+- **Do not record something that did not happen.** For example, attaching a document that is already attached changes
+  nothing. If the function does not say whether it changed anything, make it return that first.
+- **Do not add other background tasks after the flush.** They run in order, so they would wait for the analytics
+  database.
+- **Do not catch the error of creating an event.** It means that a field is wrong, and catching it hides the mistake.
 
-Add every event to the same buffer, then flush it once. In a route, queue that one flush.
+### What is lost when something fails
 
-Outside a route, add in a `try` and flush in the `finally`, so the events added before one
-that fails to be created are still written. A single event does not need it.
+| What fails                                                | What is lost                                                                                         |
+|-----------------------------------------------------------|------------------------------------------------------------------------------------------------------|
+| Creating an event in a route                              | The request fails, and none of its events are written.                                               |
+| Creating an event in background work                      | That event and the ones after it. The ones before it are written, if you flush in a `finally` block. |
+| Creating an event for a tool call, while an AI agent runs | The answer fails, and that event is lost. The ones before it are written.                            |
+| Writing the events to the database                        | Every event of that buffer. `flush()` logs the error and does not raise it.                          |
+| Nothing, but the buffer is never flushed                  | Every event of that buffer, with no error in the log.                                                |
+
+### Recording a failure
+
+An event about a failure is recorded in the code that handles the failure. Do not `await` the flush there, or the user
+waits for the analytics database before they see the error. Flush in a detached task, then raise as usual:
+
+```python
+except FooUnavailableError as exc:
+    event_buffer = AnalyticsEventBuffer()
+    event_buffer.add(FooFailed(actor_id=str(user.id)))
+    detach(event_buffer.flush())
+    raise HTTPException(status_code=503, detail=_("Foo is not available")) from exc
+```
+
+Here `detach` is a function of your plugin that starts the task and keeps a reference to it until it finishes, or
+Python can drop the task early. Copy it from `sparkth/plugins/compose/detached.py`.
+
+### Record several events together
+
+Add every event to the same buffer and flush it once. The events are written together, so either all of them are saved
+or none.
+
+In background work, flush in a `finally` block. If one event cannot be created, the ones before it are still written:
 
 ```python
 event_buffer = AnalyticsEventBuffer()
 try:
     for foo in foos:
-        event_buffer.add(FooCreated(actor_id=actor_id, foo_id=foo.id))
+        event_buffer.add(FooCreated(actor_id=str(user.id), title_length=len(foo.title)))
 finally:
     await event_buffer.flush()
 ```
 
-## Tests
-
-Drive the real endpoint and assert on rows that actually landed in `raw_events` — see
-`sparkth/plugins/compose/tests/test_analytics_producers.py`. Asserting that a mocked buffer was
-called proves the call site exists, not that a row is produced.
-
-Prove the test has bite: delete the `add()` call and confirm the test fails. On a seam that raises, that
-check is mandatory — a test written against the happy path passes while the feature is entirely
-broken.
-
-A read test that needs a past date takes the event's `to_dict()`, changes `occurred_at` and inserts
-the row into `raw_events` on its own session.
-
-A test that asserts on rows written from a detached task must join that task first, not yield to
-the event loop and hope. The compose tests use `join_live_tasks` for this; a fixed number of
-`asyncio.sleep(0)` calls is not a substitute, because the writes go through database worker
-threads rather than loop turns.
-
-## Migrations
-
-New event types are rows in the existing `raw_events` table. **No migration.**
-
 ## Versioning
 
-An event schema is open to extension and closed to editing: once rows are recorded under a version, its class never
-changes. Any change to the fields is a new version, with no migration. Add a subclass of the existing class with the
-next `version` and a `V<n>` suffix (for example `FooV2` extends `Foo`), and give each added field a default, so a
-payload recorded under an earlier version is valid under the new one too. Keep every version registered: Explore
-reads each field from the versions whose schema declares it, so dropping an old class would hide the rows recorded
-under it.
+Never rename an event type that is in use, or change its fields. To change the fields, add a new version that extends
+the last one, and give every new field a default:
+
+```python
+class FooCreatedV2(FooCreated):
+    version = 2
+
+    has_image: bool = False
+```
+
+Record the new version from then on, and keep the old class registered. Without it, **Explore** cannot read the
+fields of the old rows.
+
+## Testing
+
+Call the real route, then check the row that was saved. A test that only checks that the buffer was used does not
+show that a row is saved.
+
+```python
+from sqlalchemy import select
+
+from sparkth.core.analytics.models import raw_events
+
+
+async def test_creating_a_foo_records_an_event(client, current_user, default_user_roles, analytics_session) -> None:
+    await client.post("/api/v1/foo/", json={"title": "Bar"})
+
+    rows = await analytics_session.execute(select(raw_events).where(raw_events.c.event_type == "foo.created"))
+
+    assert [row["payload"] for row in rows.mappings()] == [{"title_length": 3}]
+```
+
+- `raw_events` is the table of events. Tests import it from core, because the public library does not have it.
+- `analytics_session`, from `sparkth/lib/testing.py`, opens the analytics test database.
+- Remove the call to `add()` and check that the test fails, above all for a route that raises.
+- When a detached task flushes the buffer, wait for the task before you check the row. Compose's tests use
+  `join_live_tasks` for this.
+
+To test a chart that needs events from the past, change the time in the event's `to_dict()` and insert the
+row yourself:
+
+```python
+row = {**FooCreated(actor_id="1", title_length=3).to_dict(), "occurred_at": datetime(2026, 1, 1, tzinfo=timezone.utc)}
+await analytics_session.execute(raw_events.insert().values(row))
+await analytics_session.commit()
+```
+
+`sparkth/plugins/compose/tests/test_analytics_producers.py` has more examples.
+
+## Troubleshooting
+
+| Problem                                                  | What to check                                                                                  |
+|----------------------------------------------------------|------------------------------------------------------------------------------------------------|
+| The plugin does not load                                 | The event type starts with the plugin's name and a dot.                                        |
+| The request fails with a `ValidationError`               | The event has an `actor_id` and every field of the schema, and no other field.                 |
+| The request fails with a `TypeError` about `occurred_at` | You pass a time to the event. Remove it.                                                       |
+| The event is not listed in **Explore**                   | The event is registered. An event that is not registered is still saved.                       |
+| `Failed to write ... analytics events` in the log        | The analytics database runs, and its migrations are applied with `make migrations`.            |
+| No row, and no error in the log                          | The buffer is flushed. A route that raises drops its background tasks, so use a detached task. |
+
+## Read next
+
+- [Backend plugin development](backend-plugins.md#analytics-events): describe and register an event, and show
+  its numbers.
+- [Audit events](audit-events.md): record who did what.
+- [Analytics](../user-guide/analytics.md): what the **Analytics** pages show.
+- [Public library reference](../reference/lib.md#analytics): the classes and functions in detail.
