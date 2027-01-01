@@ -68,7 +68,7 @@ After you click **Confirm**, Sparkth writes the course one module at a time. The
 example "2 of 3 modules written", and updates by itself until the course is built.
 
 Once the course is built, Compose's reply gives you the course's key and its link in Studio, and names the parts that
-were not created, were changed in Studio or could not be verified.
+were not created, were changed by Studio or could not be verified.
 
 If you edit a storyboard after the course card was made, Sparkth does not create the course from the older version,
 even after you click **Confirm**. Compose tells you the storyboard changed since the check. Ask it to plan the course
@@ -106,7 +106,7 @@ Sparkth creates a new course run in Open edX. It is a draft that nothing has pub
 1. Click **Open in Studio** on the course card. It opens the course in Studio, the Open edX place where you edit
    courses.
 2. Settle each item listed under **To review later**.
-3. Check every part that the course card, and Compose's reply, name as not created, changed in Studio or not
+3. Check every part that the course card and Compose's reply name as not created, changed by Studio or not
    verified, and add the parts that were not created.
 4. Publish the course in Studio when you are ready for learners.
 
