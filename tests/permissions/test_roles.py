@@ -135,7 +135,7 @@ async def test_update_role_duplicate_name_raises(session: AsyncSession) -> None:
         await roles.update_role(role.id, "taken", None, session)
 
 
-async def test_delete_role_removes_it_and_its_grants(session: AsyncSession) -> None:
+async def test_delete_role_removes_it_and_its_permissions(session: AsyncSession) -> None:
     role = await roles.create_role("grader", None, session)
     assert role.id is not None
     await roles.update_role_permissions(role.id, ["assignment.grade"], session)
@@ -188,20 +188,22 @@ async def test_delete_role_allowed_when_only_soft_deleted_assignment(session: As
     assert (await session.exec(select(Role).where(Role.id == role.id))).first() is None
 
 
-async def _grant_at_role(
+async def _assign_at_role(
     session: AsyncSession, user_id: int, group_id: int, role_id: int, object_id: str, revoked: bool = False
 ) -> None:
-    """Grant ``role_id`` to the user and to the group at ``role:<object_id>``, optionally soft-deleted."""
-    user_grant = RoleAssignment(user_id=user_id, role_id=role_id, scope=ROLE.name, scope_object_id=object_id)
-    group_grant = GroupRoleAssignment(group_id=group_id, role_id=role_id, scope=ROLE.name, scope_object_id=object_id)
-    for grant in (user_grant, group_grant):
+    """Assign ``role_id`` to the user and to the group at ``role:<object_id>``, optionally soft-deleted."""
+    user_assignment = RoleAssignment(user_id=user_id, role_id=role_id, scope=ROLE.name, scope_object_id=object_id)
+    group_assignment = GroupRoleAssignment(
+        group_id=group_id, role_id=role_id, scope=ROLE.name, scope_object_id=object_id
+    )
+    for assignment in (user_assignment, group_assignment):
         if revoked:
-            grant.soft_delete()
-        session.add(grant)
+            assignment.soft_delete()
+        session.add(assignment)
     await session.flush()
 
 
-async def _grants_at_role(session: AsyncSession, object_id: str) -> list[RoleAssignment | GroupRoleAssignment]:
+async def _get_assignments_at_role(session: AsyncSession, object_id: str) -> list[RoleAssignment | GroupRoleAssignment]:
     users = (
         await session.exec(
             select(RoleAssignment).where(RoleAssignment.scope == ROLE.name, RoleAssignment.scope_object_id == object_id)
@@ -217,32 +219,32 @@ async def _grants_at_role(session: AsyncSession, object_id: str) -> list[RoleAss
     return [*users, *groups]
 
 
-async def test_delete_role_removes_grants_scoped_to_it(session: AsyncSession) -> None:
+async def test_delete_role_removes_assignments_scoped_to_it(session: AsyncSession) -> None:
     target = await roles.create_role("target", None, session)
     manager = await roles.create_role("manager", None, session)
     user = await make_user(session, "alice")
     group = await make_group(session, "staff")
     assert target.id is not None and manager.id is not None and user.id is not None and group.id is not None
-    await _grant_at_role(session, user.id, group.id, manager.id, str(target.id))
-    await _grant_at_role(session, user.id, group.id, manager.id, str(target.id), revoked=True)
+    await _assign_at_role(session, user.id, group.id, manager.id, str(target.id))
+    await _assign_at_role(session, user.id, group.id, manager.id, str(target.id), revoked=True)
     await roles.delete_role(target.id, session)
-    assert await _grants_at_role(session, str(target.id)) == []
+    assert await _get_assignments_at_role(session, str(target.id)) == []
     assert (await session.exec(select(Role).where(Role.id == manager.id))).first() is not None
 
 
-async def test_delete_role_keeps_grants_scoped_to_other_roles(session: AsyncSession) -> None:
+async def test_delete_role_keeps_assignments_scoped_to_other_roles(session: AsyncSession) -> None:
     target = await roles.create_role("target", None, session)
     manager = await roles.create_role("manager", None, session)
     user = await make_user(session, "alice")
     group = await make_group(session, "staff")
     assert target.id is not None and manager.id is not None and user.id is not None and group.id is not None
     other_object_id = f"{target.id}7"
-    await _grant_at_role(session, user.id, group.id, manager.id, str(target.id))
-    await _grant_at_role(session, user.id, group.id, manager.id, other_object_id)
+    await _assign_at_role(session, user.id, group.id, manager.id, str(target.id))
+    await _assign_at_role(session, user.id, group.id, manager.id, other_object_id)
     await roles.delete_role(target.id, session)
-    kept = await _grants_at_role(session, other_object_id)
+    kept = await _get_assignments_at_role(session, other_object_id)
     assert len(kept) == 2
-    assert all(not grant.is_deleted for grant in kept)
+    assert all(not assignment.is_deleted for assignment in kept)
 
 
 async def test_update_role_permissions_adds_and_removes_to_match(session: AsyncSession) -> None:
