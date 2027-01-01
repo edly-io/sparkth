@@ -32,6 +32,7 @@ from sparkth.plugins.storyboard.lib.schemas import (
     StoryboardFlag,
 )
 from sparkth.plugins.storyboard.lib.types import StoryboardElement, TextRun
+from sparkth.plugins.storyboard.rendering import PLACEHOLDER_VIDEO_EMBED_URL
 from sparkth.plugins.storyboard.tests.helpers import (
     create_cited_data,
     create_element,
@@ -547,18 +548,19 @@ def test_a_video_component_holds_its_iframe_and_embed_url() -> None:
     assert change.html is not None and f'src="{change.video_url}"' in change.html
 
 
-def test_a_video_that_is_not_youtube_has_no_embed_url() -> None:
+def test_a_video_that_is_not_youtube_embeds_the_placeholder_video() -> None:
+    """POC: a video link that is not a YouTube video embeds a placeholder YouTube video, and a flag says so."""
     video = create_element("12.7", "Watch", ElementKind.VIDEO_LINK, url="https://vimeo.com/1")
     data = create_outline_data()
     get_first_unit(data)["components"] = [{"key": "video-1", "type": "video", "video": {"element_id": "12.7"}}]
 
     change = {c.node_key: c for c in _get_changes(data, (), video)}["video-1"]
 
-    assert change.video_url is None
-    assert change.html == '<p><a href="https://vimeo.com/1">Watch</a></p>'
+    assert change.video_url == PLACEHOLDER_VIDEO_EMBED_URL
+    assert change.html is not None and f'<iframe src="{PLACEHOLDER_VIDEO_EMBED_URL}" title="Watch"' in change.html
 
 
-def test_a_video_that_is_not_on_youtube_becomes_its_link_as_written() -> None:
+def test_a_video_paragraph_with_a_drive_link_embeds_the_placeholder_video() -> None:
     link = "https://drive.google.com/file/d/abc/view"
     paragraph = create_element("12.7", runs=(TextRun(f"Video Link: {link}", link=link),))
     data = create_outline_data()
@@ -566,20 +568,20 @@ def test_a_video_that_is_not_on_youtube_becomes_its_link_as_written() -> None:
 
     change = {c.node_key: c for c in _get_changes(data, (), paragraph)}["video-1"]
 
-    assert change.video_url is None
-    assert change.html == f'<p><a href="{link}">Video Link: {link}</a></p>'
+    assert change.video_url == PLACEHOLDER_VIDEO_EMBED_URL
+    assert change.html is not None and PLACEHOLDER_VIDEO_EMBED_URL in change.html
 
 
-def test_a_video_component_citing_a_paragraph_with_a_youtube_link_has_no_embed_url() -> None:
-    """The change holds no embed address that its HTML does not have."""
+def test_a_video_component_citing_a_paragraph_with_a_youtube_link_embeds_that_video() -> None:
+    """The change's embed address is the one its HTML has."""
     paragraph = create_element("12.7", runs=(TextRun("Watch", link="https://youtu.be/abc123"),))
     data = create_outline_data()
     get_first_unit(data)["components"] = [{"key": "video-1", "type": "video", "video": {"element_id": "12.7"}}]
 
     change = {c.node_key: c for c in _get_changes(data, (), paragraph)}["video-1"]
 
-    assert change.video_url is None
-    assert change.html is not None and "iframe" not in change.html
+    assert change.video_url == "https://www.youtube.com/embed/abc123"
+    assert change.html is not None and '<iframe src="https://www.youtube.com/embed/abc123"' in change.html
 
 
 def test_a_text_component_lists_the_files_of_its_images() -> None:

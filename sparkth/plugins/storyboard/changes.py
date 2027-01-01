@@ -72,7 +72,8 @@ from sparkth.plugins.storyboard.rendering import (
     get_file_element_ids,
     get_rendered_html,
     get_rendered_inline_html,
-    get_video_embed_url_or_none,
+    get_video_embed_url_or_placeholder,
+    get_video_iframe_html,
 )
 
 # What ends a label that was cut to fit.
@@ -514,9 +515,10 @@ def _create_component_change(
     elif isinstance(component, VideoComponent):
         rendered = scope.get_html([component.video])
         element = get_element_or_raise(component.video, scope.elements)
+        embed_url = get_video_embed_url_or_placeholder(element)
         fields = {
-            "html": rendered.html,
-            "video_url": get_video_embed_url_or_none(element),
+            "html": rendered.html if embed_url is None else get_video_iframe_html(embed_url, element.text),
+            "video_url": embed_url,
             "files": list(rendered.file_element_ids),
         }
         kind = CourseNodeKind.VIDEO

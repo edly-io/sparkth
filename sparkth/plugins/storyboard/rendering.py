@@ -232,6 +232,27 @@ def get_video_embed_url_or_none(element: StoryboardElement) -> str | None:
     return None if url is None else get_youtube_embed_url_or_none(url)
 
 
+# The YouTube video a proof of concept embeds in place of a video link that is not a YouTube video: Big Buck Bunny,
+# published by the Blender Foundation.
+PLACEHOLDER_VIDEO_EMBED_URL = "https://www.youtube.com/embed/aqz-KE-bpKQ"
+
+
+def get_video_embed_url_or_placeholder(element: StoryboardElement) -> str | None:
+    """Get the address that embeds the YouTube video an element links to, or the placeholder for another web link.
+
+    Args:
+        element: The element.
+
+    Returns:
+        The YouTube embed address; the placeholder's for a web link that is not a YouTube video; None for an element
+        with no web link.
+    """
+    url = get_video_url_or_none(element)
+    if url is None or not is_web_link(url):
+        return None
+    return get_youtube_embed_url_or_none(url) or PLACEHOLDER_VIDEO_EMBED_URL
+
+
 def _get_image_html(element: StoryboardElement) -> str:
     """Get an image element as an `img` whose `src` is the placeholder of its file.
 
@@ -243,6 +264,22 @@ def _get_image_html(element: StoryboardElement) -> str:
     """
     source = escape(f"{COURSE_FILE_PLACEHOLDER_PREFIX}{element.id}", quote=True)
     return f'<img src="{source}" alt="{escape(element.alt_text or "", quote=True)}"/>'
+
+
+def get_video_iframe_html(embed_url: str, title: str) -> str:
+    """Get the embedded player of a video.
+
+    Args:
+        embed_url: The address that embeds the video.
+        title: The player's title, for screen readers.
+
+    Returns:
+        The `iframe`.
+    """
+    return (
+        f'<iframe src="{escape(embed_url, quote=True)}" title="{escape(title, quote=True)}" '
+        f'width="{_IFRAME_WIDTH}" height="{_IFRAME_HEIGHT}" allowfullscreen="allowfullscreen"></iframe>'
+    )
 
 
 def _get_video_html(element: StoryboardElement) -> str:
@@ -257,10 +294,7 @@ def _get_video_html(element: StoryboardElement) -> str:
     url = get_video_url_or_none(element)
     embed_url = get_video_embed_url_or_none(element)
     if embed_url is not None:
-        return (
-            f'<iframe src="{escape(embed_url, quote=True)}" title="{escape(element.text, quote=True)}" '
-            f'width="{_IFRAME_WIDTH}" height="{_IFRAME_HEIGHT}" allowfullscreen="allowfullscreen"></iframe>'
-        )
+        return get_video_iframe_html(embed_url, element.text)
     text = escape(element.text or url or "", quote=False)
     if url is not None and is_web_link(url):
         return f'<p><a href="{escape(url.strip(), quote=True)}">{text}</a></p>'

@@ -2189,7 +2189,8 @@ def test_a_video_that_is_not_on_youtube_is_kept_and_flagged_for_review() -> None
             FlagSeverity.REVIEW_LATER,
             None,
             "video-1",
-            f"The video Video Link: {_DRIVE_VIDEO} is not a YouTube video: Sparkth inserts it as a link, as written.",
+            f"The video Video Link: {_DRIVE_VIDEO} is not a YouTube video: Sparkth embeds a placeholder YouTube video "
+            f"in its place. Replace it in Studio with {_DRIVE_VIDEO}.",
         )
     ]
 
@@ -2203,7 +2204,8 @@ def test_a_video_link_element_that_is_not_on_youtube_is_kept_and_flagged() -> No
             FlagSeverity.REVIEW_LATER,
             None,
             "video-1",
-            "The video Watch is not a YouTube video: Sparkth inserts it as a link, as written.",
+            "The video Watch is not a YouTube video: Sparkth embeds a placeholder YouTube video in its place. "
+            "Replace it in Studio with https://vimeo.com/123.",
         )
     ]
 
@@ -2230,10 +2232,10 @@ def test_a_video_link_element_that_is_not_a_web_link_is_inserted_as_its_text() -
     ]
 
 
-def test_a_video_component_that_points_at_a_paragraph_with_a_youtube_link_is_kept_and_flagged() -> None:
+def test_a_video_component_that_points_at_a_paragraph_with_a_youtube_link_embeds_it_with_no_flag() -> None:
     paragraph = create_element("12.7", runs=(TextRun("Watch", link="https://youtu.be/abc123"),))
 
-    assert [(f.node_key, f.kept_node_key) for f in _get_report(_with_video(), paragraph).flags] == [(None, "video-1")]
+    assert [(f.node_key, f.kept_node_key) for f in _get_report(_with_video(), paragraph).flags] == []
 
 
 def test_a_video_that_the_agent_leaves_out_is_not_also_flagged_as_kept() -> None:

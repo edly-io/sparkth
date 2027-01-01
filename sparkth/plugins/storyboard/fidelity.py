@@ -68,7 +68,8 @@ from sparkth.plugins.storyboard.references import (
     is_storable_run_text,
 )
 from sparkth.plugins.storyboard.rendering import (
-    get_video_embed_url_or_none,
+    PLACEHOLDER_VIDEO_EMBED_URL,
+    get_video_embed_url_or_placeholder,
     get_video_url_or_none,
     is_web_link,
 )
@@ -2073,7 +2074,7 @@ def _get_plain_link_flags(context: _Context) -> list[StoryboardFlag]:
 
 
 def _get_unembeddable_video_flags(context: _Context) -> list[StoryboardFlag]:
-    """Get a flag for each video component whose element is not a YouTube video, so Sparkth inserts a link or text.
+    """Get a flag for each video component whose element is not a YouTube video: it gets a placeholder, or its text.
 
     A video component that another flag leaves out of the course gets no flag here.
 
@@ -2081,7 +2082,7 @@ def _get_unembeddable_video_flags(context: _Context) -> list[StoryboardFlag]:
         context: What the rules read.
 
     Returns:
-        An `unsupported` flag, keeping the component, for each video component that degrades to a link.
+        An `unsupported` flag, keeping the component, for each video component that is not a YouTube video.
     """
     left_out = _get_left_out_keys_apart_from_problems(context)
     flags: list[StoryboardFlag] = []
@@ -2089,11 +2090,13 @@ def _get_unembeddable_video_flags(context: _Context) -> list[StoryboardFlag]:
         element = context.elements.get(node.video.element_id) if isinstance(node, VideoComponent) else None
         if not isinstance(node, VideoComponent) or element is None or node.key in left_out:
             continue
-        if get_video_embed_url_or_none(element) is None:
+        if get_video_embed_url_or_placeholder(element) in (None, PLACEHOLDER_VIDEO_EMBED_URL):
             url = get_video_url_or_none(element)
             message = f"The video {element.text} is not a YouTube video"
             if url is not None and is_web_link(url):
-                message += ": Sparkth inserts it as a link, as written."
+                message += (
+                    f": Sparkth embeds a placeholder YouTube video in its place. Replace it in Studio with {url}."
+                )
             else:
                 message += " and has no web link: Sparkth inserts its text, as written."
             flags.append(_create_flag(FlagKind.UNSUPPORTED, message, [node.video], kept_node_key=node.key))

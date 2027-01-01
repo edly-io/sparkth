@@ -44,7 +44,7 @@ The storyboard is approved. Translate it into the course as it is written, and b
 - Build a problem whose answer the storyboard does not give with no answer marked. Sparkth flags it.
 - When a subsection holds more than one assignment type, grade it as the first graded type the storyboard
   gives, set its due date as written even when the date is past, and flag it.
-- Place a video that is not on YouTube as a video component. Sparkth inserts it as a link, as written.
+- Place a video that is not on YouTube as a video component. Sparkth embeds a placeholder video and flags it.
 - Keep the text of something only the LMS's own configuration can add, such as a live session, a content
   library or an LTI tool, in place as content, and flag it.
 - Flag an instruction you cannot follow, or whose meaning is unclear, with its element in `references`. List it in
