@@ -273,6 +273,16 @@ next one. It lets a bug that QA finds be fixed in the release, without the unfin
    branch through a pull request. Run **Deploy qa** again once the image is published.
 4. To release, push the tag `v<version>` on the newest commit of the release branch. The tag
    deploys to PROD.
+5. To fix a bug found after a version is released, that is, after its tag is pushed, create a new
+   release branch, `release/<next patch version>`, from the tag of the released version, e.g.
+   `release/0.4.1` from `v0.4.0`. Do not continue on the old release branch, because the branch
+   `release/X.Y.Z`, the image `release-X.Y.Z` and the tag `vX.Y.Z` always share one version. Merge
+   the fix to `main` first, then cherry-pick it to the new release branch through a pull request.
+   Unlike in step 1, bump the version to the new patch version on the new release branch, through a
+   pull request. The version is in `pyproject.toml`, `frontend/package.json` and `uv.lock`. Do not
+   bump `main` for this release, because it may already hold a higher version. Once the image is
+   published, run **Deploy qa** with the new version in its `release` input. Then push the tag
+   `v<new version>` on the newest commit of the new release branch.
 
 A push to a release branch does not deploy to the dev VM or to PROD. Protect `release/**` with
 the same rules as `main`, so every fix is reviewed and tested.
