@@ -2904,6 +2904,52 @@ def test_the_course_settings_may_place_text_outside_the_chunk() -> None:
     assert _OUT_OF_CHUNK in node.errors[0]
 
 
+def _create_data_citing_an_excerpt(element_id: str, excerpt: str) -> dict[str, Any]:
+    """Create scoped outline data whose course effort cites only `excerpt` of an element."""
+    data = _create_scoped_data([])
+    data["settings"]["effort"] = {"value": excerpt, "source": {"element_id": element_id, "excerpt": excerpt}}
+    return data
+
+
+def test_a_scoped_check_leaves_the_rest_of_a_shared_element_to_the_whole_course() -> None:
+    data = _create_data_citing_an_excerpt("12.5", "Plants")
+
+    shared = _get_report(data, scope=_create_scope([], _CHUNK_IDS, ["12.5"]))
+    own = _get_report(data, scope=_create_scope([], [*_CHUNK_IDS, "12.5"]))
+    whole = _get_report(data)
+
+    assert shared == FidelityReport((), ())
+    assert own.errors == ("Part 'make glucose.' of element 12.5 is not placed, read as an instruction, or flagged.",)
+    assert whole.errors == own.errors
+
+
+def test_a_scoped_check_leaves_the_links_of_an_element_of_another_part_to_the_whole_course() -> None:
+    link_paragraph = _create_link_paragraph("12.7")
+    data = _create_scoped_data([])
+    data["settings"]["overview"] = [{"element_id": "12.7", "excerpt": "Read the"}]
+    dropped_link = "The link 'guide' of element 12.7 is left out."
+
+    elsewhere = _get_report(data, link_paragraph, scope=_create_scope([link_paragraph], _CHUNK_IDS))
+    own = _get_report(data, link_paragraph, scope=_create_scope([link_paragraph], [*_CHUNK_IDS, "12.7"]))
+    whole = _get_report(data, link_paragraph)
+
+    assert elsewhere == FidelityReport((), ())
+    assert dropped_link in own.errors
+    assert dropped_link in whole.errors
+
+
+def test_an_out_of_order_placement_of_the_chunks_own_elements_is_still_an_error() -> None:
+    later = [create_element("12.7", "Later.")]
+    data = _create_scoped_data(["12.7"], ["12.5"])
+
+    report = _get_report(data, *later, scope=_create_scope(later, [*_CHUNK_IDS, "12.5", "12.7"]))
+
+    assert report.errors == (
+        "Node text-2 places element 12.5 before content placed earlier: keep the storyboard's order, or cite the "
+        "instruction that asks for it.",
+    )
+
+
 def test_without_a_scope_the_check_covers_every_element_as_before() -> None:
     report = _get_report(None, create_element("12.7", "Left out."))
 

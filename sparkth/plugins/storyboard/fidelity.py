@@ -883,10 +883,24 @@ def _get_unaccounted_ids(element: StoryboardElement, accounted: set[str]) -> lis
     return [missing for child in element.children for missing in _get_unaccounted_ids(child, accounted)]
 
 
+def _is_own_element(element_id: str, context: _Context) -> bool:
+    """Check whether the check judges an element: every element when it is not scoped, else the chunk's own.
+
+    Args:
+        element_id: The id of the element.
+        context: What the rules read.
+
+    Returns:
+        True when the check is not scoped, or the chunk holds the element.
+    """
+    return context.own_element_ids is None or element_id in context.own_element_ids
+
+
 def _get_coverage_errors(context: _Context) -> list[str]:
     """Get an error for each element, or part of one, that nothing places, cites, reads as an instruction or flags.
 
-    Text that an element's excerpts leave out must be accounted for too.
+    Text that an element's excerpts leave out must be accounted for too. A scoped check judges only the chunk's own
+    elements.
 
     Args:
         context: What the rules read.
@@ -901,6 +915,8 @@ def _get_coverage_errors(context: _Context) -> list[str]:
         for element_id in _get_unaccounted_ids(element, accounted):
             errors.append(f"Element {element_id} is not placed, read as an instruction, or flagged.")
     for element_id, spans in parts.items():
+        if not _is_own_element(element_id, context):
+            continue
         for text in _get_left_out_texts(context.elements[element_id].text, spans):
             errors.append(f"Part '{text}' of element {element_id} is not placed, read as an instruction, or flagged.")
     return errors
@@ -979,6 +995,8 @@ def _get_link_ranges(element: StoryboardElement) -> list[_LinkRange]:
 def _get_dropped_link_errors(context: _Context) -> list[str]:
     """Get an error for each link of an element placed only through excerpts that no excerpt keeps.
 
+    A scoped check judges only the chunk's own elements.
+
     Args:
         context: What the rules read.
 
@@ -987,6 +1005,8 @@ def _get_dropped_link_errors(context: _Context) -> list[str]:
     """
     errors: list[str] = []
     for element_id, spans in _get_placed_spans(context).items():
+        if not _is_own_element(element_id, context):
+            continue
         for run, start, end in _get_run_ranges(context.elements[element_id]):
             if run.link is not None and run.text.strip() and not any(_is_overlapping((start, end), s) for s in spans):
                 errors.append(f"The link '{run.text}' of element {element_id} is left out.")
@@ -2293,6 +2313,7 @@ def get_fidelity_report(
 
     The check never changes the outline. With a scope, only the chunk's own elements must be accounted for, and
     a node may place only those, apart from the answers, feedback, hints and explanations that a shared part holds.
+    The text and the links an excerpt leaves out of any other element are left to the check of the whole course.
 
     - Errors are what the agent must fix: stale revisions, unknown elements, text that is not verbatim, values
       their source does not write, duplicates, content that nothing accounts for, dropped links, flags that leave a
