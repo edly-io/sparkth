@@ -35,6 +35,7 @@ from sparkth.plugins.compose.constants import (
     REJECT_STEP_WHILE_PLAN_WAITS,
     REPORT_STEP_OUTCOME_CALLBACK_NAME,
     STEP_FAILED_NOTE,
+    STEP_NOT_FINISHED_NOTICE,
     STEP_RESULT_HEADING,
     STEP_RESULT_TAIL_CHARS,
     STOPPED_EARLY_NOTICE,
@@ -536,8 +537,8 @@ class TestHandOff:
         assert result.artifact == StepResult("", StepOutcome.FAILED, reply_is_data=True)
         assert len(planner_model.seen) == 1
 
-    async def test_the_planner_answers_after_a_failed_step_without_its_tools(self) -> None:
-        """No step runs after one that failed, so the planner is not given the tools that hand a step off."""
+    async def test_the_planner_keeps_its_tools_when_it_answers_after_a_failed_step(self) -> None:
+        """The history still holds the planner's call and the step's result, so the model is asked with the tools."""
         graph = _create_failing_picking_agent_graph(AgentStructuredReply(Picked, describe_picked))
         planner_model = BindRecordingChatModel(
             messages=iter(
@@ -553,9 +554,59 @@ class TestHandOff:
         messages = await _run(planner_model, graph, _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([]))))
 
         assert messages[-1].text == "Here is what happened."
-        # The plan and the step were asked with the tools. The answer after the failed step was not.
         assert len(planner_model.seen) == 3
-        assert len(planner_model.bound) == 2
+        assert len(planner_model.bound) == 3
+
+    async def test_a_call_the_planner_makes_after_a_failed_step_is_blocked_and_the_turn_ends(self) -> None:
+        """No step runs after one that failed, and the turn ends with what the planner wrote with its call."""
+        graph = _create_failing_picking_agent_graph(AgentStructuredReply(Picked, describe_picked))
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[_plan((STUB_AGENT.name, "Find it"), (OTHER_AGENT.name, "Use it"))]),
+            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it", step=1)]),
+            AIMessage("Here is what happened.", tool_calls=[_hand_off(OTHER_AGENT.name, "Use it", "call_2", step=2)]),
+        )
+        other_model = RecordingChatModel(messages=iter([finished_step("Used it.")]))
+
+        messages = await _run(planner_model, graph, _agent_graph(OTHER_AGENT, other_model))
+
+        assert other_model.seen == []
+        assert len(_step_results(messages)) == 1
+        assert messages[-1].text == "Here is what happened."
+        assert cast(AIMessage, messages[-1]).tool_calls == []
+
+    async def test_a_call_after_a_failed_step_with_no_text_ends_the_turn_with_the_notice(self) -> None:
+        graph = _create_failing_picking_agent_graph(AgentStructuredReply(Picked, describe_picked))
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[_plan((STUB_AGENT.name, "Find it"), (OTHER_AGENT.name, "Use it"))]),
+            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it", step=1)]),
+            AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "Use it", "call_2", step=2)]),
+        )
+        other_model = RecordingChatModel(messages=iter([finished_step("Used it.")]))
+
+        messages = await _run(planner_model, graph, _agent_graph(OTHER_AGENT, other_model))
+
+        assert other_model.seen == []
+        assert messages[-1].text == STEP_NOT_FINISHED_NOTICE
+        assert cast(AIMessage, messages[-1]).tool_calls == []
+
+    async def test_a_call_the_planner_makes_after_a_step_that_finished_runs(self) -> None:
+        """The control of the test above: after a step that finished, the next step runs."""
+        planner_model = _planner_model(
+            AIMessage("", tool_calls=[_plan((STUB_AGENT.name, "Find it"), (OTHER_AGENT.name, "Use it"))]),
+            AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it", step=1)]),
+            AIMessage("", tool_calls=[_hand_off(OTHER_AGENT.name, "Use it", "call_2", step=2)]),
+            AIMessage("Both are done."),
+        )
+        stub_model = ScriptedChatModel(messages=iter([finished_step("Found it.")]))
+        other_model = RecordingChatModel(messages=iter([finished_step("Used it.")]))
+
+        messages = await _run(
+            planner_model, _agent_graph(STUB_AGENT, stub_model), _agent_graph(OTHER_AGENT, other_model)
+        )
+
+        assert len(other_model.seen) == 1
+        assert len(_step_results(messages)) == 2
+        assert messages[-1].text == "Both are done."
 
     async def test_the_planner_asks_with_its_tools_after_a_step_that_finished(self) -> None:
         """The control of the test above: a step that finished leaves the planner its tools."""

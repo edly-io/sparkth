@@ -13,9 +13,9 @@ from sparkth.plugins.compose.planner.middleware.structured_reply import (
 )
 from sparkth.plugins.compose.planner.middleware.tool_call_limit import AgentToolCallLimiter
 from sparkth.plugins.compose.planner.middleware.turn_limits import (
-    answer_after_failed_step,
     ask_for_approval,
     end_turn_after_failed_step,
+    end_turn_on_call_after_failed_step,
     enforce_rejected_call_limit,
     enforce_step_limit,
     first_hand_off_only,
@@ -26,11 +26,11 @@ from sparkth.plugins.compose.planner.middleware.turn_limits import (
 
 __all__ = [
     "AgentToolCallLimiter",
-    "answer_after_failed_step",
     "append_context",
     "ask_for_approval",
     "end_after_invalid_structured_replies",
     "end_turn_after_failed_step",
+    "end_turn_on_call_after_failed_step",
     "enforce_plan",
     "enforce_rejected_call_limit",
     "enforce_step_limit",

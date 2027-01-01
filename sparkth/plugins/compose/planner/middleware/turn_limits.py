@@ -5,19 +5,16 @@ telling the author that the existing plan waits. Also the middleware that sends 
 straight to the agent working on a step in progress."""
 
 import json
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Sequence
 from typing import Any
 
 from langchain.agents.middleware import (
     AgentMiddleware,
     AgentState,
-    ModelRequest,
-    ModelResponse,
     after_agent,
     after_model,
     before_agent,
     before_model,
-    wrap_model_call,
 )
 from langchain_core.messages import AIMessage, AnyMessage, ToolMessage
 from langgraph.runtime import Runtime
@@ -283,24 +280,34 @@ def end_turn_after_failed_step(state: AgentState[Any], runtime: Runtime[AuditMod
     return {"jump_to": "end", "messages": [AIMessage(content=gettext(STEP_NOT_FINISHED_NOTICE))]}
 
 
-@wrap_model_call(name="answer_after_failed_step")
-async def answer_after_failed_step(
-    request: ModelRequest[AuditModelInfo],
-    handler: Callable[[ModelRequest[AuditModelInfo]], Awaitable[ModelResponse[Any]]],
-) -> ModelResponse[Any]:
-    """Ask the planner for its answer to the author without its tools when the latest step failed.
+@after_model(can_jump_to=["end"], name="end_turn_on_call_after_failed_step")
+def end_turn_on_call_after_failed_step(
+    state: AgentState[Any], runtime: Runtime[AuditModelInfo]
+) -> dict[str, Any] | None:
+    """Block the call the planner makes after a step that failed, and end the turn on its text.
+
+    - A reply with no call is left as it is.
+    - A reply with a call loses it, so no step runs, and the turn ends on the reply's text.
+    - A reply with a call and no text ends the turn with a notice.
 
     Args:
-        request: The planner's model call.
-        handler: Calls the model and reads its reply.
+        state: The planner's conversation so far, ending with the planner's reply.
+        runtime: The planner's run.
 
     Returns:
-        The model's reply, which calls no tool when the latest step failed, so no step runs after one that failed.
+        The reply without its calls and a jump to the end of the turn, or None when there is nothing to block.
     """
-    just_ran = get_step_results(request.messages[-1:])
-    if just_ran and get_outcome_or_none(just_ran[0]) is StepOutcome.FAILED:
-        return await handler(request.override(tools=[]))
-    return await handler(request)
+    *earlier, reply = state["messages"]
+    if not (isinstance(reply, AIMessage) and reply.tool_calls):
+        return None
+    just_ran = get_step_results(earlier[-1:])
+    if not just_ran or get_outcome_or_none(just_ran[0]) is not StepOutcome.FAILED:
+        return None
+    logger.warning("Planner asked for a call after the step of '%s' failed; the turn ends there", just_ran[0].name)
+    answer = with_calls(reply, [])
+    if not answer.text.strip():
+        answer = answer.model_copy(update={"content": gettext(STEP_NOT_FINISHED_NOTICE)})
+    return {"jump_to": "end", "messages": [answer]}
 
 
 def _get_waiting_step_number_or_none(messages: list[AnyMessage], existing_plan: ExistingPlan) -> int | None:
