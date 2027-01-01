@@ -1,10 +1,10 @@
-"""Group CRUD, membership, and group role assignment management (issue #519).
+"""Group CRUD, membership, and group role assignment management.
 
 Module-level async functions mirroring the role engine. The CRUD functions commit
 (like ``roles.py``); the membership and assignment functions only flush (like
 ``assign_role_to_user`` / ``revoke_role``), so their callers own the transaction boundary.
 Every change is recorded as a ``group.*`` audit event in that same transaction
-(``delete_group`` also records ``role.unassigned`` for the user assignments scoped to the group).
+(deleting a group also records ``role.unassigned`` for the user assignments scoped to it).
 A call that changes nothing records nothing. Giving a group a role it already holds is refused.
 Authored with LLM (Claude) assistance.
 """

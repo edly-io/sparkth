@@ -480,7 +480,7 @@ def _get_group_role_assignments() -> Select[Any]:
 def _get_filtered_role_assignments(
     role_ids: set[int] | None, scopes: list[str] | None, search: str | None
 ) -> Select[Any]:
-    """Select the active role assignments of users that match the filters, each with its role's name and its source.
+    """Get the active role assignments of users that match the filters, each with its role's name and its source.
 
     A filter given as ``None`` is not applied.
 
@@ -519,7 +519,7 @@ def _get_filtered_role_assignments(
 
 
 def _paginate_role_assignments(role_assignments: Select[Any], limit: int, offset: int) -> Select[Any]:
-    """Select every assignment of one page of users, in order, with the total number of users.
+    """Paginate the role assignments to one page of users, in order, with the total number of users.
 
     Args:
         role_assignments: The assignments to page, each with its source.
