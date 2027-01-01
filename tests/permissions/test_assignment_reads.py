@@ -1,6 +1,4 @@
-"""Tests for reading a role's assignments and a group's members and roles
-(sparkth.core.permissions.role_assignments and sparkth.core.permissions.groups). Authored with LLM (Claude)
-assistance."""
+"""Tests for reading a role's assignments and a group's members and roles. Authored with LLM (Claude) assistance."""
 
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
