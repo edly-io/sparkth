@@ -44,7 +44,7 @@ from sparkth.lib.users import get_user
 router = APIRouter()
 
 
-def _get_assignment_permission_scope(scope: str, scope_object_id: str | None) -> PermissionScope:
+def _get_assignment_permission_scope_or_raise(scope: str, scope_object_id: str | None) -> PermissionScope:
     """Return the registered scope kind named ``scope``.
 
     Raises when the kind is unknown, and when it is ``plugin`` and ``scope_object_id`` is not the name
@@ -92,7 +92,7 @@ async def assign_role_to_users(
     user_ids = list(dict.fromkeys(payload.user_ids))
     # ponytail: one lookup per user, capped by the request limit; one batched query if that ceiling rises.
     users = [await get_user(user_id, session) for user_id in user_ids]
-    permission_scope = _get_assignment_permission_scope(payload.scope, payload.scope_object_id)
+    permission_scope = _get_assignment_permission_scope_or_raise(payload.scope, payload.scope_object_id)
     assignments = await role_assignment_engine.assign_role_to_users(
         role.name, user_ids, permission_scope, payload.scope_object_id, session
     )
@@ -166,7 +166,7 @@ async def assign_role_to_groups(
     group_ids = list(dict.fromkeys(payload.group_ids))
     # ponytail: one lookup per group, capped by the request limit; one batched query if that ceiling rises.
     groups = [await group_engine.get_group(group_id, session) for group_id in group_ids]
-    permission_scope = _get_assignment_permission_scope(payload.scope, payload.scope_object_id)
+    permission_scope = _get_assignment_permission_scope_or_raise(payload.scope, payload.scope_object_id)
     assignments = await group_engine.assign_role_to_groups(
         role.name, group_ids, permission_scope, payload.scope_object_id, session
     )
