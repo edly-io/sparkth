@@ -6,7 +6,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.core.models.user import User
 from sparkth.core.permissions import PERMISSIONS
 from sparkth.core.permissions import role_assignments as role_assignment_engine
-from sparkth.core.permissions import roles as roles_module
+from sparkth.core.permissions import roles as role_engine
 from sparkth.core.permissions.exceptions import (
     InvalidScopeObjectId,
     PermissionNotFound,
@@ -129,13 +129,13 @@ async def test_assign_role_to_users_reads_the_role_permissions_once_for_all_the_
     assert alice.id is not None and bob.id is not None
     role = await make_role(session, "grader", [])
     read_role_ids = []
-    get_role_permissions = roles_module.get_role_permissions
+    get_role_permissions = role_engine.get_role_permissions
 
     async def count_and_get(role_id: int, session: AsyncSession) -> list[Permission]:
         read_role_ids.append(role_id)
         return await get_role_permissions(role_id, session)
 
-    monkeypatch.setattr(roles_module, "get_role_permissions", count_and_get)
+    monkeypatch.setattr(role_engine, "get_role_permissions", count_and_get)
 
     await role_assignment_engine.assign_role_to_users("grader", [alice.id, bob.id], GLOBAL, None, session)
 
