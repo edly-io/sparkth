@@ -599,12 +599,15 @@ async def test_a_structured_reply_is_reported_on_the_stream(monkeypatch: pytest.
     assert replies == [{"type": "structured_reply", "agent": PICKING_AGENT.name, "reply": Picked(sections=["1.2"])}]
 
 
-def _create_picking_planner(failing: bool = False, answer: str | None = None) -> PlannerSetup:
+def _create_picking_planner(
+    failing: bool = False, answer: str | None = None, calls_again: bool = False
+) -> PlannerSetup:
     """Create a turn whose planner hands every message to the picking agent, which has the ``record`` tool.
 
     Args:
         failing: Whether the ``record`` tool fails.
         answer: What the planner writes once the step has run, or None for a planner that writes nothing.
+        calls_again: Whether the planner hands off to the agent again with what it writes after the step.
 
     Returns:
         The planner.
@@ -617,10 +620,46 @@ def _create_picking_planner(failing: bool = False, answer: str | None = None) ->
         return {"step": step}
 
     agent = replace(PICKING_AGENT, tools=(Tool(record),))
-    if answer is None:
+    if answer is None and not calls_again:
         return handing_off_to(agent)
-    planner_model = RecordingChatModel(messages=iter([hand_off(agent), AIMessage(answer)]), disable_streaming=True)
+    after_step = AIMessage(answer or "")
+    if calls_again:
+        after_step = AIMessage(answer or "", tool_calls=[{**hand_off(agent).tool_calls[0], "id": "hand_off_again"}])
+    planner_model = RecordingChatModel(messages=iter([hand_off(agent), after_step]), disable_streaming=True)
     return PlannerSetup([agent], planner_model, None)
+
+
+@pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [("Here is what happened.", "Here is what happened."), ("", STEP_NOT_FINISHED_NOTICE)],
+    ids=["planner_text", "no_text"],
+)
+async def test_a_call_the_planner_makes_after_a_failed_step_ends_the_turn_on_what_the_author_is_shown(
+    stream: bool, answer: str, expected: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider = _provider(
+        ScriptedChatModel(messages=iter([_calls(1), create_picked_message()])),
+        monkeypatch,
+        provider_and_model=TOOL_CALL_PROVIDER,
+    )
+    planner = _create_picking_planner(True, answer, True)
+
+    assert await _reply(planner, provider, stream) == expected
+
+
+@pytest.mark.parametrize("stream", [False, True], ids=["non_streaming", "streaming"])
+async def test_the_planners_text_after_a_step_that_finished_is_shown_once(
+    stream: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider = _provider(
+        ScriptedChatModel(messages=iter([_calls(1), create_picked_message()])),
+        monkeypatch,
+        provider_and_model=TOOL_CALL_PROVIDER,
+    )
+    planner = _create_picking_planner(False, "Here is what happened.")
+
+    assert await _reply(planner, provider, stream) == "Here is what happened."
 
 
 async def test_a_structured_reply_is_never_shown_as_a_tool_call(monkeypatch: pytest.MonkeyPatch) -> None:

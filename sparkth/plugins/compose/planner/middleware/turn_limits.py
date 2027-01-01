@@ -6,7 +6,7 @@ straight to the agent working on a step in progress."""
 
 import json
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, cast
 
 from langchain.agents.middleware import (
     AgentMiddleware,
@@ -16,7 +16,7 @@ from langchain.agents.middleware import (
     before_agent,
     before_model,
 )
-from langchain_core.messages import AIMessage, AnyMessage, ToolMessage
+from langchain_core.messages import AIMessage, AnyMessage, RemoveMessage, ToolMessage
 from langgraph.runtime import Runtime
 
 from sparkth.lib.audit.events import AuditModelInfo
@@ -287,7 +287,7 @@ def end_turn_on_call_after_failed_step(
     """Block the call the planner makes after a step that failed, and end the turn on its text.
 
     - A reply with no call is left as it is.
-    - A reply with a call loses it, so no step runs, and the turn ends on the reply's text.
+    - A reply with a call is replaced by its text, so no step runs, and the turn ends on that text.
     - A reply with a call and no text ends the turn with a notice.
 
     Args:
@@ -295,7 +295,8 @@ def end_turn_on_call_after_failed_step(
         runtime: The planner's run.
 
     Returns:
-        The reply without its calls and a jump to the end of the turn, or None when there is nothing to block.
+        The removal of the reply, a new message with its text, and a jump to the end of the turn, or None when there
+        is nothing to block.
     """
     *earlier, reply = state["messages"]
     if not (isinstance(reply, AIMessage) and reply.tool_calls):
@@ -304,10 +305,10 @@ def end_turn_on_call_after_failed_step(
     if not just_ran or get_outcome_or_none(just_ran[0]) is not StepOutcome.FAILED:
         return None
     logger.warning("Planner asked for a call after the step of '%s' failed; the turn ends there", just_ran[0].name)
-    answer = with_calls(reply, [])
-    if not answer.text.strip():
-        answer = answer.model_copy(update={"content": gettext(STEP_NOT_FINISHED_NOTICE)})
-    return {"jump_to": "end", "messages": [answer]}
+    text = with_calls(reply, []).text.strip() or gettext(STEP_NOT_FINISHED_NOTICE)
+    # A new message replaces the reply: the stream drops a message whose id it has already seen, and the text of
+    # a reply that called a tool is held back.
+    return {"jump_to": "end", "messages": [RemoveMessage(id=cast(str, reply.id)), AIMessage(content=text)]}
 
 
 def _get_waiting_step_number_or_none(messages: list[AnyMessage], existing_plan: ExistingPlan) -> int | None:
