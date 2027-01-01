@@ -219,6 +219,8 @@ def _graph_runner(
         # the step finished, because the work could not be carried out.
         tool_failed = bool(tool_results) and TOOL_FAILURE_METADATA_KEY in tool_results[-1].response_metadata
         agent_proposed_call = _get_agent_proposed_call_or_none(messages)
+        # A reply given with a proposed call is not the step's: the agent gives it again once the author approves.
+        structured: BaseModel | None = None if agent_proposed_call else result.get("structured_response")
         # A run that ends on a proposed call ends on the results of the calls of that reply.
         last_results = takewhile(lambda message: isinstance(message, ToolMessage), reversed(messages))
         # When a call failed beside a proposed call, the step has failed and nothing is proposed. The agent is
@@ -226,7 +228,6 @@ def _graph_runner(
         if agent_proposed_call and any(TOOL_FAILURE_METADATA_KEY in last.response_metadata for last in last_results):
             agent_proposed_call = None
             tool_failed = True
-        structured = result.get("structured_response")
         # A step that ends without the structured reply it was to give has nothing for the next step to read.
         reply_is_missing = agent.spec.structured_reply is not None and structured is None
         if (tool_failed or reply_is_missing) and outcome is not StepOutcome.RETURNED_TO_PLANNER:

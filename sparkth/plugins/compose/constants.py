@@ -100,6 +100,8 @@ STEP_RESULT_TAIL_CHARS = 600
 
 # How many steps, each an agent's work, Compose's planner may run in one turn.
 MAX_STEPS_PER_TURN = 5
+# How many times an agent's model is asked for its structured reply when each reply it gives is not valid.
+MAX_STRUCTURED_REPLY_ATTEMPTS = 3
 
 # How many steps a plan may have. Steps past a message's limit run in a later message, once the author asks to continue.
 MAX_PLAN_STEPS = 10

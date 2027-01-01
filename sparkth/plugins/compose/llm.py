@@ -43,6 +43,7 @@ from sparkth.plugins.compose.constants import (
     APPROVAL_REQUIRED_METADATA_KEY,
     APPROVED_CALL_METADATA_KEY,
     CALL_APPROVAL_REQUIRED_NOTE,
+    MAX_STRUCTURED_REPLY_ATTEMPTS,
     REPORT_STEP_OUTCOME_CALLBACK_NAME,
     RETURN_MESSAGE_TO_PLANNER_CALLBACK_NAME,
     STOPPED_EARLY_NOTICE,
@@ -58,8 +59,12 @@ from sparkth.plugins.compose.planner import (
     TurnRouting,
     build_planner,
 )
-from sparkth.plugins.compose.planner.callbacks import STEP_CALLBACKS
-from sparkth.plugins.compose.planner.middleware import AgentToolCallLimiter, append_context
+from sparkth.plugins.compose.planner.callbacks import STEP_CALLBACKS, get_structured_reply_tool_name
+from sparkth.plugins.compose.planner.middleware import (
+    AgentToolCallLimiter,
+    append_context,
+    end_after_invalid_structured_replies,
+)
 from sparkth.plugins.compose.planner.middleware.messages import with_calls
 from sparkth.plugins.compose.planner.turn_activity import TurnActivity
 from sparkth.plugins.compose.planner.types import AgentProposedCall, NonStreamedReply, OnToolFinished
@@ -326,6 +331,7 @@ def _end_after_a_block(limit: int, state: ToolCallLimitState[Any], runtime: Runt
     answer in it. This hook runs before the limiter for the same reply, so it sees the counts
     from before that reply.
     """
+    # A structured reply by a tool call ends on that call's result, so a reply that gives it is not read here.
     reply = state["messages"][-1]
     counted = sum(state.get("run_tool_call_count", {}).values())
     if counted <= limit or not (isinstance(reply, AIMessage) and reply.tool_calls):
@@ -433,6 +439,27 @@ class _TurnText:
         return ["\n\n", *texts] if texts and self._shown else texts
 
 
+def _create_structured_reply_middleware(
+    structured_reply_schema: type[BaseModel] | None,
+) -> list[AgentMiddleware[Any, Any, Any]]:
+    """Create the middleware that ends an agent's run without a structured reply, when the model's replies are
+    not valid.
+
+    Args:
+        structured_reply_schema: The shape of the agent's structured reply, if it has one.
+
+    Returns:
+        A hook that ends the run after too many invalid replies, or none for an agent without a structured reply.
+    """
+    if structured_reply_schema is None:
+        return []
+    tool_name = get_structured_reply_tool_name(structured_reply_schema)
+    ender = after_model(can_jump_to=["end"], name="end_after_invalid_structured_replies")(
+        partial(end_after_invalid_structured_replies, tool_name, MAX_STRUCTURED_REPLY_ATTEMPTS)
+    )
+    return [ender]
+
+
 def build_turn_agent(
     llm: BaseChatModel,
     tools: Sequence[BaseTool],
@@ -451,14 +478,16 @@ def build_turn_agent(
     end on the agent's stream (see :func:`_chat_tool_call`). Calls past ``max_tool_executions``
     are blocked and the model is told to answer instead; a model that asks for tools again after
     that ends the turn with a notice instead of an answer (see :func:`_end_after_a_block`). The
-    run's context is the :class:`AuditModelInfo` of the model the turn runs on. With
-    ``structured_reply_schema``, the agent ends with a structured reply of that shape, given by a tool call
-    that is not counted against ``max_tool_executions``. Each of its
-    model calls reads ``context`` on its last user message. Next to ``tools``, an agent without a
-    structured reply can report its step's outcome and return the author's message to the planner.
-    The run ends at the agent's first call to a tool that requires approval, and the calls after it in
-    the same reply are left out. ``approved_call`` is the call the author approved. It runs once, before
-    the model is first asked.
+    run's context is the :class:`AuditModelInfo` of the model the turn runs on. Each of its model
+    calls reads ``context`` on its last user message. Next to ``tools``, an agent without a structured
+    reply can report its step's outcome and return the author's message to the planner. The run ends at
+    the agent's first call to a tool that requires approval, and the calls after it in the same reply
+    are left out. ``approved_call`` is the call the author approved. It runs once, before the model is
+    first asked.
+
+    With ``structured_reply_schema``, the agent ends with a structured reply of that shape, given by a tool
+    call that is not counted against ``max_tool_executions``. A model that keeps giving a reply that is not
+    valid ends the run without one.
 
     Args:
         on_tool_finished: Called after each tool call with the tool's name and its failure, if any. None calls nothing.
@@ -488,6 +517,7 @@ def build_turn_agent(
         ender,
         trimmer,
         append_context(context),
+        *_create_structured_reply_middleware(structured_reply_schema),
     ]
     # A tool call gives the reply, whatever the model: a raw schema would use the provider's native output schema
     # on some models, and a provider refuses one that is too complex (Anthropic: "Schema is too complex.").

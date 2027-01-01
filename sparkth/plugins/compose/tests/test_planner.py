@@ -18,6 +18,7 @@ from sparkth.plugins.compose.constants import (
     APPROVAL_REQUIRED_METADATA_KEY,
     MAX_PLAN_STEPS,
     MAX_STEPS_PER_TURN,
+    MAX_STRUCTURED_REPLY_ATTEMPTS,
     PLAN_TASK_MAX_CHARS,
     PLAN_WAITING_NOTICE,
     PLANNER_DIRECT_REQUEST,
@@ -413,6 +414,22 @@ class TestHandOff:
         assert [e["reply"] for e in reported if e["type"] == TurnEventType.STRUCTURED_REPLY] == [
             Picked(sections=["1.2"])
         ]
+
+    async def test_a_structured_reply_that_keeps_failing_validation_ends_the_step_failed(self) -> None:
+        """The model is asked a bounded number of times, however long it keeps giving a reply that is not valid."""
+        invalid_replies = (
+            AIMessage("", tool_calls=[{"name": "Picked", "args": {"sections": "1.2"}, "id": f"invalid_{n}"}])
+            for n in count()
+        )
+        model = RecordingChatModel(messages=invalid_replies)
+        graph = _create_picking_agent_graph(AgentStructuredReply(Picked), model)
+        planner_model = _planner_model(AIMessage("", tool_calls=[_hand_off(STUB_AGENT.name, "Find it")]))
+
+        messages = await _run(planner_model, graph)
+
+        result = next(m for m in messages if isinstance(m, ToolMessage))
+        assert result.artifact == StepResult("", StepOutcome.FAILED)
+        assert len(model.seen) == MAX_STRUCTURED_REPLY_ATTEMPTS
 
     async def test_a_step_that_ends_without_its_structured_reply_has_failed(self) -> None:
         """The planner is told the step could not be done, so no later step runs on a reply that never came."""
@@ -1085,8 +1102,7 @@ async def test_a_structured_reply_in_the_same_reply_does_not_let_calls_after_a_p
     """The reply that proposes a call also gives the structured reply, and the calls after the proposed one are
     still left out."""
     ran: list[str] = []
-    deleting = _deleting_a_page()
-    reply = deleting.model_copy(update={"tool_calls": [*deleting.tool_calls, *create_picked_message().tool_calls]})
+    reply = _create_reply_with_picked(_deleting_a_page())
     other = _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([])))
     graph = _create_proposing_agent(ran, iter([reply]), AgentStructuredReply(Picked))
 
@@ -1097,6 +1113,43 @@ async def test_a_structured_reply_in_the_same_reply_does_not_let_calls_after_a_p
     assert result.artifact.outcome is StepOutcome.IN_PROGRESS
     assert result.artifact.agent_proposed_call == AgentProposedCall("delete_page", DELETION)
     assert ran == ["get_page intro"]
+
+
+async def test_a_structured_reply_given_with_a_proposed_call_takes_no_effect() -> None:
+    """The step waits for the author's approval, so its reply is not yet the step's: no event, no text."""
+    reply = _create_reply_with_picked(_deleting_a_page())
+    graph = _create_proposing_agent([], iter([reply]), AgentStructuredReply(Picked, describe_picked))
+    other = _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([])))
+    reported: list[dict[str, Any]] = []
+
+    messages = await _run(_planner_model(*_planned_step()), graph, other, reported=reported)
+
+    result = next(m for m in messages if isinstance(m, ToolMessage) and m.name == STUB_AGENT.name)
+    assert isinstance(result.artifact, StepResult)
+    assert result.artifact.reply == ""
+    assert [event for event in reported if event["type"] == TurnEventType.STRUCTURED_REPLY] == []
+
+
+async def test_a_structured_reply_given_without_a_proposed_call_takes_effect() -> None:
+    calls = [call for call in _deleting_a_page().tool_calls if call["name"] == "get_page"]
+    reply = _create_reply_with_picked(AIMessage("", tool_calls=calls))
+    graph = _create_proposing_agent([], iter([reply]), AgentStructuredReply(Picked, describe_picked))
+    other = _agent_graph(OTHER_AGENT, ScriptedChatModel(messages=iter([])))
+    reported: list[dict[str, Any]] = []
+
+    messages = await _run(_planner_model(*_planned_step()), graph, other, reported=reported)
+
+    result = next(m for m in messages if isinstance(m, ToolMessage) and m.name == STUB_AGENT.name)
+    assert isinstance(result.artifact, StepResult)
+    assert result.artifact.reply == "Picked 1 section(s)."
+    assert [event["reply"] for event in reported if event["type"] == TurnEventType.STRUCTURED_REPLY] == [
+        Picked(sections=["1.2"])
+    ]
+
+
+def _create_reply_with_picked(reply: AIMessage) -> AIMessage:
+    """Create ``reply`` with the call that gives the picked section as its structured reply added after its calls."""
+    return reply.model_copy(update={"tool_calls": [*reply.tool_calls, *create_picked_message().tool_calls]})
 
 
 def _replacing_agent(*calls_before_deletion: dict[str, Any]) -> AgentGraph:

@@ -25,5 +25,14 @@ class AgentToolCallLimiter(ToolCallLimitMiddleware):
         )
 
     def _matches_tool_filter(self, tool_call: ToolCall) -> bool:
-        """Say whether ``tool_call`` counts against the limit, which every call does but the structured reply's."""
+        """Say whether ``tool_call`` counts against the limit, which every call does but the structured reply's.
+
+        This overrides a private hook of the library's limiter, which has no public way to leave a call out.
+
+        Args:
+            tool_call: The tool call to check.
+
+        Returns:
+            Whether the call counts.
+        """
         return tool_call["name"] != self._structured_reply_tool_name
