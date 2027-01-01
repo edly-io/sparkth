@@ -32,7 +32,7 @@ from sqlmodel.sql.expression import Select
 
 from sparkth.core.models.user import User
 from sparkth.core.permissions.constants import PLUGIN_USER_ROLE, SPARKTH_USER_ROLE
-from sparkth.core.permissions.enums import GrantSource
+from sparkth.core.permissions.enums import RoleAssignmentSource
 from sparkth.core.permissions.exceptions import (
     PermissionNotGrantableAtScope,
     RoleAlreadyAssigned,
@@ -47,10 +47,10 @@ from sparkth.core.permissions.models import (
 )
 from sparkth.core.permissions.scopes import GLOBAL, PERMISSION_SCOPES, PLUGIN, USER, PermissionScope
 from sparkth.core.permissions.types import (
-    GroupRoleGrant,
+    GroupRoleAssignmentSummary,
+    RoleAssignmentsByUserPage,
     RoleAssignmentWithUser,
-    RoleGrantsByUserPage,
-    UserRoleGrant,
+    UserRoleAssignmentSummary,
 )
 from sparkth.core.plugins import get_plugin_loader
 from sparkth.core.plugins.exceptions import PluginNotLoaded
@@ -499,9 +499,9 @@ def _get_filtered_role_assignments(
     )
     grants = union_all(user_grants, _get_group_role_assignments()).subquery()
     source = case(
-        (grants.c.group_id.is_not(None), GrantSource.GRANTED_BY_GROUP.value),
-        (_is_granted_by_system(grants), GrantSource.GRANTED_BY_SYSTEM.value),
-        else_=GrantSource.GRANTED_BY_USER.value,
+        (grants.c.group_id.is_not(None), RoleAssignmentSource.ASSIGNED_BY_GROUP.value),
+        (_is_granted_by_system(grants), RoleAssignmentSource.ASSIGNED_BY_SYSTEM.value),
+        else_=RoleAssignmentSource.ASSIGNED_BY_USER.value,
     )
     filtered_assignments: Select[Any] = Select(grants, col(Role.name).label("role_name"), source.label("source")).join(
         Role, col(Role.id) == grants.c.role_id
@@ -532,10 +532,10 @@ def _paginate_role_assignments(role_assignments: Select[Any], limit: int, offset
     rows = role_assignments.subquery()
     # ``rows.c`` gives the columns of the grants. For each assignee, work out: whether every grant is
     # system-granted, the date of their newest other grant, and the position of each grant.
-    is_granted_by_system = rows.c.source == GrantSource.GRANTED_BY_SYSTEM.value
+    is_granted_by_system = rows.c.source == RoleAssignmentSource.ASSIGNED_BY_SYSTEM.value
     source_order = case(
-        (rows.c.source == GrantSource.GRANTED_BY_USER.value, 0),
-        (rows.c.source == GrantSource.GRANTED_BY_GROUP.value, 1),
+        (rows.c.source == RoleAssignmentSource.ASSIGNED_BY_USER.value, 0),
+        (rows.c.source == RoleAssignmentSource.ASSIGNED_BY_GROUP.value, 1),
         else_=2,
     )
     assignee = rows.c.assignee_id
@@ -567,7 +567,7 @@ def _paginate_role_assignments(role_assignments: Select[Any], limit: int, offset
     )
 
 
-def _get_user_or_group_role_grant(row: Row[Any]) -> UserRoleGrant | GroupRoleGrant:
+def _get_user_or_group_role_grant(row: Row[Any]) -> UserRoleAssignmentSummary | GroupRoleAssignmentSummary:
     """Build the user or group role grant that one row describes.
 
     Args:
@@ -585,12 +585,12 @@ def _get_user_or_group_role_grant(row: Row[Any]) -> UserRoleGrant | GroupRoleGra
         "role_name": row.role_name,
         "scope": row.scope,
         "scope_object_id": row.scope_object_id,
-        "source": GrantSource(row.source),
+        "source": RoleAssignmentSource(row.source),
         "assigned_at": row.assigned_at,
     }
     if row.group_id is None:
-        return UserRoleGrant(**grant)
-    return GroupRoleGrant(**grant, group_id=row.group_id, group_name=row.group_name)
+        return UserRoleAssignmentSummary(**grant)
+    return GroupRoleAssignmentSummary(**grant, group_id=row.group_id, group_name=row.group_name)
 
 
 async def get_paginated_user_role_assignments(
@@ -601,7 +601,7 @@ async def get_paginated_user_role_assignments(
     # The optional filters come last, so they can have a default.
     scopes: list[str] | None = None,
     search: str | None = None,
-) -> RoleGrantsByUserPage:
+) -> RoleAssignmentsByUserPage:
     """Read one page of users with all their active role grants, in one query.
 
     A filter given as ``None`` is not applied.
@@ -623,7 +623,6 @@ async def get_paginated_user_role_assignments(
     filtered_assignments = _get_filtered_role_assignments(role_ids, scopes, search)
     page = _paginate_role_assignments(filtered_assignments, limit, offset)
     result = (await session.exec(page)).all()
-    return RoleGrantsByUserPage(
-        grants=[_get_user_or_group_role_grant(row) for row in result],
-        total=result[0].total if result else 0,
-    )
+    assignments = [_get_user_or_group_role_grant(row) for row in result]
+    total = result[0].total if result else 0
+    return RoleAssignmentsByUserPage(assignments, total)

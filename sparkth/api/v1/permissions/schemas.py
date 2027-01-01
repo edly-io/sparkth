@@ -18,8 +18,8 @@ from sparkth.api.v1.permissions.constants import (
     MAX_SCOPE_KIND_LENGTH,
 )
 from sparkth.core.models.user import User
-from sparkth.core.permissions.enums import GrantSource, PermissionRisk
 from sparkth.core.permissions.models import Group, GroupMembership, GroupRoleAssignment, RoleAssignment
+from sparkth.lib.permissions import PermissionRisk, RoleAssignmentSource
 
 
 class PermissionCheck(BaseModel):
@@ -241,7 +241,7 @@ class UserRoleAssignmentResponse(BaseModel):
         )
 
 
-class RoleGrantResponse(BaseModel):
+class RoleAssignmentSummaryResponse(BaseModel):
     """One role a user holds, at one scope."""
 
     id: int
@@ -255,18 +255,18 @@ class RoleGrantResponse(BaseModel):
     assigned_at: datetime
 
 
-class UserRoleGrantResponse(RoleGrantResponse):
+class UserRoleAssignmentSummaryResponse(RoleAssignmentSummaryResponse):
     """A role given to the user themselves, by a user or by the system."""
 
-    source: Literal[GrantSource.GRANTED_BY_USER, GrantSource.GRANTED_BY_SYSTEM] = Field(
+    source: Literal[RoleAssignmentSource.ASSIGNED_BY_USER, RoleAssignmentSource.ASSIGNED_BY_SYSTEM] = Field(
         description="Who gave the role: a user, or the system when the account was created."
     )
 
 
-class GroupRoleGrantResponse(RoleGrantResponse):
+class GroupRoleAssignmentSummaryResponse(RoleAssignmentSummaryResponse):
     """A role the user holds through a group they belong to; its id is the group's assignment."""
 
-    source: Literal[GrantSource.GRANTED_BY_GROUP]
+    source: Literal[RoleAssignmentSource.ASSIGNED_BY_GROUP]
     group_id: int = Field(description="The group the role is held through.")
     group_name: str = Field(description="That group's name.")
 
@@ -299,5 +299,7 @@ class RoleAssignmentListQuery(BaseModel):
 class RoleAssignmentListResponse(BaseModel):
     """The role assignments of one page of users, with how many users there are across all pages."""
 
-    assignments: list[Annotated[UserRoleGrantResponse | GroupRoleGrantResponse, Field(discriminator="source")]]
+    assignments: list[
+        Annotated[UserRoleAssignmentSummaryResponse | GroupRoleAssignmentSummaryResponse, Field(discriminator="source")]
+    ]
     total: int

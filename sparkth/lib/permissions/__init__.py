@@ -61,7 +61,7 @@ from sparkth.core.permissions.engine import (
     can,
     get_accessible_scope_role_assignments,
 )
-from sparkth.core.permissions.enums import PermissionRisk
+from sparkth.core.permissions.enums import PermissionRisk, RoleAssignmentSource
 from sparkth.core.permissions.grants import assign_default_roles, assign_role_to_user, revoke_role
 from sparkth.core.permissions.groups import (
     add_group_member,
@@ -102,6 +102,7 @@ __all__ = [
     "revoke_role_from_group",
     "Permission",
     "PermissionRisk",
+    "RoleAssignmentSource",
     "EMAIL_WHITELIST_READ",
     "EMAIL_WHITELIST_CREATE",
     "EMAIL_WHITELIST_DELETE",
