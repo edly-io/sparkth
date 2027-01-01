@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { Alert } from "@/core/components/ui/Alert";
 import { formatRoleName } from "@/core/permissions/roleDisplay";
-import type { RoleResponse, Scope } from "@/core/permissions/types";
+import type { BackLink, RoleResponse, Scope } from "@/core/permissions/types";
 
 interface AssignmentBannerProps {
   role: RoleResponse;
@@ -13,7 +13,7 @@ interface AssignmentBannerProps {
   scope: Scope;
   headingRef: RefObject<HTMLHeadingElement | null>;
   /** Where the link under the sentence leads, and its words. */
-  returnTo: { href: string; label: string };
+  backLink: BackLink;
 }
 
 /** Says what was assigned. */
@@ -22,7 +22,7 @@ export function AssignmentBanner({
   assigneeNames,
   scope,
   headingRef,
-  returnTo,
+  backLink,
 }: AssignmentBannerProps) {
   const t = useTranslations("permissions.assign.done");
   const format = useFormatter();
@@ -40,10 +40,10 @@ export function AssignmentBanner({
         </h2>
         <p className="text-sm">{t("note")}</p>
         <Link
-          href={returnTo.href}
+          href={backLink.href}
           className="inline-block pt-1 text-sm font-semibold text-primary-700 underline hover:text-primary-800"
         >
-          {returnTo.label}
+          {backLink.label}
         </Link>
       </div>
     </Alert>

@@ -53,6 +53,14 @@ export type AssigneeType = (typeof ASSIGNEE_TYPES)[number];
 /** One step of giving a role. */
 export type AssignmentStep = (typeof ASSIGNMENT_STEPS)[number];
 
+/** A link back out of a page: where it leads and the words it shows. */
+export interface BackLink {
+  /** Where the link leads. */
+  href: string;
+  /** The words the link shows. */
+  label: string;
+}
+
 /** The catalog key of a message in a role's history. */
 export type RoleHistoryMessage = (typeof ROLE_HISTORY_MESSAGES)[number];
 

@@ -87,7 +87,7 @@ const LIST = "Groups and people with this role";
 
 describe("RoleAssignees", () => {
   it("says what the list shows", async () => {
-    renderWithIntl(<RoleAssignees roleId={7} canRemove={false} />);
+    renderWithIntl(<RoleAssignees roleId={7} canRevoke={false} />);
 
     expect(
       await screen.findByText("Everyone below can do what this role allows, in the place shown."),
@@ -96,7 +96,7 @@ describe("RoleAssignees", () => {
 
   it("heads the columns: the assignee, where the role applies and since when", async () => {
     listRoleUserAssignments.mockResolvedValue([userAssignment(4)]);
-    renderWithIntl(<RoleAssignees roleId={7} canRemove={false} />);
+    renderWithIntl(<RoleAssignees roleId={7} canRevoke={false} />);
 
     const table = await screen.findByRole("table", { name: LIST });
     expect(
@@ -113,7 +113,7 @@ describe("RoleAssignees", () => {
     listRoleGroupAssignments.mockResolvedValue([
       groupAssignment(4, { group_name: "CS staff", scope: "plugin", scope_object_id: "openedx" }),
     ]);
-    renderWithIntl(<RoleAssignees roleId={7} canRemove={false} />);
+    renderWithIntl(<RoleAssignees roleId={7} canRevoke={false} />);
 
     const rows = within(await screen.findByRole("table", { name: LIST }))
       .getAllByRole("row")
@@ -135,7 +135,7 @@ describe("RoleAssignees", () => {
       userAssignment(4, { name: "sara Ahmed", username: "sara" }),
     ]);
     listRoleGroupAssignments.mockResolvedValue([groupAssignment(4, { group_name: "CS staff" })]);
-    renderWithIntl(<RoleAssignees roleId={7} canRemove={false} />);
+    renderWithIntl(<RoleAssignees roleId={7} canRevoke={false} />);
 
     const rows = within(await screen.findByRole("table", { name: LIST }))
       .getAllByRole("row")
@@ -151,7 +151,7 @@ describe("RoleAssignees", () => {
     listRoleGroupAssignments.mockResolvedValue([
       groupAssignment(4, { scope: "plugin", scope_object_id: "openedx" }),
     ]);
-    renderWithIntl(<RoleAssignees roleId={7} canRemove={false} />);
+    renderWithIntl(<RoleAssignees roleId={7} canRevoke={false} />);
 
     const rows = within(await screen.findByRole("table", { name: LIST }))
       .getAllByRole("row")
@@ -162,7 +162,7 @@ describe("RoleAssignees", () => {
 
   it("shows a scope with no name of its own once, not twice", async () => {
     listRoleUserAssignments.mockResolvedValue([userAssignment(4, { scope: "library" })]);
-    renderWithIntl(<RoleAssignees roleId={7} canRemove={false} />);
+    renderWithIntl(<RoleAssignees roleId={7} canRevoke={false} />);
 
     const table = await screen.findByRole("table", { name: LIST });
     expect(within(table).getAllByText("library")).toHaveLength(1);
@@ -175,7 +175,7 @@ describe("RoleAssignees", () => {
       userAssignment(6, { scope: "plugin", scope_object_id: "not-loaded" }),
       userAssignment(7, { scope: "course", scope_object_id: "cs101" }),
     ]);
-    renderWithIntl(<RoleAssignees roleId={7} canRemove={false} />);
+    renderWithIntl(<RoleAssignees roleId={7} canRevoke={false} />);
 
     const rows = within(await screen.findByRole("table", { name: LIST }))
       .getAllByRole("row")
@@ -193,7 +193,7 @@ describe("RoleAssignees", () => {
       userAssignment(6, { scope: "whitelist", scope_object_id: null }),
       userAssignment(7, { scope: "library", scope_object_id: null }),
     ]);
-    renderWithIntl(<RoleAssignees roleId={7} canRemove={false} />);
+    renderWithIntl(<RoleAssignees roleId={7} canRevoke={false} />);
 
     const rows = within(await screen.findByRole("table", { name: LIST }))
       .getAllByRole("row")
@@ -207,7 +207,7 @@ describe("RoleAssignees", () => {
   it("shows nothing but a spinner until both the groups and the people have loaded", async () => {
     listRoleUserAssignments.mockReturnValue(new Promise(() => {}));
     listRoleGroupAssignments.mockResolvedValue([groupAssignment(2, { group_name: "CS staff" })]);
-    renderWithIntl(<RoleAssignees roleId={7} canRemove={false} />);
+    renderWithIntl(<RoleAssignees roleId={7} canRevoke={false} />);
 
     expect(await screen.findByRole("status", { name: "Loading who has this role…" })).toBeVisible();
     await act(async () => {});
@@ -222,7 +222,7 @@ describe("RoleAssignees", () => {
       .mockResolvedValueOnce(moreGroups)
       .mockResolvedValueOnce(moreGroups.slice(ASSIGNEES_PAGE_SIZE));
     listRoleUserAssignments.mockResolvedValue([userAssignment(1)]);
-    renderWithIntl(<RoleAssignees roleId={7} canRemove={false} />);
+    renderWithIntl(<RoleAssignees roleId={7} canRevoke={false} />);
 
     await userEvent.click(await screen.findByRole("button", { name: "Show more groups" }));
 
@@ -234,7 +234,7 @@ describe("RoleAssignees", () => {
   });
 
   it("says so when no one holds the role", async () => {
-    renderWithIntl(<RoleAssignees roleId={7} canRemove={false} />);
+    renderWithIntl(<RoleAssignees roleId={7} canRevoke={false} />);
 
     expect(await screen.findByText("No one has this role yet.")).toBeInTheDocument();
     expect(screen.queryByRole("table", { name: LIST })).not.toBeInTheDocument();
@@ -244,7 +244,7 @@ describe("RoleAssignees", () => {
     listRoleUserAssignments
       .mockResolvedValueOnce(MORE_THAN_A_PAGE)
       .mockResolvedValueOnce(MORE_THAN_A_PAGE.slice(ASSIGNEES_PAGE_SIZE));
-    renderWithIntl(<RoleAssignees roleId={7} canRemove={false} />);
+    renderWithIntl(<RoleAssignees roleId={7} canRevoke={false} />);
 
     const list = await screen.findByRole("table", { name: LIST });
     expect(within(list).getAllByRole("row").slice(1)).toHaveLength(ASSIGNEES_PAGE_SIZE);
@@ -262,7 +262,7 @@ describe("RoleAssignees", () => {
     listRoleUserAssignments
       .mockResolvedValueOnce(MORE_THAN_A_PAGE)
       .mockResolvedValueOnce([...MORE_THAN_A_PAGE.slice(ASSIGNEES_PAGE_SIZE), ...MORE_THAN_A_PAGE]);
-    const { rerender } = renderWithIntl(<RoleAssignees roleId={7} canRemove={false} />);
+    const { rerender } = renderWithIntl(<RoleAssignees roleId={7} canRevoke={false} />);
     await userEvent.click(await screen.findByRole("button", { name: "Show more people" }));
     await waitFor(() =>
       expect(screen.getAllByRole("row").slice(1)[ASSIGNEES_PAGE_SIZE]).toHaveFocus(),
@@ -273,7 +273,7 @@ describe("RoleAssignees", () => {
     // A bare provider, as renderWithIntl renders, so the list stays mounted and renders again.
     rerender(
       <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>
-        <RoleAssignees roleId={7} canRemove={false} />
+        <RoleAssignees roleId={7} canRevoke={false} />
       </NextIntlClientProvider>,
     );
 
@@ -282,7 +282,7 @@ describe("RoleAssignees", () => {
 
   it("offers no more when everyone fits on one page", async () => {
     listRoleUserAssignments.mockResolvedValue(MORE_THAN_A_PAGE.slice(0, ASSIGNEES_PAGE_SIZE));
-    renderWithIntl(<RoleAssignees roleId={7} canRemove={false} />);
+    renderWithIntl(<RoleAssignees roleId={7} canRevoke={false} />);
 
     await screen.findByRole("table", { name: LIST });
     expect(screen.queryByRole("button", { name: /Show more/ })).not.toBeInTheDocument();
@@ -291,7 +291,7 @@ describe("RoleAssignees", () => {
   it("says so when the people can't be loaded, and still lists the groups", async () => {
     listRoleUserAssignments.mockRejectedValue(new Error("down"));
     listRoleGroupAssignments.mockResolvedValue([groupAssignment(2, { group_name: "CS staff" })]);
-    renderWithIntl(<RoleAssignees roleId={7} canRemove={false} />);
+    renderWithIntl(<RoleAssignees roleId={7} canRevoke={false} />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Couldn't load the people with this role. Try again later.",
@@ -304,7 +304,7 @@ describe("RoleAssignees", () => {
     listRoleUserAssignments
       .mockResolvedValueOnce(MORE_THAN_A_PAGE)
       .mockRejectedValueOnce(new Error("down"));
-    renderWithIntl(<RoleAssignees roleId={7} canRemove={false} />);
+    renderWithIntl(<RoleAssignees roleId={7} canRevoke={false} />);
 
     await userEvent.click(await screen.findByRole("button", { name: "Show more people" }));
 
@@ -321,13 +321,13 @@ describe("RoleAssignees", () => {
         new Promise<UserRoleAssignmentResponse[]>((resolve) => (finishNextPage = resolve)),
       )
       .mockResolvedValue([userAssignment(900, { name: "Omar Farooq" })]);
-    const { rerender } = renderWithIntl(<RoleAssignees roleId={7} canRemove={false} />);
+    const { rerender } = renderWithIntl(<RoleAssignees roleId={7} canRevoke={false} />);
     await userEvent.click(await screen.findByRole("button", { name: "Show more people" }));
 
     // A bare provider, as renderWithIntl renders, so the list stays mounted.
     rerender(
       <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>
-        <RoleAssignees roleId={8} canRemove={false} />
+        <RoleAssignees roleId={8} canRevoke={false} />
       </NextIntlClientProvider>,
     );
     expect(await screen.findByText("Omar Farooq")).toBeInTheDocument();
@@ -337,7 +337,7 @@ describe("RoleAssignees", () => {
     expect(listRoleUserAssignments).toHaveBeenLastCalledWith("test-token", 8, FIRST_PAGE);
   });
 
-  describe("removing", () => {
+  describe("revoking", () => {
     beforeEach(() => {
       listRoleGroupAssignments.mockResolvedValue([groupAssignment(2, { group_name: "CS staff" })]);
       listRoleUserAssignments.mockResolvedValue([
@@ -348,8 +348,8 @@ describe("RoleAssignees", () => {
       revokeGroupRoleAssignment.mockResolvedValue(undefined);
     });
 
-    it("adds an Actions column for someone who may take the role away", async () => {
-      renderWithIntl(<RoleAssignees roleId={7} canRemove />);
+    it("adds an Actions column for someone who may revoke the role", async () => {
+      renderWithIntl(<RoleAssignees roleId={7} canRevoke />);
 
       const table = await screen.findByRole("table", { name: LIST });
       expect(
@@ -359,15 +359,15 @@ describe("RoleAssignees", () => {
       ).toEqual(["Assignee", "Where it applies", "Since", "Actions"]);
     });
 
-    it("offers no Revoke to someone who may not take the role away", async () => {
-      renderWithIntl(<RoleAssignees roleId={7} canRemove={false} />);
+    it("offers no Revoke to someone who may not revoke the role", async () => {
+      renderWithIntl(<RoleAssignees roleId={7} canRevoke={false} />);
 
       await screen.findByText("Sara Ahmed");
       expect(screen.queryByRole("button", { name: /Revoke/ })).not.toBeInTheDocument();
     });
 
-    it("asks before removing, naming the person and where the role applies", async () => {
-      renderWithIntl(<RoleAssignees roleId={7} canRemove />);
+    it("asks before revoking, naming the person and where the role applies", async () => {
+      renderWithIntl(<RoleAssignees roleId={7} canRevoke />);
 
       await userEvent.click(
         await screen.findByRole("button", { name: "Revoke role from Sara Ahmed" }),
@@ -380,8 +380,8 @@ describe("RoleAssignees", () => {
       expect(revokeUserRoleAssignment).not.toHaveBeenCalled();
     });
 
-    it("removes nothing when the question is cancelled", async () => {
-      renderWithIntl(<RoleAssignees roleId={7} canRemove />);
+    it("revokes nothing when the question is cancelled", async () => {
+      renderWithIntl(<RoleAssignees roleId={7} canRevoke />);
 
       await userEvent.click(
         await screen.findByRole("button", { name: "Revoke role from Sara Ahmed" }),
@@ -393,8 +393,8 @@ describe("RoleAssignees", () => {
       expect(revokeUserRoleAssignment).not.toHaveBeenCalled();
     });
 
-    it("takes the role away from the person and drops only their row", async () => {
-      renderWithIntl(<RoleAssignees roleId={7} canRemove />);
+    it("revokes the role from the person and drops only their row", async () => {
+      renderWithIntl(<RoleAssignees roleId={7} canRevoke />);
 
       await userEvent.click(
         await screen.findByRole("button", { name: "Revoke role from Sara Ahmed" }),
@@ -409,8 +409,8 @@ describe("RoleAssignees", () => {
       expect(screen.getByText("CS staff")).toBeInTheDocument();
     });
 
-    it("takes the role away from a group, saying its members lose it", async () => {
-      renderWithIntl(<RoleAssignees roleId={7} canRemove />);
+    it("revokes the role from a group, saying its members lose it", async () => {
+      renderWithIntl(<RoleAssignees roleId={7} canRevoke />);
 
       await userEvent.click(
         await screen.findByRole("button", { name: "Revoke role from CS staff" }),
@@ -425,9 +425,9 @@ describe("RoleAssignees", () => {
       expect(revokeUserRoleAssignment).not.toHaveBeenCalled();
     });
 
-    it("keeps the row and says so when removing fails", async () => {
+    it("keeps the row and says so when revoking fails", async () => {
       revokeUserRoleAssignment.mockRejectedValue(new Error("down"));
-      renderWithIntl(<RoleAssignees roleId={7} canRemove />);
+      renderWithIntl(<RoleAssignees roleId={7} canRevoke />);
 
       await userEvent.click(
         await screen.findByRole("button", { name: "Revoke role from Sara Ahmed" }),
@@ -440,11 +440,11 @@ describe("RoleAssignees", () => {
       expect(screen.getByText("Sara Ahmed")).toBeInTheDocument();
     });
 
-    it("drops the row when the role was already taken away", async () => {
+    it("drops the row when the role was already revoked", async () => {
       revokeUserRoleAssignment.mockRejectedValue(
         new ApiRequestError({ message: "Not found", fieldErrors: {} }, 404),
       );
-      renderWithIntl(<RoleAssignees roleId={7} canRemove />);
+      renderWithIntl(<RoleAssignees roleId={7} canRevoke />);
 
       await userEvent.click(
         await screen.findByRole("button", { name: "Revoke role from Sara Ahmed" }),
@@ -455,8 +455,8 @@ describe("RoleAssignees", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
 
-    it("moves focus to the next row once a row is removed, or the one before the last", async () => {
-      renderWithIntl(<RoleAssignees roleId={7} canRemove />);
+    it("moves focus to the next row once the role is revoked from an assignee, or the one before the last", async () => {
+      renderWithIntl(<RoleAssignees roleId={7} canRevoke />);
 
       await userEvent.click(
         await screen.findByRole("button", { name: "Revoke role from Sara Ahmed" }),
@@ -477,7 +477,7 @@ describe("RoleAssignees", () => {
         .mockReset()
         .mockResolvedValueOnce(MORE_THAN_A_PAGE)
         .mockResolvedValueOnce(MORE_THAN_A_PAGE.slice(ASSIGNEES_PAGE_SIZE));
-      renderWithIntl(<RoleAssignees roleId={7} canRemove />);
+      renderWithIntl(<RoleAssignees roleId={7} canRevoke />);
       await userEvent.click(await screen.findByRole("button", { name: "Show more people" }));
       await waitFor(() =>
         expect(screen.getAllByRole("row").slice(1)[ASSIGNEES_PAGE_SIZE]).toHaveFocus(),
@@ -489,13 +489,13 @@ describe("RoleAssignees", () => {
       expect(screen.getAllByRole("row").slice(1)[ASSIGNEES_PAGE_SIZE]).not.toHaveFocus();
     });
 
-    it("asks for the next page from where the list now ends after a removal", async () => {
+    it("asks for the next page from where the list now ends after the role is revoked from an assignee", async () => {
       listRoleGroupAssignments.mockResolvedValue([]);
       listRoleUserAssignments
         .mockReset()
         .mockResolvedValueOnce(MORE_THAN_A_PAGE)
         .mockResolvedValueOnce(MORE_THAN_A_PAGE.slice(ASSIGNEES_PAGE_SIZE));
-      renderWithIntl(<RoleAssignees roleId={7} canRemove />);
+      renderWithIntl(<RoleAssignees roleId={7} canRevoke />);
 
       await userEvent.click(
         await screen.findByRole("button", { name: "Revoke role from Person 1" }),
@@ -517,7 +517,7 @@ describe("RoleAssignees", () => {
         ...Array.from({ length: ASSIGNEES_PAGE_SIZE }, (_, index) => groupAssignment(index + 2)),
       ]);
       listRoleUserAssignments.mockResolvedValue([]);
-      renderWithIntl(<RoleAssignees roleId={7} canRemove />);
+      renderWithIntl(<RoleAssignees roleId={7} canRevoke />);
       await screen.findByRole("table", { name: LIST });
 
       // Plain clicks: a full page of rows goes through the dialog, which is slow with userEvent.
@@ -535,7 +535,7 @@ describe("RoleAssignees", () => {
       listRoleUserAssignments.mockResolvedValue([
         userAssignment(4, { user_id: SIGNED_IN_USER_ID, name: "Fatima Saleem" }),
       ]);
-      renderWithIntl(<RoleAssignees roleId={7} canRemove />);
+      renderWithIntl(<RoleAssignees roleId={7} canRevoke />);
 
       await userEvent.click(
         await screen.findByRole("button", { name: "Revoke role from Fatima Saleem" }),
@@ -551,7 +551,7 @@ describe("RoleAssignees", () => {
         userAssignment(4, { user_id: 4, name: "Sara Ahmed", scope: "user", scope_object_id: "4" }),
         userAssignment(5, { name: "Omar Farooq" }),
       ]);
-      renderWithIntl(<RoleAssignees roleId={7} canRemove />);
+      renderWithIntl(<RoleAssignees roleId={7} canRevoke />);
 
       await userEvent.click(
         await screen.findByRole("button", { name: "Revoke role from Sara Ahmed" }),
@@ -565,10 +565,10 @@ describe("RoleAssignees", () => {
       expect(screen.getByRole("dialog")).not.toHaveTextContent("This is your own access.");
     });
 
-    it("says no one has the role once the last assignee is removed, and moves focus there", async () => {
+    it("says no one has the role once it is revoked from the last assignee, and moves focus there", async () => {
       listRoleGroupAssignments.mockResolvedValue([]);
       listRoleUserAssignments.mockResolvedValue([userAssignment(4, { name: "Sara Ahmed" })]);
-      renderWithIntl(<RoleAssignees roleId={7} canRemove />);
+      renderWithIntl(<RoleAssignees roleId={7} canRevoke />);
 
       await userEvent.click(
         await screen.findByRole("button", { name: "Revoke role from Sara Ahmed" }),

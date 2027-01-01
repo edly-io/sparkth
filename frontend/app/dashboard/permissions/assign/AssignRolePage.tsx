@@ -16,6 +16,7 @@ import { ASSIGN_ROLE_CHECKS } from "@/core/permissions/section";
 import type {
   AssignmentStep,
   AssigneeType,
+  BackLink,
   GroupResponse,
   RoleResponse,
   Scope,
@@ -35,12 +36,6 @@ import { AssigneeStep } from "./AssigneeStep";
 /** The role among `roles` with `id`, or null for none or a default role, which is never offered. */
 function getAssignableRole(roles: RoleResponse[], id: number | null): RoleResponse | null {
   return roles.find((offered) => offered.id === id && !offered.is_default) ?? null;
-}
-
-/** Where Cancel and Done lead from the Assign role page, and what Done says. */
-interface BackLink {
-  href: string;
-  label: string;
 }
 
 /** Back to the role the page was opened for, else its group's roles, else to People & access. */
@@ -263,7 +258,7 @@ export default function AssignRolePage() {
           assigneeNames={assignees.map(({ name }) => name)}
           scope={scope}
           headingRef={stepHeading}
-          returnTo={backLink}
+          backLink={backLink}
         />
       )}
     </div>

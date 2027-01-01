@@ -195,7 +195,7 @@
             "role": "Role · {id}",
             "other": "{scope} · {id}"
           },
-          "remove": {
+          "revoke": {
             "button": "Revoke",
             "label": "Revoke role from {name}",
             "title": "Revoke this role from {name}?",
