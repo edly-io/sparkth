@@ -8,13 +8,14 @@ from typing import Any
 import pytest
 from langchain_core.messages import AIMessage
 from pydantic import TypeAdapter
+from sqlalchemy.exc import OperationalError
 
 from sparkth.lib.audit import ToolFailureKind
 from sparkth.lib.llm import get_provider
 from sparkth.lib.mcp.exceptions import ToolFailure
 from sparkth.lib.mcp.hooks import Tool
 from sparkth.lib.plugins import PluginNotConfiguredError
-from sparkth.lib.testing import ScriptedChatModel
+from sparkth.lib.testing import AuditEventsFetcher, ScriptedChatModel
 from sparkth.plugins.compose.constants import REPORT_STEP_OUTCOME_CALLBACK_NAME, TOOL_FAILED_UNEXPECTEDLY
 from sparkth.plugins.compose.enums import StepOutcome
 from sparkth.plugins.compose.llm import complete_turn
@@ -85,17 +86,64 @@ async def test_invalid_arguments_are_a_validation_failure(monkeypatch: pytest.Mo
     assert execution["failure"] is ToolFailureKind.VALIDATION
 
 
-async def test_a_rejected_call_warns_with_the_tool_name_and_never_the_arguments(
+async def test_a_rejected_call_warns_with_where_and_why_it_was_rejected_and_never_the_arguments(
     caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-
     with caplog.at_level(logging.DEBUG):
         await _first_execution(lookup_course, "lookup_course", {"course_id": "private-course-text"}, monkeypatch)
 
-    warnings = [record for record in caplog.records if record.levelno >= logging.WARNING]
-    assert [record.getMessage() for record in warnings] == ["Tool 'lookup_course' call was rejected"]
+    warnings = [record.getMessage() for record in caplog.records if record.levelno >= logging.WARNING]
+    assert len(warnings) == 1
+    assert warnings[0].startswith("Tool 'lookup_course' call was rejected: course_id: ")
+    assert "int_parsing" in warnings[0]
+    assert "private-course-text" not in warnings[0]
     details = [record for record in caplog.records if record.levelno == logging.DEBUG]
     assert any("private-course-text" in record.getMessage() for record in details)
+
+
+async def tool_with_a_list(numbers: list[int]) -> dict[str, Any]:
+    """Take a list of numbers."""
+    return {"numbers": numbers}
+
+
+async def test_a_rejection_names_the_first_twenty_errors_and_counts_the_rest(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    numbers = [f"secret-{position}" for position in range(25)]
+
+    with caplog.at_level(logging.WARNING):
+        await _first_execution(tool_with_a_list, "tool_with_a_list", {"numbers": numbers}, monkeypatch)
+
+    warning = next(record.getMessage() for record in caplog.records if record.levelno == logging.WARNING)
+    assert "numbers.19" in warning
+    assert "numbers.20" not in warning
+    assert "and 5 more" in warning
+    assert "secret-" not in warning
+
+
+async def test_a_rejected_call_is_recorded_as_a_failed_tool_call_without_its_arguments(
+    audit_events: AuditEventsFetcher, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _first_execution(lookup_course, "lookup_course", {"course_id": "private-course-text"}, monkeypatch)
+
+    (failed,) = await audit_events()
+    assert (failed.category, failed.action, failed.outcome) == ("tool", "failed", "failure")
+    assert failed.tool_name == "lookup_course"
+    assert failed.error_detail is not None
+    assert failed.error_detail.startswith("course_id: ")
+    assert "private-course-text" not in failed.error_detail
+    assert failed.tool_args is None
+
+
+async def test_a_rejected_call_ends_no_turn_when_the_audit_store_is_down(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def broken_write(event: Any) -> Any:
+        raise OperationalError("INSERT", {}, Exception("audit db down"))
+
+    monkeypatch.setattr("sparkth.plugins.compose.rejected_calls.record_event_now", broken_write)
+
+    execution = await _first_execution(lookup_course, "lookup_course", {"course_id": "abc"}, monkeypatch)
+
+    assert execution["failure"] is ToolFailureKind.VALIDATION
 
 
 async def test_a_tool_name_that_is_not_bound_is_a_validation_failure(monkeypatch: pytest.MonkeyPatch) -> None:

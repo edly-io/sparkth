@@ -65,6 +65,8 @@ TOOL_FAILURE_METADATA_KEY = "tool_failure"
 
 # Where a tool keeps whether its calls require the author's approval, in its metadata.
 APPROVAL_REQUIRED_METADATA_KEY = "approval_required"
+# How many of the errors of a rejected call are logged and recorded; the rest are counted.
+MAX_REJECTION_ERRORS = 20
 
 # Marks the result of a call that was proposed and not run, in its response metadata, for the step that made the call.
 AGENT_PROPOSED_CALL_METADATA_KEY = "agent_proposed_call"

@@ -71,6 +71,7 @@ from sparkth.plugins.compose.planner.structured_reply import create_structured_r
 from sparkth.plugins.compose.planner.turn_activity import TurnActivity
 from sparkth.plugins.compose.planner.types import AgentProposedCall, NonStreamedReply, OnToolFinished
 from sparkth.plugins.compose.prompt import render_system_prompt
+from sparkth.plugins.compose.rejected_calls import get_rejection_summary, record_rejected_call
 from sparkth.plugins.compose.tools import convert_mcp_to_langchain_tool
 
 logger = get_logger(__name__)
@@ -120,23 +121,25 @@ def _failed_call(request: ToolCallRequest, detail: str = "") -> ToolMessage:
     return ToolMessage(text, tool_call_id=request.tool_call["id"], name=name, status="error")
 
 
-def _arguments_are_valid(request: ToolCallRequest) -> bool:
-    """Whether the model's arguments for a call fit the tool's schema.
+def _get_argument_errors_or_none(request: ToolCallRequest) -> ValidationError | None:
+    """Get how the model's arguments for a call do not fit the tool's schema.
 
-    An unknown tool name has no schema, so its call is not valid. A tool without a pydantic
-    schema validates nothing before it runs.
+    A tool without a pydantic schema validates nothing before it runs.
+
+    Args:
+        request: The call, to a tool that is bound.
+
+    Returns:
+        The errors, or None when the arguments fit.
     """
-    tool = request.tool
-    if tool is None:
-        return False
-    schema = tool.args_schema
+    schema = request.tool.args_schema if request.tool is not None else None
     if not (isinstance(schema, type) and issubclass(schema, BaseModel)):
-        return True
+        return None
     try:
         schema.model_validate(request.tool_call["args"])
-    except ValidationError:
-        return False
-    return True
+    except ValidationError as error:
+        return error
+    return None
 
 
 async def _classified_tool_call(
@@ -176,24 +179,31 @@ async def _classified_tool_call(
     if not isinstance(result, ToolMessage):
         return result, None
     if result.status == "error":
-        return _rejected_call(request, result)
+        return await _rejected_call(request, result)
     return result, _reported_failure(result.content)
 
 
-def _rejected_call(request: ToolCallRequest, rejection: ToolMessage) -> tuple[ToolMessage, ToolFailureKind]:
+async def _rejected_call(request: ToolCallRequest, rejection: ToolMessage) -> tuple[ToolMessage, ToolFailureKind]:
     """Classify a call the agent turned into an error result without the tool's own error.
 
     LangGraph does this for an unknown tool name, for arguments that do not fit the tool's
     schema, and for a ``ValidationError`` the handler itself raised. Only the first two are the
     model's to fix. The rejection text repeats the call's arguments, which can be user data, so it
-    is only logged at debug level.
+    is only logged at debug level. A call rejected for its arguments is logged and recorded with
+    where and why they did not fit, but not with their values.
     """
     name = request.tool_call["name"]
     logger.debug("Tool '%s' rejection: %s", name, rejection.text)
-    if _arguments_are_valid(request):
+    if request.tool is None:
+        logger.warning("Tool '%s' call was rejected", name)
+        return rejection, ToolFailureKind.VALIDATION
+    error = _get_argument_errors_or_none(request)
+    if error is None:
         logger.error("Tool '%s' raised a validation error inside its handler", name)
         return _failed_call(request), ToolFailureKind.UNKNOWN
-    logger.warning("Tool '%s' call was rejected", name)
+    summary = get_rejection_summary(error)
+    logger.warning("Tool '%s' call was rejected: %s", name, summary)
+    await record_rejected_call(name, summary)
     return rejection, ToolFailureKind.VALIDATION
 
 
