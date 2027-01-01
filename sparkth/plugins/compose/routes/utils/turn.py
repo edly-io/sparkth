@@ -1,4 +1,5 @@
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
+from functools import partial
 from typing import Any, Literal, assert_never, cast
 from uuid import UUID
 
@@ -33,7 +34,7 @@ from sparkth.plugins.compose.analytics import (
     ComposeRagSearchCompleted,
     SearchResult,
     TurnFailureCause,
-    executed_tools_from,
+    record_tool_call,
     record_turn_failed,
     record_turn_served,
 )
@@ -538,12 +539,20 @@ async def _complete_reply(
     Returns:
         The whole reply.
     """
-    reply = await complete_turn(
-        messages,
-        provider,
-        turn.dependencies.config.max_tool_executions,
-        planner_setup=planner_setup,
-    )
+    # Not the buffer of the request, which is dropped when the turn fails.
+    # A failed turn still counts the tools that ran.
+    tool_event_buffer = AnalyticsEventBuffer()
+    try:
+        reply = await complete_turn(
+            messages,
+            provider,
+            turn.dependencies.config.max_tool_executions,
+            planner_setup=replace(
+                planner_setup, on_tool_finished=partial(record_tool_call, tool_event_buffer, turn.attribution)
+            ),
+        )
+    finally:
+        detach(tool_event_buffer.flush())
 
     pruned_file_usages = planner_setup.context.files.pruned_file_usages
     if pruned_file_usages:
@@ -589,7 +598,7 @@ def _record_turn_served_analytics(turn: _Turn, reply: NonStreamedReply, planner_
         turn.dependencies.event_buffer,
         turn.attribution,
         ServedTurn(
-            executed_tools=executed_tools_from(list(reply.tool_executions)),
+            tool_call_count=len(reply.tool_executions),
             rag_used=bool(reply.section_selections),
             routing=reply.routing,
             agents=reply.agents,

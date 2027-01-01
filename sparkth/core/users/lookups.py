@@ -6,10 +6,10 @@ from sqlmodel import col, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core.models.user import User
-from sparkth.services.users.exceptions import UserNotFound
+from sparkth.core.users.exceptions import UserNotFound
 
 
-async def get_usernames(session: AsyncSession, user_ids: Collection[int]) -> dict[int, str]:
+async def get_usernames(user_ids: Collection[int], session: AsyncSession) -> dict[int, str]:
     """Map each id in ``user_ids`` that belongs to a user to that user's username."""
     if not user_ids:
         return {}
@@ -54,3 +54,9 @@ async def get_user(user_id: int, session: AsyncSession) -> User:
     if user is None or user.is_deleted:
         raise UserNotFound(user_id)
     return user
+
+
+async def get_user_by_username(username: str, session: AsyncSession) -> User | None:
+    """Return the user with this username, or ``None`` when no user has it."""
+    result = await session.exec(select(User).where(User.username == username))
+    return result.one_or_none()

@@ -1,16 +1,12 @@
-"""Bearer-token authentication: the token-reading helpers and the current-user dependency.
+"""Bearer-token authentication: the token-reading helper and the current-user dependency.
 
 The single canonical home for ``get_current_user``: every caller (routes, the permission
 gate, plugins, and the test harness) imports it from here. It is deliberately not
 re-exported from ``sparkth.api.v1.auth`` — one object keeps FastAPI dependency overrides working.
 
-``get_current_user`` is a FastAPI dependency, so it is only available to code that runs
-*inside* a route. Code that must identify the caller earlier — ``PluginAccessMiddleware``
-runs before routing, so no dependency has resolved yet — composes the same two helpers this
-module builds the dependency from, :func:`decode_token_username` and
-:func:`get_user_by_username`, rather than decoding tokens or querying users of its own. One
-implementation of "who is this request from" keeps the security gate from drifting away from
-the dependency as tokens or user lookup change.
+``get_current_user`` is a FastAPI dependency, so it is only available to code that runs *inside* a route. The
+token-reading helper needs no route, so it also works before routing. One implementation of "who is this request from"
+keeps the security gate from drifting away from the dependency as tokens or user lookup change.
 
 :func:`current_user_id` is the trusted caller identity for tool handlers. It is bound beside the
 audit actor on every request that resolves ``get_current_user``, and is unavailable on
@@ -23,11 +19,11 @@ from typing import cast
 import jwt
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.core import security
 from sparkth.core.models.user import User
+from sparkth.core.users.lookups import get_user_by_username
 from sparkth.lib.audit.context import UserActor, bind_audit_actor
 from sparkth.lib.db import get_async_session
 from sparkth.lib.exceptions.auth import NoAuthenticatedUser
@@ -66,12 +62,6 @@ def decode_token_username(token: str) -> str | None:
     if not isinstance(username, str) or not username:
         return None
     return username
-
-
-async def get_user_by_username(username: str, session: AsyncSession) -> User | None:
-    """Return the user with this username, or ``None`` when no user has it."""
-    result = await session.exec(select(User).where(User.username == username))
-    return result.one_or_none()
 
 
 def bind_request_user(user: User) -> None:

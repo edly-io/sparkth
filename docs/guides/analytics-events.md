@@ -113,13 +113,13 @@ is saved, not when the answer is ready.
 
 ### Choose how to flush the buffer
 
-| Where it happens                                     | How to flush the buffer                                                                     |
-|------------------------------------------------------|---------------------------------------------------------------------------------------------|
-| A route that returns a response                      | `background_tasks.add_task(event_buffer.flush)`, after every other background task.         |
-| A route that raises, or can raise later              | In a detached task. FastAPI drops the background tasks of a route that raises.              |
-| An `except` block that handles the request's failure | In a detached task. See [Recording a failure](#recording-a-failure).                        |
-| A service or a helper that a route calls             | Do not flush there. Take the buffer as an argument and add to it. The route flushes it.     |
-| Work that already runs in the background             | `await event_buffer.flush()`, outside every `try` block that handles the work's own errors. |
+| Where it happens                                     | How to flush the buffer                                                                                                                                                 |
+|------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| A route that returns a response                      | `background_tasks.add_task(event_buffer.flush)`, after every other background task.                                                                                     |
+| A route that raises, or can raise later              | In a detached task. FastAPI drops the background tasks of a route that raises. Compose does this for its messages and tool calls, so a failed answer still counts them. |
+| An `except` block that handles the request's failure | In a detached task. See [Recording a failure](#recording-a-failure).                                                                                                    |
+| A service or a helper that a route calls             | Do not flush there. Take the buffer as an argument and add to it. The route flushes it.                                                                                 |
+| Work that already runs in the background             | `await event_buffer.flush()`, outside every `try` block that handles the work's own errors.                                                                             |
 
 Three mistakes to avoid:
 
@@ -131,11 +131,13 @@ Three mistakes to avoid:
 
 ### What is lost when something fails
 
-| What fails                               | What is lost                                                                |
-|------------------------------------------|-----------------------------------------------------------------------------|
-| Creating an event in a route             | The request fails, and none of its events are written.                      |
-| Writing the events to the database       | Every event of that buffer. `flush()` logs the error and does not raise it. |
-| Nothing, but the buffer is never flushed | Every event of that buffer, with no error in the log.                       |
+| What fails                                                | What is lost                                                                                         |
+|-----------------------------------------------------------|------------------------------------------------------------------------------------------------------|
+| Creating an event in a route                              | The request fails, and none of its events are written.                                               |
+| Creating an event in background work                      | That event and the ones after it. The ones before it are written, if you flush in a `finally` block. |
+| Creating an event for a tool call, while an AI agent runs | The answer fails, and that event is lost. The ones before it are written.                            |
+| Writing the events to the database                        | Every event of that buffer. `flush()` logs the error and does not raise it.                          |
+| Nothing, but the buffer is never flushed                  | Every event of that buffer, with no error in the log.                                                |
 
 ### Recording a failure
 

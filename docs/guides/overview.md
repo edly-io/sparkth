@@ -51,7 +51,7 @@ To build your first plugin, read these pages in order:
 |-------------------------------------------------|-------------------------------------------------|
 | Environment variables and how to set them       | [Configuration](configuration.md)               |
 | Who may do what, and how to gate a route        | [Permissions](permissions.md)                   |
-| Accounts, sign-up and the `create-user` command | [User management](user-management.md)           |
+| Accounts, sign-up and the `create-user` command | [Managing users in Sparkth](user-management.md) |
 | Recording what users do for the analytics page  | [Analytics events](analytics-events.md)         |
 | Recording actions for the audit trail           | [Audit events](audit-events.md)                 |
 | Making text translatable                        | [Translations](translations.md)                 |

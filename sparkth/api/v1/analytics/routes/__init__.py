@@ -28,7 +28,7 @@ from sparkth.lib.analytics import (
 from sparkth.lib.db import get_analytics_session, get_async_session
 from sparkth.lib.permissions import ANALYTICS_READ, USER_READ
 from sparkth.lib.permissions.scopes import GLOBAL
-from sparkth.services.users import get_usernames
+from sparkth.lib.users import get_usernames
 
 router = APIRouter()
 
@@ -101,7 +101,7 @@ async def query_events(
     result = await measure_raw_events(session, query)
     if query.group_by == "actor":
         ids = {int(total.group) for total in result.totals if total.group is not None and total.group.isdecimal()}
-        result.actor_names = {str(uid): name for uid, name in (await get_usernames(app_session, ids)).items()}
+        result.actor_names = {str(uid): name for uid, name in (await get_usernames(ids, app_session)).items()}
     return result
 
 

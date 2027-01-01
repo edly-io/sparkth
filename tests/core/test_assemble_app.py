@@ -51,7 +51,7 @@ def test_assemble_app_includes_plugin_routes(path: str) -> None:
 
 @pytest.mark.parametrize("path", PLUGIN_SENTINEL_PATHS)
 def test_module_level_app_has_plugin_routes_without_lifespan(path: str) -> None:
-    """The lifespan never runs in tests, so plugin routes must exist at import time."""
+    """The tests of this file never run the lifespan, so plugin routes must exist at import time."""
     assert path in _route_paths(app)
 
 

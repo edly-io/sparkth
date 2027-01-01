@@ -122,8 +122,9 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
     REDIS_KEY_TTL: int = 3600
 
-    # How long a user's permission grants stay in the shared permission cache, so it bounds how long a direct database
-    # edit of the permission grants goes unseen. 0 turns the shared permission cache off.
+    # How long a user's permission grants stay in the shared permission cache. A direct database edit of the permission
+    # grants goes unseen until `make cli -- roles clear-permission-cache` runs or the entry expires. 0 stops
+    # reading and storing entries, but a permission grant write still replaces the permission cache token.
     PERMISSION_CACHE_TTL_SECONDS: int = 60
 
     @field_validator("DEFAULT_LANGUAGE")

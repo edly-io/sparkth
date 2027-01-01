@@ -1,18 +1,22 @@
 """Types the planner builds on."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
 from langchain_core.language_models import BaseChatModel
 from langgraph.graph.state import CompiledStateGraph
 
+from sparkth.lib.audit import ToolFailureKind
 from sparkth.lib.audit.events import AuditModelInfo
 from sparkth.lib.rag import SectionSelection
 from sparkth.plugins.compose.constants import MAX_PLAN_STEPS
 from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.enums import ApprovalAnswer, StepOutcome
 from sparkth.plugins.compose.lib.hooks import Agent
+
+# What to call after a tool call, with the tool's name and its failure, if any.
+OnToolFinished = Callable[[str, ToolFailureKind | None], None]
 
 
 @dataclass(frozen=True)
@@ -135,6 +139,7 @@ class PlannerSetup:
         agent_in_progress: The agent working on a step in progress, or None.
         approved_call: The call of the agent in progress that the author approved, or None.
         approval_answer: How the author's message answered the question about a proposed call, or None.
+        on_tool_finished: Called after each tool call with the tool's name and its failure, if any. None calls nothing.
     """
 
     agents: Sequence[Agent]
@@ -144,3 +149,4 @@ class PlannerSetup:
     agent_in_progress: str | None = None
     approved_call: AgentProposedCall | None = None
     approval_answer: ApprovalAnswer | None = None
+    on_tool_finished: OnToolFinished | None = None

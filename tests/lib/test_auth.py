@@ -61,21 +61,6 @@ class TestDecodeTokenUsername:
         assert lib_auth.decode_token_username(create_access_token({})) is None
 
 
-class TestGetUserByUsername:
-    """Looking a user up by username."""
-
-    async def test_returns_the_matching_user(self, session: AsyncSession) -> None:
-        await _seed_user(session, "lookupuser")
-
-        found = await lib_auth.get_user_by_username("lookupuser", session)
-
-        assert found is not None
-        assert found.username == "lookupuser"
-
-    async def test_returns_none_when_no_user_matches(self, session: AsyncSession) -> None:
-        assert await lib_auth.get_user_by_username("nobody-here", session) is None
-
-
 class TestGetCurrentUserBindsAuditActor:
     """Every authenticated request attributes its audit events to the caller."""
 

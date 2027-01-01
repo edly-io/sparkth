@@ -1,12 +1,11 @@
-"""Analytics subsystem: the emission gateway write path and event vocabulary.
+"""Record and read analytics events.
 
 Holds the versioned event schema hook (``ANALYTICS_EVENTS``), the event schemas,
-and the gateway that validates and lands events into the analytics database.
-Producers emit through ``ingest_event``.
+and the buffer that writes events to the analytics database.
 
 ``ANALYTICS_EVENTS`` is a :class:`~sparkth.lib.hooks.KeyedItemHook` mapping
 ``(event_type, version)`` to the ``AnalyticsEventSchema`` subclass that validates
-that event's payload — the single source of truth the gateway resolves against.
+that event's payload, and is where Explore reads its list of events from.
 Core events are seeded at import (bottom of this module); plugins register their own
 from ``__init__`` via ``register_event_schema`` (``sparkth/lib/analytics``), which
 validates the plugin-name namespace and collision before calling

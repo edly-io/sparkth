@@ -227,6 +227,6 @@ Add a language only when all of its text is translated and reviewed. These steps
 
 ## Read next
 
-- [User management](user-management.md#preferred-language): how a user's language is set.
+- [Managing users in Sparkth](user-management.md#preferred-language): how a user's language is set.
 - [Configuration](../reference/configuration.md#default_language): the default language of the server.
 - [Python API reference](../reference/lib.md): the backend functions in detail.
