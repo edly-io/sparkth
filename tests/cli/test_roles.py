@@ -312,7 +312,7 @@ async def test_revoke_role_attributes_its_audit_event_to_the_cli(
     assert (event.source, event.actor_type, event.actor_label) == ("cli", "system", "cli")
 
 
-async def test_revoke_global_plugin_user_leaves_only_the_plugin_level_grant(cli_session: AsyncSession) -> None:
+async def test_revoke_global_plugin_user_leaves_only_the_plugin_level_assignment(cli_session: AsyncSession) -> None:
     user = User(name="A", username="alice", email="alice@e.com", hashed_password="x")
     cli_session.add(user)
     await cli_session.flush()

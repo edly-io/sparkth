@@ -188,10 +188,10 @@ async def test_delete_role_allowed_when_only_soft_deleted_assignment(session: As
     assert (await session.exec(select(Role).where(Role.id == role.id))).first() is None
 
 
-async def _assign_at_role(
+async def _add_assignments_at_role(
     session: AsyncSession, user_id: int, group_id: int, role_id: int, object_id: str, revoked: bool = False
 ) -> None:
-    """Assign ``role_id`` to the user and to the group at ``role:<object_id>``, optionally soft-deleted."""
+    """Add a user assignment and a group assignment of ``role_id`` at ``role:<object_id>``, optionally soft-deleted."""
     user_assignment = RoleAssignment(user_id=user_id, role_id=role_id, scope=ROLE.name, scope_object_id=object_id)
     group_assignment = GroupRoleAssignment(
         group_id=group_id, role_id=role_id, scope=ROLE.name, scope_object_id=object_id
@@ -225,8 +225,8 @@ async def test_delete_role_removes_assignments_scoped_to_it(session: AsyncSessio
     user = await make_user(session, "alice")
     group = await make_group(session, "staff")
     assert target.id is not None and manager.id is not None and user.id is not None and group.id is not None
-    await _assign_at_role(session, user.id, group.id, manager.id, str(target.id))
-    await _assign_at_role(session, user.id, group.id, manager.id, str(target.id), revoked=True)
+    await _add_assignments_at_role(session, user.id, group.id, manager.id, str(target.id))
+    await _add_assignments_at_role(session, user.id, group.id, manager.id, str(target.id), revoked=True)
     await roles.delete_role(target.id, session)
     assert await _get_assignments_at_role(session, str(target.id)) == []
     assert (await session.exec(select(Role).where(Role.id == manager.id))).first() is not None
@@ -239,8 +239,8 @@ async def test_delete_role_keeps_assignments_scoped_to_other_roles(session: Asyn
     group = await make_group(session, "staff")
     assert target.id is not None and manager.id is not None and user.id is not None and group.id is not None
     other_object_id = f"{target.id}7"
-    await _assign_at_role(session, user.id, group.id, manager.id, str(target.id))
-    await _assign_at_role(session, user.id, group.id, manager.id, other_object_id)
+    await _add_assignments_at_role(session, user.id, group.id, manager.id, str(target.id))
+    await _add_assignments_at_role(session, user.id, group.id, manager.id, other_object_id)
     await roles.delete_role(target.id, session)
     kept = await _get_assignments_at_role(session, other_object_id)
     assert len(kept) == 2
