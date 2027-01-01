@@ -1,8 +1,8 @@
-"""Role grants: assigning, revoking and reading a role's assignments, and removing grants scoped to an object.
+"""Role assignments: assigning, revoking and reading them, and removing the ones scoped to an object.
 
-Reads return only active assignments. Deleting an object removes every user and group grant scoped to it.
-A grant at the ``plugin`` scope can be checked against the loaded plugins before it is stored.
-Each active grant removed is recorded as a ``role.unassigned`` or ``group.role_revoked`` audit event.
+Reads return only active assignments. Deleting an object removes every user and group assignment scoped to it.
+An assignment at the ``plugin`` scope can be checked against the loaded plugins before it is stored.
+Each active assignment removed is recorded as a ``role.unassigned`` or ``group.role_revoked`` audit event.
 """
 
 import typing
@@ -71,8 +71,8 @@ logger = get_logger(__name__)
 def validate_plugin_scope_object(permission_scope: PermissionScope, scope_object_id: str | None) -> None:
     """Raise when a ``plugin`` scope names a plugin that is not loaded.
 
-    A grant at a plugin that is not loaded would reach no plugin. Only the ``plugin`` scope is checked: any
-    other scope kind passes with the object id as given, and so does a ``plugin`` scope without an object id.
+    An assignment at a plugin that is not loaded would reach no plugin. Only the ``plugin`` scope is checked: any
+    other scope passes with the object id as given, and so does a ``plugin`` scope without an object id.
     """
     if permission_scope is not PLUGIN or scope_object_id is None:
         return
@@ -84,17 +84,17 @@ def validate_plugin_scope_object(permission_scope: PermissionScope, scope_object
 def create_role_assignment_audit_snapshot(
     assignment: RoleAssignment | GroupRoleAssignment, role_name: str
 ) -> dict[str, int | str | None]:
-    """Build the audit snapshot of a grant: a role given at a scope, to a user or to a group.
+    """Create the audit snapshot of a role assignment: a role given at a scope, to a user or to a group.
 
-    Reads the scope's name from the grant, so a grant whose scope is no longer registered can still
-    be snapshotted.
+    Reads the scope's name from the assignment, so an assignment whose scope is no longer registered can
+    still be snapshotted.
 
     Args:
-        assignment: The grant that changed.
-        role_name: The name of the granted role when the grant changed.
+        assignment: The assignment that changed.
+        role_name: The name of the assigned role when the assignment changed.
 
     Returns:
-        The snapshot to record as the grant's value before or after the change.
+        The snapshot to record as the assignment's value before or after the change.
     """
     return {
         "role_id": assignment.role_id,
@@ -383,11 +383,11 @@ async def delete_role_assignments_at_object(
     scope_object_id: str,
     session: AsyncSession,
 ) -> None:
-    """Delete every user and group grant scoped to one object, active and revoked.
+    """Delete every user and group assignment scoped to one object, active and revoked.
 
-    Each active grant is recorded first (``role.unassigned`` per user grant, then
-    ``group.role_revoked`` per group grant), snapshotted from the row's own scope strings so a
-    scope kind that is no longer registered still works; revoked rows record nothing.
+    Each active assignment is recorded first (``role.unassigned`` per user assignment, then
+    ``group.role_revoked`` per group assignment), snapshotted from the row's own scope strings so a
+    scope that is no longer registered still works; revoked rows record nothing.
     ``scope_object_id`` is matched exactly. Flushes in the caller's transaction, never commits.
     """
     user_match = and_(
@@ -408,7 +408,7 @@ def _get_user_role_assignments() -> Select[Any]:
     """Select the active role assignments of users who are not deleted.
 
     Returns:
-        A select with one row per grant.
+        A select with one row per assignment.
     """
     return (
         Select(
@@ -426,10 +426,10 @@ def _get_user_role_assignments() -> Select[Any]:
 
 
 def _is_assigned_by_system(role_assignments: Subquery) -> ColumnElement[bool]:
-    """Say which permission grants are granted by the system.
+    """Say which role assignments are assigned by the system.
 
     Args:
-        role_assignments: The grants to test, joined to their role.
+        role_assignments: The assignments to test, joined to their role.
 
     Returns:
         A condition true for the default user role at the account's own scope and the plugin user role at global.
@@ -447,7 +447,7 @@ def _get_group_role_assignments() -> Select[Any]:
     """Select the active role assignments of groups, once for each active member who is not deleted.
 
     Returns:
-        A select with one row per member and assignment: the users' grant columns with the member as the
+        A select with one row per member and assignment: the users' assignment columns with the member as the
         assignee, then the member's username and the group's id and name. A member holds the role since
         they joined the group or since the group was given it, whichever came later.
     """
@@ -480,17 +480,17 @@ def _get_group_role_assignments() -> Select[Any]:
 def _get_filtered_role_assignments(
     role_ids: set[int] | None, scopes: list[str] | None, search: str | None
 ) -> Select[Any]:
-    """Select the active role grants of users that match the filters, each with its role's name and its source.
+    """Select the active role assignments of users that match the filters, each with its role's name and its source.
 
     A filter given as ``None`` is not applied.
 
     Args:
-        role_ids: The roles to filter the grants by.
-        scopes: The scopes to filter the grants by.
+        role_ids: The roles to filter the assignments by.
+        scopes: The scopes to filter the assignments by.
         search: The words to filter the users by. A name must contain all of them, whatever their case.
 
     Returns:
-        A select with one row per grant: those given to users, and those of groups for each of their members.
+        A select with one row per assignment: those given to users, and those of groups for each of their members.
     """
     user_assignments = _get_user_role_assignments().add_columns(
         col(User.username).label("assignee_username"),
@@ -519,21 +519,21 @@ def _get_filtered_role_assignments(
 
 
 def _paginate_role_assignments(role_assignments: Select[Any], limit: int, offset: int) -> Select[Any]:
-    """Select every grant of one page of users, in order, with the total number of users.
+    """Select every assignment of one page of users, in order, with the total number of users.
 
     Args:
-        role_assignments: The grants to page, each with its source.
+        role_assignments: The assignments to page, each with its source.
         limit: The most users to keep.
         offset: How many users to skip.
 
     Returns:
-        A select of the grants of the users on the page, with ``total`` on every row. Users are ordered by
-        their newest grant, newest first, and users who only have system-granted roles come last. Each user's
-        grants are ordered: user-granted, then through a group, then system-granted.
+        A select of the assignments of the users on the page, with ``total`` on every row. Users are ordered by
+        their newest assignment, newest first, and users who only have roles assigned by the system come last.
+        Each user's assignments are ordered: assigned by a user, then through a group, then assigned by the system.
     """
     rows = role_assignments.subquery()
-    # ``rows.c`` gives the columns of the grants. For each assignee, work out: whether every grant is
-    # system-granted, the date of their newest other grant, and the position of each grant.
+    # ``rows.c`` gives the columns of the assignments. For each assignee, work out: whether every assignment is
+    # assigned by the system, the date of their newest other assignment, and the position of each assignment.
     is_assigned_by_system = rows.c.source == RoleAssignmentSource.ASSIGNED_BY_SYSTEM.value
     source_order = case(
         (rows.c.source == RoleAssignmentSource.ASSIGNED_BY_USER.value, 0),
@@ -551,7 +551,7 @@ def _paginate_role_assignments(role_assignments: Select[Any], limit: int, offset
         .over(partition_by=assignee, order_by=(source_order, rows.c.assigned_at.desc(), rows.c.id.desc()))
         .label("position"),
     ).subquery()
-    # Assignees with only system-granted grants last; the others by their newest grant, newest first.
+    # Assignees with only roles assigned by the system last; the others by their newest assignment, newest first.
     assignee_sort_order = (
         rows_with_assignee_details.c.only_system,
         rows_with_assignee_details.c.newest_assigned_at.desc(),
@@ -570,13 +570,13 @@ def _paginate_role_assignments(role_assignments: Select[Any], limit: int, offset
 
 
 def _get_user_or_group_role_assignment_summary(row: Row[Any]) -> UserRoleAssignmentSummary | GroupRoleAssignmentSummary:
-    """Build the user or group role grant that one row describes.
+    """Get the user or group role assignment summary that one row describes.
 
     Args:
-        row: One grant, with its group when the user holds the role through one.
+        row: One assignment, with its group when the user holds the role through one.
 
     Returns:
-        A group role grant when the row names a group, else a user role grant.
+        A group role assignment summary when the row names a group, else a user role assignment summary.
     """
     summary_fields: dict[str, Any] = {
         "id": row.id,
@@ -604,23 +604,24 @@ async def get_paginated_user_role_assignments(
     scopes: list[str] | None = None,
     search: str | None = None,
 ) -> RoleAssignmentsByUserPage:
-    """Read one page of users with all their active role grants, in one query.
+    """Get one page of users with all their active role assignments, in one query.
 
     A filter given as ``None`` is not applied.
 
     Args:
-        role_ids: The roles to filter the grants by.
+        role_ids: The roles to filter the assignments by.
         limit: The most users to return.
         offset: How many users to skip.
         session: The database session to read with.
-        scopes: The scopes to filter the grants by.
+        scopes: The scopes to filter the assignments by.
         search: The words to filter the users by. A name must contain all of them, whatever their case.
 
     Returns:
-        The grants of the users on the page, and the total number of users.
+        The assignment summaries of the users on the page, and the total number of users.
 
-        Users are ordered by their newest grant, newest first. Users who only have system-granted roles
-        come last. Each user's grants are ordered: user-granted, then through a group, then system-granted.
+        Users are ordered by their newest assignment, newest first. Users who only have roles assigned by the
+        system come last. Each user's assignments are ordered: assigned by a user, then through a group, then
+        assigned by the system.
     """
     filtered_assignments = _get_filtered_role_assignments(role_ids, scopes, search)
     page = _paginate_role_assignments(filtered_assignments, limit, offset)
