@@ -286,6 +286,14 @@ def test_the_prompt_asks_for_a_flag_on_an_instruction_it_cannot_follow() -> None
     ) in _get_prompt()
 
 
+def test_the_prompt_asks_for_the_course_identity_only_when_neither_the_conversation_nor_the_request_gives_it() -> None:
+    """The agent reads the whole conversation, so an identity given in an earlier message is not asked for again."""
+    assert (
+        "When neither the conversation nor the request gives the course's organisation, course number and run, "
+        "end at once with `missing_course_identity`"
+    ) in _get_prompt()
+
+
 def test_the_prompt_allows_a_placeholder_title_when_the_check_says_a_title_cannot_be_stored() -> None:
     assert (
         "Use a placeholder title only when the storyboard gives none, or when the check says a title cannot be "

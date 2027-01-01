@@ -88,7 +88,7 @@ class ElementReference(BaseModel):
         min_length=1,
         description=(
             "Only when the node holds part of the element: that part, copied exactly. "
-            "Leave this out to place the whole element."
+            "Send null, or leave this out, to place the whole element."
         ),
     )
 

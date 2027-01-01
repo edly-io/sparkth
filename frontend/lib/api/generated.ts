@@ -3269,7 +3269,7 @@ export interface components {
             element_id: string;
             /**
              * Excerpt
-             * @description Only when the node holds part of the element: that part, copied exactly. Leave this out to place the whole element.
+             * @description Only when the node holds part of the element: that part, copied exactly. Send null, or leave this out, to place the whole element.
              */
             excerpt?: string | null;
         };
