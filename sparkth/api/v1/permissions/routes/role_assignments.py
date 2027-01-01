@@ -45,10 +45,20 @@ router = APIRouter()
 
 
 def _get_assignment_permission_scope_or_raise(scope: str, scope_object_id: str | None) -> PermissionScope:
-    """Return the registered scope kind named ``scope``.
+    """Get the registered scope named ``scope``, checking that a ``plugin`` scope names a loaded plugin.
 
-    Raises when the kind is unknown, and when it is ``plugin`` and ``scope_object_id`` is not the name
-    of a loaded plugin. Any other kind accepts the object id as given.
+    Any other scope, and a ``plugin`` scope without an object id, accepts the object id as given.
+
+    Args:
+        scope: The name of the scope the role is assigned at.
+        scope_object_id: The id of the object the role is assigned on, or None when it names no object.
+
+    Returns:
+        The registered scope.
+
+    Raises:
+        PermissionScopeNotFound: No scope has that name.
+        PluginNotLoaded: The scope is ``plugin`` and ``scope_object_id`` names no loaded plugin.
     """
     permission_scope = get_permission_scope(scope)
     validate_plugin_scope_object(permission_scope, scope_object_id)
