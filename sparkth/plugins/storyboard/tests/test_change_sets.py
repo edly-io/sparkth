@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from typing import cast
 
 import pytest
@@ -345,10 +346,12 @@ def create_chunks() -> list[CourseChunk]:
     ]
 
 
-async def create_planned(session: AsyncSession, user_id: int, document_id: int = 12) -> StoryboardChangeSet:
-    """Create a planned change set of the two-component outline, whose storyboard is the given document."""
+async def create_planned(
+    session: AsyncSession, user_id: int, document_ids: Sequence[int] = (12,)
+) -> StoryboardChangeSet:
+    """Create a planned change set of the two-component outline, whose storyboards are the given documents."""
     data = create_outline_of_two_components().model_dump(mode="json")
-    data["storyboard_revisions"] = [{"document_id": document_id, "revision": "rev-1"}]
+    data["storyboard_revisions"] = [{"document_id": document_id, "revision": "rev-1"} for document_id in document_ids]
     return await create_planned_change_set(
         create_outline(data),
         create_chunks(),
@@ -361,10 +364,10 @@ async def create_planned(session: AsyncSession, user_id: int, document_id: int =
 
 
 async def create_building(
-    session: AsyncSession, user_id: int, course_key: str = COURSE_KEY
+    session: AsyncSession, user_id: int, course_key: str = COURSE_KEY, document_ids: Sequence[int] = (12,)
 ) -> tuple[StoryboardChangeSet, StoryboardCourse]:
-    """Create a planned change set and the course being built from it."""
-    change_set = await create_planned(session, user_id)
+    """Create a planned change set of the given documents and the course being built from it."""
+    change_set = await create_planned(session, user_id, document_ids)
     course = await create_building_course(change_set, CreatedCourse(course_key, COURSE_URL, True), session)
     return change_set, course
 
@@ -627,14 +630,15 @@ async def test_the_building_change_set_is_found_by_the_same_documents_in_order(
     user_id = cast(int, current_user.id)
     older, _ = await create_building(session, user_id)
     newer, _ = await create_building(session, user_id, "course-v1:Edly+P104+2026")
-    other = await create_planned(session, user_id, document_id=13)
+    other = await create_planned(session, user_id, [13])
     await create_building_course(other, CreatedCourse("course-v1:Edly+P103+2026", COURSE_URL, True), session)
+    both, _ = await create_building(session, user_id, "course-v1:Edly+P105+2026", [12, 13])
 
     found = await get_building_change_set_or_none(user_id, [12], session)
 
     assert found is not None and found.id == newer.id and found.id != older.id
     assert (await get_building_change_set_or_none(user_id, [13], session)) == other
-    assert await get_building_change_set_or_none(user_id, [12, 13], session) is None
+    assert await get_building_change_set_or_none(user_id, [12, 13], session) == both
     assert await get_building_change_set_or_none(user_id, [13, 12], session) is None
     assert await get_building_change_set_or_none(user_id + 1, [12], session) is None
 
