@@ -284,11 +284,13 @@ def test_the_prompt_never_leaves_out_a_unit() -> None:
     assert "Flag only what the author must act on." in prompt
 
 
-def test_the_prompt_holds_the_prompt_file_then_the_activities_file_then_the_reference_file() -> None:
-    names = ("prompt.md", "activities.md", "reference.md")
+def test_the_prompt_holds_the_prompt_activities_reference_and_steps_files_in_order() -> None:
+    names = ("prompt.md", "activities.md", "reference.md", "steps.md")
     files = [read_asset(storyboard_agent.__file__, name) for name in names]
+    prompt = STORYBOARD_AGENT.prompt
 
-    assert STORYBOARD_AGENT.prompt == "\n\n".join(files)
+    assert prompt == "\n\n".join(files)
+    assert prompt.index("### Steps") > prompt.index("### How to build each kind of activity")
 
 
 def test_the_prompt_ends_with_its_reference_section() -> None:
