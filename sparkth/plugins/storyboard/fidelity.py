@@ -832,14 +832,14 @@ def _get_accounted_parts(context: _Context) -> tuple[set[str], dict[str, list[tu
 
 
 def _get_left_out_texts(text: str, spans: list[tuple[int, int]]) -> list[str]:
-    """Get the stretches of a text that no span covers, leaving out those that hold only whitespace.
+    """Get the stretches of a text that no span covers, leaving out those with no letter or digit, such as a comma.
 
     Args:
         text: The element's text.
         spans: The offsets of the parts that are accounted for.
 
     Returns:
-        The stretches outside every span, without surrounding whitespace, in order.
+        The stretches outside every span that hold a word or a number, without surrounding whitespace, in order.
     """
     left: list[str] = []
     position = 0
@@ -848,7 +848,7 @@ def _get_left_out_texts(text: str, spans: list[tuple[int, int]]) -> list[str]:
             left.append(text[position:start])
         position = max(position, end)
     left.append(text[position:])
-    return [stretch.strip() for stretch in left if stretch.strip()]
+    return [stretch.strip() for stretch in left if any(character.isalnum() for character in stretch)]
 
 
 def _has_content(element: StoryboardElement) -> bool:

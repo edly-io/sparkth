@@ -694,10 +694,26 @@ def _get_part_text(change_set: StoryboardChangeSet, index: int, ranges: ChunkRan
         title = f"Module {index} of {module_count}:"
         call = f"storyboard_write_module with module_number {index} and module_count {module_count}"
     lines = [head, *get_module_list_lines(ranges), title, *get_element_listing_lines(ranges.chunks[index])]
+    if index > 0:
+        lines.extend(_get_assignment_type_lines(change_set))
     if ranges.shared:
         shared_elements = [element for part in ranges.shared for element in part]
         lines.extend(["Shared parts, to cite and never place:", *get_element_listing_lines(shared_elements)])
     return "\n".join([*lines, f"Call {call} next."])
+
+
+def _get_assignment_type_lines(change_set: StoryboardChangeSet) -> list[str]:
+    """Get the line that names the assignment types a module may grade its subsections as.
+
+    Args:
+        change_set: The change set, whose outline holds the grading policy once the course settings are written.
+
+    Returns:
+        The line, or no line when the grading policy defines no assignment type.
+    """
+    grading = change_set.outline.get("grading") or {}
+    names = ", ".join(f"'{kind['name']['value']}'" for kind in grading.get("assignment_types", []))
+    return [f"Grade a subsection only as one of the grading policy's assignment types: {names}."] if names else []
 
 
 async def _create_building_course(change_set_id: int) -> str:

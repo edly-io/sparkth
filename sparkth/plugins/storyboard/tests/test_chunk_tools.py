@@ -829,6 +829,7 @@ async def test_reading_a_module_returns_the_first_part_not_written(
     assert lines[lines.index("Shared parts, to cite and never place:") + 1].startswith(f"[{document_id}.17] ")
     assert lines[-1] == "Call storyboard_write_module with module_number 2 and module_count 2 next."
     assert len(course_writer.applied) == 2
+    assert "Grade a subsection only as one of the grading policy's assignment types: 'Homework'." in lines
 
 
 async def test_reading_a_module_before_the_settings_returns_the_front_matter(

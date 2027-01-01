@@ -207,6 +207,7 @@ def test_a_subsection_must_be_graded_as_an_assignment_type_the_grading_defines()
     )
 
     assert "subsection 'ss1' is graded as 'Quiz', which the grading policy does not define" in refusal
+    assert "grade it as one of 'Homework'" in refusal  # the retry sees the names it may use
 
 
 def test_a_graded_subsection_needs_a_grading_policy() -> None:

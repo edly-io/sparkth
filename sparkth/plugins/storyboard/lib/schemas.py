@@ -1161,9 +1161,11 @@ def _check_graded_as_defined(outline: CourseOutline) -> None:
     defined = {kind.name.value for kind in grading.assignment_types} if grading is not None else set()
     for subsection in _get_subsections(outline.sections):
         if subsection.graded_as is not None and subsection.graded_as.value not in defined:
+            names = ", ".join(f"'{name}'" for name in sorted(defined))
+            choice = f": grade it as one of {names}, exactly as written" if names else ""
             raise ValueError(
                 f"subsection '{subsection.key}' is graded as '{subsection.graded_as.value}', "
-                "which the grading policy does not define"
+                f"which the grading policy does not define{choice}"
             )
 
 

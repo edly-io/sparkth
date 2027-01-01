@@ -28,6 +28,10 @@ reference.
 - List an author note in the outline's instructions, with what the note is for, such as "note for the reviewer".
   Never place it as content, unless the storyboard says a learner sees it.
 - Use an answer key only to mark the correct answers, citing its element. That citation accounts for it.
+- The storyboard template's labels are instructions: a field name in a table cell ("Course Title"), the label before
+  a title ("Module Title:", "1.1.1 Unit title –") and a choice letter ("A)"). List each label's element in the
+  instructions, once, as "a template label": that accounts for the label when you cite the rest of the element.
+  List only labels this way, never content.
 - When you cannot tell whether text is content or an instruction, flag it as ambiguous.
 
 #### How to build what is unclear

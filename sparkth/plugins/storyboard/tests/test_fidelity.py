@@ -929,6 +929,11 @@ def test_text_outside_every_excerpt_of_an_element_is_an_error(excerpts: list[str
     )
 
 
+def test_punctuation_left_out_of_an_excerpt_needs_no_accounting() -> None:
+    """A lone full stop or comma outside the excerpts holds no word of the course."""
+    assert _get_part_errors(["Plants make glucose"]) == ()
+
+
 def test_two_excerpts_that_together_cover_the_whole_text_pass() -> None:
     assert _get_part_errors(["Plants make", "glucose."]) == ()
 
