@@ -6,17 +6,37 @@ from typing import Any
 from langchain.agents.structured_output import ProviderStrategy, ToolStrategy
 from pydantic import BaseModel
 
+# The keywords of a JSON schema whose value maps names to schemas: its properties and its definitions.
+_SCHEMA_MAP_KEYWORDS = ("properties", "$defs", "definitions")
+
+# The keywords of a JSON schema whose value is a list of schemas.
+_SCHEMA_LIST_KEYWORDS = ("anyOf", "oneOf", "allOf", "prefixItems")
+
+# The keywords of a JSON schema whose value is a schema.
+_SCHEMA_KEYWORDS = ("items", "additionalProperties", "not")
+
 
 def _require_every_property(schema: Any) -> None:
-    """Make every object of ``schema``, nested ones included, require all of its properties, in place."""
-    if isinstance(schema, list):
-        for part in schema:
+    """Make every object of ``schema``, nested ones included, require all of its properties, in place.
+
+    Only the places of a JSON schema that hold a schema are entered, so a property named like a keyword is left alone.
+
+    Args:
+        schema: A JSON schema, or a part of one that holds a schema.
+    """
+    if not isinstance(schema, dict):
+        return
+    properties = schema.get("properties")
+    if isinstance(properties, dict):
+        schema["required"] = list(properties)
+    for key in _SCHEMA_MAP_KEYWORDS:
+        for part in schema.get(key, {}).values():
             _require_every_property(part)
-    elif isinstance(schema, dict):
-        if "properties" in schema:
-            schema["required"] = list(schema["properties"])
-        for part in schema.values():
+    for key in _SCHEMA_LIST_KEYWORDS:
+        for part in schema.get(key, []):
             _require_every_property(part)
+    for key in _SCHEMA_KEYWORDS:
+        _require_every_property(schema.get(key))
 
 
 class _AllRequiredProviderStrategy(ProviderStrategy[BaseModel]):
