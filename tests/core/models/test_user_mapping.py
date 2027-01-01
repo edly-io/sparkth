@@ -104,6 +104,18 @@ async def test_credentials_are_not_stored_readable(session: AsyncSession) -> Non
     assert "access_token" not in stored
 
 
+def test_repr_does_not_show_the_credentials() -> None:
+    mapping = LmsUserMapping(
+        plugin_name="openedx",
+        identity_kind=LmsIdentityKind.API,
+        lms_user_id="lms-1",
+        user_id=1,
+        credentials={"access_token": "s3cret"},
+    )
+
+    assert "s3cret" not in repr(mapping)
+
+
 async def test_identity_kind_loads_back_as_its_member(session: AsyncSession) -> None:
     user = await make_user(session, "first")
     mapping = await _create_mapping(user, session, identity_kind=LmsIdentityKind.LTI)

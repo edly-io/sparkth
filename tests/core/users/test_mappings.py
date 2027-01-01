@@ -12,11 +12,11 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.audit.context import AuditSystemContext, UserActor, audit_context
+from sparkth.lib.models import LmsUserMapping
 from sparkth.lib.testing import AuditEventsFetcher, make_user
 from sparkth.lib.users import (
     LmsIdentityKind,
     LmsUserAlreadyMapped,
-    LmsUserMapping,
     UserAlreadyMappedToLms,
     create_lms_user_mapping,
     get_lms_user_mapping_by_lms_user_id_or_none,

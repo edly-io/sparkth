@@ -1,9 +1,9 @@
 """Public library for users.
 
-It holds the user lookups, the record of which LMS user a Sparkth user is, and the exceptions of both.
+It holds the user lookups, the functions that read and write the record of which LMS user a Sparkth user is, the
+kinds of id an LMS has for a person, and the exceptions of both.
 """
 
-from sparkth.core.models.user_mapping import LmsUserMapping
 from sparkth.core.users.enums import LmsIdentityKind
 from sparkth.core.users.exceptions import LmsUserAlreadyMapped, UserAlreadyMappedToLms, UserNotFound
 from sparkth.core.users.lookups import get_user, get_user_by_username, get_usernames, list_users
@@ -17,7 +17,6 @@ from sparkth.core.users.mappings import (
 __all__ = [
     "LmsIdentityKind",
     "LmsUserAlreadyMapped",
-    "LmsUserMapping",
     "UserAlreadyMappedToLms",
     "UserNotFound",
     "create_lms_user_mapping",

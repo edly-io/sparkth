@@ -71,4 +71,4 @@ class LmsUserMapping(TimestampedModel, SoftDeleteModel, table=True):
     user_id: int = Field(foreign_key="user.id", index=True)
     lms_username: str | None = Field(default=None, max_length=255)
     lms_email: str | None = Field(default=None, max_length=255)
-    credentials: dict[str, Any] | None = Field(default=None, sa_column=Column(EncryptedJSON, nullable=True))
+    credentials: dict[str, Any] | None = Field(default=None, repr=False, sa_column=Column(EncryptedJSON, nullable=True))

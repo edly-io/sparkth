@@ -23,7 +23,8 @@ This page covers how Sparkth acts in an LMS as a Sparkth user, and the record of
 | `sparkth/core/users/mappings.py`      | Reading, creating and soft-deleting a mapping.                                |
 | `sparkth/core/users/enums.py`         | The identity kinds, `LmsIdentityKind`.                                        |
 | `sparkth/core/users/exceptions.py`    | The user errors, such as a mapping that conflicts with an active one.         |
-| `sparkth/lib/users.py`                | The public library for users. A plugin imports all of the above from it only. |
+| `sparkth/lib/models.py`               | The public library for models. A plugin imports `LmsUserMapping` from it.     |
+| `sparkth/lib/users.py`                | The public library for users. A plugin imports everything else from it.       |
 
 ## Where to add code
 
@@ -32,7 +33,8 @@ This page covers how Sparkth acts in an LMS as a Sparkth user, and the record of
 | A new identity kind                   | `sparkth/core/users/enums.py`, with its tests in `tests/core/users/`                                                                                                             |
 | A mapping to another kind of platform | Its own class beside `LmsUserMapping` in `sparkth/core/models/user_mapping.py`, with a new migration in `sparkth/migrations/app/versions/` and its tests in `tests/core/models/` |
 
-Code that uses a mapping imports from `sparkth.lib.users` and follows these rules:
+Code that uses a mapping imports the model from `sparkth.lib.models` and everything else from `sparkth.lib.users`, and
+follows these rules:
 
 - Write a mapping only with `create_lms_user_mapping`, and never build an `LmsUserMapping` row. The function is what
   refuses credentials on an `lti` mapping and records the create in the audit log.
