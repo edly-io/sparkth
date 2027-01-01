@@ -84,7 +84,7 @@ release. Run one of them only when the user asks for it.
 |--------------------------|----------------------------------------------------------------------------------------|
 | Deploy the release to QA | `gh workflow run deploy-qa.yml --ref main -f release=$0`                               |
 | Fix a bug QA found       | Merge the fix to `main`, then cherry-pick it in a pull request with base `release/$0`. |
-| Release to PROD          | `git tag v$0 origin/release/$0`, then `git push origin v$0`.                           |
+| Release to PROD          | `git fetch origin`, `git tag v$0 origin/release/$0`, then `git push origin v$0`.       |
 
 - The push of the tag `v$0` deploys to PROD right away, with no approval step. NEVER create or push it as part of this
   skill.
