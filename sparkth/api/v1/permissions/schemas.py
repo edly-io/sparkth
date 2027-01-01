@@ -18,8 +18,8 @@ from sparkth.api.v1.permissions.constants import (
     MAX_SCOPE_KIND_LENGTH,
 )
 from sparkth.core.models.user import User
-from sparkth.core.permissions.enums import PermissionRisk, RoleAssignmentSource
 from sparkth.core.permissions.models import Group, GroupMembership, GroupRoleAssignment, RoleAssignment
+from sparkth.lib.permissions import PermissionRisk, RoleAssignmentSource
 
 
 class PermissionCheck(BaseModel):
