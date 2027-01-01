@@ -52,7 +52,7 @@ class RoleAssignmentSummary:
         scope: The scope the role is held at.
         scope_object_id: The object of the scope, or None at a scope without objects.
         source: How the user got the role.
-        assigned_at: When the role was given.
+        assigned_at: When the user got the role.
     """
 
     id: int

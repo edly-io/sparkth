@@ -19,9 +19,9 @@ class RoleAssignmentSource(StrEnum):
     """How a user got a role.
 
     Attributes:
-        ASSIGNED_BY_USER: Given to that person by a user.
-        ASSIGNED_BY_SYSTEM: Given to the account by the system when it was created.
-        ASSIGNED_BY_GROUP: Given to a group the person belongs to.
+        ASSIGNED_BY_USER: Given to the user by another user.
+        ASSIGNED_BY_SYSTEM: Given to the user by the system when their account was created.
+        ASSIGNED_BY_GROUP: Given to a group the user belongs to.
     """
 
     ASSIGNED_BY_USER = "user"
