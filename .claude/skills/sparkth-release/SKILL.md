@@ -85,8 +85,8 @@ release. Run one of them only when the user asks for it.
 |--------------------------|----------------------------------------------------------------------------------------|
 | Deploy the release to QA | `gh workflow run deploy-qa.yml --ref main -f release=$0`                               |
 | Fix a bug QA found       | Merge the fix to `main`, then cherry-pick it in a pull request with base `release/$0`. |
-| Release to PROD          | `git fetch origin`, `git tag v$0 origin/release/$0`, then `git push origin v$0`.       |
+| Release to PROD          | The `sparkth-deploy-prod` skill, with the same version.                                |
 
-- The push of the tag `v$0` deploys to PROD right away, with no approval step. NEVER create or push it as part of this
-  skill.
+- The release to PROD pushes the tag `v$0`, which deploys right away, with no approval step. NEVER create or push the
+  tag as part of this skill.
 - After a fix merges to the release branch, wait for its image and deploy the release to QA again before the tag.
