@@ -1,7 +1,7 @@
-"""The tools of the storyboard agent: reading attached storyboards, checking an outline and creating the course."""
+"""The tools of the storyboard agent: reading attached storyboards, planning a course and building it in chunks."""
 
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from functools import partial
 from typing import cast
 
@@ -34,10 +34,13 @@ from sparkth.plugins.storyboard.change_sets import (
 from sparkth.plugins.storyboard.changes import (
     get_course_details_change_or_none,
     get_create_changes,
+    get_grading_change_or_none,
     get_section_changes,
 )
 from sparkth.plugins.storyboard.chunks import (
     create_course_chunks,
+    create_module_check_outline,
+    create_outline_with_module,
     create_outline_with_settings,
     create_plan_outline,
     create_settings_check_outline,
@@ -102,10 +105,13 @@ from sparkth.plugins.storyboard.listing import (
 from sparkth.plugins.storyboard.models import StoryboardChangeSet, StoryboardCourse
 from sparkth.plugins.storyboard.reading import get_attached_storyboard_ids, get_attached_storyboards
 from sparkth.plugins.storyboard.references import get_elements_by_id, get_reference_text
-from sparkth.plugins.storyboard.schemas import CoursePlan, CourseSettingsOutline
+from sparkth.plugins.storyboard.schemas import CoursePlan, CourseSettingsOutline, ModuleOutline
 from sparkth.plugins.storyboard.types import ChunkComposition, ChunkRanges, ChunkScope, ReadStoryboard, WrittenChunk
 
 logger = get_logger(__name__)
+
+# The statuses of a change set whose course was created in chunks and is being built or is built.
+_BUILT_STATUSES = (ChangeSetStatus.BUILDING, ChangeSetStatus.APPLIED, ChangeSetStatus.PARTLY_APPLIED)
 
 
 def get_lms_name(writer_name: str) -> str:
@@ -408,7 +414,7 @@ async def _get_proposed_change_set_or_raise(
     if change_set.status == ChangeSetStatus.BUILDING:
         raise ToolFailure(
             f"Change set {change_set_id} already has its course, which is being built. Do not create it again and do "
-            "not plan again: go on writing the course."
+            "not plan again: call storyboard_read_module with it to go on writing the course."
         )
     if change_set.status != ChangeSetStatus.PROPOSED or change_set.storyboard_course_id is not None:
         raise ToolFailure(
@@ -564,13 +570,34 @@ def _get_review_later_count(flags: Sequence[StoryboardFlag]) -> int:
     return sum(1 for flag in flags if flag.severity == FlagSeverity.REVIEW_LATER)
 
 
+def _create_result_with_counts(result: StoryboardResult, kinds: Iterable[CourseNodeKind]) -> StoryboardResult:
+    """Create a copy of a result that counts the course parts of the given kinds.
+
+    Args:
+        result: The result.
+        kinds: The kind of each part that exists in the LMS.
+
+    Returns:
+        The result with its counts of sections, subsections, units and components.
+    """
+    counts = Counter(kinds)
+    return result.model_copy(
+        update={
+            "sections": counts[CourseNodeKind.SECTION],
+            "subsections": counts[CourseNodeKind.SUBSECTION],
+            "units": counts[CourseNodeKind.UNIT],
+            "components": counts[CourseNodeKind.TEXT] + counts[CourseNodeKind.VIDEO] + counts[CourseNodeKind.PROBLEM],
+        }
+    )
+
+
 def _create_result(
     created: CreatedCourse,
     changes: Sequence[CourseChange],
     applied: Sequence[AppliedChange],
     flags: Sequence[StoryboardFlag],
 ) -> StoryboardResult:
-    """Create what the agent reports about a course that was built.
+    """Create what the agent reports about a course that was built in one call.
 
     Args:
         created: The course the writer created.
@@ -582,19 +609,53 @@ def _create_result(
         The result, counting every part that exists in the LMS, whatever its status.
     """
     kinds = {change.node_key: change.kind for change in changes}
-    counts = Counter(kinds[change.node_key] for change in applied if change.status != AppliedChangeStatus.FAILED)
-    return StoryboardResult(
+    result = StoryboardResult(
         course_key=created.course_key,
         studio_url=created.url,
-        sections=counts[CourseNodeKind.SECTION],
-        subsections=counts[CourseNodeKind.SUBSECTION],
-        units=counts[CourseNodeKind.UNIT],
-        components=counts[CourseNodeKind.TEXT] + counts[CourseNodeKind.VIDEO] + counts[CourseNodeKind.PROBLEM],
         not_created=_get_not_created(applied),
         differs=_get_keys_with_status(applied, AppliedChangeStatus.DIFFERS),
         not_verified=_get_keys_with_status(applied, AppliedChangeStatus.NOT_VERIFIED),
         review_later_count=_get_review_later_count(flags),
     )
+    built = (kinds[change.node_key] for change in applied if change.status != AppliedChangeStatus.FAILED)
+    return _create_result_with_counts(result, built)
+
+
+def _create_course_result(change_set: StoryboardChangeSet, course: StoryboardCourse) -> StoryboardResult:
+    """Create what the agent reports about a course whose every chunk is written.
+
+    Args:
+        change_set: The change set the course was built from.
+        course: The course.
+
+    Returns:
+        The result, counting every part that has a block in the course, whatever its status.
+    """
+    statuses = {key: entry["status"] for key, entry in course.node_map.items()}
+    result = StoryboardResult(
+        course_key=course.course_key,
+        studio_url=course.url,
+        not_created=[node for chunk in get_chunks(change_set) for node in chunk.failed_nodes],
+        differs=[key for key, status in statuses.items() if status == AppliedChangeStatus.DIFFERS],
+        not_verified=[key for key, status in statuses.items() if status == AppliedChangeStatus.NOT_VERIFIED],
+        review_later_count=_get_review_later_count([StoryboardFlag.model_validate(f) for f in change_set.flags]),
+    )
+    built = (CourseNodeKind(change["kind"]) for change in change_set.changes if change["node_key"] in statuses)
+    return _create_result_with_counts(result, built)
+
+
+def _get_built_reply(change_set: StoryboardChangeSet, course: StoryboardCourse) -> str:
+    """Get the reply that says the course is built and holds the result to end with.
+
+    Args:
+        change_set: The change set the course was built from.
+        course: The course.
+
+    Returns:
+        The reply.
+    """
+    result = _create_course_result(change_set, course)
+    return f"The course is built. End with this result:\n{result.model_dump_json()}"
 
 
 async def storyboard_create_course(change_set_id: int) -> StoryboardResult:
@@ -785,20 +846,25 @@ async def _create_building_course(change_set_id: int) -> str:
 
 
 async def _get_building_change_set_or_raise(
-    change_set_id: int, user_id: int, session: AsyncSession
+    change_set_id: int,
+    user_id: int,
+    session: AsyncSession,
+    statuses: Collection[ChangeSetStatus] = (ChangeSetStatus.BUILDING,),
 ) -> tuple[StoryboardChangeSet, StoryboardCourse]:
-    """Get the author's change set whose course is being built, and that course.
+    """Get the author's change set whose course was created in chunks, and that course.
 
     Args:
         change_set_id: The change set's id.
         user_id: The author.
         session: The database session.
+        statuses: The statuses the change set may have.
 
     Returns:
         The change set and the course built from it.
 
     Raises:
-        ToolFailure: When the author has no such change set, or it is not being built, or it has no course.
+        ToolFailure: When the author has no such change set, it has no chunks or no course, or its status is not one
+            of the given ones.
     """
     try:
         change_set = await get_change_set_or_raise(change_set_id, user_id, session)
@@ -807,12 +873,39 @@ async def _get_building_change_set_or_raise(
     course = None
     if change_set.storyboard_course_id is not None:
         course = await get_storyboard_course_or_none(change_set.storyboard_course_id, session)
-    if change_set.status != ChangeSetStatus.BUILDING or course is None:
+    if change_set.status not in statuses or course is None or not change_set.chunks:
         raise ToolFailure(
-            f"Change set {change_set_id} is not being built ({change_set.status.value}), so no part of it can be "
-            "written. Its course is created with storyboard_create_course."
+            f"Change set {change_set_id} is not being built ({change_set.status.value}), so it has no part to "
+            "write. Its course is created with storyboard_create_course."
         )
     return change_set, course
+
+
+def _get_module_index_or_raise(change_set: StoryboardChangeSet, module_number: int, module_count: int) -> int:
+    """Get the position of the module to write, refusing any module that is not the next one.
+
+    Args:
+        change_set: The building change set.
+        module_number: The module the agent wants to write.
+        module_count: The number of modules the agent says the course has.
+
+    Returns:
+        The position of the module's chunk, which is its number.
+
+    Raises:
+        ToolFailure: When the course has another number of modules, or the module is not the next part to write.
+    """
+    modules = len(get_chunks(change_set)) - 1
+    if module_count != modules:
+        raise ToolFailure(f"The course has {modules} modules, not {module_count}.")
+    next_index = get_next_chunk_index_or_none(change_set)
+    if next_index is None:
+        raise ToolFailure(f"Module {module_number} is not next: every part of the course is written.")
+    if next_index == 0:
+        raise ToolFailure(f"Module {module_number} is not next: write the course settings first.")
+    if module_number != next_index:
+        raise ToolFailure(f"Module {module_number} is not next: write module {next_index} of {modules}.")
+    return next_index
 
 
 def _get_part_name(index: int) -> str:
@@ -889,6 +982,30 @@ def _create_settings_composition(
     )
 
 
+def _create_module_composition(
+    module: ModuleOutline, outline: CourseOutline, _storyboards: Sequence[Storyboard]
+) -> ChunkComposition:
+    """Create the composition of a module with the outline of the course so far.
+
+    Args:
+        module: The outline of the module chunk.
+        outline: The outline of the course so far.
+        _storyboards: The storyboards as they were just read, which a module's composition does not need.
+
+    Returns:
+        The composition.
+
+    Raises:
+        ValidationError: The composed outline is invalid, such as a node key used twice.
+    """
+    return ChunkComposition(
+        create_module_check_outline(outline, module),
+        create_outline_with_module(outline, module),
+        tuple(module.flags),
+        (),
+    )
+
+
 def _create_chunk_scope(ranges: ChunkRanges, index: int) -> ChunkScope:
     """Create the scope of a chunk: its own top-level elements, and the elements of every shared part.
 
@@ -947,24 +1064,31 @@ def _get_new_flags(change_set: StoryboardChangeSet, flags: Sequence[StoryboardFl
 
 
 def _get_chunk_changes(
-    index: int, outline: CourseOutline, storyboards: Sequence[Storyboard], flags: Sequence[StoryboardFlag]
+    index: int,
+    is_last: bool,
+    outline: CourseOutline,
+    storyboards: Sequence[Storyboard],
+    flags: Sequence[StoryboardFlag],
 ) -> list[CourseChange]:
     """Get the changes that add a chunk: the course details, or the module's section.
 
     Args:
         index: The position of the chunk; 0 is the course settings.
+        is_last: Whether the chunk is the last module, which also writes the grading policy.
         outline: The outline of the course with the chunk added.
         storyboards: The storyboards as they were just read.
         flags: Every flag raised for the chunk, its own and the check's.
 
     Returns:
         The course details change when the settings set any detail; or the module's section, subsections, units and
-        components.
+        components, then the grading policy when the module is the last.
     """
     if index == 0:
         details = get_course_details_change_or_none(outline, storyboards)
         return [] if details is None else [details]
-    return get_section_changes(outline, len(outline.sections) - 1, storyboards, flags)
+    changes = get_section_changes(outline, len(outline.sections) - 1, storyboards, flags)
+    grading = get_grading_change_or_none(outline, storyboards) if is_last else None
+    return changes if grading is None else [*changes, grading]
 
 
 def _get_not_writable_failure(part: str) -> ToolFailure:
@@ -1028,25 +1152,33 @@ async def _apply_chunk_changes(
 
 
 def _get_written_reply(
-    change_set: StoryboardChangeSet, index: int, applied: Sequence[AppliedChange], ranges: ChunkRanges
+    change_set: StoryboardChangeSet,
+    course: StoryboardCourse,
+    index: int,
+    applied: Sequence[AppliedChange],
+    ranges: ChunkRanges,
 ) -> str:
-    """Get the reply that says a part is in the course and what to write next.
+    """Get the reply that says a part is in the course and what to write next, or the course result after the last.
 
     Args:
         change_set: The building change set, with the part written.
+        course: The course being built.
         index: The position of the part.
         applied: How each change of the part stands.
         ranges: The top-level elements of each chunk and of each shared part.
 
     Returns:
-        The number of parts built, the parts that failed with their reasons, and the next part.
+        The number of parts built, the parts that failed with their reasons, and the next part; or, when every part
+        is written, the course result.
     """
+    next_index = get_next_chunk_index_or_none(change_set)
+    if next_index is None:
+        return _get_built_reply(change_set, course)
     built = sum(1 for change in applied if change.status != AppliedChangeStatus.FAILED)
     lines = [f"{_get_part_name(index)} is in the course: {built} parts built."]
     failed = _get_not_created(applied)
     if failed:
-        lines.append(f"Not built: {join_with_reasons(failed, REPLY_REASONS_LIMIT)}.")
-    next_index = cast(int, get_next_chunk_index_or_none(change_set))
+        lines.append(f"Not built: {join_with_reasons(failed, REPLY_REASONS_LIMIT)}")
     return _get_part_text(change_set, next_index, ranges, "\n".join(lines))
 
 
@@ -1089,7 +1221,8 @@ async def _write_chunk(
         await _keep_chunk_waiting(change_set, index, critical, session)
         return _get_waiting_reply(_get_part_name(index), critical)
     flags = [*composition.flags, *report.flags]
-    changes = _get_chunk_changes(index, composition.outline, storyboards, flags)
+    is_last = index == len(get_chunks(change_set)) - 1
+    changes = _get_chunk_changes(index, is_last, composition.outline, storyboards, flags)
     changes = [change for change in changes if change.node_key not in course.node_map]
     applied = await _apply_chunk_changes(change_set, course, index, changes, read, writer, session)
     written = WrittenChunk(
@@ -1101,7 +1234,7 @@ async def _write_chunk(
         _get_element_texts(composition.check_outline, storyboards),
     )
     await set_chunk_written(change_set, course, written, session)
-    return _get_written_reply(change_set, index, applied, ranges)
+    return _get_written_reply(change_set, course, index, applied, ranges)
 
 
 async def _keep_chunk_waiting(
@@ -1140,6 +1273,47 @@ async def storyboard_write_course_settings(change_set_id: int, outline: CourseSe
         if get_next_chunk_index_or_none(change_set) != 0:
             raise ToolFailure("The course settings are already written.")
         return await _write_chunk(change_set, course, 0, partial(_create_settings_composition, outline), session)
+
+
+async def storyboard_write_module(
+    change_set_id: int, module_number: int, module_count: int, outline: ModuleOutline
+) -> str:
+    """Write one module of a course being built: the next module, as a section with everything in it.
+
+    Give it the id of the change set, the module's number and the number of modules the course has. The outline holds
+    the module's section and the instructions and flags of the module, and cites only the module's own elements and
+    the shared parts. The module is checked against its own elements and written to the course when it passes. The
+    last module also writes the grading policy and is checked against every storyboard element. When the check
+    finds errors it returns them all, one per line: fix each one and write again. A critical flag keeps the module
+    waiting: end your step with the question of each critical flag in critical_questions.
+    """
+    async with session_scope() as session:
+        change_set, course = await _get_building_change_set_or_raise(change_set_id, current_user_id(), session)
+        index = _get_module_index_or_raise(change_set, module_number, module_count)
+        return await _write_chunk(change_set, course, index, partial(_create_module_composition, outline), session)
+
+
+async def storyboard_read_module(change_set_id: int) -> str:
+    """Read the next part of a course being built: the first part that is not written, or the course result.
+
+    Give it the id of the change set. The storyboards are read again, and the reply lists the modules, the elements
+    of the next part and the shared parts, and names the call that writes the part. When every part is written, the
+    reply holds the course result to end with. It refuses when a storyboard changed since the plan was saved.
+    """
+    async with session_scope() as session:
+        change_set, course = await _get_building_change_set_or_raise(
+            change_set_id, current_user_id(), session, _BUILT_STATUSES
+        )
+        index = get_next_chunk_index_or_none(change_set)
+        if index is None:
+            return _get_built_reply(change_set, course)
+        ids = [revision["document_id"] for revision in change_set.revisions]
+        read = await _get_storyboards_or_raise(ids, session)
+        await _raise_if_stale(change_set, read, BUILD_STALE_REFUSAL, session)
+        ranges = get_chunk_ranges(get_chunks(change_set), change_set.shared_parts, [item.storyboard for item in read])
+        return _get_part_text(
+            change_set, index, ranges, f"The course {course.course_key} is being built: {index} parts written."
+        )
 
 
 STORYBOARD_TOOLS = (
