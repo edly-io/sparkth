@@ -26,7 +26,6 @@ NUCLEUS = SectionRef(chapter="Cells", section="Nucleus")
 MEMBRANES_TEXT = "Membranes hold the cell together."
 NUCLEUS_TEXT = "The nucleus holds the DNA."
 NUCLEUS_SECOND_TEXT = "The nucleus also makes ribosomes."
-STILL_PROCESSING = "Notes.pdf is still processing."
 
 
 @pytest.fixture(autouse=True)
@@ -45,11 +44,9 @@ def cap_of_10_tokens(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         yield
 
 
-def _select(*sections: SectionRef, unavailable: str | None = None) -> SectionSelection:
+def _select(*sections: SectionRef) -> SectionSelection:
     """A selection of ``sections`` of document 10."""
-    return SectionSelection(
-        documents=[DocumentSections(document_id=10, sections=list(sections))], unavailable=unavailable
-    )
+    return SectionSelection(documents=[DocumentSections(document_id=10, sections=list(sections))])
 
 
 async def _add_and_summarize(context: DocumentContext, section_selection: SectionSelection) -> str:
@@ -124,13 +121,6 @@ async def test_a_document_outside_the_readable_ones_adds_nothing() -> None:
 
     assert await _add_and_summarize(context, _select(NUCLEUS)) == NO_SECTION_FOUND
     assert context.format() == ""
-
-
-async def test_why_a_document_couldnt_be_read_follows_what_was_added() -> None:
-    summary = await _add_and_summarize(DocumentContext(), _select(NUCLEUS, unavailable=STILL_PROCESSING))
-
-    assert summary.startswith(SECTIONS_FOUND_HEADING)
-    assert summary.endswith(f"\n\n{STILL_PROCESSING}")
 
 
 @pytest.mark.usefixtures("cap_of_10_tokens")

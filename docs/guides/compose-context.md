@@ -13,7 +13,7 @@ the right parts of a document, and how a plugin can add documents of its own.
 | **Uploaded file**     | A small file that the user added to a chat directly. Compose uses its text as it is, without retrieval.  |
 | **Ingestion**         | Reading a new document once and storing its text in pieces, before anybody can use it.                   |
 | **Chunk**             | One stored piece of the text of a document.                                                              |
-| **Section**           | The text under one heading of a document. Retrieval picks whole sections.                                |
+| **Section**           | The text under one heading of a document. Retrieval selects whole sections.                              |
 | **Agent**             | A part of Compose that does one kind of work. The `rag` agent does the retrieval.                        |
 | **Planner**           | The part of Compose that reads each message and decides which agents work on it.                         |
 | **Context**           | The text that Compose adds to a message for the model, such as the sections it found.                    |
@@ -27,7 +27,7 @@ A user can add a file in two ways, and each one allows different files:
 |                     | Uploaded file                      | Attached document                                                                   |
 |---------------------|------------------------------------|-------------------------------------------------------------------------------------|
 | Where it comes from | The user's computer                | A plugin, such as Google Drive                                                      |
-| How Compose uses it | The whole text goes in the context | The `rag` agent picks the sections that are needed                                  |
+| How Compose uses it | The whole text goes in the context | The `rag` agent selects the sections that are needed                                |
 | Size limit          | 100 KB for all files of a chat     | Set by the plugin. Google Drive has `INGESTION_MAX_FILE_SIZE_MB`, 50 MB by default. |
 | How long it is kept | 24 hours after the last message    | Until it is deleted                                                                 |
 
@@ -55,8 +55,9 @@ A user attaches a course book and writes "Write a quiz about chapter 2".
 
 1. The planner sees that the quiz needs the book. It makes a plan with two steps: first `rag`, then the agent that
    writes the quiz.
-2. The `rag` agent reads the headings of the book and picks the sections of chapter 2.
-3. Compose adds the text of those sections to the context.
+2. The `rag` agent reads the headings of the book and selects the sections of chapter 2.
+3. The agent tells the user that it found them. When its step ends, Compose adds the text of those sections to the
+   context.
 4. The next agent reads the context and writes the quiz.
 5. The user writes "Make it harder". The sections are still in the context, so Compose does not search again.
 
@@ -88,10 +89,20 @@ The planner decides for each message, from the description of the `rag` agent:
 
 ## What `rag` returns
 
-The `rag` agent returns a list of sections, not an answer. The user never sees it. The list has:
+The `rag` agent selects sections with its tool `select_document_sections`. It then ends with one sentence for the user
+that says how the search went. It never answers the message.
 
-- The sections that the message needs and that are not in the context yet. It can be empty.
-- The reason, when a document could not be read.
+| How the search went                    | Is the search recorded? | Does the next step run? | What the user reads, for example                                        |
+|----------------------------------------|-------------------------|-------------------------|-------------------------------------------------------------------------|
+| Sections selected                      | Yes                     | Yes                     | I found the relevant sections in your documents.                        |
+| The context already covers the message | No                      | Yes                     | I already have the parts of your documents I need for this.             |
+| Nothing fits                           | Yes, as empty           | Yes                     | I couldn't find anything about photosynthesis in your documents.        |
+| No document can be read                | No                      | No                      | I couldn't search your documents because notes.pdf is still processing. |
+| Selecting failed                       | No                      | No                      | Something went wrong while searching your documents.                    |
+
+- When nothing fits, the agent calls the tool with the documents it searched and no sections. The search is then
+  recorded as one that found nothing.
+- When only some documents can be read, the agent selects from those and names the others in the same sentence.
 
 The agent finds sections by their headings, and it does not search the text below them. Clear headings in a document
 give better results.
@@ -106,7 +117,7 @@ give better results.
 3. **It saves the list of sections with the reply.** Only the headings are saved. The next message loads the text
    again, and leaves out documents that the user has removed since then.
 
-The API returns the list as `context_documents` with each reply, and the chat shows it below the reply.
+The API returns the list as `context_documents` with each reply, and the chat shows it above the reply.
 
 ## What `rag` may read
 
@@ -127,7 +138,7 @@ To write an agent, see [Compose agents](backend-plugins.md#compose-agents).
 
 ## Select sections from a plugin's tool
 
-Most agents do not need this, because the `rag` agent already finds the sections. Use it only for a tool that picks
+Most agents do not need this, because the `rag` agent already finds the sections. Use it only for a tool that selects
 sections in its own way. The tool calls `select_sections` with a `SectionSelection`, which names each document by id
 and each section by its headings:
 
@@ -200,7 +211,7 @@ To let users pick these documents in the chat, add a
 
 | Path                                     | What it holds                                                    |
 |------------------------------------------|------------------------------------------------------------------|
-| `sparkth/plugins/rag/`                   | The `rag` agent and its prompt.                                  |
+| `sparkth/plugins/rag/`                   | The `rag` agent, its prompt and its tools.                       |
 | `sparkth/plugins/compose/context/`       | The context: the sections and the uploaded files.                |
 | `sparkth/plugins/compose/lib/context.py` | The public library for the context. Plugins import from here.    |
 | `sparkth/plugins/compose/planner/`       | The planner.                                                     |
@@ -212,7 +223,7 @@ To let users pick these documents in the chat, add a
 
 | To change                   | Edit                                              | Tests                            |
 |-----------------------------|---------------------------------------------------|----------------------------------|
-| How `rag` picks sections    | `sparkth/plugins/rag/assets/rag_prompt.md`        | `sparkth/plugins/rag/tests/`     |
+| How `rag` selects sections  | `sparkth/plugins/rag/assets/rag_prompt.md`        | `sparkth/plugins/rag/tests/`     |
 | When the planner uses `rag` | The description in `sparkth/plugins/rag/agent.py` | `sparkth/plugins/rag/tests/`     |
 | What goes in the context    | `sparkth/plugins/compose/context/`                | `sparkth/plugins/compose/tests/` |
 | How a file type is read     | `sparkth/rag/ingestion/extraction/`               | `tests/rag/`                     |

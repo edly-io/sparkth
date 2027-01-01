@@ -135,17 +135,13 @@ class DocumentContext(ContextSource):
             section_selection: The sections a request needs.
 
         Returns:
-            The document name and headings of each selected section in the context, or that none was found,
-            followed by why a document could not be read, if given.
+            The document name and headings of each selected section in the context, or that none was found.
         """
         lines = [
             f"- {context_section.source_name}: {context_section.headings}"
             for context_section in self.get_selected_sections(section_selection)
         ]
-        blocks = ["\n".join([SECTIONS_FOUND_HEADING, *lines]) if lines else NO_SECTION_FOUND]
-        if section_selection.unavailable:
-            blocks.append(section_selection.unavailable)
-        return "\n\n".join(blocks)
+        return "\n".join([SECTIONS_FOUND_HEADING, *lines]) if lines else NO_SECTION_FOUND
 
     def format(self) -> str:
         """Format each section as its text under its document's name and its headings.
