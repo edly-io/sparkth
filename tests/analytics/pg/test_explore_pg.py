@@ -8,7 +8,8 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sparkth.core.analytics import ANALYTICS_EVENTS
-from sparkth.lib.analytics import AnalyticsEventSchema, ExploreQuery, ingest_event, measure_raw_events
+from sparkth.core.analytics.models import raw_events
+from sparkth.lib.analytics import AnalyticsEventSchema, ExploreQuery, measure_raw_events
 
 pytestmark = pytest.mark.pg
 
@@ -54,9 +55,15 @@ def _query(**params: Any) -> ExploreQuery:
     return ExploreQuery.model_validate({"from": "2026-03-01", "to": "2026-03-31", "event_type": EVENT, **params})
 
 
+async def _insert(session: AsyncSession, event: AnalyticsEventSchema, occurred_at: datetime) -> None:
+    row = {**event.to_dict(), "actor_id": None, "occurred_at": occurred_at}
+    await session.execute(raw_events.insert().values(row))
+    await session.commit()
+
+
 async def _emit(session: AsyncSession, day: str, flag: bool) -> None:
     at = datetime.fromisoformat(day).replace(hour=12, tzinfo=timezone.utc)
-    await ingest_event(session, EVENT, 1, {"flag": flag}, occurred_at=at)
+    await _insert(session, _Flagged(actor_id="1", flag=flag), at)
 
 
 async def test_group_by_boolean_reads_true_false_on_pg(pg_analytics_session: AsyncSession) -> None:
@@ -83,8 +90,8 @@ async def test_week_bucket_starts_monday_on_pg(pg_analytics_session: AsyncSessio
 
 async def test_typed_filters_skip_a_version_that_stored_text_on_pg(pg_analytics_session: AsyncSession) -> None:
     at = datetime.fromisoformat("2026-03-02").replace(hour=12, tzinfo=timezone.utc)
-    await ingest_event(pg_analytics_session, SIZED, 1, {"size": "abc", "flag": "abc"}, occurred_at=at)
-    await ingest_event(pg_analytics_session, SIZED, 2, {"size": 5, "flag": True}, occurred_at=at)
+    await _insert(pg_analytics_session, _SizedV1(actor_id="1", size="abc", flag="abc"), at)
+    await _insert(pg_analytics_session, _SizedV2(actor_id="1", size=5, flag=True), at)
 
     by_size = await measure_raw_events(pg_analytics_session, _query(event_type=SIZED, filter=["size:5"]))
     by_flag = await measure_raw_events(pg_analytics_session, _query(event_type=SIZED, filter=["flag:true"]))

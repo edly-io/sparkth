@@ -5,7 +5,6 @@ the app is imported — so these tests read the process-wide hook rather than
 constructing a second ComposePlugin (which would raise DuplicateEventTypeError).
 """
 
-import logging
 from dataclasses import FrozenInstanceError
 from typing import Any
 from unittest.mock import patch
@@ -28,11 +27,11 @@ from sparkth.plugins.compose.analytics import (
     StopPoint,
     ToolOutcome,
     TurnFailureCause,
-    executed_tools_from,
+    record_tool_call,
     record_turn_failed,
     record_turn_served,
 )
-from sparkth.plugins.compose.analytics.types import AnalyticsAttribution, ExecutedTool, ServedTurn, StreamedTurn
+from sparkth.plugins.compose.analytics.types import AnalyticsAttribution, ServedTurn, StreamedTurn
 from sparkth.plugins.compose.enums import ApprovalAnswer
 from sparkth.plugins.compose.planner import TurnRouting
 
@@ -276,59 +275,6 @@ def test_attribution_is_frozen() -> None:
         attribution.provider = "changed"  # type: ignore[misc]
 
 
-class TestExecutedToolsFrom:
-    """One normaliser for both turn paths' differently-shaped records."""
-
-    def test_reads_streaming_shape(self) -> None:
-        records: list[dict[str, Any]] = [
-            {"name": "openedx_create_xblock", "failure": None},
-            {"name": "canvas_create_quiz", "failure": ToolFailureKind.AUTH},
-        ]
-        assert executed_tools_from(records) == [
-            ExecutedTool("openedx_create_xblock", None),
-            ExecutedTool("canvas_create_quiz", ToolFailureKind.AUTH),
-        ]
-
-    def test_reads_non_streaming_shape(self) -> None:
-        records = [
-            {"tool": "openedx_create_xblock", "tool_input": {"a": 1}, "output": "created"},
-            {"tool": "canvas_create_quiz", "tool_input": {}, "output": "ok", "failure": ToolFailureKind.NOT_FOUND},
-        ]
-        assert executed_tools_from(records) == [
-            ExecutedTool("openedx_create_xblock", None),
-            ExecutedTool("canvas_create_quiz", ToolFailureKind.NOT_FOUND),
-        ]
-
-    def test_returns_only_names_never_inputs_or_outputs(self) -> None:
-        """tool_input and output can hold course content — they must never be read."""
-        records = [{"tool": "openedx_create_xblock", "tool_input": {"secret": "pii"}, "output": "learner data"}]
-        assert executed_tools_from(records) == [ExecutedTool("openedx_create_xblock", None)]
-
-    def test_empty_list_yields_no_names(self) -> None:
-        assert executed_tools_from([]) == []
-
-    def test_records_without_a_usable_name_are_dropped(self) -> None:
-        assert executed_tools_from([{"tool_input": {}}, {"name": ""}, {"name": None}]) == []
-
-    def test_a_dropped_record_is_logged_with_keys_only(self, caplog: pytest.LogCaptureFixture) -> None:
-        """A silent drop would zero tool analytics with no trace if a path renamed its key.
-
-        Only the record's keys may be logged — its values can hold course content.
-        """
-        record = {"tool_input": {"secret": "pii"}, "output": "learner data"}
-        with caplog.at_level(logging.WARNING, logger="sparkth.plugins.compose.analytics.utils"):
-            assert executed_tools_from([record]) == []
-
-        assert "tool_input" in caplog.text
-        assert "pii" not in caplog.text
-        assert "learner data" not in caplog.text
-
-    def test_preserves_order_and_duplicates(self) -> None:
-        """Two executions of the same tool are two authoring actions, not one."""
-        records = [{"name": "canvas_create_question"}, {"name": "canvas_create_question"}]
-        assert executed_tools_from(records) == [ExecutedTool("canvas_create_question", None)] * 2
-
-
 class TestRecordingATurnEvent:
     async def test_record_turn_failed_writes_the_failed_turn(self, analytics_session: AsyncSession) -> None:
         await record_turn_failed(
@@ -350,15 +296,10 @@ class TestRecordingATurnEvent:
             "streamed": True,
         }
 
-    async def test_record_turn_served_records_the_served_turn_then_every_tool(
-        self, analytics_session: AsyncSession
-    ) -> None:
+    async def test_record_turn_served_writes_the_served_turn(self, analytics_session: AsyncSession) -> None:
         attribution = AnalyticsAttribution("conv-2", "anthropic", "claude-sonnet-5", "9")
         served_turn = StreamedTurn(
-            executed_tools=[
-                ExecutedTool("openedx_create_xblock", None),
-                ExecutedTool("canvas_create_quiz", ToolFailureKind.UPSTREAM),
-            ],
+            tool_call_count=2,
             rag_used=True,
             routing=TurnRouting(agent="course_design"),
             agents=["canvas", "course_design"],
@@ -368,27 +309,17 @@ class TestRecordingATurnEvent:
             approval_answer=ApprovalAnswer.APPROVED,
         )
         event_buffer = AnalyticsEventBuffer()
-        with patch("sparkth.plugins.compose.analytics.utils.tool_category", return_value="openedx-course"):
-            record_turn_served(event_buffer, attribution, served_turn)
+        record_turn_served(event_buffer, attribution, served_turn)
         await event_buffer.flush()
 
-        rows = (await analytics_session.execute(select(raw_events))).mappings().all()
-        assert [row["event_type"] for row in rows] == [
-            "compose.turn_served",
-            "compose.tool_invoked",
-            "compose.tool_invoked",
-        ]
-        assert {row["actor_id"] for row in rows} == {"9"}
-        times = [row["occurred_at"] for row in rows]
-        assert times == sorted(times)
-        assert rows[0]["event_version"] == 3
-        assert rows[0]["payload"] == {
+        row = (await analytics_session.execute(select(raw_events))).mappings().one()
+        assert (row["event_type"], row["event_version"], row["actor_id"]) == ("compose.turn_served", 3, "9")
+        assert row["payload"] == {
             "conversation_id": "conv-2",
             "provider": "anthropic",
             "model": "claude-sonnet-5",
             "streamed": True,
             "rag_used": True,
-            # Derived from the tool list, so it cannot disagree with the events beside it.
             "tool_call_count": 2,
             "stopped_at": None,
             "agent": "course_design",
@@ -399,7 +330,20 @@ class TestRecordingATurnEvent:
             "call_proposed": True,
             "approval_answer": "approved",
         }
-        assert [row["payload"] for row in rows[1:]] == [
+
+    async def test_record_tool_call_writes_a_success_and_a_failure(self, analytics_session: AsyncSession) -> None:
+        attribution = AnalyticsAttribution("conv-2", "anthropic", "claude-sonnet-5", "9")
+        event_buffer = AnalyticsEventBuffer()
+        with patch("sparkth.plugins.compose.analytics.utils.tool_category", return_value="openedx-course"):
+            record_tool_call(event_buffer, attribution, "openedx_create_xblock", None)
+            record_tool_call(event_buffer, attribution, "canvas_create_quiz", ToolFailureKind.UPSTREAM)
+        await event_buffer.flush()
+
+        rows = (await analytics_session.execute(select(raw_events))).mappings().all()
+        assert [(row["event_type"], row["event_version"], row["actor_id"]) for row in rows] == [
+            ("compose.tool_invoked", 1, "9")
+        ] * 2
+        assert [row["payload"] for row in rows] == [
             {
                 "conversation_id": "conv-2",
                 "tool_name": "openedx_create_xblock",
@@ -416,12 +360,10 @@ class TestRecordingATurnEvent:
             },
         ]
 
-    async def test_record_turn_served_without_tools_records_only_the_served_turn(
-        self, analytics_session: AsyncSession
-    ) -> None:
+    async def test_record_turn_served_says_when_a_turn_was_not_streamed(self, analytics_session: AsyncSession) -> None:
         attribution = AnalyticsAttribution("conv-4", "openai", "gpt-4o", "7")
         served_turn = ServedTurn(
-            executed_tools=[],
+            tool_call_count=0,
             rag_used=False,
             routing=TurnRouting(refused=True),
             agents=[],

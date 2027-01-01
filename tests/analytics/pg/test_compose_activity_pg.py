@@ -12,7 +12,8 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sparkth.lib.analytics import Bucket, ingest_event
+from sparkth.core.analytics.models import raw_events
+from sparkth.lib.analytics import Bucket, get_event_schema
 from sparkth.plugins.compose.analytics.reads import get_compose_activity
 
 pytestmark = pytest.mark.pg
@@ -23,7 +24,9 @@ def _at(day: str, hour: int = 12) -> datetime:
 
 
 async def _seed(session: AsyncSession, occurred_at: datetime, event_type: str, payload: dict[str, object]) -> None:
-    await ingest_event(session, event_type, 1, payload, actor_id="1", occurred_at=occurred_at)
+    event = get_event_schema(event_type, 1).model_validate({"actor_id": "1", **payload})
+    await session.execute(raw_events.insert().values({**event.to_dict(), "occurred_at": occurred_at}))
+    await session.commit()
 
 
 async def _seed_pre_outcome_tool(session: AsyncSession, occurred_at: datetime, tool_name: str) -> None:

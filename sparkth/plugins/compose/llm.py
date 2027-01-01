@@ -62,7 +62,7 @@ from sparkth.plugins.compose.planner.callbacks import STEP_CALLBACKS
 from sparkth.plugins.compose.planner.middleware import append_context
 from sparkth.plugins.compose.planner.middleware.messages import with_calls
 from sparkth.plugins.compose.planner.turn_activity import TurnActivity
-from sparkth.plugins.compose.planner.types import AgentProposedCall, NonStreamedReply
+from sparkth.plugins.compose.planner.types import AgentProposedCall, NonStreamedReply, OnToolFinished
 from sparkth.plugins.compose.prompt import render_system_prompt
 from sparkth.plugins.compose.tools import convert_mcp_to_langchain_tool
 
@@ -190,8 +190,11 @@ def _rejected_call(request: ToolCallRequest, rejection: ToolMessage) -> tuple[To
     return rejection, ToolFailureKind.VALIDATION
 
 
-@wrap_tool_call
-async def _chat_tool_call(request: ToolCallRequest, handler: _ToolCallHandler) -> ToolMessage | Command[Any]:
+async def _chat_tool_call(
+    on_tool_finished: OnToolFinished | None,
+    request: ToolCallRequest,
+    handler: _ToolCallHandler,
+) -> ToolMessage | Command[Any]:
     """Run one tool call of a chat turn, reporting its start and end on the agent's stream.
 
     The call is audited as made from the chat, by the model reply that asked for it.
@@ -201,6 +204,7 @@ async def _chat_tool_call(request: ToolCallRequest, handler: _ToolCallHandler) -
     - A call to a tool that requires approval is not run and not reported, unless the author approved it.
 
     Args:
+        on_tool_finished: Called after each tool call with the tool's name and its failure, if any. None calls nothing.
         request: The tool call to run.
         handler: Runs the tool.
 
@@ -232,6 +236,8 @@ async def _chat_tool_call(request: ToolCallRequest, handler: _ToolCallHandler) -
     model = _audit_model_info(cast(AuditModelInfo, request.runtime.context), request.state["messages"])
     with ai_audit_context(AuditSource.COMPOSE, model):
         result, failure = await _classified_tool_call(request, handler)
+    if on_tool_finished is not None:
+        on_tool_finished(name, failure)
     if failure is not None and isinstance(result, ToolMessage):
         result.response_metadata[TOOL_FAILURE_METADATA_KEY] = failure
     if is_approved and isinstance(result, ToolMessage):
@@ -436,6 +442,7 @@ def build_turn_agent(
     context: Context,
     structured_reply_schema: type[BaseModel] | None = None,
     approved_call: AgentProposedCall | None = None,
+    on_tool_finished: OnToolFinished | None = None,
 ) -> CompiledStateGraph[Any, AuditModelInfo, Any, Any]:
     """Build the agent ``name`` that runs a turn's tool calls, led by ``system_prompt``.
 
@@ -450,6 +457,9 @@ def build_turn_agent(
     The run ends at the agent's first call to a tool that requires approval, and the calls after it in
     the same reply are left out. ``approved_call`` is the call the author approved. It runs once, before
     the model is first asked.
+
+    Args:
+        on_tool_finished: Called after each tool call with the tool's name and its failure, if any. None calls nothing.
     """
     limiter = ToolCallLimitMiddleware(run_limit=max_tool_executions, exit_behavior="continue")
     # The hook is listed after the limiter so that it runs first for each reply.
@@ -469,7 +479,7 @@ def build_turn_agent(
         partial(run_approved_call, [approved_call] if approved_call is not None else [])
     )
     middleware: list[AgentMiddleware[Any, Any, Any]] = [
-        _chat_tool_call,
+        wrap_tool_call(name="chat_tool_call")(partial(_chat_tool_call, on_tool_finished)),
         approved_call_runner,
         end_agent_run_after_proposed_call,
         limiter,
@@ -506,6 +516,8 @@ def _planner_for_turn(
             - ``context``: What the model calls read besides the conversation.
             - ``agent_in_progress``: The agent in progress, if any.
             - ``approved_call``: The call the author approved, if any. Only the agent in progress runs it.
+            - ``on_tool_finished``: Called after each tool call with the tool's name and its failure, if any.
+              None calls nothing.
         provider: The provider of the agents' model.
         max_tool_executions: The most tool calls an agent may make in one step.
 
@@ -531,6 +543,7 @@ def _planner_for_turn(
                     approved_call=(
                         planner_setup.approved_call if agent.name == planner_setup.agent_in_progress else None
                     ),
+                    on_tool_finished=planner_setup.on_tool_finished,
                 ),
             )
             for agent in planner_setup.agents

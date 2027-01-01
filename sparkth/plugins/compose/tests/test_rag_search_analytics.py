@@ -21,6 +21,7 @@ from sparkth.lib.auth import bind_current_user_id
 from sparkth.lib.rag import DocumentSections, SectionRef, SectionSelection
 from sparkth.plugins.compose.analytics.types import AnalyticsAttribution
 from sparkth.plugins.compose.detached import join_live_tasks
+from sparkth.plugins.compose.planner import PlannerSetup
 from sparkth.plugins.compose.routes.utils.stream_processor import ComposeStreamProcessor
 from sparkth.plugins.compose.tests.conftest import STUB_AGENT
 from sparkth.plugins.compose.tests.helpers import STREAM_TURN, handing_off_to, replay_turn, routed
@@ -38,27 +39,20 @@ async def _author_is_requesting() -> None:
     bind_current_user_id(1)
 
 
-def _selecting_turn(
-    section_selection: SectionSelection, tool_name: str | None = None
-) -> partial[AsyncGenerator[dict[str, Any], None]]:
+def _selecting_turn(section_selection: SectionSelection) -> partial[AsyncGenerator[dict[str, Any], None]]:
     """Replay a step that selects sections, then the reply.
 
     Args:
         section_selection: The selection the step replies with.
-        tool_name: The tool called before the reply, or None for no tool call.
 
     Returns:
         The stand-in for the streamed turn.
     """
-    tool_events = (
-        [{"type": "tool_start", "name": tool_name}, {"type": "tool_end", "name": tool_name}] if tool_name else []
-    )
     return partial(
         replay_turn,
         [
             routed(STUB_AGENT.name),
             {"type": "structured_reply", "agent": STUB_AGENT.name, "reply": section_selection},
-            *tool_events,
             {"type": "token", "content": "Hello"},
         ],
     )
@@ -105,10 +99,9 @@ def _conversation() -> MagicMock:
 async def _stream(
     service: MagicMock | None = None,
     section_selection: SectionSelection = NOTHING_MATCHED,
-    tool_name: str | None = None,
     turn: Callable[..., AsyncGenerator[dict[str, Any], None]] | None = None,
 ) -> None:
-    with patch(STREAM_TURN, turn or _selecting_turn(section_selection, tool_name)):
+    with patch(STREAM_TURN, turn or _selecting_turn(section_selection)):
         async for _ in ComposeStreamProcessor(
             _provider(),
             [{"role": "user", "content": "Create a course"}],
@@ -191,12 +184,33 @@ async def test_a_failed_write_leaves_no_error_message(
     assert not any(call.kwargs.get("is_error") for call in service.add_message.call_args_list)
 
 
-async def test_a_failed_tool_event_keeps_the_served_turn_and_loses_the_search(
+async def test_a_search_event_that_can_not_be_created_keeps_the_served_turn(
     analytics_session: SQLAlchemyAsyncSession,
 ) -> None:
-    with patch("sparkth.plugins.compose.analytics.utils.tool_category", side_effect=RuntimeError("analytics down")):
-        await _stream(tool_name="canvas_create_quiz")
+    with patch(
+        "sparkth.plugins.compose.routes.utils.stream_processor.ComposeRagSearchCompleted",
+        side_effect=RuntimeError("analytics down"),
+    ):
+        await _stream()
 
     assert len(await _rows(analytics_session, "compose.turn_served")) == 1
-    assert await _rows(analytics_session, "compose.tool_invoked") == []
     assert await _rows(analytics_session) == []
+
+
+async def test_a_turn_whose_error_can_not_be_saved_records_its_tool_calls(
+    analytics_session: SQLAlchemyAsyncSession,
+) -> None:
+    async def failing_turn(
+        *_args: Any, planner_setup: PlannerSetup, **_kwargs: Any
+    ) -> AsyncGenerator[dict[str, Any], None]:
+        assert planner_setup.on_tool_finished is not None
+        planner_setup.on_tool_finished("canvas_create_quiz", None)
+        yield routed(STUB_AGENT.name)
+        raise RuntimeError("provider down")
+
+    service = _service()
+    service.add_message.side_effect = OSError("app database down")
+
+    await _stream(service, turn=failing_turn)
+
+    assert len(await _rows(analytics_session, "compose.tool_invoked")) == 1

@@ -13,20 +13,20 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sparkth.lib.analytics import Bucket, LoginsPoint, get_logins, ingest_event
+from sparkth.core.analytics.models import raw_events
+from sparkth.core.analytics.schemas.v1 import AssessmentSubmitted
+from sparkth.lib.analytics import AnalyticsEventSchema, Bucket, LoginMethod, LoginsPoint, UserLoggedIn, get_logins
 
 pytestmark = pytest.mark.pg
 
 
+async def _insert(session: AsyncSession, event: AnalyticsEventSchema, occurred_at: datetime) -> None:
+    await session.execute(raw_events.insert().values({**event.to_dict(), "occurred_at": occurred_at}))
+    await session.commit()
+
+
 async def _seed_login(session: AsyncSession, username: str, occurred_at: datetime, method: str = "password") -> None:
-    await ingest_event(
-        session,
-        "user.logged_in",
-        1,
-        {"method": method},
-        actor_id=username,
-        occurred_at=occurred_at,
-    )
+    await _insert(session, UserLoggedIn(actor_id=username, method=LoginMethod(method)), occurred_at)
 
 
 async def test_pg_logins_only_count_login_events(
@@ -34,14 +34,8 @@ async def test_pg_logins_only_count_login_events(
 ) -> None:
     await _seed_login(pg_analytics_session, "a", _at("2026-03-02"))
     # A non-login event on the same day must not be counted by the aggregate.
-    await ingest_event(
-        pg_analytics_session,
-        "assessment.submitted",
-        1,
-        {"learner_id": "x", "competency_id": "y", "score": 1.0, "passed": True},
-        actor_id="x",
-        occurred_at=_at("2026-03-02"),
-    )
+    event = AssessmentSubmitted(actor_id="x", learner_id="x", competency_id="y", score=1.0, passed=True)
+    await _insert(pg_analytics_session, event, _at("2026-03-02"))
     await pg_refresh()
 
     result = await get_logins(pg_analytics_session, date(2026, 3, 1), date(2026, 3, 31), Bucket.day)
