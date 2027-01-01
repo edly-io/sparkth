@@ -35,7 +35,7 @@ from sparkth.lib.audit.context import AuditSource, ai_audit_context
 from sparkth.lib.audit.events import AuditModelInfo
 from sparkth.lib.audit.exceptions import AuditCaptureError
 from sparkth.lib.i18n import gettext
-from sparkth.lib.llm import BaseChatProvider, to_langchain_messages
+from sparkth.lib.llm import BaseChatProvider, create_structured_reply_format, to_langchain_messages
 from sparkth.lib.log import get_logger
 from sparkth.lib.mcp.exceptions import ToolFailure
 from sparkth.lib.plugins import PluginConfigInvalidError, PluginNotConfiguredError
@@ -72,7 +72,6 @@ from sparkth.plugins.compose.planner.middleware import (
     keep_an_unreadable_structured_reply,
 )
 from sparkth.plugins.compose.planner.middleware.messages import with_calls
-from sparkth.plugins.compose.planner.structured_reply import create_structured_reply_format
 from sparkth.plugins.compose.planner.turn_activity import TurnActivity
 from sparkth.plugins.compose.planner.types import AgentProposedCall, NonStreamedReply, OnToolFinished
 from sparkth.plugins.compose.prompt import render_system_prompt

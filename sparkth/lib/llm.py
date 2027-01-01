@@ -35,6 +35,7 @@ from sparkth.llm.schemas import (
     ProviderInfo,
 )
 from sparkth.llm.service import LLMConfigService
+from sparkth.llm.structured_reply import create_structured_reply_format
 from sparkth.llm.tokenization import count_tokens, truncate_to_tokens
 
 __all__ = [
@@ -57,6 +58,7 @@ __all__ = [
     "ProviderCatalogResponse",
     "ProviderInfo",
     "count_tokens",
+    "create_structured_reply_format",
     "get_llm_service",
     "get_provider",
     "get_provider_catalog",
