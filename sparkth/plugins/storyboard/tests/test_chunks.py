@@ -19,6 +19,7 @@ from sparkth.plugins.storyboard.chunks import (
     get_settings_errors,
     get_shared_part_starts,
     get_unused_assignment_type_errors,
+    get_used_grading_or_none,
 )
 from sparkth.plugins.storyboard.enums import ChunkKind, ElementKind, FlagKind
 from sparkth.plugins.storyboard.lib.schemas import CourseOutline, CourseSettings, Instruction, StoryboardFlag
@@ -485,8 +486,13 @@ def test_an_assignment_type_no_subsection_is_graded_as_is_an_error_naming_what_t
 
     assert len(errors) == 1
     assert errors[0].startswith("Assignment type Participation grades no subsection.")
-    assert "Grade a subsection as Participation" in errors[0]
-    assert "critical flag that cites element 12.6" in errors[0]
+    assert errors[0] == (
+        "Assignment type Participation grades no subsection. Grade a subsection as Participation only when the "
+        "storyboard says that subsection is graded as Participation. Otherwise flag the grading line: raise a "
+        "critical flag that cites element 12.6 and asks the author which subsections Participation grades, or a "
+        "review-later flag that cites element 12.6 when Participation is not graded in the LMS, so it is left out "
+        "of the policy."
+    )
 
 
 def test_every_assignment_type_graded_or_no_grading_is_no_error() -> None:
@@ -499,13 +505,30 @@ def test_every_assignment_type_graded_or_no_grading_is_no_error() -> None:
     assert get_unused_assignment_type_errors(no_grading) == []
 
 
-@pytest.mark.parametrize("cited", ["12.6"])
-def test_only_a_critical_flag_on_the_grading_clears_an_unused_assignment_type(cited: str) -> None:
+def test_a_flag_of_either_severity_on_the_grading_clears_an_unused_assignment_type() -> None:
     unused = ["Homework", "Participation"]
-    asked = _create_graded_outline(unused, "Homework", [_create_critical_flag(cited)])
-    later = _create_graded_outline(unused, "Homework", [_create_critical_flag(cited, severity="review_later")])
+    asked = _create_graded_outline(unused, "Homework", [_create_critical_flag("12.6")])
+    later = _create_graded_outline(unused, "Homework", [_create_critical_flag("12.6", severity="review_later")])
     elsewhere = _create_graded_outline(unused, "Homework", [_create_critical_flag("12.4")])
+    unflagged = _create_graded_outline(unused, "Homework", [])
 
     assert get_unused_assignment_type_errors(asked) == []
-    assert len(get_unused_assignment_type_errors(later)) == 1
+    assert get_unused_assignment_type_errors(later) == []
     assert len(get_unused_assignment_type_errors(elsewhere)) == 1
+    assert len(get_unused_assignment_type_errors(unflagged)) == 1
+
+
+def test_the_policy_of_an_outline_leaves_out_the_assignment_types_no_subsection_uses() -> None:
+    cleared = _create_graded_outline(["Homework", "Participation"], "Homework", [_create_critical_flag("12.6")])
+    every_type_used = _create_graded_outline(["Homework"], "Homework", [])
+    no_grading = create_outline(create_outline_data())
+
+    policy = get_used_grading_or_none(cleared)
+
+    assert policy is not None
+    assert [(kind.name.value, kind.weight.value) for kind in policy.assignment_types] == [("Homework", 10)]
+    assert cleared.grading is not None
+    assert len(cleared.grading.assignment_types) == 2  # the outline itself is unchanged
+    assert every_type_used.grading is not None
+    assert get_used_grading_or_none(every_type_used) == every_type_used.grading  # positive control: nothing dropped
+    assert get_used_grading_or_none(no_grading) is None

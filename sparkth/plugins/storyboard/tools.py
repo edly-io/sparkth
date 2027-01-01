@@ -49,6 +49,7 @@ from sparkth.plugins.storyboard.chunks import (
     get_settings_errors,
     get_shared_part_starts,
     get_unused_assignment_type_errors,
+    get_used_grading_or_none,
 )
 from sparkth.plugins.storyboard.constants import (
     BUILD_STALE_REFUSAL,
@@ -63,6 +64,7 @@ from sparkth.plugins.storyboard.enums import (
     AppliedChangeStatus,
     ChangeSetKind,
     ChangeSetStatus,
+    ChunkStatus,
     CourseNodeKind,
     FlagSeverity,
 )
@@ -1113,29 +1115,62 @@ def _get_chunk_changes(
 
     Returns:
         The course details change when the settings set any detail; or the module's section, subsections, units and
-        components, then the grading policy when the module is the last.
+        components, then the grading policy when the module is the last. The policy leaves out an assignment type that
+        no subsection is graded as.
     """
     if index == 0:
         details = get_course_details_change_or_none(outline, storyboards)
         return [] if details is None else [details]
     changes = get_section_changes(outline, len(outline.sections) - 1, storyboards, flags)
-    grading = get_grading_change_or_none(outline, storyboards) if is_last else None
+    grading = None
+    if is_last:
+        used = outline.model_copy(update={"grading": get_used_grading_or_none(outline)})
+        grading = get_grading_change_or_none(used, storyboards)
     return changes if grading is None else [*changes, grading]
 
 
-def _get_not_writable_failure(part: str) -> ToolFailure:
-    """Get the failure that says a part was being written when an earlier call stopped.
+def _get_build_stale_refusal(course: StoryboardCourse) -> str:
+    """Get the refusal that says the storyboards changed while the course was built, naming the course.
+
+    Args:
+        course: The course being built.
+
+    Returns:
+        The refusal.
+    """
+    return BUILD_STALE_REFUSAL.format(course_key=course.course_key, url=course.url)
+
+
+def _get_not_writable_failure(part: str, course: StoryboardCourse) -> ToolFailure:
+    """Get the failure that says a part was being written when an earlier call stopped, naming the course.
 
     Args:
         part: The part, such as "Module 3".
+        course: The course being built.
 
     Returns:
         The failure.
     """
     return ToolFailure(
         f"{part} was being written when an earlier call stopped, so parts of it may already be in Studio. It is not "
-        "written again: tell the author to check it in Studio."
+        "written again: tell the author to check it in Studio. The rest of the course cannot be built in this run. "
+        f"End with problem, course_key and studio_url. The course is {course.course_key}: {course.url}"
     )
+
+
+def _raise_if_a_chunk_is_writing(change_set: StoryboardChangeSet, course: StoryboardCourse) -> None:
+    """Refuse when an earlier call stopped while it wrote a chunk, before any work is done.
+
+    Args:
+        change_set: The building change set.
+        course: The course being built.
+
+    Raises:
+        ToolFailure: When a chunk is being written; it may hold blocks in Studio, so no later part is built.
+    """
+    for index, chunk in enumerate(get_chunks(change_set)):
+        if chunk.status == ChunkStatus.WRITING:
+            raise _get_not_writable_failure(_get_part_name(index), course)
 
 
 async def _apply_chunk_changes(
@@ -1171,7 +1206,7 @@ async def _apply_chunk_changes(
         await set_chunk_writing_or_raise(change_set, index, session)
     except ChunkNotWritable as error:
         logger.warning("Chunk %s of change set %s is not writable: %s", index, change_set.id, error)
-        raise _get_not_writable_failure(part) from error
+        raise _get_not_writable_failure(part, course) from error
     if not changes:
         return []
     files = await _get_course_files(changes, read)
@@ -1241,7 +1276,7 @@ async def _write_chunk(
         ToolFailure: When the storyboards changed, the chunk has an error, or it cannot be written.
     """
     read = await _get_storyboards_or_raise([revision["document_id"] for revision in change_set.revisions], session)
-    await _raise_if_stale(change_set, read, BUILD_STALE_REFUSAL, session)
+    await _raise_if_stale(change_set, read, _get_build_stale_refusal(course), session)
     storyboards = [item.storyboard for item in read]
     outline = CourseOutline.model_validate(change_set.outline)
     writer = await _get_outline_writer_or_raise(outline.writer)
@@ -1251,7 +1286,7 @@ async def _write_chunk(
     report = _get_chunk_report_or_raise(composition, ranges, index, is_last, storyboards, writer)
     critical = [flag for flag in composition.flags if flag.severity == FlagSeverity.CRITICAL]
     if critical:
-        await _keep_chunk_waiting(change_set, index, critical, session)
+        await _keep_chunk_waiting(change_set, course, index, critical, session)
         return _get_waiting_reply(_get_part_name(index), critical)
     flags = [*composition.flags, *report.flags]
     changes = _get_chunk_changes(index, is_last, composition.outline, storyboards, flags)
@@ -1270,12 +1305,17 @@ async def _write_chunk(
 
 
 async def _keep_chunk_waiting(
-    change_set: StoryboardChangeSet, index: int, critical: Sequence[StoryboardFlag], session: AsyncSession
+    change_set: StoryboardChangeSet,
+    course: StoryboardCourse,
+    index: int,
+    critical: Sequence[StoryboardFlag],
+    session: AsyncSession,
 ) -> None:
     """Keep the critical flags a chunk waits on, refusing a chunk that was being written.
 
     Args:
         change_set: The building change set.
+        course: The course being built.
         index: The position of the chunk.
         critical: The critical flags of the chunk.
         session: The database session.
@@ -1287,7 +1327,7 @@ async def _keep_chunk_waiting(
         await set_chunk_waiting(change_set, index, critical, session)
     except ChunkNotWritable as error:
         logger.warning("Chunk %s of change set %s cannot wait: %s", index, change_set.id, error)
-        raise _get_not_writable_failure(_get_part_name(index)) from error
+        raise _get_not_writable_failure(_get_part_name(index), course) from error
 
 
 async def storyboard_write_course_settings(change_set_id: int, outline: CourseSettingsOutline) -> str:
@@ -1302,6 +1342,7 @@ async def storyboard_write_course_settings(change_set_id: int, outline: CourseSe
     """
     async with session_scope() as session:
         change_set, course = await _get_building_change_set_or_raise(change_set_id, current_user_id(), session)
+        _raise_if_a_chunk_is_writing(change_set, course)
         if get_next_chunk_index_or_none(change_set) != 0:
             raise ToolFailure("The course settings are already written.")
         return await _write_chunk(change_set, course, 0, partial(_create_settings_composition, outline), session)
@@ -1321,6 +1362,7 @@ async def storyboard_write_module(
     """
     async with session_scope() as session:
         change_set, course = await _get_building_change_set_or_raise(change_set_id, current_user_id(), session)
+        _raise_if_a_chunk_is_writing(change_set, course)
         index = _get_module_index_or_raise(change_set, module_number, module_count)
         return await _write_chunk(change_set, course, index, partial(_create_module_composition, outline), session)
 
@@ -1336,12 +1378,13 @@ async def storyboard_read_module(change_set_id: int) -> str:
         change_set, course = await _get_building_change_set_or_raise(
             change_set_id, current_user_id(), session, _BUILT_STATUSES
         )
+        _raise_if_a_chunk_is_writing(change_set, course)
         index = get_next_chunk_index_or_none(change_set)
         if index is None:
             return _get_built_reply(change_set, course)
         ids = [revision["document_id"] for revision in change_set.revisions]
         read = await _get_storyboards_or_raise(ids, session)
-        await _raise_if_stale(change_set, read, BUILD_STALE_REFUSAL, session)
+        await _raise_if_stale(change_set, read, _get_build_stale_refusal(course), session)
         ranges = get_chunk_ranges(get_chunks(change_set), change_set.shared_parts, [item.storyboard for item in read])
         return _get_part_text(
             change_set, index, ranges, f"The course {course.course_key} is being built: {index} parts written."

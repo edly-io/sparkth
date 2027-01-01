@@ -24,7 +24,7 @@ from sparkth.plugins.storyboard.enums import (
     ElementKind,
 )
 from sparkth.plugins.storyboard.exceptions import ChangeSetNotApplicable
-from sparkth.plugins.storyboard.lib.schemas import StoryboardResult
+from sparkth.plugins.storyboard.lib.schemas import ResolvedGradingPolicy, StoryboardResult
 from sparkth.plugins.storyboard.models import StoryboardChangeSet, StoryboardCourse
 from sparkth.plugins.storyboard.schemas import CoursePlan, CourseSettingsOutline, ModuleOutline
 from sparkth.plugins.storyboard.tests.helpers import (
@@ -625,6 +625,32 @@ async def test_a_module_left_writing_by_a_stopped_call_is_not_written_again(
     assert len(course_writer.applied) == 1
 
 
+async def test_a_chunk_left_writing_is_refused_before_any_tool_does_its_work(
+    session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
+) -> None:
+    """Reading and both write tools refuse at once, naming the course, even when the storyboards changed since."""
+    document_id, change_set_id = await _write_the_settings(session, source)
+    change_set = await _get_saved_change_set(change_set_id, session)
+    await set_chunk_writing_or_raise(change_set, 1, session)
+    source.revision = "rev-2"  # the writing refusal comes before the storyboards are read, so not the stale one
+    calls = (
+        storyboard_read_module(change_set_id),
+        storyboard_write_module(change_set_id, 1, 2, _create_module(document_id)),
+        storyboard_write_course_settings(change_set_id, _create_settings(document_id)),
+    )
+
+    for call in calls:
+        with pytest.raises(ToolFailure) as raised:
+            await call
+        assert "Module 1 was being written when an earlier call stopped" in str(raised.value)
+        assert "course-v1:Edly+P101+2026" in str(raised.value)
+        assert "https://studio.example/course-v1:Edly+P101+2026" in str(raised.value)
+        assert "changed while the course was built" not in str(raised.value)
+
+    assert len(course_writer.applied) == 1
+    assert (await _get_saved_change_set(change_set_id, session)).status == ChangeSetStatus.BUILDING
+
+
 async def test_a_module_whose_every_change_failed_with_nothing_created_can_be_written_again(
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
@@ -827,6 +853,8 @@ async def test_a_storyboard_changed_between_modules_stops_the_build(
 
     assert "The storyboards changed while the course was built" in str(raised.value)
     assert "End with problem, course_key and studio_url." in str(raised.value)
+    assert "course-v1:Edly+P101+2026" in str(raised.value)
+    assert "https://studio.example/course-v1:Edly+P101+2026" in str(raised.value)
     assert len(course_writer.applied) == 2
     change_set = await _get_saved_change_set(change_set_id, session)
     assert change_set.status == ChangeSetStatus.STALE
@@ -878,6 +906,8 @@ async def test_reading_a_module_after_the_storyboards_changed_marks_the_change_s
         await storyboard_read_module(change_set_id)
 
     assert "The storyboards changed while the course was built" in str(raised.value)
+    assert "course-v1:Edly+P101+2026" in str(raised.value)
+    assert "https://studio.example/course-v1:Edly+P101+2026" in str(raised.value)
     assert (await _get_saved_change_set(change_set_id, session)).status == ChangeSetStatus.STALE
 
 
@@ -1017,28 +1047,85 @@ async def test_a_critical_flag_on_the_grading_holds_the_last_module_and_keeps_th
     assert change_set.status == ChangeSetStatus.BUILDING
 
 
-async def test_a_review_later_flag_does_not_clear_an_unused_assignment_type(
-    session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
-) -> None:
-    """Only a critical flag holds the grading: a flag the author reads later leaves the error in place."""
+async def _write_up_to_the_last_module_with_participation(session: AsyncSession, source: StubSource) -> tuple[int, int]:
+    """Write the settings, which add Participation to the grading, and module 1; get the document and change set ids."""
     document_id, change_set_id = await _start_building_the_chunked_course(session, source)
     await storyboard_write_course_settings(
         change_set_id, _create_settings(document_id, _use_participation(document_id))
     )
     await storyboard_write_module(change_set_id, 1, 2, _create_module(document_id))
-    later = {
-        "kind": "missing",
-        "severity": "review_later",
-        "message": "Participation is not used.",
+    return document_id, change_set_id
+
+
+def _create_participation_flag(document_id: int, severity: str) -> dict[str, Any]:
+    """Create the data of a flag of the given severity about Participation, cited from the grading line."""
+    return {
+        "kind": "missing" if severity == "review_later" else "conflict",
+        "severity": severity,
+        "message": "Participation grades no subsection.",
         "references": [create_reference_data(f"{document_id}.2")],
     }
+
+
+def _get_grading_change(course_writer: StubCourseWriter, call: int) -> ResolvedGradingPolicy:
+    """Get the grading policy the course writer was given in its call, counting from 0."""
+    grading = next(change.grading for change in course_writer.applied[call][1] if change.node_key == "grading_policy")
+    assert grading is not None
+    return grading
+
+
+async def test_a_review_later_flag_on_the_grading_clears_an_unused_assignment_type_and_leaves_it_out_of_the_policy(
+    session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
+) -> None:
+    """RC17: the last module is written, the policy keeps Homework as written, and no count of 0 is ever sent."""
+    document_id, change_set_id = await _write_up_to_the_last_module_with_participation(session, source)
+    data = {**create_module_data(document_id, 2), "flags": [_create_participation_flag(document_id, "review_later")]}
+
+    reply = await storyboard_write_module(change_set_id, 2, 2, _create_module(document_id, 2, data))
+
+    assert reply.startswith("The course is built.")
+    assert "section-2" in _get_node_keys(course_writer, 2)
+    grading = _get_grading_change(course_writer, 2)
+    assert [(kind.name, kind.weight, kind.graded_count) for kind in grading.assignment_types] == [("Homework", 80, 1)]
+    assert StoryboardResult.model_validate_json(reply.split("\n", 1)[1]).review_later_count == 1
+
+
+async def test_a_critical_flag_on_the_grading_holds_the_module_until_a_review_later_flag_answers_it(
+    session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
+) -> None:
+    """The critical flag pauses the module, and the same module written with a review-later flag finishes the build."""
+    document_id, change_set_id = await _write_up_to_the_last_module_with_participation(session, source)
+    asked = {**create_module_data(document_id, 2), "flags": [_create_participation_flag(document_id, "critical")]}
+    answered = {
+        **create_module_data(document_id, 2),
+        "flags": [_create_participation_flag(document_id, "review_later")],
+    }
+
+    waiting = await storyboard_write_module(change_set_id, 2, 2, _create_module(document_id, 2, asked))
+    assert waiting.startswith("Nothing was written: Module 2 waits for the author's answers.")
+    assert len(course_writer.applied) == 2
+    done = await storyboard_write_module(change_set_id, 2, 2, _create_module(document_id, 2, answered))
+
+    assert done.startswith("The course is built.")
+    assert [kind.name for kind in _get_grading_change(course_writer, 2).assignment_types] == ["Homework"]
+    change_set = await _get_saved_change_set(change_set_id, session)
+    assert change_set.chunks[2]["critical_flags"] == []
+
+
+async def test_a_flag_that_cites_another_element_leaves_the_unused_assignment_type_an_error(
+    session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
+) -> None:
+    """A flag clears the error only when it cites the grading element that names the type."""
+    document_id, change_set_id = await _write_up_to_the_last_module_with_participation(session, source)
+    elsewhere = _create_participation_flag(document_id, "review_later")
+    elsewhere["references"] = [create_reference_data(f"{document_id}.9")]
 
     with pytest.raises(ToolFailure) as raised:
         await storyboard_write_module(
             change_set_id,
             2,
             2,
-            _create_module(document_id, 2, {**create_module_data(document_id, 2), "flags": [later]}),
+            _create_module(document_id, 2, {**create_module_data(document_id, 2), "flags": [elsewhere]}),
         )
 
     assert "Assignment type Participation grades no subsection." in str(raised.value)

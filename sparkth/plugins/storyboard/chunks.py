@@ -11,8 +11,8 @@ from collections.abc import Mapping, Sequence
 from itertools import pairwise
 
 from sparkth.lib.log import get_logger
-from sparkth.plugins.storyboard.enums import ChunkKind, FlagSeverity
-from sparkth.plugins.storyboard.lib.schemas import CourseOutline, CourseSettings, ElementReference
+from sparkth.plugins.storyboard.enums import ChunkKind
+from sparkth.plugins.storyboard.lib.schemas import CourseOutline, CourseSettings, ElementReference, GradingPolicy
 from sparkth.plugins.storyboard.lib.types import Storyboard, StoryboardElement
 from sparkth.plugins.storyboard.references import get_elements_by_id, get_normalised_text, get_reference_text
 from sparkth.plugins.storyboard.schemas import CourseChunk, CoursePlan, CourseSettingsOutline, ModuleOutline
@@ -272,43 +272,72 @@ def get_settings_errors(
     return [f"Keep the course title as {kept} element {title.element_id}: the course was created with it."]
 
 
-def get_unused_assignment_type_errors(outline: CourseOutline) -> list[str]:
-    """Get an error for each assignment type of the grading policy that no subsection of the outline is graded as.
-
-    Studio refuses a grading policy that asks for none of a type's subsections. A critical flag that cites the element
-    of the type's name or weight holds the grading for the author's answer, so it clears the error.
+def _get_graded_type_names(outline: CourseOutline) -> set[str]:
+    """Get the names of the assignment types that a subsection of the outline is graded as.
 
     Args:
         outline: The outline composed from every part of the course.
 
     Returns:
-        One error for each unused assignment type that no critical flag cites; empty when the outline has no grading.
+        The names, each once.
     """
-    if outline.grading is None:
-        return []
-    graded = {
+    return {
         subsection.graded_as.value
         for section in outline.sections
         for subsection in section.subsections
         if subsection.graded_as is not None
     }
-    asked = {
-        reference.element_id
-        for flag in outline.flags
-        if flag.severity == FlagSeverity.CRITICAL
-        for reference in flag.references
-    }
+
+
+def get_unused_assignment_type_errors(outline: CourseOutline) -> list[str]:
+    """Get an error for each assignment type of the grading policy that no subsection of the outline is graded as.
+
+    Studio refuses a grading policy that asks for none of a type's subsections. A flag of either severity that cites
+    the element of the type's name or weight clears the error: a critical flag holds the grading for the author's
+    answer, and a review-later flag leaves the type out of the policy.
+
+    Args:
+        outline: The outline composed from every part of the course.
+
+    Returns:
+        One error for each unused assignment type that no flag cites; empty when the outline has no grading.
+    """
+    if outline.grading is None:
+        return []
+    graded = _get_graded_type_names(outline)
+    asked = {reference.element_id for flag in outline.flags for reference in flag.references}
     errors: list[str] = []
     for assignment_type in outline.grading.assignment_types:
         name = assignment_type.name
         if name.value in graded or {name.source.element_id, assignment_type.weight.source.element_id} & asked:
             continue
+        element_id = name.source.element_id
         errors.append(
-            f"Assignment type {name.value} grades no subsection. Grade a subsection as {name.value}, or raise a "
-            f"critical flag that cites element {name.source.element_id} and asks the author which subsections "
-            f"{name.value} grades: the module then waits for the answer."
+            f"Assignment type {name.value} grades no subsection. Grade a subsection as {name.value} only when the "
+            f"storyboard says that subsection is graded as {name.value}. Otherwise flag the grading line: raise a "
+            f"critical flag that cites element {element_id} and asks the author which subsections {name.value} "
+            f"grades, or a review-later flag that cites element {element_id} when {name.value} is not graded in the "
+            "LMS, so it is left out of the policy."
         )
     return errors
+
+
+def get_used_grading_or_none(outline: CourseOutline) -> GradingPolicy | None:
+    """Get the outline's grading policy without the assignment types that no subsection is graded as.
+
+    Every other assignment type and the cutoffs stay as written.
+
+    Args:
+        outline: The outline composed from every part of the course.
+
+    Returns:
+        The policy, or None when the outline has no grading.
+    """
+    if outline.grading is None:
+        return None
+    graded = _get_graded_type_names(outline)
+    used = [kind for kind in outline.grading.assignment_types if kind.name.value in graded]
+    return outline.grading.model_copy(update={"assignment_types": used})
 
 
 def create_outline_with_settings(outline: CourseOutline, settings: CourseSettingsOutline) -> CourseOutline:
