@@ -21,11 +21,10 @@ import { GroupMembers } from "@/core/permissions/components/ui/GroupMembers";
 import { GroupRoles } from "@/core/permissions/components/ui/GroupRoles";
 import { AuditHistory } from "@/core/permissions/components/ui/AuditHistory";
 import { GROUP_TABS } from "@/core/permissions/constants";
-import { useLoadById } from "@/core/permissions/hooks";
+import { useGroupAccess, useLoadById } from "@/core/permissions/hooks";
 import { GROUPS_PATH, getAssignRoleToGroupPath, getGroupPath } from "@/core/permissions/paths";
 import type { GroupTab, GroupUpdate } from "@/core/permissions/types";
 import { useIdParam } from "@/lib/navigation/hooks";
-import { usePermissionChecks } from "@/lib/permissions/hooks";
 
 /**
  * A group's page: the group named by `id` in the address, open on the tab named by `tab`, else on
@@ -50,26 +49,15 @@ function GroupDetails({ groupId, firstTab }: { groupId: number | null; firstTab:
   const [addingMembers, setAddingMembers] = useState(false);
   const [membersReloadKey, setMembersReloadKey] = useState(0);
   const [tab, setTab] = useState(firstTab);
-  const groupScope = { scope: "group", scopeObjectId: String(groupId) };
-  const [
+  const {
     canEdit,
     canDelete,
     canRemoveMembers,
     canAddMembers,
-    canReadUsers,
     canRevokeRoles,
     canAssignRoles,
     canReadHistory,
-  ] = usePermissionChecks(groupId === null ? null : token, [
-    { permission: "group.update", ...groupScope },
-    { permission: "group.delete", ...groupScope },
-    { permission: "group.member.remove", ...groupScope },
-    { permission: "group.member.add", ...groupScope },
-    { permission: "user.read", scope: "user" },
-    { permission: "role.revoke", scope: "role" },
-    { permission: "role.assign", scope: "role" },
-    { permission: "audit.read", scope: "global" },
-  ]).map((access) => access === "allowed");
+  } = useGroupAccess(groupId === null ? null : token, groupId);
 
   switch (state.status) {
     case "missing":
@@ -162,7 +150,7 @@ function GroupDetails({ groupId, firstTab }: { groupId: number | null; firstTab:
         <TabsContent value="members" className="space-y-4">
           <div className="flex items-center justify-between gap-4">
             <p className="text-sm text-muted-foreground">{t("members.intro")}</p>
-            {canAddMembers && canReadUsers && (
+            {canAddMembers && (
               <Button size="sm" className="shrink-0" onClick={() => setAddingMembers(true)}>
                 <UserPlus className="mr-1 h-4 w-4" aria-hidden="true" />
                 {t("members.add.button")}
@@ -183,8 +171,7 @@ function GroupDetails({ groupId, firstTab }: { groupId: number | null; firstTab:
         <TabsContent value="roles" className="space-y-4">
           <div className="flex items-center justify-between gap-4">
             <p className="text-sm text-muted-foreground">{t("roles.intro")}</p>
-            {/* The Assign role page needs `user.read` too, as it searches users. */}
-            {canAssignRoles && canReadUsers && (
+            {canAssignRoles && (
               <Button asChild size="sm" className="shrink-0">
                 <Link href={getAssignRoleToGroupPath(group.id)}>
                   <UserPlus className="mr-1 h-4 w-4" aria-hidden="true" />
