@@ -578,7 +578,7 @@ def _get_user_or_group_role_assignment_summary(row: Row[Any]) -> UserRoleAssignm
     Returns:
         A group role grant when the row names a group, else a user role grant.
     """
-    assignment_summary: dict[str, Any] = {
+    summary_fields: dict[str, Any] = {
         "id": row.id,
         "assignee_id": row.assignee_id,
         "assignee_name": row.assignee_name,
@@ -591,8 +591,8 @@ def _get_user_or_group_role_assignment_summary(row: Row[Any]) -> UserRoleAssignm
         "assigned_at": row.assigned_at,
     }
     if row.group_id is None:
-        return UserRoleAssignmentSummary(**assignment_summary)
-    return GroupRoleAssignmentSummary(**assignment_summary, group_id=row.group_id, group_name=row.group_name)
+        return UserRoleAssignmentSummary(**summary_fields)
+    return GroupRoleAssignmentSummary(**summary_fields, group_id=row.group_id, group_name=row.group_name)
 
 
 async def get_paginated_user_role_assignments(
