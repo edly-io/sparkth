@@ -260,7 +260,7 @@ def test_the_author_reads_what_each_phase_of_the_work_is() -> None:
         "Planning the course settings…",
         "Planning the first module…",
         "Planning the next module…",
-        "Module {module_number} of {module_count} is in the course. Planning the next…",
+        "Module {module_number} of {module_count} is checked. Working on what comes next…",
     ]
 
 
@@ -542,6 +542,25 @@ def test_the_steps_place_only_a_modules_own_elements_and_cite_shared_parts() -> 
         "Fix every error it returns, and write the module again. Sparkth writes a module to the course as soon as it "
         "passes."
     ) in steps
+
+
+def test_the_steps_ask_for_every_element_of_a_part_and_of_the_shared_parts_to_be_read_before_writing() -> None:
+    """FC6, FC9: an answer key at the end of the storyboard is read before a module's problems are written."""
+    steps = _get_steps()
+
+    assert (
+        "the flags of the front matter. Read every element of the front matter before you write them. "
+        "Fix every error it returns, and write them again."
+    ) in steps
+    assert "- Read every element of the part and of the shared parts before you write it." in steps
+
+
+def test_the_prompt_puts_the_chosen_writer_in_the_plan() -> None:
+    """The writer is chosen in the course plan; no outline the agent writes has a `writer`."""
+    prompt = _get_prompt()
+
+    assert "Put the chosen writer's name in the plan's `writer`." in prompt
+    assert "the outline's `writer`" not in prompt
 
 
 def test_the_steps_end_with_critical_questions_when_a_part_waits() -> None:

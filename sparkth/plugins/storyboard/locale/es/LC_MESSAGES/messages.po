@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sparkth 0.3.1\n"
 "Report-Msgid-Bugs-To: https://github.com/edly-io/sparkth/issues\n"
-"POT-Creation-Date: 2027-01-01 15:38+0500\n"
+"POT-Creation-Date: 2027-01-01 16:03+0500\n"
 "PO-Revision-Date: 2026-12-30 12:53+0500\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -34,12 +34,12 @@ msgid "Build courses from approved storyboards"
 msgstr "Crea cursos a partir de guiones gráficos aprobados"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/storyboard/tools.py:1312
+#: sparkth/plugins/storyboard/tools.py:1303
 msgid "Reading your storyboards…"
 msgstr "Leyendo tus guiones gráficos…"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/storyboard/tools.py:1314
+#: sparkth/plugins/storyboard/tools.py:1305
 msgid ""
 "Planning the course from your storyboards… A long storyboard can take "
 "several minutes."
@@ -48,71 +48,71 @@ msgstr ""
 "largo puede tardar varios minutos."
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/storyboard/tools.py:1319
+#: sparkth/plugins/storyboard/tools.py:1310
 msgid "Checking the plan against your storyboards…"
 msgstr "Comprobando el plan con tus guiones gráficos…"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/storyboard/tools.py:1320
+#: sparkth/plugins/storyboard/tools.py:1311
 msgid "Preparing the preview…"
 msgstr "Preparando la vista previa…"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/storyboard/tools.py:1321
+#: sparkth/plugins/storyboard/tools.py:1312
 msgid "Fixing the plan…"
 msgstr "Corrigiendo el plan…"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/storyboard/tools.py:1326
+#: sparkth/plugins/storyboard/tools.py:1317
 msgid "Creating the course in your LMS…"
 msgstr "Creando el curso en tu LMS…"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/storyboard/tools.py:1327
+#: sparkth/plugins/storyboard/tools.py:1318
 msgid "Planning the course settings…"
 msgstr "Planificando la configuración del curso…"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/storyboard/tools.py:1331
+#: sparkth/plugins/storyboard/tools.py:1322
 msgid "Checking and writing the course settings…"
 msgstr "Comprobando y escribiendo la configuración del curso…"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/storyboard/tools.py:1332
+#: sparkth/plugins/storyboard/tools.py:1323
 msgid "Planning the first module…"
 msgstr "Planificando el primer módulo…"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/storyboard/tools.py:1333
+#: sparkth/plugins/storyboard/tools.py:1324
 msgid "Fixing the course settings…"
 msgstr "Corrigiendo la configuración del curso…"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/storyboard/tools.py:1337
+#: sparkth/plugins/storyboard/tools.py:1328
 msgid "Reading the next part of your storyboards…"
 msgstr "Leyendo la siguiente parte de tus guiones gráficos…"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/storyboard/tools.py:1338
+#: sparkth/plugins/storyboard/tools.py:1329
 msgid "Planning the next module…"
 msgstr "Planificando el siguiente módulo…"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/storyboard/tools.py:1342
+#: sparkth/plugins/storyboard/tools.py:1333
 #, python-brace-format
 msgid "Checking and writing module {module_number} of {module_count}…"
 msgstr "Comprobando y escribiendo el módulo {module_number} de {module_count}…"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/storyboard/tools.py:1343
+#: sparkth/plugins/storyboard/tools.py:1334
 #, python-brace-format
 msgid ""
-"Module {module_number} of {module_count} is in the course. Planning the "
-"next…"
-msgstr "El módulo {module_number} de {module_count} ya está en el curso. Planificando el siguiente…"
+"Module {module_number} of {module_count} is checked. Working on what "
+"comes next…"
+msgstr "El módulo {module_number} de {module_count} está comprobado. Trabajando en lo siguiente…"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
-#: sparkth/plugins/storyboard/tools.py:1344
+#: sparkth/plugins/storyboard/tools.py:1335
 #, python-brace-format
 msgid "Fixing module {module_number} of {module_count}…"
 msgstr "Corrigiendo el módulo {module_number} de {module_count}…"

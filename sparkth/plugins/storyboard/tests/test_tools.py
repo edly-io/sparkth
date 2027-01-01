@@ -21,10 +21,9 @@ from sparkth.plugins.storyboard.lib.exceptions import (
 from sparkth.plugins.storyboard.lib.types import StoryboardElement, TextRun
 from sparkth.plugins.storyboard.listing import get_element_listing_lines
 from sparkth.plugins.storyboard.models import StoryboardChangeSet, StoryboardCourse
-from sparkth.plugins.storyboard.schemas import CoursePlan, CourseSettingsOutline, ModuleOutline
+from sparkth.plugins.storyboard.schemas import CourseSettingsOutline, ModuleOutline
 from sparkth.plugins.storyboard.tests.helpers import (
     EMPTY_READER_NAME,
-    IDENTITY,
     TOOLS_READER_LABEL,
     TOOLS_READER_NAME,
     TOOLS_WRITER_LABEL,
@@ -37,12 +36,12 @@ from sparkth.plugins.storyboard.tests.helpers import (
     create_chunked_elements,
     create_element,
     create_module_data,
-    create_plan,
-    create_plan_data,
     create_settings_outline_data,
     create_stored_change_set,
     create_storyboard,
     create_stub_reader,
+    create_tools_change_set_id,
+    create_tools_plan,
     register_stub_reader,
 )
 from sparkth.plugins.storyboard.tools import (
@@ -56,37 +55,6 @@ from sparkth.plugins.storyboard.tools import (
 )
 
 pytestmark = pytest.mark.usefixtures("default_user_roles")
-
-
-def create_checked_plan(document_id: int, **changes: object) -> CoursePlan:
-    """Create the plants plan of a document for the stub writer, with a course identity.
-
-    Args:
-        document_id: The attached document the plan cites; its module starts at the section title.
-        **changes: Fields that replace the plan's own.
-
-    Returns:
-        The plan.
-    """
-    data = create_plan_data(document_id)
-    data["writer"] = TOOLS_WRITER_NAME
-    data["identity"] = IDENTITY
-    data.update(changes)
-    return create_plan(data)
-
-
-async def create_checked_change_set(document_id: int, **changes: object) -> int:
-    """Plan the plants course of a document and get the id of the change set it saved.
-
-    Args:
-        document_id: The attached document the plan cites.
-        **changes: Fields that replace the plan's own.
-
-    Returns:
-        The change set's id.
-    """
-    reply = await storyboard_plan_course(create_checked_plan(document_id, **changes))
-    return int(reply.split()[2])
 
 
 def get_listing_lines(document_id: int, *extra_elements: StoryboardElement) -> list[str]:
@@ -134,7 +102,7 @@ async def test_reading_names_the_course_being_built_from_the_same_storyboards(
 ) -> None:
     """A run that stopped reads the change set to go on with, after the writers, and only for the same storyboards."""
     first = await attach_storyboard(session)
-    change_set_id = await create_checked_change_set(first)
+    change_set_id = await create_tools_change_set_id(first)
     note = f"A course is being built from these storyboards: change set {change_set_id}. "
     assert note not in await storyboard_read_documents([first])  # positive control: a plan is not a course being built
     await storyboard_create_course(change_set_id)
@@ -312,11 +280,11 @@ async def test_planning_for_an_lms_without_a_usable_writer_names_the_supported_l
 ) -> None:
     """A plan for an LMS no writer builds in is refused with the LMSs that can be used; no change set is saved."""
     document_id = await attach_storyboard(session)
-    assert "saved" in await storyboard_plan_course(create_checked_plan(document_id))  # positive control
+    assert "saved" in await storyboard_plan_course(create_tools_plan(document_id))  # positive control
     saved = len((await session.exec(select(StoryboardChangeSet))).all())
 
     with pytest.raises(ToolFailure) as raised:
-        await storyboard_plan_course(create_checked_plan(document_id, writer="stub-tools-moodle"))
+        await storyboard_plan_course(create_tools_plan(document_id, writer="stub-tools-moodle"))
     assert "can't be built in stub-tools-moodle" in str(raised.value)
 
     assert TOOLS_WRITER_LABEL in str(raised.value)
@@ -330,9 +298,9 @@ async def test_planning_keeps_the_time_zone_the_turn_names(session: AsyncSession
     document_id = await attach_storyboard(session)
     bind_user_time_zone("Asia/Karachi")
 
-    await storyboard_plan_course(create_checked_plan(document_id))  # positive control: the turn's zone is kept
+    await storyboard_plan_course(create_tools_plan(document_id))  # positive control: the turn's zone is kept
     bind_user_time_zone(None)
-    await storyboard_plan_course(create_checked_plan(document_id))
+    await storyboard_plan_course(create_tools_plan(document_id))
 
     stored = (await session.exec(select(StoryboardChangeSet).order_by(StoryboardChangeSet.id))).all()  # type: ignore[arg-type]
     assert [change_set.outline["author_time_zone"] for change_set in stored] == ["Asia/Karachi", None]
@@ -358,7 +326,7 @@ async def test_a_refused_course_run_is_reported_and_the_change_set_stays_propose
 ) -> None:
     """The LMS refusing the run is told to the agent, nothing is written, and the plan can be created again."""
     document_id = await attach_storyboard(session)
-    change_set_id = await create_checked_change_set(document_id)
+    change_set_id = await create_tools_change_set_id(document_id)
     course_writer.refusal = CourseNotCreated("The run already exists.")
 
     with pytest.raises(ToolFailure) as raised:
@@ -380,7 +348,7 @@ async def test_a_course_visible_to_learners_is_never_written_to(
 ) -> None:
     """A writer that reports the course as visible is stopped before any change is applied or recorded."""
     document_id = await attach_storyboard(session)
-    change_set_id = await create_checked_change_set(document_id)
+    change_set_id = await create_tools_change_set_id(document_id)
     course_writer.hidden = False
 
     with pytest.raises(ToolFailure) as raised:
@@ -400,7 +368,7 @@ async def test_a_writer_the_author_switched_off_after_the_plan_creates_nothing(
     document_id = await attach_storyboard(session)
     user_id = current_user_id()
     plugin_row = await create_plugin(session, TOOLS_WRITER_NAME)
-    change_set_id = await create_checked_change_set(document_id)
+    change_set_id = await create_tools_change_set_id(document_id)
     session.add(UserPluginPreference(user_id=user_id, plugin_id=cast(int, plugin_row.id), enabled=False))
     await session.commit()
 
@@ -416,7 +384,7 @@ async def test_another_users_change_set_cannot_be_created(session: AsyncSession)
     """A change set of another author reads as missing, and is created for its owner."""
     document_id = await attach_storyboard(session)
     owner_id = current_user_id()
-    change_set_id = await create_checked_change_set(document_id)
+    change_set_id = await create_tools_change_set_id(document_id)
     other_id = cast(int, (await make_user(session, "other")).id)
     bind_current_user_id(other_id)
 
@@ -439,7 +407,7 @@ async def test_a_second_user_cannot_read_plan_or_create_from_another_users_story
     assert f"Document {document_id}" in await storyboard_read_documents(
         [document_id]
     )  # positive controls: the owner can
-    change_set_id = await create_checked_change_set(document_id)
+    change_set_id = await create_tools_change_set_id(document_id)
     other_id = cast(int, (await make_user(session, "other")).id)
     assert other_id != owner_id
     await grant_global_permission(session, other_id, PLUGIN_USE.name)
@@ -449,7 +417,7 @@ async def test_a_second_user_cannot_read_plan_or_create_from_another_users_story
         await storyboard_read_documents([document_id])
     assert "not an attached storyboard" in str(raised.value)
     with pytest.raises(ToolFailure) as raised:
-        await storyboard_plan_course(create_checked_plan(document_id))
+        await storyboard_plan_course(create_tools_plan(document_id))
     assert "not an attached storyboard" in str(raised.value)
     with pytest.raises(ToolFailure) as raised:
         await storyboard_create_course(change_set_id)
@@ -485,7 +453,7 @@ async def test_images_are_fetched_when_the_module_is_written_and_not_before(
     elements = list(create_chunked_elements(document_id))
     elements[5] = create_element(f"{prefix}6", kind=ElementKind.IMAGE, alt_text="A leaf", url="https://x/leaf")
     source.elements = tuple(elements)
-    change_set_id = await create_checked_change_set(
+    change_set_id = await create_tools_change_set_id(
         document_id, modules=[f"{prefix}3", f"{prefix}10"], shared_parts=[f"{prefix}17"]
     )
     await storyboard_create_course(change_set_id)

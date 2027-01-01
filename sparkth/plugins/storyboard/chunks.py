@@ -11,8 +11,14 @@ from collections.abc import Mapping, Sequence
 from itertools import pairwise
 
 from sparkth.lib.log import get_logger
-from sparkth.plugins.storyboard.enums import ChunkKind
-from sparkth.plugins.storyboard.lib.schemas import CourseOutline, CourseSettings, ElementReference, GradingPolicy
+from sparkth.plugins.storyboard.enums import ChunkKind, FlagKind, FlagSeverity
+from sparkth.plugins.storyboard.lib.schemas import (
+    CourseOutline,
+    CourseSettings,
+    ElementReference,
+    GradingPolicy,
+    StoryboardFlag,
+)
 from sparkth.plugins.storyboard.lib.types import Storyboard, StoryboardElement
 from sparkth.plugins.storyboard.references import get_elements_by_id, get_normalised_text, get_reference_text
 from sparkth.plugins.storyboard.schemas import CourseChunk, CoursePlan, CourseSettingsOutline, ModuleOutline
@@ -338,6 +344,37 @@ def get_used_grading_or_none(outline: CourseOutline) -> GradingPolicy | None:
     graded = _get_graded_type_names(outline)
     used = [kind for kind in outline.grading.assignment_types if kind.name.value in graded]
     return outline.grading.model_copy(update={"assignment_types": used})
+
+
+def create_unused_assignment_type_flags(outline: CourseOutline) -> list[StoryboardFlag]:
+    """Create a review-later flag for each assignment type that the grading policy leaves out.
+
+    A type is left out when no subsection of the outline is graded as it. Each flag names the type, its weight and
+    what the weights of the other types add up to, and cites the element of the type's name.
+
+    Args:
+        outline: The outline composed from every part of the course.
+
+    Returns:
+        One flag for each left-out type; empty when the outline has no grading or every type is used.
+    """
+    if outline.grading is None:
+        return []
+    graded = _get_graded_type_names(outline)
+    kept = sum(kind.weight.value for kind in outline.grading.assignment_types if kind.name.value in graded)
+    return [
+        StoryboardFlag(
+            kind=FlagKind.MISSING,
+            severity=FlagSeverity.REVIEW_LATER,
+            message=(
+                f"{kind.name.value} ({kind.weight.value:g}%) is not in Studio's grading policy: no subsection is "
+                f"graded as it. The graded types add up to {kept:g}%."
+            ),
+            references=[kind.name.source],
+        )
+        for kind in outline.grading.assignment_types
+        if kind.name.value not in graded
+    ]
 
 
 def create_outline_with_settings(outline: CourseOutline, settings: CourseSettingsOutline) -> CourseOutline:

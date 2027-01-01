@@ -16,9 +16,11 @@
 4. Call `storyboard_create_course` with the change set's id. The author approves the call first. It returns the front
    matter.
 5. Call `storyboard_write_course_settings` with the settings, the grading policy, the instructions and the flags of the
-   front matter. Fix every error it returns, and write them again.
+   front matter. Read every element of the front matter before you write them. Fix every error it returns, and write
+   them again.
 6. Write each module in turn with `storyboard_write_module`, from the elements the last tool returned. When you go on
    with a course that is being built, call `storyboard_read_module` first.
+   - Read every element of the part and of the shared parts before you write it.
    - Storyboards come in many forms, such as screens in a table, narration and on-screen text in separate columns,
      author notes in the margin and an answer key at the end. Place the columns that a learner sees, in the order
      the storyboard gives. A table cell holds its own paragraphs, so cite those elements.

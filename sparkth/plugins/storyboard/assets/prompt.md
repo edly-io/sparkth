@@ -63,7 +63,7 @@ Flag only what the author must act on.
 #### How to choose the LMS
 
 - Build the course only in the LMS the author names, using the course writers that `storyboard_read_documents` lists.
-  Put the chosen writer's name in the outline's `writer`.
+  Put the chosen writer's name in the plan's `writer`.
 - Never build the course in another LMS, and never switch LMS on your own.
 - When no LMS is named and exactly one writer is listed, use that writer.
 - When no LMS is named and several writers are listed, end with `supported_lms` so the author chooses.

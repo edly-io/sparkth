@@ -36,6 +36,7 @@ from sparkth.plugins.storyboard.lib.schemas import (
 from sparkth.plugins.storyboard.lib.types import CourseFile, CreatedCourse, Storyboard, StoryboardElement, TextRun
 from sparkth.plugins.storyboard.models import StoryboardChangeSet, StoryboardDocument
 from sparkth.plugins.storyboard.schemas import CoursePlan
+from sparkth.plugins.storyboard.tools import storyboard_plan_course
 
 COURSE_KEY = "course-v1:Edly+P101+2026"
 
@@ -720,6 +721,41 @@ def create_changes() -> list[CourseChange]:
         CourseChange(action=ChangeAction.ADD, node_key="c1", kind=CourseNodeKind.TEXT, parent_key="u1"),
         CourseChange(action=ChangeAction.ADD, node_key="c2", kind=CourseNodeKind.TEXT, parent_key="u1"),
     ]
+
+
+def create_tools_plan(document_id: int, **changes: Any) -> CoursePlan:
+    """Create the plants plan of a document for the stub writer, with a course identity.
+
+    Args:
+        document_id: The attached document the plan cites; its module starts at the section title.
+        **changes: Fields that replace the plan's own.
+
+    Returns:
+        The plan.
+    """
+    data = create_plan_data(document_id)
+    data["writer"] = TOOLS_WRITER_NAME
+    data["identity"] = IDENTITY
+    data.update(changes)
+    return create_plan(data)
+
+
+def get_saved_change_set_id(reply: str) -> int:
+    """Get the id of the change set a planning reply says it saved."""
+    return int(reply.split()[2])
+
+
+async def create_tools_change_set_id(document_id: int, **changes: Any) -> int:
+    """Plan the plants course of a document and get the id of the change set it saved.
+
+    Args:
+        document_id: The attached document the plan cites.
+        **changes: Fields that replace the plan's own.
+
+    Returns:
+        The change set's id.
+    """
+    return get_saved_change_set_id(await storyboard_plan_course(create_tools_plan(document_id, **changes)))
 
 
 def create_flags() -> list[StoryboardFlag]:

@@ -12,6 +12,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.lib.auth import current_user_id
 from sparkth.lib.mcp.exceptions import ToolFailure
 from sparkth.lib.rag import bind_readable_document_ids
+from sparkth.lib.time_zone import bind_user_time_zone
 from sparkth.plugins.storyboard.change_sets import set_chunk_writing_or_raise
 from sparkth.plugins.storyboard.constants import MISSING_COURSE_IDENTITY_REPLY
 from sparkth.plugins.storyboard.enums import (
@@ -26,11 +27,9 @@ from sparkth.plugins.storyboard.enums import (
 from sparkth.plugins.storyboard.exceptions import ChangeSetNotApplicable
 from sparkth.plugins.storyboard.lib.schemas import ResolvedGradingPolicy, StoryboardResult
 from sparkth.plugins.storyboard.models import StoryboardChangeSet, StoryboardCourse
-from sparkth.plugins.storyboard.schemas import CoursePlan, CourseSettingsOutline, ModuleOutline
+from sparkth.plugins.storyboard.schemas import CourseSettingsOutline, ModuleOutline
 from sparkth.plugins.storyboard.tests.helpers import (
     EMPTY_READER_NAME,
-    IDENTITY,
-    TOOLS_WRITER_NAME,
     StubCourseWriter,
     StubSource,
     attach_storyboard,
@@ -39,12 +38,13 @@ from sparkth.plugins.storyboard.tests.helpers import (
     create_cited_data,
     create_element,
     create_module_data,
-    create_plan,
-    create_plan_data,
     create_reference_data,
     create_settings_outline_data,
     create_stored_change_set,
     create_stub_reader,
+    create_tools_change_set_id,
+    create_tools_plan,
+    get_saved_change_set_id,
     register_stub_reader,
 )
 from sparkth.plugins.storyboard.tools import (
@@ -58,34 +58,12 @@ from sparkth.plugins.storyboard.tools import (
 pytestmark = [pytest.mark.usefixtures("default_user_roles", "stub_reader", "course_writer")]
 
 
-def _create_plan_of(document_id: int, **changes: Any) -> CoursePlan:
-    """Create the plants plan of a document for the stub writer, with a course identity.
-
-    Args:
-        document_id: The attached document the plan cites; its module starts at the section title.
-        **changes: Fields that replace the plan's own.
-
-    Returns:
-        The plan.
-    """
-    data = create_plan_data(document_id)
-    data["writer"] = TOOLS_WRITER_NAME
-    data["identity"] = IDENTITY
-    data.update(changes)
-    return create_plan(data)
-
-
 def _add_a_second_week(source: StubSource, document_id: int) -> None:
     """Make the storyboard the source returns hold a second section title (`.7`) and its text (`.8`)."""
     source.extra_elements = (
         create_element(f"{document_id}.7", "Week 2", ElementKind.HEADING, level=1),
         create_element(f"{document_id}.8", "Plants need water."),
     )
-
-
-def _get_change_set_id(reply: str) -> int:
-    """Get the id of the change set a planning reply says it saved."""
-    return int(reply.split()[2])
 
 
 async def _get_saved_change_set(change_set_id: int, session: AsyncSession) -> StoryboardChangeSet:
@@ -102,16 +80,16 @@ async def test_planning_saves_a_change_set_with_the_settings_chunk_and_one_chunk
     """The change set is proposed with the title cited, no change yet, and a chunk for the settings and each module."""
     document_id = await attach_storyboard(session)
     _add_a_second_week(source, document_id)
-    plan = _create_plan_of(document_id, modules=[f"{document_id}.2", f"{document_id}.7"])
+    plan = create_tools_plan(document_id, modules=[f"{document_id}.2", f"{document_id}.7"])
 
     reply = await storyboard_plan_course(plan)
 
     assert reply.splitlines()[0] == (
-        f"Change set {_get_change_set_id(reply)} saved: the course settings and 2 modules. "
+        f"Change set {get_saved_change_set_id(reply)} saved: the course settings and 2 modules. "
         "Call storyboard_create_course with it."
     )
     assert reply.splitlines()[1] == "No flags."
-    change_set = await _get_saved_change_set(_get_change_set_id(reply), session)
+    change_set = await _get_saved_change_set(get_saved_change_set_id(reply), session)
     assert (change_set.kind, change_set.status) == (ChangeSetKind.CREATE, ChangeSetStatus.PROPOSED)
     assert change_set.changes == []
     assert change_set.outline["sections"] == []
@@ -132,7 +110,7 @@ async def test_planning_shows_where_each_part_runs_so_a_shared_part_that_swallow
         create_element(f"{document_id}.7", "Answer key", ElementKind.HEADING, level=1),
         create_element(f"{document_id}.8", "1. Carbon dioxide"),
     )
-    plan = _create_plan_of(document_id, shared_parts=[f"{document_id}.5", f"{document_id}.7"])
+    plan = create_tools_plan(document_id, shared_parts=[f"{document_id}.5", f"{document_id}.7"])
 
     reply = await storyboard_plan_course(plan)
 
@@ -142,14 +120,14 @@ async def test_planning_shows_where_each_part_runs_so_a_shared_part_that_swallow
         f"Shared part 1: [{document_id}.5] to [{document_id}.6]",
         f"Shared part 2: [{document_id}.7] to [{document_id}.8]",
     ]
-    change_set = await _get_saved_change_set(_get_change_set_id(reply), session)
+    change_set = await _get_saved_change_set(get_saved_change_set_id(reply), session)
     assert change_set.shared_parts == [f"{document_id}.5", f"{document_id}.7"]
 
 
 async def test_planning_shows_a_shared_part_that_starts_before_the_first_module(session: AsyncSession) -> None:
     """A shared part that starts after the front matter and before the first module is shown apart from both."""
     document_id = await attach_storyboard(session)
-    plan = _create_plan_of(document_id, modules=[f"{document_id}.5"], shared_parts=[f"{document_id}.2"])
+    plan = create_tools_plan(document_id, modules=[f"{document_id}.5"], shared_parts=[f"{document_id}.2"])
 
     reply = await storyboard_plan_course(plan)
 
@@ -164,7 +142,7 @@ async def test_planning_says_when_the_first_module_leaves_no_front_matter(sessio
     """A first module that starts at the first element leaves no front matter, and the reply says so."""
     document_id = await attach_storyboard(session)
 
-    reply = await storyboard_plan_course(_create_plan_of(document_id, modules=[f"{document_id}.1"]))
+    reply = await storyboard_plan_course(create_tools_plan(document_id, modules=[f"{document_id}.1"]))
 
     assert reply.splitlines()[-2:] == ["Front matter: none", f"Module 1: [{document_id}.1] to [{document_id}.6]"]
 
@@ -176,9 +154,9 @@ async def test_planning_without_a_course_identity_asks_for_it_before_reading(
     document_id = await attach_storyboard(session)
     source.error = RuntimeError("The storyboard was read.")
     with pytest.raises(RuntimeError):  # positive control: with an identity, the storyboard is read
-        await storyboard_plan_course(_create_plan_of(document_id))
+        await storyboard_plan_course(create_tools_plan(document_id))
 
-    reply = await storyboard_plan_course(_create_plan_of(document_id, identity=None))
+    reply = await storyboard_plan_course(create_tools_plan(document_id, identity=None))
 
     assert reply == MISSING_COURSE_IDENTITY_REPLY
     assert (await session.exec(select(StoryboardChangeSet))).all() == []
@@ -187,9 +165,11 @@ async def test_planning_without_a_course_identity_asks_for_it_before_reading(
 async def test_planning_returns_every_plan_and_fidelity_error(session: AsyncSession) -> None:
     """A module start that is no element and a title that is no element are both returned, and nothing is saved."""
     document_id = await attach_storyboard(session)
-    assert "saved" in await storyboard_plan_course(_create_plan_of(document_id))  # positive control
+    assert "saved" in await storyboard_plan_course(create_tools_plan(document_id))  # positive control
     saved = len((await session.exec(select(StoryboardChangeSet))).all())
-    plan = _create_plan_of(document_id, modules=[f"{document_id}.98"], title=create_reference_data(f"{document_id}.99"))
+    plan = create_tools_plan(
+        document_id, modules=[f"{document_id}.98"], title=create_reference_data(f"{document_id}.99")
+    )
 
     with pytest.raises(ToolFailure) as raised:
         await storyboard_plan_course(plan)
@@ -204,10 +184,10 @@ async def test_planning_returns_every_plan_and_fidelity_error(session: AsyncSess
 async def test_a_plan_whose_flag_names_a_node_is_refused_by_the_schema(node_field: str) -> None:
     """A plan has no nodes yet, so the tool call is refused at the schema, with a message the agent can fix."""
     flag = {"kind": "missing", "message": "No end date.", "severity": "review_later"}
-    assert _create_plan_of(1, flags=[flag]).flags  # positive control: the same flag without a node
+    assert create_tools_plan(1, flags=[flag]).flags  # positive control: the same flag without a node
 
     with pytest.raises(ValidationError) as raised:
-        _create_plan_of(1, flags=[{**flag, node_field: "unit-1"}])
+        create_tools_plan(1, flags=[{**flag, node_field: "unit-1"}])
 
     assert "A plan flag names no node: leave node_key and kept_node_key out." in str(raised.value)
 
@@ -218,7 +198,7 @@ async def test_planning_with_a_critical_flag_saves_nothing_and_asks_the_question
     critical = {"kind": "conflict", "message": "Which grading policy applies?", "severity": "critical"}
     later = {"kind": "missing", "message": "No end date.", "severity": "review_later"}
 
-    waiting = await storyboard_plan_course(_create_plan_of(document_id, flags=[later, critical]))
+    waiting = await storyboard_plan_course(create_tools_plan(document_id, flags=[later, critical]))
 
     assert waiting.startswith("Nothing was written: The plan waits for the author's answers.")
     assert "critical_questions" in waiting
@@ -226,10 +206,10 @@ async def test_planning_with_a_critical_flag_saves_nothing_and_asks_the_question
     assert "No end date." not in waiting
     assert (await session.exec(select(StoryboardChangeSet))).all() == []
 
-    saved = await storyboard_plan_course(_create_plan_of(document_id, flags=[later]))  # positive control
+    saved = await storyboard_plan_course(create_tools_plan(document_id, flags=[later]))  # positive control
 
     assert "- review_later, missing: No end date." in saved
-    change_set = await _get_saved_change_set(_get_change_set_id(saved), session)
+    change_set = await _get_saved_change_set(get_saved_change_set_id(saved), session)
     assert [flag["message"] for flag in change_set.flags] == ["No end date."]
 
 
@@ -242,17 +222,12 @@ async def test_planning_refuses_an_attached_storyboard_it_leaves_out(session: As
         revisions = [{"document_id": first, "revision": "rev-1"}, {"document_id": second, "revision": "1"}]
 
         with pytest.raises(ToolFailure) as raised:
-            await storyboard_plan_course(_create_plan_of(first))
-        saved = await storyboard_plan_course(_create_plan_of(first, storyboard_revisions=revisions))  # control
+            await storyboard_plan_course(create_tools_plan(first))
+        saved = await storyboard_plan_course(create_tools_plan(first, storyboard_revisions=revisions))  # control
 
     assert f"Document {second} is attached as a storyboard but the plan does not list it" in str(raised.value)
     assert "add its revision to storyboard_revisions" in str(raised.value)
     assert "saved" in saved
-
-
-async def _plan_a_course(document_id: int, **changes: Any) -> int:
-    """Plan the plants course and get the id of its change set."""
-    return _get_change_set_id(await storyboard_plan_course(_create_plan_of(document_id, **changes)))
 
 
 async def test_creating_a_planned_course_makes_a_staff_only_run_and_writes_nothing_else(
@@ -261,7 +236,7 @@ async def test_creating_a_planned_course_makes_a_staff_only_run_and_writes_nothi
     """The run is created once and the change set is building; no block is written and no node is mapped."""
     document_id = await attach_storyboard(session)
     _add_a_second_week(source, document_id)
-    change_set_id = await _plan_a_course(document_id, modules=[f"{document_id}.2", f"{document_id}.7"])
+    change_set_id = await create_tools_change_set_id(document_id, modules=[f"{document_id}.2", f"{document_id}.7"])
 
     reply = await _create_building_course(change_set_id)
 
@@ -284,7 +259,7 @@ async def test_creating_a_planned_course_makes_a_staff_only_run_and_writes_nothi
 async def test_a_second_call_never_creates_a_second_run(session: AsyncSession, course_writer: StubCourseWriter) -> None:
     """A retry after the run was created is refused, so the approval creates exactly one course."""
     document_id = await attach_storyboard(session)
-    change_set_id = await _plan_a_course(document_id)
+    change_set_id = await create_tools_change_set_id(document_id)
     await _create_building_course(change_set_id)
 
     with pytest.raises(ToolFailure) as raised:
@@ -307,7 +282,7 @@ async def test_creating_lists_the_shared_parts_to_cite_and_never_place(
         create_element(f"{document_id}.7", "Answer key", ElementKind.HEADING, level=1),
         create_element(f"{document_id}.8", "1. Carbon dioxide"),
     )
-    change_set_id = await _plan_a_course(document_id, shared_parts=[f"{document_id}.7"])
+    change_set_id = await create_tools_change_set_id(document_id, shared_parts=[f"{document_id}.7"])
 
     reply = await _create_building_course(change_set_id)
 
@@ -338,7 +313,7 @@ async def test_creating_with_a_changed_revision_marks_the_change_set_stale_and_c
 ) -> None:
     """A storyboard edited after the plan makes the change set stale, and no course is created."""
     document_id = await attach_storyboard(session)
-    change_set_id = await _plan_a_course(document_id)
+    change_set_id = await create_tools_change_set_id(document_id)
     source.revision = "rev-2"
 
     with pytest.raises(ToolFailure) as raised:
@@ -358,7 +333,7 @@ async def test_creating_a_course_applied_by_another_call_says_the_run_was_not_re
 ) -> None:
     """When the change set stops being applicable while the run is created, the author is told it was not recorded."""
     document_id = await attach_storyboard(session)
-    change_set_id = await _plan_a_course(document_id)
+    change_set_id = await create_tools_change_set_id(document_id)
 
     async def refuse_to_record(*_args: object) -> None:
         raise ChangeSetNotApplicable(change_set_id)
@@ -387,7 +362,7 @@ async def _start_building_the_chunked_course(session: AsyncSession, source: Stub
     document_id = await attach_storyboard(session)
     source.elements = create_chunked_elements(document_id)
     prefix = f"{document_id}."
-    change_set_id = await _plan_a_course(
+    change_set_id = await create_tools_change_set_id(
         document_id, modules=[f"{prefix}3", f"{prefix}10"], shared_parts=[f"{prefix}17"]
     )
     await _create_building_course(change_set_id)
@@ -475,7 +450,7 @@ async def test_the_course_settings_of_a_change_set_not_being_built_are_refused(
     """A proposed change set has no course yet, so nothing is written; a change set that does not exist is not found."""
     document_id = await attach_storyboard(session)
     source.elements = create_chunked_elements(document_id)
-    change_set_id = await _plan_a_course(document_id)
+    change_set_id = await create_tools_change_set_id(document_id)
 
     with pytest.raises(ToolFailure) as raised:
         await storyboard_write_course_settings(change_set_id, _create_settings(document_id))
@@ -925,7 +900,7 @@ async def test_a_change_set_that_is_not_building_cannot_be_read(session: AsyncSe
     """A proposed change set has no course to read a part of."""
     document_id = await attach_storyboard(session)
     source.elements = create_chunked_elements(document_id)
-    change_set_id = await _plan_a_course(document_id)
+    change_set_id = await create_tools_change_set_id(document_id)
 
     with pytest.raises(ToolFailure) as raised:
         await storyboard_read_module(change_set_id)
@@ -1074,6 +1049,13 @@ def _get_grading_change(course_writer: StubCourseWriter, call: int) -> ResolvedG
     return grading
 
 
+# What Sparkth tells the author about Participation (20%), which the fixture's grading leaves out of the policy.
+LEFT_OUT_PARTICIPATION = (
+    "Participation (20%) is not in Studio's grading policy: no subsection is graded as it. "
+    "The graded types add up to 80%."
+)
+
+
 async def test_a_review_later_flag_on_the_grading_clears_an_unused_assignment_type_and_leaves_it_out_of_the_policy(
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
@@ -1087,7 +1069,14 @@ async def test_a_review_later_flag_on_the_grading_clears_an_unused_assignment_ty
     assert "section-2" in _get_node_keys(course_writer, 2)
     grading = _get_grading_change(course_writer, 2)
     assert [(kind.name, kind.weight, kind.graded_count) for kind in grading.assignment_types] == [("Homework", 80, 1)]
-    assert StoryboardResult.model_validate_json(reply.split("\n", 1)[1]).review_later_count == 1
+    assert StoryboardResult.model_validate_json(reply.split("\n", 1)[1]).review_later_count == 2
+    flags = (await _get_saved_change_set(change_set_id, session)).flags
+    assert [flag["message"] for flag in flags] == [
+        "Participation grades no subsection.",
+        LEFT_OUT_PARTICIPATION,
+    ]
+    assert [reference["element_id"] for reference in flags[1]["references"]] == [f"{document_id}.2"]
+    assert flags[1]["severity"] == "review_later"
 
 
 async def test_a_critical_flag_on_the_grading_holds_the_module_until_a_review_later_flag_answers_it(
@@ -1153,3 +1142,53 @@ async def test_a_course_settings_excerpt_of_a_modules_element_is_judged_by_that_
     assert len(course_writer.applied) == 1
     await storyboard_write_module(change_set_id, 1, 2, _create_module(document_id))  # positive control
     assert len(course_writer.applied) == 2
+
+
+async def test_sparkth_raises_no_grading_flag_when_every_assignment_type_is_used(
+    session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
+) -> None:
+    """The fixture's own grading uses Homework, so the last module saves no flag about a type left out."""
+    document_id, change_set_id = await _write_the_settings(session, source)
+    await storyboard_write_module(change_set_id, 1, 2, _create_module(document_id))
+
+    reply = await storyboard_write_module(change_set_id, 2, 2, _create_module(document_id, 2))
+
+    assert reply.startswith("The course is built.")
+    flags = (await _get_saved_change_set(change_set_id, session)).flags
+    assert [flag["message"] for flag in flags if "grading policy" in flag["message"]] == []
+    assert [(kind.name, kind.weight) for kind in _get_grading_change(course_writer, 2).assignment_types] == [
+        ("Homework", 80)
+    ]
+
+
+async def test_a_module_date_without_a_time_zone_is_set_in_the_authors_time_zone_and_flagged(
+    session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
+) -> None:
+    """R29: the zone the turn named when planning is read back from the stored outline for a module's date."""
+    document_id = await attach_storyboard(session)
+    prefix = f"{document_id}."
+    source.elements = tuple(
+        create_element(element.id, "Week 1 starts on 1 March 2026.") if element.id == f"{prefix}6" else element
+        for element in create_chunked_elements(document_id)
+    )
+    bind_user_time_zone("Asia/Karachi")
+    try:
+        change_set_id = await create_tools_change_set_id(
+            document_id, modules=[f"{prefix}3", f"{prefix}10"], shared_parts=[f"{prefix}17"]
+        )
+    finally:
+        bind_user_time_zone(None)
+    await _create_building_course(change_set_id)
+    await storyboard_write_course_settings(change_set_id, _create_settings(document_id))
+    data = create_module_data(document_id)
+    data["section"]["start"] = create_cited_data("2026-03-01", f"{prefix}6")
+
+    await storyboard_write_module(change_set_id, 1, 2, _create_module(document_id, 1, data))
+
+    section = next(change for change in course_writer.applied[1][1] if change.node_key == "section-1")
+    assert section.schedule is not None and section.schedule.start is not None
+    assert section.schedule.start.value.isoformat() == "2026-03-01T00:00:00+05:00"
+    flags = (await _get_saved_change_set(change_set_id, session)).flags
+    assert [flag["message"] for flag in flags] == [
+        "Date without a time or a time zone, set as 1 Mar 2026 00:00, Asia/Karachi time: Week 1 starts on 1 March 2026."
+    ]

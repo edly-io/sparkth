@@ -41,6 +41,7 @@ from sparkth.plugins.storyboard.chunks import (
     create_outline_with_settings,
     create_plan_outline,
     create_settings_check_outline,
+    create_unused_assignment_type_flags,
     get_chunk_ranges,
     get_plan_errors,
     get_settings_errors,
@@ -1004,7 +1005,8 @@ def _get_chunk_report_or_raise(
     """Get the fidelity report of a chunk, refusing a chunk with any error.
 
     - The last module is also checked as part of the whole course: every storyboard element must be accounted for,
-      and every assignment type of the grading policy must be used.
+      and every assignment type of the grading policy must be used or flagged. A flag is added for each type the
+      policy leaves out.
 
     Args:
         composition: The chunk composed with the course so far.
@@ -1028,7 +1030,7 @@ def _get_chunk_report_or_raise(
             composition.outline, storyboards, writer, _create_course_scope(ranges, storyboards)
         )
         errors += [*course.errors, *get_unused_assignment_type_errors(composition.outline)]
-        flags += course.flags
+        flags += [*course.flags, *create_unused_assignment_type_flags(composition.outline)]
     if errors:
         raise ToolFailure("\n".join(dict.fromkeys(errors)))
     return FidelityReport((), tuple(flags))
@@ -1383,7 +1385,7 @@ STORYBOARD_TOOLS = (
     Tool(
         storyboard_write_module,
         status=gettext_noop("Checking and writing module {module_number} of {module_count}…"),
-        status_after=gettext_noop("Module {module_number} of {module_count} is in the course. Planning the next…"),
+        status_after=gettext_noop("Module {module_number} of {module_count} is checked. Working on what comes next…"),
         status_after_failure=gettext_noop("Fixing module {module_number} of {module_count}…"),
     ),
 )
