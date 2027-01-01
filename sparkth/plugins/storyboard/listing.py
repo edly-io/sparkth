@@ -132,18 +132,6 @@ def _get_short_text(element: StoryboardElement) -> str:
     return " ".join(get_element_text(element).split())[:_MAP_TEXT_LIMIT]
 
 
-def get_document_listing(storyboard: Storyboard) -> list[str]:
-    """Get the lines that list one storyboard, headed by its title and revision.
-
-    Args:
-        storyboard: The storyboard as it was read.
-
-    Returns:
-        The header line, then one line per element.
-    """
-    return [_get_document_header(storyboard), *get_element_listing_lines(storyboard.elements)]
-
-
 def _get_course_map_line(element: StoryboardElement) -> str:
     """Get the line of the course map that shows one element.
 

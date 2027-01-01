@@ -6,12 +6,18 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.models import User
 from sparkth.lib.testing import make_user, restrict_plugin_use
-from sparkth.plugins.storyboard.change_sets import create_storyboard_course
+from sparkth.plugins.storyboard.change_sets import (
+    create_building_course,
+    create_planned_change_set,
+    set_chunk_writing_or_raise,
+    set_chunk_written,
+)
 from sparkth.plugins.storyboard.constants import COURSE_DETAILS_NODE_KEY, STORYBOARD_PLUGIN_NAME
 from sparkth.plugins.storyboard.enums import (
     AppliedChangeStatus,
     ChangeAction,
     ChangeSetStatus,
+    ChunkKind,
     CourseNodeKind,
 )
 from sparkth.plugins.storyboard.lib.schemas import (
@@ -20,11 +26,21 @@ from sparkth.plugins.storyboard.lib.schemas import (
     ResolvedAssignmentType,
     ResolvedGradingPolicy,
 )
-from sparkth.plugins.storyboard.tests.helpers import COURSE_KEY, create_stored_change_set
+from sparkth.plugins.storyboard.lib.types import CreatedCourse
+from sparkth.plugins.storyboard.models import StoryboardChangeSet
+from sparkth.plugins.storyboard.schemas import CourseChunk
+from sparkth.plugins.storyboard.tests.helpers import (
+    COURSE_KEY,
+    create_flags,
+    create_outline_of_two_components,
+    create_stored_change_set,
+)
+from sparkth.plugins.storyboard.types import WrittenChunk
 
 pytestmark = pytest.mark.usefixtures("default_user_roles")
 
 URL = "/api/v1/storyboard/change-sets"
+COURSE_URL = "https://studio.example.com/course/course-v1:Edly+P101+2026"
 ELEMENT_TEXTS = {"12.3": "Plants make glucose."}
 
 
@@ -49,6 +65,37 @@ def create_route_changes() -> list[CourseChange]:
             ("c1", CourseNodeKind.TEXT, "u1"),
         )
     ]
+
+
+async def write_course(
+    session: AsyncSession, user_id: int, statuses: dict[str, AppliedChangeStatus]
+) -> StoryboardChangeSet:
+    """Create a change set of one chunk that holds the route's changes, and write it with the given statuses."""
+    changes = create_route_changes()
+    change_set = await create_planned_change_set(
+        create_outline_of_two_components(),
+        [CourseChunk(kind=ChunkKind.COURSE_SETTINGS, first_element_id=None)],
+        [],
+        create_flags(),
+        ELEMENT_TEXTS,
+        user_id,
+        session,
+    )
+    course = await create_building_course(change_set, CreatedCourse(COURSE_KEY, COURSE_URL, True), session)
+    await set_chunk_writing_or_raise(change_set, 0, session)
+    written = WrittenChunk(
+        index=0,
+        outline=create_outline_of_two_components(),
+        changes=tuple(changes),
+        applied=tuple(
+            AppliedChange(node_key=key, status=status, locator=f"block-{key}", fingerprint=f"fp-{key}")
+            for key, status in statuses.items()
+        ),
+        flags=(),
+        element_texts={},
+    )
+    await set_chunk_written(change_set, course, written, session)
+    return change_set
 
 
 @pytest.mark.usefixtures("author")
@@ -101,20 +148,14 @@ async def test_a_preview_carries_the_text_each_grading_value_was_read_from(
 async def test_an_applied_change_set_carries_its_course_key_and_each_blocks_status(
     client: AsyncClient, session: AsyncSession, current_user: User
 ) -> None:
-    change_set = await create_stored_change_set(
-        session, cast(int, current_user.id), changes=create_route_changes(), element_texts=ELEMENT_TEXTS
-    )
-    applied = [
-        AppliedChange(node_key=key, status=status, locator=f"block-{key}", fingerprint=f"fp-{key}")
-        for key, status in (
-            (COURSE_DETAILS_NODE_KEY, AppliedChangeStatus.APPLIED),
-            ("s1", AppliedChangeStatus.APPLIED),
-            ("ss1", AppliedChangeStatus.APPLIED),
-            ("u1", AppliedChangeStatus.DIFFERS),
-            ("c1", AppliedChangeStatus.NOT_VERIFIED),
-        )
-    ]
-    await create_storyboard_course(change_set, COURSE_KEY, applied, session)
+    applied = {
+        COURSE_DETAILS_NODE_KEY: AppliedChangeStatus.APPLIED,
+        "s1": AppliedChangeStatus.APPLIED,
+        "ss1": AppliedChangeStatus.APPLIED,
+        "u1": AppliedChangeStatus.DIFFERS,
+        "c1": AppliedChangeStatus.NOT_VERIFIED,
+    }
+    change_set = await write_course(session, cast(int, current_user.id), applied)
 
     body = (await client.get(f"{URL}/{change_set.id}")).json()
 
@@ -133,20 +174,14 @@ async def test_an_applied_change_set_carries_its_course_key_and_each_blocks_stat
 async def test_a_failed_change_of_a_partly_applied_change_set_is_reported_failed(
     client: AsyncClient, session: AsyncSession, current_user: User
 ) -> None:
-    change_set = await create_stored_change_set(
-        session, cast(int, current_user.id), changes=create_route_changes(), element_texts=ELEMENT_TEXTS
-    )
-    applied = [
-        AppliedChange(node_key=key, status=status, locator=f"block-{key}", fingerprint=f"fp-{key}")
-        for key, status in (
-            (COURSE_DETAILS_NODE_KEY, AppliedChangeStatus.APPLIED),
-            ("s1", AppliedChangeStatus.APPLIED),
-            ("ss1", AppliedChangeStatus.APPLIED),
-            ("u1", AppliedChangeStatus.APPLIED),
-            ("c1", AppliedChangeStatus.FAILED),
-        )
-    ]
-    await create_storyboard_course(change_set, COURSE_KEY, applied, session)
+    applied = {
+        COURSE_DETAILS_NODE_KEY: AppliedChangeStatus.APPLIED,
+        "s1": AppliedChangeStatus.APPLIED,
+        "ss1": AppliedChangeStatus.APPLIED,
+        "u1": AppliedChangeStatus.APPLIED,
+        "c1": AppliedChangeStatus.FAILED,
+    }
+    change_set = await write_course(session, cast(int, current_user.id), applied)
 
     body = (await client.get(f"{URL}/{change_set.id}")).json()
 

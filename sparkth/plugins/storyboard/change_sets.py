@@ -12,7 +12,6 @@ from sparkth.plugins.storyboard.enums import AppliedChangeStatus, ChangeSetKind,
 from sparkth.plugins.storyboard.exceptions import ChangeSetNotApplicable, ChangeSetNotFound, ChunkNotWritable
 from sparkth.plugins.storyboard.lib.schemas import (
     AppliedChange,
-    CourseChange,
     CourseOutline,
     FailedNode,
     StoryboardFlag,
@@ -21,44 +20,6 @@ from sparkth.plugins.storyboard.lib.types import CreatedCourse
 from sparkth.plugins.storyboard.models import StoryboardChangeSet, StoryboardCourse
 from sparkth.plugins.storyboard.schemas import CourseChunk
 from sparkth.plugins.storyboard.types import WrittenChunk
-
-
-async def create_change_set(
-    kind: ChangeSetKind,
-    outline: CourseOutline,
-    changes: list[CourseChange],
-    flags: list[StoryboardFlag],
-    element_texts: dict[str, str],
-    user_id: int,
-    session: AsyncSession,
-) -> StoryboardChangeSet:
-    """Create and save a proposed change set for the author.
-
-    Args:
-        kind: Whether the changes create a course or update one.
-        outline: The proposed course outline; its storyboard revisions are kept with the change set.
-        changes: The proposed course changes.
-        flags: What needs the author's attention.
-        element_texts: The text of each storyboard element the outline cites, by element id.
-        user_id: The author.
-        session: The database session; it is committed.
-
-    Returns:
-        The saved change set, with its id.
-    """
-    change_set = StoryboardChangeSet(
-        user_id=user_id,
-        kind=kind,
-        outline=outline.model_dump(mode="json"),
-        changes=[change.model_dump(mode="json") for change in changes],
-        flags=[flag.model_dump(mode="json") for flag in flags],
-        element_texts=element_texts,
-        revisions=[revision.model_dump(mode="json") for revision in outline.storyboard_revisions],
-    )
-    session.add(change_set)
-    await session.commit()
-    await session.refresh(change_set)
-    return change_set
 
 
 async def get_change_set_or_raise(change_set_id: int, user_id: int, session: AsyncSession) -> StoryboardChangeSet:
@@ -207,43 +168,6 @@ def _create_node_map_entries(applied: Sequence[AppliedChange]) -> dict[str, dict
         for change in applied
         if change.status != AppliedChangeStatus.FAILED
     }
-
-
-async def create_storyboard_course(
-    change_set: StoryboardChangeSet, course_key: str, applied: list[AppliedChange], session: AsyncSession
-) -> StoryboardCourse:
-    """Create and save the course built from a change set, and point the change set to it.
-
-    - A change that failed is left out of the node map and the applied outline, so a later update offers it again.
-    - A change that was written but could not be verified is kept, with its status, because its block exists.
-    - The change set becomes applied, or partly applied when a change failed, in the same commit.
-
-    Args:
-        change_set: The proposed change set that creates the course.
-        course_key: The course's key in the LMS.
-        applied: How each change stands once the writer has applied it.
-        session: The database session; it is committed once.
-
-    Returns:
-        The saved storyboard course.
-
-    Raises:
-        ChangeSetNotApplicable: When the change set does not create a course, is not proposed, or already has a course.
-    """
-    _raise_unless_proposed_creation(change_set)
-    node_map = _create_node_map_entries(applied)
-    course = _create_course_row(
-        change_set, course_key, None, _get_applied_outline(change_set.outline, set(node_map)), node_map
-    )
-    session.add(course)
-    await session.flush()
-    change_set.storyboard_course_id = course.id
-    failed = len(node_map) < len(applied)
-    change_set.status = ChangeSetStatus.PARTLY_APPLIED if failed else ChangeSetStatus.APPLIED
-    session.add(change_set)
-    await session.commit()
-    await session.refresh(course)
-    return course
 
 
 async def create_planned_change_set(

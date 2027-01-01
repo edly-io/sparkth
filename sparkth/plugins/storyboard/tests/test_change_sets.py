@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from types import ModuleType
 from typing import cast
 
 import pytest
@@ -8,11 +9,10 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.models import User
 from sparkth.lib.testing import make_user
+from sparkth.plugins.storyboard import change_sets, changes, listing, tools
 from sparkth.plugins.storyboard.change_sets import (
     create_building_course,
-    create_change_set,
     create_planned_change_set,
-    create_storyboard_course,
     get_building_change_set_or_none,
     get_change_set_or_raise,
     get_chunks,
@@ -52,20 +52,6 @@ from sparkth.plugins.storyboard.tests.helpers import (
 from sparkth.plugins.storyboard.types import WrittenChunk
 
 pytestmark = pytest.mark.usefixtures("default_user_roles")
-
-SETTINGS_KEYS = (COURSE_DETAILS_NODE_KEY, GRADING_POLICY_NODE_KEY)
-
-
-def create_applied(statuses: dict[str, AppliedChangeStatus]) -> list[AppliedChange]:
-    """Create the applied changes of the outline: every part but the units and components, then one per given key.
-
-    Each has the locator `block-<key>` and the fingerprint `fp-<key>`.
-    """
-    parents = dict.fromkeys([*SETTINGS_KEYS, "section-1", "subsection-1"], AppliedChangeStatus.APPLIED)
-    return [
-        AppliedChange(node_key=key, status=status, locator=f"block-{key}", fingerprint=f"fp-{key}")
-        for key, status in (parents | statuses).items()
-    ]
 
 
 async def test_a_change_set_is_saved_proposed_with_its_outline_changes_and_flags(
@@ -116,222 +102,23 @@ async def test_another_users_change_set_is_not_found(session: AsyncSession) -> N
     assert unknown.value.change_set_id == change_set_id + 100
 
 
-async def test_a_storyboard_course_maps_each_created_node_to_its_block(
-    session: AsyncSession, current_user: User
-) -> None:
-    """The node map holds the applied and differing nodes, and the applied outline leaves the failed one out."""
-    change_set = await create_stored_change_set(session, cast(int, current_user.id))
-    applied = create_applied(
-        {"u1": AppliedChangeStatus.APPLIED, "c1": AppliedChangeStatus.DIFFERS, "c2": AppliedChangeStatus.FAILED}
-    )
-
-    course = await create_storyboard_course(change_set, COURSE_KEY, applied, session)
-
-    assert course.user_id == current_user.id
-    assert course.publishing_plugin == "openedx"
-    assert course.course_key == COURSE_KEY
-    assert course.document_ids == [12]
-    assert course.revisions == [{"document_id": 12, "revision": "rev-1"}]
-    assert set(course.node_map) == {
-        COURSE_DETAILS_NODE_KEY,
-        GRADING_POLICY_NODE_KEY,
-        "section-1",
-        "subsection-1",
-        "u1",
-        "c1",
-    }
-    assert course.node_map["c1"] == {"locator": "block-c1", "fingerprint": "fp-c1", "status": "differs"}
-    kept = get_first_unit(course.applied_outline)
-    assert [component["key"] for component in kept["components"]] == ["c1"]
-
-
-async def test_a_storyboard_course_drops_the_children_of_a_node_that_was_not_created(
-    session: AsyncSession, current_user: User
-) -> None:
-    """A failed unit takes its components out of the applied outline, so a later update offers them again."""
-    change_set = await create_stored_change_set(session, cast(int, current_user.id))
-    applied = create_applied({"u1": AppliedChangeStatus.FAILED})
-
-    course = await create_storyboard_course(change_set, COURSE_KEY, applied, session)
-
-    assert set(course.node_map) == {*SETTINGS_KEYS, "section-1", "subsection-1"}
-    assert course.applied_outline["sections"][0]["subsections"][0]["units"] == []
-
-
-@pytest.mark.parametrize("status", list(AppliedChangeStatus))
-async def test_a_storyboard_course_keeps_every_written_node_whatever_its_verification(
-    session: AsyncSession, current_user: User, status: AppliedChangeStatus
-) -> None:
-    """Every status but failed means the block exists, so the node is mapped, including one not verified."""
-    change_set = await create_stored_change_set(session, cast(int, current_user.id))
-    applied = create_applied({"u1": AppliedChangeStatus.APPLIED, "c1": status})
-
-    course = await create_storyboard_course(change_set, COURSE_KEY, applied, session)
-
-    assert ("c1" in course.node_map) is (status != AppliedChangeStatus.FAILED)
-    if status != AppliedChangeStatus.FAILED:
-        assert course.node_map["c1"] == {"locator": "block-c1", "fingerprint": "fp-c1", "status": status.value}
-
-
-@pytest.mark.parametrize("kind", list(ChangeSetKind))
-@pytest.mark.parametrize("status", list(ChangeSetStatus))
-async def test_every_kind_and_status_of_a_change_set_round_trips_through_the_database(
-    session: AsyncSession, current_user: User, kind: ChangeSetKind, status: ChangeSetStatus
-) -> None:
-    """Each member of the two native enums is stored and read back."""
-    user_id = cast(int, current_user.id)
-    change_set = await create_change_set(kind, create_outline(), [], [], {}, user_id, session)
-    change_set_id = cast(int, change_set.id)
-
-    await set_change_set_status(change_set, status, session)
-    session.expire_all()
-    stored = await get_change_set_or_raise(change_set_id, user_id, session)
-
-    assert (stored.kind, stored.status) == (kind, status)
-
-
-async def test_a_change_set_points_to_the_storyboard_course_built_from_it(
-    session: AsyncSession, current_user: User
-) -> None:
-    """The change set keeps the id of the course made from it."""
-    user_id = cast(int, current_user.id)
-    change_set = await create_stored_change_set(session, user_id)
-    change_set_id = cast(int, change_set.id)
-
-    course = await create_storyboard_course(
-        change_set, COURSE_KEY, create_applied({"u1": AppliedChangeStatus.APPLIED}), session
-    )
-    course_id = cast(int, course.id)
-    session.expire_all()
-    stored = await get_change_set_or_raise(change_set_id, user_id, session)
-
-    assert stored.storyboard_course_id == course_id
-    assert (await session.get(StoryboardCourse, course_id)) is not None
-
-
-async def test_a_second_user_never_reaches_another_users_change_sets_or_courses(session: AsyncSession) -> None:
-    """Courses are filed under the owner of the change set they come from, and no one else reads that change set."""
-    owner_id = cast(int, (await make_user(session, "owner")).id)
-    other_id = cast(int, (await make_user(session, "other")).id)
-    owner_set = await create_stored_change_set(session, owner_id)
-    other_set = await create_stored_change_set(session, other_id)
-    applied = create_applied({"u1": AppliedChangeStatus.APPLIED})
-
-    owner_course = await create_storyboard_course(owner_set, COURSE_KEY, applied, session)
-    other_course = await create_storyboard_course(other_set, COURSE_KEY, applied, session)  # same key, other author
-
-    assert (owner_course.user_id, other_course.user_id) == (owner_id, other_id)
-    assert owner_set.storyboard_course_id == owner_course.id
-    assert other_set.storyboard_course_id == other_course.id
-    with pytest.raises(ChangeSetNotFound):
-        await get_change_set_or_raise(cast(int, owner_set.id), other_id, session)
-    assert (await get_change_set_or_raise(cast(int, owner_set.id), owner_id, session)).id == owner_set.id
-
-
-async def test_grading_whose_change_failed_is_left_out_of_the_applied_outline(
-    session: AsyncSession, current_user: User
-) -> None:
-    """A failed grading policy is not in the node map and its outline is cleared, so an update offers it again."""
-    user_id = cast(int, current_user.id)
-    kept = await create_storyboard_course(
-        await create_stored_change_set(session, user_id), COURSE_KEY, create_applied({}), session
-    )  # positive control: the grading stays when its change was applied
-    change_set = await create_stored_change_set(session, user_id)
-    applied = create_applied({GRADING_POLICY_NODE_KEY: AppliedChangeStatus.FAILED})
-
-    course = await create_storyboard_course(change_set, "course-v1:Edly+P102+2026", applied, session)
-
-    assert kept.applied_outline["grading"] is not None
-    assert GRADING_POLICY_NODE_KEY not in course.node_map
-    assert course.applied_outline["grading"] is None
-
-
-async def test_course_details_whose_change_failed_are_left_out_of_the_node_map(
-    session: AsyncSession, current_user: User
-) -> None:
-    """A failed course-details change is not mapped, so an update offers the settings again."""
-    change_set = await create_stored_change_set(session, cast(int, current_user.id))
-    applied = create_applied({COURSE_DETAILS_NODE_KEY: AppliedChangeStatus.FAILED})
-
-    course = await create_storyboard_course(change_set, COURSE_KEY, applied, session)
-
-    assert COURSE_DETAILS_NODE_KEY not in course.node_map
-    assert GRADING_POLICY_NODE_KEY in course.node_map
-
-
 @pytest.mark.parametrize(
-    ("failed", "expected"), [(False, ChangeSetStatus.APPLIED), (True, ChangeSetStatus.PARTLY_APPLIED)]
+    ("module", "name"),
+    [
+        (change_sets, "create_change_set"),
+        (change_sets, "create_storyboard_course"),
+        (changes, "get_create_changes"),
+        (listing, "get_document_listing"),
+        (tools, "_get_check_reply"),
+        (tools, "_create_result"),
+        (tools, "_get_keys_with_status"),
+    ],
 )
-async def test_a_change_set_is_saved_applied_or_partly_applied_with_its_course(
-    session: AsyncSession, current_user: User, failed: bool, expected: ChangeSetStatus
-) -> None:
-    """The status is saved with the course, partly applied when any change failed."""
-    user_id = cast(int, current_user.id)
-    change_set = await create_stored_change_set(session, user_id)
-    change_set_id = cast(int, change_set.id)
-    c2 = AppliedChangeStatus.FAILED if failed else AppliedChangeStatus.APPLIED
+def test_no_storyboard_function_writes_changes_outside_a_chunk(module: ModuleType, name: str) -> None:
+    """The whole-course create path and the helpers only it used are gone; the chunk writer stays."""
+    assert hasattr(change_sets, "set_chunk_written")  # positive control: the chunked writer is still there
 
-    await create_storyboard_course(change_set, COURSE_KEY, create_applied({"c2": c2}), session)
-    session.expire_all()
-
-    assert (await get_change_set_or_raise(change_set_id, user_id, session)).status == expected
-
-
-async def test_a_change_set_cannot_be_applied_twice(session: AsyncSession, current_user: User) -> None:
-    """A change set that already has its course is refused, and no second course is saved."""
-    change_set = await create_stored_change_set(session, cast(int, current_user.id))
-    applied = create_applied({})
-    await create_storyboard_course(change_set, COURSE_KEY, applied, session)
-
-    with pytest.raises(ChangeSetNotApplicable) as raised:
-        await create_storyboard_course(change_set, "course-v1:Edly+P102+2026", applied, session)
-
-    assert raised.value.change_set_id == change_set.id
-    assert len((await session.exec(select(StoryboardCourse))).all()) == 1
-
-
-@pytest.mark.parametrize("status", [status for status in ChangeSetStatus if status != ChangeSetStatus.PROPOSED])
-async def test_a_change_set_that_is_not_proposed_is_refused(
-    session: AsyncSession, current_user: User, status: ChangeSetStatus
-) -> None:
-    """Only a proposed change set is applied; the same change set applies while it is proposed."""
-    user_id = cast(int, current_user.id)
-    change_set = await create_stored_change_set(session, user_id)
-    await set_change_set_status(change_set, status, session)
-
-    with pytest.raises(ChangeSetNotApplicable):
-        await create_storyboard_course(change_set, COURSE_KEY, create_applied({}), session)
-
-    await set_change_set_status(change_set, ChangeSetStatus.PROPOSED, session)  # positive control
-    await create_storyboard_course(change_set, COURSE_KEY, create_applied({}), session)
-
-
-async def test_an_update_change_set_does_not_build_a_course(session: AsyncSession, current_user: User) -> None:
-    """A change set that updates a course is refused, while one that creates a course is accepted."""
-    user_id = cast(int, current_user.id)
-    update_set = await create_stored_change_set(session, user_id, ChangeSetKind.UPDATE)
-
-    with pytest.raises(ChangeSetNotApplicable):
-        await create_storyboard_course(update_set, COURSE_KEY, create_applied({}), session)
-
-    create_set = await create_stored_change_set(session, user_id)
-    assert (await create_storyboard_course(create_set, COURSE_KEY, create_applied({}), session)).id is not None
-
-
-async def test_a_proposed_change_set_that_already_points_to_a_course_is_refused(
-    session: AsyncSession, current_user: User
-) -> None:
-    """A proposed change set holding a course id, as after an interrupted apply, is not applied again."""
-    first = await create_stored_change_set(session, cast(int, current_user.id))
-    course = await create_storyboard_course(first, COURSE_KEY, create_applied({}), session)
-    change_set = await create_stored_change_set(session, cast(int, current_user.id))
-    change_set.storyboard_course_id = course.id
-
-    with pytest.raises(ChangeSetNotApplicable):
-        await create_storyboard_course(change_set, "course-v1:Edly+P102+2026", create_applied({}), session)
-
-    change_set.storyboard_course_id = None  # positive control
-    await create_storyboard_course(change_set, "course-v1:Edly+P102+2026", create_applied({}), session)
+    assert not hasattr(module, name)
 
 
 COURSE_URL = "https://studio.example.com/course/course-v1:Edly+P101+2026"
@@ -382,11 +169,26 @@ def create_module_changes() -> list[CourseChange]:
     ]
 
 
+def create_settings_changes() -> list[CourseChange]:
+    """Create the changes that set the course details and the grading policy."""
+    return [
+        CourseChange(action=ChangeAction.ADD, node_key=COURSE_DETAILS_NODE_KEY, kind=CourseNodeKind.COURSE_DETAILS),
+        CourseChange(action=ChangeAction.ADD, node_key=GRADING_POLICY_NODE_KEY, kind=CourseNodeKind.GRADING_POLICY),
+    ]
+
+
 def create_written_chunk(
-    index: int, statuses: dict[str, AppliedChangeStatus] | None = None, flags: list[StoryboardFlag] | None = None
+    index: int,
+    statuses: dict[str, AppliedChangeStatus] | None = None,
+    flags: list[StoryboardFlag] | None = None,
+    changes: list[CourseChange] | None = None,
 ) -> WrittenChunk:
-    """Create the result of writing a chunk: the module's changes, each applied unless a status says otherwise."""
-    changes = [*create_module_changes(), *create_changes()] if index == 1 else []
+    """Create the result of writing a chunk: its changes, each applied unless a status says otherwise.
+
+    A chunk that is given no changes holds those of the module `section-1` for the second chunk, and none for the first.
+    """
+    if changes is None:
+        changes = [*create_module_changes(), *create_changes()] if index == 1 else []
     statuses = {} if statuses is None else statuses
     applied = [
         AppliedChange(
@@ -654,3 +456,154 @@ async def test_a_change_set_that_is_not_building_is_not_found_as_building(
     assert (await get_building_change_set_or_none(user_id, [12], session)) == change_set
     await set_change_set_status(change_set, ChangeSetStatus.STALE, session)
     assert await get_building_change_set_or_none(user_id, [12], session) is None
+
+
+async def test_a_failed_unit_leaves_its_components_out_of_the_applied_outline(
+    session: AsyncSession, current_user: User
+) -> None:
+    """A failed unit takes its components out of the applied outline, so a later update offers them again."""
+    change_set, course = await create_building(session, cast(int, current_user.id))
+    await write_chunk(change_set, course, create_written_chunk(0), session)
+    failed = dict.fromkeys(("u1", "c1", "c2"), AppliedChangeStatus.FAILED)
+
+    await write_chunk(change_set, course, create_written_chunk(1, failed), session)
+
+    assert set(course.node_map) == {"section-1", "subsection-1"}
+    assert course.applied_outline["sections"][0]["subsections"][0]["units"] == []
+
+
+@pytest.mark.parametrize("status", list(AppliedChangeStatus))
+async def test_a_written_chunk_keeps_every_written_node_whatever_its_verification(
+    session: AsyncSession, current_user: User, status: AppliedChangeStatus
+) -> None:
+    """Every status but failed means the block exists, so the node is mapped, including one not verified."""
+    change_set, course = await create_building(session, cast(int, current_user.id))
+    await write_chunk(change_set, course, create_written_chunk(0), session)
+
+    await write_chunk(change_set, course, create_written_chunk(1, {"c1": status}), session)
+
+    assert ("c1" in course.node_map) is (status != AppliedChangeStatus.FAILED)
+    if status != AppliedChangeStatus.FAILED:
+        assert course.node_map["c1"] == {"locator": "block-c1", "fingerprint": "fp-c1", "status": status.value}
+
+
+async def test_a_second_user_never_reaches_another_users_change_sets_or_courses(session: AsyncSession) -> None:
+    """Courses are filed under the owner of the change set they come from, and no one else reads that change set."""
+    owner_id = cast(int, (await make_user(session, "owner")).id)
+    other_id = cast(int, (await make_user(session, "other")).id)
+
+    owner_set, owner_course = await create_building(session, owner_id)
+    other_set, other_course = await create_building(session, other_id)  # same key, other author
+
+    assert (owner_course.user_id, other_course.user_id) == (owner_id, other_id)
+    assert owner_set.storyboard_course_id == owner_course.id
+    assert other_set.storyboard_course_id == other_course.id
+    with pytest.raises(ChangeSetNotFound):
+        await get_change_set_or_raise(cast(int, owner_set.id), other_id, session)
+    assert (await get_change_set_or_raise(cast(int, owner_set.id), owner_id, session)).id == owner_set.id
+
+
+async def test_grading_whose_change_failed_is_left_out_of_the_applied_outline(
+    session: AsyncSession, current_user: User
+) -> None:
+    """A failed grading policy is not in the node map and its outline is cleared, so an update offers it again."""
+    user_id = cast(int, current_user.id)
+    kept_set, kept = await create_building(session, user_id)
+    await write_chunk(kept_set, kept, create_written_chunk(0, changes=create_settings_changes()), session)
+    change_set, course = await create_building(session, user_id, "course-v1:Edly+P102+2026")
+    failed = {GRADING_POLICY_NODE_KEY: AppliedChangeStatus.FAILED}
+
+    await write_chunk(change_set, course, create_written_chunk(0, failed, changes=create_settings_changes()), session)
+
+    assert kept.applied_outline["grading"] is not None  # positive control: the grading stays when its change applied
+    assert GRADING_POLICY_NODE_KEY not in course.node_map
+    assert course.applied_outline["grading"] is None
+
+
+async def test_course_details_whose_change_failed_are_left_out_of_the_node_map(
+    session: AsyncSession, current_user: User
+) -> None:
+    """A failed course-details change is not mapped, so an update offers the settings again."""
+    change_set, course = await create_building(session, cast(int, current_user.id))
+    failed = {COURSE_DETAILS_NODE_KEY: AppliedChangeStatus.FAILED}
+
+    await write_chunk(change_set, course, create_written_chunk(0, failed, changes=create_settings_changes()), session)
+
+    assert COURSE_DETAILS_NODE_KEY not in course.node_map
+    assert GRADING_POLICY_NODE_KEY in course.node_map
+
+
+@pytest.mark.parametrize("kind", list(ChangeSetKind))
+@pytest.mark.parametrize("status", list(ChangeSetStatus))
+async def test_every_kind_and_status_of_a_change_set_round_trips_through_the_database(
+    session: AsyncSession, current_user: User, kind: ChangeSetKind, status: ChangeSetStatus
+) -> None:
+    """Each member of the two native enums is stored and read back."""
+    user_id = cast(int, current_user.id)
+    change_set = await create_stored_change_set(session, user_id, kind)
+    change_set_id = cast(int, change_set.id)
+
+    await set_change_set_status(change_set, status, session)
+    session.expire_all()
+    stored = await get_change_set_or_raise(change_set_id, user_id, session)
+
+    assert (stored.kind, stored.status) == (kind, status)
+
+
+async def test_a_change_set_that_already_has_a_course_cannot_start_another(
+    session: AsyncSession, current_user: User
+) -> None:
+    """A planned change set that already has its course is refused, and no second course is saved."""
+    change_set, _ = await create_building(session, cast(int, current_user.id))
+
+    with pytest.raises(ChangeSetNotApplicable) as raised:
+        await create_building_course(change_set, CreatedCourse("course-v1:Edly+P102+2026", COURSE_URL, True), session)
+
+    assert raised.value.change_set_id == change_set.id
+    assert len((await session.exec(select(StoryboardCourse))).all()) == 1
+
+
+@pytest.mark.parametrize("status", [status for status in ChangeSetStatus if status != ChangeSetStatus.PROPOSED])
+async def test_a_change_set_that_is_not_proposed_is_refused(
+    session: AsyncSession, current_user: User, status: ChangeSetStatus
+) -> None:
+    """Only a proposed change set starts its course; the same change set starts it while it is proposed."""
+    change_set = await create_planned(session, cast(int, current_user.id))
+    created = CreatedCourse(COURSE_KEY, COURSE_URL, True)
+    await set_change_set_status(change_set, status, session)
+
+    with pytest.raises(ChangeSetNotApplicable):
+        await create_building_course(change_set, created, session)
+
+    await set_change_set_status(change_set, ChangeSetStatus.PROPOSED, session)  # positive control
+    await create_building_course(change_set, created, session)
+
+
+async def test_an_update_change_set_does_not_start_a_course(session: AsyncSession, current_user: User) -> None:
+    """A change set that updates a course is refused, while one that creates a course is accepted."""
+    change_set = await create_planned(session, cast(int, current_user.id))
+    created = CreatedCourse(COURSE_KEY, COURSE_URL, True)
+    change_set.kind = ChangeSetKind.UPDATE
+
+    with pytest.raises(ChangeSetNotApplicable):
+        await create_building_course(change_set, created, session)
+
+    change_set.kind = ChangeSetKind.CREATE  # positive control
+    assert (await create_building_course(change_set, created, session)).id is not None
+
+
+async def test_a_proposed_change_set_that_already_points_to_a_course_is_refused(
+    session: AsyncSession, current_user: User
+) -> None:
+    """A proposed change set holding a course id, as after an interrupted start, does not start another course."""
+    user_id = cast(int, current_user.id)
+    _, course = await create_building(session, user_id)
+    change_set = await create_planned(session, user_id)
+    change_set.storyboard_course_id = course.id
+    created = CreatedCourse("course-v1:Edly+P102+2026", COURSE_URL, True)
+
+    with pytest.raises(ChangeSetNotApplicable):
+        await create_building_course(change_set, created, session)
+
+    change_set.storyboard_course_id = None  # positive control
+    await create_building_course(change_set, created, session)

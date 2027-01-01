@@ -3,6 +3,7 @@
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Sequence
 from functools import partial
+from typing import cast
 
 from pydantic import ValidationError
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -276,12 +277,11 @@ async def _get_outline_writer_or_raise(writer_name: str) -> CourseWriter:
     )
 
 
-async def _raise_for_unused_storyboards(used_ids: Sequence[int], refusal: str, session: AsyncSession) -> None:
-    """Refuse an outline or a plan that leaves out a storyboard the author attached.
+async def _raise_for_unused_storyboards(used_ids: Sequence[int], session: AsyncSession) -> None:
+    """Refuse a plan that leaves out a storyboard the author attached.
 
     Args:
-        used_ids: The ids of the storyboards the outline or plan names.
-        refusal: The line that refuses one storyboard, with `{document_id}` where its id goes.
+        used_ids: The ids of the storyboards the plan names.
         session: The database session.
 
     Raises:
@@ -289,7 +289,9 @@ async def _raise_for_unused_storyboards(used_ids: Sequence[int], refusal: str, s
     """
     unused = [document_id for document_id in await get_attached_storyboard_ids(session) if document_id not in used_ids]
     if unused:
-        raise ToolFailure("\n".join(refusal.format(document_id=document_id) for document_id in unused))
+        raise ToolFailure(
+            "\n".join(PLAN_UNUSED_STORYBOARD_REFUSAL.format(document_id=document_id) for document_id in unused)
+        )
 
 
 def _get_element_texts(outline: CourseOutline, storyboards: Sequence[Storyboard]) -> dict[str, str]:
@@ -319,19 +321,6 @@ def _get_flag_lines(flags: Sequence[StoryboardFlag]) -> list[str]:
         return ["No flags."]
     flag_lines = [f"- {flag.severity.value}, {flag.kind.value}: {flag.message}" for flag in flags]
     return ["Flags the author will see:", *flag_lines]
-
-
-def _get_check_reply(change_set_id: int, flags: Sequence[StoryboardFlag]) -> str:
-    """Get the reply that says a change set was saved and which flags the author will see.
-
-    Args:
-        change_set_id: The saved change set's id.
-        flags: The flags of the change set.
-
-    Returns:
-        The reply.
-    """
-    return "\n".join([f"Change set {change_set_id} saved.", *_get_flag_lines(flags)])
 
 
 def _get_waiting_reply(part: str, flags: Sequence[StoryboardFlag]) -> str:
@@ -522,19 +511,6 @@ def _get_not_created(applied: Sequence[AppliedChange]) -> list[FailedNode]:
     ]
 
 
-def _get_keys_with_status(applied: Sequence[AppliedChange], status: AppliedChangeStatus) -> list[str]:
-    """Get the node keys of the changes that stand in a status.
-
-    Args:
-        applied: How each change stands.
-        status: The status.
-
-    Returns:
-        The node keys, in order.
-    """
-    return [change.node_key for change in applied if change.status == status]
-
-
 def _get_review_later_count(flags: Sequence[StoryboardFlag]) -> int:
     """Get how many flags the author reviews after the course is built.
 
@@ -566,36 +542,6 @@ def _create_result_with_counts(result: StoryboardResult, kinds: Iterable[CourseN
             "components": counts[CourseNodeKind.TEXT] + counts[CourseNodeKind.VIDEO] + counts[CourseNodeKind.PROBLEM],
         }
     )
-
-
-def _create_result(
-    created: CreatedCourse,
-    changes: Sequence[CourseChange],
-    applied: Sequence[AppliedChange],
-    flags: Sequence[StoryboardFlag],
-) -> StoryboardResult:
-    """Create what the agent reports about a course that was built in one call.
-
-    Args:
-        created: The course the writer created.
-        changes: The changes that were applied.
-        applied: How each change stands.
-        flags: The flags of the change set.
-
-    Returns:
-        The result, counting every part that exists in the LMS, whatever its status.
-    """
-    kinds = {change.node_key: change.kind for change in changes}
-    result = StoryboardResult(
-        course_key=created.course_key,
-        studio_url=created.url,
-        not_created=_get_not_created(applied),
-        differs=_get_keys_with_status(applied, AppliedChangeStatus.DIFFERS),
-        not_verified=_get_keys_with_status(applied, AppliedChangeStatus.NOT_VERIFIED),
-        review_later_count=_get_review_later_count(flags),
-    )
-    built = (kinds[change.node_key] for change in applied if change.status != AppliedChangeStatus.FAILED)
-    return _create_result_with_counts(result, built)
 
 
 def _create_course_result(change_set: StoryboardChangeSet, course: StoryboardCourse) -> StoryboardResult:
@@ -704,7 +650,7 @@ async def storyboard_plan_course(plan: CoursePlan) -> str:
     writer = await _get_outline_writer_or_raise(plan.writer)
     async with session_scope() as session:
         document_ids = [revision.document_id for revision in plan.storyboard_revisions]
-        await _raise_for_unused_storyboards(document_ids, PLAN_UNUSED_STORYBOARD_REFUSAL, session)
+        await _raise_for_unused_storyboards(document_ids, session)
         storyboards = [item.storyboard for item in await _get_storyboards_or_raise(document_ids, session)]
         outline = _create_outline_in_author_time_zone(create_plan_outline(plan, None))
         report = _get_plan_report_or_raise(plan, outline, storyboards, writer)
@@ -778,14 +724,14 @@ async def _create_building_course(change_set_id: int) -> str:
                 "with storyboard_plan_course."
             )
         outline = CourseOutline.model_validate(change_set.outline)
-        if outline.identity is None:
-            raise ToolFailure("The change set has no course identity: plan the course again with one.")
         read = await _get_storyboards_or_raise([revision["document_id"] for revision in change_set.revisions], session)
         await _raise_if_stale(change_set, read, PLAN_STALE_REFUSAL, session)
         writer = await _get_outline_writer_or_raise(outline.writer)
         storyboards = [item.storyboard for item in read]
         title = get_reference_text(outline.settings.title, get_elements_by_id(storyboards))
-        created = await _create_course_or_raise(writer, outline.identity, title)
+        # storyboard_plan_course saves no change set without the course identity.
+        identity = cast(CourseIdentity, outline.identity)
+        created = await _create_course_or_raise(writer, identity, title)
         try:
             await create_building_course(change_set, created, session)
         except ChangeSetNotApplicable as error:

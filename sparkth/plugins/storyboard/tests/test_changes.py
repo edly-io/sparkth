@@ -7,7 +7,6 @@ import pytest
 
 from sparkth.plugins.storyboard.changes import (
     get_course_details_change_or_none,
-    get_create_changes,
     get_grading_change_or_none,
     get_section_changes,
 )
@@ -54,10 +53,21 @@ from sparkth.plugins.storyboard.tests.helpers import (
 def _get_changes(
     data: dict[str, Any] | None = None, flags: Sequence[StoryboardFlag] = (), *extra: StoryboardElement
 ) -> list[CourseChange]:
-    return get_create_changes(create_outline(data), [create_storyboard(*extra)], flags)
+    outline = create_outline(data)
+    storyboards = [create_storyboard(*extra)]
+    settings = (
+        get_course_details_change_or_none(outline, storyboards),
+        get_grading_change_or_none(outline, storyboards),
+    )
+    sections = (
+        change
+        for section_index in range(len(outline.sections))
+        for change in get_section_changes(outline, section_index, storyboards, flags)
+    )
+    return [*(change for change in settings if change is not None), *sections]
 
 
-def test_create_changes_follow_the_outline_depth_first() -> None:
+def test_section_changes_follow_the_outline_depth_first() -> None:
     changes = _get_changes()
 
     assert [(c.node_key, c.kind, c.parent_key, c.position) for c in changes] == [
@@ -69,7 +79,7 @@ def test_create_changes_follow_the_outline_depth_first() -> None:
     assert {c.action for c in changes} == {ChangeAction.ADD}
 
 
-def test_create_changes_hold_titles_and_the_text_html() -> None:
+def test_section_changes_hold_titles_and_the_text_html() -> None:
     changes = {change.node_key: change for change in _get_changes()}
 
     assert changes["section-1"].title == "Week 1"
@@ -420,14 +430,6 @@ def test_a_grading_policy_is_a_change_ahead_of_the_sections() -> None:
     assert [(c.label, c.minimum) for c in grading.cutoffs] == [("Pass", 60)]
 
 
-def test_the_grading_change_comes_after_the_course_details() -> None:
-    data = create_outline_data()
-    data["settings"]["overview"] = [{"element_id": "12.5"}]
-    data["grading"] = {"assignment_types": [], "cutoffs": []}
-
-    assert [c.node_key for c in _get_changes(data)[:2]] == ["course_details", "grading_policy"]
-
-
 def _create_data_with_two_graded_sections() -> dict[str, Any]:
     """Create outline data of two sections, each with a subsection graded as Homework, and a type nothing uses."""
     data = create_outline_data()
@@ -498,21 +500,6 @@ def test_the_course_details_change_holds_the_settings_the_outline_sets() -> None
 
     assert change is not None and change.course_details is not None
     assert change.course_details.language is not None and change.course_details.language.value == "en"
-
-
-def test_the_create_changes_are_the_details_the_grading_and_every_section_in_order() -> None:
-    data = _create_data_with_two_graded_sections()
-    data["settings"]["language"] = create_cited_data("en", "12.5")
-
-    changes = _get_changes(data)
-
-    assert [c.node_key for c in changes if c.kind != CourseNodeKind.UNIT][:3] == [
-        COURSE_DETAILS_NODE_KEY,
-        "grading_policy",
-        "section-1",
-    ]
-    assert [c.node_key for c in changes if c.kind == CourseNodeKind.SECTION] == ["section-1", "section-2"]
-    assert [c.position for c in changes if c.kind == CourseNodeKind.SECTION] == [0, 1]
 
 
 def test_a_video_component_holds_its_iframe_and_embed_url() -> None:

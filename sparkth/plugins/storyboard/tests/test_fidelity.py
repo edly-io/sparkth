@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from sparkth.plugins.storyboard.changes import get_create_changes
+from sparkth.plugins.storyboard.changes import get_section_changes
 from sparkth.plugins.storyboard.enums import ElementKind, FlagKind, FlagSeverity, ProblemKind
 from sparkth.plugins.storyboard.fidelity import _create_context, get_fidelity_report, get_referenced_element_ids
 from sparkth.plugins.storyboard.lib.hooks import CourseWriter
@@ -2491,7 +2491,7 @@ def test_a_flagged_placeholder_node_stays_in_the_course() -> None:
     outline = create_outline(data)
     report = get_fidelity_report(outline, [storyboard], _create_writer())
 
-    changes = get_create_changes(outline, [storyboard], [*outline.flags, *report.flags])
+    changes = get_section_changes(outline, 0, [storyboard], [*outline.flags, *report.flags])
 
     assert "unit-1" in [change.node_key for change in changes]
 

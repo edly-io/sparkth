@@ -779,36 +779,3 @@ def get_grading_change_or_none(outline: CourseOutline, storyboards: Sequence[Sto
         if subsection.graded_as is not None
     )
     return _create_grading_change(outline.grading, graded_counts, _create_scope(outline, storyboards, ()))
-
-
-def get_create_changes(
-    outline: CourseOutline, storyboards: Sequence[Storyboard], flags: Sequence[StoryboardFlag]
-) -> list[CourseChange]:
-    """Get the changes that create a course from an outline, parents before their children.
-
-    - A component a flag names with `node_key` is left out; sections, subsections and units are always built.
-    - A date with no time zone is read in the outline's author time zone, and left out of its change when there is none.
-
-    Args:
-        outline: The outline that passed the fidelity check.
-        storyboards: The storyboards the outline cites.
-        flags: Every flag raised for the outline, the agent's and the check's.
-
-    Returns:
-        The course details and grading changes where the outline sets them, then each section, subsection and unit,
-        each followed by its kept components, depth first.
-
-    Raises:
-        ValueError: A reference names no element, or an excerpt is not in its element's text.
-    """
-    changes = [
-        change
-        for change in (
-            get_course_details_change_or_none(outline, storyboards),
-            get_grading_change_or_none(outline, storyboards),
-        )
-        if change is not None
-    ]
-    for section_index in range(len(outline.sections)):
-        changes.extend(get_section_changes(outline, section_index, storyboards, flags))
-    return changes

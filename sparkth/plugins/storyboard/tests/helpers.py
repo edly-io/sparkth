@@ -11,7 +11,7 @@ from sparkth.lib.auth import bind_current_user_id
 from sparkth.lib.documents import create_document
 from sparkth.lib.plugins import SparkthPlugin
 from sparkth.lib.testing import make_user
-from sparkth.plugins.storyboard.change_sets import create_change_set
+from sparkth.plugins.storyboard.change_sets import create_planned_change_set
 from sparkth.plugins.storyboard.constants import STORYBOARD_PLUGIN_NAME
 from sparkth.plugins.storyboard.enums import (
     AppliedChangeStatus,
@@ -770,7 +770,9 @@ async def create_stored_change_set(
     changes: list[CourseChange] | None = None,
     element_texts: dict[str, str] | None = None,
 ) -> StoryboardChangeSet:
-    """Create a proposed change set of the two-component outline for the user.
+    """Create a proposed change set of the two-component outline for the user, saved with no chunks.
+
+    Such a change set, with its changes stored, is what was saved before courses were planned in chunks.
 
     Args:
         session: The database session; it is committed.
@@ -782,15 +784,23 @@ async def create_stored_change_set(
     Returns:
         The saved change set.
     """
-    return await create_change_set(
-        kind,
+    change_set = await create_planned_change_set(
         create_outline_of_two_components(),
-        create_changes() if changes is None else changes,
+        [],
+        [],
         create_flags(),
         {"12.5": "Plants make glucose."} if element_texts is None else element_texts,
         user_id,
         session,
     )
+    change_set.kind = kind
+    change_set.changes = [
+        change.model_dump(mode="json") for change in (create_changes() if changes is None else changes)
+    ]
+    session.add(change_set)
+    await session.commit()
+    await session.refresh(change_set)
+    return change_set
 
 
 class StubSource:
