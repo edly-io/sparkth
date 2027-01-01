@@ -455,7 +455,7 @@ describe("RoleAssignees", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
 
-    it("moves focus to the next row once a role is revoked, or the one before the last", async () => {
+    it("moves focus to the next row once the role is revoked from an assignee, or the one before the last", async () => {
       renderWithIntl(<RoleAssignees roleId={7} canRevoke />);
 
       await userEvent.click(
@@ -489,7 +489,7 @@ describe("RoleAssignees", () => {
       expect(screen.getAllByRole("row").slice(1)[ASSIGNEES_PAGE_SIZE]).not.toHaveFocus();
     });
 
-    it("asks for the next page from where the list now ends after a role is revoked", async () => {
+    it("asks for the next page from where the list now ends after the role is revoked from an assignee", async () => {
       listRoleGroupAssignments.mockResolvedValue([]);
       listRoleUserAssignments
         .mockReset()
@@ -565,7 +565,7 @@ describe("RoleAssignees", () => {
       expect(screen.getByRole("dialog")).not.toHaveTextContent("This is your own access.");
     });
 
-    it("says no one has the role once the last role is revoked, and moves focus there", async () => {
+    it("says no one has the role once it is revoked from the last assignee, and moves focus there", async () => {
       listRoleGroupAssignments.mockResolvedValue([]);
       listRoleUserAssignments.mockResolvedValue([userAssignment(4, { name: "Sara Ahmed" })]);
       renderWithIntl(<RoleAssignees roleId={7} canRevoke />);

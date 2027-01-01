@@ -79,7 +79,8 @@ function getPersonAssignee(assignment: UserRoleAssignmentResponse): Assignee {
 /**
  * A table of the groups, then the people, given a role: who, where it applies and since when.
  *
- * Loads each kind a page at a time, and revokes the role from an assignee after asking.
+ * Loads the groups and the people a page at a time and, when allowed, revokes the role from an assignee
+ * after asking.
  */
 export function RoleAssignees({
   roleId,
