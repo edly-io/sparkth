@@ -198,6 +198,21 @@ def test_the_prompt_asks_for_the_course_identity_before_reading_anything() -> No
     assert "storyboard_read_documents" in second_step
 
 
+def test_the_author_reads_what_each_phase_of_the_work_is() -> None:
+    tools = {tool.name: tool for tool in STORYBOARD_AGENT.tools}
+    reading = tools["storyboard_read_documents"]
+    checking = tools["storyboard_check_outline"]
+
+    assert STORYBOARD_AGENT.status == "Working on your storyboards…"
+    assert (reading.status, reading.status_after_failure) == ("Reading your storyboards…", None)
+    assert reading.status_after is not None
+    assert reading.status_after.startswith("Planning the course from your storyboards…")
+    assert "can take several minutes" in reading.status_after
+    assert checking.status == "Checking the plan against your storyboards…"
+    assert checking.status_after == "Preparing the preview…"
+    assert checking.status_after_failure == "Fixing the plan…"
+
+
 def test_only_the_create_tool_needs_approval() -> None:
     assert [tool.name for tool in STORYBOARD_AGENT.tools if tool.approval_required] == ["storyboard_create_course"]
 

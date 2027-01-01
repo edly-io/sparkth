@@ -303,6 +303,11 @@ msgstr ""
 msgid "The reply could not be generated. Please try again."
 msgstr "No se pudo generar la respuesta. Inténtalo de nuevo."
 
+# Machine-generated translation (LLM), not yet reviewed by a native speaker.
+#: sparkth/plugins/compose/routes/utils/step_status.py:9
+msgid "{status} (attempt {attempt})…"
+msgstr "{status} (intento {attempt})…"
+
 #~ msgid "Chat completion failed"
 #~ msgstr "Error al generar la respuesta del chat"
 

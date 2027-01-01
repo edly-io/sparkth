@@ -19,7 +19,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.lib.analytics import AnalyticsEventBuffer
 from sparkth.lib.audit import ToolFailureKind
 from sparkth.lib.db import session_scope
-from sparkth.lib.i18n import _, gettext
+from sparkth.lib.i18n import _
 from sparkth.lib.llm import BaseChatProvider
 from sparkth.lib.log import get_logger
 from sparkth.lib.rag import SectionSelection
@@ -48,6 +48,7 @@ from sparkth.plugins.compose.planner import ExistingPlan, PlannerSetup, TurnRout
 from sparkth.plugins.compose.planner.turn_activity import TurnActivity
 from sparkth.plugins.compose.planner.types import AgentProposedCall, PlanSnapshot
 from sparkth.plugins.compose.routes.utils.live_turns import register_turn, release_conversation, release_turn
+from sparkth.plugins.compose.routes.utils.step_status import StepStatus
 from sparkth.plugins.compose.schemas import (
     ContextUpdatedEvent,
     PlanEvent,
@@ -417,6 +418,7 @@ class ComposeStreamProcessor:
         stopped = False
         tool_running = False
         turn_activity = TurnActivity(self.planner_setup.existing_plan, self.planner_setup.agent_in_progress)
+        step_statuses = StepStatus()
         max_tool_executions = self.max_tool_executions
         if max_tool_executions is None:
             max_tool_executions = get_compose_settings().max_tool_executions
@@ -437,11 +439,10 @@ class ComposeStreamProcessor:
                         stopped = True
                         break
                     turn_activity.record(event)
-                    if event["type"] == TurnEventType.ROUTED:
-                        status = event.get("status")
-                        if status:
-                            await self._emit_status(StepEvent(step_status=gettext(status)))
-                    elif event["type"] in (TurnEventType.PLAN, TurnEventType.PLAN_STEP):
+                    step_status = step_statuses.get_status_or_none(event)
+                    if step_status is not None:
+                        await self._emit_status(StepEvent(step_status=step_status))
+                    if event["type"] in (TurnEventType.PLAN, TurnEventType.PLAN_STEP):
                         plan = turn_activity.get_plan_snapshot()
                         if plan:
                             await self._emit_status(PlanEvent(plan=plan))

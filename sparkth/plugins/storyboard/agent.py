@@ -172,7 +172,7 @@ STORYBOARD_AGENT = Agent(
         "Never use it for documents not listed as storyboards, or to write or change course content itself."
     ),
     prompt=read_asset(__file__, "prompt.md"),
-    status=gettext_noop("Reading your storyboards…"),
+    status=gettext_noop("Working on your storyboards…"),
     tools=STORYBOARD_TOOLS,
     structured_reply=AgentStructuredReply(StoryboardResult, describe=get_storyboard_result_text),
 )

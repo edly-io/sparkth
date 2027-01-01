@@ -20,8 +20,35 @@ msgstr ""
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
 #: sparkth/plugins/storyboard/agent.py:175
+msgid "Working on your storyboards…"
+msgstr "Trabajando en tus guiones gráficos…"
+
+# Machine-generated translation (LLM), not yet reviewed by a native speaker.
+#: sparkth/plugins/storyboard/tools.py:573
 msgid "Reading your storyboards…"
 msgstr "Leyendo tus guiones gráficos…"
+
+# Machine-generated translation (LLM), not yet reviewed by a native speaker.
+#: sparkth/plugins/storyboard/tools.py:575
+msgid ""
+"Planning the course from your storyboards… A long storyboard can take "
+"several minutes."
+msgstr "Planificando el curso a partir de tus guiones gráficos… Un guion gráfico largo puede tardar varios minutos."
+
+# Machine-generated translation (LLM), not yet reviewed by a native speaker.
+#: sparkth/plugins/storyboard/tools.py:580
+msgid "Checking the plan against your storyboards…"
+msgstr "Comprobando el plan con tus guiones gráficos…"
+
+# Machine-generated translation (LLM), not yet reviewed by a native speaker.
+#: sparkth/plugins/storyboard/tools.py:581
+msgid "Preparing the preview…"
+msgstr "Preparando la vista previa…"
+
+# Machine-generated translation (LLM), not yet reviewed by a native speaker.
+#: sparkth/plugins/storyboard/tools.py:582
+msgid "Fixing the plan…"
+msgstr "Corrigiendo el plan…"
 
 # Machine-generated translation (LLM), not yet reviewed by a native speaker.
 #: sparkth/plugins/storyboard/plugin.py:34

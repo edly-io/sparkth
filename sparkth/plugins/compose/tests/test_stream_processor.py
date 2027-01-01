@@ -389,6 +389,78 @@ class TestAStepsStatus:
         assert {"status": "step", "step_status": "Preparando…", "done": False} in payloads
 
     @pytest.mark.asyncio
+    async def test_a_tool_with_a_status_tells_the_author_what_it_is_doing_with_its_attempt(
+        self, monkeypatch: pytest.MonkeyPatch, translation_catalog: AddTranslation
+    ) -> None:
+        translation_catalog("Checking the plan…", "Comprobando el plan…")
+        translation_catalog("{status} (attempt {attempt})…", "{status} (intento {attempt})…")
+        events: list[dict[str, Any]] = [
+            {**routed(STUB_AGENT.name), "status": STUB_AGENT.status},
+            {"type": "tool_start", "name": "check", "status": "Checking the plan…", "attempt": 1},
+            {"type": "tool_end", "name": "check", "failure": None},
+            {"type": "tool_start", "name": "check", "status": "Checking the plan…", "attempt": 3},
+            {"type": "tool_end", "name": "check", "failure": None},
+        ]
+        monkeypatch.setattr(STREAM_TURN, partial(replay_turn, events))
+        processor = _make_processor()
+
+        with locale_context("es"):
+            payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
+
+        shown = [payload["step_status"] for payload in payloads if payload.get("status") == "step"]
+        assert shown[1] == "Comprobando el plan…"
+        assert shown[3] == "Comprobando el plan (intento 3)…"
+
+    @pytest.mark.asyncio
+    async def test_a_tool_that_ends_tells_the_author_its_status_for_the_phase_after_it(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        events: list[dict[str, Any]] = [
+            {**routed(STUB_AGENT.name), "status": STUB_AGENT.status},
+            {"type": "tool_start", "name": "check", "status": "Checking the plan…", "attempt": 1},
+            {"type": "tool_end", "name": "check", "failure": None, "status": "Preparing the preview…"},
+        ]
+        monkeypatch.setattr(STREAM_TURN, partial(replay_turn, events))
+        processor = _make_processor()
+
+        payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
+
+        shown = [payload["step_status"] for payload in payloads if payload.get("status") == "step"]
+        assert shown == [STUB_AGENT.status, "Checking the plan…", "Preparing the preview…"]
+
+    @pytest.mark.asyncio
+    async def test_a_tool_that_ends_without_a_status_gives_the_agents_status_back(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        events: list[dict[str, Any]] = [
+            {**routed(STUB_AGENT.name), "status": STUB_AGENT.status},
+            {"type": "tool_start", "name": "check", "status": "Checking the plan…", "attempt": 1},
+            {"type": "tool_end", "name": "check", "failure": None},
+        ]
+        monkeypatch.setattr(STREAM_TURN, partial(replay_turn, events))
+        processor = _make_processor()
+
+        payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
+
+        shown = [payload["step_status"] for payload in payloads if payload.get("status") == "step"]
+        assert shown == [STUB_AGENT.status, "Checking the plan…", STUB_AGENT.status]
+
+    @pytest.mark.asyncio
+    async def test_a_tool_without_a_status_leaves_the_status_alone(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        events: list[dict[str, Any]] = [
+            {**routed(STUB_AGENT.name), "status": STUB_AGENT.status},
+            {"type": "tool_start", "name": "plain"},
+            {"type": "tool_end", "name": "plain", "failure": None},
+        ]
+        monkeypatch.setattr(STREAM_TURN, partial(replay_turn, events))
+        processor = _make_processor()
+
+        payloads = [json.loads(chunk.removeprefix("data: ")) async for chunk in processor.stream()]
+
+        shown = [payload["step_status"] for payload in payloads if payload.get("status") == "step"]
+        assert shown == [STUB_AGENT.status]
+
+    @pytest.mark.asyncio
     async def test_a_refusal_announces_no_step(self, monkeypatch: pytest.MonkeyPatch) -> None:
         events: list[dict[str, Any]] = [
             routed(None),

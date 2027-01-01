@@ -9,6 +9,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sparkth.lib.auth import current_user_id
 from sparkth.lib.db import session_scope
 from sparkth.lib.frontend import get_plugin_display_info
+from sparkth.lib.i18n import gettext_noop
 from sparkth.lib.log import get_logger
 from sparkth.lib.mcp.exceptions import ToolFailure
 from sparkth.lib.mcp.hooks import Tool
@@ -567,7 +568,18 @@ async def storyboard_create_course(change_set_id: int) -> StoryboardResult:
 
 
 STORYBOARD_TOOLS = (
-    Tool(storyboard_read_documents),
-    Tool(storyboard_check_outline),
+    Tool(
+        storyboard_read_documents,
+        status=gettext_noop("Reading your storyboards…"),
+        status_after=gettext_noop(
+            "Planning the course from your storyboards… A long storyboard can take several minutes."
+        ),
+    ),
+    Tool(
+        storyboard_check_outline,
+        status=gettext_noop("Checking the plan against your storyboards…"),
+        status_after=gettext_noop("Preparing the preview…"),
+        status_after_failure=gettext_noop("Fixing the plan…"),
+    ),
     Tool(storyboard_create_course, approval_required=True),
 )
