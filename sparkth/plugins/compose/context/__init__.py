@@ -4,9 +4,9 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 
 from sparkth.lib.mcp.exceptions import ToolFailure
-from sparkth.lib.rag import SectionSelection
 from sparkth.plugins.compose.constants import CONTEXT_HEADING, CONVERSATION_CONTEXT_TAG, SECTION_SELECTION_FAILED
 from sparkth.plugins.compose.context.documents import DocumentContext
+from sparkth.plugins.compose.context.documents.schemas import SectionSelection
 from sparkth.plugins.compose.context.files import FileContext
 from sparkth.plugins.compose.context.source import ContextSource
 from sparkth.plugins.compose.lib.exceptions import NoRunningTurn

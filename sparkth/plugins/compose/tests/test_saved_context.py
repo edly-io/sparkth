@@ -11,7 +11,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.documents import Document, DocumentStatus
 from sparkth.lib.models import User
-from sparkth.lib.rag import DocumentChunk, DocumentChunkLink, DocumentSections, SectionRef, SectionSelection
+from sparkth.lib.rag import DocumentChunk, DocumentChunkLink, SectionRef
+from sparkth.plugins.compose.context.documents.schemas import DocumentSections, SectionSelection
 from sparkth.plugins.compose.models import Message
 from sparkth.plugins.compose.planner import PlannerSetup
 from sparkth.plugins.compose.planner.types import NonStreamedReply, TurnRouting

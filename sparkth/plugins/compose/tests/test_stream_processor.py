@@ -19,18 +19,14 @@ from sparkth.core.i18n import locale_context
 from sparkth.lib.audit import ToolFailureKind
 from sparkth.lib.llm import get_provider
 from sparkth.lib.mcp.hooks import Tool
-from sparkth.lib.rag import (
-    DocumentSections,
-    RetrievedChunk,
-    SectionRef,
-    SectionSelection,
-)
+from sparkth.lib.rag import RetrievedChunk, SectionRef
 from sparkth.lib.testing import AddTranslation, ScriptedChatModel
 from sparkth.plugins.compose.analytics import StopPoint
 from sparkth.plugins.compose.analytics.types import AnalyticsAttribution
 from sparkth.plugins.compose.constants import SSE_HEARTBEAT
 from sparkth.plugins.compose.context import Context
 from sparkth.plugins.compose.context.documents import DocumentContext
+from sparkth.plugins.compose.context.documents.schemas import DocumentSections, SectionSelection
 from sparkth.plugins.compose.context.documents.types import ContextSection
 from sparkth.plugins.compose.context.files import FileContext, FileUsage
 from sparkth.plugins.compose.detached import join_live_tasks

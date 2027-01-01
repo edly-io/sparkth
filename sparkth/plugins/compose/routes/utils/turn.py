@@ -24,7 +24,7 @@ from sparkth.lib.models import LLMConfig, User
 from sparkth.lib.permissions import can
 from sparkth.lib.permissions.scopes import USER, PermissionScopeObject
 from sparkth.lib.plugins import get_allowed_plugin_names
-from sparkth.lib.rag import DocumentSections, SectionSelection, bind_readable_document_ids
+from sparkth.lib.rag import bind_readable_document_ids
 from sparkth.plugins.compose.analytics import (
     ComposeAttachmentUnusable,
     ComposeConversationStarted,
@@ -41,6 +41,7 @@ from sparkth.plugins.compose.analytics import (
 from sparkth.plugins.compose.analytics.types import AnalyticsAttribution, ServedTurn
 from sparkth.plugins.compose.constants import LLM_PROVIDER_API_ERRORS
 from sparkth.plugins.compose.context import Context, bind_context
+from sparkth.plugins.compose.context.documents.schemas import DocumentSections, SectionSelection
 from sparkth.plugins.compose.context.files import FileContext
 from sparkth.plugins.compose.conversation_title import extract_title_from_messages, schedule_title_generation
 from sparkth.plugins.compose.detached import detach
