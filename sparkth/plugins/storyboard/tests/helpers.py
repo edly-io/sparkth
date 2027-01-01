@@ -1,7 +1,7 @@
 """Stub storyboard readers and storyboard builders shared by the storyboard plugin's tests."""
 
 import gc
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import Awaitable, Callable, Iterator, Sequence
 from contextlib import contextmanager
 from typing import Any, cast
 
@@ -11,12 +11,18 @@ from sparkth.lib.auth import bind_current_user_id
 from sparkth.lib.documents import create_document
 from sparkth.lib.plugins import SparkthPlugin
 from sparkth.lib.testing import make_user
-from sparkth.plugins.storyboard.change_sets import create_planned_change_set
+from sparkth.plugins.storyboard.change_sets import (
+    create_building_course,
+    create_planned_change_set,
+    set_chunk_writing_or_raise,
+    set_chunk_written,
+)
 from sparkth.plugins.storyboard.constants import STORYBOARD_PLUGIN_NAME
 from sparkth.plugins.storyboard.enums import (
     AppliedChangeStatus,
     ChangeAction,
     ChangeSetKind,
+    ChunkKind,
     CourseNodeKind,
     ElementKind,
     FlagKind,
@@ -34,11 +40,17 @@ from sparkth.plugins.storyboard.lib.schemas import (
     StoryboardFlag,
 )
 from sparkth.plugins.storyboard.lib.types import CourseFile, CreatedCourse, Storyboard, StoryboardElement, TextRun
-from sparkth.plugins.storyboard.models import StoryboardChangeSet, StoryboardDocument
-from sparkth.plugins.storyboard.schemas import CoursePlan
-from sparkth.plugins.storyboard.tools import storyboard_plan_course
+from sparkth.plugins.storyboard.models import StoryboardChangeSet, StoryboardCourse, StoryboardDocument
+from sparkth.plugins.storyboard.schemas import CourseChunk, CoursePlan, CourseSettingsOutline
+from sparkth.plugins.storyboard.tools import (
+    storyboard_create_course,
+    storyboard_plan_course,
+    storyboard_write_course_settings,
+)
+from sparkth.plugins.storyboard.types import WrittenChunk
 
 COURSE_KEY = "course-v1:Edly+P101+2026"
+COURSE_URL = "https://studio.example.com/course/course-v1:Edly+P101+2026"
 
 TOOLS_READER_NAME = "stub-tools-docs"
 TOOLS_READER_PLUGIN_NAME = "stub-tools-reader-owner"
@@ -803,6 +815,91 @@ async def create_stored_change_set(
     return change_set
 
 
+def create_chunks() -> list[CourseChunk]:
+    """Create the chunks of the plants course: its settings, then one module."""
+    return [
+        CourseChunk(kind=ChunkKind.COURSE_SETTINGS, first_element_id=None),
+        CourseChunk(kind=ChunkKind.MODULE, first_element_id="12.2"),
+    ]
+
+
+async def create_planned(
+    session: AsyncSession, user_id: int, document_ids: Sequence[int] = (12,)
+) -> StoryboardChangeSet:
+    """Create a planned change set of the two-component outline, whose storyboards are the given documents."""
+    data = create_outline_of_two_components().model_dump(mode="json")
+    data["storyboard_revisions"] = [{"document_id": document_id, "revision": "rev-1"} for document_id in document_ids]
+    return await create_planned_change_set(
+        create_outline(data),
+        create_chunks(),
+        ["12.6"],
+        create_flags(),
+        {"12.5": "Plants make glucose."},
+        user_id,
+        session,
+    )
+
+
+async def create_building(
+    session: AsyncSession, user_id: int, course_key: str = COURSE_KEY, document_ids: Sequence[int] = (12,)
+) -> tuple[StoryboardChangeSet, StoryboardCourse]:
+    """Create a planned change set of the given documents and the course being built from it."""
+    change_set = await create_planned(session, user_id, document_ids)
+    course = await create_building_course(change_set, CreatedCourse(course_key, COURSE_URL, True), session)
+    return change_set, course
+
+
+def create_module_changes() -> list[CourseChange]:
+    """Create the changes that add the section `section-1` and its subsection `subsection-1`."""
+    return [
+        CourseChange(action=ChangeAction.ADD, node_key="section-1", kind=CourseNodeKind.SECTION),
+        CourseChange(
+            action=ChangeAction.ADD, node_key="subsection-1", kind=CourseNodeKind.SUBSECTION, parent_key="section-1"
+        ),
+    ]
+
+
+def create_written_chunk(
+    index: int,
+    statuses: dict[str, AppliedChangeStatus] | None = None,
+    flags: list[StoryboardFlag] | None = None,
+    changes: list[CourseChange] | None = None,
+) -> WrittenChunk:
+    """Create the result of writing a chunk: its changes, each applied unless a status says otherwise.
+
+    A chunk that is given no changes holds those of the module `section-1` for the second chunk, and none for the first.
+    """
+    if changes is None:
+        changes = [*create_module_changes(), *create_changes()] if index == 1 else []
+    statuses = {} if statuses is None else statuses
+    applied = [
+        AppliedChange(
+            node_key=change.node_key,
+            status=statuses.get(change.node_key, AppliedChangeStatus.APPLIED),
+            locator=f"block-{change.node_key}",
+            fingerprint=f"fp-{change.node_key}",
+            message="Studio refused it." if statuses.get(change.node_key) == AppliedChangeStatus.FAILED else None,
+        )
+        for change in changes
+    ]
+    return WrittenChunk(
+        index=index,
+        outline=create_outline_of_two_components(),
+        changes=tuple(changes),
+        applied=tuple(applied),
+        flags=tuple(flags or ()),
+        element_texts={f"12.{index}": f"Text of chunk {index}."},
+    )
+
+
+async def set_written_chunk(
+    change_set: StoryboardChangeSet, course: StoryboardCourse, written: WrittenChunk, session: AsyncSession
+) -> None:
+    """Move a chunk to writing, then write it."""
+    await set_chunk_writing_or_raise(change_set, written.index, session)
+    await set_chunk_written(change_set, course, written, session)
+
+
 class StubSource:
     """The storyboard the stub reader returns, and the errors it raises.
 
@@ -906,3 +1003,52 @@ async def attach_storyboard(session: AsyncSession, username: str = "author") -> 
     document_id = await create_attached_document(session, user_id, "doc-a", TOOLS_READER_NAME)
     bind_current_user_id(user_id)
     return document_id
+
+
+async def create_building_tools_course(
+    session: AsyncSession,
+    source: StubSource,
+    create_elements: Callable[[int], Sequence[StoryboardElement]] = create_chunked_elements,
+) -> tuple[int, int]:
+    """Plan the chunked plants course and create its run, so its course settings are the next part to write.
+
+    Args:
+        session: The database session.
+        source: The source of the stub reader; it is given the elements.
+        create_elements: Creates the storyboard's elements from the attached document's id; the chunked plants
+            elements by default.
+
+    Returns:
+        The attached document's id and the change set's id. The modules start at the elements 3 and 10; the shared
+        part starts at 17.
+    """
+    document_id = await attach_storyboard(session)
+    source.elements = tuple(create_elements(document_id))
+    prefix = f"{document_id}."
+    change_set_id = await create_tools_change_set_id(
+        document_id, modules=[f"{prefix}3", f"{prefix}10"], shared_parts=[f"{prefix}17"]
+    )
+    await storyboard_create_course(change_set_id)
+    return document_id, change_set_id
+
+
+async def create_written_settings(
+    session: AsyncSession,
+    source: StubSource,
+    create_elements: Callable[[int], Sequence[StoryboardElement]] = create_chunked_elements,
+) -> tuple[int, int]:
+    """Plan the chunked plants course, create its run and write its course settings.
+
+    Args:
+        session: The database session.
+        source: The source of the stub reader; it is given the elements.
+        create_elements: Creates the storyboard's elements from the attached document's id; the chunked plants
+            elements by default.
+
+    Returns:
+        The attached document's id and the change set's id.
+    """
+    document_id, change_set_id = await create_building_tools_course(session, source, create_elements)
+    settings = CourseSettingsOutline.model_validate(create_settings_outline_data(document_id))
+    await storyboard_write_course_settings(change_set_id, settings)
+    return document_id, change_set_id

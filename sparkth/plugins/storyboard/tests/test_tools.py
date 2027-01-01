@@ -21,7 +21,7 @@ from sparkth.plugins.storyboard.lib.exceptions import (
 from sparkth.plugins.storyboard.lib.types import StoryboardElement, TextRun
 from sparkth.plugins.storyboard.listing import get_element_listing_lines
 from sparkth.plugins.storyboard.models import StoryboardChangeSet, StoryboardCourse
-from sparkth.plugins.storyboard.schemas import CourseSettingsOutline, ModuleOutline
+from sparkth.plugins.storyboard.schemas import ModuleOutline
 from sparkth.plugins.storyboard.tests.helpers import (
     EMPTY_READER_NAME,
     TOOLS_READER_LABEL,
@@ -36,12 +36,12 @@ from sparkth.plugins.storyboard.tests.helpers import (
     create_chunked_elements,
     create_element,
     create_module_data,
-    create_settings_outline_data,
     create_stored_change_set,
     create_storyboard,
     create_stub_reader,
     create_tools_change_set_id,
     create_tools_plan,
+    create_written_settings,
     register_stub_reader,
 )
 from sparkth.plugins.storyboard.tools import (
@@ -50,7 +50,6 @@ from sparkth.plugins.storyboard.tools import (
     storyboard_create_course,
     storyboard_plan_course,
     storyboard_read_documents,
-    storyboard_write_course_settings,
     storyboard_write_module,
 )
 
@@ -443,22 +442,20 @@ async def test_a_change_set_that_updates_a_course_is_refused_before_the_lms_is_c
     assert course_writer.created == []
 
 
+def create_elements_with_an_image(document_id: int) -> tuple[StoryboardElement, ...]:
+    """Create the chunked plants elements, with the element `.6` an image in place of its text."""
+    elements = list(create_chunked_elements(document_id))
+    elements[5] = create_element(f"{document_id}.6", kind=ElementKind.IMAGE, alt_text="A leaf", url="https://x/leaf")
+    return tuple(elements)
+
+
 @pytest.mark.usefixtures("stub_reader")
 async def test_images_are_fetched_when_the_module_is_written_and_not_before(
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """Image bytes are fetched when the module that holds the image is written, and handed to the writer."""
-    document_id = await attach_storyboard(session)
+    document_id, change_set_id = await create_written_settings(session, source, create_elements_with_an_image)
     prefix = f"{document_id}."
-    elements = list(create_chunked_elements(document_id))
-    elements[5] = create_element(f"{prefix}6", kind=ElementKind.IMAGE, alt_text="A leaf", url="https://x/leaf")
-    source.elements = tuple(elements)
-    change_set_id = await create_tools_change_set_id(
-        document_id, modules=[f"{prefix}3", f"{prefix}10"], shared_parts=[f"{prefix}17"]
-    )
-    await storyboard_create_course(change_set_id)
-    settings = CourseSettingsOutline.model_validate(create_settings_outline_data(document_id))
-    await storyboard_write_course_settings(change_set_id, settings)
     assert source.fetched == []
 
     await storyboard_write_module(change_set_id, 1, 2, ModuleOutline.model_validate(create_module_data(document_id)))

@@ -34,6 +34,7 @@ from sparkth.plugins.storyboard.tests.helpers import (
     StubSource,
     attach_storyboard,
     create_attached_document,
+    create_building_tools_course,
     create_chunked_elements,
     create_cited_data,
     create_element,
@@ -44,6 +45,7 @@ from sparkth.plugins.storyboard.tests.helpers import (
     create_stub_reader,
     create_tools_change_set_id,
     create_tools_plan,
+    create_written_settings,
     get_saved_change_set_id,
     register_stub_reader,
 )
@@ -348,27 +350,6 @@ async def test_creating_a_course_applied_by_another_call_says_the_run_was_not_re
     assert len(course_writer.created) == 1
 
 
-async def _start_building_the_chunked_course(session: AsyncSession, source: StubSource) -> tuple[int, int]:
-    """Plan the chunked plants course and create its run, so its course settings are the next part to write.
-
-    Args:
-        session: The database session.
-        source: The source of the stub reader; it is given the chunked storyboard.
-
-    Returns:
-        The attached document's id and the change set's id. The modules start at the elements 3 and 10; the shared
-        part starts at 17.
-    """
-    document_id = await attach_storyboard(session)
-    source.elements = create_chunked_elements(document_id)
-    prefix = f"{document_id}."
-    change_set_id = await create_tools_change_set_id(
-        document_id, modules=[f"{prefix}3", f"{prefix}10"], shared_parts=[f"{prefix}17"]
-    )
-    await _create_building_course(change_set_id)
-    return document_id, change_set_id
-
-
 def _create_settings(document_id: int, data: dict[str, Any] | None = None) -> CourseSettingsOutline:
     """Create the course settings outline of the chunked plants course, or the one the data gives."""
     return CourseSettingsOutline.model_validate(create_settings_outline_data(document_id) if data is None else data)
@@ -378,7 +359,7 @@ async def test_the_course_settings_are_checked_against_the_front_matter_only(
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """The settings must account for the front matter (1 and 2), not for the elements of the modules."""
-    document_id, change_set_id = await _start_building_the_chunked_course(session, source)
+    document_id, change_set_id = await create_building_tools_course(session, source)
     data = create_settings_outline_data(document_id)
     del data["grading"]
     data["settings"]["short_description"] = []
@@ -397,7 +378,7 @@ async def test_written_course_settings_send_only_the_course_details(
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """The grading policy is kept with the outline but written with the last module, once every module is counted."""
-    document_id, change_set_id = await _start_building_the_chunked_course(session, source)
+    document_id, change_set_id = await create_building_tools_course(session, source)
 
     reply = await storyboard_write_course_settings(change_set_id, _create_settings(document_id))
 
@@ -419,7 +400,7 @@ async def test_the_course_settings_keep_the_title_the_course_was_created_with(
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """A settings title that names other text than the course's own is refused, and nothing is written."""
-    document_id, change_set_id = await _start_building_the_chunked_course(session, source)
+    document_id, change_set_id = await create_building_tools_course(session, source)
     data = create_settings_outline_data(document_id)
     data["settings"]["title"] = create_reference_data(f"{document_id}.2")
 
@@ -434,7 +415,7 @@ async def test_the_course_settings_are_never_written_twice(
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """A second call is refused before anything is read, so the writer is called once."""
-    document_id, change_set_id = await _start_building_the_chunked_course(session, source)
+    document_id, change_set_id = await create_building_tools_course(session, source)
     await storyboard_write_course_settings(change_set_id, _create_settings(document_id))
 
     with pytest.raises(ToolFailure) as raised:
@@ -467,13 +448,6 @@ def _create_module(document_id: int, number: int = 1, data: dict[str, Any] | Non
     return ModuleOutline.model_validate(create_module_data(document_id, number) if data is None else data)
 
 
-async def _write_the_settings(session: AsyncSession, source: StubSource) -> tuple[int, int]:
-    """Start building the chunked plants course and write its course settings; get the document and change set ids."""
-    document_id, change_set_id = await _start_building_the_chunked_course(session, source)
-    await storyboard_write_course_settings(change_set_id, _create_settings(document_id))
-    return document_id, change_set_id
-
-
 def _get_node_keys(course_writer: StubCourseWriter, call: int) -> list[str]:
     """Get the node keys of the changes the course writer was given in its call, counting from 0."""
     return [change.node_key for change in course_writer.applied[call][1]]
@@ -483,7 +457,7 @@ async def test_a_module_is_written_as_soon_as_it_passes_and_only_adds(
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """One writer call adds the module's own nodes, and the reply says what to write next."""
-    document_id, change_set_id = await _write_the_settings(session, source)
+    document_id, change_set_id = await create_written_settings(session, source)
 
     reply = await storyboard_write_module(change_set_id, 1, 2, _create_module(document_id))
 
@@ -502,7 +476,7 @@ async def test_a_module_that_leaves_out_one_of_its_elements_writes_nothing(
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """A module whose text is neither placed, instructed nor flagged is refused, and the writer is not called."""
-    document_id, change_set_id = await _write_the_settings(session, source)
+    document_id, change_set_id = await create_written_settings(session, source)
     data = create_module_data(document_id)
     components = data["section"]["subsections"][0]["units"][0]["components"]
     without_text = [component for component in components if component["key"] != "text-1"]
@@ -521,7 +495,7 @@ async def test_a_module_that_places_another_modules_element_writes_nothing(
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """Module 1 placing the text of module 2 is refused, naming the element; its own elements alone pass."""
-    document_id, change_set_id = await _write_the_settings(session, source)
+    document_id, change_set_id = await create_written_settings(session, source)
     data = create_module_data(document_id)
     components = data["section"]["subsections"][0]["units"][0]["components"]
     components[0]["content"].append(create_reference_data(f"{document_id}.13"))
@@ -539,7 +513,7 @@ async def test_a_module_is_never_written_twice(
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """A second call for module 1 is refused as not next, and the writer is called once for the module."""
-    document_id, change_set_id = await _write_the_settings(session, source)
+    document_id, change_set_id = await create_written_settings(session, source)
     await storyboard_write_module(change_set_id, 1, 2, _create_module(document_id))
 
     with pytest.raises(ToolFailure) as raised:
@@ -553,7 +527,7 @@ async def test_a_module_cannot_be_written_before_the_one_above_it_or_the_setting
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """Parts are written in order: module 2 waits for module 1, and every module waits for the course settings."""
-    document_id, change_set_id = await _start_building_the_chunked_course(session, source)
+    document_id, change_set_id = await create_building_tools_course(session, source)
 
     with pytest.raises(ToolFailure) as before_settings:
         await storyboard_write_module(change_set_id, 1, 2, _create_module(document_id))
@@ -573,7 +547,7 @@ async def test_a_module_count_other_than_the_plans_is_refused(
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """The count the agent gives must be the plan's, so a module number of another course is never written."""
-    document_id, change_set_id = await _write_the_settings(session, source)
+    document_id, change_set_id = await create_written_settings(session, source)
 
     with pytest.raises(ToolFailure) as raised:
         await storyboard_write_module(change_set_id, 1, 3, _create_module(document_id))
@@ -588,7 +562,7 @@ async def test_a_module_left_writing_by_a_stopped_call_is_not_written_again(
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """A chunk found writing may hold blocks in Studio, so the tool tells the author to check it and writes nothing."""
-    document_id, change_set_id = await _write_the_settings(session, source)
+    document_id, change_set_id = await create_written_settings(session, source)
     change_set = await _get_saved_change_set(change_set_id, session)
     await set_chunk_writing_or_raise(change_set, 1, session)
 
@@ -604,7 +578,7 @@ async def test_a_chunk_left_writing_is_refused_before_any_tool_does_its_work(
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """Reading and both write tools refuse at once, naming the course, even when the storyboards changed since."""
-    document_id, change_set_id = await _write_the_settings(session, source)
+    document_id, change_set_id = await create_written_settings(session, source)
     change_set = await _get_saved_change_set(change_set_id, session)
     await set_chunk_writing_or_raise(change_set, 1, session)
     source.revision = "rev-2"  # the writing refusal comes before the storyboards are read, so not the stale one
@@ -630,7 +604,7 @@ async def test_a_module_whose_every_change_failed_with_nothing_created_can_be_wr
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """With no block left, the chunk goes back to pending and the same call succeeds once Studio answers."""
-    document_id, change_set_id = await _write_the_settings(session, source)
+    document_id, change_set_id = await create_written_settings(session, source)
     failed = (AppliedChangeStatus.FAILED, "Studio is not reachable.")
     course_writer.outcomes = {key: failed for key in ("section-1", "subsection-1", "unit-1", "text-1", "problem-1")}
 
@@ -649,7 +623,7 @@ async def test_a_module_with_one_failed_change_is_written_and_names_it(
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """A change that failed while the rest left blocks is named with its reason, and the chunk is written."""
-    document_id, change_set_id = await _write_the_settings(session, source)
+    document_id, change_set_id = await create_written_settings(session, source)
     course_writer.outcomes = {"text-1": (AppliedChangeStatus.FAILED, "Studio refused the text.")}
 
     reply = await storyboard_write_module(change_set_id, 1, 2, _create_module(document_id))
@@ -680,7 +654,7 @@ async def test_a_module_with_a_critical_flag_waits_and_keeps_its_questions(
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """Nothing is written or saved; the chunk keeps the flag for the course card, and the reply asks its question."""
-    document_id, change_set_id = await _write_the_settings(session, source)
+    document_id, change_set_id = await create_written_settings(session, source)
     data = {**create_module_data(document_id), "flags": [_create_critical_flag(document_id)]}
 
     reply = await storyboard_write_module(change_set_id, 1, 2, _create_module(document_id, 1, data))
@@ -699,7 +673,7 @@ async def test_a_module_written_after_the_answers_clears_its_questions(
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """Writing the module again with no critical flag writes it, and the card no longer lists its questions."""
-    document_id, change_set_id = await _write_the_settings(session, source)
+    document_id, change_set_id = await create_written_settings(session, source)
     data = {**create_module_data(document_id), "flags": [_create_critical_flag(document_id)]}
     await storyboard_write_module(change_set_id, 1, 2, _create_module(document_id, 1, data))
 
@@ -715,7 +689,7 @@ async def test_a_flag_already_saved_is_not_saved_again(
 ) -> None:
     """Every chunk's check raises the flag for the unaccepted suggestions, and the change set keeps it once."""
     source.suggestions = 2
-    document_id, change_set_id = await _write_the_settings(session, source)
+    document_id, change_set_id = await create_written_settings(session, source)
     await storyboard_write_module(change_set_id, 1, 2, _create_module(document_id))
     await storyboard_write_module(change_set_id, 2, 2, _create_module(document_id, 2))
 
@@ -731,7 +705,7 @@ async def test_a_node_the_course_already_maps_is_not_written_again(
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """A block the course already holds for a node is never added a second time, whatever the chunk's state says."""
-    document_id, change_set_id = await _write_the_settings(session, source)
+    document_id, change_set_id = await create_written_settings(session, source)
     course = (await session.exec(select(StoryboardCourse))).one()
     course.node_map = {
         **course.node_map,
@@ -752,7 +726,7 @@ async def test_a_module_marks_an_answer_from_a_shared_answer_key(
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """The correct choice cites a line of the shared key; the check accepts it and the problem is built answered."""
-    document_id, change_set_id = await _write_the_settings(session, source)
+    document_id, change_set_id = await create_written_settings(session, source)
 
     await storyboard_write_module(change_set_id, 1, 2, _create_module(document_id))
 
@@ -771,7 +745,7 @@ async def test_the_last_module_writes_the_grading_policy_with_the_counts_of_ever
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """Both modules grade a subsection as Homework, so the policy counts 2, and no earlier call sent it."""
-    document_id, change_set_id = await _write_the_settings(session, source)
+    document_id, change_set_id = await create_written_settings(session, source)
     await storyboard_write_module(change_set_id, 1, 2, _create_module(document_id))
     data = create_module_data(document_id, 2)
     data["section"]["subsections"][0]["graded_as"] = {
@@ -792,7 +766,7 @@ async def test_the_last_module_returns_the_course_result_with_every_modules_coun
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """The reply ends the build with the counts, what failed in module 1 and the flags to review later."""
-    document_id, change_set_id = await _write_the_settings(session, source)
+    document_id, change_set_id = await create_written_settings(session, source)
     course_writer.outcomes = {"text-1": (AppliedChangeStatus.FAILED, "Studio refused the text.")}
     later = {"kind": "missing", "message": "No end date.", "severity": "review_later"}
     await storyboard_write_module(
@@ -819,7 +793,7 @@ async def test_a_storyboard_changed_between_modules_stops_the_build(
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """Module 2 is refused after the revision changed; the change set is stale and module 1's blocks stay mapped."""
-    document_id, change_set_id = await _write_the_settings(session, source)
+    document_id, change_set_id = await create_written_settings(session, source)
     await storyboard_write_module(change_set_id, 1, 2, _create_module(document_id))
     source.revision = "rev-2"
 
@@ -842,7 +816,7 @@ async def test_reading_a_module_returns_the_first_part_not_written(
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """After the settings and module 1, the next part is module 2 with the shared part, and never module 1."""
-    document_id, change_set_id = await _write_the_settings(session, source)
+    document_id, change_set_id = await create_written_settings(session, source)
     await storyboard_write_module(change_set_id, 1, 2, _create_module(document_id))
 
     reply = await storyboard_read_module(change_set_id)
@@ -861,7 +835,7 @@ async def test_reading_a_module_before_the_settings_returns_the_front_matter(
     session: AsyncSession, source: StubSource
 ) -> None:
     """A run that stopped right after the course was created reads the front matter first."""
-    _document_id, change_set_id = await _start_building_the_chunked_course(session, source)
+    _document_id, change_set_id = await create_building_tools_course(session, source)
 
     reply = await storyboard_read_module(change_set_id)
 
@@ -873,7 +847,7 @@ async def test_reading_a_module_after_the_storyboards_changed_marks_the_change_s
     session: AsyncSession, source: StubSource
 ) -> None:
     """The ranges are never computed from the ids of a changed storyboard: the read is refused first."""
-    _document_id, change_set_id = await _start_building_the_chunked_course(session, source)
+    _document_id, change_set_id = await create_building_tools_course(session, source)
     assert "Front matter:" in await storyboard_read_module(change_set_id)  # positive control
     source.revision = "rev-2"
 
@@ -888,7 +862,7 @@ async def test_reading_a_module_after_the_storyboards_changed_marks_the_change_s
 
 async def test_reading_a_built_course_returns_its_result(session: AsyncSession, source: StubSource) -> None:
     """When every chunk is written, the read gives the same result text as the last module's reply."""
-    document_id, change_set_id = await _write_the_settings(session, source)
+    document_id, change_set_id = await create_written_settings(session, source)
     await storyboard_write_module(change_set_id, 1, 2, _create_module(document_id))
     last = await storyboard_write_module(change_set_id, 2, 2, _create_module(document_id, 2))
 
@@ -919,7 +893,7 @@ async def test_the_last_module_checks_that_every_shared_element_is_accounted_for
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """A line of the shared key that no module cites is an error of the last module, naming it."""
-    document_id, change_set_id = await _write_the_settings(session, source)
+    document_id, change_set_id = await create_written_settings(session, source)
     first = create_module_data(document_id)
     _leave_out_the_shared_feedback(first)
     await storyboard_write_module(change_set_id, 1, 2, _create_module(document_id, 1, first))
@@ -944,7 +918,7 @@ async def test_a_shared_feedback_cited_by_two_modules_is_not_a_duplicate(
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """Both modules give the same line of the shared key as feedback, and the last module is still written."""
-    document_id, change_set_id = await _write_the_settings(session, source)
+    document_id, change_set_id = await create_written_settings(session, source)
     await storyboard_write_module(change_set_id, 1, 2, _create_module(document_id))
 
     await storyboard_write_module(change_set_id, 2, 2, _create_module(document_id, 2))
@@ -972,7 +946,7 @@ async def test_the_last_module_refuses_an_assignment_type_that_no_subsection_is_
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """Studio refuses a count of 0, so the policy is never written with one: the last module must use every type."""
-    document_id, change_set_id = await _start_building_the_chunked_course(session, source)
+    document_id, change_set_id = await create_building_tools_course(session, source)
     await storyboard_write_course_settings(
         change_set_id, _create_settings(document_id, _use_participation(document_id))
     )
@@ -998,7 +972,7 @@ async def test_a_critical_flag_on_the_grading_holds_the_last_module_and_keeps_th
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """The flag clears the error, so the author is asked; the module waits and no policy is sent, with no count of 0."""
-    document_id, change_set_id = await _start_building_the_chunked_course(session, source)
+    document_id, change_set_id = await create_building_tools_course(session, source)
     await storyboard_write_course_settings(
         change_set_id, _create_settings(document_id, _use_participation(document_id))
     )
@@ -1024,7 +998,7 @@ async def test_a_critical_flag_on_the_grading_holds_the_last_module_and_keeps_th
 
 async def _write_up_to_the_last_module_with_participation(session: AsyncSession, source: StubSource) -> tuple[int, int]:
     """Write the settings, which add Participation to the grading, and module 1; get the document and change set ids."""
-    document_id, change_set_id = await _start_building_the_chunked_course(session, source)
+    document_id, change_set_id = await create_building_tools_course(session, source)
     await storyboard_write_course_settings(
         change_set_id, _create_settings(document_id, _use_participation(document_id))
     )
@@ -1052,7 +1026,7 @@ def _get_grading_change(course_writer: StubCourseWriter, call: int) -> ResolvedG
 # What Sparkth tells the author about Participation (20%), which the fixture's grading leaves out of the policy.
 LEFT_OUT_PARTICIPATION = (
     "Participation (20%) is not in Studio's grading policy: no subsection is graded as it. "
-    "The graded types add up to 80%."
+    "The graded types add up to 80%, so no learner can score more than 80%."
 )
 
 
@@ -1125,7 +1099,7 @@ async def test_a_course_settings_excerpt_of_a_modules_element_is_judged_by_that_
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """The settings check leaves the rest of the element to its module, and the module must still account for it."""
-    document_id, change_set_id = await _start_building_the_chunked_course(session, source)
+    document_id, change_set_id = await create_building_tools_course(session, source)
     data = create_settings_outline_data(document_id)
     data["settings"]["short_description"] = [{"element_id": f"{document_id}.6", "excerpt": "Plants"}]
     await storyboard_write_course_settings(change_set_id, _create_settings(document_id, data))
@@ -1148,7 +1122,7 @@ async def test_sparkth_raises_no_grading_flag_when_every_assignment_type_is_used
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """The fixture's own grading uses Homework, so the last module saves no flag about a type left out."""
-    document_id, change_set_id = await _write_the_settings(session, source)
+    document_id, change_set_id = await create_written_settings(session, source)
     await storyboard_write_module(change_set_id, 1, 2, _create_module(document_id))
 
     reply = await storyboard_write_module(change_set_id, 2, 2, _create_module(document_id, 2))
@@ -1165,21 +1139,13 @@ async def test_a_module_date_without_a_time_zone_is_set_in_the_authors_time_zone
     session: AsyncSession, source: StubSource, course_writer: StubCourseWriter
 ) -> None:
     """R29: the zone the turn named when planning is read back from the stored outline for a module's date."""
-    document_id = await attach_storyboard(session)
-    prefix = f"{document_id}."
-    source.elements = tuple(
-        create_element(element.id, "Week 1 starts on 1 March 2026.") if element.id == f"{prefix}6" else element
-        for element in create_chunked_elements(document_id)
-    )
+    source.start_sentence = "Week 1 starts on 1 March 2026."
     bind_user_time_zone("Asia/Karachi")
     try:
-        change_set_id = await create_tools_change_set_id(
-            document_id, modules=[f"{prefix}3", f"{prefix}10"], shared_parts=[f"{prefix}17"]
-        )
+        document_id, change_set_id = await create_written_settings(session, source)
     finally:
         bind_user_time_zone(None)
-    await _create_building_course(change_set_id)
-    await storyboard_write_course_settings(change_set_id, _create_settings(document_id))
+    prefix = f"{document_id}."
     data = create_module_data(document_id)
     data["section"]["start"] = create_cited_data("2026-03-01", f"{prefix}6")
 

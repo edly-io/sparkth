@@ -6,41 +6,30 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from sparkth.lib.models import User
 from sparkth.lib.testing import make_user, restrict_plugin_use
-from sparkth.plugins.storyboard.change_sets import (
-    create_building_course,
-    create_planned_change_set,
-    set_chunk_writing_or_raise,
-    set_chunk_written,
-)
 from sparkth.plugins.storyboard.constants import COURSE_DETAILS_NODE_KEY, STORYBOARD_PLUGIN_NAME
 from sparkth.plugins.storyboard.enums import (
     AppliedChangeStatus,
     ChangeAction,
     ChangeSetStatus,
-    ChunkKind,
     CourseNodeKind,
 )
 from sparkth.plugins.storyboard.lib.schemas import (
-    AppliedChange,
     CourseChange,
     ResolvedAssignmentType,
     ResolvedGradingPolicy,
 )
-from sparkth.plugins.storyboard.lib.types import CreatedCourse
 from sparkth.plugins.storyboard.models import StoryboardChangeSet
-from sparkth.plugins.storyboard.schemas import CourseChunk
 from sparkth.plugins.storyboard.tests.helpers import (
     COURSE_KEY,
-    create_flags,
-    create_outline_of_two_components,
+    create_building,
     create_stored_change_set,
+    create_written_chunk,
+    set_written_chunk,
 )
-from sparkth.plugins.storyboard.types import WrittenChunk
 
 pytestmark = pytest.mark.usefixtures("default_user_roles")
 
 URL = "/api/v1/storyboard/change-sets"
-COURSE_URL = "https://studio.example.com/course/course-v1:Edly+P101+2026"
 ELEMENT_TEXTS = {"12.3": "Plants make glucose."}
 
 
@@ -67,34 +56,14 @@ def create_route_changes() -> list[CourseChange]:
     ]
 
 
-async def write_course(
+async def create_written_course_change_set(
     session: AsyncSession, user_id: int, statuses: dict[str, AppliedChangeStatus]
 ) -> StoryboardChangeSet:
-    """Create a change set of one chunk that holds the route's changes, and write it with the given statuses."""
-    changes = create_route_changes()
-    change_set = await create_planned_change_set(
-        create_outline_of_two_components(),
-        [CourseChunk(kind=ChunkKind.COURSE_SETTINGS, first_element_id=None)],
-        [],
-        create_flags(),
-        ELEMENT_TEXTS,
-        user_id,
-        session,
-    )
-    course = await create_building_course(change_set, CreatedCourse(COURSE_KEY, COURSE_URL, True), session)
-    await set_chunk_writing_or_raise(change_set, 0, session)
-    written = WrittenChunk(
-        index=0,
-        outline=create_outline_of_two_components(),
-        changes=tuple(changes),
-        applied=tuple(
-            AppliedChange(node_key=key, status=status, locator=f"block-{key}", fingerprint=f"fp-{key}")
-            for key, status in statuses.items()
-        ),
-        flags=(),
-        element_texts={},
-    )
-    await set_chunk_written(change_set, course, written, session)
+    """Create a change set whose route changes are written in its two chunks with the given statuses."""
+    change_set, course = await create_building(session, user_id)
+    route_changes = create_route_changes()
+    for index, changes in enumerate((route_changes[:1], route_changes[1:])):
+        await set_written_chunk(change_set, course, create_written_chunk(index, statuses, changes=changes), session)
     return change_set
 
 
@@ -155,7 +124,7 @@ async def test_an_applied_change_set_carries_its_course_key_and_each_blocks_stat
         "u1": AppliedChangeStatus.DIFFERS,
         "c1": AppliedChangeStatus.NOT_VERIFIED,
     }
-    change_set = await write_course(session, cast(int, current_user.id), applied)
+    change_set = await create_written_course_change_set(session, cast(int, current_user.id), applied)
 
     body = (await client.get(f"{URL}/{change_set.id}")).json()
 
@@ -181,7 +150,7 @@ async def test_a_failed_change_of_a_partly_applied_change_set_is_reported_failed
         "u1": AppliedChangeStatus.APPLIED,
         "c1": AppliedChangeStatus.FAILED,
     }
-    change_set = await write_course(session, cast(int, current_user.id), applied)
+    change_set = await create_written_course_change_set(session, cast(int, current_user.id), applied)
 
     body = (await client.get(f"{URL}/{change_set.id}")).json()
 

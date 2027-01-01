@@ -1,4 +1,3 @@
-from collections.abc import Sequence
 from types import ModuleType
 from typing import cast
 
@@ -12,7 +11,6 @@ from sparkth.lib.testing import make_user
 from sparkth.plugins.storyboard import change_sets, changes, listing, tools
 from sparkth.plugins.storyboard.change_sets import (
     create_building_course,
-    create_planned_change_set,
     get_building_change_set_or_none,
     get_change_set_or_raise,
     get_chunks,
@@ -29,27 +27,27 @@ from sparkth.plugins.storyboard.enums import (
     ChangeAction,
     ChangeSetKind,
     ChangeSetStatus,
-    ChunkKind,
     ChunkStatus,
     CourseNodeKind,
     FlagKind,
     FlagSeverity,
 )
 from sparkth.plugins.storyboard.exceptions import ChangeSetNotApplicable, ChangeSetNotFound, ChunkNotWritable
-from sparkth.plugins.storyboard.lib.schemas import AppliedChange, CourseChange, StoryboardFlag
+from sparkth.plugins.storyboard.lib.schemas import CourseChange, StoryboardFlag
 from sparkth.plugins.storyboard.lib.types import CreatedCourse
 from sparkth.plugins.storyboard.models import StoryboardChangeSet, StoryboardCourse
-from sparkth.plugins.storyboard.schemas import CourseChunk
 from sparkth.plugins.storyboard.tests.helpers import (
     COURSE_KEY,
-    create_changes,
-    create_flags,
-    create_outline,
+    COURSE_URL,
+    create_building,
+    create_chunks,
     create_outline_of_two_components,
+    create_planned,
     create_stored_change_set,
+    create_written_chunk,
     get_first_unit,
+    set_written_chunk,
 )
-from sparkth.plugins.storyboard.types import WrittenChunk
 
 pytestmark = pytest.mark.usefixtures("default_user_roles")
 
@@ -121,52 +119,7 @@ def test_no_storyboard_function_writes_changes_outside_a_chunk(module: ModuleTyp
     assert not hasattr(module, name)
 
 
-COURSE_URL = "https://studio.example.com/course/course-v1:Edly+P101+2026"
 QUESTION = StoryboardFlag(kind=FlagKind.CONFLICT, severity=FlagSeverity.CRITICAL, message="Which date is right?")
-
-
-def create_chunks() -> list[CourseChunk]:
-    """Create the chunks of the plants course: its settings, then one module."""
-    return [
-        CourseChunk(kind=ChunkKind.COURSE_SETTINGS, first_element_id=None),
-        CourseChunk(kind=ChunkKind.MODULE, first_element_id="12.2"),
-    ]
-
-
-async def create_planned(
-    session: AsyncSession, user_id: int, document_ids: Sequence[int] = (12,)
-) -> StoryboardChangeSet:
-    """Create a planned change set of the two-component outline, whose storyboards are the given documents."""
-    data = create_outline_of_two_components().model_dump(mode="json")
-    data["storyboard_revisions"] = [{"document_id": document_id, "revision": "rev-1"} for document_id in document_ids]
-    return await create_planned_change_set(
-        create_outline(data),
-        create_chunks(),
-        ["12.6"],
-        create_flags(),
-        {"12.5": "Plants make glucose."},
-        user_id,
-        session,
-    )
-
-
-async def create_building(
-    session: AsyncSession, user_id: int, course_key: str = COURSE_KEY, document_ids: Sequence[int] = (12,)
-) -> tuple[StoryboardChangeSet, StoryboardCourse]:
-    """Create a planned change set of the given documents and the course being built from it."""
-    change_set = await create_planned(session, user_id, document_ids)
-    course = await create_building_course(change_set, CreatedCourse(course_key, COURSE_URL, True), session)
-    return change_set, course
-
-
-def create_module_changes() -> list[CourseChange]:
-    """Create the changes that add the section `section-1` and its subsection `subsection-1`."""
-    return [
-        CourseChange(action=ChangeAction.ADD, node_key="section-1", kind=CourseNodeKind.SECTION),
-        CourseChange(
-            action=ChangeAction.ADD, node_key="subsection-1", kind=CourseNodeKind.SUBSECTION, parent_key="section-1"
-        ),
-    ]
 
 
 def create_settings_changes() -> list[CourseChange]:
@@ -175,47 +128,6 @@ def create_settings_changes() -> list[CourseChange]:
         CourseChange(action=ChangeAction.ADD, node_key=COURSE_DETAILS_NODE_KEY, kind=CourseNodeKind.COURSE_DETAILS),
         CourseChange(action=ChangeAction.ADD, node_key=GRADING_POLICY_NODE_KEY, kind=CourseNodeKind.GRADING_POLICY),
     ]
-
-
-def create_written_chunk(
-    index: int,
-    statuses: dict[str, AppliedChangeStatus] | None = None,
-    flags: list[StoryboardFlag] | None = None,
-    changes: list[CourseChange] | None = None,
-) -> WrittenChunk:
-    """Create the result of writing a chunk: its changes, each applied unless a status says otherwise.
-
-    A chunk that is given no changes holds those of the module `section-1` for the second chunk, and none for the first.
-    """
-    if changes is None:
-        changes = [*create_module_changes(), *create_changes()] if index == 1 else []
-    statuses = {} if statuses is None else statuses
-    applied = [
-        AppliedChange(
-            node_key=change.node_key,
-            status=statuses.get(change.node_key, AppliedChangeStatus.APPLIED),
-            locator=f"block-{change.node_key}",
-            fingerprint=f"fp-{change.node_key}",
-            message="Studio refused it." if statuses.get(change.node_key) == AppliedChangeStatus.FAILED else None,
-        )
-        for change in changes
-    ]
-    return WrittenChunk(
-        index=index,
-        outline=create_outline_of_two_components(),
-        changes=tuple(changes),
-        applied=tuple(applied),
-        flags=tuple(flags or ()),
-        element_texts={f"12.{index}": f"Text of chunk {index}."},
-    )
-
-
-async def write_chunk(
-    change_set: StoryboardChangeSet, course: StoryboardCourse, written: WrittenChunk, session: AsyncSession
-) -> None:
-    """Move a chunk to writing, then write it."""
-    await set_chunk_writing_or_raise(change_set, written.index, session)
-    await set_chunk_written(change_set, course, written, session)
 
 
 async def test_a_planned_change_set_keeps_its_chunks_and_shared_parts(
@@ -339,10 +251,10 @@ async def test_a_written_chunk_adds_its_blocks_flags_and_outline(session: AsyncS
     user_id = cast(int, current_user.id)
     change_set, course = await create_building(session, user_id)
     change_set_id, course_id = cast(int, change_set.id), cast(int, course.id)
-    await write_chunk(change_set, course, create_written_chunk(0), session)
+    await set_written_chunk(change_set, course, create_written_chunk(0), session)
     written = create_written_chunk(1, {"c2": AppliedChangeStatus.FAILED}, [QUESTION])
 
-    await write_chunk(change_set, course, written, session)
+    await set_written_chunk(change_set, course, written, session)
     session.expire_all()
     stored = await get_change_set_or_raise(change_set_id, user_id, session)
     stored_course = cast(StoryboardCourse, await session.get(StoryboardCourse, course_id))
@@ -373,12 +285,12 @@ async def test_the_last_written_chunk_applies_the_change_set_or_marks_it_partly_
 ) -> None:
     """The change set stays building until its last chunk is written, then it is applied or partly applied."""
     change_set, course = await create_building(session, cast(int, current_user.id))
-    await write_chunk(change_set, course, create_written_chunk(0), session)
+    await set_written_chunk(change_set, course, create_written_chunk(0), session)
     assert change_set.status == ChangeSetStatus.BUILDING
     assert get_next_chunk_index_or_none(change_set) == 1
     statuses = {"c2": AppliedChangeStatus.FAILED} if failed else {}
 
-    await write_chunk(change_set, course, create_written_chunk(1, statuses), session)
+    await set_written_chunk(change_set, course, create_written_chunk(1, statuses), session)
 
     assert change_set.status == expected
     assert get_next_chunk_index_or_none(change_set) is None
@@ -418,7 +330,7 @@ async def test_waiting_questions_are_kept_on_the_chunk_and_cleared_once_it_is_wr
     assert get_chunks(change_set)[0].critical_flags == [QUESTION]
     assert get_chunks(change_set)[0].status == ChunkStatus.PENDING
 
-    await write_chunk(change_set, course, create_written_chunk(0), session)
+    await set_written_chunk(change_set, course, create_written_chunk(0), session)
     assert get_chunks(change_set)[0].critical_flags == []
     assert get_chunks(change_set)[1].critical_flags == []
     with pytest.raises(ChunkNotWritable):
@@ -463,10 +375,10 @@ async def test_a_failed_unit_leaves_its_components_out_of_the_applied_outline(
 ) -> None:
     """A failed unit takes its components out of the applied outline, so a later update offers them again."""
     change_set, course = await create_building(session, cast(int, current_user.id))
-    await write_chunk(change_set, course, create_written_chunk(0), session)
+    await set_written_chunk(change_set, course, create_written_chunk(0), session)
     failed = dict.fromkeys(("u1", "c1", "c2"), AppliedChangeStatus.FAILED)
 
-    await write_chunk(change_set, course, create_written_chunk(1, failed), session)
+    await set_written_chunk(change_set, course, create_written_chunk(1, failed), session)
 
     assert set(course.node_map) == {"section-1", "subsection-1"}
     assert course.applied_outline["sections"][0]["subsections"][0]["units"] == []
@@ -478,9 +390,9 @@ async def test_a_written_chunk_keeps_every_written_node_whatever_its_verificatio
 ) -> None:
     """Every status but failed means the block exists, so the node is mapped, including one not verified."""
     change_set, course = await create_building(session, cast(int, current_user.id))
-    await write_chunk(change_set, course, create_written_chunk(0), session)
+    await set_written_chunk(change_set, course, create_written_chunk(0), session)
 
-    await write_chunk(change_set, course, create_written_chunk(1, {"c1": status}), session)
+    await set_written_chunk(change_set, course, create_written_chunk(1, {"c1": status}), session)
 
     assert ("c1" in course.node_map) is (status != AppliedChangeStatus.FAILED)
     if status != AppliedChangeStatus.FAILED:
@@ -509,11 +421,13 @@ async def test_grading_whose_change_failed_is_left_out_of_the_applied_outline(
     """A failed grading policy is not in the node map and its outline is cleared, so an update offers it again."""
     user_id = cast(int, current_user.id)
     kept_set, kept = await create_building(session, user_id)
-    await write_chunk(kept_set, kept, create_written_chunk(0, changes=create_settings_changes()), session)
+    await set_written_chunk(kept_set, kept, create_written_chunk(0, changes=create_settings_changes()), session)
     change_set, course = await create_building(session, user_id, "course-v1:Edly+P102+2026")
     failed = {GRADING_POLICY_NODE_KEY: AppliedChangeStatus.FAILED}
 
-    await write_chunk(change_set, course, create_written_chunk(0, failed, changes=create_settings_changes()), session)
+    await set_written_chunk(
+        change_set, course, create_written_chunk(0, failed, changes=create_settings_changes()), session
+    )
 
     assert kept.applied_outline["grading"] is not None  # positive control: the grading stays when its change applied
     assert GRADING_POLICY_NODE_KEY not in course.node_map
@@ -527,7 +441,9 @@ async def test_course_details_whose_change_failed_are_left_out_of_the_node_map(
     change_set, course = await create_building(session, cast(int, current_user.id))
     failed = {COURSE_DETAILS_NODE_KEY: AppliedChangeStatus.FAILED}
 
-    await write_chunk(change_set, course, create_written_chunk(0, failed, changes=create_settings_changes()), session)
+    await set_written_chunk(
+        change_set, course, create_written_chunk(0, failed, changes=create_settings_changes()), session
+    )
 
     assert COURSE_DETAILS_NODE_KEY not in course.node_map
     assert GRADING_POLICY_NODE_KEY in course.node_map

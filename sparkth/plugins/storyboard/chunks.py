@@ -350,7 +350,8 @@ def create_unused_assignment_type_flags(outline: CourseOutline) -> list[Storyboa
     """Create a review-later flag for each assignment type that the grading policy leaves out.
 
     A type is left out when no subsection of the outline is graded as it. Each flag names the type, its weight and
-    what the weights of the other types add up to, and cites the element of the type's name.
+    what the weights of the other types add up to, says that no learner can score more than that total, and cites the
+    element of the type's name.
 
     Args:
         outline: The outline composed from every part of the course.
@@ -368,7 +369,7 @@ def create_unused_assignment_type_flags(outline: CourseOutline) -> list[Storyboa
             severity=FlagSeverity.REVIEW_LATER,
             message=(
                 f"{kind.name.value} ({kind.weight.value:g}%) is not in Studio's grading policy: no subsection is "
-                f"graded as it. The graded types add up to {kept:g}%."
+                f"graded as it. The graded types add up to {kept:g}%, so no learner can score more than {kept:g}%."
             ),
             references=[kind.name.source],
         )
