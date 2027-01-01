@@ -56,6 +56,7 @@ from sparkth.plugins.storyboard.lib.schemas import (
     AppliedChange,
     CourseChange,
     CourseIdentity,
+    ResolvedAssignmentType,
     ResolvedCourseDetails,
     ResolvedProblem,
 )
@@ -505,14 +506,24 @@ def _get_whole_if_integral(number: float) -> float | int:
     return int(number) if number == int(number) else number
 
 
+def _get_min_count(assignment: ResolvedAssignmentType, run: _Run) -> int:
+    """Get how many subsections an assignment type must be taken for.
+
+    The count the assignment type carries is taken when it is set; otherwise, the subsections the call grades as it.
+    """
+    if assignment.graded_count is not None:
+        return assignment.graded_count
+    return run.graded_counts[assignment.name]
+
+
 async def _apply_grading_policy(change: CourseChange, run: _Run) -> _Written:
-    """Write the grading policy; each type must be taken as many times as the call grades subsections as it."""
+    """Write the grading policy; each type must be taken as many times as the course grades subsections as it."""
     if change.grading is None:
         raise ValueError(f"The change {change.node_key} has no grading policy")
     graders = [
         {
             "type": assignment.name,
-            "min_count": run.graded_counts[assignment.name],
+            "min_count": _get_min_count(assignment, run),
             "drop_count": assignment.drop_count,
             "weight": _get_whole_if_integral(assignment.weight),
         }
@@ -713,6 +724,8 @@ async def apply_openedx_changes(
     - A drag and drop problem or an open response cannot be read back, so it is reported not verified, with the
       fingerprint of what was sent.
     - A block Studio changed is reported as differing, with the fingerprint of what Studio holds.
+    - A grading policy takes each assignment type's count of graded subsections from the count the type carries;
+      a type that carries none takes the subsections the call grades as it.
 
     Args:
         course_key: The course to write to, such as ``course-v1:Org+N+R``.

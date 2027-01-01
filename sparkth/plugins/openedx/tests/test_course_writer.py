@@ -938,6 +938,60 @@ async def test_a_graded_subsection_counts_towards_its_assignment_type(studio: Fa
     assert applied[-1].locator is None
 
 
+async def test_a_grading_policy_written_alone_takes_the_graded_counts_it_carries(studio: FakeStudio) -> None:
+    policy = ResolvedGradingPolicy(
+        assignment_types=[
+            ResolvedAssignmentType(name="Homework", weight=40.0, graded_count=3),
+            ResolvedAssignmentType(name="Exam", weight=60.0, graded_count=2),
+        ],
+        cutoffs=[ResolvedGradeCutoff(label="Pass", minimum=50)],
+    )
+    changes = [create_change(CourseNodeKind.GRADING_POLICY, "grading", grading=policy)]
+
+    applied = await apply_openedx_changes(KEY, changes, [])
+
+    assert applied[0].status == AppliedChangeStatus.APPLIED
+    graders = (studio.find("POST", GRADING_ENDPOINT)[0].body or {})["graders"]
+    assert [(g["type"], g["min_count"]) for g in graders] == [("Homework", 3), ("Exam", 2)]
+
+
+async def test_a_graded_count_the_policy_carries_wins_over_the_subsections_of_the_call(studio: FakeStudio) -> None:
+    schedule = NodeSchedule(graded_as=SourcedText(value="Homework", source_text="Homework"))
+    policy = ResolvedGradingPolicy(
+        assignment_types=[ResolvedAssignmentType(name="Homework", weight=100.0, graded_count=5)],
+        cutoffs=[ResolvedGradeCutoff(label="Pass", minimum=50)],
+    )
+    changes = [
+        create_change(CourseNodeKind.SECTION, "s1", title="Plants"),
+        create_change(CourseNodeKind.SUBSECTION, "ss1", "s1", title="Quiz", schedule=schedule),
+        create_change(CourseNodeKind.GRADING_POLICY, "grading", grading=policy),
+    ]
+
+    await apply_openedx_changes(KEY, changes, [])
+
+    graders = (studio.find("POST", GRADING_ENDPOINT)[0].body or {})["graders"]
+    assert [(g["type"], g["min_count"]) for g in graders] == [("Homework", 5)]
+
+
+async def test_a_grading_policy_without_graded_counts_counts_the_subsections_of_the_call(studio: FakeStudio) -> None:
+    schedule = NodeSchedule(graded_as=SourcedText(value="Homework", source_text="Homework"))
+    policy = ResolvedGradingPolicy(
+        assignment_types=[ResolvedAssignmentType(name="Homework", weight=100.0)],
+        cutoffs=[ResolvedGradeCutoff(label="Pass", minimum=50)],
+    )
+    changes = [
+        create_change(CourseNodeKind.SECTION, "s1", title="Plants"),
+        create_change(CourseNodeKind.SUBSECTION, "ss1", "s1", title="Quiz", schedule=schedule),
+        create_change(CourseNodeKind.SUBSECTION, "ss2", "s1", title="Quiz 2", schedule=schedule),
+        create_change(CourseNodeKind.GRADING_POLICY, "grading", grading=policy),
+    ]
+
+    await apply_openedx_changes(KEY, changes, [])
+
+    graders = (studio.find("POST", GRADING_ENDPOINT)[0].body or {})["graders"]
+    assert [(g["type"], g["min_count"]) for g in graders] == [("Homework", 2)]
+
+
 async def test_a_grading_policy_studio_cannot_use_fails_its_change_alone(studio: FakeStudio) -> None:
     policy = ResolvedGradingPolicy(
         assignment_types=[ResolvedAssignmentType(name="Homework", weight=100.0)],
