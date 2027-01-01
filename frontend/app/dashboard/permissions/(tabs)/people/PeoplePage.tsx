@@ -107,7 +107,7 @@ export default function PeoplePage() {
           <Button asChild variant="outline" size="sm" className="py-2">
             <Link href={ASSIGN_ROLE_PATH}>
               <UserPlus className="mr-1.5 h-4 w-4" aria-hidden="true" />
-              {tPermissions("assign.title")}
+              {tPermissions("assign.button")}
             </Link>
           </Button>
         )}

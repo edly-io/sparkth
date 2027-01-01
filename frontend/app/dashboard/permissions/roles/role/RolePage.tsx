@@ -114,7 +114,7 @@ function RoleDetails({ roleId }: { roleId: number | null }) {
               <Button asChild variant="outline" size="sm" className="px-2.5 py-1 text-xs">
                 <Link href={getAssignRolePath(role.id)}>
                   <UserPlus className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                  {tPermissions("assign.title")}
+                  {tPermissions("assign.button")}
                 </Link>
               </Button>
             )}
