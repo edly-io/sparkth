@@ -42,7 +42,35 @@ jobs:
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
 
+      # A version tag reuses the release branch's image when it is built from the tagged commit.
+      - name: Point the version tag at the release branch's image
+        id: reuse
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          repo="$REGISTRY/$IMAGE_NAME"
+          source="release-${GITHUB_REF_NAME#v}"
+          built=""
+          if digest=$(docker buildx imagetools inspect "$repo:$source" --format '{{json .Manifest}}' | jq -r .digest); then
+            docker pull --quiet "$repo@$digest"
+            built=$(docker image inspect "$repo@$digest" \
+              --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')
+          fi
+          if [[ "$built" != "$GITHUB_SHA" ]]; then
+            echo "### Building a new image for \`$GITHUB_REF_NAME\`: no readable \`$source\` image is built from \`$GITHUB_SHA\`" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # Every tag a build would push, which includes `latest`.
+          tags=()
+          while read -r tag; do tags+=(--tag "$tag"); done <<< "$TAGS"
+          docker buildx imagetools create "${tags[@]}" "$repo@$digest"
+          echo "reused=true" >> "$GITHUB_OUTPUT"
+          echo "### Reused \`$source\` (\`$repo@$digest\`) for \`$GITHUB_REF_NAME\`" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Build and push Docker image
+        if: steps.reuse.outputs.reused != 'true'
         uses: docker/build-push-action@v7
         with:
           context: .
