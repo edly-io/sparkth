@@ -22,14 +22,6 @@
         "formatNotSupportedNoSource": "Sparkth ne peut pas lire ce type de fichier. Enregistrez une copie dans un format qu'il lit, puis collez le nouveau lien."
       }
     },
-    "preview": {
-      "image": "Image : {alt}",
-      "imageUnnamed": "Image",
-      "video": "Vidéo YouTube",
-      "videoTitled": "Vidéo YouTube : {title}",
-      "dateWithZone": "{date} {zone}",
-      "dateNoZone": "{date} (aucun fuseau horaire indiqué)"
-    },
     "summary": {
       "title": "Cours",
       "destination": "Se crée dans {lms}",

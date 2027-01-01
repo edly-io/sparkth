@@ -103,7 +103,8 @@ Sparkth creates a new course run in Open edX. It is a draft that nothing has pub
 - It is hidden from the course catalog and from its About page.
 - Enrollment is by invitation only.
 
-1. Open the link Compose gives you. It opens the course in Studio, the Open edX place where you edit courses.
+1. Click **Open in Studio** on the course card. It opens the course in Studio, the Open edX place where you edit
+   courses.
 2. Settle each item listed under **To review later**.
 3. Check every part that the course card, and Compose's reply, name as not created, changed in Studio or not
    verified, and add the parts that were not created.
