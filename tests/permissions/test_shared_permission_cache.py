@@ -27,7 +27,7 @@ from sparkth.core.permissions.constants import PERMISSION_CACHE_TOKEN_REPLACE_AT
 from sparkth.core.permissions.engine import _get_user_permission_grants_from_database
 from sparkth.core.permissions.groups import delete_group
 from sparkth.core.permissions.models import RoleAssignment
-from sparkth.core.permissions.role_assignments import delete_grants_at_object
+from sparkth.core.permissions.role_assignments import delete_role_assignments_at_object
 from sparkth.core.permissions.roles import delete_role, update_role_permissions
 from sparkth.core.permissions.types import UserPermissionGrants
 from sparkth.lib.cache import get_cache_service
@@ -826,7 +826,7 @@ async def test_a_check_follows_the_permission_grants_deleted_at_an_object(
     before = await _get_check_on_new_session(user, GROUP, "group:7")
 
     async with session_scope() as writer:
-        await delete_grants_at_object(GROUP, "7", writer)
+        await delete_role_assignments_at_object(GROUP, "7", writer)
         await writer.commit()
     after = await _get_check_on_new_session(user, GROUP, "group:7")
 

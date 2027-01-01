@@ -25,10 +25,10 @@ from sparkth.core.permissions.exceptions import (
 )
 from sparkth.core.permissions.models import GroupRoleAssignment, Role, RoleAssignment, RolePermission
 from sparkth.core.permissions.role_assignments import (
-    delete_grants_at_object,
+    delete_role_assignments_at_object,
     get_role_assignment_scopes,
-    record_active_group_grants_removed,
-    record_active_user_grants_removed,
+    record_active_group_role_assignments_removed,
+    record_active_user_role_assignments_removed,
 )
 from sparkth.core.permissions.scopes import ROLE
 from sparkth.core.permissions.types import RoleAssigneeCounts
@@ -200,8 +200,8 @@ async def _delete_role_dependents(role_id: int, session: AsyncSession) -> None:
 
     The role_id foreign keys have no ON DELETE CASCADE, so dependents go before the role itself.
     """
-    await record_active_user_grants_removed(col(RoleAssignment.role_id) == role_id, session)
-    await record_active_group_grants_removed(col(GroupRoleAssignment.role_id) == role_id, session)
+    await record_active_user_role_assignments_removed(col(RoleAssignment.role_id) == role_id, session)
+    await record_active_group_role_assignments_removed(col(GroupRoleAssignment.role_id) == role_id, session)
     for model in (RolePermission, RoleAssignment, GroupRoleAssignment):
         await session.exec(delete(model).where(col(model.role_id) == role_id))
     await session.flush()
@@ -218,7 +218,7 @@ async def delete_role(role_id: int, session: AsyncSession) -> None:
     concurrent assignments wait for it.
     """
     role = await _get_changeable_role(role_id, session, for_update=True)
-    await delete_grants_at_object(ROLE, str(role_id), session)
+    await delete_role_assignments_at_object(ROLE, str(role_id), session)
     await _delete_role_dependents(role_id, session)
     await session.delete(role)
     await record_event(
