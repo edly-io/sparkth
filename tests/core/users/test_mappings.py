@@ -3,6 +3,7 @@ Authored with LLM (Claude) assistance."""
 
 import logging
 import traceback
+from functools import partial
 from typing import Any, cast
 from unittest.mock import AsyncMock
 
@@ -51,6 +52,15 @@ async def other_user_id(session: AsyncSession) -> int:
     return user.id
 
 
+@pytest.fixture
+async def deleted_user_id(session: AsyncSession) -> int:
+    user = await make_user(session, "cy")
+    assert user.id is not None
+    user.soft_delete()
+    await session.flush()
+    return user.id
+
+
 async def _create_mapping_row(
     user_id: int,
     session: AsyncSession,
@@ -65,6 +75,13 @@ async def _create_mapping_row(
     session.add(mapping)
     await session.flush()
     return mapping
+
+
+async def _soft_delete_then_create_competing_row(
+    competing_user_id: int, competing_lms_user_id: str, mapping: LmsUserMapping, session: AsyncSession
+) -> None:
+    await soft_delete_lms_user_mapping(mapping, session)
+    await _create_mapping_row(competing_user_id, session, lms_user_id=competing_lms_user_id)
 
 
 async def _get_mappings(session: AsyncSession) -> list[LmsUserMapping]:
@@ -325,17 +342,148 @@ class TestCreateLmsUserMapping:
 
         assert len(await _get_mappings(session)) == 1
 
-    async def test_refuses_a_conflict_with_a_soft_deleted_users_mapping(
+    async def test_another_user_can_take_the_lms_user_of_a_soft_deleted_user(
+        self, deleted_user_id: int, other_user_id: int, session: AsyncSession
+    ) -> None:
+        held = await _create_mapping_row(deleted_user_id, session)
+
+        mapping = await create_lms_user_mapping(PLUGIN, LmsIdentityKind.API, LMS_USER_ID, other_user_id, session)
+
+        by_lms_user_id = await get_lms_user_mapping_by_lms_user_id_or_none(
+            PLUGIN, LmsIdentityKind.API, LMS_USER_ID, session
+        )
+        by_user_id = await get_lms_user_mapping_by_user_id_or_none(PLUGIN, LmsIdentityKind.API, other_user_id, session)
+        assert mapping.id != held.id
+        assert by_lms_user_id is not None and by_lms_user_id.id == mapping.id
+        assert by_user_id is not None and by_user_id.id == mapping.id
+
+    async def test_another_user_can_take_the_lms_user_of_a_user_who_no_longer_exists(
         self, other_user_id: int, session: AsyncSession
     ) -> None:
-        deleted = await make_user(session, "ada")
-        assert deleted.id is not None
-        await create_lms_user_mapping(PLUGIN, LmsIdentityKind.API, LMS_USER_ID, deleted.id, session)
-        deleted.soft_delete()
-        await session.flush()
+        held = await _create_mapping_row(999999, session)
+
+        mapping = await create_lms_user_mapping(PLUGIN, LmsIdentityKind.API, LMS_USER_ID, other_user_id, session)
+
+        assert mapping.user_id == other_user_id
+        assert (await _get_reloaded_mapping(held.id, session)).is_deleted
+
+    async def test_soft_deletes_the_deleted_users_mapping_and_clears_its_credentials(
+        self, deleted_user_id: int, other_user_id: int, session: AsyncSession
+    ) -> None:
+        held = await create_lms_user_mapping(
+            PLUGIN,
+            LmsIdentityKind.API,
+            LMS_USER_ID,
+            deleted_user_id,
+            session,
+            lms_username=LMS_USERNAME,
+            lms_email=LMS_EMAIL,
+            credentials={"access_token": ACCESS_TOKEN},
+        )
+
+        await create_lms_user_mapping(PLUGIN, LmsIdentityKind.API, LMS_USER_ID, other_user_id, session)
+
+        stored = await _get_reloaded_mapping(held.id, session)
+        assert stored.is_deleted
+        assert stored.deleted_at is not None
+        assert stored.credentials is None
+        assert (stored.lms_username, stored.lms_email) == (LMS_USERNAME, LMS_EMAIL)
+
+    async def test_taking_a_deleted_users_lms_user_logs_a_warning_without_lms_identity_or_credential(
+        self, deleted_user_id: int, other_user_id: int, session: AsyncSession, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        held = await create_lms_user_mapping(
+            PLUGIN,
+            LmsIdentityKind.API,
+            LMS_USER_ID,
+            deleted_user_id,
+            session,
+            lms_username="cy-lms",
+            lms_email="cy@lms.example",
+            credentials={"access_token": "tok-old"},
+        )
+
+        with caplog.at_level(logging.DEBUG, logger="sparkth.core.users.mappings"):
+            await create_lms_user_mapping(
+                PLUGIN,
+                LmsIdentityKind.API,
+                LMS_USER_ID,
+                other_user_id,
+                session,
+                lms_username=LMS_USERNAME,
+                lms_email=LMS_EMAIL,
+                credentials={"access_token": ACCESS_TOKEN},
+            )
+
+        [record] = caplog.records
+        assert record.levelname == "WARNING"
+        assert f"[{held.id}]" in record.getMessage()
+        for value in (LMS_USER_ID, "cy-lms", "cy@lms.example", "tok-old", LMS_USERNAME, LMS_EMAIL, ACCESS_TOKEN):
+            assert value not in caplog.text
+
+    @pytest.mark.parametrize(
+        ("plugin_name", "identity_kind"), [("canvas", LmsIdentityKind.API), (PLUGIN, LmsIdentityKind.LTI)]
+    )
+    async def test_leaves_an_unrelated_mapping_of_the_deleted_user_untouched(
+        self,
+        plugin_name: str,
+        identity_kind: LmsIdentityKind,
+        deleted_user_id: int,
+        other_user_id: int,
+        session: AsyncSession,
+    ) -> None:
+        await _create_mapping_row(deleted_user_id, session)
+        unrelated = await _create_mapping_row(
+            deleted_user_id, session, plugin_name=plugin_name, identity_kind=identity_kind
+        )
+
+        await create_lms_user_mapping(PLUGIN, LmsIdentityKind.API, LMS_USER_ID, other_user_id, session)
+
+        assert not (await _get_reloaded_mapping(unrelated.id, session)).is_deleted
+
+    async def test_soft_deletes_the_earlier_mapping_of_a_soft_deleted_user_on_their_own_create(
+        self, deleted_user_id: int, session: AsyncSession
+    ) -> None:
+        earlier = await _create_mapping_row(deleted_user_id, session)
+
+        mapping = await create_lms_user_mapping(PLUGIN, LmsIdentityKind.API, "lms-other", deleted_user_id, session)
+
+        assert mapping.lms_user_id == "lms-other"
+        assert not mapping.is_deleted
+        assert (await _get_reloaded_mapping(earlier.id, session)).is_deleted
+
+    async def test_a_refused_create_leaves_the_deleted_users_mapping_active(
+        self, deleted_user_id: int, other_user_id: int, session: AsyncSession
+    ) -> None:
+        held = await create_lms_user_mapping(
+            PLUGIN,
+            LmsIdentityKind.API,
+            LMS_USER_ID,
+            deleted_user_id,
+            session,
+            credentials={"access_token": ACCESS_TOKEN},
+        )
+        await create_lms_user_mapping(PLUGIN, LmsIdentityKind.API, "lms-other", other_user_id, session)
+
+        with pytest.raises(UserAlreadyMappedToLms):
+            await create_lms_user_mapping(PLUGIN, LmsIdentityKind.API, LMS_USER_ID, other_user_id, session)
+
+        stored = await _get_reloaded_mapping(held.id, session)
+        assert not stored.is_deleted
+        assert stored.credentials == {"access_token": ACCESS_TOKEN}
+
+    async def test_refuses_when_the_retry_conflicts_again(
+        self, deleted_user_id: int, other_user_id: int, session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        await _create_mapping_row(deleted_user_id, session)
+        soft_delete = AsyncMock()
+        monkeypatch.setattr("sparkth.core.users.mappings.soft_delete_lms_user_mapping", soft_delete)
 
         with pytest.raises(LmsUserAlreadyMapped):
             await create_lms_user_mapping(PLUGIN, LmsIdentityKind.API, LMS_USER_ID, other_user_id, session)
+
+        assert soft_delete.await_count == 1
+        assert len(await _get_mappings(session)) == 1
 
     @pytest.mark.parametrize("credentials", [{"access_token": "t"}, {}])
     async def test_rejects_credentials_on_an_lti_mapping(
@@ -447,6 +595,120 @@ class TestCreateLmsUserMappingAudit:
 
         assert await audit_events() == []
         assert await _get_mappings(session) == []
+
+    async def test_records_the_deleted_event_then_the_created_event(
+        self, deleted_user_id: int, other_user_id: int, session: AsyncSession, audit_events: AuditEventsFetcher
+    ) -> None:
+        held = await _create_mapping_row(deleted_user_id, session)
+
+        with audit_context(AuditSystemContext(actor=UserActor(id="42", label="bo"))):
+            mapping = await create_lms_user_mapping(PLUGIN, LmsIdentityKind.API, LMS_USER_ID, other_user_id, session)
+
+        deleted, created = await audit_events()
+        assert (deleted.category, deleted.action, deleted.outcome) == ("lms_user_mapping", "deleted", "success")
+        assert (deleted.actor_type, deleted.actor_id) == ("user", "42")
+        assert (deleted.target_type, deleted.target_id) == ("user", str(deleted_user_id))
+        assert deleted.old_values == {"lms_user_mapping_id": held.id, "plugin_name": PLUGIN, "identity_kind": "api"}
+        assert (created.action, created.outcome) == ("created", "success")
+        assert (created.target_type, created.target_id) == ("user", str(other_user_id))
+        assert created.new_values == {"lms_user_mapping_id": mapping.id, "plugin_name": PLUGIN, "identity_kind": "api"}
+
+    async def test_taking_a_deleted_users_lms_user_seals_no_lms_identity_or_credential(
+        self, deleted_user_id: int, other_user_id: int, session: AsyncSession, audit_events: AuditEventsFetcher
+    ) -> None:
+        await create_lms_user_mapping(
+            PLUGIN,
+            LmsIdentityKind.API,
+            LMS_USER_ID,
+            deleted_user_id,
+            session,
+            lms_username="cy-lms",
+            lms_email="cy@lms.example",
+            credentials={"access_token": "tok-old"},
+        )
+
+        await create_lms_user_mapping(
+            PLUGIN,
+            LmsIdentityKind.API,
+            LMS_USER_ID,
+            other_user_id,
+            session,
+            lms_username=LMS_USERNAME,
+            lms_email=LMS_EMAIL,
+            credentials={"access_token": ACCESS_TOKEN},
+        )
+
+        events = await audit_events()
+        assert [event.action for event in events] == ["created", "deleted", "created"]
+        for event in events:
+            sealed = event.canonical_bytes.decode()
+            for value in (LMS_USER_ID, "cy-lms", "cy@lms.example", "tok-old", LMS_USERNAME, LMS_EMAIL, ACCESS_TOKEN):
+                assert value not in sealed
+
+    async def test_rollback_discards_the_soft_delete_of_the_deleted_users_mapping(
+        self, deleted_user_id: int, other_user_id: int, session: AsyncSession, audit_events: AuditEventsFetcher
+    ) -> None:
+        held = await create_lms_user_mapping(
+            PLUGIN,
+            LmsIdentityKind.API,
+            LMS_USER_ID,
+            deleted_user_id,
+            session,
+            credentials={"access_token": ACCESS_TOKEN},
+        )
+        held_id = held.id
+        await session.commit()
+        await create_lms_user_mapping(PLUGIN, LmsIdentityKind.API, LMS_USER_ID, other_user_id, session)
+
+        await session.rollback()
+
+        assert [event.action for event in await audit_events()] == ["created"]
+        assert [row.id for row in await _get_mappings(session)] == [held_id]
+        stored = await _get_reloaded_mapping(held_id, session)
+        assert not stored.is_deleted
+        assert stored.credentials == {"access_token": ACCESS_TOKEN}
+
+    @pytest.mark.parametrize(("same_user", "lms_user_id", "exception", "error_detail"), CONFLICT_SIDES)
+    async def test_a_refused_retry_keeps_the_deleted_users_mapping_and_records_only_the_refusal(
+        self,
+        deleted_user_id: int,
+        user_id: int,
+        other_user_id: int,
+        same_user: bool,
+        lms_user_id: str,
+        exception: type[Exception],
+        error_detail: str,
+        session: AsyncSession,
+        audit_events: AuditEventsFetcher,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        held = await create_lms_user_mapping(
+            PLUGIN,
+            LmsIdentityKind.API,
+            LMS_USER_ID,
+            deleted_user_id,
+            session,
+            credentials={"access_token": ACCESS_TOKEN},
+        )
+        held_id = held.id
+        await session.commit()
+        # The real soft-delete runs, then a competing row takes a key before the retry.
+        monkeypatch.setattr(
+            "sparkth.core.users.mappings.soft_delete_lms_user_mapping",
+            partial(_soft_delete_then_create_competing_row, other_user_id if same_user else user_id, lms_user_id),
+        )
+
+        with pytest.raises(exception) as error:
+            await create_lms_user_mapping(PLUGIN, LmsIdentityKind.API, LMS_USER_ID, other_user_id, session)
+        await session.commit()
+
+        assert error.value.__context__ is None
+        events = await audit_events()
+        assert [(event.action, event.outcome) for event in events] == [("created", "success"), ("created", "denied")]
+        assert events[-1].error_detail == error_detail
+        stored = await _get_reloaded_mapping(held_id, session)
+        assert not stored.is_deleted
+        assert stored.credentials == {"access_token": ACCESS_TOKEN}
 
     async def test_create_fails_when_the_record_fails(
         self, user_id: int, session: AsyncSession, monkeypatch: pytest.MonkeyPatch
