@@ -120,7 +120,6 @@ export function GroupMembers({
           action={
             canRemove
               ? {
-                  header: t("columns.actions"),
                   button: t("remove.button"),
                   getLabel: (member) => t("remove.label", { name: member.name, group: groupName }),
                   onClick: setRemoving,

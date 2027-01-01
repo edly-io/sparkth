@@ -132,7 +132,6 @@ export function GroupRoles({
           action={
             canRevoke
               ? {
-                  header: t("columns.actions"),
                   button: t("revoke.button"),
                   getLabel: (groupRole) =>
                     t("revoke.label", {

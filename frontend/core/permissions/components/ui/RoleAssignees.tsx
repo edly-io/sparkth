@@ -207,7 +207,6 @@ export function RoleAssignees({ roleId, canRemove }: { roleId: number; canRemove
           action={
             canRemove
               ? {
-                  header: t("columns.actions"),
                   button: t("remove.button"),
                   getLabel: (assignee) => t("remove.label", { name: assignee.name }),
                   onClick: setRemoving,
