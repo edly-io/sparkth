@@ -205,7 +205,7 @@ const GROUP_ACCESS_ALLOWED = {
   canRevokeRoles: true,
   canAssignRoles: true,
   canReadHistory: true,
-};
+} satisfies ReturnType<typeof useGroupAccess>;
 
 describe("useGroupAccess", () => {
   it("asks once about changing and deleting the group named, its members, its roles and its history", async () => {

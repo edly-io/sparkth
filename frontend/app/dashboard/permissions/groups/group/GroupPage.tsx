@@ -19,7 +19,7 @@ import { AuditHistory } from "@/core/permissions/components/ui/AuditHistory";
 import { GROUP_TABS } from "@/core/permissions/constants";
 import { useGroupAccess, useLoadById } from "@/core/permissions/hooks";
 import { GROUPS_PATH, getGroupPath } from "@/core/permissions/paths";
-import type { GroupTab, GroupUpdate } from "@/core/permissions/types";
+import type { GroupResponse, GroupTab, GroupUpdate } from "@/core/permissions/types";
 import { useIdParam } from "@/lib/navigation/hooks";
 import { GroupMembersTab } from "./GroupMembersTab";
 import { GroupRolesTab } from "./GroupRolesTab";
@@ -70,9 +70,14 @@ function GroupDetails({ groupId, firstTab }: { groupId: number | null; firstTab:
   const openTab = tab === "history" && !canReadHistory ? "members" : tab;
   const hasRoleAssignees = counts.members > 0 && counts.roles > 0;
 
+  // Shows `updated` only while its group is still on show, so a load finishing after another group
+  // was opened changes nothing.
+  const replaceGroup = (updated: GroupResponse) =>
+    update((current) => (current.id === updated.id ? updated : current));
+
   const saveChanges = async (changes: GroupUpdate) => {
     const updated = await updateGroup(token, group.id, changes);
-    update((current) => (current.id === updated.id ? updated : current));
+    replaceGroup(updated);
     setEditing(false);
   };
 
@@ -141,9 +146,7 @@ function GroupDetails({ groupId, firstTab }: { groupId: number | null; firstTab:
             onRemoved={() =>
               update((current) => ({ ...current, member_count: current.member_count - 1 }))
             }
-            onAdded={(updated) =>
-              update((current) => (current.id === updated.id ? updated : current))
-            }
+            onAdded={replaceGroup}
           />
         </TabsContent>
         <TabsContent value="roles" className="space-y-4">

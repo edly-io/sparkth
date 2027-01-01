@@ -20,7 +20,7 @@ interface GroupMembersTabProps {
   /** Called after a member is removed from the group. */
   onRemoved: () => void;
   /** Called with the group, loaded again after the users picked are added to it. */
-  onAdded: (group: GroupResponse) => void;
+  onAdded: (updated: GroupResponse) => void;
 }
 
 /**
