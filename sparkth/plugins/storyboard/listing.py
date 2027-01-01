@@ -7,6 +7,11 @@ from collections.abc import Sequence
 from sparkth.plugins.storyboard.answer_marks import get_marked_text_color_or_none, has_marked_underline
 from sparkth.plugins.storyboard.enums import ElementKind
 from sparkth.plugins.storyboard.lib.types import Storyboard, StoryboardElement, TextRun
+from sparkth.plugins.storyboard.references import get_element_text
+from sparkth.plugins.storyboard.types import ChunkRanges
+
+# The most characters of an element's text that a line of the course map or of the module list shows.
+_MAP_TEXT_LIMIT = 80
 
 # The kinds whose listing line carries a level after the kind.
 _LEVELLED_KINDS = frozenset({ElementKind.HEADING, ElementKind.LIST_ITEM})
@@ -99,6 +104,33 @@ def get_element_listing_lines(elements: Sequence[StoryboardElement]) -> list[str
     return _get_listing_lines(elements, 0)
 
 
+def _get_document_header(storyboard: Storyboard) -> str:
+    """Get the line that heads a storyboard's listing: its document, title and revision.
+
+    Args:
+        storyboard: The storyboard as it was read.
+
+    Returns:
+        The header line, which also names the unaccepted suggestions left out, when there are any.
+    """
+    header = f'Document {storyboard.document_id} "{storyboard.title}" (revision {storyboard.revision})'
+    if storyboard.unaccepted_suggestions:
+        header += f", {storyboard.unaccepted_suggestions} unaccepted suggestions left out"
+    return header
+
+
+def _get_short_text(element: StoryboardElement) -> str:
+    """Get the start of an element's text on one line.
+
+    Args:
+        element: The element.
+
+    Returns:
+        The element's text, or the text of what it holds, with its whitespace collapsed and cut at the limit.
+    """
+    return " ".join(get_element_text(element).split())[:_MAP_TEXT_LIMIT]
+
+
 def get_document_listing(storyboard: Storyboard) -> list[str]:
     """Get the lines that list one storyboard, headed by its title and revision.
 
@@ -108,7 +140,55 @@ def get_document_listing(storyboard: Storyboard) -> list[str]:
     Returns:
         The header line, then one line per element.
     """
-    header = f'Document {storyboard.document_id} "{storyboard.title}" (revision {storyboard.revision})'
-    if storyboard.unaccepted_suggestions:
-        header += f", {storyboard.unaccepted_suggestions} unaccepted suggestions left out"
-    return [header, *get_element_listing_lines(storyboard.elements)]
+    return [_get_document_header(storyboard), *get_element_listing_lines(storyboard.elements)]
+
+
+def _get_course_map_lines(storyboard: Storyboard) -> list[str]:
+    """Get the lines of one storyboard's part of the course map, after its header.
+
+    Args:
+        storyboard: The storyboard as it was read.
+
+    Returns:
+        A line for each heading at any depth and for each top-level table, in reading order.
+    """
+    top_level_ids = {element.id for element in storyboard.elements}
+    lines: list[str] = []
+    for element in storyboard.all_elements:
+        if element.kind == ElementKind.HEADING:
+            lines.append(_get_listing_line(element))
+        elif element.kind == ElementKind.TABLE and element.id in top_level_ids:
+            lines.append(f"{_get_listing_line(element)}, first cell: {_get_short_text(element.children[0])}")
+    return lines
+
+
+def get_course_map_lines(storyboards: Sequence[Storyboard]) -> list[str]:
+    """Get the lines that map the storyboards: where each heading and each table is.
+
+    Args:
+        storyboards: The storyboards as they were read, in attachment order.
+
+    Returns:
+        For each storyboard its header line, then a line for each heading at any depth, without its children, and for
+        each top-level table with the start of its first cell.
+    """
+    return [
+        line
+        for storyboard in storyboards
+        for line in (_get_document_header(storyboard), *_get_course_map_lines(storyboard))
+    ]
+
+
+def get_module_list_lines(ranges: ChunkRanges) -> list[str]:
+    """Get the lines that list the modules of a course, each named by its first element.
+
+    Args:
+        ranges: The top-level elements of each chunk; the first chunk is the course settings and is not listed.
+
+    Returns:
+        One line per module, `Module <n>: [<id>] <the start of the first element's text>`.
+    """
+    return [
+        f"Module {number}: [{chunk[0].id}] {_get_short_text(chunk[0])}"
+        for number, chunk in enumerate(ranges.chunks[1:], start=1)
+    ]

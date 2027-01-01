@@ -208,7 +208,7 @@ def get_referenced_element(reference: ElementReference, elements: Mapping[str, S
     return replace(element, runs=_get_sliced_runs(element.runs, *span))
 
 
-def _get_element_text(element: StoryboardElement) -> str:
+def get_element_text(element: StoryboardElement) -> str:
     """Get an element's text; for an element that holds only other elements, theirs joined by spaces.
 
     Args:
@@ -219,7 +219,7 @@ def _get_element_text(element: StoryboardElement) -> str:
     """
     if element.runs or not element.children:
         return element.text
-    return " ".join(text for text in (_get_element_text(child) for child in element.children) if text)
+    return " ".join(text for text in (get_element_text(child) for child in element.children) if text)
 
 
 def get_reference_text(reference: ElementReference, elements: Mapping[str, StoryboardElement]) -> str:
@@ -237,7 +237,7 @@ def get_reference_text(reference: ElementReference, elements: Mapping[str, Story
             a character an XML document cannot store.
     """
     element = get_element_or_raise(reference, elements)
-    text = _get_element_text(element)
+    text = get_element_text(element)
     if reference.excerpt is not None:
         span = get_excerpt_span(text, reference.excerpt)
         if span is None:

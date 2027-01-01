@@ -31,6 +31,7 @@ from sparkth.plugins.storyboard.lib.schemas import (
 )
 from sparkth.plugins.storyboard.lib.types import CourseFile, CreatedCourse, Storyboard, StoryboardElement, TextRun
 from sparkth.plugins.storyboard.models import StoryboardChangeSet, StoryboardDocument
+from sparkth.plugins.storyboard.schemas import CoursePlan
 
 COURSE_KEY = "course-v1:Edly+P101+2026"
 
@@ -225,6 +226,36 @@ def create_outline(data: dict[str, Any] | None = None) -> CourseOutline:
         The outline.
     """
     return CourseOutline.model_validate(create_outline_data() if data is None else data)
+
+
+def create_plan_data(document_id: int = 12) -> dict[str, Any]:
+    """Create the plan data of the plants course: one module that starts at its section title.
+
+    Args:
+        document_id: The id of the attached document the plan cites.
+
+    Returns:
+        The data, to change and then validate with `create_plan`.
+    """
+    prefix = f"{document_id}."
+    return {
+        "writer": "openedx",
+        "storyboard_revisions": [{"document_id": document_id, "revision": "rev-1"}],
+        "title": create_reference_data(f"{prefix}1"),
+        "modules": [f"{prefix}2"],
+    }
+
+
+def create_plan(data: dict[str, Any] | None = None) -> CoursePlan:
+    """Create a validated course plan.
+
+    Args:
+        data: The plan data; the plants course's when None.
+
+    Returns:
+        The plan.
+    """
+    return CoursePlan.model_validate(create_plan_data() if data is None else data)
 
 
 def get_first_unit(data: dict[str, Any]) -> dict[str, Any]:

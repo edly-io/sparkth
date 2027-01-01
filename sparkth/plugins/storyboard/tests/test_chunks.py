@@ -1,0 +1,340 @@
+"""Tests of the plan check, the chunk ranges and the composition of a course outline from its parts."""
+
+# This file was generated with LLM assistance.
+
+from typing import Any
+
+import pytest
+from pydantic import ValidationError
+
+from sparkth.plugins.storyboard.chunks import (
+    create_course_chunks,
+    create_module_check_outline,
+    create_outline_with_module,
+    create_outline_with_settings,
+    create_plan_outline,
+    create_settings_check_outline,
+    get_chunk_ranges,
+    get_plan_errors,
+    get_settings_errors,
+    get_shared_part_starts,
+)
+from sparkth.plugins.storyboard.enums import ChunkKind, ElementKind, FlagKind
+from sparkth.plugins.storyboard.lib.schemas import CourseSettings, Instruction, StoryboardFlag
+from sparkth.plugins.storyboard.lib.types import Storyboard, StoryboardElement
+from sparkth.plugins.storyboard.schemas import CoursePlan, CourseSettingsOutline, ModuleOutline
+from sparkth.plugins.storyboard.tests.helpers import (
+    create_cited_data,
+    create_element,
+    create_flags,
+    create_merged_table,
+    create_outline_data,
+    create_plan,
+    create_plan_data,
+    create_reference,
+    create_reference_data,
+    create_storyboard,
+)
+
+TWO_MODULES_PLAN = {"modules": ["12.3", "12.5"]}
+
+
+def _create_plan_of(**changes: Any) -> CoursePlan:
+    """Create the plants plan with the given fields replaced."""
+    return create_plan({**create_plan_data(), **changes})
+
+
+def _get_ids(elements: tuple[StoryboardElement, ...]) -> list[str]:
+    """Get the ids of the elements."""
+    return [element.id for element in elements]
+
+
+def _create_answer_key_storyboard() -> Storyboard:
+    """Create the plants storyboard followed by an answer key: a heading (12.7) and a line (12.8)."""
+    heading = create_element("12.7", "Answer key", ElementKind.HEADING, level=1)
+    return create_storyboard(heading, create_element("12.8", "1. Carbon dioxide"))
+
+
+def _create_module_outline(**changes: Any) -> ModuleOutline:
+    """Create the module outline that holds the plants section `section-1`."""
+    return ModuleOutline.model_validate({"section": create_outline_data()["sections"][0], **changes})
+
+
+def _create_second_module_outline() -> ModuleOutline:
+    """Create a module outline whose section and every node under it has a key of its own."""
+    data = create_outline_data()
+    section = data["sections"][0]
+    section["key"] = "section-2"
+    section["subsections"][0]["key"] = "subsection-2"
+    section["subsections"][0]["units"][0]["key"] = "unit-2"
+    section["subsections"][0]["units"][0]["components"][0]["key"] = "text-2"
+    return ModuleOutline.model_validate({"section": section})
+
+
+def _create_settings_outline(**changes: Any) -> CourseSettingsOutline:
+    """Create course settings outline that keeps the plan's title."""
+    return CourseSettingsOutline.model_validate({"settings": {"title": create_reference_data("12.1")}, **changes})
+
+
+def test_the_storyboards_are_cut_at_each_module_start() -> None:
+    storyboards = [create_storyboard()]
+    plan = _create_plan_of(**TWO_MODULES_PLAN)
+
+    chunks = create_course_chunks(plan, storyboards)
+    ranges = get_chunk_ranges(chunks, get_shared_part_starts(plan, storyboards), storyboards)
+
+    assert [_get_ids(chunk) for chunk in ranges.chunks] == [["12.1", "12.2"], ["12.3", "12.4"], ["12.5", "12.6"]]
+    assert ranges.shared == ()
+
+
+def test_the_chunks_are_the_course_settings_and_a_module_per_start_in_plan_order() -> None:
+    chunks = create_course_chunks(_create_plan_of(**TWO_MODULES_PLAN), [create_storyboard()])
+
+    assert [(chunk.kind, chunk.first_element_id) for chunk in chunks] == [
+        (ChunkKind.COURSE_SETTINGS, None),
+        (ChunkKind.MODULE, "12.3"),
+        (ChunkKind.MODULE, "12.5"),
+    ]
+
+
+def test_a_module_named_by_an_element_inside_a_table_starts_at_the_table() -> None:
+    storyboards = [create_storyboard(create_merged_table())]
+    plan = _create_plan_of(modules=["12.3", "12.8.p"])
+
+    chunks = create_course_chunks(plan, storyboards)
+    ranges = get_chunk_ranges(chunks, [], storyboards)
+
+    assert [chunk.first_element_id for chunk in chunks] == [None, "12.3", "12.7"]
+    assert [_get_ids(chunk) for chunk in ranges.chunks] == [
+        ["12.1", "12.2"],
+        ["12.3", "12.4", "12.5", "12.6"],
+        ["12.7"],
+    ]
+
+
+def test_a_shared_part_is_taken_out_of_the_chunks_and_listed_apart() -> None:
+    storyboards = [_create_answer_key_storyboard()]
+    plan = _create_plan_of(modules=["12.2"], shared_parts=["12.7"])
+
+    chunks = create_course_chunks(plan, storyboards)
+    shared_starts = get_shared_part_starts(plan, storyboards)
+    ranges = get_chunk_ranges(chunks, shared_starts, storyboards)
+
+    assert shared_starts == ["12.7"]
+    assert [_get_ids(chunk) for chunk in ranges.chunks] == [["12.1"], ["12.2", "12.3", "12.4", "12.5", "12.6"]]
+    assert _get_ids(ranges.shared) == ["12.7", "12.8"]
+
+
+def test_the_shared_part_starts_are_in_reading_order() -> None:
+    storyboards = [_create_answer_key_storyboard()]
+    plan = _create_plan_of(shared_parts=["12.7", "12.4"])
+
+    assert get_shared_part_starts(plan, storyboards) == ["12.4", "12.7"]
+
+
+def test_every_top_level_element_is_in_one_chunk_or_shared_part() -> None:
+    storyboards = [create_storyboard(), create_storyboard(document_id=13)]
+    plan = _create_plan_of(modules=["12.3", "13.2"], shared_parts=["13.5"])
+
+    chunks = create_course_chunks(plan, storyboards)
+    ranges = get_chunk_ranges(chunks, get_shared_part_starts(plan, storyboards), storyboards)
+
+    placed = [element_id for chunk in (*ranges.chunks, ranges.shared) for element_id in _get_ids(chunk)]
+    assert sorted(placed) == sorted(element.id for storyboard in storyboards for element in storyboard.elements)
+    assert len(placed) == 12
+    assert _get_ids(ranges.chunks[1]) == ["12.3", "12.4", "12.5", "12.6", "13.1"]
+    assert _get_ids(ranges.shared) == ["13.5", "13.6"]
+
+
+def test_a_second_storyboard_without_a_start_continues_the_last_part() -> None:
+    storyboards = [create_storyboard(), create_storyboard(document_id=13)]
+    plan = _create_plan_of(modules=["12.3"])
+
+    chunks = create_course_chunks(plan, storyboards)
+    ranges = get_chunk_ranges(chunks, [], storyboards)
+
+    assert _get_ids(ranges.chunks[1]) == [f"12.{n}" for n in range(3, 7)] + [f"13.{n}" for n in range(1, 7)]
+
+
+def test_a_clean_plan_has_no_errors() -> None:
+    storyboards = [_create_answer_key_storyboard(), create_storyboard(document_id=13)]
+    plan = _create_plan_of(modules=["12.3", "12.5", "13.2"], shared_parts=["12.7"])
+
+    assert get_plan_errors(plan, storyboards) == []
+
+
+def test_a_start_that_is_not_in_the_storyboards_is_an_error() -> None:
+    storyboards = [create_storyboard()]
+
+    errors = get_plan_errors(_create_plan_of(modules=["12.3", "12.99"]), storyboards)
+
+    assert errors == ["Element 12.99 does not exist."]
+
+
+def test_a_shared_part_that_is_not_in_the_storyboards_is_an_error() -> None:
+    errors = get_plan_errors(_create_plan_of(shared_parts=["99.1"]), [create_storyboard()])
+
+    assert errors == ["Element 99.1 does not exist."]
+
+
+def test_an_element_that_starts_two_modules_is_an_error() -> None:
+    errors = get_plan_errors(_create_plan_of(modules=["12.3", "12.3"]), [create_storyboard()])
+
+    assert errors == ["Element 12.3 starts more than one part: name it once."]
+
+
+def test_an_element_that_starts_a_module_and_a_shared_part_is_an_error() -> None:
+    errors = get_plan_errors(_create_plan_of(modules=["12.3"], shared_parts=["12.3"]), [create_storyboard()])
+
+    assert errors == ["Element 12.3 starts more than one part: name it once."]
+
+
+def test_two_starts_inside_one_top_level_element_are_an_error() -> None:
+    storyboards = [create_storyboard(create_merged_table())]
+
+    errors = get_plan_errors(_create_plan_of(modules=["12.8.p", "12.9.p"]), storyboards)
+
+    assert errors == [
+        "Elements 12.8.p and 12.9.p start parts inside one element, 12.7: "
+        "start each part at a different top-level element."
+    ]
+
+
+def test_a_module_that_starts_before_the_module_above_it_is_an_error() -> None:
+    errors = get_plan_errors(_create_plan_of(modules=["12.5", "12.3"]), [create_storyboard()])
+
+    assert errors == ["Module 2 starts before module 1: list the modules in storyboard order."]
+
+
+def test_modules_in_storyboard_order_across_two_documents_are_not_an_error() -> None:
+    storyboards = [create_storyboard(), create_storyboard(document_id=13)]
+
+    assert get_plan_errors(_create_plan_of(modules=["12.5", "13.2"]), storyboards) == []
+    assert get_plan_errors(_create_plan_of(modules=["13.2", "12.5"]), storyboards) == [
+        "Module 2 starts before module 1: list the modules in storyboard order."
+    ]
+
+
+def test_the_plan_outline_holds_the_plan_and_no_section() -> None:
+    flags = create_flags()
+    identity = {"org": "Edly", "number": "P1", "run": "1"}
+    plan = _create_plan_of(flags=[flag.model_dump() for flag in flags], identity=identity)
+
+    outline = create_plan_outline(plan, "Asia/Karachi")
+
+    assert outline.writer == "openedx"
+    assert outline.identity == plan.identity
+    assert outline.storyboard_revisions == plan.storyboard_revisions
+    assert outline.settings == CourseSettings(title=plan.title)
+    assert outline.sections == []
+    assert outline.flags == flags
+    assert outline.author_time_zone == "Asia/Karachi"
+
+
+def test_the_settings_keep_the_title_the_course_was_created_with() -> None:
+    outline = create_plan_outline(create_plan(), None)
+    changed = CourseSettingsOutline(settings=CourseSettings(title=create_reference("12.2")))
+
+    assert get_settings_errors(outline, changed) == [
+        "Keep the course title at element 12.1: the course was created with it."
+    ]
+    assert get_settings_errors(outline, _create_settings_outline()) == []
+
+
+def test_settings_replace_the_plan_settings_and_add_their_own_instructions_and_flags() -> None:
+    outline = create_plan_outline(create_plan(), None)
+    instruction = Instruction(element_id="12.6", instructs="Date the section.")
+    settings = _create_settings_outline(
+        settings={"title": create_reference_data("12.1"), "effort": create_cited_data("3 hours", "12.5")},
+        instructions=[instruction.model_dump()],
+        flags=[flag.model_dump() for flag in create_flags()],
+    )
+
+    composed = create_outline_with_settings(outline, settings)
+
+    assert composed.settings == settings.settings
+    assert composed.instructions == [instruction]
+    assert composed.flags == create_flags()
+    assert composed.sections == []
+
+
+def test_a_module_is_appended_with_its_instructions_and_flags() -> None:
+    outline = create_outline_with_settings(create_plan_outline(create_plan(), None), _create_settings_outline())
+    instruction = Instruction(element_id="12.6", instructs="Date the section.")
+    module = _create_module_outline(
+        instructions=[instruction.model_dump()], flags=[flag.model_dump() for flag in create_flags()]
+    )
+
+    composed = create_outline_with_module(outline, module)
+
+    assert composed.sections == [module.section]
+    assert composed.instructions == [instruction]
+    assert composed.flags == create_flags()
+    assert create_outline_with_module(composed, _create_second_module_outline()).sections == [
+        module.section,
+        _create_second_module_outline().section,
+    ]
+
+
+def test_a_module_reusing_a_node_key_of_an_earlier_module_is_refused() -> None:
+    """FC8: a node key written once is never built twice."""
+    outline = create_plan_outline(create_plan(), None)
+    composed = create_outline_with_module(outline, _create_module_outline())
+
+    with pytest.raises(ValidationError) as raised:
+        create_outline_with_module(composed, _create_module_outline())
+
+    assert "node key 'section-1' is used twice" in str(raised.value)
+
+
+def test_a_module_flag_that_names_a_node_the_outline_lacks_is_refused() -> None:
+    outline = create_plan_outline(create_plan(), None)
+    flag = StoryboardFlag(kind=FlagKind.MISSING, message="No date.", node_key="text-99")
+
+    with pytest.raises(ValidationError) as raised:
+        create_outline_with_module(outline, _create_module_outline(flags=[flag.model_dump()]))
+
+    assert "text-99" in str(raised.value)
+
+
+def test_a_module_graded_as_an_undefined_assignment_type_is_refused() -> None:
+    data = create_outline_data()
+    data["sections"][0]["subsections"][0]["graded_as"] = create_cited_data("Homework", "12.4")
+    outline = create_plan_outline(create_plan(), None)
+
+    with pytest.raises(ValidationError) as raised:
+        create_outline_with_module(outline, ModuleOutline.model_validate({"section": data["sections"][0]}))
+
+    assert "graded as 'Homework'" in str(raised.value)
+
+
+def test_the_settings_check_outline_holds_only_the_settings_parts() -> None:
+    outline = create_plan_outline(_create_plan_of(flags=[flag.model_dump() for flag in create_flags()]), None)
+    own_flag = StoryboardFlag(kind=FlagKind.AMBIGUOUS, message="Effort?")
+    settings = _create_settings_outline(flags=[own_flag.model_dump()])
+
+    check = create_settings_check_outline(outline, settings)
+
+    assert check.sections == []
+    assert check.settings == settings.settings
+    assert check.flags == [own_flag]
+
+
+def test_a_module_check_outline_holds_the_settings_and_only_that_module() -> None:
+    instruction = Instruction(element_id="12.6", instructs="Date the section.")
+    settings = _create_settings_outline(
+        instructions=[instruction.model_dump()], flags=[flag.model_dump() for flag in create_flags()]
+    )
+    outline = create_plan_outline(create_plan(), None)
+    with_first = create_outline_with_module(create_outline_with_settings(outline, settings), _create_module_outline())
+    own_flag = StoryboardFlag(kind=FlagKind.AMBIGUOUS, message="Effort?")
+    second = ModuleOutline(section=_create_second_module_outline().section, flags=[own_flag])
+
+    check = create_module_check_outline(with_first, second)
+
+    assert check.sections == [second.section]
+    assert check.settings == with_first.settings
+    assert check.grading == with_first.grading
+    assert check.instructions == [instruction]
+    assert check.flags == [own_flag]
+    assert [section.key for section in with_first.sections] == ["section-1"]

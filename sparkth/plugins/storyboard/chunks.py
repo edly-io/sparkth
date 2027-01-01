@@ -1,0 +1,334 @@
+"""Cutting storyboards into the chunks of a course plan, and composing the course outline from its parts.
+
+A course plan names where each module and each shared part starts. A start may be any element; the part begins at the
+top-level element that holds it and runs up to the next start, across documents.
+"""
+
+# This file was generated with LLM assistance.
+
+from collections import Counter
+from collections.abc import Sequence
+from itertools import pairwise
+
+from sparkth.plugins.storyboard.enums import ChunkKind
+from sparkth.plugins.storyboard.lib.schemas import CourseOutline, CourseSettings
+from sparkth.plugins.storyboard.lib.types import Storyboard, StoryboardElement
+from sparkth.plugins.storyboard.schemas import CourseChunk, CoursePlan, CourseSettingsOutline, ModuleOutline
+from sparkth.plugins.storyboard.types import ChunkRanges
+
+# The key of the shared parts among the parts the storyboards are cut into; the chunks use their own positions.
+_SHARED = -1
+
+
+def _get_top_level_ids(storyboards: Sequence[Storyboard]) -> list[str]:
+    """Get the ids of the top-level elements of the storyboards, in reading order.
+
+    Args:
+        storyboards: The storyboards, in attachment order.
+
+    Returns:
+        The ids of the top-level elements of each storyboard, one storyboard after the other.
+    """
+    return [element.id for storyboard in storyboards for element in storyboard.elements]
+
+
+def _get_top_level_ids_by_element(storyboards: Sequence[Storyboard]) -> dict[str, str]:
+    """Get, for every element, the id of the top-level element that holds it.
+
+    Args:
+        storyboards: The storyboards, in attachment order.
+
+    Returns:
+        The top-level element's id for each element id; a top-level element holds itself.
+    """
+    holders: dict[str, str] = {}
+    for storyboard in storyboards:
+        top_level_ids = {element.id for element in storyboard.elements}
+        top_level_id = ""
+        for element in storyboard.all_elements:
+            if element.id in top_level_ids:
+                top_level_id = element.id
+            holders[element.id] = top_level_id
+    return holders
+
+
+def _get_repeated_start_errors(starts: Sequence[str]) -> list[str]:
+    """Get an error for each element that is named as the start of more than one part.
+
+    Args:
+        starts: The ids of the starts of every module and shared part.
+
+    Returns:
+        One error for each id that appears more than once.
+    """
+    return [
+        f"Element {element_id} starts more than one part: name it once."
+        for element_id, count in Counter(starts).items()
+        if count > 1
+    ]
+
+
+def _get_same_element_errors(starts: Sequence[str], holders: dict[str, str]) -> list[str]:
+    """Get an error for each start that sits inside a top-level element another start already sits in.
+
+    Args:
+        starts: The ids of the starts of every module and shared part, each once.
+        holders: The top-level element's id for each element id.
+
+    Returns:
+        One error for each start after the first in a top-level element, naming both starts.
+    """
+    first_starts: dict[str, str] = {}
+    errors: list[str] = []
+    for start in starts:
+        top_level_id = holders[start]
+        if top_level_id not in first_starts:
+            first_starts[top_level_id] = start
+            continue
+        errors.append(
+            f"Elements {first_starts[top_level_id]} and {start} start parts inside one element, {top_level_id}: "
+            "start each part at a different top-level element."
+        )
+    return errors
+
+
+def _get_module_order_errors(
+    modules: Sequence[str], holders: dict[str, str], storyboards: Sequence[Storyboard]
+) -> list[str]:
+    """Get an error for each module that starts before the module above it.
+
+    Args:
+        modules: The ids of the first element of each module, in the plan's order.
+        holders: The top-level element's id for each element id.
+        storyboards: The storyboards, in attachment order.
+
+    Returns:
+        One error for each module that starts at an earlier top-level element than the module above it.
+    """
+    positions = {element_id: position for position, element_id in enumerate(_get_top_level_ids(storyboards))}
+    return [
+        f"Module {number} starts before module {number - 1}: list the modules in storyboard order."
+        for number, (above, module) in enumerate(pairwise(modules), start=2)
+        if above in holders and module in holders and positions[holders[module]] < positions[holders[above]]
+    ]
+
+
+def get_plan_errors(plan: CoursePlan, storyboards: Sequence[Storyboard]) -> list[str]:
+    """Get what is wrong with where a plan starts its modules and shared parts.
+
+    Args:
+        plan: The course plan.
+        storyboards: The storyboards the plan was written from, in attachment order.
+
+    Returns:
+        The errors, each a sentence the agent can act on; empty when every start is a known element, starts one part,
+        sits in a top-level element of its own and the modules are in storyboard order.
+    """
+    holders = _get_top_level_ids_by_element(storyboards)
+    starts = [*plan.modules, *plan.shared_parts]
+    known = [start for start in starts if start in holders]
+    errors = [f"Element {start} does not exist." for start in dict.fromkeys(starts) if start not in holders]
+    errors.extend(_get_repeated_start_errors(known))
+    errors.extend(_get_same_element_errors(list(dict.fromkeys(known)), holders))
+    errors.extend(_get_module_order_errors(plan.modules, holders, storyboards))
+    return errors
+
+
+def create_course_chunks(plan: CoursePlan, storyboards: Sequence[Storyboard]) -> list[CourseChunk]:
+    """Create the chunks of a course: the course settings, then one module for each start of the plan.
+
+    The plan must have no error, so that every start is an element of the storyboards.
+
+    Args:
+        plan: The course plan.
+        storyboards: The storyboards the plan was written from, in attachment order.
+
+    Returns:
+        The course settings chunk, then a module chunk starting at the top-level element of each module start.
+    """
+    holders = _get_top_level_ids_by_element(storyboards)
+    return [
+        CourseChunk(kind=ChunkKind.COURSE_SETTINGS, first_element_id=None),
+        *(CourseChunk(kind=ChunkKind.MODULE, first_element_id=holders[start]) for start in plan.modules),
+    ]
+
+
+def get_shared_part_starts(plan: CoursePlan, storyboards: Sequence[Storyboard]) -> list[str]:
+    """Get the top-level element that each shared part of the plan starts at.
+
+    The plan must have no error, so that every start is an element of the storyboards.
+
+    Args:
+        plan: The course plan.
+        storyboards: The storyboards the plan was written from, in attachment order.
+
+    Returns:
+        The ids of the top-level elements that hold the shared part starts, in reading order.
+    """
+    holders = _get_top_level_ids_by_element(storyboards)
+    starts = {holders[start] for start in plan.shared_parts}
+    return [element_id for element_id in _get_top_level_ids(storyboards) if element_id in starts]
+
+
+def get_chunk_ranges(
+    chunks: Sequence[CourseChunk], shared_parts: Sequence[str], storyboards: Sequence[Storyboard]
+) -> ChunkRanges:
+    """Get the top-level elements of each chunk and of the shared parts.
+
+    Each part starts at a top-level element named by a chunk or a shared part and runs up to the next start, across
+    documents. The elements before the first start belong to the course settings, the first chunk.
+
+    Args:
+        chunks: The chunks of the course, the course settings first.
+        shared_parts: The ids of the top-level elements that the shared parts start at.
+        storyboards: The storyboards, in attachment order.
+
+    Returns:
+        The top-level elements of every chunk, in chunk order, and of the shared parts, in reading order.
+    """
+    part_by_start = {chunk.first_element_id: index for index, chunk in enumerate(chunks) if chunk.first_element_id}
+    part_by_start.update({start: _SHARED for start in shared_parts})
+    parts: dict[int, list[StoryboardElement]] = {index: [] for index in (*range(len(chunks)), _SHARED)}
+    part = 0
+    for storyboard in storyboards:
+        for element in storyboard.elements:
+            part = part_by_start.get(element.id, part)
+            parts[part].append(element)
+    return ChunkRanges(chunks=tuple(tuple(parts[index]) for index in range(len(chunks))), shared=tuple(parts[_SHARED]))
+
+
+def create_plan_outline(plan: CoursePlan, author_time_zone: str | None) -> CourseOutline:
+    """Create the outline of a plan: its title as the course settings and no section yet.
+
+    Args:
+        plan: The course plan.
+        author_time_zone: The IANA name of the author's time zone, or None when it is not known.
+
+    Returns:
+        The outline, with the plan's writer, identity, storyboard revisions and flags.
+
+    Raises:
+        ValidationError: A flag of the plan names a node, which the outline does not have yet.
+    """
+    return CourseOutline(
+        writer=plan.writer,
+        identity=plan.identity,
+        storyboard_revisions=plan.storyboard_revisions,
+        settings=CourseSettings(title=plan.title),
+        sections=[],
+        flags=plan.flags,
+        author_time_zone=author_time_zone,
+    )
+
+
+def get_settings_errors(outline: CourseOutline, settings: CourseSettingsOutline) -> list[str]:
+    """Get what is wrong with the course settings against the outline the course was created from.
+
+    Args:
+        outline: The outline composed so far, whose title the course was created with.
+        settings: The outline of the course settings chunk.
+
+    Returns:
+        The errors; empty when the settings keep the outline's course title.
+    """
+    if settings.settings.title == outline.settings.title:
+        return []
+    return [f"Keep the course title at element {outline.settings.title.element_id}: the course was created with it."]
+
+
+def create_outline_with_settings(outline: CourseOutline, settings: CourseSettingsOutline) -> CourseOutline:
+    """Create the outline that holds the course settings, with their instructions and flags added.
+
+    Args:
+        outline: The outline composed so far.
+        settings: The outline of the course settings chunk.
+
+    Returns:
+        The outline, with the settings and grading of the chunk and its instructions and flags after the existing ones.
+
+    Raises:
+        ValidationError: The composed outline is invalid, such as a flag naming a node it does not have.
+    """
+    return CourseOutline.model_validate(
+        {
+            **dict(outline),
+            "settings": settings.settings,
+            "grading": settings.grading,
+            "instructions": [*outline.instructions, *settings.instructions],
+            "flags": [*outline.flags, *settings.flags],
+        }
+    )
+
+
+def create_outline_with_module(outline: CourseOutline, module: ModuleOutline) -> CourseOutline:
+    """Create the outline that holds a module as its last section, with its instructions and flags added.
+
+    Args:
+        outline: The outline composed so far.
+        module: The outline of the module chunk.
+
+    Returns:
+        The outline, with the module's section after the existing ones and its instructions and flags added.
+
+    Raises:
+        ValidationError: The composed outline is invalid, such as a node key used twice or a subsection graded as an
+            assignment type the grading policy does not define.
+    """
+    return CourseOutline.model_validate(
+        {
+            **dict(outline),
+            "sections": [*outline.sections, module.section],
+            "instructions": [*outline.instructions, *module.instructions],
+            "flags": [*outline.flags, *module.flags],
+        }
+    )
+
+
+def create_settings_check_outline(outline: CourseOutline, settings: CourseSettingsOutline) -> CourseOutline:
+    """Create the outline that the course settings are checked as: no section, and only their own flags.
+
+    Args:
+        outline: The outline composed so far.
+        settings: The outline of the course settings chunk.
+
+    Returns:
+        The outline with the chunk's settings and grading, the instructions composed so far and the chunk's own, and
+        only the chunk's flags.
+
+    Raises:
+        ValidationError: The outline is invalid, such as a flag naming a node it does not have.
+    """
+    return CourseOutline.model_validate(
+        {
+            **dict(outline),
+            "settings": settings.settings,
+            "grading": settings.grading,
+            "sections": [],
+            "instructions": [*outline.instructions, *settings.instructions],
+            "flags": settings.flags,
+        }
+    )
+
+
+def create_module_check_outline(outline: CourseOutline, module: ModuleOutline) -> CourseOutline:
+    """Create the outline that a module is checked as: only that module's section, and only its own flags.
+
+    Args:
+        outline: The outline composed so far.
+        module: The outline of the module chunk.
+
+    Returns:
+        The outline with the composed settings and grading, the instructions composed so far and the module's own, the
+        module's section and only the module's flags.
+
+    Raises:
+        ValidationError: The outline is invalid, such as a flag naming a node the module does not have.
+    """
+    return CourseOutline.model_validate(
+        {
+            **dict(outline),
+            "sections": [module.section],
+            "instructions": [*outline.instructions, *module.instructions],
+            "flags": module.flags,
+        }
+    )

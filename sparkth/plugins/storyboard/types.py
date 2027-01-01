@@ -54,3 +54,16 @@ class ChunkScope:
 
     elements: tuple[StoryboardElement, ...]
     shared_elements: tuple[StoryboardElement, ...] = ()
+
+
+@dataclass(frozen=True)
+class ChunkRanges:
+    """The top-level storyboard elements that each chunk of a course holds, and the shared parts hold.
+
+    Attributes:
+        chunks: The top-level elements of each chunk, in chunk order; the first holds the course settings.
+        shared: The top-level elements of every shared part, in reading order.
+    """
+
+    chunks: tuple[tuple[StoryboardElement, ...], ...]
+    shared: tuple[StoryboardElement, ...]

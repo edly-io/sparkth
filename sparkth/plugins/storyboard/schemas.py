@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from sparkth.plugins.storyboard.enums import (
     AppliedChangeStatus,
@@ -13,7 +13,19 @@ from sparkth.plugins.storyboard.enums import (
     ChunkKind,
     ChunkStatus,
 )
-from sparkth.plugins.storyboard.lib.schemas import CourseChange, CourseOutline, FailedNode, StoryboardFlag
+from sparkth.plugins.storyboard.lib.schemas import (
+    CourseChange,
+    CourseIdentity,
+    CourseOutline,
+    CourseSettings,
+    ElementReference,
+    FailedNode,
+    GradingPolicy,
+    Instruction,
+    Section,
+    StoryboardFlag,
+    StoryboardRevision,
+)
 
 
 class AttachStoryboardsRequest(BaseModel):
@@ -118,3 +130,85 @@ class CourseChunk(BaseModel):
     flags_end: int | None = None
     failed_nodes: list[FailedNode] = []
     critical_flags: list[StoryboardFlag] = []
+
+
+class CoursePlan(BaseModel):
+    """What the author approves before the course is built: its title, its modules and its shared parts.
+
+    Attributes:
+        writer: The name of the publishing plugin, such as `openedx`.
+        identity: The course's identity, when the author gave it.
+        storyboard_revisions: The storyboard revisions the plan was written from, in attachment order.
+        title: The element that holds the course title.
+        modules: The first element of each module, in storyboard order; each module becomes one section.
+        shared_parts: The first element of each shared part, which every module may cite and none places.
+        flags: What needs the author's attention.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    writer: str = Field(description="The name of the plugin that publishes the course, such as 'openedx'.")
+    identity: CourseIdentity | None = Field(
+        default=None, description="The course identity, only as the author gave it."
+    )
+    storyboard_revisions: list[StoryboardRevision] = Field(
+        description="The revision of each storyboard read, in the order the storyboards were attached."
+    )
+    title: ElementReference = Field(description="The element holding the course title.")
+    modules: list[str] = Field(
+        min_length=1,
+        description=(
+            "The id of the first element of each module, in storyboard order. Each module becomes one section."
+        ),
+    )
+    shared_parts: list[str] = Field(
+        default=[],
+        description=(
+            "The id of the first element of each shared part, such as an answer key or a grading table that "
+            "several modules cite. It is listed with every module and never placed."
+        ),
+    )
+    flags: list[StoryboardFlag] = Field(
+        default=[],
+        description="What needs the author's attention. A plan has no nodes yet, so no flag names a node key.",
+    )
+
+
+class CourseSettingsOutline(BaseModel):
+    """The course's own details, grading and instructions: the outline of the course settings chunk.
+
+    Attributes:
+        settings: The course's own details.
+        grading: The grading policy, when the storyboards give one.
+        instructions: The storyboard elements of the course settings that instruct Sparkth.
+        flags: What needs the author's attention in the course settings.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    settings: CourseSettings = Field(description="The course's own details.")
+    grading: GradingPolicy | None = Field(
+        default=None, description="The grading policy, when the storyboards give one."
+    )
+    instructions: list[Instruction] = Field(default=[], description="The elements that instruct Sparkth.")
+    flags: list[StoryboardFlag] = Field(
+        default=[], description="What needs the author's attention. A flag names no node key: no module is built yet."
+    )
+
+
+class ModuleOutline(BaseModel):
+    """One module of the course: a section, with the instructions and flags of that module.
+
+    Attributes:
+        section: The section the module becomes.
+        instructions: The storyboard elements of the module that instruct Sparkth.
+        flags: What needs the author's attention in the module.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    section: Section = Field(description="The section this module becomes.")
+    instructions: list[Instruction] = Field(default=[], description="The elements that instruct Sparkth.")
+    flags: list[StoryboardFlag] = Field(
+        default=[], description="What needs the author's attention. A flag names only nodes of this module."
+    )
